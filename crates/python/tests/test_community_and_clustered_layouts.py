@@ -102,13 +102,15 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
 
     def test_leiden_communities(self) -> None:
         sig = inspect.signature(eg.leiden_communities)
-        self.assertEqual(sig.parameters["objective"].default, "modularity")
+        self.assertIsNone(sig.parameters["objective"].default)
         self.assertEqual(sig.parameters["resolution"].default, 1.0)
         self.assertEqual(sig.parameters["seed"].default, 42)
 
         barbell = _make_barbell(6, bridge_len=1)
-        res_mod = eg.leiden_communities(barbell, objective="modularity", seed=42)
-        res_mod2 = eg.leiden_communities(barbell, objective="mod", seed=42)
+        res_mod = eg.leiden_communities(
+            barbell, objective=eg.LeidenObjective.Modularity, seed=42
+        )
+        res_mod2 = eg.leiden_communities(barbell, seed=42)
         labels = res_mod.labels
         self.assertEqual(labels.dtype, np.uint32)
         self.assertEqual(labels.shape, (12,))
@@ -118,13 +120,17 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assertAlmostEqual(float(res_mod.quality), float(res_mod.modularity), places=12)
         self.assertGreaterEqual(int(res_mod.passes), 1)
 
-        res_cpm = eg.leiden_communities(barbell, objective="cpm", resolution=0.3, seed=42)
+        res_cpm = eg.leiden_communities(
+            barbell, objective=eg.LeidenObjective.Cpm, resolution=0.3, seed=42
+        )
         self.assertEqual(res_cpm.labels.dtype, np.uint32)
         self.assertGreaterEqual(int(res_cpm.num_communities), 2)
 
         # CPM modularity field must reflect standard gamma=1.0 modularity, never resolution-inflated
         karate = eg.load_dataset("karate")
-        res_cpm_k = eg.leiden_communities(karate, objective="cpm", resolution=0.1, seed=42)
+        res_cpm_k = eg.leiden_communities(
+            karate, objective=eg.LeidenObjective.Cpm, resolution=0.1, seed=42
+        )
         labels_k = res_cpm_k.labels
         adj_ind = karate.indptr()
         adj_idx = karate.indices()
@@ -146,11 +152,14 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assertEqual(res_empty.num_communities, 0)
         self.assertEqual(len(res_empty.labels), 0)
 
-        # Validation guards
+        # Validation guards (including TypeError for legacy string objective)
         directed = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True)
         self.assert_no_panic_raises((ValueError,), lambda: eg.leiden_communities(directed))
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.leiden_communities(barbell, objective="unknown")
+            (TypeError,), lambda: eg.leiden_communities(barbell, objective="modularity")  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,), lambda: eg.leiden_communities(barbell, objective="unknown")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.leiden_communities(barbell, max_passes=0)
@@ -175,17 +184,18 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assertGreaterEqual(len(bb["backbone_edges"]), len(bb["umst_edges"]))
 
         base = _seeded_coords(g.num_nodes, seed=21, scale=1.0)
-        for dtype_str in ("float64", "float32"):
-            for mode in ("stress", "sgd"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            for mode in (eg.BackboneLayoutMode.StressMajorization, eg.BackboneLayoutMode.Sgd):
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
                 s1 = eg.BackboneSolver(
                     g,
                     retain_ratio=0.3,
                     layout_mode=mode,
                     iterations=15,
                     seed=9,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 s2 = eg.BackboneSolver(
                     g,
@@ -193,7 +203,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
                     layout_mode=mode,
                     iterations=15,
                     seed=9,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 self.assertIn("BackboneSolver", repr(s1))
                 res_dict = s1.backbone_result()
@@ -207,7 +217,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
             (ValueError,), lambda: eg.extract_quadrilateral_backbone(g, retain_ratio=1.5)
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.BackboneSolver(g, layout_mode="invalid")
+            (TypeError,), lambda: eg.BackboneSolver(g, layout_mode="stress")  # type: ignore[arg-type]
         )
         dg = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3), (0, 3)], directed=True)
         self.assert_no_panic_raises(
@@ -235,13 +245,16 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         labels = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.uint32)
         g_small = _make_grid(2, 4)
 
-        for method in ("kmeans", "hac"):
-            for dtype_str in ("float64", "float32"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(pts, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(pts, dtype_str))
-                s1 = eg.ClusterRefineSolver(labels, method=method, max_iterations=5, seed=42, dtype=dtype_str)
+        for method in (eg.ClusterRefineMethod.Kmeans, eg.ClusterRefineMethod.Hac):
+            for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+                dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+                l_run = eg.Layout2d.from_coords(_to_float_array(pts, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(pts, dt_str))
+                s1 = eg.ClusterRefineSolver(
+                    labels, method=method, max_iterations=5, seed=42, dtype=dtype_enum
+                )
                 s2 = eg.ClusterRefineSolver.from_graph(
-                    g_small, labels, method=method, max_iterations=5, seed=42, dtype=dtype_str
+                    g_small, labels, method=method, max_iterations=5, seed=42, dtype=dtype_enum
                 )
                 self.assertEqual(s1.num_clusters, 2)
                 self.assertEqual(s1.num_nodes, 8)
@@ -257,8 +270,10 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
                 s2.run(l_step)
                 self.assertTrue(s2.is_finished)
 
-                l_fn = eg.Layout2d.from_coords(_to_float_array(pts, dtype_str))
-                moved = eg.refine_cluster_layout(l_fn, labels, method=method, max_iterations=5, seed=42)
+                l_fn = eg.Layout2d.from_coords(_to_float_array(pts, dt_str))
+                moved = eg.refine_cluster_layout(
+                    l_fn, labels, method=method, max_iterations=5, seed=42
+                )
                 self.assertGreater(moved, 0)
                 self.assertGreater(eg.distance_consistency(l_fn, labels), dsc_before)
 
@@ -273,12 +288,21 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         barbell = _make_barbell(4, bridge_len=1)
         gib_labels = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.uint32)
         base = _seeded_coords(barbell.num_nodes, seed=31, scale=1.0)
-        for box_mode in ("treemap", "force_directed"):
-            for intra_mode in ("fr", "sgd_full", "yifan_hu"):
-                for dtype_str in ("float64", "float32"):
-                    l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                    l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                    cw = [2.0, 1.0] if box_mode == "treemap" else None
+        for box_mode in (eg.GibBoxLayoutMode.SquarifiedTreemap, eg.GibBoxLayoutMode.ForceDirected):
+            for intra_mode in (
+                eg.GibIntraLayoutMode.Fr,
+                eg.GibIntraLayoutMode.SgdFull,
+                eg.GibIntraLayoutMode.YifanHu,
+            ):
+                for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+                    dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+                    l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                    l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                    cw = (
+                        [2.0, 1.0]
+                        if box_mode == eg.GibBoxLayoutMode.SquarifiedTreemap
+                        else None
+                    )
                     g1 = eg.GroupInABoxSolver(
                         barbell,
                         gib_labels,
@@ -288,7 +312,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
                         fd_iterations=8,
                         cluster_weights=cw,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dtype_enum,
                     )
                     g2 = eg.GroupInABoxSolver(
                         barbell,
@@ -299,7 +323,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
                         fd_iterations=8,
                         cluster_weights=cw,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dtype_enum,
                     )
                     boxes = g1.boxes()
                     self.assertEqual(len(boxes), 2)
@@ -316,10 +340,13 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.squarified_treemap([]))
         self.assert_no_panic_raises((ValueError,), lambda: eg.squarified_treemap([1.0, -1.0]))
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.GroupInABoxSolver(barbell, gib_labels, box_mode="bad")
+            (TypeError,), lambda: eg.GroupInABoxSolver(barbell, gib_labels, box_mode="treemap")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.GroupInABoxSolver(barbell, gib_labels, intra_mode="bad")
+            (TypeError,), lambda: eg.GroupInABoxSolver(barbell, gib_labels, intra_mode="fr")  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,), lambda: eg.ClusterRefineSolver(labels, method="kmeans")  # type: ignore[arg-type]
         )
 
 

@@ -5,6 +5,7 @@ use egraph::linalg::{Hde, HdeConfig};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, invalid_input_err, unsupported_operation_err,
 };
@@ -12,14 +13,13 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
 use crate::layout3d::PyLayout3d;
-use crate::solvers::layout_dispatch::SolverTargetKind;
 
 /// Cooperative Harel-Koren High-Dimensional Embedding (`Hde`) layout generator.
 #[pyclass(name = "Hde", module = "egraph._core")]
 pub struct PyHde {
     graph: CsrGraph<f64>,
     pivots: Option<Vec<u32>>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     dtype: ScalarDtype,
     config: HdeConfig,
 }
@@ -33,7 +33,7 @@ impl PyHde {
         signature = (
             graph,
             *,
-            target = "layout2d",
+            target = None,
             dimensions = StrictUsize(50),
             output_dims = None,
             seed = StrictU64(42),
@@ -41,13 +41,13 @@ impl PyHde {
             max_sweeps = StrictUsize(100),
             normalize = true,
             pivots = None,
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', dimensions=50, output_dims=None, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype='float64')"
+        text_signature = "(graph, *, target=None, dimensions=50, output_dims=None, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype=None)"
     )]
     fn new(
         graph: &PyCsrGraph,
-        target: &str,
+        target: Option<PyTargetKind>,
         dimensions: StrictUsize,
         output_dims: Option<StrictUsize>,
         seed: StrictU64,
@@ -55,36 +55,37 @@ impl PyHde {
         max_sweeps: StrictUsize,
         normalize: bool,
         pivots: Option<&Bound<'_, PyAny>>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let target_kind = SolverTargetKind::from_str(target)?;
+        let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let out_dims = match target_kind {
-            SolverTargetKind::Layout2d => {
+            PyTargetKind::Layout2d => {
                 if let Some(d) = output_dims
                     && d.0 != 2
                 {
                     return Err(dimension_mismatch_err(format!(
-                        "Hde with target='layout2d' requires output_dims=2 or None, got {}",
+                        "Hde with TargetKind.Layout2d requires output_dims=2 or None, got {}",
                         d.0
                     )));
                 }
                 Some(2)
             }
-            SolverTargetKind::Layout3d => {
+            PyTargetKind::Layout3d => {
                 if let Some(d) = output_dims
                     && d.0 != 3
                 {
                     return Err(dimension_mismatch_err(format!(
-                        "Hde with target='layout3d' requires output_dims=3 or None, got {}",
+                        "Hde with TargetKind.Layout3d requires output_dims=3 or None, got {}",
                         d.0
                     )));
                 }
                 Some(3)
             }
-            SolverTargetKind::LayoutNd => Some(output_dims.map_or(2, |d| d.0)),
-            SolverTargetKind::Manifold2d => {
+            PyTargetKind::LayoutNd => Some(output_dims.map_or(2, |d| d.0)),
+            PyTargetKind::Manifold2d => {
                 return Err(unsupported_operation_err(
-                    "Hde does not support target='manifold2d'; expected 'layout2d', 'layout3d', or 'layout_nd'",
+                    "Hde does not support TargetKind.Manifold2d; expected Layout2d, Layout3d, or LayoutNd",
                 ));
             }
         };
@@ -109,13 +110,13 @@ impl PyHde {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.target.as_str()
+    fn target(&self) -> PyTargetKind {
+        self.target
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype.as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype.to_py()
     }
 
     /// Generate the target layout (`Layout2d`, `Layout3d`, or `LayoutNd`).
@@ -137,26 +138,26 @@ impl PyHde {
             }};
         }
         match (self.target, self.dtype) {
-            (SolverTargetKind::Layout2d, ScalarDtype::F64) => run_hde!(Layout2d<f64>, |l| {
+            (PyTargetKind::Layout2d, ScalarDtype::F64) => run_hde!(Layout2d<f64>, |l| {
                 Py::new(py, PyLayout2d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::Layout2d, ScalarDtype::F32) => run_hde!(Layout2d<f32>, |l| {
+            (PyTargetKind::Layout2d, ScalarDtype::F32) => run_hde!(Layout2d<f32>, |l| {
                 Py::new(py, PyLayout2d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::Layout3d, ScalarDtype::F64) => run_hde!(Layout3d<f64>, |l| {
+            (PyTargetKind::Layout3d, ScalarDtype::F64) => run_hde!(Layout3d<f64>, |l| {
                 Py::new(py, PyLayout3d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::Layout3d, ScalarDtype::F32) => run_hde!(Layout3d<f32>, |l| {
+            (PyTargetKind::Layout3d, ScalarDtype::F32) => run_hde!(Layout3d<f32>, |l| {
                 Py::new(py, PyLayout3d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::LayoutNd, ScalarDtype::F64) => run_hde!(LayoutNd<f64>, |l| {
+            (PyTargetKind::LayoutNd, ScalarDtype::F64) => run_hde!(LayoutNd<f64>, |l| {
                 Py::new(py, PyLayoutNd::from_f64_nd(l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::LayoutNd, ScalarDtype::F32) => run_hde!(LayoutNd<f32>, |l| {
+            (PyTargetKind::LayoutNd, ScalarDtype::F32) => run_hde!(LayoutNd<f32>, |l| {
                 Py::new(py, PyLayoutNd::from_f32_nd(l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::Manifold2d, _) => Err(unsupported_operation_err(
-                "Hde does not support target='manifold2d'",
+            (PyTargetKind::Manifold2d, _) => Err(unsupported_operation_err(
+                "Hde does not support TargetKind.Manifold2d",
             )),
         }
     }
@@ -175,9 +176,9 @@ impl PyHde {
         max_sweeps = StrictUsize(100),
         normalize = true,
         pivots = None,
-        dtype = ScalarDtype::F64
+        dtype = None
     ),
-    text_signature = "(graph, *, dimensions=50, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype='float64')"
+    text_signature = "(graph, *, dimensions=50, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype=None)"
 )]
 fn hde(
     py: Python<'_>,
@@ -188,8 +189,9 @@ fn hde(
     max_sweeps: StrictUsize,
     normalize: bool,
     pivots: Option<&Bound<'_, PyAny>>,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let pivots_vec = pivots
         .filter(|p| !p.is_none())
         .map(|p| extract_u32_1d(p, "pivots"))
@@ -235,9 +237,9 @@ fn hde(
         max_sweeps = StrictUsize(100),
         normalize = true,
         pivots = None,
-        dtype = ScalarDtype::F64
+        dtype = None
     ),
-    text_signature = "(graph, *, dimensions=50, output_dims=2, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype='float64')"
+    text_signature = "(graph, *, dimensions=50, output_dims=2, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype=None)"
 )]
 fn hde_nd(
     py: Python<'_>,
@@ -249,8 +251,9 @@ fn hde_nd(
     max_sweeps: StrictUsize,
     normalize: bool,
     pivots: Option<&Bound<'_, PyAny>>,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayoutNd> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     if output_dims.0 == 0 {
         return Err(invalid_input_err("output_dims must be >= 1"));
     }

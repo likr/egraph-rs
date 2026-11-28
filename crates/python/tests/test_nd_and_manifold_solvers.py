@@ -34,71 +34,71 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
     def test_all_11_nd_solvers_and_fdeb_nd(self) -> None:
         g = _make_grid(3, 3)
         n = g.num_nodes
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             for dims in (2, 3, 4):
-                init_nd = eg.LayoutNd.init(n, dims, seed=7, scale=1.0, dtype=dtype_str)
+                init_nd = eg.LayoutNd.init(n, dims, seed=7, scale=1.0, dtype=dt)
                 factories_nd: list[Callable[[], Any]] = [
                     lambda: eg.SgdSolver.full(
-                        g, target="layout_nd", iterations=4, seed=42, dtype=dtype_str
+                        g, target=eg.TargetKind.LayoutNd, iterations=4, seed=42, dtype=dt
                     ),
                     lambda: eg.StressMajorizationSolver(
-                        g, target="layout_nd", max_iterations=4, dtype=dtype_str
+                        g, target=eg.TargetKind.LayoutNd, max_iterations=4, dtype=dt
                     ),
                     lambda: eg.KamadaKawaiSolver(
-                        g, target="layout_nd", max_iterations=4, dtype=dtype_str
+                        g, target=eg.TargetKind.LayoutNd, max_iterations=4, dtype=dt
                     ),
                     lambda: eg.MaxentStressSolver(
                         g,
-                        target="layout_nd",
+                        target=eg.TargetKind.LayoutNd,
                         stages=2,
                         steps_per_stage=2,
-                        backend="auto",
+                        backend=eg.ForceBackend.Auto,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.FruchtermanReingoldSolver(
                         g,
-                        target="layout_nd",
-                        backend="exact",
+                        target=eg.TargetKind.LayoutNd,
+                        backend=eg.FrBackend.Exact,
                         iterations=4,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.LinLogSolver(
                         g,
-                        target="layout_nd",
+                        target=eg.TargetKind.LayoutNd,
                         iterations=4,
-                        backend="auto",
+                        backend=eg.ForceBackend.Auto,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.YifanHuSolver(
-                        g, target="layout_nd", max_iterations_per_level=4, seed=42, dtype=dtype_str
+                        g, target=eg.TargetKind.LayoutNd, max_iterations_per_level=4, seed=42, dtype=dt
                     ),
                     lambda: eg.ForceAtlas2Solver(
                         g,
-                        target="layout_nd",
+                        target=eg.TargetKind.LayoutNd,
                         iterations=4,
-                        backend="auto",
+                        backend=eg.ForceBackend.Auto,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.TsNetSolver.pure_2hop(
                         g,
-                        target="layout_nd",
-                        backend="auto",
+                        target=eg.TargetKind.LayoutNd,
+                        backend=eg.TsNetBackend.Auto,
                         stage_iterations=(2, 2, 2),
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.GuMapSolver.from_graph_dog(
                         g,
                         max_2hop_per_node=16,
-                        target="layout_nd",
+                        target=eg.TargetKind.LayoutNd,
                         num_landmarks=4,
                         iterations=4,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ]
                 for make_s in factories_nd:
@@ -116,10 +116,10 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
                     np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
             # FdebSolver (#11 N-D solver) on 3D LayoutNd via EdgePolylines: dims, points(), points_axis(axis), points_z()
-            lay3 = eg.LayoutNd.init(n, 3, seed=11, scale=2.0, dtype=dtype_str)
+            lay3 = eg.LayoutNd.init(n, 3, seed=11, scale=2.0, dtype=dt)
             poly3 = eg.EdgePolylines.straight_line(g, lay3)
             fdeb3 = eg.FdebSolver(poly3, cycles=2, steps_per_cycle=4)
-            self.assertEqual(fdeb3.run(poly3), "completed")
+            self.assertEqual(fdeb3.run(poly3), eg.SolverStatus.Completed)
             self.assertEqual(poly3.dims, 3)
             pts3 = poly3.points()
             self.assertEqual(pts3.ndim, 2)
@@ -130,43 +130,48 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
     def test_all_6_manifold_solvers_step_eq_run(self) -> None:
         g = _make_grid(3, 3)
         n = g.num_nodes
-        for kind in ("hyperbolic", "hyperbolic_lorentz", "spherical", "torus"):
-            for dtype_str in ("float64", "float32"):
-                init_m = eg.ManifoldLayout2d.init(kind, n, scale=0.25, seed=13, dtype=dtype_str)
+        for kind in (
+            eg.ManifoldKind.HyperbolicPoincare,
+            eg.ManifoldKind.HyperbolicLorentz,
+            eg.ManifoldKind.Spherical,
+            eg.ManifoldKind.Torus2d,
+        ):
+            for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+                init_m = eg.ManifoldLayout2d.init(kind, n, scale=0.25, seed=13, dtype=dt)
                 factories: list[Callable[[], Any]] = [
                     lambda: eg.SgdSolver.full(
-                        g, target="manifold2d", iterations=4, seed=42, dtype=dtype_str
+                        g, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=dt
                     ),
                     lambda: eg.StressMajorizationSolver(
-                        g, target="manifold2d", max_iterations=4, dtype=dtype_str
+                        g, target=eg.TargetKind.Manifold2d, max_iterations=4, dtype=dt
                     ),
                     lambda: eg.KamadaKawaiSolver(
-                        g, target="manifold2d", max_iterations=4, dtype=dtype_str
+                        g, target=eg.TargetKind.Manifold2d, max_iterations=4, dtype=dt
                     ),
                     lambda: eg.FruchtermanReingoldSolver(
                         g,
-                        target="manifold2d",
-                        backend="exact",
+                        target=eg.TargetKind.Manifold2d,
+                        backend=eg.FrBackend.Exact,
                         iterations=4,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.TsNetSolver.from_graph_row_normalized(
                         g,
-                        target="manifold2d",
-                        backend="auto",
+                        target=eg.TargetKind.Manifold2d,
+                        backend=eg.TsNetBackend.Auto,
                         stage_iterations=(2, 2, 2),
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                     lambda: eg.GuMapSolver.from_graph_dog(
                         g,
                         max_2hop_per_node=16,
-                        target="manifold2d",
+                        target=eg.TargetKind.Manifold2d,
                         num_landmarks=4,
                         iterations=4,
                         seed=42,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ]
                 for make_s in factories:
@@ -199,11 +204,13 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
         self.assertEqual(s_pack.num_hinges, 1)
 
         l2 = eg.Layout2d.init(3, seed=5)
-        self.assertEqual(s_pack.run_schedule_window(l2, 0, 3), "running")
+        self.assertEqual(s_pack.run_schedule_window(l2, 0, 3), eg.SolverStatus.Running)
         self.assertEqual(s_pack.iteration, 3)
-        s_pack.reset_schedule(iterations=6, schedule="linear", max_mu=0.8, seed=99)
+        s_pack.reset_schedule(
+            iterations=6, schedule=eg.SgdScheduleKind.Linear, max_mu=0.8, seed=99
+        )
         self.assertEqual(s_pack.total_iterations, 6)
-        self.assertEqual(s_pack.run(l2), "completed")
+        self.assertEqual(s_pack.run(l2), eg.SolverStatus.Completed)
         self.assertTrue(l2.is_all_finite())
 
         # TsNetStage, from_probabilities_with_stages, learning_rate_divisor, auto backend, two_step_random_walk
@@ -218,22 +225,30 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
         self.assertIn("TsNetStage(", repr(stages[0]))
 
         ts = eg.TsNetSolver.from_probabilities_with_stages(
-            probs, stages, backend="auto", learning_rate_divisor=4.0, seed=42
+            probs, stages, backend=eg.TsNetBackend.Auto, learning_rate_divisor=4.0, seed=42
         )
-        self.assertIn(ts.resolved_backend, ("exact", "ibfft", "barnes_hut"))
+        self.assertIn(
+            ts.resolved_backend,
+            (
+                eg.TsNetBackend.Exact,
+                eg.TsNetBackend.FitFft,
+                eg.TsNetBackend.LinearFft,
+                eg.TsNetBackend.BarnesHut,
+            ),
+        )
         self.assertEqual(ts.total_iterations, 7)
         lay = eg.Layout2d.init(16, seed=7)
-        self.assertEqual(ts.run(lay), "completed")
+        self.assertEqual(ts.run(lay), eg.SolverStatus.Completed)
 
         ts_rw = eg.TsNetSolver.from_graph_row_normalized(
             g,
-            mode="two_step_random_walk",
+            mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
             max_bridge_degree=12,
-            backend="auto",
+            backend=eg.TsNetBackend.Auto,
             learning_rate_divisor=3.0,
             stage_iterations=(2, 2, 2),
         )
-        self.assertEqual(ts_rw.run(eg.Layout2d.init(16, seed=7)), "completed")
+        self.assertEqual(ts_rw.run(eg.Layout2d.init(16, seed=7)), eg.SolverStatus.Completed)
 
     def test_exported_signatures_and_docstrings(self) -> None:
         for name in eg.__all__:

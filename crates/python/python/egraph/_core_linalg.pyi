@@ -7,7 +7,9 @@ import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_types import (
-    EuclideanTargetKind,
+    Dtype as Dtype,
+    LaplacianKind as LaplacianKind,
+    TargetKind as TargetKind,
     _DtypeLike,
     _IndexArrayLike,
     _MatrixArrayLike,
@@ -17,11 +19,14 @@ from ._core_types import (
 __all__ = [
     "ClassicalMds",
     "CsrMatrix",
+    "Dtype",
     "Hde",
     "KorenSpectral",
+    "LaplacianKind",
     "PivotMds",
     "RdMds",
     "SpectralMomentStats",
+    "TargetKind",
     "anisotropic_laplacian",
     "classical_mds",
     "classical_mds_2d",
@@ -73,28 +78,28 @@ class ClassicalMds:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         eig_eps: float = 1e-12,
         tol: float = 1e-10,
         max_sweeps: int = 64,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ClassicalMds: ...
     @staticmethod
     def from_distances(
         distances: _MatrixArrayLike,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         eig_eps: float = 1e-12,
         tol: float = 1e-10,
         max_sweeps: int = 64,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ClassicalMds: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
     def __repr__(self) -> str: ...
 
@@ -104,29 +109,29 @@ class PivotMds:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         num_pivots: int = 50,
         seed: int = 42,
         min_degree: int = 2,
         target_std: float | None = 1.0,
         pivots: _IndexArrayLike | None = None,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PivotMds: ...
     @staticmethod
     def from_distances(
         distances_nk: _MatrixArrayLike,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         target_std: float | None = 1.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PivotMds: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
     def __repr__(self) -> str: ...
 
@@ -136,7 +141,7 @@ class Hde:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dimensions: int = 50,
         output_dims: int | None = None,
         seed: int = 42,
@@ -144,12 +149,12 @@ class Hde:
         max_sweeps: int = 100,
         normalize: bool = True,
         pivots: _IndexArrayLike | None = None,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> Hde: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
     def __repr__(self) -> str: ...
 
@@ -159,7 +164,7 @@ class RdMds:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         eig_eps: float = 1e-10,
         tol: float = 1e-6,
@@ -167,12 +172,12 @@ class RdMds:
         seed: int = 42,
         degree_normalize: bool = True,
         target_std: float | None = None,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> RdMds: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
     def __repr__(self) -> str: ...
 
@@ -182,18 +187,18 @@ class KorenSpectral:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         dims: int | None = None,
         target_std: float | None = 1.0,
         tol: float = 1e-4,
         max_iters: int = 300,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> KorenSpectral: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
     def __repr__(self) -> str: ...
 
@@ -255,7 +260,7 @@ def anisotropic_laplacian(
 ) -> tuple[CsrMatrix, npt.NDArray[np.float64]]: ...
 
 def laplacian(
-    graph: CsrGraph, kind: str = "symmetric_normalized"
+    graph: CsrGraph, kind: LaplacianKind | None = None
 ) -> CsrMatrix: ...
 
 def combinatorial_laplacian(graph: CsrGraph) -> CsrMatrix: ...
@@ -275,18 +280,18 @@ def classical_mds(
     graph: CsrGraph,
     dims: int = 2,
     *,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def classical_mds_2d(
-    graph: CsrGraph, *, dtype: _DtypeLike = "float64"
+    graph: CsrGraph, *, dtype: _DtypeLike | None = None
 ) -> Layout2d: ...
 
 def classical_mds_from_distances(
     distances: _MatrixArrayLike,
     dims: int = 2,
     *,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def compute_diffusion_embedding(
@@ -319,7 +324,7 @@ def hde(
     max_sweeps: int = 100,
     normalize: bool = True,
     pivots: _IndexArrayLike | None = None,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> Layout2d: ...
 
 def hde_nd(
@@ -332,7 +337,7 @@ def hde_nd(
     max_sweeps: int = 100,
     normalize: bool = True,
     pivots: _IndexArrayLike | None = None,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def koren_spectral_init(
@@ -342,7 +347,7 @@ def koren_spectral_init(
     tol: float = 1e-4,
     max_iterations: int = 300,
     seed: int = 42,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> Layout2d: ...
 
 def normalize_layout_2d(
@@ -357,7 +362,7 @@ def pivot_mds(
     min_degree: int = 2,
     target_std: float | None = 1.0,
     pivots: _IndexArrayLike | None = None,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> Layout2d: ...
 
 def pivot_mds_init(
@@ -367,7 +372,7 @@ def pivot_mds_init(
     seed: int = 42,
     min_degree: int = 2,
     target_std: float | None = 1.0,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> Layout2d: ...
 
 def pivot_mds_from_distances(
@@ -375,7 +380,7 @@ def pivot_mds_from_distances(
     *,
     target_std: float | None = 1.0,
     seed: int = 42,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> Layout2d: ...
 
 def rd_mds(
@@ -387,14 +392,14 @@ def rd_mds(
     max_iterations: int = 1000,
     seed: int = 42,
     degree_normalize: bool = True,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def representative_mds(
     distances_to_reps: _MatrixArrayLike,
     dims: int = 2,
     *,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def robust_normalize_layout_2d(

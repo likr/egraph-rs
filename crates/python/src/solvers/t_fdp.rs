@@ -12,12 +12,13 @@ use super::layout_dispatch::{
     DualTargetSolver, SolverAction, execute_target_action, validate_target_space,
 };
 use super::t_fdp_builders::{ResolvedTFdpBackend, TFdpInner, build_t_fdp_config_and_backend};
-pub(super) use super::t_fdp_builders::{TFdpBackendChoice, build_t_fdp_backend_2d};
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{
+    InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PySolverStatus, PyTargetKind,
+};
 use crate::errors::{core_error_to_py, dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_optional_weights_1d, extract_u32_1d,
-    solver_status_str,
 };
 use crate::neighborhood::PyKnnGraph;
 
@@ -67,8 +68,8 @@ impl PyTFdpSolver {
         signature = (
             graph,
             *,
-            target = "layout2d",
-            backend = "auto",
+            target = None,
+            backend = None,
             iterations = StrictUsize(200),
             learning_rate = StrictF64(1.0),
             momentum = StrictF64(0.8),
@@ -78,20 +79,20 @@ impl PyTFdpSolver {
             rho_start = StrictF64(1.0),
             rho_end = StrictF64(0.1),
             rho_power = StrictF64(1.0),
-            interpolation_order = StrictUsize(1),
+            interpolation_order = None,
             intervals = StrictUsize(25),
             min_grid_dim = StrictUsize(64),
             max_grid_dim = StrictUsize(512),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='auto', iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         momentum: StrictF64,
@@ -101,16 +102,17 @@ impl PyTFdpSolver {
         rho_start: StrictF64,
         rho_end: StrictF64,
         rho_power: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let (cfg, resolved) = build_t_fdp_config_and_backend(
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyFieldRepulsionBackend::Auto),
             iterations.0,
             learning_rate.0,
             momentum.0,
@@ -120,7 +122,7 @@ impl PyTFdpSolver {
             rho_start.0,
             rho_end.0,
             rho_power.0,
-            interpolation_order.0,
+            interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
             intervals.0,
             min_grid_dim.0,
             max_grid_dim.0,
@@ -141,8 +143,8 @@ impl PyTFdpSolver {
             indices = None,
             weights = None,
             *,
-            target = "layout2d",
-            backend = "auto",
+            target = None,
+            backend = None,
             iterations = StrictUsize(200),
             learning_rate = StrictF64(1.0),
             momentum = StrictF64(0.8),
@@ -152,22 +154,22 @@ impl PyTFdpSolver {
             rho_start = StrictF64(1.0),
             rho_end = StrictF64(0.1),
             rho_power = StrictF64(1.0),
-            interpolation_order = StrictUsize(1),
+            interpolation_order = None,
             intervals = StrictUsize(25),
             min_grid_dim = StrictUsize(64),
             max_grid_dim = StrictUsize(512),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(knn_or_indptr, indices=None, weights=None, *, target='layout2d', backend='auto', iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        text_signature = "(knn_or_indptr, indices=None, weights=None, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_knn(
         py: Python<'_>,
         knn_or_indptr: &Bound<'_, PyAny>,
         indices: Option<&Bound<'_, PyAny>>,
         weights: Option<&Bound<'_, PyAny>>,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         momentum: StrictF64,
@@ -177,16 +179,17 @@ impl PyTFdpSolver {
         rho_start: StrictF64,
         rho_end: StrictF64,
         rho_power: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let (cfg, resolved) = build_t_fdp_config_and_backend(
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyFieldRepulsionBackend::Auto),
             iterations.0,
             learning_rate.0,
             momentum.0,
@@ -196,7 +199,7 @@ impl PyTFdpSolver {
             rho_start.0,
             rho_end.0,
             rho_power.0,
-            interpolation_order.0,
+            interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
             intervals.0,
             min_grid_dim.0,
             max_grid_dim.0,
@@ -252,7 +255,7 @@ impl PyTFdpSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         let mut none_lock = None;
         execute_target_action(
             &mut self.inner,
@@ -269,7 +272,7 @@ impl PyTFdpSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         let mut none_lock = None;
         execute_target_action(
             &mut self.inner,
@@ -281,7 +284,7 @@ impl PyTFdpSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         let mut none_lock = None;
         execute_target_action(
             &mut self.inner,
@@ -301,12 +304,12 @@ impl PyTFdpSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
     #[getter]
     fn iteration(&self) -> usize {
@@ -321,8 +324,8 @@ impl PyTFdpSolver {
         self.inner.solver_status().is_finished()
     }
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
     #[getter]
     fn num_nodes(&self) -> usize {
@@ -367,13 +370,13 @@ impl PyTFdpSolver {
     }
     fn __repr__(&self) -> String {
         format!(
-            "TFdpSolver(num_nodes={}, target='{}', status='{}', iteration={}/{:?}, dtype='{}')",
+            "TFdpSolver(num_nodes={}, target={}, status={}, iteration={}/{:?}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             self.total_iterations(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

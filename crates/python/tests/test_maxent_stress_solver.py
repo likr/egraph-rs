@@ -60,9 +60,9 @@ def _collinear_coords(n: int) -> npt.NDArray[np.float64]:
 
 
 def _to_float_array(
-    coords: npt.NDArray[np.float64], dtype_str: str
+    coords: npt.NDArray[np.float64], dt: eg.Dtype
 ) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -82,10 +82,10 @@ class TestMaxentStressSolver(unittest.TestCase):
         star = _make_star(10)
         base_grid = _seeded_coords(grid.num_nodes, seed=29, scale=1.0)
 
-        for dtype_str in ("float64", "float32"):
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             for use_bh in (True, False):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base_grid, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base_grid, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(base_grid, dt))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base_grid, dt))
                 s_run = eg.MaxentStressSolver(
                     grid,
                     q=0.5,
@@ -93,7 +93,7 @@ class TestMaxentStressSolver(unittest.TestCase):
                     steps_per_stage=6,
                     use_barnes_hut=use_bh,
                     seed=19,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_step = eg.MaxentStressSolver(
                     grid,
@@ -102,7 +102,7 @@ class TestMaxentStressSolver(unittest.TestCase):
                     steps_per_stage=6,
                     use_barnes_hut=use_bh,
                     seed=19,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 self.assertAlmostEqual(s_run.effective_q, 0.5, places=12)
                 self.assertAlmostEqual(s_run.current_alpha, 1.0, places=12)

@@ -68,19 +68,20 @@ class TestCoarseBackbone(unittest.TestCase):
         self.assertEqual(hd["coarse_graph"].num_edges, 0)
 
     def test_centroid_alignment_and_radii_projection_f64_f32(self) -> None:
-        for dtype in ("float64", "float32"):
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            np_dt = np.float64 if dtype_enum == eg.Dtype.Float64 else np.float32
             coarse = eg.Layout2d.from_coords(
-                np.array([[5.0, -3.0], [-5.0, 2.0]], dtype=np.float64 if dtype == "float64" else np.float32)
+                np.array([[5.0, -3.0], [-5.0, 2.0]], dtype=np_dt)
             )
             n2c = np.array([0, 0, 0, 0, 0, 1], dtype=np.uint32)
             fine = eg.Layout2d.from_coords(
                 np.array(
                     [[0.0, 0.0], [2.5, 0.25], [5.0, 0.0], [7.5, -0.25], [10.0, 0.0], [0.0, 0.0]],
-                    dtype=np.float64 if dtype == "float64" else np.float32,
+                    dtype=np_dt,
                 )
             )
             eg.align_clustered_centroids(fine, coarse, n2c, gamma_tether=1.0)
-            self.assertEqual(fine.dtype, dtype)
+            self.assertEqual(fine.dtype, dtype_enum)
             coords = fine.coords(copy=True)
             self.assertAlmostEqual(float(np.mean(coords[:5, 0])), 5.0, places=5)
             self.assertAlmostEqual(float(np.mean(coords[:5, 1])), -3.0, places=5)
@@ -91,7 +92,7 @@ class TestCoarseBackbone(unittest.TestCase):
             proj = eg.project_clustered_layout_with_radii(
                 coarse, n2c, [2.0, 4.0], jitter_scale=0.5, seed=7
             )
-            self.assertEqual(proj.dtype, dtype)
+            self.assertEqual(proj.dtype, dtype_enum)
             p_coords = proj.coords(copy=True)
             dists = np.hypot(p_coords[:5, 0] - 5.0, p_coords[:5, 1] + 3.0)
             self.assertTrue(bool(np.all(dists <= 1.0 + 1e-5)))
@@ -112,8 +113,8 @@ class TestCoarseBackbone(unittest.TestCase):
             kappa=1.0,
             mu_ov=2.0,
             m_gap=0.1,
-            edge_length_mode="conductance_inverse",
-            distance_backend="shortest_path",
+            edge_length_mode=eg.CoarseEdgeLengthMode.ConductanceInverse,
+            distance_backend=eg.CoarseDistanceBackend.ShortestPath,
             target_std=None,
             seed=42,
         )
@@ -133,20 +134,20 @@ class TestCoarseBackbone(unittest.TestCase):
         rcf1 = eg.coarse_backbone_init(
             chain,
             max_coarse_nodes=3,
-            edge_length_mode="resistance_curvature_flow",
-            distance_backend="rhgh",
-            dtype="float32",
+            edge_length_mode=eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+            distance_backend=eg.CoarseDistanceBackend.Rhgh,
+            dtype=eg.Dtype.Float32,
             seed=42,
         )
         rcf2 = eg.coarse_backbone_init(
             chain,
             max_coarse_nodes=3,
-            edge_length_mode="resistance_curvature_flow",
-            distance_backend="rhgh",
-            dtype="float32",
+            edge_length_mode=eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+            distance_backend=eg.CoarseDistanceBackend.Rhgh,
+            dtype=eg.Dtype.Float32,
             seed=42,
         )
-        self.assertEqual(rcf1["fine_layout"].dtype, "float32")
+        self.assertEqual(rcf1["fine_layout"].dtype, eg.Dtype.Float32)
         np.testing.assert_array_equal(
             rcf1["fine_layout"].coords(copy=True),
             rcf2["fine_layout"].coords(copy=True),
@@ -190,10 +191,10 @@ class TestCoarseBackbone(unittest.TestCase):
             eg.louvain_coarsen(g, max_coarse_nodes=0)
         with self.assertRaises(ValueError):
             eg.compute_pivoted_rhgh_landmarks(g, gamma=-1.0)
-        with self.assertRaises(ValueError):
-            eg.coarse_backbone_init(g, edge_length_mode="bad_mode")
-        with self.assertRaises(ValueError):
-            eg.coarse_backbone_init(g, distance_backend="bad_backend")
+        with self.assertRaises(TypeError):
+            eg.coarse_backbone_init(g, edge_length_mode="bad_mode")  # type: ignore[arg-type]
+        with self.assertRaises(TypeError):
+            eg.coarse_backbone_init(g, distance_backend="bad_backend")  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             eg.SgdSolver.sparse_barrier_dog(g, degree_weight_beta=-0.5)
         with self.assertRaises(ValueError):
@@ -207,13 +208,13 @@ class TestCoarseBackbone(unittest.TestCase):
             + [(9, 10)]
         )
         g = eg.CsrGraph.from_edges(20, edges, directed=False, sanitize=True)
-        for dtype, tol in (("float64", 1e-12), ("float32", 1e-5)):
+        for dtype_enum, tol in ((eg.Dtype.Float64, 1e-12), (eg.Dtype.Float32, 1e-5)):
             res = eg.coarse_backbone_init(
                 g,
                 max_coarse_nodes=2,
                 jitter_scale=0.0,
                 target_std=1.0,
-                dtype=dtype,
+                dtype=dtype_enum,
                 seed=42,
             )
             sc = float(res["stats"]["scale_factor_applied"])
@@ -239,7 +240,7 @@ class TestCoarseBackbone(unittest.TestCase):
         res_rcf = eg.coarse_backbone_init(
             g_zero,
             max_coarse_nodes=3,
-            edge_length_mode="resistance_curvature_flow",
+            edge_length_mode=eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
             seed=42,
         )
         self.assertTrue(res_rcf["fine_layout"].is_all_finite())

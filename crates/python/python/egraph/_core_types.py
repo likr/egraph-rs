@@ -1,26 +1,45 @@
 from __future__ import annotations
 
-from typing import Any, Literal, Protocol, TypedDict, TypeVar, runtime_checkable
+from typing import Any, Protocol, TypedDict, TypeVar, runtime_checkable
 
 import numpy.typing as npt
 
-TargetKind = Literal["layout2d"] | Literal["layout3d"] | Literal["layout_nd"] | Literal["manifold2d"]
-EuclideanTargetKind = Literal["layout2d"] | Literal["layout3d"] | Literal["layout_nd"]
-ManifoldKindLiteral = Literal["hyperbolic"] | Literal["hyperbolic_lorentz"] | Literal["spherical"] | Literal["torus"]
-BackendKind = (
-    Literal["auto"]
-    | Literal["auto2d"]
-    | Literal["auto3d"]
-    | Literal["exact"]
-    | Literal["barnes_hut"]
-    | Literal["fit_fft"]
-    | Literal["linear_fft"]
-    | Literal["ib_fft"]
-    | Literal["grid"]
-    | Literal["euclidean_pcg"]
-    | Literal["geodesic_gradient"]
+from egraph._core import (
+    AmgLaplacianKind as AmgLaplacianKind,
+    BackboneLayoutMode as BackboneLayoutMode,
+    BarrierSymmetry as BarrierSymmetry,
+    ClusterRefineMethod as ClusterRefineMethod,
+    CoarseDistanceBackend as CoarseDistanceBackend,
+    CoarseEdgeLengthMode as CoarseEdgeLengthMode,
+    DensityFieldKernel as DensityFieldKernel,
+    Dtype as Dtype,
+    FieldRepulsionBackend as FieldRepulsionBackend,
+    ForbidVariant as ForbidVariant,
+    ForceBackend as ForceBackend,
+    FrBackend as FrBackend,
+    GibBoxLayoutMode as GibBoxLayoutMode,
+    GibIntraLayoutMode as GibIntraLayoutMode,
+    GraphCneObjective as GraphCneObjective,
+    InterpolationOrder as InterpolationOrder,
+    LaplacianKind as LaplacianKind,
+    LayeringMethod as LayeringMethod,
+    LayoutAxis as LayoutAxis,
+    LeidenObjective as LeidenObjective,
+    LinLogRepulsion as LinLogRepulsion,
+    ManifoldKind as ManifoldKind,
+    MetricTarget as MetricTarget,
+    OrtmannPivotStrategy as OrtmannPivotStrategy,
+    SelLayoutBackend as SelLayoutBackend,
+    SelWeightMapping as SelWeightMapping,
+    SfcCurveKind as SfcCurveKind,
+    SgdScheduleKind as SgdScheduleKind,
+    SolverStatus as SolverStatus,
+    StressMajorizationBackend as StressMajorizationBackend,
+    SuggestedGeometry as SuggestedGeometry,
+    TargetKind as TargetKind,
+    TsNetBackend as TsNetBackend,
+    TwoHopSamplingMode as TwoHopSamplingMode,
 )
-SolverStatus = Literal["initialized"] | Literal["running"] | Literal["converged"] | Literal["completed"] | Literal["failed"]
 
 _L_contra = TypeVar("_L_contra", contravariant=True)
 _L_co = TypeVar("_L_co", covariant=True)
@@ -56,7 +75,7 @@ class LayoutStorage(Protocol):
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def is_empty(self) -> bool: ...
     def is_all_finite(self) -> bool: ...
     def coords(self, copy: bool = False) -> npt.NDArray[Any]: ...
@@ -65,16 +84,16 @@ class LayoutStorage(Protocol):
 @runtime_checkable
 class IterativeSolver(Protocol[_L_contra]):
     @property
-    def status(self) -> str: ...
+    def status(self) -> SolverStatus: ...
     @property
     def iteration(self) -> int: ...
     @property
     def total_iterations(self) -> int | None: ...
     @property
     def is_finished(self) -> bool: ...
-    def step(self, layout: _L_contra) -> str: ...
-    def run_steps(self, layout: _L_contra, steps: int) -> str: ...
-    def run(self, layout: _L_contra) -> str: ...
+    def step(self, layout: _L_contra) -> SolverStatus: ...
+    def run_steps(self, layout: _L_contra, steps: int) -> SolverStatus: ...
+    def run(self, layout: _L_contra) -> SolverStatus: ...
 
 
 @runtime_checkable
@@ -88,15 +107,44 @@ class LayoutTransform(Protocol[_L_contra]):
 
 
 __all__ = [
-    "BackendKind",
+    "AmgLaplacianKind",
+    "BackboneLayoutMode",
+    "BarrierSymmetry",
+    "ClusterRefineMethod",
+    "CoarseDistanceBackend",
+    "CoarseEdgeLengthMode",
     "CrossingPairDict",
-    "EuclideanTargetKind",
+    "DensityFieldKernel",
+    "Dtype",
+    "FieldRepulsionBackend",
+    "ForbidVariant",
+    "ForceBackend",
+    "FrBackend",
+    "GibBoxLayoutMode",
+    "GibIntraLayoutMode",
+    "GraphCneObjective",
+    "InterpolationOrder",
     "IterativeSolver",
+    "LaplacianKind",
+    "LayeringMethod",
+    "LayoutAxis",
     "LayoutGenerator",
     "LayoutStorage",
     "LayoutTransform",
-    "ManifoldKindLiteral",
+    "LeidenObjective",
+    "LinLogRepulsion",
+    "ManifoldKind",
+    "MetricTarget",
+    "OrtmannPivotStrategy",
+    "SelLayoutBackend",
+    "SelWeightMapping",
+    "SfcCurveKind",
+    "SgdScheduleKind",
     "SolverStatus",
+    "StressMajorizationBackend",
+    "SuggestedGeometry",
     "TargetKind",
     "TorusCrossingDict",
+    "TsNetBackend",
+    "TwoHopSamplingMode",
 ]

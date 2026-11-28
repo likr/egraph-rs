@@ -3,10 +3,10 @@
 use egraph::neighborhood::{self as nb, PerplexityConfig, SymmetrizationMode};
 use pyo3::prelude::*;
 
-use super::knn::parse_two_hop_mode;
 use super::types::{PyKnnGraph, PySparseProbabilities};
 use crate::array_extract::{extract_f64_1d, extract_perplexities};
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::PyTwoHopSamplingMode;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 
 /// Compute symmetric high-dimensional joint probabilities `P` from a `KnnGraph` and target perplexities.
@@ -62,8 +62,8 @@ fn graph_row_normalized_probabilities(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, w2 = StrictF64(0.5), max_2hop_per_node = None, *, degree_beta = StrictF64(0.0), mode = "degree_ordered_hub_suppressed", max_bridge_degree = None, seed = StrictU64(42)),
-    text_signature = "(graph, w2=0.5, max_2hop_per_node=None, *, degree_beta=0.0, mode='degree_ordered_hub_suppressed', max_bridge_degree=None, seed=42)"
+    signature = (graph, w2 = StrictF64(0.5), max_2hop_per_node = None, *, degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, seed = StrictU64(42)),
+    text_signature = "(graph, w2=0.5, max_2hop_per_node=None, *, degree_beta=0.0, mode=None, max_bridge_degree=None, seed=42)"
 )]
 fn graph_12hop_row_normalized_probabilities(
     py: Python<'_>,
@@ -71,11 +71,13 @@ fn graph_12hop_row_normalized_probabilities(
     w2: StrictF64,
     max_2hop_per_node: Option<StrictUsize>,
     degree_beta: StrictF64,
-    mode: &str,
+    mode: Option<PyTwoHopSamplingMode>,
     max_bridge_degree: Option<StrictUsize>,
     seed: StrictU64,
 ) -> PyResult<PySparseProbabilities> {
-    let sampling_mode = parse_two_hop_mode(mode)?;
+    let sampling_mode = mode
+        .unwrap_or(PyTwoHopSamplingMode::DegreeOrderedHubSuppressed)
+        .to_core();
     let g = graph.inner();
     let w2_val = w2.0;
     let cap_opt = max_2hop_per_node.map(|v| v.0);

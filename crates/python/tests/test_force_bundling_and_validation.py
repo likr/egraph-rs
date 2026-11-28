@@ -55,10 +55,11 @@ class TestForceBundlingAndValidation(unittest.TestCase):
         self.assertIsNone(sig_fa2.parameters["max_displacement"].default)
         self.assertIs(sig_fa2.parameters["outbound_attraction_distribution"].default, False)
 
-        for dtype_str in ("float64", "float32"):
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
             for use_bh in (True, False):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
                 fa1 = eg.ForceAtlas2Solver(
                     graph,
                     iterations=15,
@@ -67,7 +68,7 @@ class TestForceBundlingAndValidation(unittest.TestCase):
                     strong_gravity=not use_bh,
                     outbound_attraction_distribution=True,
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 fa2 = eg.ForceAtlas2Solver(
                     graph,
@@ -77,11 +78,11 @@ class TestForceBundlingAndValidation(unittest.TestCase):
                     strong_gravity=not use_bh,
                     outbound_attraction_distribution=True,
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 self.assertEqual(fa1.num_nodes, n)
                 self.assertEqual(fa1.total_iterations, 15)
-                self.assertEqual(fa1.dtype, dtype_str)
+                self.assertEqual(fa1.dtype, dtype_enum)
                 self.assertIn("ForceAtlas2Solver", repr(fa1))
                 fa1.run(l_run)
                 fa2.step(l_step)
@@ -91,13 +92,19 @@ class TestForceBundlingAndValidation(unittest.TestCase):
 
             # max_displacement caps large displacements and diverges from None while keeping step == run
             star = eg.CsrGraph.from_edges(5, [(0, 1), (0, 2), (0, 3), (0, 4)], directed=False, sanitize=True)
-            wide = _to_float_array(_seeded_coords(5, seed=11, scale=200.0), dtype_str)
+            wide = _to_float_array(_seeded_coords(5, seed=11, scale=200.0), dt_str)
             l_unbounded = eg.Layout2d.from_coords(wide)
             l_cap_run = eg.Layout2d.from_coords(wide)
             l_cap_step = eg.Layout2d.from_coords(wide)
-            fa_unbounded = eg.ForceAtlas2Solver(star, iterations=5, max_displacement=None, seed=7, dtype=dtype_str)
-            fa_cap_r = eg.ForceAtlas2Solver(star, iterations=5, max_displacement=0.2, seed=7, dtype=dtype_str)
-            fa_cap_s = eg.ForceAtlas2Solver(star, iterations=5, max_displacement=0.2, seed=7, dtype=dtype_str)
+            fa_unbounded = eg.ForceAtlas2Solver(
+                star, iterations=5, max_displacement=None, seed=7, dtype=dtype_enum
+            )
+            fa_cap_r = eg.ForceAtlas2Solver(
+                star, iterations=5, max_displacement=0.2, seed=7, dtype=dtype_enum
+            )
+            fa_cap_s = eg.ForceAtlas2Solver(
+                star, iterations=5, max_displacement=0.2, seed=7, dtype=dtype_enum
+            )
             fa_unbounded.run(l_unbounded)
             fa_cap_r.run(l_cap_run)
             fa_cap_s.step(l_cap_step)
@@ -108,16 +115,17 @@ class TestForceBundlingAndValidation(unittest.TestCase):
             self.assertLessEqual(max_disp_step, 5.0 * 0.2 + 1e-4)
 
         # YifanHu multilevel (force >= 2 levels with min_coarsen_size=6 on 25-node grid)
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
             yh1 = eg.YifanHuSolver(
                 graph,
                 max_iterations_per_level=15,
                 min_coarsen_size=6,
                 min_coarsen_ratio=0.9,
                 seed=11,
-                dtype=dtype_str,
+                dtype=dtype_enum,
             )
             yh2 = eg.YifanHuSolver(
                 graph,
@@ -125,12 +133,12 @@ class TestForceBundlingAndValidation(unittest.TestCase):
                 min_coarsen_size=6,
                 min_coarsen_ratio=0.9,
                 seed=11,
-                dtype=dtype_str,
+                dtype=dtype_enum,
             )
             self.assertGreaterEqual(yh1.num_levels, 2)
             self.assertEqual(yh1.current_level, yh1.num_levels - 1)
             self.assertEqual(yh1.num_nodes, n)
-            self.assertEqual(yh1.dtype, dtype_str)
+            self.assertEqual(yh1.dtype, dtype_enum)
             self.assertIn("YifanHuSolver", repr(yh1))
 
             yh1.run(l_run)
@@ -147,20 +155,21 @@ class TestForceBundlingAndValidation(unittest.TestCase):
             [[float(c), float(r)] for r in range(3) for c in range(3)],
             dtype=np.float64,
         )
-        for dtype_str in ("float64", "float32"):
-            layout = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            layout = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
             poly_run = eg.EdgePolylines.straight_line(graph, layout)
             poly_step = eg.EdgePolylines.straight_line(graph, layout)
             f_run = eg.FdebSolver(poly_run, cycles=3, steps_per_cycle=6)
             f_step = eg.FdebSolver(poly_step, cycles=3, steps_per_cycle=6)
 
-            self.assertEqual(f_run.dtype, dtype_str)
+            self.assertEqual(f_run.dtype, dtype_enum)
             self.assertEqual(f_run.num_edges, graph.num_edges)
-            self.assertEqual(f_run.status, "initialized")
+            self.assertEqual(f_run.status, eg.SolverStatus.Initialized)
             self.assertIn("FdebSolver", repr(f_run))
 
             status = f_run.run(poly_run)
-            self.assertEqual(status, "completed")
+            self.assertEqual(status, eg.SolverStatus.Completed)
             self.assertTrue(f_run.is_finished)
 
             f_step.step(poly_step)
@@ -177,7 +186,9 @@ class TestForceBundlingAndValidation(unittest.TestCase):
             self.assertEqual(int(offsets[-1]), pts_run.shape[0])
             self.assertEqual(pts_run.ndim, 2)
             self.assertEqual(pts_run.shape[1], 2)
-            self.assertEqual(pts_run.dtype, np.float32 if dtype_str == "float32" else np.float64)
+            self.assertEqual(
+                pts_run.dtype, np.float32 if dtype_enum == eg.Dtype.Float32 else np.float64
+            )
             self.assertTrue(np.all(np.isfinite(pts_run)))
             np.testing.assert_array_equal(offsets, poly_step.edge_offsets())
             np.testing.assert_array_equal(pts_run, pts_step)
@@ -190,7 +201,7 @@ class TestForceBundlingAndValidation(unittest.TestCase):
 
         # No panics on bad inputs / domain errors
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.TFdpSolver(graph, backend="invalid")  # type: ignore[arg-type]
+            (TypeError,), lambda: eg.TFdpSolver(graph, backend="invalid")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.TFdpSolver(graph, momentum=1.0)
@@ -256,6 +267,10 @@ class TestForceBundlingAndValidation(unittest.TestCase):
             lambda: eg.project_layout_axis(layout, 2, []),
         )
         self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.project_layout_axis(layout, "x", []),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
             (ValueError,),
             lambda: eg.project_1d(
                 np.array([0.0, 1.0], dtype=np.float64),
@@ -267,7 +282,7 @@ class TestForceBundlingAndValidation(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.assign_layers(undir))
         dag = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True)
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.assign_layers(dag, method="unknown")
+            (TypeError,), lambda: eg.assign_layers(dag, method="unknown")  # type: ignore[arg-type]
         )
         poly = eg.EdgePolylines.straight_line(graph, layout)
         bad_poly = eg.EdgePolylines.straight_line(_make_grid(2, 2), eg.Layout2d.zeros(4))

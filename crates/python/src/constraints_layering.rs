@@ -3,8 +3,8 @@
 use egraph::{core as egraph_core, layout as egraph_layout};
 use egraph_core::NodeExtents2d;
 use egraph_layout::{
-    ConstraintProjector, LayeringMethod, SeparationConstraint,
-    assign_layers as layout_assign_layers, cycle_edges as layout_cycle_edges,
+    ConstraintProjector, SeparationConstraint, assign_layers as layout_assign_layers,
+    cycle_edges as layout_cycle_edges,
     generate_layered_constraints as layout_generate_layered_constraints,
     project_clustered_rectangle_no_overlap_2d as layout_project_clustered_rectangle_no_overlap_2d,
     project_rectangle_no_overlap_2d as layout_project_rectangle_no_overlap_2d,
@@ -17,25 +17,16 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{LayoutAxisArg, PyLayeringMethod};
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictUsize, core_error_to_py, extract_u32_1d,
-    is_non_sequence_container, normalize_enum_key,
+    is_non_sequence_container,
 };
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{
     SolverLayout, extract_solver_layout, vec_f64_to_f32_checked, write_back_solver_layout,
 };
-
-fn parse_layering_method(raw: &str) -> Result<LayeringMethod, String> {
-    match normalize_enum_key(raw).as_str() {
-        "longestpath" | "lp" => Ok(LayeringMethod::LongestPath),
-        "networksimplex" | "ns" | "simplex" => Ok(LayeringMethod::NetworkSimplex),
-        _ => Err(format!(
-            "unknown layering method {raw:?}; expected 'longest_path' or 'network_simplex'"
-        )),
-    }
-}
 
 /// One-dimensional separation constraint `coord[left] + gap <= coord[right]` for 2D layouts.
 #[pyclass(name = "SeparationConstraint", module = "egraph._core", from_py_object)]
@@ -219,7 +210,7 @@ fn project_1d(
     ))
 }
 
-/// Project one axis (`0` for X, `1` for Y) of a `Layout2d` onto `constraints` in place.
+/// Project one axis (`LayoutAxis.X` / `0` or `LayoutAxis.Y` / `1`) of a `Layout2d` onto `constraints` in place.
 ///
 /// Releases the Python GIL during projection.
 #[pyfunction]
@@ -230,7 +221,7 @@ fn project_1d(
 fn project_layout_axis(
     py: Python<'_>,
     layout: &Bound<'_, PyLayout2d>,
-    axis: StrictUsize,
+    axis: LayoutAxisArg,
     constraints: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let c64 = extract_separation_constraints(constraints)?;
@@ -411,19 +402,19 @@ fn remove_cycles(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyCsrGraph> {
 
 /// Assign hierarchical layer indices (`0, 1, ...`) to all vertices of a directed `CsrGraph`.
 ///
-/// Supports `method="longest_path"` (default) and `method="network_simplex"`.
+/// Supports `LayeringMethod.LongestPath` (default) and `LayeringMethod.NetworkSimplex`.
 /// Returns a `uint32` NumPy array of length `graph.num_nodes` and releases the GIL.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, method = "longest_path"),
-    text_signature = "(graph, *, method='longest_path')"
+    signature = (graph, *, method = None),
+    text_signature = "(graph, *, method=None)"
 )]
 fn assign_layers<'py>(
     py: Python<'py>,
     graph: &PyCsrGraph,
-    method: &str,
+    method: Option<PyLayeringMethod>,
 ) -> PyResult<Bound<'py, PyArray1<u32>>> {
-    let parsed_method = parse_layering_method(method).map_err(invalid_input_err)?;
+    let parsed_method = method.unwrap_or(PyLayeringMethod::LongestPath).to_core();
     let g = graph.inner();
     let layers = py
         .detach(|| layout_assign_layers(&*g, parsed_method))
@@ -450,30 +441,22 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LayeringMethod, parse_layering_method};
+    use crate::enums::PyLayeringMethod;
+    use egraph::layout::LayeringMethod;
 
     #[test]
-    fn test_layering_method_parser() {
+    fn test_layering_method_enum_mapping() {
         assert_eq!(
-            parse_layering_method("longest_path").unwrap(),
+            PyLayeringMethod::LongestPath.to_core(),
             LayeringMethod::LongestPath
         );
         assert_eq!(
-            parse_layering_method("LP").unwrap(),
-            LayeringMethod::LongestPath
-        );
-        assert_eq!(
-            parse_layering_method("network_simplex").unwrap(),
+            PyLayeringMethod::NetworkSimplex.to_core(),
             LayeringMethod::NetworkSimplex
         );
         assert_eq!(
-            parse_layering_method("Network-Simplex").unwrap(),
-            LayeringMethod::NetworkSimplex
+            PyLayeringMethod::from_core(LayeringMethod::LongestPath),
+            PyLayeringMethod::LongestPath
         );
-        assert_eq!(
-            parse_layering_method("ns").unwrap(),
-            LayeringMethod::NetworkSimplex
-        );
-        assert!(parse_layering_method("coffman_graham").is_err());
     }
 }

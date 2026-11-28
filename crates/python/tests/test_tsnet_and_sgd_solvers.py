@@ -27,8 +27,8 @@ def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np
     return rng.uniform(-scale, scale, size=(n, 2)).astype(np.float64)
 
 
-def _to_float_array(coords: npt.NDArray[np.float64], dtype_str: str) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+def _to_float_array(coords: npt.NDArray[np.float64], dt: eg.Dtype) -> npt.NDArray[np.floating[Any]]:
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -47,40 +47,45 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         g = _make_grid(4, 4)
         init_coords = _seeded_coords(16, seed=11, scale=1.0)
 
-        for backend in ("fft", "linear_fft", "barnes_hut", "exact"):
-            for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for backend in (
+            eg.TsNetBackend.FitFft,
+            eg.TsNetBackend.LinearFft,
+            eg.TsNetBackend.BarnesHut,
+            eg.TsNetBackend.Exact,
+        ):
+            for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
                 kwargs: dict[str, Any] = dict(
                     backend=backend,
                     stage_iterations=(4, 4, 4),
                     seed=42,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_run = eg.TsNetSolver.pure_2hop(g, **kwargs)
                 s_step = eg.TsNetSolver.pure_2hop(g, **kwargs)
-                self.assertEqual(s_run.status, "initialized")
+                self.assertEqual(s_run.status, eg.SolverStatus.Initialized)
                 self.assertEqual(s_run.iteration, 0)
                 self.assertEqual(s_run.total_iterations, 12)
                 self.assertFalse(s_run.is_finished)
-                self.assertEqual(s_run.dtype, dtype_str)
+                self.assertEqual(s_run.dtype, dt)
 
                 l_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
                 l_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
                 view_run = l_run.coords(copy=False)
 
                 st = s_run.run(l_run)
-                self.assertEqual(st, "completed")
+                self.assertEqual(st, eg.SolverStatus.Completed)
                 self.assertTrue(s_run.is_finished)
                 self.assertEqual(s_run.iteration, 12)
-                if backend in ("fft", "linear_fft"):
+                if backend in (eg.TsNetBackend.FitFft, eg.TsNetBackend.LinearFft):
                     self.assertGreater(s_run.total_fft_2d_calls, 0)
                 else:
                     self.assertEqual(s_run.total_fft_2d_calls, 0)
 
-                self.assertEqual(s_step.run_steps(l_step, 5), "running")
+                self.assertEqual(s_step.run_steps(l_step, 5), eg.SolverStatus.Running)
                 self.assertEqual(s_step.iteration, 5)
                 while not s_step.is_finished:
                     s_step.step(l_step)
-                self.assertEqual(s_step.status, "completed")
+                self.assertEqual(s_step.status, eg.SolverStatus.Completed)
                 self.assertEqual(s_step.iteration, 12)
 
                 # Zero-copy view must reflect mutated coordinates without reallocation
@@ -106,9 +111,9 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         knn = eg.build_pure_2hop_knn(g).knn
         perps = eg.compute_nodewise_2hop_perplexities(g)
         probs = eg.compute_knn_probabilities(knn, perps)
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            s_new_def = eg.TsNetSolver(g, dtype=dtype_str)
-            s_pure_def = eg.TsNetSolver.pure_2hop(g, dtype=dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            s_new_def = eg.TsNetSolver(g, dtype=dt)
+            s_pure_def = eg.TsNetSolver.pure_2hop(g, dtype=dt)
             self.assertEqual(s_new_def.total_iterations, s_pure_def.total_iterations)
             l_new = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_pure = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
@@ -120,32 +125,60 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
             si_list = [2, 3, 2]
             stage_pairs: list[tuple[eg.TsNetSolver, eg.TsNetSolver]] = [
                 (
-                    eg.TsNetSolver(g, backend="exact", stage_iterations=si_tuple, dtype=dtype_str),
-                    eg.TsNetSolver.pure_2hop(g, backend="exact", stage_iterations=si_list, dtype=dtype_str),
-                ),
-                (
-                    eg.TsNetSolver.pure_2hop(g, backend="exact", stage_iterations=si_tuple, dtype=dtype_str),
-                    eg.TsNetSolver.pure_2hop(g, backend="exact", stage_iterations=si_list, dtype=dtype_str),
-                ),
-                (
-                    eg.TsNetSolver.from_knn(knn, perps, backend="exact", stage_iterations=si_tuple, dtype=dtype_str),
-                    eg.TsNetSolver.from_knn(knn, perps, backend="exact", stage_iterations=si_list, dtype=dtype_str),
-                ),
-                (
-                    eg.TsNetSolver.from_probabilities(probs, backend="exact", stage_iterations=si_tuple, dtype=dtype_str),
-                    eg.TsNetSolver.from_probabilities(probs, backend="exact", stage_iterations=si_list, dtype=dtype_str),
-                ),
-                (
-                    eg.TsNetSolver.from_graph_partial_bfs(
-                        g, k=8, uniform_perplexity=6.0, backend="exact", stage_iterations=si_tuple, dtype=dtype_str
-                    ),
-                    eg.TsNetSolver.from_graph_partial_bfs(
-                        g, k=8, uniform_perplexity=6.0, backend="exact", stage_iterations=si_list, dtype=dtype_str
+                    eg.TsNetSolver(g, backend=eg.TsNetBackend.Exact, stage_iterations=si_tuple, dtype=dt),
+                    eg.TsNetSolver.pure_2hop(
+                        g, backend=eg.TsNetBackend.Exact, stage_iterations=si_list, dtype=dt
                     ),
                 ),
                 (
-                    eg.TsNetSolver.from_graph_row_normalized(g, backend="exact", stage_iterations=si_tuple, dtype=dtype_str),
-                    eg.TsNetSolver.from_graph_row_normalized(g, backend="exact", stage_iterations=si_list, dtype=dtype_str),
+                    eg.TsNetSolver.pure_2hop(
+                        g, backend=eg.TsNetBackend.Exact, stage_iterations=si_tuple, dtype=dt
+                    ),
+                    eg.TsNetSolver.pure_2hop(
+                        g, backend=eg.TsNetBackend.Exact, stage_iterations=si_list, dtype=dt
+                    ),
+                ),
+                (
+                    eg.TsNetSolver.from_knn(
+                        knn, perps, backend=eg.TsNetBackend.Exact, stage_iterations=si_tuple, dtype=dt
+                    ),
+                    eg.TsNetSolver.from_knn(
+                        knn, perps, backend=eg.TsNetBackend.Exact, stage_iterations=si_list, dtype=dt
+                    ),
+                ),
+                (
+                    eg.TsNetSolver.from_probabilities(
+                        probs, backend=eg.TsNetBackend.Exact, stage_iterations=si_tuple, dtype=dt
+                    ),
+                    eg.TsNetSolver.from_probabilities(
+                        probs, backend=eg.TsNetBackend.Exact, stage_iterations=si_list, dtype=dt
+                    ),
+                ),
+                (
+                    eg.TsNetSolver.from_graph_partial_bfs(
+                        g,
+                        k=8,
+                        uniform_perplexity=6.0,
+                        backend=eg.TsNetBackend.Exact,
+                        stage_iterations=si_tuple,
+                        dtype=dt,
+                    ),
+                    eg.TsNetSolver.from_graph_partial_bfs(
+                        g,
+                        k=8,
+                        uniform_perplexity=6.0,
+                        backend=eg.TsNetBackend.Exact,
+                        stage_iterations=si_list,
+                        dtype=dt,
+                    ),
+                ),
+                (
+                    eg.TsNetSolver.from_graph_row_normalized(
+                        g, backend=eg.TsNetBackend.Exact, stage_iterations=si_tuple, dtype=dt
+                    ),
+                    eg.TsNetSolver.from_graph_row_normalized(
+                        g, backend=eg.TsNetBackend.Exact, stage_iterations=si_list, dtype=dt
+                    ),
                 ),
             ]
             for s_si, s_exp in stage_pairs:
@@ -166,39 +199,45 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
             )
 
         # from_knn (per-node & scalar perplexity), from_probabilities, and from_graph_row_normalized
-        s_knn_vec = eg.TsNetSolver.from_knn(knn, perps, backend="fit", stage_iterations=(2, 2, 2))  # type: ignore[arg-type]
-        s_knn_scalar = eg.TsNetSolver.from_knn(knn, 8.0, backend="bh", stage_iterations=(2, 2, 2))  # type: ignore[arg-type]
+        s_knn_vec = eg.TsNetSolver.from_knn(
+            knn, perps, backend=eg.TsNetBackend.FitFft, stage_iterations=(2, 2, 2)
+        )
+        s_knn_scalar = eg.TsNetSolver.from_knn(
+            knn, 8.0, backend=eg.TsNetBackend.BarnesHut, stage_iterations=(2, 2, 2)
+        )
         probs = eg.compute_knn_probabilities(knn, perps)
-        s_probs = eg.TsNetSolver.from_probabilities(probs, backend="l", stage_iterations=(2, 2, 2))  # type: ignore[arg-type]
+        s_probs = eg.TsNetSolver.from_probabilities(
+            probs, backend=eg.TsNetBackend.LinearFft, stage_iterations=(2, 2, 2)
+        )
 
         for solver in (s_knn_vec, s_knn_scalar, s_probs):
             lay = eg.Layout2d.from_coords(init_coords)
-            self.assertEqual(solver.run(lay), "completed")
+            self.assertEqual(solver.run(lay), eg.SolverStatus.Completed)
             self.assertTrue(lay.is_all_finite())
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             for max_2hop in (None, 4):
                 rn_run = eg.TsNetSolver.from_graph_row_normalized(
                     g,
                     w2=0.5,
                     max_2hop_per_node=max_2hop,
-                    backend="fit_fft",
+                    backend=eg.TsNetBackend.FitFft,
                     stage_iterations=(2, 2, 2),
                     seed=42,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 rn_step = eg.TsNetSolver.from_graph_row_normalized(
                     g,
                     w2=0.5,
                     max_2hop_per_node=max_2hop,
-                    backend="fit_fft",
+                    backend=eg.TsNetBackend.FitFft,
                     stage_iterations=(2, 2, 2),
                     seed=42,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 l_rn_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
                 l_rn_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
-                self.assertEqual(rn_run.run(l_rn_run), "completed")
+                self.assertEqual(rn_run.run(l_rn_run), eg.SolverStatus.Completed)
                 while not rn_step.is_finished:
                     rn_step.step(l_rn_step)
                 np.testing.assert_array_equal(l_rn_run.coords(copy=True), l_rn_step.coords(copy=True))
@@ -206,17 +245,32 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
                 self.assertLessEqual(rn_run.current_stage_lr, 2.0 * g.num_nodes)
 
         # Validation errors
-        self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.pure_2hop(g, backend="bad"))  # type: ignore[arg-type]
-        self.assert_no_panic_raises((TypeError,), lambda: eg.TsNetSolver.pure_2hop(g, backend=123))  # type: ignore[arg-type]
-        self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.pure_2hop(g, interpolation_order=2))
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.TsNetSolver.pure_2hop(g, backend="bad"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.TsNetSolver.pure_2hop(g, backend=123),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (ValueError,),
+            lambda: eg.TsNetSolver.pure_2hop(g, interpolation_order=2),
+        )
         self.assert_no_panic_raises((TypeError,), lambda: eg.TsNetSolver.pure_2hop(g, learning_rate=True))
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.from_graph_row_normalized(g, w2=-0.1))
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.from_graph_row_normalized(g, degree_beta=-0.1))
         rn_beta = eg.TsNetSolver.from_graph_row_normalized(
-            g, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, backend="fit_fft", stage_iterations=(2, 2, 2), seed=42
+            g,
+            w2=0.5,
+            max_2hop_per_node=4,
+            degree_beta=0.35,
+            backend=eg.TsNetBackend.FitFft,
+            stage_iterations=(2, 2, 2),
+            seed=42,
         )
         l_rn_beta = eg.Layout2d.from_coords(init_coords)
-        self.assertEqual(rn_beta.run(l_rn_beta), "completed")
+        self.assertEqual(rn_beta.run(l_rn_beta), eg.SolverStatus.Completed)
         self.assertTrue(l_rn_beta.is_all_finite())
         self.assert_no_panic_raises((ValueError,), lambda: s_probs.step(eg.Layout2d.zeros(3)))
         self.assert_no_panic_raises(
@@ -235,12 +289,12 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         perps = eg.compute_nodewise_2hop_perplexities(star)
         probs = eg.graph_row_normalized_probabilities(star)
 
-        for dtype_str in ("float64", "float32"):
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             common: dict[str, Any] = {
-                "backend": "exact",
+                "backend": eg.TsNetBackend.Exact,
                 "stage_iterations": (4, 2, 2),
                 "seed": 42,
-                "dtype": dtype_str,
+                "dtype": dt,
             }
 
             def _mk_pure(jp: bool, cfg: dict[str, Any] = common) -> eg.TsNetSolver:
@@ -272,24 +326,24 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
             for name, make_solver in ctors:
                 s_on = make_solver(True)
                 s_off = make_solver(False)
-                l_on = eg.Layout2d.from_coords(_to_float_array(init_coords, dtype_str))
-                l_off = eg.Layout2d.from_coords(_to_float_array(init_coords, dtype_str))
-                self.assertEqual(s_on.run(l_on), "completed", msg=name)
-                self.assertEqual(s_off.run(l_off), "completed", msg=name)
+                l_on = eg.Layout2d.from_coords(_to_float_array(init_coords, dt))
+                l_off = eg.Layout2d.from_coords(_to_float_array(init_coords, dt))
+                self.assertEqual(s_on.run(l_on), eg.SolverStatus.Completed, msg=name)
+                self.assertEqual(s_off.run(l_off), eg.SolverStatus.Completed, msg=name)
                 self.assertTrue(l_on.is_all_finite(), msg=name)
                 self.assertTrue(l_off.is_all_finite(), msg=name)
                 coords_on = l_on.coords(copy=True)
                 coords_off = l_off.coords(copy=True)
                 self.assertFalse(
                     np.allclose(coords_on, coords_off, atol=1e-6, rtol=1e-6),
-                    msg=f"{name} ({dtype_str}): expected jacobi_precondition=True vs False to differ on star hub",
+                    msg=f"{name} ({dt}): expected jacobi_precondition=True vs False to differ on star hub",
                 )
                 r_hub_on = float(np.hypot(coords_on[0, 0], coords_on[0, 1]))
                 r_hub_off = float(np.hypot(coords_off[0, 0], coords_off[0, 1]))
                 self.assertLess(
                     r_hub_on,
                     r_hub_off,
-                    msg=f"{name} ({dtype_str}): expected jacobi_precondition=True to reduce hub overshoot ({r_hub_on} >= {r_hub_off})",
+                    msg=f"{name} ({dt}): expected jacobi_precondition=True to reduce hub overshoot ({r_hub_on} >= {r_hub_off})",
                 )
 
         # Non-bool values must raise TypeError cleanly without PanicException
@@ -312,21 +366,27 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
 
         # 1. from_pairs & from_pairs_with_hinges + schedule families + bit-exact f64 & f32
         c4_base = _seeded_coords(4, seed=9, scale=0.5)
-        for sched in ("exponential", "linear", "quadratic", "reciprocal", "constant"):
-            for dtype_str in ("float64", "float32"):
+        for sched in (
+            eg.SgdScheduleKind.Exponential,
+            eg.SgdScheduleKind.Linear,
+            eg.SgdScheduleKind.Quadratic,
+            eg.SgdScheduleKind.Reciprocal,
+            eg.SgdScheduleKind.Constant,
+        ):
+            for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
                 s_run = eg.SgdSolver.from_pairs(
-                    4, [0, 1, 2], [1, 2, 3], [1.0, 1.0, 1.0], iterations=10, schedule=sched, seed=42, dtype=dtype_str
+                    4, [0, 1, 2], [1, 2, 3], [1.0, 1.0, 1.0], iterations=10, schedule=sched, seed=42, dtype=dt
                 )
                 s_step = eg.SgdSolver.from_pairs(
-                    4, [0, 1, 2], [1, 2, 3], [1.0, 1.0, 1.0], iterations=10, schedule=sched, seed=42, dtype=dtype_str
+                    4, [0, 1, 2], [1, 2, 3], [1.0, 1.0, 1.0], iterations=10, schedule=sched, seed=42, dtype=dt
                 )
-                c4 = _to_float_array(c4_base, dtype_str)
+                c4 = _to_float_array(c4_base, dt)
                 l_run = eg.Layout2d.from_coords(c4)
                 l_step = eg.Layout2d.from_coords(c4)
                 self.assertEqual(s_run.num_springs, 3)
                 self.assertEqual(s_run.num_hinges, 0)
                 self.assertGreater(s_run.current_eta, 0.0)
-                self.assertEqual(s_run.run(l_run), "completed")
+                self.assertEqual(s_run.run(l_run), eg.SolverStatus.Completed)
                 self.assertEqual(s_run.current_eta, 0.0)
                 s_step.run_steps(l_step, 4)
                 while not s_step.is_finished:
@@ -347,7 +407,7 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         self.assertEqual(sh.num_springs, 1)
         self.assertEqual(sh.num_hinges, 1)
         lh = eg.Layout2d.from_coords([[0.0, 0.0], [3.0, 0.0], [0.0, 0.2]])
-        self.assertEqual(sh.run(lh), "completed")
+        self.assertEqual(sh.run(lh), eg.SolverStatus.Completed)
         self.assertTrue(lh.is_all_finite())
 
         sh_kw = eg.SgdSolver.from_pairs_with_hinges(
@@ -374,9 +434,9 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         lm = eg.compute_regularized_dog_varadhan_landmarks(g, degree=20, num_landmarks=8, seed=42)
         emb = eg.chebyshev_dog_jl_embedding(g, degree=20, jl_dim=8, seed=42)
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            s_new = eg.SgdSolver(g, dtype=dtype_str)
-            s_full_def = eg.SgdSolver.full(g, dtype=dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            s_new = eg.SgdSolver(g, dtype=dt)
+            s_full_def = eg.SgdSolver.full(g, dtype=dt)
             self.assertEqual(s_new.total_iterations, 60)
             l_new = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_full_def = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
@@ -386,10 +446,10 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
 
         s_full = eg.SgdSolver.full(g, iterations=15, seed=42)
         s_dog = eg.SgdSolver.sparse_barrier_dog(
-            g, degree=20, num_landmarks=8, barrier_sym="sym_max", iterations=15, seed=42
+            g, degree=20, num_landmarks=8, barrier_sym=eg.BarrierSymmetry.SymMax, iterations=15, seed=42
         )
         s_lm = eg.SgdSolver.sparse_barrier_from_landmarks(
-            g, lm, pivots=[0, 5, 10, 15], barrier_sym="sym_avg", iterations=15, seed=42
+            g, lm, pivots=[0, 5, 10, 15], barrier_sym=eg.BarrierSymmetry.SymAvg, iterations=15, seed=42
         )
         s_rp = eg.SgdSolver.random_pair(g, pairs_per_node=4, iterations=15, seed=42)
         s_om = eg.SgdSolver.omega(g, emb, k=4, min_dist=1e-3, iterations=15, seed=42)
@@ -406,29 +466,33 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
 
         for solver in (s_full, s_dog, s_lm, s_rp, s_om, s_st):
             lay = eg.Layout2d.from_coords(init_coords)
-            self.assertEqual(solver.run(lay), "completed")
+            self.assertEqual(solver.run(lay), eg.SolverStatus.Completed)
             self.assertTrue(lay.is_all_finite())
 
         # 3. Non-Euclidean manifold stepping across all 3 manifolds & both dtypes
-        for kind in ("hyperbolic", "spherical", "torus"):
-            for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-                ms_run = eg.SgdSolver.full(g, target="manifold2d", iterations=10, seed=42, dtype=dtype_str)
-                ms_step = eg.SgdSolver.full(g, target="manifold2d", iterations=10, seed=42, dtype=dtype_str)
+        for kind in (
+            eg.ManifoldKind.HyperbolicPoincare,
+            eg.ManifoldKind.Spherical,
+            eg.ManifoldKind.Torus2d,
+        ):
+            for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+                ms_run = eg.SgdSolver.full(g, target=eg.TargetKind.Manifold2d, iterations=10, seed=42, dtype=dt)
+                ms_step = eg.SgdSolver.full(g, target=eg.TargetKind.Manifold2d, iterations=10, seed=42, dtype=dt)
                 ml_run = eg.ManifoldLayout2d.from_coords(kind, (init_coords * 0.25).astype(np_dtype))
                 ml_step = eg.ManifoldLayout2d.from_coords(kind, (init_coords * 0.25).astype(np_dtype))
 
-                self.assertEqual(ms_run.run(ml_run), "completed")
-                self.assertEqual(ms_step.run_steps(ml_step, 4), "running")
+                self.assertEqual(ms_run.run(ml_run), eg.SolverStatus.Completed)
+                self.assertEqual(ms_step.run_steps(ml_step, 4), eg.SolverStatus.Running)
                 while not ms_step.is_finished:
                     ms_step.step(ml_step)
-                self.assertEqual(ms_step.status, "completed")
+                self.assertEqual(ms_step.status, eg.SolverStatus.Completed)
                 np.testing.assert_array_equal(ml_run.coords(), ml_step.coords())
 
                 c_out = ml_run.coords()
                 self.assertTrue(np.all(np.isfinite(c_out)))
-                if kind == "hyperbolic":
+                if kind == eg.ManifoldKind.HyperbolicPoincare:
                     self.assertTrue(np.all(c_out[:, 0] ** 2 + c_out[:, 1] ** 2 < 1.0))
-                elif kind == "spherical":
+                elif kind == eg.ManifoldKind.Spherical:
                     self.assertTrue(np.all((c_out[:, 0] >= 0.0) & (c_out[:, 0] < 2.0 * math.pi)))
                     self.assertTrue(np.all((c_out[:, 1] >= 0.0) & (c_out[:, 1] <= math.pi)))
                 else:
@@ -436,10 +500,12 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
 
         # Validation errors
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.SgdSolver.full(g, schedule="cosine")
+            (TypeError,),
+            lambda: eg.SgdSolver.full(g, schedule="cosine"),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.SgdSolver.sparse_barrier_dog(g, barrier_sym="sym_min")
+            (TypeError,),
+            lambda: eg.SgdSolver.sparse_barrier_dog(g, barrier_sym="sym_min"),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (TypeError,), lambda: eg.SgdSolver.full(g, iterations=True)

@@ -2,115 +2,93 @@ use egraph::{core as egraph_core, layout as egraph_layout, spatial as egraph_spa
 use egraph_core::SolverStatus;
 use egraph_layout::{
     BackboneLayoutMode, BarrierSymmetry, ClusterRefineMethod, CoarseDistanceBackend,
-    CoarseEdgeLengthMode, ForbidVariant, FrBackend, GibBoxLayoutMode, GibIntraLayoutMode,
-    GraphCneObjective, LinLogRepulsion, OrtmannPivotStrategy, SelLayoutBackend, SelWeightMapping,
-    SfcCurveKind, SgdScheduleKind,
+    CoarseEdgeLengthMode, ForbidVariant, GibBoxLayoutMode, GibIntraLayoutMode, GraphCneObjective,
+    LinLogRepulsion, OrtmannPivotStrategy, SelLayoutBackend, SelWeightMapping, SfcCurveKind,
+    SgdScheduleKind,
 };
 use egraph_spatial::DensityFieldKernel;
 
-use crate::ffi_convert::solver_status_str;
+use crate::enums::{
+    PyBackboneLayoutMode, PyBarrierSymmetry, PyClusterRefineMethod, PyCoarseDistanceBackend,
+    PyCoarseEdgeLengthMode, PyDensityFieldKernel, PyDtype, PyForbidVariant, PyFrBackend,
+    PyGibBoxLayoutMode, PyGibIntraLayoutMode, PyGraphCneObjective, PyLinLogRepulsion,
+    PyOrtmannPivotStrategy, PySelLayoutBackend, PySelWeightMapping, PySfcCurveKind,
+    PySgdScheduleKind, PySolverStatus, PyTargetKind, PyTsNetBackend,
+};
+use crate::ffi_convert::ScalarDtype;
 
-use super::backbone::parse_backbone_layout_mode;
-use super::cluster_refine::parse_cluster_refine_method;
-use super::coarse_backbone::{parse_coarse_distance_backend, parse_coarse_edge_length_mode};
-use super::force_baselines::{parse_sel_layout_backend, parse_sel_weight_mapping};
-use super::force_classic::parse_linlog_repulsion;
-use super::force_fr::{FrBackendChoice, parse_fr_backend, parse_fr_backend_choice};
-use super::graph_cne::parse_graph_cne_objective;
-use super::group_in_a_box::{parse_gib_box_mode, parse_gib_intra_mode};
-use super::overlap_tree_forbid::parse_forbid_variant;
-use super::screened_poisson_field::parse_density_field_kernel;
-use super::sfc::parse_sfc_curve_kind;
-use super::sgd_barrier::parse_barrier_symmetry;
-use super::sgd_baselines::parse_ortmann_pivot_strategy;
-use super::sgd_core::{default_inv_sq_weights, parse_sgd_schedule_kind};
-use super::tsnet_config::TsNetBackendChoice;
+use super::sgd_core::default_inv_sq_weights;
 
 #[test]
-fn test_tsnet_and_sgd_enum_parsers_and_weights() {
+fn test_tsnet_and_sgd_enum_mappings_and_weights() {
+    assert_eq!(PyTsNetBackend::Auto.repr_str(), "TsNetBackend.Auto");
+    assert_eq!(PyTsNetBackend::Auto2d.repr_str(), "TsNetBackend.Auto2d");
+    assert_eq!(PyTsNetBackend::Auto3d.repr_str(), "TsNetBackend.Auto3d");
+    assert_eq!(PyTsNetBackend::Exact.repr_str(), "TsNetBackend.Exact");
     assert_eq!(
-        TsNetBackendChoice::parse_str("auto").unwrap(),
-        TsNetBackendChoice::Auto
+        PyTsNetBackend::BarnesHut.repr_str(),
+        "TsNetBackend.BarnesHut"
     );
+    assert_eq!(PyTsNetBackend::FitFft.repr_str(), "TsNetBackend.FitFft");
     assert_eq!(
-        TsNetBackendChoice::parse_str("auto2d").unwrap(),
-        TsNetBackendChoice::Auto2d
+        PyTsNetBackend::LinearFft.repr_str(),
+        "TsNetBackend.LinearFft"
     );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("auto3d").unwrap(),
-        TsNetBackendChoice::Auto3d
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("EXACT").unwrap(),
-        TsNetBackendChoice::Exact
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("barnes-hut").unwrap(),
-        TsNetBackendChoice::BarnesHut
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("bh").unwrap(),
-        TsNetBackendChoice::BarnesHut
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("fft_interpolation").unwrap(),
-        TsNetBackendChoice::FitFft
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("FIt").unwrap(),
-        TsNetBackendChoice::FitFft
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("linear_fft").unwrap(),
-        TsNetBackendChoice::LinearFft
-    );
-    assert_eq!(
-        TsNetBackendChoice::parse_str("L").unwrap(),
-        TsNetBackendChoice::LinearFft
-    );
-    assert!(TsNetBackendChoice::parse_str("unknown").is_err());
 
     assert_eq!(
-        parse_sgd_schedule_kind("EXPONENTIAL").unwrap(),
+        PySgdScheduleKind::Exponential.to_core(),
         SgdScheduleKind::Exponential
     );
+    assert_eq!(PySgdScheduleKind::Linear.to_core(), SgdScheduleKind::Linear);
     assert_eq!(
-        parse_sgd_schedule_kind("linear").unwrap(),
-        SgdScheduleKind::Linear
-    );
-    assert_eq!(
-        parse_sgd_schedule_kind("Quadratic").unwrap(),
+        PySgdScheduleKind::Quadratic.to_core(),
         SgdScheduleKind::Quadratic
     );
     assert_eq!(
-        parse_sgd_schedule_kind("reciprocal").unwrap(),
+        PySgdScheduleKind::Reciprocal.to_core(),
         SgdScheduleKind::Reciprocal
     );
     assert_eq!(
-        parse_sgd_schedule_kind("constant").unwrap(),
+        PySgdScheduleKind::Constant.to_core(),
         SgdScheduleKind::Constant
     );
     assert_eq!(
-        parse_sgd_schedule_kind("squared").unwrap(),
+        PySgdScheduleKind::Squared.to_core(),
         SgdScheduleKind::Squared
     );
-    assert!(parse_sgd_schedule_kind("cosine").is_err());
+
+    assert_eq!(PyBarrierSymmetry::SymMax.to_core(), BarrierSymmetry::SymMax);
+    assert_eq!(PyBarrierSymmetry::SymAvg.to_core(), BarrierSymmetry::SymAvg);
 
     assert_eq!(
-        parse_barrier_symmetry("sym_max").unwrap(),
-        BarrierSymmetry::SymMax
+        PySolverStatus::from_core(SolverStatus::Initialized),
+        PySolverStatus::Initialized
     );
     assert_eq!(
-        parse_barrier_symmetry("SymAvg").unwrap(),
-        BarrierSymmetry::SymAvg
+        PySolverStatus::from_core(SolverStatus::Running),
+        PySolverStatus::Running
     );
-    assert!(parse_barrier_symmetry("sym_min").is_err());
+    assert_eq!(
+        PySolverStatus::from_core(SolverStatus::Converged),
+        PySolverStatus::Converged
+    );
+    assert_eq!(
+        PySolverStatus::from_core(SolverStatus::Completed),
+        PySolverStatus::Completed
+    );
+    assert_eq!(
+        PySolverStatus::from_core(SolverStatus::Failed),
+        PySolverStatus::Failed
+    );
+    assert_eq!(
+        PySolverStatus::Completed.repr_str(),
+        "SolverStatus.Completed"
+    );
 
-    assert_eq!(solver_status_str(SolverStatus::Initialized), "initialized");
-    assert_eq!(solver_status_str(SolverStatus::Running), "running");
-    assert_eq!(solver_status_str(SolverStatus::Converged), "converged");
-    assert_eq!(solver_status_str(SolverStatus::Completed), "completed");
-    assert_eq!(solver_status_str(SolverStatus::Failed), "failed");
+    assert_eq!(PyDtype::Float64.to_scalar(), ScalarDtype::F64);
+    assert_eq!(PyDtype::Float32.to_scalar(), ScalarDtype::F32);
+    assert_eq!(PyDtype::from_scalar(ScalarDtype::F32), PyDtype::Float32);
+    assert_eq!(PyTargetKind::Layout2d.repr_str(), "TargetKind.Layout2d");
 
     let w = default_inv_sq_weights(&[2.0, 0.0, f64::NAN]);
     assert!((w[0] - 0.25).abs() < 1e-12);
@@ -119,261 +97,149 @@ fn test_tsnet_and_sgd_enum_parsers_and_weights() {
 }
 
 #[test]
-fn test_field_repulsion_backend_parser() {
+fn test_coarse_backbone_and_density_field_enum_mappings() {
     assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("ibfft").unwrap(),
-        super::t_fdp::TFdpBackendChoice::IbFft
-    );
-    assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("IB_FFT").unwrap(),
-        super::t_fdp::TFdpBackendChoice::IbFft
-    );
-    assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("fft").unwrap(),
-        super::t_fdp::TFdpBackendChoice::IbFft
-    );
-    assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("barnes_hut").unwrap(),
-        super::t_fdp::TFdpBackendChoice::BarnesHut
-    );
-    assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("bh").unwrap(),
-        super::t_fdp::TFdpBackendChoice::BarnesHut
-    );
-    assert_eq!(
-        super::t_fdp::TFdpBackendChoice::parse_str("EXACT").unwrap(),
-        super::t_fdp::TFdpBackendChoice::Exact
-    );
-    assert!(super::t_fdp::TFdpBackendChoice::parse_str("quadtree").is_err());
-}
-
-#[test]
-fn test_coarse_backbone_and_density_field_parsers() {
-    assert_eq!(
-        parse_coarse_edge_length_mode("conductance_inverse").unwrap(),
+        PyCoarseEdgeLengthMode::ConductanceInverse.to_core(),
         CoarseEdgeLengthMode::ConductanceInverse
     );
     assert_eq!(
-        parse_coarse_edge_length_mode("rcf").unwrap(),
+        PyCoarseEdgeLengthMode::ResistanceCurvatureFlow.to_core(),
         CoarseEdgeLengthMode::ResistanceCurvatureFlow
     );
-    assert!(parse_coarse_edge_length_mode("invalid").is_err());
 
     assert_eq!(
-        parse_coarse_distance_backend("rhgh").unwrap(),
+        PyCoarseDistanceBackend::Rhgh.to_core(),
         CoarseDistanceBackend::Rhgh
     );
     assert_eq!(
-        parse_coarse_distance_backend("chebyshev_dog").unwrap(),
+        PyCoarseDistanceBackend::ChebyshevDog.to_core(),
         CoarseDistanceBackend::ChebyshevDog
     );
     assert_eq!(
-        parse_coarse_distance_backend("sp").unwrap(),
+        PyCoarseDistanceBackend::ShortestPath.to_core(),
         CoarseDistanceBackend::ShortestPath
     );
-    assert!(parse_coarse_distance_backend("unknown").is_err());
 
     assert_eq!(
-        parse_density_field_kernel("screened_poisson").unwrap(),
+        PyDensityFieldKernel::ScreenedPoisson.to_core(),
         DensityFieldKernel::ScreenedPoisson
     );
     assert_eq!(
-        parse_density_field_kernel("single_gaussian").unwrap(),
+        PyDensityFieldKernel::SingleGaussian.to_core(),
         DensityFieldKernel::SingleGaussian
     );
-    assert!(parse_density_field_kernel("invalid_kernel").is_err());
+    assert_eq!(
+        PyDensityFieldKernel::from_core(DensityFieldKernel::SingleGaussian),
+        PyDensityFieldKernel::SingleGaussian
+    );
 }
 
 #[test]
-fn test_force_backbone_cluster_and_overlap_parsers() {
+fn test_force_backbone_cluster_and_overlap_enum_mappings() {
     assert_eq!(
-        parse_linlog_repulsion("edge_repulsion").unwrap(),
+        PyLinLogRepulsion::EdgeRepulsion.to_core(),
         LinLogRepulsion::EdgeRepulsion
     );
     assert_eq!(
-        parse_linlog_repulsion("node").unwrap(),
+        PyLinLogRepulsion::NodeRepulsion.to_core(),
         LinLogRepulsion::NodeRepulsion
     );
-    assert!(parse_linlog_repulsion("invalid").is_err());
 
-    assert_eq!(parse_fr_backend("exact").unwrap(), FrBackend::exact());
-    assert_eq!(
-        parse_fr_backend("barnes-hut").unwrap(),
-        FrBackend::barnes_hut(1.2)
-    );
-    assert_eq!(parse_fr_backend("bh").unwrap(), FrBackend::barnes_hut(1.2));
-    assert_eq!(parse_fr_backend("GRID").unwrap(), FrBackend::grid());
-    assert_eq!(
-        parse_fr_backend_choice("auto").unwrap(),
-        FrBackendChoice::Auto
-    );
-    assert!(parse_fr_backend("fft").is_err());
+    assert_eq!(PyFrBackend::Auto.repr_str(), "FrBackend.Auto");
+    assert_eq!(PyFrBackend::Exact.repr_str(), "FrBackend.Exact");
+    assert_eq!(PyFrBackend::BarnesHut.repr_str(), "FrBackend.BarnesHut");
+    assert_eq!(PyFrBackend::Grid.repr_str(), "FrBackend.Grid");
 
     assert_eq!(
-        parse_backbone_layout_mode("stress").unwrap(),
+        PyBackboneLayoutMode::StressMajorization.to_core(),
         BackboneLayoutMode::StressMajorization
     );
-    assert_eq!(
-        parse_backbone_layout_mode("stress_majorization").unwrap(),
-        BackboneLayoutMode::StressMajorization
-    );
-    assert_eq!(
-        parse_backbone_layout_mode("sgd").unwrap(),
-        BackboneLayoutMode::Sgd
-    );
-    assert!(parse_backbone_layout_mode("fr").is_err());
+    assert_eq!(PyBackboneLayoutMode::Sgd.to_core(), BackboneLayoutMode::Sgd);
 
     assert_eq!(
-        parse_cluster_refine_method("k-means").unwrap(),
+        PyClusterRefineMethod::Kmeans.to_core(),
         ClusterRefineMethod::Kmeans
     );
     assert_eq!(
-        parse_cluster_refine_method("HAC").unwrap(),
+        PyClusterRefineMethod::Hac.to_core(),
         ClusterRefineMethod::Hac
     );
-    assert!(parse_cluster_refine_method("spectral").is_err());
 
     assert_eq!(
-        parse_gib_box_mode("treemap").unwrap(),
+        PyGibBoxLayoutMode::SquarifiedTreemap.to_core(),
         GibBoxLayoutMode::SquarifiedTreemap
     );
     assert_eq!(
-        parse_gib_box_mode("tr-gib").unwrap(),
-        GibBoxLayoutMode::SquarifiedTreemap
-    );
-    assert_eq!(
-        parse_gib_box_mode("force_directed").unwrap(),
+        PyGibBoxLayoutMode::ForceDirected.to_core(),
         GibBoxLayoutMode::ForceDirected
     );
-    assert_eq!(
-        parse_gib_box_mode("fd_gib").unwrap(),
-        GibBoxLayoutMode::ForceDirected
-    );
-    assert!(parse_gib_box_mode("circle").is_err());
 
-    assert_eq!(parse_gib_intra_mode("fr").unwrap(), GibIntraLayoutMode::Fr);
+    assert_eq!(PyGibIntraLayoutMode::Fr.to_core(), GibIntraLayoutMode::Fr);
     assert_eq!(
-        parse_gib_intra_mode("sgd_full").unwrap(),
+        PyGibIntraLayoutMode::SgdFull.to_core(),
         GibIntraLayoutMode::SgdFull
     );
     assert_eq!(
-        parse_gib_intra_mode("yifan_hu").unwrap(),
+        PyGibIntraLayoutMode::YifanHu.to_core(),
         GibIntraLayoutMode::YifanHu
     );
-    assert!(parse_gib_intra_mode("tsnet").is_err());
 
+    assert_eq!(PyForbidVariant::Forbid.to_core(), ForbidVariant::Forbid);
     assert_eq!(
-        parse_forbid_variant("forbid").unwrap(),
-        ForbidVariant::Forbid
-    );
-    assert_eq!(
-        parse_forbid_variant("forbid_prime").unwrap(),
+        PyForbidVariant::ForbidPrime.to_core(),
         ForbidVariant::ForbidPrime
     );
     assert_eq!(
-        parse_forbid_variant("forbid'").unwrap(),
-        ForbidVariant::ForbidPrime
-    );
-    assert_eq!(
-        parse_forbid_variant("sparse_forbid").unwrap(),
+        PyForbidVariant::SparseForbid.to_core(),
         ForbidVariant::SparseForbid
     );
-    assert!(parse_forbid_variant("prism").is_err());
 }
 
 #[test]
-fn test_baseline_and_sfc_solver_parsers() {
+fn test_baseline_and_sfc_enum_mappings() {
     assert_eq!(
-        parse_ortmann_pivot_strategy("kmeans_sp").unwrap(),
+        PyOrtmannPivotStrategy::KmeansSp.to_core(),
         OrtmannPivotStrategy::KMeansSp
     );
     assert_eq!(
-        parse_ortmann_pivot_strategy("kmeans").unwrap(),
-        OrtmannPivotStrategy::KMeansSp
-    );
-    assert_eq!(
-        parse_ortmann_pivot_strategy("maxmin-random-sp").unwrap(),
+        PyOrtmannPivotStrategy::MaxminRandomSp.to_core(),
         OrtmannPivotStrategy::MaxMinRandomSp
     );
     assert_eq!(
-        parse_ortmann_pivot_strategy("MaxMin_SP").unwrap(),
+        PyOrtmannPivotStrategy::MaxminSp.to_core(),
         OrtmannPivotStrategy::MaxMinSp
     );
-    assert!(parse_ortmann_pivot_strategy("random").is_err());
 
     assert_eq!(
-        parse_graph_cne_objective("infonce").unwrap(),
+        PyGraphCneObjective::InfoNce.to_core(),
         GraphCneObjective::InfoNce
     );
     assert_eq!(
-        parse_graph_cne_objective("InfoNCE").unwrap(),
-        GraphCneObjective::InfoNce
-    );
-    assert_eq!(
-        parse_graph_cne_objective("neg_tsne").unwrap(),
+        PyGraphCneObjective::NegTSne.to_core(),
         GraphCneObjective::NegTSne
     );
-    assert_eq!(
-        parse_graph_cne_objective("neg-tsne").unwrap(),
-        GraphCneObjective::NegTSne
-    );
-    assert!(parse_graph_cne_objective("umap").is_err());
 
     assert_eq!(
-        parse_sel_weight_mapping("sigmoid").unwrap(),
+        PySelWeightMapping::Sigmoid.to_core(),
         SelWeightMapping::Sigmoid
     );
     assert_eq!(
-        parse_sel_weight_mapping("linear").unwrap(),
+        PySelWeightMapping::Linear.to_core(),
         SelWeightMapping::Linear
     );
+    assert_eq!(PySelWeightMapping::Tanh.to_core(), SelWeightMapping::Tanh);
     assert_eq!(
-        parse_sel_weight_mapping("TANH").unwrap(),
-        SelWeightMapping::Tanh
-    );
-    assert_eq!(
-        parse_sel_weight_mapping("custom_logistic").unwrap(),
+        PySelWeightMapping::CustomLogistic.to_core(),
         SelWeightMapping::CustomLogistic
     );
     assert_eq!(
-        parse_sel_weight_mapping("logistic").unwrap(),
-        SelWeightMapping::CustomLogistic
-    );
-    assert_eq!(
-        parse_sel_weight_mapping("binary").unwrap(),
+        PySelWeightMapping::Binary.to_core(),
         SelWeightMapping::Binary
     );
-    assert!(parse_sel_weight_mapping("relu").is_err());
 
-    assert_eq!(
-        parse_sel_layout_backend("fr").unwrap(),
-        SelLayoutBackend::Fr
-    );
-    assert_eq!(
-        parse_sel_layout_backend("fruchterman_reingold").unwrap(),
-        SelLayoutBackend::Fr
-    );
-    assert_eq!(
-        parse_sel_layout_backend("t_fdp").unwrap(),
-        SelLayoutBackend::TFdp
-    );
-    assert_eq!(
-        parse_sel_layout_backend("t-fdp").unwrap(),
-        SelLayoutBackend::TFdp
-    );
-    assert!(parse_sel_layout_backend("fa2").is_err());
+    assert_eq!(PySelLayoutBackend::Fr.to_core(), SelLayoutBackend::Fr);
+    assert_eq!(PySelLayoutBackend::TFdp.to_core(), SelLayoutBackend::TFdp);
 
-    assert_eq!(
-        parse_sfc_curve_kind("hilbert").unwrap(),
-        SfcCurveKind::Hilbert
-    );
-    assert_eq!(
-        parse_sfc_curve_kind("Morton").unwrap(),
-        SfcCurveKind::Morton
-    );
-    assert_eq!(
-        parse_sfc_curve_kind("z_order").unwrap(),
-        SfcCurveKind::Morton
-    );
-    assert!(parse_sfc_curve_kind("peano").is_err());
+    assert_eq!(PySfcCurveKind::Hilbert.to_core(), SfcCurveKind::Hilbert);
+    assert_eq!(PySfcCurveKind::Morton.to_core(), SfcCurveKind::Morton);
 }

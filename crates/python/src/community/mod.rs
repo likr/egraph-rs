@@ -9,10 +9,9 @@ mod tests;
 use egraph::clustering as egraph_clustering;
 use egraph::core as egraph_core;
 use egraph_clustering::{
-    KMeansConfig, LabelPropagationConfig, LeidenConfig, LeidenObjective, LouvainConfig,
-    SpectralClusteringConfig, coarsen_graph as clu_coarsen_graph,
-    kmeans_plus_plus as clu_kmeans_plus_plus, label_propagation as clu_label_propagation,
-    leiden as clu_leiden, louvain as clu_louvain,
+    KMeansConfig, LabelPropagationConfig, LeidenConfig, LouvainConfig, SpectralClusteringConfig,
+    coarsen_graph as clu_coarsen_graph, kmeans_plus_plus as clu_kmeans_plus_plus,
+    label_propagation as clu_label_propagation, leiden as clu_leiden, louvain as clu_louvain,
     project_clustered_layout as clu_project_clustered_layout,
     spectral_clustering as clu_spectral_clustering,
 };
@@ -26,21 +25,10 @@ use self::results::{
 };
 use crate::array_extract::extract_f64_2d;
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{invalid_input_err, non_finite_value_err};
-use crate::ffi_convert::{
-    StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d, normalize_enum_key,
-};
+use crate::enums::PyLeidenObjective;
+use crate::errors::non_finite_value_err;
+use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
-
-pub(super) fn parse_leiden_objective(raw: &str) -> Result<LeidenObjective, String> {
-    match normalize_enum_key(raw).as_str() {
-        "modularity" | "mod" => Ok(LeidenObjective::Modularity),
-        "cpm" | "constantpottsmodel" => Ok(LeidenObjective::Cpm),
-        _ => Err(format!(
-            "unknown Leiden objective {raw:?}; expected 'modularity' or 'cpm'"
-        )),
-    }
-}
 
 /// Cluster `points` of shape `(N, D)` using deterministic K-Means++ initialization and Lloyd refinement.
 ///
@@ -147,26 +135,26 @@ fn louvain_communities(
     signature = (
         graph,
         *,
-        objective = "modularity",
+        objective = None,
         resolution = StrictF64(1.0),
         randomness = StrictF64(0.01),
         max_passes = StrictUsize(100),
         min_quality_gain = StrictF64(1e-7),
         seed = StrictU64(42)
     ),
-    text_signature = "(graph, *, objective='modularity', resolution=1.0, randomness=0.01, max_passes=100, min_quality_gain=1e-7, seed=42)"
+    text_signature = "(graph, *, objective=None, resolution=1.0, randomness=0.01, max_passes=100, min_quality_gain=1e-7, seed=42)"
 )]
 fn leiden_communities(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    objective: &str,
+    objective: Option<PyLeidenObjective>,
     resolution: StrictF64,
     randomness: StrictF64,
     max_passes: StrictUsize,
     min_quality_gain: StrictF64,
     seed: StrictU64,
 ) -> PyResult<PyLeidenResult> {
-    let parsed_objective = parse_leiden_objective(objective).map_err(invalid_input_err)?;
+    let parsed_objective = objective.unwrap_or(PyLeidenObjective::Modularity).to_core();
     let cfg = LeidenConfig::new()
         .with_objective(parsed_objective)
         .with_resolution(resolution.0)

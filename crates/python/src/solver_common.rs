@@ -3,10 +3,11 @@
 use egraph::core::{CoreError, CoreResult, Layout2d, Layout3d, SolverStatus};
 use pyo3::prelude::*;
 
+use crate::enums::PySolverStatus;
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, ffi_error_to_py, non_finite_value_err,
 };
-use crate::ffi_convert::{ScalarDtype, solver_status_str};
+use crate::ffi_convert::ScalarDtype;
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::layout3d::{Layout3dInner, PyLayout3d};
 
@@ -361,7 +362,7 @@ pub(crate) fn execute_solver_action<I: DualIterativeSolver>(
     py: Python<'_>,
     layout: &Bound<'_, PyLayout2d>,
     action: SolverAction,
-) -> PyResult<&'static str> {
+) -> PyResult<PySolverStatus> {
     let target_dtype = inner.dtype();
     let mut soa = extract_solver_layout(layout, target_dtype)?;
     let status = py
@@ -372,7 +373,7 @@ pub(crate) fn execute_solver_action<I: DualIterativeSolver>(
         })
         .map_err(core_error_to_py)?;
     write_back_solver_layout(layout, &soa)?;
-    Ok(solver_status_str(status))
+    Ok(PySolverStatus::from_core(status))
 }
 
 #[inline]

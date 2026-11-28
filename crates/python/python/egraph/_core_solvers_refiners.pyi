@@ -6,10 +6,21 @@ import numpy as np
 import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d
-from ._core_types import SolverStatus, _DtypeLike, _IndexArrayLike, _WeightArrayLike
+from ._core_types import (
+    DensityFieldKernel as DensityFieldKernel,
+    Dtype as Dtype,
+    ForbidVariant as ForbidVariant,
+    SolverStatus as SolverStatus,
+    _DtypeLike,
+    _IndexArrayLike,
+    _WeightArrayLike,
+)
 
 __all__ = [
+    "DensityFieldKernel",
+    "Dtype",
     "ForbidOverlapRemoval",
+    "ForbidVariant",
     "GTreeOverlapRemoval",
     "PfsPrimeOverlapRemoval",
     "PrismOverlapRemoval",
@@ -17,6 +28,7 @@ __all__ = [
     "ScreenedPoissonOutput",
     "ScreenedPoissonRefiner",
     "ScreenedPoissonStats",
+    "SolverStatus",
     "SpatialIntruderRefiner",
     "SpatialRefinerRoundStats",
     "SpatialRefinerStats",
@@ -151,7 +163,7 @@ class ForbidOverlapRemoval:
         half_widths: _WeightArrayLike,
         half_heights: _WeightArrayLike,
         *,
-        variant: str = "sparse_forbid",
+        variant: ForbidVariant | None = None,
         max_scale_iters: int = 20,
         sgd_iterations: int = 30,
         sparse_k: int = 30,
@@ -159,13 +171,13 @@ class ForbidOverlapRemoval:
         scale_step: float = 0.1,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ForbidOverlapRemoval: ...
     @staticmethod
     def from_radii(
         radii: _WeightArrayLike,
         *,
-        variant: str = "sparse_forbid",
+        variant: ForbidVariant | None = None,
         max_scale_iters: int = 20,
         sgd_iterations: int = 30,
         sparse_k: int = 30,
@@ -173,7 +185,7 @@ class ForbidOverlapRemoval:
         scale_step: float = 0.1,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ForbidOverlapRemoval: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -191,7 +203,7 @@ class ForbidOverlapRemoval:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -207,7 +219,7 @@ class GTreeOverlapRemoval:
         padding: float = 0.0,
         compact_t_max: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GTreeOverlapRemoval: ...
     @staticmethod
     def from_radii(
@@ -217,7 +229,7 @@ class GTreeOverlapRemoval:
         padding: float = 0.0,
         compact_t_max: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GTreeOverlapRemoval: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -235,7 +247,7 @@ class GTreeOverlapRemoval:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -247,7 +259,7 @@ class PfsPrimeOverlapRemoval:
         *,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PfsPrimeOverlapRemoval: ...
     @staticmethod
     def from_radii(
@@ -255,7 +267,7 @@ class PfsPrimeOverlapRemoval:
         *,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PfsPrimeOverlapRemoval: ...
     def apply(self, layout: Layout2d) -> None: ...
     @property
@@ -263,7 +275,7 @@ class PfsPrimeOverlapRemoval:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -279,7 +291,7 @@ class PrismOverlapRemoval:
         cg_tolerance: float = 1e-3,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PrismOverlapRemoval: ...
     @staticmethod
     def from_radii(
@@ -291,7 +303,7 @@ class PrismOverlapRemoval:
         cg_tolerance: float = 1e-3,
         padding: float = 0.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PrismOverlapRemoval: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -309,7 +321,7 @@ class PrismOverlapRemoval:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -317,7 +329,7 @@ class ScreenedPoissonField2d:
     def __new__(
         cls,
         *,
-        kernel: str = "screened_poisson",
+        kernel: DensityFieldKernel | None = None,
         grid_size: int = 512,
         padding_factor: int = 2,
         margin_ratio: float = 0.1,
@@ -328,7 +340,7 @@ class ScreenedPoissonField2d:
         rho_max_factor: float = 4.0,
         rho_max: float | None = None,
         exact_adjoint: bool = True,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ScreenedPoissonField2d: ...
     def evaluate(self, layout: Layout2d) -> ScreenedPoissonOutput: ...
     def evaluate_in_bounds(
@@ -348,11 +360,11 @@ class ScreenedPoissonField2d:
     @property
     def padding_factor(self) -> int: ...
     @property
-    def kernel(self) -> str: ...
+    def kernel(self) -> DensityFieldKernel: ...
     @property
     def exact_adjoint(self) -> bool: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -361,7 +373,7 @@ class ScreenedPoissonRefiner:
         cls,
         num_nodes: int,
         *,
-        kernel: str = "screened_poisson",
+        kernel: DensityFieldKernel | None = None,
         grid_size: int = 512,
         padding_factor: int = 2,
         margin_ratio: float = 0.1,
@@ -381,13 +393,13 @@ class ScreenedPoissonRefiner:
         recenter: bool = True,
         energy_tol: float = 1e-12,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ScreenedPoissonRefiner: ...
     @staticmethod
     def from_graph(
         graph: CsrGraph,
         *,
-        kernel: str = "screened_poisson",
+        kernel: DensityFieldKernel | None = None,
         grid_size: int = 512,
         padding_factor: int = 2,
         margin_ratio: float = 0.1,
@@ -407,7 +419,7 @@ class ScreenedPoissonRefiner:
         recenter: bool = True,
         energy_tol: float = 1e-12,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ScreenedPoissonRefiner: ...
     def set_coarse_tether(
         self, coarse_layout: Layout2d, node_to_coarse: _IndexArrayLike
@@ -431,7 +443,7 @@ class ScreenedPoissonRefiner:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -457,7 +469,7 @@ class SpatialIntruderRefiner:
         k_cap_min: int = 1,
         min_sep_ratio: float = 0.0,
         w_sep: float = 0.0,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SpatialIntruderRefiner: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -477,5 +489,5 @@ class SpatialIntruderRefiner:
     def current_k_cap(self) -> int: ...
     def set_k_cap(self, k_cap: int) -> None: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

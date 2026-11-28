@@ -4,8 +4,11 @@ use egraph::core::IterativeSolver;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{
+    InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PySolverStatus, PyTargetKind,
+};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::layout_buffers::PyLayout2d;
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 use crate::solver_common::{
@@ -29,13 +32,13 @@ impl PyIbUmapSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = "layout2d", max_2hop_per_node = StrictUsize(30), degree = None, num_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, backend = "ib_fft", iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = StrictUsize(1), intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', max_2hop_per_node=30, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, backend='ib_fft', iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, max_2hop_per_node = StrictUsize(30), degree = None, num_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, max_2hop_per_node=30, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: &str,
+        target: Option<PyTargetKind>,
         max_2hop_per_node: StrictUsize,
         degree: Option<StrictUsize>,
         num_landmarks: StrictUsize,
@@ -49,7 +52,7 @@ impl PyIbUmapSolver {
         t2: Option<StrictF64>,
         alpha: Option<StrictF64>,
         beta_floor: Option<StrictF64>,
-        backend: &str,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         min_dist: StrictF64,
@@ -60,18 +63,18 @@ impl PyIbUmapSolver {
         tau_scale: StrictF64,
         hub_damping: bool,
         theta: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: build_ib_umap_new(
                 py,
                 graph,
-                target,
+                target.unwrap_or(PyTargetKind::Layout2d),
                 max_2hop_per_node,
                 degree,
                 num_landmarks,
@@ -85,7 +88,7 @@ impl PyIbUmapSolver {
                 t2,
                 alpha,
                 beta_floor,
-                backend,
+                backend.unwrap_or(PyFieldRepulsionBackend::IbFft),
                 iterations,
                 learning_rate,
                 min_dist,
@@ -96,12 +99,12 @@ impl PyIbUmapSolver {
                 tau_scale,
                 hub_damping,
                 theta,
-                interpolation_order,
+                interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
                 intervals,
                 min_grid_dim,
                 max_grid_dim,
                 seed,
-                dtype,
+                dtype.unwrap_or(ScalarDtype::F64),
             )?,
         })
     }
@@ -109,16 +112,16 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = "layout2d", backend = "ib_fft", iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = StrictUsize(1), intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, landmarks, max_2hop_per_node=32, *, target='layout2d', backend='ib_fft', iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, landmarks, max_2hop_per_node=32, *, target=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_landmarks(
         py: Python<'_>,
         graph: &PyCsrGraph,
         landmarks: &PyDogVaradhanLandmarks,
         max_2hop_per_node: StrictUsize,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         min_dist: StrictF64,
@@ -129,12 +132,12 @@ impl PyIbUmapSolver {
         tau_scale: StrictF64,
         hub_damping: bool,
         theta: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: build_ib_umap_from_landmarks(
@@ -142,8 +145,8 @@ impl PyIbUmapSolver {
                 graph,
                 landmarks,
                 max_2hop_per_node,
-                target,
-                backend,
+                target.unwrap_or(PyTargetKind::Layout2d),
+                backend.unwrap_or(PyFieldRepulsionBackend::IbFft),
                 iterations,
                 learning_rate,
                 min_dist,
@@ -154,12 +157,12 @@ impl PyIbUmapSolver {
                 tau_scale,
                 hub_damping,
                 theta,
-                interpolation_order,
+                interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
                 intervals,
                 min_grid_dim,
                 max_grid_dim,
                 seed,
-                dtype,
+                dtype.unwrap_or(ScalarDtype::F64),
             )?,
         })
     }
@@ -167,16 +170,16 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (knn, *, target = "layout2d", sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), backend = "ib_fft", iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = StrictUsize(1), intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(knn, *, target='layout2d', sigma_iters=64, sigma_tolerance=1e-5, backend='ib_fft', iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        signature = (knn, *, target = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(knn, *, target=None, sigma_iters=64, sigma_tolerance=1e-5, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_knn(
         py: Python<'_>,
         knn: &PyKnnGraph,
-        target: &str,
+        target: Option<PyTargetKind>,
         sigma_iters: StrictUsize,
         sigma_tolerance: StrictF64,
-        backend: &str,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         min_dist: StrictF64,
@@ -187,12 +190,12 @@ impl PyIbUmapSolver {
         tau_scale: StrictF64,
         hub_damping: bool,
         theta: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: build_ib_umap_from_knn(
@@ -200,8 +203,8 @@ impl PyIbUmapSolver {
                 knn,
                 sigma_iters,
                 sigma_tolerance,
-                target,
-                backend,
+                target.unwrap_or(PyTargetKind::Layout2d),
+                backend.unwrap_or(PyFieldRepulsionBackend::IbFft),
                 iterations,
                 learning_rate,
                 min_dist,
@@ -212,12 +215,12 @@ impl PyIbUmapSolver {
                 tau_scale,
                 hub_damping,
                 theta,
-                interpolation_order,
+                interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
                 intervals,
                 min_grid_dim,
                 max_grid_dim,
                 seed,
-                dtype,
+                dtype.unwrap_or(ScalarDtype::F64),
             )?,
         })
     }
@@ -225,15 +228,15 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, *, target = "layout2d", degrees = None, backend = "ib_fft", iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = StrictUsize(1), intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(probs, *, target='layout2d', degrees=None, backend='ib_fft', iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=1, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        signature = (probs, *, target = None, degrees = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), tau_scale = StrictF64(4.0), hub_damping = true, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, *, target=None, degrees=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, tau_scale=4.0, hub_damping=True, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_fuzzy_set(
         py: Python<'_>,
         probs: &PySparseProbabilities,
-        target: &str,
+        target: Option<PyTargetKind>,
         degrees: Option<&Bound<'_, PyAny>>,
-        backend: &str,
+        backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,
         learning_rate: StrictF64,
         min_dist: StrictF64,
@@ -244,20 +247,20 @@ impl PyIbUmapSolver {
         tau_scale: StrictF64,
         hub_damping: bool,
         theta: StrictF64,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         intervals: StrictUsize,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: build_ib_umap_from_fuzzy_set(
                 py,
                 probs,
                 degrees,
-                target,
-                backend,
+                target.unwrap_or(PyTargetKind::Layout2d),
+                backend.unwrap_or(PyFieldRepulsionBackend::IbFft),
                 iterations,
                 learning_rate,
                 min_dist,
@@ -268,12 +271,12 @@ impl PyIbUmapSolver {
                 tau_scale,
                 hub_damping,
                 theta,
-                interpolation_order,
+                interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
                 intervals,
                 min_grid_dim,
                 max_grid_dim,
                 seed,
-                dtype,
+                dtype.unwrap_or(ScalarDtype::F64),
             )?,
         })
     }
@@ -294,7 +297,7 @@ impl PyIbUmapSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -304,12 +307,12 @@ impl PyIbUmapSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -321,12 +324,12 @@ impl PyIbUmapSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        "layout2d"
+    fn target(&self) -> PyTargetKind {
+        PyTargetKind::Layout2d
     }
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
     #[getter]
     fn iteration(&self) -> usize {
@@ -341,8 +344,8 @@ impl PyIbUmapSolver {
         self.inner.solver_status().is_finished()
     }
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
     #[getter]
     fn num_nodes(&self) -> usize {
@@ -392,12 +395,12 @@ impl PyIbUmapSolver {
     }
     fn __repr__(&self) -> String {
         format!(
-            "IbUmapSolver(num_nodes={}, status='{}', iteration={}/{:?}, dtype='{}')",
+            "IbUmapSolver(num_nodes={}, status={}, iteration={}/{:?}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             self.total_iterations(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

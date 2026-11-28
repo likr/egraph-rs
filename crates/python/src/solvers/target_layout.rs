@@ -6,7 +6,7 @@ use egraph::core::{
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
-use super::layout_dispatch::SolverTargetKind;
+use crate::enums::PyTargetKind;
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::ScalarDtype;
 use crate::layout_buffers::PyLayout2d;
@@ -134,15 +134,15 @@ impl TargetLayout {
     }
 }
 
-fn layout_actual_target(layout: &Bound<'_, PyAny>) -> Option<SolverTargetKind> {
+fn layout_actual_target(layout: &Bound<'_, PyAny>) -> Option<PyTargetKind> {
     if layout.is_instance_of::<PyLayout2d>() {
-        Some(SolverTargetKind::Layout2d)
+        Some(PyTargetKind::Layout2d)
     } else if layout.is_instance_of::<PyLayout3d>() {
-        Some(SolverTargetKind::Layout3d)
+        Some(PyTargetKind::Layout3d)
     } else if layout.is_instance_of::<PyLayoutNd>() {
-        Some(SolverTargetKind::LayoutNd)
+        Some(PyTargetKind::LayoutNd)
     } else if layout.is_instance_of::<PyManifoldLayout2d>() {
-        Some(SolverTargetKind::Manifold2d)
+        Some(PyTargetKind::Manifold2d)
     } else {
         None
     }
@@ -150,7 +150,7 @@ fn layout_actual_target(layout: &Bound<'_, PyAny>) -> Option<SolverTargetKind> {
 
 pub(crate) fn extract_target_layout(
     layout: &Bound<'_, PyAny>,
-    expected_target: SolverTargetKind,
+    expected_target: PyTargetKind,
     target_dtype: ScalarDtype,
 ) -> PyResult<TargetLayout> {
     let Some(actual) = layout_actual_target(layout) else {
@@ -160,34 +160,34 @@ pub(crate) fn extract_target_layout(
     };
     if actual != expected_target {
         return Err(dimension_mismatch_err(format!(
-            "solver was constructed for target='{}', got '{}' layout",
-            expected_target.as_str(),
-            actual.as_str()
+            "solver was constructed for target={}, got {} layout",
+            expected_target.repr_str(),
+            actual.repr_str()
         )));
     }
     match expected_target {
-        SolverTargetKind::Layout2d => {
+        PyTargetKind::Layout2d => {
             let l2 = layout.cast::<PyLayout2d>()?;
             match extract_solver_layout(l2, target_dtype)? {
                 SolverLayout::F64(l) => Ok(TargetLayout::L2F64(l)),
                 SolverLayout::F32(l) => Ok(TargetLayout::L2F32(l)),
             }
         }
-        SolverTargetKind::Layout3d => {
+        PyTargetKind::Layout3d => {
             let l3 = layout.cast::<PyLayout3d>()?;
             match extract_solver_layout3d(l3, target_dtype)? {
                 SolverLayout3d::F64(l) => Ok(TargetLayout::L3F64(l)),
                 SolverLayout3d::F32(l) => Ok(TargetLayout::L3F32(l)),
             }
         }
-        SolverTargetKind::LayoutNd => {
+        PyTargetKind::LayoutNd => {
             let lnd = layout.cast::<PyLayoutNd>()?;
             match extract_solver_layout_nd(lnd, target_dtype)? {
                 SolverLayoutNd::F64(l) => Ok(TargetLayout::NdF64(l)),
                 SolverLayoutNd::F32(l) => Ok(TargetLayout::NdF32(l)),
             }
         }
-        SolverTargetKind::Manifold2d => {
+        PyTargetKind::Manifold2d => {
             let lm = layout.cast::<PyManifoldLayout2d>()?;
             match extract_manifold_for_solver(lm, target_dtype)? {
                 ExtractedManifold::F64(m) => Ok(TargetLayout::M2F64(m)),

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from egraph._core import (
+    Dtype as Dtype,
+    ManifoldKind as ManifoldKind,
     ManifoldLayout2d as ManifoldLayout2d,
     crossing_edges_hyperbolic as crossing_edges_hyperbolic,
     crossing_edges_spherical as crossing_edges_spherical,
@@ -22,6 +24,8 @@ from egraph._core import (
 )
 
 __all__ = [
+    "Dtype",
+    "ManifoldKind",
     "ManifoldLayout2d",
     "crossing_edges_hyperbolic",
     "crossing_edges_spherical",

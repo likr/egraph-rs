@@ -8,7 +8,10 @@ import numpy.typing as npt
 from ._core_core import CsrGraph
 from ._core_linalg import CsrMatrix
 from ._core_types import (
-    SolverStatus,
+    AmgLaplacianKind as AmgLaplacianKind,
+    ManifoldKind as ManifoldKind,
+    SolverStatus as SolverStatus,
+    SuggestedGeometry as SuggestedGeometry,
     _IndexArrayLike,
     _MatrixArrayLike,
     _WeightArrayLike,
@@ -16,10 +19,14 @@ from ._core_types import (
 
 __all__ = [
     "AmgBatchSolveResult",
+    "AmgLaplacianKind",
     "AmgPcgSolver",
     "AmgSolveResult",
     "EffectiveResistanceResult",
+    "ManifoldKind",
     "ResistanceCurvatureFlowResult",
+    "SolverStatus",
+    "SuggestedGeometry",
     "compute_effective_resistances",
     "resistance_curvature_flow",
 ]
@@ -165,7 +172,7 @@ class AmgPcgSolver:
     @staticmethod
     def from_graph_laplacian(
         graph: CsrGraph,
-        kind: str = "combinatorial",
+        kind: AmgLaplacianKind | None = None,
         shift: float = 0.0,
         *,
         rel_tol: float = 1e-8,
@@ -296,9 +303,9 @@ class ResistanceCurvatureFlowResult:
     @property
     def amg_all_converged(self) -> bool: ...
     @property
-    def suggested_geometry(self) -> str: ...
+    def suggested_geometry(self) -> SuggestedGeometry: ...
     @property
-    def suggested_manifold(self) -> str | None: ...
+    def suggested_manifold(self) -> ManifoldKind | None: ...
     def edge_u(self) -> npt.NDArray[np.uint32]: ...
     def edge_v(self) -> npt.NDArray[np.uint32]: ...
     def edge_lengths(self) -> npt.NDArray[np.float64]: ...

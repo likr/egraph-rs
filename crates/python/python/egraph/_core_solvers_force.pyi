@@ -8,10 +8,15 @@ import numpy.typing as npt
 from ._core_core import CsrGraph, EdgePolylines, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_types import (
-    BackendKind,
-    EuclideanTargetKind,
-    SolverStatus,
-    TargetKind,
+    Dtype as Dtype,
+    ForceBackend as ForceBackend,
+    FrBackend as FrBackend,
+    InterpolationOrder as InterpolationOrder,
+    LinLogRepulsion as LinLogRepulsion,
+    SelLayoutBackend as SelLayoutBackend,
+    SelWeightMapping as SelWeightMapping,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
     _DtypeLike,
     _WeightArrayLike,
 )
@@ -20,12 +25,21 @@ _EuclidLayout = Layout2d | Layout3d | LayoutNd
 _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 
 __all__ = [
+    "Dtype",
     "FdebSolver",
     "ForceAtlas2Solver",
+    "ForceBackend",
+    "FrBackend",
     "FruchtermanReingoldSolver",
     "GemSolver",
+    "InterpolationOrder",
+    "LinLogRepulsion",
     "LinLogSolver",
+    "SelLayoutBackend",
     "SelLayoutSolver",
+    "SelWeightMapping",
+    "SolverStatus",
+    "TargetKind",
     "YifanHuSolver",
 ]
 
@@ -48,7 +62,7 @@ class FdebSolver:
     def run_steps(self, polylines: EdgePolylines, steps: int) -> SolverStatus: ...
     def run(self, polylines: EdgePolylines) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -66,7 +80,7 @@ class FdebSolver:
     @property
     def pts_per_edge(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -75,8 +89,8 @@ class ForceAtlas2Solver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: ForceBackend | None = None,
         iterations: int = 200,
         theta: float = 1.2,
         use_barnes_hut: bool | None = None,
@@ -92,13 +106,13 @@ class ForceAtlas2Solver:
         default_node_radius: float = 1.0,
         node_radii: _WeightArrayLike | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ForceAtlas2Solver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -138,7 +152,7 @@ class ForceAtlas2Solver:
     @property
     def seed(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -147,8 +161,8 @@ class FruchtermanReingoldSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "exact",
+        target: TargetKind | None = None,
+        backend: FrBackend | None = None,
         iterations: int = 200,
         k: float | None = None,
         area: float | None = None,
@@ -156,7 +170,7 @@ class FruchtermanReingoldSolver:
         gravity: float = 0.0,
         theta: float = 1.2,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> FruchtermanReingoldSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
@@ -178,7 +192,7 @@ class FruchtermanReingoldSolver:
     @property
     def current_temperature(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -199,7 +213,7 @@ class GemSolver:
         rotation_sensitivity: float | None = None,
         perturbation: float = 32.0,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GemSolver: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -215,7 +229,7 @@ class GemSolver:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -224,10 +238,10 @@ class LinLogSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: ForceBackend | None = None,
         iterations: int = 200,
-        repulsion_model: str = "edge_repulsion",
+        repulsion_model: LinLogRepulsion | None = None,
         attraction_exponent: float = 0.0,
         repulsion_exponent: float = -1.0,
         theta: float = 1.2,
@@ -236,14 +250,14 @@ class LinLogSolver:
         edge_weight_influence: float = 1.0,
         max_displacement: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> LinLogSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     def energy(self, layout: _EuclidLayout) -> float: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -257,7 +271,7 @@ class LinLogSolver:
     @property
     def max_displacement(self) -> float | None: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -268,13 +282,13 @@ class SelLayoutSolver:
         *,
         tree_depth: int = 5,
         pq_max_pops: int = 10,
-        mapping: str = "sigmoid",
-        layout_backend: str = "fr",
+        mapping: SelWeightMapping | None = None,
+        layout_backend: SelLayoutBackend | None = None,
         iterations: int = 200,
         seed: int = 42,
         fr_config: Mapping[str, Any] | None = None,
         t_fdp_config: Mapping[str, Any] | None = None,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SelLayoutSolver: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -293,7 +307,7 @@ class SelLayoutSolver:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -302,8 +316,8 @@ class YifanHuSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: ForceBackend | None = None,
         max_iterations_per_level: int = 200,
         step_size: float = 1.0,
         step_ratio: float = 0.9,
@@ -314,13 +328,13 @@ class YifanHuSolver:
         min_coarsen_ratio: float = 0.75,
         convergence_tolerance: float = 1e-4,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> YifanHuSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -356,5 +370,5 @@ class YifanHuSolver:
     @property
     def seed(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

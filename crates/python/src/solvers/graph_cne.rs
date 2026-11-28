@@ -1,30 +1,19 @@
 //! Contrastive neighbor embedding `Graph-CNE` (`Bohm et al., 2025`) layout solver bindings.
 
 use egraph::core::ManifoldKind;
-use egraph::layout::{GraphCneConfig, GraphCneObjective, GraphCneSolver};
+use egraph::layout::{GraphCneConfig, GraphCneSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
-};
+use crate::enums::{PyDtype, PyGraphCneObjective, PySolverStatus, PyTargetKind};
+use crate::errors::core_error_to_py;
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, dispatch_riemannian_target,
-    execute_target_action, impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, dispatch_riemannian_target, execute_target_action,
+    impl_riemannian_target_solver, match_riemannian_target,
 };
-
-pub(super) fn parse_graph_cne_objective(raw: &str) -> Result<GraphCneObjective, String> {
-    match normalize_enum_key(raw).as_str() {
-        "infonce" => Ok(GraphCneObjective::InfoNce),
-        "negtsne" => Ok(GraphCneObjective::NegTSne),
-        _ => Err(format!(
-            "unknown Graph-CNE objective {raw:?}; expected 'infonce' or 'neg_tsne'"
-        )),
-    }
-}
 
 impl_riemannian_target_solver!(GraphCneInner, GraphCneSolver);
 
@@ -43,8 +32,8 @@ impl PyGraphCneSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            objective = "infonce",
+            target = None,
+            objective = None,
             negative_samples = StrictUsize(5),
             iterations = StrictUsize(400),
             initial_lr = StrictF64(1.0),
@@ -52,15 +41,15 @@ impl PyGraphCneSolver {
             repulsion_weight = StrictF64(1.0),
             row_normalize = true,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', objective='infonce', negative_samples=5, iterations=400, initial_lr=1.0, min_lr=1e-4, repulsion_weight=1.0, row_normalize=True, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, objective=None, negative_samples=5, iterations=400, initial_lr=1.0, min_lr=1e-4, repulsion_weight=1.0, row_normalize=True, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        objective: &str,
+        target: Option<PyTargetKind>,
+        objective: Option<PyGraphCneObjective>,
         negative_samples: StrictUsize,
         iterations: StrictUsize,
         initial_lr: StrictF64,
@@ -68,9 +57,11 @@ impl PyGraphCneSolver {
         repulsion_weight: StrictF64,
         row_normalize: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_obj = parse_graph_cne_objective(objective).map_err(unsupported_operation_err)?;
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let parsed_obj = objective.unwrap_or(PyGraphCneObjective::InfoNce).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = GraphCneConfig::new()
             .with_objective(parsed_obj)
             .with_negative_samples(negative_samples.0)
@@ -99,7 +90,7 @@ impl PyGraphCneSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -115,7 +106,7 @@ impl PyGraphCneSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -126,7 +117,7 @@ impl PyGraphCneSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -137,13 +128,13 @@ impl PyGraphCneSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -177,20 +168,20 @@ impl PyGraphCneSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "GraphCneSolver(num_nodes={}, target='{}', springs={}, status='{}', iteration={}/{}, dtype='{}')",
+            "GraphCneSolver(num_nodes={}, target={}, springs={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_springs(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

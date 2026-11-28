@@ -45,17 +45,22 @@ class TestConstraintsAndLayering(unittest.TestCase):
         hw = np.full(n, 0.5, dtype=np.float64)
         hh = np.full(n, 0.4, dtype=np.float64)
 
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            p_run = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_str)
-            p_step = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_str)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+            p_run = eg.PrismOverlapRemoval(
+                hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_enum
+            )
+            p_step = eg.PrismOverlapRemoval(
+                hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_enum
+            )
             self.assertEqual(p_run.num_nodes, n)
-            self.assertEqual(p_run.dtype, dtype_str)
+            self.assertEqual(p_run.dtype, dtype_enum)
             self.assertIn("PrismOverlapRemoval", repr(p_run))
 
             status = p_run.run(l_run)
-            self.assertEqual(status, "converged")
+            self.assertEqual(status, eg.SolverStatus.Converged)
             self.assertEqual(p_run.last_overlap_count, 0)
             self.assertTrue(p_run.is_finished)
 
@@ -64,7 +69,7 @@ class TestConstraintsAndLayering(unittest.TestCase):
             p_step.run(l_step)
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
-            tol = 1e-4 if dtype_str == "float32" else 1e-8
+            tol = 1e-4 if dtype_enum == eg.Dtype.Float32 else 1e-8
             self.assertEqual(_count_rect_overlaps(l_run.coords(copy=True), hw + 0.025, hh + 0.025, tol=tol), 0)
 
         # from_radii constructor
@@ -105,15 +110,20 @@ class TestConstraintsAndLayering(unittest.TestCase):
 
         # project_layout_axis + generate_layered_constraints
         dag = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (0, 3), (3, 2)], directed=True, sanitize=True)
-        layers = eg.assign_layers(dag, method="longest_path")
+        layers = eg.assign_layers(dag, method=eg.LayeringMethod.LongestPath)
         layered_cs = eg.generate_layered_constraints(dag, layers, min_layer_distance=2.0)
         self.assertGreaterEqual(len(layered_cs), 4)
 
-        for dtype_str in ("float64", "float32"):
-            layout = eg.Layout2d.zeros(4, dtype=dtype_str)
-            eg.project_layout_axis(layout, 1, layered_cs)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            layout = eg.Layout2d.zeros(4, dtype=dtype_enum)
+            eg.project_layout_axis(layout, eg.LayoutAxis.Y, layered_cs)
             ys = layout.coords(copy=True)[:, 1]
             self.assertGreaterEqual(float(ys[2] - ys[0]), 4.0 - 1e-5)
+
+        with self.assertRaises(TypeError):
+            eg.project_layout_axis(eg.Layout2d.zeros(4), "y", layered_cs)  # type: ignore[arg-type]
+        with self.assertRaises(TypeError):
+            eg.assign_layers(dag, method="longest_path")  # type: ignore[arg-type]
 
         # project_rectangle_no_overlap_2d
         overlap_coords = np.array([[0.0, 0.0], [0.2, 0.1], [0.1, -0.1], [-0.1, 0.2]], dtype=np.float64)
@@ -169,8 +179,8 @@ class TestConstraintsAndLayering(unittest.TestCase):
         # LongestPath puts 4 at layer 0 (4->3 span=3), whereas NetworkSimplex places 4 at layer 2 (span=1).
         skip_edges = [(0, 1), (1, 2), (2, 3), (4, 3)]
         skip_dag = eg.CsrGraph.from_edges(5, skip_edges, directed=True, sanitize=True)
-        lp = eg.assign_layers(skip_dag, method="longest_path")
-        ns = eg.assign_layers(skip_dag, method="network_simplex")
+        lp = eg.assign_layers(skip_dag, method=eg.LayeringMethod.LongestPath)
+        ns = eg.assign_layers(skip_dag, method=eg.LayeringMethod.NetworkSimplex)
         self.assertEqual(lp.dtype, np.uint32)
         self.assertEqual(ns.dtype, np.uint32)
         self.assertEqual(lp.shape, (5,))

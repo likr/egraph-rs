@@ -1,32 +1,18 @@
 //! Helper functions for AMG-PCG solver construction and result marshalling.
 
 use egraph::core::{CoreError, CoreResult};
-use egraph::linalg::{
-    AmgPcgConfig, AmgPcgSolveResult, AmgPcgSolver, AmgPcgWorkspace, CsrMatrix, LaplacianKind,
-};
+use egraph::linalg::{AmgPcgConfig, AmgPcgSolveResult, AmgPcgSolver, AmgPcgWorkspace, CsrMatrix};
 use pyo3::prelude::*;
 
 use super::amg_results::{PyAmgBatchSolveResult, PyAmgSolveResult};
 use super::matrix::PyCsrMatrix;
 use crate::array_extract::{extract_f64_1d, extract_f64_2d};
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::invalid_input_err;
+use crate::enums::{PyAmgLaplacianKind, PySolverStatus};
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
-    extract_u32_1d, normalize_enum_key, solver_status_str,
+    extract_u32_1d,
 };
-
-pub(super) fn parse_amg_laplacian_kind(raw: &str) -> Result<LaplacianKind, String> {
-    match normalize_enum_key(raw).as_str() {
-        "combinatorial" | "unnormalized" | "standard" => Ok(LaplacianKind::Combinatorial),
-        "symmetricnormalized" | "symnorm" | "normalized" | "sym" => {
-            Ok(LaplacianKind::SymmetricNormalized)
-        }
-        _ => Err(format!(
-            "unknown Laplacian kind {raw:?}; expected 'combinatorial' or 'symmetric_normalized'"
-        )),
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_amg_pcg_config(
@@ -121,11 +107,11 @@ pub(super) fn create_amg_from_regularized_laplacian(
 pub(super) fn create_amg_from_laplacian(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    kind: &str,
+    kind: PyAmgLaplacianKind,
     shift: StrictF64,
     cfg: AmgPcgConfig,
 ) -> PyResult<(AmgPcgSolver, AmgPcgWorkspace)> {
-    let lap_kind = parse_amg_laplacian_kind(kind).map_err(invalid_input_err)?;
+    let lap_kind = kind.to_core();
     let g = graph.inner();
     let shift_val = shift.0;
     let inner = py
@@ -195,11 +181,11 @@ pub(super) fn start_solve_amg(
     py: Python<'_>,
     b: &Bound<'_, PyAny>,
     x0: Option<&Bound<'_, PyAny>>,
-) -> PyResult<&'static str> {
+) -> PyResult<PySolverStatus> {
     let b_vec = extract_f64_1d(b, "b")?;
     let x0_vec = extract_optional_weights_1d(x0, "x0")?;
     let status = py
         .detach(|| inner.init_solve(&b_vec, x0_vec.as_deref(), ws))
         .map_err(core_error_to_py)?;
-    Ok(solver_status_str(status))
+    Ok(PySolverStatus::from_core(status))
 }

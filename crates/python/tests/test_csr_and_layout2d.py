@@ -3,6 +3,7 @@ from __future__ import annotations
 import gc
 import importlib.metadata
 import inspect
+from typing import Any
 import unittest
 
 import egraph as eg
@@ -169,17 +170,16 @@ class TestCsrGraph(unittest.TestCase):
 
 class TestLayout2d(unittest.TestCase):
     def test_zero_copy_roundtrip_f64_and_f32(self) -> None:
-        for dtype_arg, np_dtype, expected_str in (
-            ("float64", np.float64, "float64"),
-            ("f64", np.float64, "float64"),
-            ("float32", np.float32, "float32"),
-            ("f32", np.float32, "float32"),
-            (np.float32, np.float32, "float32"),
-            (np.dtype("float64"), np.float64, "float64"),
-        ):
+        dtype_cases: tuple[tuple[eg.Dtype | type[np.floating[Any]] | np.dtype[Any], Any, eg.Dtype], ...] = (
+            (eg.Dtype.Float64, np.float64, eg.Dtype.Float64),
+            (eg.Dtype.Float32, np.float32, eg.Dtype.Float32),
+            (np.float32, np.float32, eg.Dtype.Float32),
+            (np.dtype("float64"), np.float64, eg.Dtype.Float64),
+        )
+        for dtype_arg, np_dtype, expected_enum in dtype_cases:
             layout = eg.Layout2d.zeros(4, dtype=dtype_arg)
             self.assertEqual(len(layout), 4)
-            self.assertEqual(layout.dtype, expected_str)
+            self.assertEqual(layout.dtype, expected_enum)
             self.assertTrue(layout.is_all_finite())
 
             view = layout.coords(copy=False)
@@ -209,11 +209,14 @@ class TestLayout2d(unittest.TestCase):
             self.assertFalse(layout.is_all_finite())
 
     def test_view_keeps_backing_buffer_alive_after_layout_deleted(self) -> None:
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dtype_enum, np_dtype in (
+            (eg.Dtype.Float64, np.float64),
+            (eg.Dtype.Float32, np.float32),
+        ):
             layout = eg.Layout2d.from_coords(
                 np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np_dtype)
             )
-            self.assertEqual(layout.dtype, dtype_str)
+            self.assertEqual(layout.dtype, dtype_enum)
             view = layout.coords(copy=False)
             del layout
             gc.collect()
@@ -229,20 +232,23 @@ class TestLayout2d(unittest.TestCase):
         )
         l32 = eg.Layout2d.from_coords(arr_f)
         self.assertEqual(len(l32), 3)
-        self.assertEqual(l32.dtype, "float32")
+        self.assertEqual(l32.dtype, eg.Dtype.Float32)
         np.testing.assert_allclose(l32.coords(), arr_f)
 
         # Python list input -> float64
         l64 = eg.Layout2d.from_coords([[1, 2], [3.5, -4.5]])
         self.assertEqual(len(l64), 2)
-        self.assertEqual(l64.dtype, "float64")
+        self.assertEqual(l64.dtype, eg.Dtype.Float64)
         np.testing.assert_allclose(
             l64.coords(), np.array([[1.0, 2.0], [3.5, -4.5]], dtype=np.float64)
         )
 
         # Empty (0, 2) layouts for both dtypes
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            empty = eg.Layout2d.zeros(0, dtype=dtype_str)
+        for dtype_enum, np_dtype in (
+            (eg.Dtype.Float64, np.float64),
+            (eg.Dtype.Float32, np.float32),
+        ):
+            empty = eg.Layout2d.zeros(0, dtype=dtype_enum)
             self.assertEqual(len(empty), 0)
             self.assertTrue(empty.is_all_finite())
             v = empty.coords(copy=False)
@@ -250,13 +256,14 @@ class TestLayout2d(unittest.TestCase):
             self.assertEqual(v.dtype, np_dtype)
 
     def test_layout2d_adversarial_errors(self) -> None:
-        # Invalid dtype strings / types
-        for bad_dtype in ("int32", "float16", "invalid", np.int64):
-            with self.assertRaises(ValueError):
-                eg.Layout2d.zeros(4, dtype=bad_dtype)  # type: ignore[arg-type]
-        for bad_dtype_type in (None, 123, True):
+        # Unsupported NumPy dtype -> ValueError; string / invalid Python types -> TypeError
+        with self.assertRaises(ValueError):
+            eg.Layout2d.zeros(4, dtype=np.int64)  # type: ignore[arg-type]
+        for bad_dtype_type in ("float64", "float32", "int32", "float16", "invalid", 123, True):
             with self.assertRaises(TypeError):
                 eg.Layout2d.zeros(4, dtype=bad_dtype_type)  # type: ignore[arg-type]
+        # dtype=None falls back cleanly to Float64 default
+        self.assertEqual(eg.Layout2d.zeros(2, dtype=None).dtype, eg.Dtype.Float64)
 
         # Negative / invalid n
         with self.assertRaises(ValueError):

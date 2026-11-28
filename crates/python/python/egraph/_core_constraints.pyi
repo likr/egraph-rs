@@ -6,9 +6,19 @@ import numpy as np
 import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d, LayoutNd
-from ._core_types import _DtypeLike, _IndexArrayLike, _WeightArrayLike
+from ._core_types import (
+    Dtype as Dtype,
+    LayeringMethod as LayeringMethod,
+    LayoutAxis as LayoutAxis,
+    _DtypeLike,
+    _IndexArrayLike,
+    _WeightArrayLike,
+)
 
 __all__ = [
+    "Dtype",
+    "LayeringMethod",
+    "LayoutAxis",
     "SeparationConstraint",
     "TwinDeclutterer",
     "assign_layers",
@@ -44,7 +54,7 @@ class TwinDeclutterer:
         r_cap_rel: float = 0.003,
         min_pair_rel: float = 5e-7,
         iterations: int = 4,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TwinDeclutterer: ...
     def apply(self, layout: Layout2d) -> None: ...
     @property
@@ -62,11 +72,11 @@ class TwinDeclutterer:
     @property
     def min_pair_rel(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 def assign_layers(
-    graph: CsrGraph, *, method: str = "longest_path"
+    graph: CsrGraph, *, method: LayeringMethod | None = None
 ) -> npt.NDArray[np.uint32]: ...
 
 def cycle_edges(graph: CsrGraph) -> npt.NDArray[np.uint32]: ...
@@ -101,7 +111,7 @@ def project_clustered_rectangle_no_overlap_2d(
 
 def project_layout_axis(
     layout: Layout2d | LayoutNd,
-    axis: int,
+    axis: LayoutAxis | int,
     constraints: Sequence[SeparationConstraint],
 ) -> None: ...
 

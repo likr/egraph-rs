@@ -6,9 +6,12 @@ from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
 from ._core_types import (
-    BackendKind,
-    SolverStatus,
-    TargetKind,
+    Dtype as Dtype,
+    InterpolationOrder as InterpolationOrder,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
+    TsNetBackend as TsNetBackend,
+    TwoHopSamplingMode as TwoHopSamplingMode,
     _DtypeLike,
     _WeightArrayLike,
 )
@@ -16,11 +19,17 @@ from ._core_types import (
 _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 
 __all__ = [
+    "Dtype",
     "FieldFftStats",
     "FitFieldStats",
     "GuMapSolver",
+    "InterpolationOrder",
+    "SolverStatus",
+    "TargetKind",
+    "TsNetBackend",
     "TsNetSolver",
     "TsNetStage",
+    "TwoHopSamplingMode",
 ]
 
 @final
@@ -89,7 +98,7 @@ class GuMapSolver:
         graph: CsrGraph,
         max_2hop_per_node: int = 32,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         degree: int | None = None,
         num_landmarks: int = 64,
         degree_normalize: bool = True,
@@ -113,13 +122,13 @@ class GuMapSolver:
         sigma_tolerance: float = 1e-5,
         symmetric_negative: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GuMapSolver: ...
     @staticmethod
     def from_knn(
         knn: KnnGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 200,
         negative_sample_rate: int = 5,
         learning_rate: float = 1.0,
@@ -131,13 +140,13 @@ class GuMapSolver:
         sigma_tolerance: float = 1e-5,
         symmetric_negative: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GuMapSolver: ...
     @staticmethod
     def from_fuzzy_set(
         probs: SparseProbabilities,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 200,
         negative_sample_rate: int = 5,
         learning_rate: float = 1.0,
@@ -149,7 +158,7 @@ class GuMapSolver:
         sigma_tolerance: float = 1e-5,
         symmetric_negative: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GuMapSolver: ...
     @staticmethod
     def from_landmarks(
@@ -157,7 +166,7 @@ class GuMapSolver:
         landmarks: DogVaradhanLandmarks,
         max_2hop_per_node: int = 32,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 200,
         negative_sample_rate: int = 5,
         learning_rate: float = 1.0,
@@ -169,14 +178,14 @@ class GuMapSolver:
         sigma_tolerance: float = 1e-5,
         symmetric_negative: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GuMapSolver: ...
     @staticmethod
     def from_graph_dog(
         graph: CsrGraph,
         max_2hop_per_node: int = 32,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         degree: int | None = None,
         num_landmarks: int = 64,
         degree_normalize: bool = True,
@@ -200,7 +209,7 @@ class GuMapSolver:
         sigma_tolerance: float = 1e-5,
         symmetric_negative: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GuMapSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
@@ -226,7 +235,7 @@ class GuMapSolver:
     @property
     def ab(self) -> tuple[float, float]: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -234,9 +243,9 @@ class TsNetSolver:
     def __new__(
         cls,
         graph: CsrGraph,
-        backend: BackendKind = "auto",
+        backend: TsNetBackend | None = None,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         perplexity_c: float = 0.9,
         min_perplexity: float = 5.0,
         max_perplexity: float = 1200.0,
@@ -256,19 +265,19 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_probabilities(
         probs: SparseProbabilities,
-        backend: BackendKind = "auto",
+        backend: TsNetBackend | None = None,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         stage_iterations: Sequence[int] | None = None,
         exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1,
@@ -281,20 +290,20 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_probabilities_with_stages(
         probs: SparseProbabilities,
         stages: Sequence[TsNetStage],
         *,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: TsNetBackend | None = None,
         learning_rate: float | None = None,
         learning_rate_divisor: float = 3.0,
         jacobi_precondition: bool = True,
@@ -302,11 +311,11 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_knn(
@@ -314,8 +323,8 @@ class TsNetSolver:
         perplexities: _WeightArrayLike | float | None = None,
         uniform_perplexity: float = 15.0,
         *,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: TsNetBackend | None = None,
         power: float = 2.0,
         sigma_iters: int = 50,
         sigma_tolerance: float = 1e-5,
@@ -332,19 +341,19 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def pure_2hop(
         graph: CsrGraph,
-        backend: BackendKind = "auto",
+        backend: TsNetBackend | None = None,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         perplexity_c: float = 0.9,
         min_perplexity: float = 5.0,
         max_perplexity: float = 1200.0,
@@ -364,12 +373,12 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_graph_partial_bfs(
@@ -377,8 +386,8 @@ class TsNetSolver:
         *,
         k: int = 15,
         uniform_perplexity: float = 15.0,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: TsNetBackend | None = None,
         power: float = 2.0,
         sigma_iters: int = 50,
         sigma_tolerance: float = 1e-5,
@@ -395,12 +404,12 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_graph_row_normalized(
@@ -409,10 +418,10 @@ class TsNetSolver:
         w2: float = 0.35,
         max_2hop_per_node: int | None = 32,
         degree_beta: float = 0.0,
-        mode: str = "degree_ordered_hub_suppressed",
+        mode: TwoHopSamplingMode | None = None,
         max_bridge_degree: int | None = None,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: TsNetBackend | None = None,
         stage_iterations: Sequence[int] | None = None,
         exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1,
@@ -425,12 +434,12 @@ class TsNetSolver:
         epsilon_r: float = 0.05,
         theta: float = 0.5,
         intervals: int = 25,
-        interpolation_order: int = 3,
+        interpolation_order: InterpolationOrder | int | None = None,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         jacobi_precondition: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     def validate_target(self, layout: _AnyLayout) -> None: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
@@ -447,7 +456,7 @@ class TsNetSolver:
     @property
     def is_finished(self) -> bool: ...
     @property
-    def resolved_backend(self) -> str: ...
+    def resolved_backend(self) -> TsNetBackend: ...
     @property
     def total_fft_2d_calls(self) -> int: ...
     def last_fft_stats(self) -> FitFieldStats | None: ...
@@ -458,5 +467,5 @@ class TsNetSolver:
     @property
     def current_stage_lr(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

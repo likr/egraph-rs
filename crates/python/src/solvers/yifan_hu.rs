@@ -8,14 +8,13 @@ use egraph::layout::{ForceBackend, YifanHuConfig, YifanHuSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::force_classic::{ResolvedForceBackend, resolve_force_backend};
-use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, execute_target_action,
-};
+use super::layout_dispatch::{DualTargetSolver, SolverAction, TargetLayout, execute_target_action};
 
 enum YifanHuInner {
     L2F64(YifanHuSolver<Layout2d<f64>, ForceBackend>),
@@ -27,11 +26,11 @@ enum YifanHuInner {
 }
 
 impl DualTargetSolver for YifanHuInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -178,8 +177,8 @@ impl PyYifanHuSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            backend = "auto",
+            target = None,
+            backend = None,
             max_iterations_per_level = StrictUsize(200),
             step_size = StrictF64(1.0),
             step_ratio = StrictF64(0.9),
@@ -190,15 +189,15 @@ impl PyYifanHuSolver {
             min_coarsen_ratio = StrictF64(0.75),
             convergence_tolerance = StrictF64(1e-4),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='auto', max_iterations_per_level=200, step_size=1.0, step_ratio=0.9, relative_strength=0.2, optimal_distance=None, theta=1.2, min_coarsen_size=30, min_coarsen_ratio=0.75, convergence_tolerance=1e-4, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, max_iterations_per_level=200, step_size=1.0, step_ratio=0.9, relative_strength=0.2, optimal_distance=None, theta=1.2, min_coarsen_size=30, min_coarsen_ratio=0.75, convergence_tolerance=1e-4, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyForceBackend>,
         max_iterations_per_level: StrictUsize,
         step_size: StrictF64,
         step_ratio: StrictF64,
@@ -209,8 +208,11 @@ impl PyYifanHuSolver {
         min_coarsen_ratio: StrictF64,
         convergence_tolerance: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let backend = backend.unwrap_or(PyForceBackend::Auto);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = resolve_force_backend(target, backend, None, theta.0)?;
         let cfg = YifanHuConfig::new()
             .with_max_iterations_per_level(max_iterations_per_level.0)
@@ -227,22 +229,22 @@ impl PyYifanHuSolver {
         let inner = py
             .detach(|| match (resolved_backend, dtype) {
                 (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64) => match target {
-                    SolverTargetKind::Layout2d => {
+                    PyTargetKind::Layout2d => {
                         YifanHuSolver::<Layout2d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(YifanHuInner::L2F64)
                     }
-                    SolverTargetKind::Layout3d => {
+                    PyTargetKind::Layout3d => {
                         YifanHuSolver::<Layout3d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(YifanHuInner::L3F64)
                     }
                     _ => unreachable!(),
                 },
                 (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32) => match target {
-                    SolverTargetKind::Layout2d => {
+                    PyTargetKind::Layout2d => {
                         YifanHuSolver::<Layout2d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(YifanHuInner::L2F32)
                     }
-                    SolverTargetKind::Layout3d => {
+                    PyTargetKind::Layout3d => {
                         YifanHuSolver::<Layout3d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(YifanHuInner::L3F32)
                     }
@@ -262,7 +264,7 @@ impl PyYifanHuSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Step)
     }
 
@@ -272,7 +274,7 @@ impl PyYifanHuSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut None,
@@ -283,18 +285,18 @@ impl PyYifanHuSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Run)
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -399,21 +401,21 @@ impl PyYifanHuSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "YifanHuSolver(num_nodes={}, target='{}', levels={}, current_level={}, status='{}', iteration={}/{}, dtype='{}')",
+            "YifanHuSolver(num_nodes={}, target={}, levels={}, current_level={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_levels(),
             self.current_level(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

@@ -4,9 +4,10 @@ use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus};
 use egraph::edge_routing::{FdebConfig, FdebSolver};
 use pyo3::prelude::*;
 
-use crate::edge_polylines::{PolylineTarget, PyEdgePolylines};
-use crate::errors::{core_error_to_py, dimension_mismatch_err};
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, solver_status_str};
+use crate::edge_polylines::PyEdgePolylines;
+use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
+use crate::errors::{core_error_to_py, dimension_mismatch_err, unsupported_operation_err};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::solver_common::SolverAction;
 
 enum FdebInner {
@@ -19,11 +20,11 @@ enum FdebInner {
 }
 
 impl FdebInner {
-    fn target_kind(&self) -> PolylineTarget {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => PolylineTarget::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => PolylineTarget::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => PolylineTarget::LayoutNd,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
         }
     }
 
@@ -105,18 +106,18 @@ impl FdebInner {
         py: Python<'_>,
         polylines: &Bound<'_, PyEdgePolylines>,
         action: SolverAction,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         let (p_target, p_dtype, dims) = {
             let b = polylines.try_borrow()?;
             (b.target_kind(), b.dtype_kind(), b.dims_count())
         };
         if p_target != self.target_kind() || p_dtype != self.dtype() {
             return Err(dimension_mismatch_err(format!(
-                "FdebSolver expected target='{}' dtype='{}', got target='{}' dtype='{}'",
-                self.target_kind().as_str(),
-                self.dtype().as_str(),
-                p_target.as_str(),
-                p_dtype.as_str()
+                "FdebSolver expected target={} dtype={}, got target={} dtype={}",
+                self.target_kind().repr_str(),
+                self.dtype().to_py().repr_str(),
+                p_target.repr_str(),
+                p_dtype.to_py().repr_str()
             )));
         }
 
@@ -136,7 +137,7 @@ impl FdebInner {
                 let flat = $to_flat(&pts);
                 let mut borrowed_mut = polylines.try_borrow_mut()?;
                 borrowed_mut.$write_fn(py, offs, flat, $dims_val)?;
-                Ok(solver_status_str(status))
+                Ok(PySolverStatus::from_core(status))
             }};
         }
 
@@ -260,35 +261,40 @@ impl PyFdebSolver {
         cfg.validate().map_err(core_error_to_py)?;
         let dims = polylines.dims_count();
         let inner = match (polylines.target_kind(), polylines.dtype_kind()) {
-            (PolylineTarget::Layout2d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                 let core_poly = polylines.to_core_2d_f64(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::L2F64))
                     .map_err(core_error_to_py)?
             }
-            (PolylineTarget::Layout2d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F32) => {
                 let core_poly = polylines.to_core_2d_f32(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::L2F32))
                     .map_err(core_error_to_py)?
             }
-            (PolylineTarget::Layout3d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F64) => {
                 let core_poly = polylines.to_core_3d_f64(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::L3F64))
                     .map_err(core_error_to_py)?
             }
-            (PolylineTarget::Layout3d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F32) => {
                 let core_poly = polylines.to_core_3d_f32(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::L3F32))
                     .map_err(core_error_to_py)?
             }
-            (PolylineTarget::LayoutNd, ScalarDtype::F64) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F64) => {
                 let core_poly = polylines.to_core_nd_f64(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::NdF64))
                     .map_err(core_error_to_py)?
             }
-            (PolylineTarget::LayoutNd, ScalarDtype::F32) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F32) => {
                 let core_poly = polylines.to_core_nd_f32(py)?;
                 py.detach(|| FdebSolver::new(&core_poly, cfg).map(FdebInner::NdF32))
                     .map_err(core_error_to_py)?
+            }
+            (PyTargetKind::Manifold2d, _) => {
+                return Err(unsupported_operation_err(
+                    "FdebSolver does not support TargetKind.Manifold2d",
+                ));
             }
         };
         Ok(Self {
@@ -303,11 +309,11 @@ impl PyFdebSolver {
             || polylines.dtype_kind() != self.inner.dtype()
         {
             return Err(dimension_mismatch_err(format!(
-                "FdebSolver expected target='{}' dtype='{}', got target='{}' dtype='{}'",
-                self.inner.target_kind().as_str(),
-                self.inner.dtype().as_str(),
-                polylines.target_kind().as_str(),
-                polylines.dtype_kind().as_str()
+                "FdebSolver expected target={} dtype={}, got target={} dtype={}",
+                self.inner.target_kind().repr_str(),
+                self.inner.dtype().to_py().repr_str(),
+                polylines.target_kind().repr_str(),
+                polylines.dtype_kind().to_py().repr_str()
             )));
         }
         match &self.inner {
@@ -349,7 +355,7 @@ impl PyFdebSolver {
         &mut self,
         py: Python<'_>,
         polylines: &Bound<'_, PyEdgePolylines>,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         self.inner.execute_action(py, polylines, SolverAction::Step)
     }
 
@@ -359,7 +365,7 @@ impl PyFdebSolver {
         py: Python<'_>,
         polylines: &Bound<'_, PyEdgePolylines>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         self.inner
             .execute_action(py, polylines, SolverAction::RunSteps(steps.0))
     }
@@ -369,17 +375,17 @@ impl PyFdebSolver {
         &mut self,
         py: Python<'_>,
         polylines: &Bound<'_, PyEdgePolylines>,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         self.inner.execute_action(py, polylines, SolverAction::Run)
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
     #[getter]
     fn num_edges(&self) -> usize {
@@ -398,8 +404,8 @@ impl PyFdebSolver {
         self.inner.pts_per_edge()
     }
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.status())
     }
     #[getter]
     fn iteration(&self) -> usize {
@@ -416,14 +422,14 @@ impl PyFdebSolver {
 
     fn __repr__(&self) -> String {
         format!(
-            "FdebSolver(num_edges={}, point_dims={}, target='{}', status='{}', iteration={}/{:?}, dtype='{}')",
+            "FdebSolver(num_edges={}, point_dims={}, target={}, status={}, iteration={}/{:?}, dtype={})",
             self.num_edges(),
             self.point_dims(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             self.total_iterations(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

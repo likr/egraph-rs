@@ -1,6 +1,5 @@
-//! Shared FFI error translation, scalar type extractors, and enum normalization helpers.
+//! Shared FFI error translation and scalar type extractors.
 
-use egraph::core::SolverStatus;
 use numpy::ndarray::Array2;
 use numpy::{
     Element, PyArray2, PyArrayDescr, PyArrayDescrMethods, PyReadonlyArray1, PyUntypedArray,
@@ -10,6 +9,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyByteArray, PyBytes, PyDict, PyString, PyType};
 
+use crate::enums::PyDtype;
 pub(crate) use crate::errors::{
     core_error_to_py, dimension_mismatch_err, ffi_error_to_py, invalid_input_err,
     non_finite_value_err, unsupported_operation_err,
@@ -20,25 +20,6 @@ pub(crate) fn is_non_sequence_container(obj: &Bound<'_, PyAny>) -> bool {
         || obj.is_instance_of::<PyBytes>()
         || obj.is_instance_of::<PyByteArray>()
         || obj.is_instance_of::<PyDict>()
-}
-
-pub(crate) fn normalize_enum_key(raw: &str) -> String {
-    raw.trim()
-        .chars()
-        .filter(|c| *c != '_' && *c != '-' && *c != ' ')
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
-}
-
-pub(crate) fn solver_status_str(status: SolverStatus) -> &'static str {
-    match status {
-        SolverStatus::Initialized => "initialized",
-        SolverStatus::Running => "running",
-        SolverStatus::Converged => "converged",
-        SolverStatus::Completed => "completed",
-        SolverStatus::Failed => "failed",
-        _ => "failed",
-    }
 }
 
 pub(crate) fn extract_u32_item(item: &Bound<'_, PyAny>, name: &str) -> PyResult<u32> {
@@ -313,25 +294,17 @@ impl<'a, 'py> FromPyObject<'a, 'py> for StrictF64 {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ScalarDtype {
     F64,
     F32,
 }
 
 impl ScalarDtype {
-    fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "float64" | "f64" => Some(Self::F64),
-            "float32" | "f32" => Some(Self::F32),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
+    pub(crate) const fn to_py(self) -> PyDtype {
         match self {
-            Self::F64 => "float64",
-            Self::F32 => "float32",
+            Self::F64 => PyDtype::Float64,
+            Self::F32 => PyDtype::Float32,
         }
     }
 }
@@ -341,17 +314,16 @@ impl<'a, 'py> FromPyObject<'a, 'py> for ScalarDtype {
 
     fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         let py = ob.py();
-        if ob.is_none() || ob.is_instance_of::<PyBool>() {
-            return Err(PyTypeError::new_err(
-                "dtype must be 'float64'/'f64' or 'float32'/'f32'",
-            ));
-        }
-        if let Ok(s) = ob.extract::<String>() {
-            return Self::from_name(&s).ok_or_else(|| {
-                unsupported_operation_err(format!(
-                    "unsupported dtype {s:?}; expected 'float64'/'f64' or 'float32'/'f32'"
-                ))
+        if let Ok(dt) = ob.extract::<PyDtype>() {
+            return Ok(match dt {
+                PyDtype::Float64 => Self::F64,
+                PyDtype::Float32 => Self::F32,
             });
+        }
+        if ob.is_none() || ob.is_instance_of::<PyBool>() || ob.is_instance_of::<PyString>() {
+            return Err(PyTypeError::new_err(
+                "dtype must be a Dtype enum (Dtype.Float64 or Dtype.Float32) or NumPy float64/float32 dtype",
+            ));
         }
         if let Ok(descr) = ob.cast::<PyArrayDescr>() {
             if descr.is_equiv_to(&f64::get_dtype(py)) {
@@ -379,7 +351,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for ScalarDtype {
             )));
         }
         Err(PyTypeError::new_err(
-            "dtype must be a string ('float64'/'f64' or 'float32'/'f32') or NumPy dtype",
+            "dtype must be a Dtype enum (Dtype.Float64 or Dtype.Float32) or NumPy float64/float32 dtype",
         ))
     }
 }
@@ -486,15 +458,13 @@ pub(crate) fn pairs_to_u32_array2<'py>(
 #[cfg(test)]
 mod tests {
     use super::ScalarDtype;
+    use crate::enums::PyDtype;
 
     #[test]
-    fn test_scalar_dtype_parsing() {
-        assert!(ScalarDtype::from_name("float64") == Some(ScalarDtype::F64));
-        assert!(ScalarDtype::from_name("f64") == Some(ScalarDtype::F64));
-        assert!(ScalarDtype::from_name("float32") == Some(ScalarDtype::F32));
-        assert!(ScalarDtype::from_name("f32") == Some(ScalarDtype::F32));
-        assert!(ScalarDtype::from_name("int32").is_none());
-        assert_eq!(ScalarDtype::F64.as_str(), "float64");
-        assert_eq!(ScalarDtype::F32.as_str(), "float32");
+    fn test_scalar_dtype_to_py() {
+        assert_eq!(ScalarDtype::F64.to_py(), PyDtype::Float64);
+        assert_eq!(ScalarDtype::F32.to_py(), PyDtype::Float32);
+        assert_eq!(PyDtype::Float64.repr_str(), "Dtype.Float64");
+        assert_eq!(PyDtype::Float32.repr_str(), "Dtype.Float32");
     }
 }

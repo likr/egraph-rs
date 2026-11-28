@@ -101,22 +101,22 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         self.assertTrue(np.all(p1 <= 4))
 
         g_grid = _make_grid(5, 5)
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             l_pmds = eg.pivot_mds_init(
-                g_grid, num_pivots=16, seed=42, min_degree=2, target_std=1.0, dtype=dtype_str
+                g_grid, num_pivots=16, seed=42, min_degree=2, target_std=1.0, dtype=dt
             )
             self.assertEqual(len(l_pmds), 25)
-            self.assertEqual(l_pmds.dtype, dtype_str)
+            self.assertEqual(l_pmds.dtype, dt)
             self.assertTrue(l_pmds.is_all_finite())
             coords = l_pmds.coords(copy=True)
             self.assertEqual(coords.dtype, np_dtype)
             self.assertAlmostEqual(float(np.std(coords)), 1.0, places=5)
 
             l_koren = eg.koren_spectral_init(
-                g_grid, target_std=2.5, tol=1e-5, max_iterations=300, seed=42, dtype=dtype_str
+                g_grid, target_std=2.5, tol=1e-5, max_iterations=300, seed=42, dtype=dt
             )
             self.assertEqual(len(l_koren), 25)
-            self.assertEqual(l_koren.dtype, dtype_str)
+            self.assertEqual(l_koren.dtype, dt)
             self.assertTrue(l_koren.is_all_finite())
             k_coords = l_koren.coords(copy=True)
             self.assertAlmostEqual(float(np.std(k_coords)), 2.5, places=4)
@@ -136,8 +136,8 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         for g_edge, exp_n in ((g0, 0), (g1, 1), (g_disc, 6)):
             piv = eg.select_maxmin_sp_pivots(g_edge, 10)
             self.assertEqual(len(piv), min(exp_n, 10))
-            lp = eg.pivot_mds_init(g_edge, num_pivots=4, dtype="float32")
-            lk = eg.koren_spectral_init(g_edge, dtype="float64")
+            lp = eg.pivot_mds_init(g_edge, num_pivots=4, dtype=eg.Dtype.Float32)
+            lk = eg.koren_spectral_init(g_edge, dtype=eg.Dtype.Float64)
             self.assertEqual(len(lp), exp_n)
             self.assertEqual(len(lk), exp_n)
             self.assertTrue(lp.is_all_finite())
@@ -152,7 +152,12 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
             (ValueError,), lambda: eg.pivot_mds_init(g_grid, target_std=float("nan"))
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.pivot_mds_init(g_grid, dtype="int32")
+            (TypeError,),
+            lambda: eg.pivot_mds_init(g_grid, dtype="int32"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (ValueError,),
+            lambda: eg.pivot_mds_init(g_grid, dtype=np.int32),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises((ValueError,), lambda: eg.koren_spectral_init(g_grid, tol=0.0))
         self.assert_no_panic_raises(
@@ -167,8 +172,8 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         core = rng.normal(size=(96, 2))
         outliers = np.full((4, 2), 500.0)
         pts = np.vstack([core, outliers])
-        for dtype_str in ("float64", "float32"):
-            lay = eg.Layout2d.from_coords(pts.astype(np.float32 if dtype_str == "float32" else np.float64))
+        for np_dt in (np.float64, np.float32):
+            lay = eg.Layout2d.from_coords(pts.astype(np_dt))
             eg.robust_normalize_layout_2d(lay, target_std=1.0, quantile=0.95, seed=42)
             self.assertTrue(lay.is_all_finite())
             out_coords = lay.coords(copy=True)

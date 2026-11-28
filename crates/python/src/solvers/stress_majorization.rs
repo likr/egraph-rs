@@ -7,13 +7,14 @@ use egraph::layout::{
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PySolverStatus, PyStressMajorizationBackend, PyTargetKind};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::distance_extract::extract_distance_matrix_2d;
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, execute_target_action, extract_target_layout,
+    DualTargetSolver, SolverAction, execute_target_action, extract_target_layout,
     validate_target_space,
 };
 use super::stress_majorization_inner::{
@@ -36,7 +37,7 @@ impl PyStressMajorizationSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             strategy = None,
             backend = None,
             epsilon = StrictF64(1e-4),
@@ -44,22 +45,22 @@ impl PyStressMajorizationSolver {
             pcg_tolerance = StrictF64(1e-6),
             pcg_max_iterations = None,
             min_norm = StrictF64(1e-4),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype='float64')"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        strategy: Option<&str>,
-        backend: Option<&str>,
+        target: Option<PyTargetKind>,
+        strategy: Option<PyStressMajorizationBackend>,
+        backend: Option<PyStressMajorizationBackend>,
         epsilon: StrictF64,
         max_iterations: StrictUsize,
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_graph(
             py,
@@ -82,7 +83,7 @@ impl PyStressMajorizationSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             strategy = None,
             backend = None,
             epsilon = StrictF64(1e-4),
@@ -90,23 +91,25 @@ impl PyStressMajorizationSolver {
             pcg_tolerance = StrictF64(1e-6),
             pcg_max_iterations = None,
             min_norm = StrictF64(1e-4),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype='float64')"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        strategy: Option<&str>,
-        backend: Option<&str>,
+        target: Option<PyTargetKind>,
+        strategy: Option<PyStressMajorizationBackend>,
+        backend: Option<PyStressMajorizationBackend>,
         epsilon: StrictF64,
         max_iterations: StrictUsize,
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let strat = resolve_stress_strategy_pair(target, strategy, backend)?;
         let cfg = StressMajorizationConfig::new()
             .with_epsilon(epsilon.0)
@@ -118,72 +121,72 @@ impl PyStressMajorizationSolver {
         let g = graph.inner();
         let inner = py
             .detach(|| match (target, strat, dtype) {
-                (SolverTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout2d<f64>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L2PcgF64)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout2d<f32>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L2PcgF32)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout3d<f64>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L3PcgF64)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout3d<f32>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L3PcgF32)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<LayoutNd<f64>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::NdPcgF64)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<LayoutNd<f32>, EuclideanPcg>::from_graph_with_strategy(
                         &*g, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::NdPcgF32)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout2d<f64>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L2GeoF64)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout2d<f32>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L2GeoF32)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout3d<f64>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L3GeoF64)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout3d<f32>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L3GeoF32)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<LayoutNd<f64>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::NdGeoF64)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<LayoutNd<f32>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::NdGeoF32)
                 }
-                (SolverTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<ManifoldLayout2d<f64>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::M2GeoF64)
                 }
-                (SolverTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<ManifoldLayout2d<f32>, GeodesicGradient>::from_graph_with_strategy(
                         &*g, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::M2GeoF32)
@@ -203,7 +206,7 @@ impl PyStressMajorizationSolver {
         signature = (
             distances,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             strategy = None,
             backend = None,
             epsilon = StrictF64(1e-4),
@@ -211,23 +214,25 @@ impl PyStressMajorizationSolver {
             pcg_tolerance = StrictF64(1e-6),
             pcg_max_iterations = None,
             min_norm = StrictF64(1e-4),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(distances, *, target='layout2d', strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype='float64')"
+        text_signature = "(distances, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
     )]
     fn from_distance_matrix(
         py: Python<'_>,
         distances: &Bound<'_, PyAny>,
-        target: SolverTargetKind,
-        strategy: Option<&str>,
-        backend: Option<&str>,
+        target: Option<PyTargetKind>,
+        strategy: Option<PyStressMajorizationBackend>,
+        backend: Option<PyStressMajorizationBackend>,
         epsilon: StrictF64,
         max_iterations: StrictUsize,
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let strat = resolve_stress_strategy_pair(target, strategy, backend)?;
         let cfg = StressMajorizationConfig::new()
             .with_epsilon(epsilon.0)
@@ -239,72 +244,72 @@ impl PyStressMajorizationSolver {
         let (dists_flat, n) = extract_distance_matrix_2d(distances)?;
         let inner = py
             .detach(|| match (target, strat, dtype) {
-                (SolverTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout2d<f64>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L2PcgF64)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout2d<f32>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L2PcgF32)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout3d<f64>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L3PcgF64)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout3d<f32>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::L3PcgF32)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F64) => {
                     StressMajorizationSolver::<LayoutNd<f64>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::NdPcgF64)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::EuclideanPcg, ScalarDtype::F32) => {
                     StressMajorizationSolver::<LayoutNd<f32>, EuclideanPcg>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, EuclideanPcg::new(),
                     ).map(StressMajorizationInner::NdPcgF32)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout2d<f64>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L2GeoF64)
                 }
-                (SolverTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout2d<f32>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L2GeoF32)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<Layout3d<f64>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L3GeoF64)
                 }
-                (SolverTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<Layout3d<f32>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::L3GeoF32)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<LayoutNd<f64>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::NdGeoF64)
                 }
-                (SolverTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::LayoutNd, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<LayoutNd<f32>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::NdGeoF32)
                 }
-                (SolverTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
+                (PyTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F64) => {
                     StressMajorizationSolver::<ManifoldLayout2d<f64>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::M2GeoF64)
                 }
-                (SolverTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
+                (PyTargetKind::Manifold2d, StressStrategyChoice::GeodesicGradient, ScalarDtype::F32) => {
                     StressMajorizationSolver::<ManifoldLayout2d<f32>, GeodesicGradient>::from_distance_matrix_with_strategy(
                         n, &dists_flat, cfg, GeodesicGradient::new(),
                     ).map(StressMajorizationInner::M2GeoF32)
@@ -319,7 +324,7 @@ impl PyStressMajorizationSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -335,7 +340,7 @@ impl PyStressMajorizationSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -346,7 +351,7 @@ impl PyStressMajorizationSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -368,8 +373,8 @@ impl PyStressMajorizationSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
@@ -378,8 +383,8 @@ impl PyStressMajorizationSolver {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -403,19 +408,19 @@ impl PyStressMajorizationSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "StressMajorizationSolver(num_nodes={}, target='{}', status='{}', iteration={}/{}, dtype='{}')",
+            "StressMajorizationSolver(num_nodes={}, target={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

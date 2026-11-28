@@ -8,8 +8,8 @@ use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
+use crate::enums::PySolverStatus;
 use crate::errors::invalid_input_err;
-use crate::ffi_convert::solver_status_str;
 
 const AMG_SOLVE_KEYS: [&str; 6] = [
     "solution",
@@ -62,7 +62,9 @@ impl PyAmgSolveResult {
             "residual_norm" => Ok(Some(self.result.residual_norm.into_py_any(py)?)),
             "relative_residual" => Ok(Some(self.result.relative_residual.into_py_any(py)?)),
             "converged" => Ok(Some(self.result.converged.into_py_any(py)?)),
-            "status" => Ok(Some(solver_status_str(self.result.status).into_py_any(py)?)),
+            "status" => Ok(Some(
+                PySolverStatus::from_core(self.result.status).into_py_any(py)?,
+            )),
             _ => Ok(None),
         }
     }
@@ -100,10 +102,10 @@ impl PyAmgSolveResult {
         self.result.converged
     }
 
-    /// Solver status string (`"converged"`, `"completed"`, or `"failed"`).
+    /// Solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.result.status)
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.result.status)
     }
 
     /// Return all result fields as a Python dictionary.
@@ -133,12 +135,12 @@ impl PyAmgSolveResult {
 
     fn __repr__(&self) -> String {
         format!(
-            "AmgSolveResult(n={}, iterations={}, relative_residual={:.3e}, converged={}, status='{}')",
+            "AmgSolveResult(n={}, iterations={}, relative_residual={:.3e}, converged={}, status={})",
             self.solution_vec.len(),
             self.result.iterations,
             self.result.relative_residual,
             self.result.converged,
-            self.status(),
+            self.status().repr_str(),
         )
     }
 }

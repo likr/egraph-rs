@@ -8,6 +8,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
 
+use crate::enums::PyDtype;
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 
 use crate::ffi_convert::{
@@ -219,11 +220,12 @@ impl PyLayout2d {
     /// ----------
     /// n : int
     ///     Number of vertices (`>= 0`).
-    /// dtype : str or numpy.dtype, default "float64"
-    ///     Floating-point precision: `"float64"`/`"f64"` or `"float32"`/`"f32"`.
+    /// dtype : Dtype or numpy.dtype, optional
+    ///     Floating-point precision (`Dtype.Float64` or `Dtype.Float32`; defaults to `Dtype.Float64`).
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn zeros(n: &Bound<'_, PyAny>, dtype: ScalarDtype) -> PyResult<Self> {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn zeros(n: &Bound<'_, PyAny>, dtype: Option<ScalarDtype>) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let n_usize = extract_non_negative_usize(n, "n")?;
         let inner = match dtype {
             ScalarDtype::F64 => Layout2dInner::F64(
@@ -239,15 +241,16 @@ impl PyLayout2d {
     /// Create a deterministically initialized `Layout2d` for `n` vertices using `seed` and `scale`.
     #[staticmethod]
     #[pyo3(
-        signature = (n, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = ScalarDtype::F64),
-        text_signature = "(n, *, seed=42, scale=1.0, dtype='float64')"
+        signature = (n, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = None),
+        text_signature = "(n, *, seed=42, scale=1.0, dtype=None)"
     )]
     fn init(
         n: &Bound<'_, PyAny>,
         seed: StrictU64,
         scale: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let n_usize = extract_non_negative_usize(n, "n")?;
         let inner = match dtype {
             ScalarDtype::F64 => {
@@ -388,12 +391,12 @@ impl PyLayout2d {
         }
     }
 
-    /// Scalar coordinate precision (`"float64"` or `"float32"`).
+    /// Scalar coordinate precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    pub(crate) fn dtype(&self) -> &'static str {
+    pub(crate) fn dtype(&self) -> PyDtype {
         match &self.inner {
-            Layout2dInner::F64(_) => ScalarDtype::F64.as_str(),
-            Layout2dInner::F32(_) => ScalarDtype::F32.as_str(),
+            Layout2dInner::F64(_) => PyDtype::Float64,
+            Layout2dInner::F32(_) => PyDtype::Float32,
         }
     }
 
@@ -473,7 +476,11 @@ impl PyLayout2d {
 
     /// Return a concise string representation of the `Layout2d`.
     fn __repr__(&self) -> String {
-        format!("Layout2d(len={}, dtype='{}')", self.__len__(), self.dtype())
+        format!(
+            "Layout2d(len={}, dtype={})",
+            self.__len__(),
+            self.dtype().repr_str()
+        )
     }
 }
 

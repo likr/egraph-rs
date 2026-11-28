@@ -5,14 +5,15 @@ use egraph::layout::{KamadaKawaiConfig, KamadaKawaiSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::distance_extract::extract_distance_matrix_2d;
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, dispatch_riemannian_target,
-    execute_target_action, impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, dispatch_riemannian_target, execute_target_action,
+    impl_riemannian_target_solver, match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(KamadaKawaiInner, KamadaKawaiSolver);
@@ -28,17 +29,17 @@ pub struct PyKamadaKawaiSolver {
 impl PyKamadaKawaiSolver {
     #[new]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', eps=1e-2, max_inner_iters=50, max_iterations=None, dtype='float64')"
+        signature = (graph, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
+        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_graph(
             py,
@@ -53,18 +54,20 @@ impl PyKamadaKawaiSolver {
 
     #[staticmethod]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', eps=1e-2, max_inner_iters=50, max_iterations=None, dtype='float64')"
+        signature = (graph, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
+        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = KamadaKawaiConfig::new()
             .with_eps(eps.0)
             .with_max_inner_iters(max_inner_iters.0)
@@ -89,18 +92,20 @@ impl PyKamadaKawaiSolver {
 
     #[staticmethod]
     #[pyo3(
-        signature = (distances, *, target = SolverTargetKind::Layout2d, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = ScalarDtype::F64),
-        text_signature = "(distances, *, target='layout2d', eps=1e-2, max_inner_iters=50, max_iterations=None, dtype='float64')"
+        signature = (distances, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
+        text_signature = "(distances, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
     )]
     fn from_distance_matrix(
         py: Python<'_>,
         distances: &Bound<'_, PyAny>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = KamadaKawaiConfig::new()
             .with_eps(eps.0)
             .with_max_inner_iters(max_inner_iters.0)
@@ -124,7 +129,7 @@ impl PyKamadaKawaiSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -140,7 +145,7 @@ impl PyKamadaKawaiSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -151,7 +156,7 @@ impl PyKamadaKawaiSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -162,13 +167,13 @@ impl PyKamadaKawaiSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -192,19 +197,19 @@ impl PyKamadaKawaiSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "KamadaKawaiSolver(num_nodes={}, target='{}', status='{}', iteration={}/{}, dtype='{}')",
+            "KamadaKawaiSolver(num_nodes={}, target={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

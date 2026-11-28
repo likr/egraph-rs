@@ -1,29 +1,17 @@
 //! k-NN graph extraction, adaptive perplexity, and distance-floor bindings.
 
-use egraph::neighborhood::{self as nb, HybridKnnConfig, TwoHopSamplingMode};
+use egraph::neighborhood::{self as nb, HybridKnnConfig};
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
 use super::types::{PyKnnBuildResult, PyKnnGraph, PySparse12HopPairs};
 use crate::array_extract::{extract_f64_1d, extract_perplexities};
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{dimension_mismatch_err, invalid_input_err};
+use crate::enums::PyTwoHopSamplingMode;
+use crate::errors::dimension_mismatch_err;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_coords_any, extract_u32_1d,
-    normalize_enum_key,
 };
-
-pub(crate) fn parse_two_hop_mode(raw: &str) -> PyResult<TwoHopSamplingMode> {
-    match normalize_enum_key(raw).as_str() {
-        "degreeorderedhubsuppressed" | "degreeordered" | "hubsuppressed" => {
-            Ok(TwoHopSamplingMode::DegreeOrderedHubSuppressed)
-        }
-        "twosteprandomwalk" | "randomwalk" => Ok(TwoHopSamplingMode::TwoStepRandomWalk),
-        _ => Err(invalid_input_err(format!(
-            "unknown 2-hop sampling mode {raw:?}; expected 'degree_ordered_hub_suppressed' or 'two_step_random_walk'"
-        ))),
-    }
-}
 
 /// Extract disjoint, sorted, self-loop-free unweighted 1-hop and pure 2-hop ``CsrGraph`` instances.
 ///
@@ -44,18 +32,20 @@ fn extract_1hop_2hop_csr(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<(PyCsrG
 /// Extract canonical undirected 1-hop and hub-safe capped 2-hop vertex pairs ``Sparse12HopPairs``.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, max_2hop_per_node = StrictUsize(32), seed = StrictU64(42), mode = "degree_ordered_hub_suppressed", max_bridge_degree = None),
-    text_signature = "(graph, *, max_2hop_per_node=32, seed=42, mode='degree_ordered_hub_suppressed', max_bridge_degree=None)"
+    signature = (graph, *, max_2hop_per_node = StrictUsize(32), seed = StrictU64(42), mode = None, max_bridge_degree = None),
+    text_signature = "(graph, *, max_2hop_per_node=32, seed=42, mode=None, max_bridge_degree=None)"
 )]
 fn extract_sparse_1hop_2hop_pairs(
     py: Python<'_>,
     graph: &PyCsrGraph,
     max_2hop_per_node: StrictUsize,
     seed: StrictU64,
-    mode: &str,
+    mode: Option<PyTwoHopSamplingMode>,
     max_bridge_degree: Option<StrictUsize>,
 ) -> PyResult<PySparse12HopPairs> {
-    let sampling_mode = parse_two_hop_mode(mode)?;
+    let sampling_mode = mode
+        .unwrap_or(PyTwoHopSamplingMode::DegreeOrderedHubSuppressed)
+        .to_core();
     let g = graph.inner();
     let cap = max_2hop_per_node.0;
     let bridge_cap = max_bridge_degree.map(|v| v.0);

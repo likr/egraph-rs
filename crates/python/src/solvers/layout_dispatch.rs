@@ -1,63 +1,18 @@
-//! Policy 1A target-space dispatch (`layout2d | layout3d | layout_nd | manifold2d`) and `ManifoldKind` locking.
+//! Target-space dispatch (`TargetKind`) and `ManifoldKind` locking.
 
 use egraph::core::{CoreResult, ManifoldKind, SolverStatus};
-use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 pub(crate) use super::target_layout::{
     TargetLayout, extract_target_layout, write_back_target_layout,
 };
+use crate::enums::{PyManifoldKind, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, normalize_enum_key, solver_status_str};
-use crate::manifold::manifold_kind_str;
+use crate::ffi_convert::ScalarDtype;
 pub(crate) use crate::solver_common::SolverAction;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum SolverTargetKind {
-    Layout2d,
-    Layout3d,
-    LayoutNd,
-    Manifold2d,
-}
-
-impl SolverTargetKind {
-    pub(crate) fn from_str(raw: &str) -> PyResult<Self> {
-        match normalize_enum_key(raw).as_str() {
-            "layout2d" => Ok(Self::Layout2d),
-            "layout3d" => Ok(Self::Layout3d),
-            "layoutnd" => Ok(Self::LayoutNd),
-            "manifold2d" => Ok(Self::Manifold2d),
-            _ => Err(unsupported_operation_err(format!(
-                "unsupported target {raw:?}; expected 'layout2d', 'layout3d', 'layout_nd', or 'manifold2d'"
-            ))),
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Layout2d => "layout2d",
-            Self::Layout3d => "layout3d",
-            Self::LayoutNd => "layout_nd",
-            Self::Manifold2d => "manifold2d",
-        }
-    }
-}
-
-impl<'a, 'py> FromPyObject<'a, 'py> for SolverTargetKind {
-    type Error = PyErr;
-
-    fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
-        let raw = ob.extract::<String>().map_err(|_| {
-            PyTypeError::new_err(
-                "target must be 'layout2d', 'layout3d', 'layout_nd', or 'manifold2d'",
-            )
-        })?;
-        Self::from_str(&raw)
-    }
-}
-
 pub(crate) trait DualTargetSolver: Send + Sync {
-    fn target_kind(&self) -> SolverTargetKind;
+    fn target_kind(&self) -> PyTargetKind;
     fn dtype(&self) -> ScalarDtype;
     fn solver_status(&self) -> SolverStatus;
     fn solver_iteration(&self) -> usize;
@@ -83,9 +38,9 @@ pub(crate) fn validate_target_space<S: DualTargetSolver>(
         && prev != curr
     {
         return Err(unsupported_operation_err(format!(
-            "manifold solver is locked to '{}', got '{}'",
-            manifold_kind_str(prev),
-            manifold_kind_str(curr)
+            "manifold solver is locked to {}, got {}",
+            PyManifoldKind::from_core(prev).repr_str(),
+            PyManifoldKind::from_core(curr).repr_str()
         )));
     }
     py.detach(|| inner.validate_raw(&extracted))
@@ -104,15 +59,15 @@ pub(crate) fn execute_target_action<S: DualTargetSolver>(
     py: Python<'_>,
     layout: &Bound<'_, PyAny>,
     action: SolverAction,
-) -> PyResult<&'static str> {
+) -> PyResult<PySolverStatus> {
     let mut extracted = extract_target_layout(layout, inner.target_kind(), inner.dtype())?;
     if let (Some(prev), Some(curr)) = (*locked_manifold, extracted.manifold_kind())
         && prev != curr
     {
         return Err(unsupported_operation_err(format!(
-            "manifold solver is locked to '{}', got '{}'",
-            manifold_kind_str(prev),
-            manifold_kind_str(curr)
+            "manifold solver is locked to {}, got {}",
+            PyManifoldKind::from_core(prev).repr_str(),
+            PyManifoldKind::from_core(curr).repr_str()
         )));
     }
     let kind_opt = extracted.manifold_kind();
@@ -129,7 +84,7 @@ pub(crate) fn execute_target_action<S: DualTargetSolver>(
         *locked_manifold = Some(curr);
     }
     write_back_target_layout(layout, extracted)?;
-    Ok(solver_status_str(status))
+    Ok(PySolverStatus::from_core(status))
 }
 
 macro_rules! impl_riemannian_target_solver {
@@ -146,13 +101,13 @@ macro_rules! impl_riemannian_target_solver {
         }
 
         impl $crate::solvers::layout_dispatch::DualTargetSolver for $enum_name {
-            fn target_kind(&self) -> $crate::solvers::layout_dispatch::SolverTargetKind {
-                use $crate::solvers::layout_dispatch::SolverTargetKind;
+            fn target_kind(&self) -> $crate::enums::PyTargetKind {
+                use $crate::enums::PyTargetKind;
                 match self {
-                    Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-                    Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-                    Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
-                    Self::M2F64(_) | Self::M2F32(_) => SolverTargetKind::Manifold2d,
+                    Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+                    Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+                    Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
+                    Self::M2F64(_) | Self::M2F32(_) => PyTargetKind::Manifold2d,
                 }
             }
 
@@ -335,32 +290,32 @@ pub(crate) use impl_riemannian_target_solver;
 macro_rules! dispatch_riemannian_target {
     (@f64 $enum_name:ident, $target:expr, $solver_ty:ident :: $method:ident ( $($arg:expr),* $(,)? )) => {{
         match $target {
-            $crate::solvers::layout_dispatch::SolverTargetKind::Layout2d => {
+            $crate::enums::PyTargetKind::Layout2d => {
                 $solver_ty::<egraph::core::Layout2d<f64>>::$method($($arg),*).map($enum_name::L2F64)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::Layout3d => {
+            $crate::enums::PyTargetKind::Layout3d => {
                 $solver_ty::<egraph::core::Layout3d<f64>>::$method($($arg),*).map($enum_name::L3F64)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::LayoutNd => {
+            $crate::enums::PyTargetKind::LayoutNd => {
                 $solver_ty::<egraph::core::LayoutNd<f64>>::$method($($arg),*).map($enum_name::NdF64)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::Manifold2d => {
+            $crate::enums::PyTargetKind::Manifold2d => {
                 $solver_ty::<egraph::core::ManifoldLayout2d<f64>>::$method($($arg),*).map($enum_name::M2F64)
             }
         }
     }};
     (@f32 $enum_name:ident, $target:expr, $solver_ty:ident :: $method:ident ( $($arg:expr),* $(,)? )) => {{
         match $target {
-            $crate::solvers::layout_dispatch::SolverTargetKind::Layout2d => {
+            $crate::enums::PyTargetKind::Layout2d => {
                 $solver_ty::<egraph::core::Layout2d<f32>>::$method($($arg),*).map($enum_name::L2F32)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::Layout3d => {
+            $crate::enums::PyTargetKind::Layout3d => {
                 $solver_ty::<egraph::core::Layout3d<f32>>::$method($($arg),*).map($enum_name::L3F32)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::LayoutNd => {
+            $crate::enums::PyTargetKind::LayoutNd => {
                 $solver_ty::<egraph::core::LayoutNd<f32>>::$method($($arg),*).map($enum_name::NdF32)
             }
-            $crate::solvers::layout_dispatch::SolverTargetKind::Manifold2d => {
+            $crate::enums::PyTargetKind::Manifold2d => {
                 $solver_ty::<egraph::core::ManifoldLayout2d<f32>>::$method($($arg),*).map($enum_name::M2F32)
             }
         }

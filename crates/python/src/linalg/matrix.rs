@@ -4,7 +4,7 @@ use egraph::core::CoreResult;
 use egraph::linalg::{
     AnisotropicLaplacianConfig, CsrMatrix, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
     DEFAULT_SPECTRUM_LANCZOS_STEPS, DEFAULT_SPECTRUM_POWER_ITERS, DEFAULT_SPECTRUM_SAFETY_FACTOR,
-    LaplacianKind, anisotropic_laplacian as linalg_anisotropic_laplacian,
+    anisotropic_laplacian as linalg_anisotropic_laplacian,
     combinatorial_laplacian as linalg_combinatorial_laplacian, laplacian as linalg_laplacian,
     random_walk_laplacian as linalg_random_walk_laplacian,
     shifted_normalized_laplacian as linalg_shifted_normalized_laplacian,
@@ -17,10 +17,9 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::PyLaplacianKind;
 use crate::errors::invalid_input_err;
-use crate::ffi_convert::{
-    StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d, normalize_enum_key,
-};
+use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 
 /// Double-precision square Compressed Sparse Row matrix (`CsrMatrix`) with spectral bounds
 /// and matrix-vector operations.
@@ -258,27 +257,20 @@ fn anisotropic_laplacian<'py>(
     ))
 }
 
-fn parse_laplacian_kind(raw: &str) -> PyResult<LaplacianKind> {
-    match normalize_enum_key(raw).as_str() {
-        "combinatorial" | "unnormalized" | "standard" => Ok(LaplacianKind::Combinatorial),
-        "symmetricnormalized" | "symnorm" | "normalized" | "sym" => {
-            Ok(LaplacianKind::SymmetricNormalized)
-        }
-        "randomwalk" | "rw" => Ok(LaplacianKind::RandomWalk),
-        _ => Err(invalid_input_err(format!(
-            "unknown Laplacian kind {raw:?}; expected 'combinatorial', 'symmetric_normalized', or 'random_walk'"
-        ))),
-    }
-}
-
-/// Construct a CSR graph Laplacian (`"combinatorial"`, `"symmetric_normalized"`, or `"random_walk"`).
+/// Construct a CSR graph Laplacian (`LaplacianKind.Combinatorial`, `SymmetricNormalized`, or `RandomWalk`).
 #[pyfunction]
 #[pyo3(
-    signature = (graph, kind = "symmetric_normalized"),
-    text_signature = "(graph, kind='symmetric_normalized')"
+    signature = (graph, kind = None),
+    text_signature = "(graph, kind=None)"
 )]
-fn laplacian(py: Python<'_>, graph: &PyCsrGraph, kind: &str) -> PyResult<PyCsrMatrix> {
-    let k = parse_laplacian_kind(kind)?;
+fn laplacian(
+    py: Python<'_>,
+    graph: &PyCsrGraph,
+    kind: Option<PyLaplacianKind>,
+) -> PyResult<PyCsrMatrix> {
+    let k = kind
+        .unwrap_or(PyLaplacianKind::SymmetricNormalized)
+        .to_core();
     let g = graph.inner();
     let inner = py.detach(|| linalg_laplacian(&*g, k));
     Ok(PyCsrMatrix { inner })

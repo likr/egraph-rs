@@ -6,9 +6,17 @@ import numpy as np
 import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d
-from ._core_types import _CoordArrayLike, _DtypeLike, _WeightArrayLike
+from ._core_types import (
+    Dtype as Dtype,
+    ManifoldKind as ManifoldKind,
+    _CoordArrayLike,
+    _DtypeLike,
+    _WeightArrayLike,
+)
 
 __all__ = [
+    "Dtype",
+    "ManifoldKind",
     "ManifoldLayout2d",
     "crossing_edges_hyperbolic",
     "crossing_edges_spherical",
@@ -32,44 +40,48 @@ __all__ = [
 @final
 class ManifoldLayout2d:
     @staticmethod
-    def zeros(kind: str, n: int, dtype: _DtypeLike = "float64") -> ManifoldLayout2d: ...
+    def zeros(
+        kind: ManifoldKind, n: int, dtype: _DtypeLike | None = None
+    ) -> ManifoldLayout2d: ...
     @staticmethod
     def hyperbolic_poincare(
-        n: int, dtype: _DtypeLike = "float64"
+        n: int, dtype: _DtypeLike | None = None
     ) -> ManifoldLayout2d: ...
     @staticmethod
     def hyperbolic_lorentz(
-        n: int, dtype: _DtypeLike = "float64"
+        n: int, dtype: _DtypeLike | None = None
     ) -> ManifoldLayout2d: ...
     @staticmethod
-    def spherical(n: int, dtype: _DtypeLike = "float64") -> ManifoldLayout2d: ...
+    def spherical(n: int, dtype: _DtypeLike | None = None) -> ManifoldLayout2d: ...
     @staticmethod
-    def torus_2d(n: int, dtype: _DtypeLike = "float64") -> ManifoldLayout2d: ...
+    def torus_2d(n: int, dtype: _DtypeLike | None = None) -> ManifoldLayout2d: ...
     @staticmethod
-    def from_layout(kind: str, layout: Layout2d) -> ManifoldLayout2d: ...
+    def from_layout(kind: ManifoldKind, layout: Layout2d) -> ManifoldLayout2d: ...
     @staticmethod
-    def from_coords(kind: str, coords: _CoordArrayLike) -> ManifoldLayout2d: ...
+    def from_coords(
+        kind: ManifoldKind, coords: _CoordArrayLike
+    ) -> ManifoldLayout2d: ...
     @staticmethod
     def init(
-        kind: str,
+        kind: ManifoldKind,
         n: int,
         *,
         scale: float = 0.25,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ManifoldLayout2d: ...
     @staticmethod
     def random_init(
-        kind: str,
+        kind: ManifoldKind,
         n: int,
         *,
         scale: float = 0.25,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ManifoldLayout2d: ...
     @staticmethod
     def from_layout_scaled(
-        kind: str,
+        kind: ManifoldKind,
         layout: Layout2d,
         *,
         max_radius: float = 0.7,
@@ -79,13 +91,13 @@ class ManifoldLayout2d:
         graph: CsrGraph,
         *,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ManifoldLayout2d: ...
     def copy(self) -> ManifoldLayout2d: ...
     @property
-    def kind(self) -> str: ...
+    def kind(self) -> ManifoldKind: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     @property
     def scale(self) -> float: ...
     @property

@@ -19,32 +19,10 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::errors::{invalid_input_err, non_finite_value_err};
-use crate::ffi_convert::{ScalarDtype, StrictF64, core_error_to_py, normalize_enum_key};
+use crate::ffi_convert::{ScalarDtype, StrictF64, core_error_to_py};
 use crate::solver_common::{layout_f32_to_f64_checked, layout_f64_to_f32_checked};
 
 use super::layout::{ManifoldLayout2dInner, PyManifoldLayout2d};
-
-pub(super) fn parse_manifold_kind(raw: &str) -> Result<ManifoldKind, String> {
-    match normalize_enum_key(raw).as_str() {
-        "hyperbolic" | "hyperbolicpoincare" | "poincare" => Ok(ManifoldKind::HyperbolicPoincare),
-        "hyperboliclorentz" | "lorentz" | "hyperboloid" => Ok(ManifoldKind::HyperbolicLorentz),
-        "spherical" | "sphere" => Ok(ManifoldKind::Spherical),
-        "torus" | "torus2d" => Ok(ManifoldKind::Torus2d),
-        _ => Err(format!(
-            "unknown manifold kind {raw:?}; expected 'hyperbolic', 'hyperbolic_lorentz', 'spherical', or 'torus'"
-        )),
-    }
-}
-
-pub(crate) fn manifold_kind_str(kind: ManifoldKind) -> &'static str {
-    match kind {
-        ManifoldKind::HyperbolicPoincare => "hyperbolic",
-        ManifoldKind::HyperbolicLorentz => "hyperbolic_lorentz",
-        ManifoldKind::Spherical => "spherical",
-        ManifoldKind::Torus2d => "torus",
-        _ => "unknown",
-    }
-}
 
 pub(super) fn inner_from_core_f64(m: ManifoldLayout2d<f64>) -> ManifoldLayout2dInner {
     ManifoldLayout2dInner::F64 {

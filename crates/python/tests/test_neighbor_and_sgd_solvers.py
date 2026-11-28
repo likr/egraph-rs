@@ -46,9 +46,9 @@ def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np
 
 
 def _to_float_array(
-    coords: npt.NDArray[np.float64], dtype_str: str
+    coords: npt.NDArray[np.float64], dt: eg.Dtype
 ) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -68,12 +68,15 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         n = graph.num_nodes
         base = _seeded_coords(n, seed=11, scale=0.5)
 
-        from egraph._core_types import BackendKind
-        backends: tuple[BackendKind, ...] = ("ib_fft", "barnes_hut", "exact")
-        for dtype_str in ("float64", "float32"):
+        backends: tuple[eg.FieldRepulsionBackend, ...] = (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        )
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             for backend in backends:
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
 
                 s_run = eg.TFdpSolver(
                     graph,
@@ -83,7 +86,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                     rho_end=0.2,
                     rho_power=1.0,
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_step = eg.TFdpSolver(
                     graph,
@@ -93,17 +96,17 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                     rho_end=0.2,
                     rho_power=1.0,
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
-                self.assertEqual(s_run.status, "initialized")
+                self.assertEqual(s_run.status, eg.SolverStatus.Initialized)
                 self.assertEqual(s_run.num_nodes, n)
                 self.assertEqual(s_run.total_iterations, 12)
-                self.assertEqual(s_run.dtype, dtype_str)
+                self.assertEqual(s_run.dtype, dt)
                 self.assertAlmostEqual(s_run.current_rho, 1.5, places=6)
                 self.assertIn("TFdpSolver", repr(s_run))
 
                 status_run = s_run.run(l_run)
-                self.assertEqual(status_run, "completed")
+                self.assertEqual(status_run, eg.SolverStatus.Completed)
                 self.assertTrue(s_run.is_finished)
                 self.assertAlmostEqual(s_run.current_rho, 0.2, places=6)
 
@@ -111,7 +114,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 for _ in range(5):
                     s_step.step(l_step)
                     rhos.append(s_step.current_rho)
-                self.assertEqual(s_step.status, "running")
+                self.assertEqual(s_step.status, eg.SolverStatus.Running)
                 self.assertEqual(s_step.iteration, 5)
                 s_step.run_steps(l_step, 7)
                 self.assertTrue(s_step.is_finished)
@@ -122,12 +125,12 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
 
         # Both from_knn(KnnGraph) and from_knn(indptr, indices, weights=None)
         knn = eg.build_pure_2hop_knn(graph).knn
-        s_knn_obj = eg.TFdpSolver.from_knn(knn, backend="exact", iterations=8, seed=42)
+        s_knn_obj = eg.TFdpSolver.from_knn(knn, backend=eg.FieldRepulsionBackend.Exact, iterations=8, seed=42)
         s_knn_raw = eg.TFdpSolver.from_knn(
             knn.indptr(),
             knn.indices(),
             knn.distances(),
-            backend="exact",
+            backend=eg.FieldRepulsionBackend.Exact,
             iterations=8,
             seed=42,
         )
@@ -139,7 +142,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
 
         # from_knn with weights=None
         s_knn_now = eg.TFdpSolver.from_knn(
-            graph.indptr(), graph.indices(), None, backend="barnes_hut", iterations=6
+            graph.indptr(), graph.indices(), None, backend=eg.FieldRepulsionBackend.BarnesHut, iterations=6
         )
         l3 = eg.Layout2d.from_coords(base)
         s_knn_now.run(l3)
@@ -150,12 +153,15 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         n = graph.num_nodes
         base = _seeded_coords(n, seed=19, scale=0.8)
 
-        from egraph._core_types import BackendKind
-        backends: tuple[BackendKind, ...] = ("ib_fft", "barnes_hut", "exact")
-        for dtype_str in ("float64", "float32"):
+        backends: tuple[eg.FieldRepulsionBackend, ...] = (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        )
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             for backend in backends:
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
 
                 s_run = eg.IbUmapSolver(
                     graph,
@@ -163,7 +169,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                     backend=backend,
                     iterations=10,
                     seed=123,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_step = eg.IbUmapSolver(
                     graph,
@@ -171,11 +177,11 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                     backend=backend,
                     iterations=10,
                     seed=123,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 self.assertEqual(s_run.num_nodes, n)
                 self.assertEqual(s_run.total_iterations, 10)
-                self.assertEqual(s_run.dtype, dtype_str)
+                self.assertEqual(s_run.dtype, dt)
                 self.assertAlmostEqual(s_run.current_rho, 1.0, places=6)
                 self.assertIn("IbUmapSolver", repr(s_run))
 
@@ -189,8 +195,8 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
 
         knn = eg.build_pure_2hop_knn(graph).knn
         probs = eg.compute_fuzzy_simplicial_set(knn)
-        s_knn = eg.IbUmapSolver.from_knn(knn, backend="exact", iterations=6, seed=42)
-        s_fset = eg.IbUmapSolver.from_fuzzy_set(probs, backend="exact", iterations=6, seed=42)
+        s_knn = eg.IbUmapSolver.from_knn(knn, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42)
+        s_fset = eg.IbUmapSolver.from_fuzzy_set(probs, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42)
         l_a = eg.Layout2d.from_coords(base)
         l_b = eg.Layout2d.from_coords(base)
         s_knn.run(l_a)
@@ -200,15 +206,33 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         # from_landmarks (default max_2hop_per_node=32) & parity with IbUmapSolver.__new__
         self.assertEqual(inspect.signature(eg.IbUmapSolver.from_landmarks).parameters["max_2hop_per_node"].default, 32)
         lm = eg.compute_regularized_dog_varadhan_landmarks(graph, num_landmarks=8, seed=42)
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             s_direct = eg.IbUmapSolver(
-                graph, max_2hop_per_node=32, num_landmarks=8, backend="exact", iterations=8, seed=42, dtype=dtype_str
+                graph,
+                max_2hop_per_node=32,
+                num_landmarks=8,
+                backend=eg.FieldRepulsionBackend.Exact,
+                iterations=8,
+                seed=42,
+                dtype=dt,
             )
             s_lm_run = eg.IbUmapSolver.from_landmarks(
-                graph, lm, max_2hop_per_node=32, backend="exact", iterations=8, seed=42, dtype=dtype_str
+                graph,
+                lm,
+                max_2hop_per_node=32,
+                backend=eg.FieldRepulsionBackend.Exact,
+                iterations=8,
+                seed=42,
+                dtype=dt,
             )
             s_lm_step = eg.IbUmapSolver.from_landmarks(
-                graph, lm, max_2hop_per_node=32, backend="exact", iterations=8, seed=42, dtype=dtype_str
+                graph,
+                lm,
+                max_2hop_per_node=32,
+                backend=eg.FieldRepulsionBackend.Exact,
+                iterations=8,
+                seed=42,
+                dtype=dt,
             )
             l_dir = eg.Layout2d.from_coords(base.astype(np_dtype))
             l_run = eg.Layout2d.from_coords(base.astype(np_dtype))
@@ -232,14 +256,14 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         self.assertEqual(sig_snap.parameters["degree_beta"].default, 0.0)
         self.assertIs(sig_snap.parameters["bounded_attraction"].default, True)
 
-        for dtype_str in ("float64", "float32"):
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             # 1. SnapTFdpSolver
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            s1 = eg.SnapTFdpSolver(graph, iterations=12, negatives_per_edge=3, seed=5, dtype=dtype_str)
-            s2 = eg.SnapTFdpSolver(graph, iterations=12, negatives_per_edge=3, seed=5, dtype=dtype_str)
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            s1 = eg.SnapTFdpSolver(graph, iterations=12, negatives_per_edge=3, seed=5, dtype=dt)
+            s2 = eg.SnapTFdpSolver(graph, iterations=12, negatives_per_edge=3, seed=5, dtype=dt)
             self.assertEqual(s1.total_iterations, 12)
-            self.assertEqual(s1.dtype, dtype_str)
+            self.assertEqual(s1.dtype, dt)
             s1.run(l_run)
             s2.step(l_step)
             s2.run_steps(l_step, 5)
@@ -247,8 +271,8 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
             # 1b. SnapTFdpSolver degree_beta + bounded_attraction=False diverges from defaults and preserves step == run
-            l_mod_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_mod_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+            l_mod_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_mod_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
             sm1 = eg.SnapTFdpSolver(
                 graph,
                 iterations=12,
@@ -256,7 +280,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 degree_beta=0.5,
                 bounded_attraction=False,
                 seed=5,
-                dtype=dtype_str,
+                dtype=dt,
             )
             sm2 = eg.SnapTFdpSolver(
                 graph,
@@ -265,7 +289,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 degree_beta=0.5,
                 bounded_attraction=False,
                 seed=5,
-                dtype=dtype_str,
+                dtype=dt,
             )
             sm1.run(l_mod_run)
             sm2.step(l_mod_step)
@@ -275,24 +299,24 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             self.assertFalse(np.allclose(l_run.coords(copy=True), l_mod_run.coords(copy=True)))
 
             # 2. PacmapGraphSolver
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
             p1 = eg.PacmapGraphSolver(
                 graph,
                 n_neighbors=6,
                 phase_iterations=(4, 4, 6),
                 seed=9,
-                dtype=dtype_str,
+                dtype=dt,
             )
             p2 = eg.PacmapGraphSolver(
                 graph,
                 n_neighbors=6,
                 phase_iterations=(4, 4, 6),
                 seed=9,
-                dtype=dtype_str,
+                dtype=dt,
             )
             self.assertEqual(p1.total_iterations, 14)
-            self.assertEqual(p1.dtype, dtype_str)
+            self.assertEqual(p1.dtype, dt)
             p1.run(l_run)
             p2.step(l_step)
             p2.run_steps(l_step, 6)
@@ -302,13 +326,13 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             # 2b. PacmapGraphSolver keep_all_1hop=True retains all hub 1-hop edges beyond n_neighbors
             star = eg.CsrGraph.from_edges(9, [(0, i) for i in range(1, 9)], directed=False, sanitize=True)
             pm_keep = eg.PacmapGraphSolver(
-                star, n_neighbors=2, phase_iterations=(2, 2, 2), keep_all_1hop=True, seed=42, dtype=dtype_str
+                star, n_neighbors=2, phase_iterations=(2, 2, 2), keep_all_1hop=True, seed=42, dtype=dt
             )
             pm_keep_step = eg.PacmapGraphSolver(
-                star, n_neighbors=2, phase_iterations=(2, 2, 2), keep_all_1hop=True, seed=42, dtype=dtype_str
+                star, n_neighbors=2, phase_iterations=(2, 2, 2), keep_all_1hop=True, seed=42, dtype=dt
             )
             self.assertGreaterEqual(pm_keep.num_springs, 8)
-            star_init = _to_float_array(_seeded_coords(9, seed=13, scale=1.0), dtype_str)
+            star_init = _to_float_array(_seeded_coords(9, seed=13, scale=1.0), dt)
             ls_r = eg.Layout2d.from_coords(star_init)
             ls_s = eg.Layout2d.from_coords(star_init)
             pm_keep.run(ls_r)
@@ -325,7 +349,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 degree_weight_beta=0.5,
                 phase_iterations=(2, 2, 2),
                 seed=42,
-                dtype=dtype_str,
+                dtype=dt,
             )
             self.assertLessEqual(pm_cap.num_springs, 24)
             dog_lm = eg.compute_regularized_dog_varadhan_landmarks(graph, num_landmarks=6, seed=7)
@@ -336,7 +360,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 phase_iterations=(4, 4, 6),
                 degree_weight_beta=0.25,
                 seed=9,
-                dtype=dtype_str,
+                dtype=dt,
             )
             pm_mat = eg.PacmapGraphSolver(
                 graph,
@@ -345,32 +369,36 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 degree_weight_beta=0.25,
                 landmarks=dog_lm.table(),
                 seed=9,
-                dtype=dtype_str,
+                dtype=dt,
             )
-            l_lm = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_mat = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+            l_lm = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_mat = eg.Layout2d.from_coords(_to_float_array(base, dt))
             pm_lm.run(l_lm)
             pm_mat.run(l_mat)
             np.testing.assert_array_equal(l_lm.coords(copy=True), l_mat.coords(copy=True))
 
             # 3. Sgd2Solver
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            q1 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dtype_str)
-            q2 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dtype_str)
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            q1 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dt)
+            q2 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dt)
             self.assertEqual(q1.total_iterations, 10)
-            self.assertEqual(q1.dtype, dtype_str)
+            self.assertEqual(q1.dtype, dt)
             q1.run(l_run)
             q2.step(l_step)
             q2.run_steps(l_step, 4)
             q2.run(l_step)
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
-            # 4. "squared" schedule kind on SgdSolver.full
-            l_sq1 = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_sq2 = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            sq1 = eg.SgdSolver.full(graph, iterations=10, schedule="squared", seed=17, dtype=dtype_str)
-            sq2 = eg.SgdSolver.full(graph, iterations=10, schedule="squared", seed=17, dtype=dtype_str)
+            # 4. SgdScheduleKind.Squared on SgdSolver.full
+            l_sq1 = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_sq2 = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            sq1 = eg.SgdSolver.full(
+                graph, iterations=10, schedule=eg.SgdScheduleKind.Squared, seed=17, dtype=dt
+            )
+            sq2 = eg.SgdSolver.full(
+                graph, iterations=10, schedule=eg.SgdScheduleKind.Squared, seed=17, dtype=dt
+            )
             eta0 = sq1.current_eta
             sq1.step(l_sq1)
             eta1 = sq1.current_eta
@@ -391,7 +419,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         self.assertTrue(out_om_2d.is_all_finite())
         self.assertTrue(out_om_nd.is_all_finite())
 
-        emb_mani = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", base * 0.2)
+        emb_mani = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, base * 0.2)
         self.assert_no_panic_raises(
             (TypeError,),
             lambda: eg.SgdSolver.omega(graph, emb_mani, k=4, iterations=4, seed=42),  # type: ignore[arg-type]

@@ -4,37 +4,18 @@ use egraph::core::{
     CoreError, CoreResult, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
 };
 use egraph::layout::force::{BarnesHut as ForceBarnesHut, Exact as ForceExact};
-use egraph::layout::{ForceBackend, LinLogConfig, LinLogRepulsion, LinLogSolver};
+use egraph::layout::{ForceBackend, LinLogConfig, LinLogSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyForceBackend, PyLinLogRepulsion, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, execute_target_action,
-    extract_target_layout,
+    DualTargetSolver, SolverAction, TargetLayout, execute_target_action, extract_target_layout,
 };
-
-pub(super) fn parse_linlog_repulsion(raw: &str) -> Result<LinLogRepulsion, String> {
-    match normalize_enum_key(raw).as_str() {
-        "edgerepulsion" | "edge" => Ok(LinLogRepulsion::EdgeRepulsion),
-        "noderepulsion" | "node" => Ok(LinLogRepulsion::NodeRepulsion),
-        _ => Err(format!(
-            "unknown repulsion_model {raw:?}; expected 'edge_repulsion' or 'node_repulsion'"
-        )),
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ForceBackendChoice {
-    Auto,
-    Exact,
-    BarnesHut,
-}
 
 pub(super) enum ResolvedForceBackend {
     Euclid23(ForceBackend),
@@ -42,65 +23,51 @@ pub(super) enum ResolvedForceBackend {
 }
 
 pub(super) fn resolve_force_backend(
-    target: SolverTargetKind,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyForceBackend,
     use_barnes_hut: Option<bool>,
     theta: f64,
 ) -> PyResult<ResolvedForceBackend> {
     ForceBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
-    let parsed_backend = match normalize_enum_key(backend).as_str() {
-        "auto" => ForceBackendChoice::Auto,
-        "exact" => ForceBackendChoice::Exact,
-        "barneshut" | "bh" => ForceBackendChoice::BarnesHut,
-        _ => {
-            return Err(unsupported_operation_err(format!(
-                "unknown force backend {backend:?}; expected 'auto', 'exact', or 'barnes_hut'"
-            )));
-        }
-    };
-    let effective = match (parsed_backend, use_barnes_hut) {
-        (ForceBackendChoice::Auto, None) => match target {
-            SolverTargetKind::Layout2d | SolverTargetKind::Layout3d => {
-                ForceBackendChoice::BarnesHut
-            }
-            SolverTargetKind::LayoutNd => ForceBackendChoice::Exact,
-            SolverTargetKind::Manifold2d => ForceBackendChoice::Exact,
+    let effective = match (backend, use_barnes_hut) {
+        (PyForceBackend::Auto, None) => match target {
+            PyTargetKind::Layout2d | PyTargetKind::Layout3d => PyForceBackend::BarnesHut,
+            PyTargetKind::LayoutNd => PyForceBackend::Exact,
+            PyTargetKind::Manifold2d => PyForceBackend::Exact,
         },
-        (ForceBackendChoice::Auto, Some(true)) => ForceBackendChoice::BarnesHut,
-        (ForceBackendChoice::Auto, Some(false)) => ForceBackendChoice::Exact,
-        (ForceBackendChoice::Exact, Some(true)) => {
+        (PyForceBackend::Auto, Some(true)) => PyForceBackend::BarnesHut,
+        (PyForceBackend::Auto, Some(false)) => PyForceBackend::Exact,
+        (PyForceBackend::Exact, Some(true)) => {
             return Err(invalid_input_err(
-                "conflicting options: backend='exact' cannot be combined with use_barnes_hut=True",
+                "conflicting options: backend=ForceBackend.Exact cannot be combined with use_barnes_hut=True",
             ));
         }
-        (ForceBackendChoice::BarnesHut, Some(false)) => {
+        (PyForceBackend::BarnesHut, Some(false)) => {
             return Err(invalid_input_err(
-                "conflicting options: backend='barnes_hut' cannot be combined with use_barnes_hut=False",
+                "conflicting options: backend=ForceBackend.BarnesHut cannot be combined with use_barnes_hut=False",
             ));
         }
         (b, _) => b,
     };
     match target {
-        SolverTargetKind::Layout2d | SolverTargetKind::Layout3d => {
+        PyTargetKind::Layout2d | PyTargetKind::Layout3d => {
             Ok(ResolvedForceBackend::Euclid23(match effective {
-                ForceBackendChoice::Exact => ForceBackend::exact(),
-                ForceBackendChoice::BarnesHut | ForceBackendChoice::Auto => {
-                    ForceBackend::barnes_hut(theta)
-                }
+                PyForceBackend::Exact => ForceBackend::exact(),
+                PyForceBackend::BarnesHut | PyForceBackend::Auto => ForceBackend::barnes_hut(theta),
             }))
         }
-        SolverTargetKind::LayoutNd => match effective {
-            ForceBackendChoice::Exact | ForceBackendChoice::Auto => {
+        PyTargetKind::LayoutNd => match effective {
+            PyForceBackend::Exact | PyForceBackend::Auto => {
                 Ok(ResolvedForceBackend::NdExact(ForceExact::new()))
             }
-            ForceBackendChoice::BarnesHut => Err(unsupported_operation_err(
-                "Barnes-Hut force repulsion only supports target='layout2d' or target='layout3d'; use backend='exact' (or 'auto') for target='layout_nd'",
+            PyForceBackend::BarnesHut => Err(unsupported_operation_err(
+                "Barnes-Hut force repulsion only supports TargetKind.Layout2d or TargetKind.Layout3d; use ForceBackend.Exact (or Auto) for TargetKind.LayoutNd",
             )),
         },
-        SolverTargetKind::Manifold2d => Err(unsupported_operation_err(
-            "Euclidean force solver does not support target='manifold2d'; use FruchtermanReingoldSolver or target='layout2d'/'layout3d'/'layout_nd'",
+        PyTargetKind::Manifold2d => Err(unsupported_operation_err(
+            "Euclidean force solver does not support TargetKind.Manifold2d; use FruchtermanReingoldSolver or TargetKind.Layout2d/Layout3d/LayoutNd",
         )),
     }
 }
@@ -115,11 +82,11 @@ pub(super) enum LinLogInner {
 }
 
 impl DualTargetSolver for LinLogInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -231,10 +198,10 @@ impl PyLinLogSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            backend = "auto",
+            target = None,
+            backend = None,
             iterations = StrictUsize(200),
-            repulsion_model = "edge_repulsion",
+            repulsion_model = None,
             attraction_exponent = StrictF64(0.0),
             repulsion_exponent = StrictF64(-1.0),
             theta = StrictF64(1.2),
@@ -243,17 +210,17 @@ impl PyLinLogSolver {
             edge_weight_influence = StrictF64(1.0),
             max_displacement = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='auto', iterations=200, repulsion_model='edge_repulsion', attraction_exponent=0.0, repulsion_exponent=-1.0, theta=1.2, use_barnes_hut=None, gravity=0.01, edge_weight_influence=1.0, max_displacement=None, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, repulsion_model=None, attraction_exponent=0.0, repulsion_exponent=-1.0, theta=1.2, use_barnes_hut=None, gravity=0.01, edge_weight_influence=1.0, max_displacement=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyForceBackend>,
         iterations: StrictUsize,
-        repulsion_model: &str,
+        repulsion_model: Option<PyLinLogRepulsion>,
         attraction_exponent: StrictF64,
         repulsion_exponent: StrictF64,
         theta: StrictF64,
@@ -262,9 +229,14 @@ impl PyLinLogSolver {
         edge_weight_influence: StrictF64,
         max_displacement: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let model = parse_linlog_repulsion(repulsion_model).map_err(invalid_input_err)?;
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let backend = backend.unwrap_or(PyForceBackend::Auto);
+        let model = repulsion_model
+            .unwrap_or(PyLinLogRepulsion::EdgeRepulsion)
+            .to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = resolve_force_backend(target, backend, use_barnes_hut, theta.0)?;
         let cfg = LinLogConfig::new()
             .with_iterations(iterations.0)
@@ -280,22 +252,22 @@ impl PyLinLogSolver {
         let inner = py
             .detach(|| match (resolved_backend, dtype) {
                 (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64) => match target {
-                    SolverTargetKind::Layout2d => {
+                    PyTargetKind::Layout2d => {
                         LinLogSolver::<Layout2d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(LinLogInner::L2F64)
                     }
-                    SolverTargetKind::Layout3d => {
+                    PyTargetKind::Layout3d => {
                         LinLogSolver::<Layout3d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(LinLogInner::L3F64)
                     }
                     _ => unreachable!(),
                 },
                 (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32) => match target {
-                    SolverTargetKind::Layout2d => {
+                    PyTargetKind::Layout2d => {
                         LinLogSolver::<Layout2d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(LinLogInner::L2F32)
                     }
-                    SolverTargetKind::Layout3d => {
+                    PyTargetKind::Layout3d => {
                         LinLogSolver::<Layout3d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
                             .map(LinLogInner::L3F32)
                     }
@@ -316,7 +288,7 @@ impl PyLinLogSolver {
 
     /// Execute one LinLog iteration in place on `layout`.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Step)
     }
 
@@ -327,7 +299,7 @@ impl PyLinLogSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut None,
@@ -339,7 +311,7 @@ impl PyLinLogSolver {
 
     /// Run LinLog optimization to completion in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Run)
     }
 
@@ -363,13 +335,13 @@ impl PyLinLogSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -412,19 +384,19 @@ impl PyLinLogSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "LinLogSolver(num_nodes={}, target='{}', status='{}', iteration={}/{}, dtype='{}')",
+            "LinLogSolver(num_nodes={}, target={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

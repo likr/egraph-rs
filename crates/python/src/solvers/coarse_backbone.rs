@@ -10,15 +10,12 @@ use egraph::layout::{
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyCoarseDistanceBackend, PyCoarseEdgeLengthMode, PyDtype};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::layout_buffers::PyLayout2d;
 
 use super::coarse_backbone_types::{PyCoarseBackboneResult, build_coarse_backbone_config};
-#[cfg(test)]
-pub(super) use super::coarse_backbone_types::{
-    parse_coarse_distance_backend, parse_coarse_edge_length_mode,
-};
 use super::pacmap_graph::{PacmapGraphInner, PyPacmapGraphSolver};
 
 /// Coarse Louvain edge-length-first area reservation backbone generator (`LayoutGenerator`).
@@ -43,8 +40,8 @@ impl PyCoarseBackbone {
             max_passes = StrictUsize(100),
             min_modularity_gain = StrictF64(1e-7),
             max_outer_rounds = StrictUsize(16),
-            edge_length_mode = "conductance_inverse",
-            distance_backend = "rhgh",
+            edge_length_mode = None,
+            distance_backend = None,
             alpha = StrictF64(0.75),
             c0 = StrictF64(0.5),
             kappa = StrictF64(1.0),
@@ -64,9 +61,9 @@ impl PyCoarseBackbone {
             target_std = Some(StrictF64(1.0)),
             robust_quantile = StrictF64(0.95),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode='conductance_inverse', distance_backend='rhgh', alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype='float64')"
+        text_signature = "(graph, *, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
     )]
     fn new(
         graph: &PyCsrGraph,
@@ -76,8 +73,8 @@ impl PyCoarseBackbone {
         max_passes: StrictUsize,
         min_modularity_gain: StrictF64,
         max_outer_rounds: StrictUsize,
-        edge_length_mode: &str,
-        distance_backend: &str,
+        edge_length_mode: Option<PyCoarseEdgeLengthMode>,
+        distance_backend: Option<PyCoarseDistanceBackend>,
         alpha: StrictF64,
         c0: StrictF64,
         kappa: StrictF64,
@@ -97,8 +94,9 @@ impl PyCoarseBackbone {
         target_std: Option<StrictF64>,
         robust_quantile: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = build_coarse_backbone_config(
             max_coarse_nodes,
             resolution,
@@ -106,8 +104,8 @@ impl PyCoarseBackbone {
             max_passes,
             min_modularity_gain,
             max_outer_rounds,
-            edge_length_mode,
-            distance_backend,
+            edge_length_mode.unwrap_or(PyCoarseEdgeLengthMode::ConductanceInverse),
+            distance_backend.unwrap_or(PyCoarseDistanceBackend::Rhgh),
             alpha,
             c0,
             kappa,
@@ -161,15 +159,15 @@ impl PyCoarseBackbone {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype.as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype.to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "CoarseBackbone(num_nodes={}, dtype='{}')",
+            "CoarseBackbone(num_nodes={}, dtype={})",
             self.num_nodes(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }
@@ -187,8 +185,8 @@ impl PyCoarseBackbone {
         max_passes = StrictUsize(100),
         min_modularity_gain = StrictF64(1e-7),
         max_outer_rounds = StrictUsize(16),
-        edge_length_mode = "conductance_inverse",
-        distance_backend = "rhgh",
+        edge_length_mode = None,
+        distance_backend = None,
         alpha = StrictF64(0.75),
         c0 = StrictF64(0.5),
         kappa = StrictF64(1.0),
@@ -208,9 +206,9 @@ impl PyCoarseBackbone {
         target_std = Some(StrictF64(1.0)),
         robust_quantile = StrictF64(0.95),
         seed = StrictU64(42),
-        dtype = ScalarDtype::F64
+        dtype = None
     ),
-    text_signature = "(graph, *, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode='conductance_inverse', distance_backend='rhgh', alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype='float64')"
+    text_signature = "(graph, *, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
 )]
 fn coarse_backbone_init(
     py: Python<'_>,
@@ -221,8 +219,8 @@ fn coarse_backbone_init(
     max_passes: StrictUsize,
     min_modularity_gain: StrictF64,
     max_outer_rounds: StrictUsize,
-    edge_length_mode: &str,
-    distance_backend: &str,
+    edge_length_mode: Option<PyCoarseEdgeLengthMode>,
+    distance_backend: Option<PyCoarseDistanceBackend>,
     alpha: StrictF64,
     c0: StrictF64,
     kappa: StrictF64,
@@ -242,8 +240,9 @@ fn coarse_backbone_init(
     target_std: Option<StrictF64>,
     robust_quantile: StrictF64,
     seed: StrictU64,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyCoarseBackboneResult> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let cfg = build_coarse_backbone_config(
         max_coarse_nodes,
         resolution,
@@ -251,8 +250,8 @@ fn coarse_backbone_init(
         max_passes,
         min_modularity_gain,
         max_outer_rounds,
-        edge_length_mode,
-        distance_backend,
+        edge_length_mode.unwrap_or(PyCoarseEdgeLengthMode::ConductanceInverse),
+        distance_backend.unwrap_or(PyCoarseDistanceBackend::Rhgh),
         alpha,
         c0,
         kappa,
@@ -294,8 +293,8 @@ fn coarse_backbone_init(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, n_neighbors = StrictUsize(10), mn_ratio = StrictF64(0.5), fp_ratio = StrictF64(2.0), phase_iterations = (StrictUsize(100), StrictUsize(100), StrictUsize(250)), learning_rate = StrictF64(1.0), keep_all_1hop = false, max_1hop_per_node = None, degree_weight_beta = StrictF64(0.0), num_landmarks = StrictUsize(16), max_coarse_nodes = StrictUsize(10_000), resolution = StrictF64(1.0), resolution_decay = StrictF64(0.5), max_passes = StrictUsize(100), min_modularity_gain = StrictF64(1e-7), max_outer_rounds = StrictUsize(16), edge_length_mode = "conductance_inverse", distance_backend = "rhgh", alpha = StrictF64(0.75), c0 = StrictF64(0.5), kappa = StrictF64(1.0), gamma_w = StrictF64(0.5), gamma_m = StrictF64(0.5), mu_ov = StrictF64(1.0), m_gap = StrictF64(0.1), coarse_pivots = StrictUsize(64), coarse_neg_per_node = StrictUsize(16), coarse_t_max = StrictUsize(80), rhgh_gamma = None, rhgh_p = None, rcf_steps = StrictUsize(2), rcf_eta = StrictF64(0.2), jitter_scale = StrictF64(0.5), gamma_tether = StrictF64(0.5), target_std = Some(StrictF64(1.0)), robust_quantile = StrictF64(0.95), seed = StrictU64(42), dtype = ScalarDtype::F64),
-    text_signature = "(graph, *, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode='conductance_inverse', distance_backend='rhgh', alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype='float64')"
+    signature = (graph, *, n_neighbors = StrictUsize(10), mn_ratio = StrictF64(0.5), fp_ratio = StrictF64(2.0), phase_iterations = (StrictUsize(100), StrictUsize(100), StrictUsize(250)), learning_rate = StrictF64(1.0), keep_all_1hop = false, max_1hop_per_node = None, degree_weight_beta = StrictF64(0.0), num_landmarks = StrictUsize(16), max_coarse_nodes = StrictUsize(10_000), resolution = StrictF64(1.0), resolution_decay = StrictF64(0.5), max_passes = StrictUsize(100), min_modularity_gain = StrictF64(1e-7), max_outer_rounds = StrictUsize(16), edge_length_mode = None, distance_backend = None, alpha = StrictF64(0.75), c0 = StrictF64(0.5), kappa = StrictF64(1.0), gamma_w = StrictF64(0.5), gamma_m = StrictF64(0.5), mu_ov = StrictF64(1.0), m_gap = StrictF64(0.1), coarse_pivots = StrictUsize(64), coarse_neg_per_node = StrictUsize(16), coarse_t_max = StrictUsize(80), rhgh_gamma = None, rhgh_p = None, rcf_steps = StrictUsize(2), rcf_eta = StrictF64(0.2), jitter_scale = StrictF64(0.5), gamma_tether = StrictF64(0.5), target_std = Some(StrictF64(1.0)), robust_quantile = StrictF64(0.95), seed = StrictU64(42), dtype = None),
+    text_signature = "(graph, *, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
 )]
 fn pacmap_graph_with_backbone(
     py: Python<'_>,
@@ -315,8 +314,8 @@ fn pacmap_graph_with_backbone(
     max_passes: StrictUsize,
     min_modularity_gain: StrictF64,
     max_outer_rounds: StrictUsize,
-    edge_length_mode: &str,
-    distance_backend: &str,
+    edge_length_mode: Option<PyCoarseEdgeLengthMode>,
+    distance_backend: Option<PyCoarseDistanceBackend>,
     alpha: StrictF64,
     c0: StrictF64,
     kappa: StrictF64,
@@ -336,8 +335,9 @@ fn pacmap_graph_with_backbone(
     target_std: Option<StrictF64>,
     robust_quantile: StrictF64,
     seed: StrictU64,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<(PyPacmapGraphSolver, PyLayout2d, PyCoarseBackboneResult)> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let pm_cfg = PacmapGraphConfig::new()
         .with_n_neighbors(n_neighbors.0)
         .with_mn_ratio(mn_ratio.0)
@@ -361,8 +361,8 @@ fn pacmap_graph_with_backbone(
         max_passes,
         min_modularity_gain,
         max_outer_rounds,
-        edge_length_mode,
-        distance_backend,
+        edge_length_mode.unwrap_or(PyCoarseEdgeLengthMode::ConductanceInverse),
+        distance_backend.unwrap_or(PyCoarseDistanceBackend::Rhgh),
         alpha,
         c0,
         kappa,

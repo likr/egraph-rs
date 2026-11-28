@@ -16,8 +16,13 @@ from ._core_solvers_sgd_variants import (
     SparseBarrierStats as SparseBarrierStats,
 )
 from ._core_types import (
-    SolverStatus,
-    TargetKind,
+    BarrierSymmetry as BarrierSymmetry,
+    Dtype as Dtype,
+    GraphCneObjective as GraphCneObjective,
+    OrtmannPivotStrategy as OrtmannPivotStrategy,
+    SgdScheduleKind as SgdScheduleKind,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
     _DtypeLike,
     _IndexArrayLike,
     _MatrixArrayLike,
@@ -27,15 +32,22 @@ from ._core_types import (
 _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 
 __all__ = [
+    "BarrierSymmetry",
     "DogVaradhanStats",
     "DrGraphSolver",
+    "Dtype",
+    "GraphCneObjective",
     "GraphCneSolver",
     "LargeVisSolver",
+    "OrtmannPivotStrategy",
     "PacmapGraphSolver",
     "Sgd2Solver",
+    "SgdScheduleKind",
     "SgdSolver",
     "SnapTFdpSolver",
+    "SolverStatus",
     "SparseBarrierStats",
+    "TargetKind",
 ]
 
 @final
@@ -44,14 +56,14 @@ class SgdSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def from_pairs(
@@ -63,14 +75,14 @@ class SgdSolver:
         dji: _WeightArrayLike | None = None,
         wij: _WeightArrayLike | None = None,
         wji: _WeightArrayLike | None = None,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def from_pairs_with_hinges(
@@ -88,14 +100,14 @@ class SgdSolver:
         hinge_dji: _WeightArrayLike | None = None,
         hinge_wij: _WeightArrayLike | None = None,
         hinge_wji: _WeightArrayLike | None = None,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def from_packed_symmetric(
@@ -106,27 +118,27 @@ class SgdSolver:
         weights: _WeightArrayLike,
         is_hinge: Sequence[bool],
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def full(
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def sparse_barrier_from_landmarks(
@@ -134,11 +146,11 @@ class SgdSolver:
         landmarks: DogVaradhanLandmarks,
         pivots: _IndexArrayLike | None = None,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         max_2hop_per_node: int = 32,
         hinge_repulsion: bool = True,
         delta_rel: float = 0.25,
-        barrier_sym: str = "sym_max",
+        barrier_sym: BarrierSymmetry | None = None,
         omega_1: float = 1.0,
         omega_2: float = 1.0,
         gamma_non2: float = 1.0,
@@ -151,17 +163,17 @@ class SgdSolver:
         degree_weight_beta: float = 0.0,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def sparse_barrier_dog(
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         degree: int | None = None,
         num_landmarks: int = 64,
         degree_normalize: bool = True,
@@ -177,7 +189,7 @@ class SgdSolver:
         max_2hop_per_node: int = 32,
         hinge_repulsion: bool = True,
         delta_rel: float = 0.25,
-        barrier_sym: str = "sym_max",
+        barrier_sym: BarrierSymmetry | None = None,
         omega_1: float = 1.0,
         omega_2: float = 1.0,
         gamma_non2: float = 1.0,
@@ -190,42 +202,42 @@ class SgdSolver:
         degree_weight_beta: float = 0.0,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def streaming_negatives(
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         negatives_per_node: int = 5,
         target_distance: float = 2.0,
         weight: float = 0.25,
         hinge_only: bool = True,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def random_pair(
         graph: CsrGraph,
         pairs_per_node: int = 30,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def omega(
@@ -234,28 +246,28 @@ class SgdSolver:
         k: int = 30,
         min_dist: float = 1e-3,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     @staticmethod
     def ortmann_sparse_stress(
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         num_pivots: int = 100,
-        pivot_strategy: str = "kmeans_sp",
+        pivot_strategy: OrtmannPivotStrategy | None = None,
         iterations: int = 200,
         eta_max: float | None = None,
         eta_min: float | None = None,
         eps: float = 0.1,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
@@ -265,7 +277,7 @@ class SgdSolver:
         *,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "exponential",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
@@ -299,5 +311,5 @@ class SgdSolver:
     @property
     def current_eta(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

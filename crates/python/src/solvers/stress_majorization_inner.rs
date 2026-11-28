@@ -6,9 +6,10 @@ use egraph::core::{
 use egraph::layout::{EuclideanPcg, GeodesicGradient, StressMajorizationSolver};
 use pyo3::prelude::*;
 
-use super::layout_dispatch::{DualTargetSolver, SolverTargetKind, TargetLayout};
+use super::layout_dispatch::{DualTargetSolver, TargetLayout};
+use crate::enums::{PyStressMajorizationBackend, PyTargetKind};
 use crate::errors::{invalid_input_err, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, normalize_enum_key};
+use crate::ffi_convert::ScalarDtype;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum StressStrategyChoice {
@@ -17,45 +18,38 @@ pub(super) enum StressStrategyChoice {
     GeodesicGradient,
 }
 
-fn parse_stress_strategy_token(raw: &str) -> PyResult<StressStrategyChoice> {
-    match normalize_enum_key(raw).as_str() {
-        "auto" => Ok(StressStrategyChoice::Auto),
-        "euclideanpcg" | "pcg" | "euclidean" => Ok(StressStrategyChoice::EuclideanPcg),
-        "geodesicgradient" | "geodesic" | "riemannian" => {
-            Ok(StressStrategyChoice::GeodesicGradient)
-        }
-        _ => Err(unsupported_operation_err(format!(
-            "unknown StressMajorizationSolver backend/strategy {raw:?}; expected 'auto', 'euclidean_pcg', or 'geodesic_gradient'"
-        ))),
+fn to_stress_choice(backend: PyStressMajorizationBackend) -> StressStrategyChoice {
+    match backend {
+        PyStressMajorizationBackend::Auto => StressStrategyChoice::Auto,
+        PyStressMajorizationBackend::EuclideanPcg => StressStrategyChoice::EuclideanPcg,
+        PyStressMajorizationBackend::GeodesicGradient => StressStrategyChoice::GeodesicGradient,
     }
 }
 
 pub(super) fn resolve_stress_strategy_pair(
-    target: SolverTargetKind,
-    strategy: Option<&str>,
-    backend: Option<&str>,
+    target: PyTargetKind,
+    strategy: Option<PyStressMajorizationBackend>,
+    backend: Option<PyStressMajorizationBackend>,
 ) -> PyResult<StressStrategyChoice> {
-    let s_choice = strategy.map(parse_stress_strategy_token).transpose()?;
-    let b_choice = backend.map(parse_stress_strategy_token).transpose()?;
-    let parsed = match (s_choice, b_choice) {
+    let parsed = match (strategy, backend) {
         (Some(s), Some(b)) if s != b => {
             return Err(invalid_input_err(format!(
-                "conflicting options: strategy={:?} cannot be combined with backend={:?}",
-                strategy.unwrap_or_default(),
-                backend.unwrap_or_default(),
+                "conflicting options: strategy={} cannot be combined with backend={}",
+                s.repr_str(),
+                b.repr_str(),
             )));
         }
-        (Some(s), _) => s,
-        (None, Some(b)) => b,
+        (Some(s), _) => to_stress_choice(s),
+        (None, Some(b)) => to_stress_choice(b),
         (None, None) => StressStrategyChoice::Auto,
     };
     match (target, parsed) {
-        (SolverTargetKind::Manifold2d, StressStrategyChoice::EuclideanPcg) => {
+        (PyTargetKind::Manifold2d, StressStrategyChoice::EuclideanPcg) => {
             Err(unsupported_operation_err(
-                "EuclideanPcg backend does not support target='manifold2d'; use backend='geodesic_gradient' (or 'auto') or target='layout2d'/'layout3d'/'layout_nd'",
+                "EuclideanPcg backend does not support TargetKind.Manifold2d; use StressMajorizationBackend.GeodesicGradient (or StressMajorizationBackend.Auto)",
             ))
         }
-        (SolverTargetKind::Manifold2d, StressStrategyChoice::Auto) => {
+        (PyTargetKind::Manifold2d, StressStrategyChoice::Auto) => {
             Ok(StressStrategyChoice::GeodesicGradient)
         }
         (_, StressStrategyChoice::Auto) => Ok(StressStrategyChoice::EuclideanPcg),
@@ -170,18 +164,18 @@ macro_rules! match_stress_target {
 pub(super) use {match_stress_inner, match_stress_target};
 
 impl DualTargetSolver for StressMajorizationInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
             Self::L2PcgF64(_) | Self::L2PcgF32(_) | Self::L2GeoF64(_) | Self::L2GeoF32(_) => {
-                SolverTargetKind::Layout2d
+                PyTargetKind::Layout2d
             }
             Self::L3PcgF64(_) | Self::L3PcgF32(_) | Self::L3GeoF64(_) | Self::L3GeoF32(_) => {
-                SolverTargetKind::Layout3d
+                PyTargetKind::Layout3d
             }
             Self::NdPcgF64(_) | Self::NdPcgF32(_) | Self::NdGeoF64(_) | Self::NdGeoF32(_) => {
-                SolverTargetKind::LayoutNd
+                PyTargetKind::LayoutNd
             }
-            Self::M2GeoF64(_) | Self::M2GeoF32(_) => SolverTargetKind::Manifold2d,
+            Self::M2GeoF64(_) | Self::M2GeoF32(_) => PyTargetKind::Manifold2d,
         }
     }
 

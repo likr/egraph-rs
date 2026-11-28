@@ -30,9 +30,9 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
             ],
             dtype=np.float64,
         )
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            tree = eg.ArenaOctree3d(dtype=dtype_str)
-            self.assertEqual(tree.dtype, dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            tree = eg.ArenaOctree3d(dtype=dt)
+            self.assertEqual(tree.dtype, dt)
             self.assertEqual(len(tree), 0)
             self.assertEqual(tree.point_count, 0)
             self.assertIn("ArenaOctree3d(", repr(tree))
@@ -59,7 +59,7 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
                 self.assertEqual(out.shape, (5, 3))
                 self.assertTrue(np.all(np.isfinite(out)))
 
-            tree2 = eg.ArenaOctree3d(dtype=dtype_str)
+            tree2 = eg.ArenaOctree3d(dtype=dt)
             tree2.build_xyz(coords[:, 0], coords[:, 1], coords[:, 2])
             np.testing.assert_allclose(
                 tree2.compute_coulomb_repulsion(theta=0.0),
@@ -70,7 +70,12 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
             tree2.clear()
             self.assertEqual(tree2.point_count, 0)
 
-        self.assert_no_panic_raises((ValueError,), lambda: eg.ArenaOctree3d(dtype="int32"))
+        self.assert_no_panic_raises(
+            (TypeError,), lambda: eg.ArenaOctree3d(dtype="int32")  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.ArenaOctree3d(dtype=np.int32)  # type: ignore[arg-type]
+        )
         bad_tree = eg.ArenaOctree3d()
         self.assert_no_panic_raises(
             (ValueError,), lambda: bad_tree.build(np.zeros((3, 2), dtype=np.float64))
@@ -140,10 +145,10 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
             weights=[1.5, 2.0, 1.0, 10.0],
             directed=False,
             sanitize=True,
-            weight_dtype="float32",
+            weight_dtype=eg.Dtype.Float32,
         )
         self.assertEqual(len(g), 4)
-        self.assertEqual(g.weight_dtype, "float32")
+        self.assertEqual(g.weight_dtype, eg.Dtype.Float32)
         self.assertTrue(g.is_connected())
         self.assertTrue(g.has_edge(0, 1))
         self.assertFalse(g.has_edge(0, 2))
@@ -220,7 +225,7 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
         nx_nd = eg.to_networkx(sbm_g, layout=lay_nd)
         self.assertEqual(len(nx_nd.nodes[0]["pos"]), 3)
 
-        lay_m = eg.ManifoldLayout2d.init("torus", 12, seed=7)
+        lay_m = eg.ManifoldLayout2d.init(eg.ManifoldKind.Torus2d, 12, seed=7)
         nx_m = eg.to_networkx(sbm_g, layout=lay_m)
         self.assertEqual(len(nx_m.nodes[0]["pos"]), 2)
         for coord in nx_m.nodes[0]["pos"]:

@@ -39,7 +39,17 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
         self.assertEqual(len(empty_report), 0)
         self.assertEqual(empty_report.to_dict(), {})
 
-        subset = eg.evaluate_metrics(g, layout, ["sns", "np2", "drng", "dgg", "np2"])
+        subset = eg.evaluate_metrics(
+            g,
+            layout,
+            [
+                eg.MetricTarget.ScaleNormalizedStress,
+                eg.MetricTarget.NeighborhoodPreservation2Hop,
+                eg.MetricTarget.RelativeNeighborhoodPreservation,
+                eg.MetricTarget.GabrielGraphPreservation,
+                eg.MetricTarget.NeighborhoodPreservation2Hop,
+            ],
+        )
         self.assertEqual(
             set(subset.keys()),
             {
@@ -70,24 +80,24 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
             places=12,
         )
 
-        # Evaluate all 16 targets using mixed alias conventions.
+        # Evaluate all 16 targets using MetricTarget enum variants.
         all_targets = [
-            "ScaleNormalizedStress",
-            "sampled_sns",
-            "crossing-number",
-            "sweep_crossing_angle",
-            "sampled_crossing_number",
-            "np1",
-            "neighborhood_preservation_2hop",
-            "sampled-np1",
-            "sampled_np2",
-            "gabriel_graph_property",
-            "node_resolution",
-            "drng_preservation",
-            "dgg_preservation",
-            "aspect_ratio",
-            "angular_resolution",
-            "ideal_edge_lengths",
+            eg.MetricTarget.ScaleNormalizedStress,
+            eg.MetricTarget.SampledScaleNormalizedStress,
+            eg.MetricTarget.CrossingNumber,
+            eg.MetricTarget.CrossingAngle,
+            eg.MetricTarget.SampledCrossingNumber,
+            eg.MetricTarget.NeighborhoodPreservation1Hop,
+            eg.MetricTarget.NeighborhoodPreservation2Hop,
+            eg.MetricTarget.SampledNp1,
+            eg.MetricTarget.SampledNp2,
+            eg.MetricTarget.GabrielGraphProperty,
+            eg.MetricTarget.NodeResolution,
+            eg.MetricTarget.RelativeNeighborhoodPreservation,
+            eg.MetricTarget.GabrielGraphPreservation,
+            eg.MetricTarget.AspectRatio,
+            eg.MetricTarget.AngularResolution,
+            eg.MetricTarget.IdealEdgeLengths,
         ]
         full = eg.evaluate_metrics(g, layout, all_targets, num_pivots=6, num_samples=200, seed=9)
         self.assertEqual(len(full), 16)
@@ -133,19 +143,25 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
         )
 
         # Invalid sampled parameter only errors when the corresponding target is requested.
-        ok = eg.evaluate_metrics(g, layout, ["aspect_ratio"], num_pivots=0)
+        ok = eg.evaluate_metrics(g, layout, [eg.MetricTarget.AspectRatio], num_pivots=0)
         self.assertIn("aspect_ratio", ok)
         self.assert_no_panic_raises(
             (ValueError,),
-            lambda: eg.evaluate_metrics(g, layout, ["sampled_sns"], num_pivots=0),
+            lambda: eg.evaluate_metrics(
+                g, layout, [eg.MetricTarget.SampledScaleNormalizedStress], num_pivots=0
+            ),
         )
         self.assert_no_panic_raises(
             (ValueError,),
-            lambda: eg.evaluate_metrics(g, layout, ["sampled_np1"], num_samples=0),
+            lambda: eg.evaluate_metrics(g, layout, [eg.MetricTarget.SampledNp1], num_samples=0),
         )
         self.assert_no_panic_raises(
             (ValueError,),
-            lambda: eg.evaluate_metrics(g, layout, ["sampled_np2"], num_samples=0),
+            lambda: eg.evaluate_metrics(g, layout, [eg.MetricTarget.SampledNp2], num_samples=0),
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.evaluate_metrics(g, layout, ["sns"]),  # type: ignore[list-item]
         )
 
     def test_cluster_baselines_and_nor(self) -> None:
@@ -304,24 +320,24 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
         labels = [0, 0, 0, 0, 1, 1, 1, 1]
 
         all_cluster_baseline_targets = [
-            "dsc",
-            "dc",
-            "cdm",
-            "hdm",
-            "sepme_knng",
-            "sepme_rng",
-            "sepme_gab",
-            "sepme_gong",
-            "neighborhood_hit",
-            "silhouette",
-            "calinski_harabasz",
-            "davies_bouldin",
-            "cq_kmeans_ari",
-            "cq_kmeans_ami",
-            "cq_hac_hom",
-            "cq_hac_ami",
-            "pairwise_distance_overlap_error",
-            "sprawlter_nn",
+            eg.MetricTarget.DistanceConsistency,
+            eg.MetricTarget.DistributionConsistency,
+            eg.MetricTarget.ClassDensityMeasure,
+            eg.MetricTarget.HistogramDensityMeasure,
+            eg.MetricTarget.SepmeKnng,
+            eg.MetricTarget.SepmeRng,
+            eg.MetricTarget.SepmeGab,
+            eg.MetricTarget.SepmeGong,
+            eg.MetricTarget.NeighborhoodHit,
+            eg.MetricTarget.SilhouetteScore,
+            eg.MetricTarget.CalinskiHarabaszScore,
+            eg.MetricTarget.DaviesBouldinScore,
+            eg.MetricTarget.CqKmeansAri,
+            eg.MetricTarget.CqKmeansAmi,
+            eg.MetricTarget.CqHacHom,
+            eg.MetricTarget.CqHacAmi,
+            eg.MetricTarget.PairwiseDistanceOverlapError,
+            eg.MetricTarget.SprawlterNn,
         ]
         res = eg.evaluate_metrics(
             g,
@@ -371,22 +387,18 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
             res["sprawlter_nn"], eg.sprawlter_nn(lay, [0.5] * 8), places=12
         )
 
-        # Alias checks for sepme_knng2 / sepme-knng2 / sepme-knng
-        for alias in ("sepme_knng", "sepme-knng", "sepme_knng2", "sepme-knng2"):
-            r_alias = eg.evaluate_metrics(g, lay, [alias], labels=labels, sepme_knng_k=2)
-            self.assertAlmostEqual(r_alias["sepme_knng"], res["sepme_knng"], places=12)
-
         # Missing labels error for community-dependent cluster baseline targets
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.evaluate_metrics(g, lay, ["dsc"])
+            (ValueError,),
+            lambda: eg.evaluate_metrics(g, lay, [eg.MetricTarget.DistanceConsistency]),
         )
         # Lazy validation ignores invalid baseline kwargs when unrelated targets are requested
-        ok = eg.evaluate_metrics(g, lay, ["aspect_ratio"], sepme_knng_k=0)
+        ok = eg.evaluate_metrics(g, lay, [eg.MetricTarget.AspectRatio], sepme_knng_k=0)
         self.assertIn("aspect_ratio", ok)
         self.assert_no_panic_raises(
             (ValueError,),
             lambda: eg.evaluate_metrics(
-                g, lay, ["sepme_knng"], labels=labels, sepme_knng_k=0
+                g, lay, [eg.MetricTarget.SepmeKnng], labels=labels, sepme_knng_k=0
             ),
         )
 

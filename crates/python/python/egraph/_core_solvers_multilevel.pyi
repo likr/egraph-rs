@@ -7,17 +7,37 @@ import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d
 from ._core_solvers_sgd import PacmapGraphSolver
-from ._core_types import SolverStatus, _DtypeLike, _IndexArrayLike, _WeightArrayLike
+from ._core_types import (
+    BackboneLayoutMode as BackboneLayoutMode,
+    ClusterRefineMethod as ClusterRefineMethod,
+    CoarseDistanceBackend as CoarseDistanceBackend,
+    CoarseEdgeLengthMode as CoarseEdgeLengthMode,
+    Dtype as Dtype,
+    GibBoxLayoutMode as GibBoxLayoutMode,
+    GibIntraLayoutMode as GibIntraLayoutMode,
+    SolverStatus as SolverStatus,
+    _DtypeLike,
+    _IndexArrayLike,
+    _WeightArrayLike,
+)
 
 __all__ = [
+    "BackboneLayoutMode",
     "BackboneResult",
     "BackboneSolver",
+    "ClusterRefineMethod",
     "ClusterRefineSolver",
     "CoarseBackbone",
     "CoarseBackboneResult",
     "CoarseBackboneStats",
+    "CoarseDistanceBackend",
+    "CoarseEdgeLengthMode",
+    "Dtype",
     "GibBox",
+    "GibBoxLayoutMode",
+    "GibIntraLayoutMode",
     "GroupInABoxSolver",
+    "SolverStatus",
     "coarse_backbone_init",
     "extract_quadrilateral_backbone",
     "pacmap_graph_with_backbone",
@@ -129,8 +149,8 @@ class CoarseBackbone:
         max_passes: int = 100,
         min_modularity_gain: float = 1e-7,
         max_outer_rounds: int = 16,
-        edge_length_mode: str = "conductance_inverse",
-        distance_backend: str = "rhgh",
+        edge_length_mode: CoarseEdgeLengthMode | None = None,
+        distance_backend: CoarseDistanceBackend | None = None,
         alpha: float = 0.75,
         c0: float = 0.5,
         kappa: float = 1.0,
@@ -150,12 +170,12 @@ class CoarseBackbone:
         target_std: float | None = 1.0,
         robust_quantile: float = 0.95,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> CoarseBackbone: ...
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d: ...
     def __repr__(self) -> str: ...
 
@@ -169,10 +189,10 @@ class BackboneSolver:
         umst_weight_scale: float = 1.0,
         non_backbone_weight_scale: float = 0.0,
         use_weights: bool = True,
-        layout_mode: str = "stress",
+        layout_mode: BackboneLayoutMode | None = None,
         iterations: int = 100,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> BackboneSolver: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -189,7 +209,7 @@ class BackboneSolver:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -198,28 +218,28 @@ class ClusterRefineSolver:
         cls,
         labels: _IndexArrayLike,
         *,
-        method: str = "kmeans",
+        method: ClusterRefineMethod | None = None,
         max_iterations: int = 10,
         kmeans_n_init: int = 5,
         kmeans_max_iterations: int = 100,
         shift_step: float = 1.0,
         margin: float = 0.1,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ClusterRefineSolver: ...
     @staticmethod
     def from_graph(
         graph: CsrGraph,
         labels: _IndexArrayLike,
         *,
-        method: str = "kmeans",
+        method: ClusterRefineMethod | None = None,
         max_iterations: int = 10,
         kmeans_n_init: int = 5,
         kmeans_max_iterations: int = 100,
         shift_step: float = 1.0,
         margin: float = 0.1,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> ClusterRefineSolver: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -239,7 +259,7 @@ class ClusterRefineSolver:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -249,8 +269,8 @@ class GroupInABoxSolver:
         graph: CsrGraph,
         labels: _IndexArrayLike,
         *,
-        box_mode: str = "treemap",
-        intra_mode: str = "fr",
+        box_mode: GibBoxLayoutMode | None = None,
+        intra_mode: GibIntraLayoutMode | None = None,
         total_width: float = 100.0,
         total_height: float = 100.0,
         box_padding: float = 0.05,
@@ -259,7 +279,7 @@ class GroupInABoxSolver:
         fit_bounds: bool = True,
         cluster_weights: _WeightArrayLike | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GroupInABoxSolver: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
@@ -276,7 +296,7 @@ class GroupInABoxSolver:
     @property
     def num_nodes(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 def coarse_backbone_init(
@@ -288,8 +308,8 @@ def coarse_backbone_init(
     max_passes: int = 100,
     min_modularity_gain: float = 1e-7,
     max_outer_rounds: int = 16,
-    edge_length_mode: str = "conductance_inverse",
-    distance_backend: str = "rhgh",
+    edge_length_mode: CoarseEdgeLengthMode | None = None,
+    distance_backend: CoarseDistanceBackend | None = None,
     alpha: float = 0.75,
     c0: float = 0.5,
     kappa: float = 1.0,
@@ -309,7 +329,7 @@ def coarse_backbone_init(
     target_std: float | None = 1.0,
     robust_quantile: float = 0.95,
     seed: int = 42,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> CoarseBackboneResult: ...
 
 def pacmap_graph_with_backbone(
@@ -330,8 +350,8 @@ def pacmap_graph_with_backbone(
     max_passes: int = 100,
     min_modularity_gain: float = 1e-7,
     max_outer_rounds: int = 16,
-    edge_length_mode: str = "conductance_inverse",
-    distance_backend: str = "rhgh",
+    edge_length_mode: CoarseEdgeLengthMode | None = None,
+    distance_backend: CoarseDistanceBackend | None = None,
     alpha: float = 0.75,
     c0: float = 0.5,
     kappa: float = 1.0,
@@ -351,7 +371,7 @@ def pacmap_graph_with_backbone(
     target_std: float | None = 1.0,
     robust_quantile: float = 0.95,
     seed: int = 42,
-    dtype: _DtypeLike = "float64",
+    dtype: _DtypeLike | None = None,
 ) -> tuple[PacmapGraphSolver, Layout2d, CoarseBackboneResult]: ...
 
 def extract_quadrilateral_backbone(
@@ -368,7 +388,7 @@ def refine_cluster_layout(
     labels: _IndexArrayLike,
     *,
     graph: CsrGraph | None = None,
-    method: str = "kmeans",
+    method: ClusterRefineMethod | None = None,
     max_iterations: int = 10,
     kmeans_n_init: int = 5,
     kmeans_max_iterations: int = 100,

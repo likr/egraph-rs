@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from egraph._core import (
+    Dtype as Dtype,
+    LayeringMethod as LayeringMethod,
+    LayoutAxis as LayoutAxis,
     SeparationConstraint as SeparationConstraint,
     TwinDeclutterer as TwinDeclutterer,
     assign_layers as assign_layers,
@@ -16,6 +19,9 @@ from egraph._core import (
 )
 
 __all__ = [
+    "Dtype",
+    "LayeringMethod",
+    "LayoutAxis",
     "SeparationConstraint",
     "TwinDeclutterer",
     "assign_layers",

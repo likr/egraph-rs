@@ -4,14 +4,13 @@ import math
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Literal
+from typing import Any
 
 import egraph as eg
 import egraph._core as eg_core
 import egraph._core_core as eg_core_core
 import numpy as np
 import numpy.typing as npt
-from egraph._core_types import BackendKind, TargetKind
 
 
 def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
@@ -33,10 +32,10 @@ def _circle_coords(n: int, radius: float = 1.0) -> npt.NDArray[np.float64]:
     return np.column_stack((radius * np.cos(angles), radius * np.sin(angles)))
 
 
-def _typed_coords(coords: npt.NDArray[np.float64], dtype_str: str) -> npt.NDArray[Any]:
+def _typed_coords(coords: npt.NDArray[np.float64], dt: eg.Dtype) -> npt.NDArray[Any]:
     return (
         coords.astype(np.float32)
-        if dtype_str == "float32"
+        if dt == eg.Dtype.Float32
         else coords.astype(np.float64)
     )
 
@@ -84,19 +83,23 @@ class TestSolverSeamsE2E(unittest.TestCase):
         probs = eg.compute_fuzzy_simplicial_set(knn)
         lm = eg.compute_regularized_dog_varadhan_landmarks(g, num_landmarks=6, seed=42)
 
-        dtypes: tuple[Literal["float64", "float32"], ...] = ("float64", "float32")
-        backends: tuple[BackendKind, ...] = ("ib_fft", "barnes_hut", "exact")
-        for dtype_str in dtypes:
+        dtypes: tuple[eg.Dtype, ...] = (eg.Dtype.Float64, eg.Dtype.Float32)
+        backends: tuple[eg.FieldRepulsionBackend, ...] = (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        )
+        for dt in dtypes:
             for backend in backends:
-                l_run = eg.Layout2d.from_coords(_typed_coords(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_typed_coords(base, dtype_str))
+                l_run = eg.Layout2d.from_coords(_typed_coords(base, dt))
+                l_step = eg.Layout2d.from_coords(_typed_coords(base, dt))
                 s_run = eg.IbUmapSolver(
                     g,
                     backend=backend,
                     iterations=8,
                     num_landmarks=6,
                     seed=42,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_step = eg.IbUmapSolver(
                     g,
@@ -104,13 +107,13 @@ class TestSolverSeamsE2E(unittest.TestCase):
                     iterations=8,
                     num_landmarks=6,
                     seed=42,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 self.assertGreater(s_run.a, 0.0)
                 self.assertGreater(s_run.b, 0.0)
                 self.assertEqual(s_run.ab, (s_run.a, s_run.b))
 
-                self.assertEqual(s_run.run(l_run), "completed")
+                self.assertEqual(s_run.run(l_run), eg.SolverStatus.Completed)
                 s_step.step(l_step)
                 s_step.run_steps(l_step, 3)
                 s_step.run(l_step)
@@ -119,7 +122,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
                 )
                 self.assertTrue(l_run.is_all_finite())
 
-                if backend == "ib_fft":
+                if backend == eg.FieldRepulsionBackend.IbFft:
                     self.assertGreater(s_run.total_fft_2d_calls, 0)
                     fft_stats = s_run.last_fft_stats()
                     self.assertIsNotNone(fft_stats)
@@ -131,28 +134,28 @@ class TestSolverSeamsE2E(unittest.TestCase):
                     self.assertEqual(s_run.total_fft_2d_calls, 0)
                     self.assertIsNone(s_run.last_fft_stats())
 
-            l_knn = eg.Layout2d.from_coords(_typed_coords(base, dtype_str))
-            l_fset = eg.Layout2d.from_coords(_typed_coords(base, dtype_str))
-            l_lm = eg.Layout2d.from_coords(_typed_coords(base, dtype_str))
+            l_knn = eg.Layout2d.from_coords(_typed_coords(base, dt))
+            l_fset = eg.Layout2d.from_coords(_typed_coords(base, dt))
+            l_lm = eg.Layout2d.from_coords(_typed_coords(base, dt))
             eg.IbUmapSolver.from_knn(
-                knn, backend="exact", iterations=6, seed=42, dtype=dtype_str
+                knn, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dt
             ).run(l_knn)
             eg.IbUmapSolver.from_fuzzy_set(
                 probs,
                 degrees=[4] * n,
-                backend="exact",
+                backend=eg.FieldRepulsionBackend.Exact,
                 iterations=6,
                 seed=42,
-                dtype=dtype_str,
+                dtype=dt,
             ).run(l_fset)
             eg.IbUmapSolver.from_landmarks(
                 g,
                 lm,
                 max_2hop_per_node=32,
-                backend="exact",
+                backend=eg.FieldRepulsionBackend.Exact,
                 iterations=6,
                 seed=42,
-                dtype=dtype_str,
+                dtype=dt,
             ).run(l_lm)
             self.assertTrue(l_knn.is_all_finite())
             self.assertTrue(l_fset.is_all_finite())
@@ -164,7 +167,11 @@ class TestSolverSeamsE2E(unittest.TestCase):
         probs = eg.compute_fuzzy_simplicial_set(knn)
         lm = eg.compute_regularized_dog_varadhan_landmarks(g, num_landmarks=4, seed=42)
 
-        bad_targets: tuple[TargetKind, ...] = ("layout3d", "layout_nd", "manifold2d")
+        bad_targets: tuple[eg.TargetKind, ...] = (
+            eg.TargetKind.Layout3d,
+            eg.TargetKind.LayoutNd,
+            eg.TargetKind.Manifold2d,
+        )
         for bad_target in bad_targets:
             with self.assert_no_panic_raises((eg.UnsupportedOperationError,)):
                 eg.IbUmapSolver(g, target=bad_target)
@@ -175,14 +182,14 @@ class TestSolverSeamsE2E(unittest.TestCase):
             with self.assert_no_panic_raises((eg.UnsupportedOperationError,)):
                 eg.IbUmapSolver.from_landmarks(g, lm, target=bad_target)
 
-        with self.assert_no_panic_raises((eg.UnsupportedOperationError,)):
+        with self.assert_no_panic_raises((TypeError,)):
             eg.IbUmapSolver(g, target="unknown")  # type: ignore[arg-type]
-        with self.assert_no_panic_raises((eg.UnsupportedOperationError,)):
+        with self.assert_no_panic_raises((TypeError,)):
             eg.IbUmapSolver(g, backend="unknown_backend")  # type: ignore[arg-type]
 
-        bad_float_params: tuple[dict[str, float | int | BackendKind], ...] = (
-            {"backend": "barnes_hut", "theta": -0.1},
-            {"backend": "ib_fft", "intervals": 0},
+        bad_float_params: tuple[dict[str, float | int | eg.FieldRepulsionBackend], ...] = (
+            {"backend": eg.FieldRepulsionBackend.BarnesHut, "theta": -0.1},
+            {"backend": eg.FieldRepulsionBackend.IbFft, "intervals": 0},
             {"learning_rate": 0.0},
             {"c_k": -1.0},
             {"tau_scale": 0.0},
@@ -198,7 +205,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
         with self.assert_no_panic_raises(
             (eg.InvalidInputError, eg.NonFiniteValueError)
         ):
-            eg.IbUmapSolver(g, backend="barnes_hut", theta=math.nan)
+            eg.IbUmapSolver(g, backend=eg.FieldRepulsionBackend.BarnesHut, theta=math.nan)
         with self.assert_no_panic_raises((eg.NonFiniteValueError,)):
             eg.IbUmapSolver(g, c_k=math.nan)
 
@@ -214,14 +221,16 @@ class TestSolverSeamsE2E(unittest.TestCase):
 
         # Dual-dtype solver intentionally coerces float64 <-> float32 Layout2d, while
         # rejecting mismatched node counts, wrong layout target types, and NaN/Inf coords.
-        solver_f32 = eg.IbUmapSolver(g, backend="exact", iterations=4, dtype="float32")
-        coerced_layout = eg.Layout2d.init(9, seed=5, dtype="float64")
-        self.assertEqual(solver_f32.step(coerced_layout), "running")
+        solver_f32 = eg.IbUmapSolver(
+            g, backend=eg.FieldRepulsionBackend.Exact, iterations=4, dtype=eg.Dtype.Float32
+        )
+        coerced_layout = eg.Layout2d.init(9, seed=5, dtype=eg.Dtype.Float64)
+        self.assertEqual(solver_f32.step(coerced_layout), eg.SolverStatus.Running)
         self.assertTrue(coerced_layout.is_all_finite())
 
         with self.assert_no_panic_raises((TypeError,)):
-            solver_f32.step(eg.Layout3d.zeros(9, dtype="float32"))  # type: ignore[arg-type]
-        bad_len_layout = eg.Layout2d.zeros(4, dtype="float32")
+            solver_f32.step(eg.Layout3d.zeros(9, dtype=eg.Dtype.Float32))  # type: ignore[arg-type]
+        bad_len_layout = eg.Layout2d.zeros(4, dtype=eg.Dtype.Float32)
         with self.assert_no_panic_raises((eg.DimensionMismatchError,)):
             solver_f32.step(bad_len_layout)
 
@@ -231,7 +240,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
             with self.assert_no_panic_raises((eg.NonFiniteValueError,)):
                 eg.Layout2d.from_coords(bad_arr)
 
-            nf_lay = eg.Layout2d.zeros(9, dtype="float32")
+            nf_lay = eg.Layout2d.zeros(9, dtype=eg.Dtype.Float32)
             nf_view = nf_lay.coords(copy=False)
             nf_view[0, 0] = bad_val
             iter_before = solver_f32.iteration
@@ -244,31 +253,41 @@ class TestSolverSeamsE2E(unittest.TestCase):
             self.assertEqual(solver_f32.iteration, iter_before)
 
     def test_ib_umap_boundary_empty_singleton_zero_iters_and_zero_jitter(self) -> None:
-        backends: tuple[BackendKind, ...] = ("ib_fft", "barnes_hut", "exact")
+        backends: tuple[eg.FieldRepulsionBackend, ...] = (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        )
         for n in (0, 1):
             g_small = eg.CsrGraph.from_edges(n, [], directed=False, sanitize=False)
             for backend in backends:
                 s = eg.IbUmapSolver(
-                    g_small, backend=backend, iterations=4, dtype="float32"
+                    g_small, backend=backend, iterations=4, dtype=eg.Dtype.Float32
                 )
-                lay = eg.Layout2d.zeros(n, dtype="float32")
+                lay = eg.Layout2d.zeros(n, dtype=eg.Dtype.Float32)
                 status = s.run(lay)
-                self.assertIn(status, ("converged", "completed"))
+                self.assertIn(status, (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
                 self.assertTrue(lay.is_all_finite())
 
         g9 = _make_grid(3, 3)
-        s0 = eg.IbUmapSolver(g9, backend="exact", iterations=0, dtype="float32")
+        s0 = eg.IbUmapSolver(
+            g9, backend=eg.FieldRepulsionBackend.Exact, iterations=0, dtype=eg.Dtype.Float32
+        )
         self.assertTrue(s0.is_finished)
-        l_zero_iter = eg.Layout2d.init(9, seed=3, dtype="float32")
+        l_zero_iter = eg.Layout2d.init(9, seed=3, dtype=eg.Dtype.Float32)
         snap = l_zero_iter.coords(copy=True)
-        self.assertEqual(s0.step(l_zero_iter), "completed")
+        self.assertEqual(s0.step(l_zero_iter), eg.SolverStatus.Completed)
         np.testing.assert_array_equal(l_zero_iter.coords(copy=True), snap)
 
-        l_zero = eg.Layout2d.zeros(9, dtype="float32")
+        l_zero = eg.Layout2d.zeros(9, dtype=eg.Dtype.Float32)
         s_jit = eg.IbUmapSolver(
-            g9, backend="exact", iterations=6, seed=77, dtype="float32"
+            g9,
+            backend=eg.FieldRepulsionBackend.Exact,
+            iterations=6,
+            seed=77,
+            dtype=eg.Dtype.Float32,
         )
-        self.assertEqual(s_jit.run(l_zero), "completed")
+        self.assertEqual(s_jit.run(l_zero), eg.SolverStatus.Completed)
         self.assertTrue(l_zero.is_all_finite())
         self.assertGreater(float(np.abs(l_zero.coords(copy=True)).max()), 1e-6)
 
@@ -276,7 +295,11 @@ class TestSolverSeamsE2E(unittest.TestCase):
         g = _make_grid(4, 4)
         init_coords = _circle_coords(16, radius=1.0).astype(np.float32)
         results: list[npt.NDArray[np.float32]] = []
-        backends: tuple[BackendKind, ...] = ("ib_fft", "barnes_hut", "exact")
+        backends: tuple[eg.FieldRepulsionBackend, ...] = (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        )
         for backend in backends:
             lay = eg.Layout2d.from_coords(init_coords.copy())
             solver = eg.IbUmapSolver(
@@ -285,13 +308,16 @@ class TestSolverSeamsE2E(unittest.TestCase):
                 iterations=20,
                 num_landmarks=8,
                 seed=42,
-                dtype="float32",
+                dtype=eg.Dtype.Float32,
             )
-            self.assertEqual(solver.run(lay), "completed")
+            self.assertEqual(solver.run(lay), eg.SolverStatus.Completed)
             report = eg.evaluate_metrics(
                 g,
                 lay,
-                ["neighborhood_preservation_2hop", "scale_normalized_stress"],
+                [
+                    eg.MetricTarget.NeighborhoodPreservation2Hop,
+                    eg.MetricTarget.ScaleNormalizedStress,
+                ],
             )
             self.assertIsNotNone(report.neighborhood_preservation_2hop)
             self.assertIsNotNone(report.scale_normalized_stress)
@@ -317,7 +343,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
             eg.ForceAtlas2Solver(g, edge_weight_influence=2.0)
         with self.assert_no_panic_raises((eg.NonFiniteValueError,)):
             eg.LinLogSolver(
-                g, edge_weight_influence=2.0, repulsion_model="edge_repulsion"
+                g, edge_weight_influence=2.0, repulsion_model=eg.LinLogRepulsion.EdgeRepulsion
             )
 
         g_sum = eg.CsrGraph.from_edges(
@@ -329,7 +355,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
         )
         with self.assert_no_panic_raises((eg.NonFiniteValueError,)):
             eg.LinLogSolver(
-                g_sum, edge_weight_influence=1.0, repulsion_model="edge_repulsion"
+                g_sum, edge_weight_influence=1.0, repulsion_model=eg.LinLogRepulsion.EdgeRepulsion
             )
 
 

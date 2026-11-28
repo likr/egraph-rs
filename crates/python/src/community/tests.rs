@@ -1,15 +1,16 @@
-use super::{LeidenObjective, parse_leiden_objective};
+use egraph::clustering::LeidenObjective;
+
+use crate::enums::PyLeidenObjective;
 
 #[test]
-fn test_leiden_objective_parser() {
+fn test_leiden_objective_enum_mapping() {
     assert_eq!(
-        parse_leiden_objective("modularity").unwrap(),
+        PyLeidenObjective::Modularity.to_core(),
         LeidenObjective::Modularity
     );
+    assert_eq!(PyLeidenObjective::Cpm.to_core(), LeidenObjective::Cpm);
     assert_eq!(
-        parse_leiden_objective("Mod").unwrap(),
-        LeidenObjective::Modularity
+        PyLeidenObjective::from_core(LeidenObjective::Cpm),
+        PyLeidenObjective::Cpm
     );
-    assert_eq!(parse_leiden_objective("CPM").unwrap(), LeidenObjective::Cpm);
-    assert!(parse_leiden_objective("louvain").is_err());
 }

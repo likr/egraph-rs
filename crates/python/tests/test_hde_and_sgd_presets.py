@@ -74,9 +74,9 @@ def _collinear_coords(n: int) -> npt.NDArray[np.float64]:
 
 
 def _to_float_array(
-    coords: npt.NDArray[np.float64], dtype_str: str
+    coords: npt.NDArray[np.float64], dt: eg.Dtype
 ) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -112,7 +112,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertEqual(sig_hde.parameters["dimensions"].default, 50)
         self.assertEqual(sig_hde.parameters["dimensions"].kind, inspect.Parameter.KEYWORD_ONLY)
         self.assertIsNone(sig_hde.parameters["pivots"].default)
-        self.assertEqual(sig_hde.parameters["dtype"].default, "float64")
+        self.assertIsNone(sig_hde.parameters["dtype"].default)
 
         sig_hde_nd = inspect.signature(eg.hde_nd)
         self.assertEqual(sig_hde_nd.parameters["output_dims"].default, 2)
@@ -120,7 +120,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
 
         sig_ort = inspect.signature(eg.SgdSolver.ortmann_sparse_stress)
         self.assertEqual(sig_ort.parameters["num_pivots"].default, 100)
-        self.assertEqual(sig_ort.parameters["pivot_strategy"].default, "kmeans_sp")
+        self.assertIsNone(sig_ort.parameters["pivot_strategy"].default)
         self.assertEqual(sig_ort.parameters["eps"].default, 0.1)
 
         sig_lv = inspect.signature(eg.LargeVisSolver)
@@ -132,13 +132,13 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertEqual(sig_dr.parameters["coarsen_stop_ratio"].default, 0.8)
 
         sig_cne = inspect.signature(eg.GraphCneSolver)
-        self.assertEqual(sig_cne.parameters["objective"].default, "infonce")
+        self.assertIsNone(sig_cne.parameters["objective"].default)
         self.assertIs(sig_cne.parameters["row_normalize"].default, True)
 
         sig_maxent = inspect.signature(eg.MaxentStressSolver)
         self.assertIsNone(sig_maxent.parameters["q"].default)
         self.assertEqual(sig_maxent.parameters["alpha_min"].default, 0.008)
-        self.assertEqual(sig_maxent.parameters["backend"].default, "auto")
+        self.assertIsNone(sig_maxent.parameters["backend"].default)
         self.assertIsNone(sig_maxent.parameters["use_barnes_hut"].default)
 
         sig_grip = inspect.signature(eg.GripSolver)
@@ -155,8 +155,8 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertIsNone(sig_gem.parameters["rotation_sensitivity"].default)
 
         sig_sel = inspect.signature(eg.SelLayoutSolver)
-        self.assertEqual(sig_sel.parameters["mapping"].default, "sigmoid")
-        self.assertEqual(sig_sel.parameters["layout_backend"].default, "fr")
+        self.assertIsNone(sig_sel.parameters["mapping"].default)
+        self.assertIsNone(sig_sel.parameters["layout_backend"].default)
 
         sig_pfs = inspect.signature(eg.PfsPrimeOverlapRemoval)
         self.assertEqual(sig_pfs.parameters["padding"].default, 0.0)
@@ -164,7 +164,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertEqual(sig_pfs_r.parameters["padding"].default, 0.0)
 
         sig_sfc = inspect.signature(eg.SfcLayout)
-        self.assertEqual(sig_sfc.parameters["curve"].default, "hilbert")
+        self.assertIsNone(sig_sfc.parameters["curve"].default)
         self.assertEqual(sig_sfc.parameters["scale"].default, 100.0)
         self.assertIsNone(sig_sfc.parameters["resolution_order"].default)
 
@@ -179,8 +179,9 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertIn("ForceAtlas2", eg.ForceAtlas2Solver.__doc__ or "")
         self.assertIn("linlog_mode", inspect.signature(eg.ForceAtlas2Solver).parameters)
         self.assertIn("IPSep-CoLa", eg.project_clustered_rectangle_no_overlap_2d.__doc__ or "")
-        self.assertIn("MISSING_PDF", eg.SfcLayout.__doc__ or "")
-        self.assertIn("muelder2008_space_filling", eg.SfcLayout.__doc__ or "")
+        self.assertIn("Muelder & Ma", eg.SfcLayout.__doc__ or "")
+        self.assertIn("IEEE TVCG", eg.SfcLayout.__doc__ or "")
+        self.assertIn("2008", eg.SfcLayout.__doc__ or "")
 
     def test_hde_and_hde_nd(self) -> None:
         graph = _make_grid(4, 4)
@@ -189,10 +190,10 @@ class TestHdeAndSgdPresets(unittest.TestCase):
             4, [(0, 1), (1, 2), (2, 3), (3, 0)], weights=[1.0, 2.0, 1.5, 2.5], directed=False
         )
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            l1 = eg.hde(graph, dimensions=8, seed=7, dtype=dtype_str)
-            l2 = eg.hde(graph, dimensions=8, seed=7, dtype=dtype_str)
-            self.assertEqual(l1.dtype, dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            l1 = eg.hde(graph, dimensions=8, seed=7, dtype=dt)
+            l2 = eg.hde(graph, dimensions=8, seed=7, dtype=dt)
+            self.assertEqual(l1.dtype, dt)
             self.assertEqual(len(l1), n)
             self.assertTrue(l1.is_all_finite())
             c1 = l1.coords(copy=False)
@@ -200,26 +201,26 @@ class TestHdeAndSgdPresets(unittest.TestCase):
             np.testing.assert_array_equal(c1, l2.coords(copy=True))
 
             # normalize=True vs normalize=False on weighted graph
-            lw_norm = eg.hde(weighted, dimensions=4, normalize=True, seed=11, dtype=dtype_str)
-            lw_raw = eg.hde(weighted, dimensions=4, normalize=False, seed=11, dtype=dtype_str)
+            lw_norm = eg.hde(weighted, dimensions=4, normalize=True, seed=11, dtype=dt)
+            lw_raw = eg.hde(weighted, dimensions=4, normalize=False, seed=11, dtype=dt)
             self.assertTrue(lw_norm.is_all_finite() and lw_raw.is_all_finite())
             self.assertGreater(float(np.std(lw_norm.coords(copy=False))), 0.1)
 
             # Explicit pivots (with duplicate)
-            lp = eg.hde(graph, pivots=[0, 5, 10, 5, 15], seed=7, dtype=dtype_str)
+            lp = eg.hde(graph, pivots=[0, 5, 10, 5, 15], seed=7, dtype=dt)
             self.assertEqual(len(lp), n)
             self.assertTrue(lp.is_all_finite())
 
             # hde_nd for output_dims=2, 3, 5
             for out_dim in (2, 3, 5):
-                nd1 = eg.hde_nd(graph, dimensions=8, output_dims=out_dim, seed=13, dtype=dtype_str)
+                nd1 = eg.hde_nd(graph, dimensions=8, output_dims=out_dim, seed=13, dtype=dt)
                 nd2 = eg.hde_nd(
                     graph,
                     dimensions=8,
                     output_dims=out_dim,
                     pivots=np.array([0, 3, 12, 15], dtype=np.uint32),
                     seed=13,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 self.assertEqual(nd1.dims, out_dim)
                 self.assertEqual(nd1.coords(copy=False).shape, (n, out_dim))
@@ -263,11 +264,15 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         n = graph.num_nodes
         base = _seeded_coords(n, seed=17, scale=1.0)
 
-        for dtype_str in ("float64", "float32"):
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
             # Ortmann Sparse Stress across all 3 pivot strategies
-            for strat in ("kmeans_sp", "maxmin_random_sp", "maxmin_sp"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+            for strat in (
+                eg.OrtmannPivotStrategy.KmeansSp,
+                eg.OrtmannPivotStrategy.MaxminRandomSp,
+                eg.OrtmannPivotStrategy.MaxminSp,
+            ):
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
                 s_run = eg.SgdSolver.ortmann_sparse_stress(
                     graph,
                     num_pivots=4,
@@ -276,7 +281,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                     eta_max=1.5,
                     eta_min=0.05,
                     seed=21,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 s_step = eg.SgdSolver.ortmann_sparse_stress(
                     graph,
@@ -286,13 +291,13 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                     eta_max=1.5,
                     eta_min=0.05,
                     seed=21,
-                    dtype=dtype_str,
+                    dtype=dt,
                 )
                 self.assertEqual(s_run.num_nodes, n)
                 self.assertEqual(s_run.total_iterations, 12)
-                self.assertEqual(s_run.dtype, dtype_str)
+                self.assertEqual(s_run.dtype, dt)
                 self.assertIn("SgdSolver", repr(s_run))
-                self.assertEqual(s_run.run(l_run), "completed")
+                self.assertEqual(s_run.run(l_run), eg.SolverStatus.Completed)
                 self.assertTrue(s_run.is_finished)
                 s_step.step(l_step)
                 s_step.run_steps(l_step, 4)
@@ -311,7 +316,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                         negative_samples=3,
                         gamma=5.0,
                         seed=23,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ),
                 (
@@ -323,7 +328,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                         coarsen_stop_ratio=0.7,
                         iterations=12,
                         seed=23,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ),
                 (
@@ -334,40 +339,40 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                         negative_samples=3,
                         iterations=12,
                         seed=23,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ),
                 (
                     "graph_cne_infonce",
                     lambda: eg.GraphCneSolver(
                         graph,
-                        objective="infonce",
+                        objective=eg.GraphCneObjective.InfoNce,
                         negative_samples=3,
                         iterations=12,
                         row_normalize=True,
                         seed=23,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ),
                 (
                     "graph_cne_neg_tsne",
                     lambda: eg.GraphCneSolver(
                         graph,
-                        objective="neg_tsne",
+                        objective=eg.GraphCneObjective.NegTSne,
                         negative_samples=3,
                         iterations=12,
                         row_normalize=False,
                         seed=23,
-                        dtype=dtype_str,
+                        dtype=dt,
                     ),
                 ),
             ]
             for label, make_solver in constructors:
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
                 s_run = make_solver()
                 s_step = make_solver()
-                self.assertEqual(s_run.status, "initialized", label)
+                self.assertEqual(s_run.status, eg.SolverStatus.Initialized, label)
                 self.assertEqual(s_run.iteration, 0, label)
                 s_run.run(l_run)
                 s_step.step(l_step)
@@ -401,7 +406,8 @@ class TestHdeAndSgdPresets(unittest.TestCase):
 
         # Validation guards
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.SgdSolver.ortmann_sparse_stress(graph, pivot_strategy="bad")
+            (TypeError,),
+            lambda: eg.SgdSolver.ortmann_sparse_stress(graph, pivot_strategy="bad"),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.SgdSolver.ortmann_sparse_stress(graph, num_pivots=0)
@@ -429,7 +435,8 @@ class TestHdeAndSgdPresets(unittest.TestCase):
             (ValueError,), lambda: eg.DrGraphSolver(graph, coarsen_stop_ratio=1.5)
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.GraphCneSolver(graph, objective="bad")
+            (TypeError,),
+            lambda: eg.GraphCneSolver(graph, objective="bad"),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.GraphCneSolver(graph, repulsion_weight=-0.5)
@@ -446,8 +453,8 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         )
         # Cross-dtype conversion between float64 solver and float32 Layout2d succeeds cleanly.
         f32_lay = eg.Layout2d.from_coords(base.astype(np.float32))
-        eg.LargeVisSolver(graph, iterations=3, dtype="float64").run(f32_lay)
-        self.assertEqual(f32_lay.dtype, "float32")
+        eg.LargeVisSolver(graph, iterations=3, dtype=eg.Dtype.Float64).run(f32_lay)
+        self.assertEqual(f32_lay.dtype, eg.Dtype.Float32)
         self.assertTrue(f32_lay.is_all_finite())
 
 

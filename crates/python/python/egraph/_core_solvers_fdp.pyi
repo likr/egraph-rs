@@ -6,10 +6,11 @@ from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
 from ._core_solvers_neighbor import FieldFftStats
 from ._core_types import (
-    BackendKind,
-    EuclideanTargetKind,
-    SolverStatus,
-    TargetKind,
+    Dtype as Dtype,
+    FieldRepulsionBackend as FieldRepulsionBackend,
+    InterpolationOrder as InterpolationOrder,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
     _DtypeLike,
     _IndexArrayLike,
     _WeightArrayLike,
@@ -18,8 +19,13 @@ from ._core_types import (
 _EuclidLayout = Layout2d | Layout3d | LayoutNd
 
 __all__ = [
+    "Dtype",
+    "FieldRepulsionBackend",
     "IbUmapSolver",
+    "InterpolationOrder",
+    "SolverStatus",
     "TFdpSolver",
+    "TargetKind",
 ]
 
 @final
@@ -28,7 +34,7 @@ class IbUmapSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         max_2hop_per_node: int = 30,
         degree: int | None = None,
         num_landmarks: int = 64,
@@ -42,7 +48,7 @@ class IbUmapSolver:
         t2: float | None = None,
         alpha: float | None = None,
         beta_floor: float | None = None,
-        backend: BackendKind = "ib_fft",
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         min_dist: float = 0.1,
@@ -53,21 +59,21 @@ class IbUmapSolver:
         tau_scale: float = 4.0,
         hub_damping: bool = True,
         theta: float = 0.5,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> IbUmapSolver: ...
     @staticmethod
     def from_knn(
         knn: KnnGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         sigma_iters: int = 64,
         sigma_tolerance: float = 1e-5,
-        backend: BackendKind = "ib_fft",
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         min_dist: float = 0.1,
@@ -78,20 +84,20 @@ class IbUmapSolver:
         tau_scale: float = 4.0,
         hub_damping: bool = True,
         theta: float = 0.5,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> IbUmapSolver: ...
     @staticmethod
     def from_fuzzy_set(
         probs: SparseProbabilities,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         degrees: _WeightArrayLike | None = None,
-        backend: BackendKind = "ib_fft",
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         min_dist: float = 0.1,
@@ -102,12 +108,12 @@ class IbUmapSolver:
         tau_scale: float = 4.0,
         hub_damping: bool = True,
         theta: float = 0.5,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> IbUmapSolver: ...
     @staticmethod
     def from_landmarks(
@@ -115,8 +121,8 @@ class IbUmapSolver:
         landmarks: DogVaradhanLandmarks,
         max_2hop_per_node: int = 32,
         *,
-        target: TargetKind = "layout2d",
-        backend: BackendKind = "ib_fft",
+        target: TargetKind | None = None,
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         min_dist: float = 0.1,
@@ -127,12 +133,12 @@ class IbUmapSolver:
         tau_scale: float = 4.0,
         hub_damping: bool = True,
         theta: float = 0.5,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> IbUmapSolver: ...
     def validate_target(self, layout: Layout2d) -> None: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...
@@ -164,7 +170,7 @@ class IbUmapSolver:
     def total_fft_2d_calls(self) -> int: ...
     def last_fft_stats(self) -> FieldFftStats | None: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -173,8 +179,8 @@ class TFdpSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         momentum: float = 0.8,
@@ -184,12 +190,12 @@ class TFdpSolver:
         rho_start: float = 1.0,
         rho_end: float = 0.1,
         rho_power: float = 1.0,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TFdpSolver: ...
     @staticmethod
     def from_knn(
@@ -197,8 +203,8 @@ class TFdpSolver:
         indices: _IndexArrayLike | None = None,
         weights: _WeightArrayLike | None = None,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        backend: BackendKind = "auto",
+        target: TargetKind | None = None,
+        backend: FieldRepulsionBackend | None = None,
         iterations: int = 200,
         learning_rate: float = 1.0,
         momentum: float = 0.8,
@@ -208,19 +214,19 @@ class TFdpSolver:
         rho_start: float = 1.0,
         rho_end: float = 0.1,
         rho_power: float = 1.0,
-        interpolation_order: int = 1,
+        interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
         min_grid_dim: int = 64,
         max_grid_dim: int = 512,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> TFdpSolver: ...
     def validate_target(self, layout: _EuclidLayout) -> None: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -239,5 +245,5 @@ class TFdpSolver:
     def total_fft_2d_calls(self) -> int: ...
     def last_fft_stats(self) -> FieldFftStats | None: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

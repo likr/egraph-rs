@@ -2,8 +2,7 @@
 
 use egraph::layout as egraph_layout;
 use egraph_layout::{
-    GibBox, GibBoxLayoutMode, GibIntraLayoutMode, GroupInABoxConfig, GroupInABoxSolver,
-    squarified_treemap as layout_squarified_treemap,
+    GibBox, GroupInABoxConfig, GroupInABoxSolver, squarified_treemap as layout_squarified_treemap,
 };
 use numpy::PyArray2;
 use numpy::ndarray::Array2;
@@ -13,37 +12,17 @@ use pyo3::types::PyDict;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyGibBoxLayoutMode, PyGibIntraLayoutMode, PySolverStatus};
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
-    extract_u32_1d, normalize_enum_key, solver_status_str,
+    extract_u32_1d,
 };
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
     impl_dual_solver,
 };
-
-pub(super) fn parse_gib_box_mode(raw: &str) -> Result<GibBoxLayoutMode, String> {
-    match normalize_enum_key(raw).as_str() {
-        "treemap" | "squarifiedtreemap" | "tr" | "trgib" => Ok(GibBoxLayoutMode::SquarifiedTreemap),
-        "forcedirected" | "fd" | "fdgib" => Ok(GibBoxLayoutMode::ForceDirected),
-        _ => Err(format!(
-            "unknown Group-in-a-Box box_mode {raw:?}; expected 'treemap' or 'force_directed'"
-        )),
-    }
-}
-
-pub(super) fn parse_gib_intra_mode(raw: &str) -> Result<GibIntraLayoutMode, String> {
-    match normalize_enum_key(raw).as_str() {
-        "fr" | "fruchtermanreingold" => Ok(GibIntraLayoutMode::Fr),
-        "sgdfull" | "sgd" => Ok(GibIntraLayoutMode::SgdFull),
-        "yifanhu" | "yf" => Ok(GibIntraLayoutMode::YifanHu),
-        _ => Err(format!(
-            "unknown Group-in-a-Box intra_mode {raw:?}; expected 'fr', 'sgd_full', or 'yifan_hu'"
-        )),
-    }
-}
 
 impl_dual_solver!(GroupInABoxInner, GroupInABoxSolver);
 
@@ -183,7 +162,7 @@ impl PyGibBox {
 /// Cooperative Group-in-a-Box (`TR-GIB` / `FD-GIB`, Rodrigues et al., 2011) clustered graph layout solver.
 ///
 /// Partitions the canvas into cluster boxes and runs intra-cluster layouts cooperatively across
-/// both `"float64"` and `"float32"` `Layout2d` while releasing the Python GIL.
+/// both `Dtype.Float64` and `Dtype.Float32` `Layout2d` while releasing the Python GIL.
 #[pyclass(name = "GroupInABoxSolver", module = "egraph._core")]
 pub struct PyGroupInABoxSolver {
     inner: GroupInABoxInner,
@@ -199,8 +178,8 @@ impl PyGroupInABoxSolver {
             graph,
             labels,
             *,
-            box_mode = "treemap",
-            intra_mode = "fr",
+            box_mode = None,
+            intra_mode = None,
             total_width = StrictF64(100.0),
             total_height = StrictF64(100.0),
             box_padding = StrictF64(0.05),
@@ -209,16 +188,16 @@ impl PyGroupInABoxSolver {
             fit_bounds = true,
             cluster_weights = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, labels, *, box_mode='treemap', intra_mode='fr', total_width=100.0, total_height=100.0, box_padding=0.05, intra_iterations=100, fd_iterations=100, fit_bounds=True, cluster_weights=None, seed=42, dtype='float64')"
+        text_signature = "(graph, labels, *, box_mode=None, intra_mode=None, total_width=100.0, total_height=100.0, box_padding=0.05, intra_iterations=100, fd_iterations=100, fit_bounds=True, cluster_weights=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
         labels: &Bound<'_, PyAny>,
-        box_mode: &str,
-        intra_mode: &str,
+        box_mode: Option<PyGibBoxLayoutMode>,
+        intra_mode: Option<PyGibIntraLayoutMode>,
         total_width: StrictF64,
         total_height: StrictF64,
         box_padding: StrictF64,
@@ -227,10 +206,13 @@ impl PyGroupInABoxSolver {
         fit_bounds: bool,
         cluster_weights: Option<&Bound<'_, PyAny>>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_box = parse_gib_box_mode(box_mode).map_err(invalid_input_err)?;
-        let parsed_intra = parse_gib_intra_mode(intra_mode).map_err(invalid_input_err)?;
+        let parsed_box = box_mode
+            .unwrap_or(PyGibBoxLayoutMode::SquarifiedTreemap)
+            .to_core();
+        let parsed_intra = intra_mode.unwrap_or(PyGibIntraLayoutMode::Fr).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let labels_vec = extract_u32_1d(labels, "labels")?;
         let cw_opt = extract_optional_weights_1d(cluster_weights, "cluster_weights")?;
         let cfg = GroupInABoxConfig::new()
@@ -268,7 +250,7 @@ impl PyGroupInABoxSolver {
 
     /// Execute one Group-in-a-Box intra-cluster iteration in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -279,13 +261,13 @@ impl PyGroupInABoxSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     /// Run Group-in-a-Box intra-cluster optimization to completion in place on `layout`.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -303,10 +285,10 @@ impl PyGroupInABoxSolver {
             .collect()
     }
 
-    /// Current solver status (`"initialized"`, `"running"`, `"converged"`, `"completed"`, or `"failed"`).
+    /// Current solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     /// Number of intra-cluster iterations executed so far.
@@ -321,7 +303,7 @@ impl PyGroupInABoxSolver {
         self.inner.solver_total_iterations()
     }
 
-    /// Whether the solver has reached `"converged"`, `"completed"`, or `"failed"`.
+    /// Whether the solver has reached `Converged`, `Completed`, or `Failed`.
     #[getter]
     fn is_finished(&self) -> bool {
         self.inner.solver_status().is_finished()
@@ -336,21 +318,21 @@ impl PyGroupInABoxSolver {
         }
     }
 
-    /// Solver scalar precision (`"float64"` or `"float32"`).
+    /// Solver scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     /// Return a concise string representation of the `GroupInABoxSolver`.
     fn __repr__(&self) -> String {
         format!(
-            "GroupInABoxSolver(num_nodes={}, status='{}', iteration={}/{}, dtype='{}')",
+            "GroupInABoxSolver(num_nodes={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

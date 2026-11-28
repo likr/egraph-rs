@@ -32,10 +32,10 @@ class TestScreenedPoisson(unittest.TestCase):
         ys.extend([-2.91, 2.83])
         coords_base = np.column_stack([xs, ys])
 
-        for dtype, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dtype, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             for exact_adjoint, rho_max in ((True, 0.05), (False, 0.0)):
                 field = eg.ScreenedPoissonField2d(
-                    kernel="screened_poisson",
+                    kernel=eg.DensityFieldKernel.ScreenedPoisson,
                     grid_size=128,
                     padding_factor=2,
                     sigma=0.35,
@@ -103,10 +103,18 @@ class TestScreenedPoisson(unittest.TestCase):
         layout = eg.Layout2d.from_coords(plateau)
 
         sp_field = eg.ScreenedPoissonField2d(
-            kernel="screened_poisson", grid_size=256, sigma=0.08, kappa=0.8, rho_max=0.08
+            kernel=eg.DensityFieldKernel.ScreenedPoisson,
+            grid_size=256,
+            sigma=0.08,
+            kappa=0.8,
+            rho_max=0.08,
         )
         sg_field = eg.ScreenedPoissonField2d(
-            kernel="single_gaussian", grid_size=256, sigma=0.08, kappa=0.8, rho_max=0.08
+            kernel=eg.DensityFieldKernel.SingleGaussian,
+            grid_size=256,
+            sigma=0.08,
+            kappa=0.8,
+            rho_max=0.08,
         )
         sp_out = sp_field.evaluate_in_bounds(layout, -3.0, -3.0, 3.0, 3.0)
         sg_out = sg_field.evaluate_in_bounds(layout, -3.0, -3.0, 3.0, 3.0)
@@ -138,7 +146,7 @@ class TestScreenedPoisson(unittest.TestCase):
         coords = np.column_stack([px[mask], py[mask]])
         n = coords.shape[0]
 
-        for dtype, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dtype, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             l_run = eg.Layout2d.from_coords(coords.astype(np_dtype))
             l_step = eg.Layout2d.from_coords(coords.astype(np_dtype))
             kwargs = {
@@ -202,8 +210,8 @@ class TestScreenedPoisson(unittest.TestCase):
         self.assertGreater(float(np.sum(dgrid)), 0.0)
 
     def test_adversarial_errors(self) -> None:
-        with self.assertRaises(ValueError):
-            eg.ScreenedPoissonField2d(kernel="unknown")
+        with self.assertRaises(TypeError):
+            eg.ScreenedPoissonField2d(kernel="unknown")  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             eg.ScreenedPoissonField2d(grid_size=100)
         with self.assertRaises(ValueError):
@@ -211,8 +219,8 @@ class TestScreenedPoisson(unittest.TestCase):
         with self.assertRaises(ValueError):
             eg.ScreenedPoissonField2d(rho_max=-1.0)
 
-        f64 = eg.ScreenedPoissonField2d(grid_size=64, dtype="float64")
-        l32 = eg.Layout2d.zeros(4, dtype="float32")
+        f64 = eg.ScreenedPoissonField2d(grid_size=64, dtype=eg.Dtype.Float64)
+        l32 = eg.Layout2d.zeros(4, dtype=eg.Dtype.Float32)
         with self.assertRaises(ValueError):
             f64.evaluate(l32)
         with self.assertRaises(ValueError):

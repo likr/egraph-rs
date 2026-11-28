@@ -10,6 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyManifoldKind, PySuggestedGeometry};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
 fn step_to_py_dict(py: Python<'_>, step: &ResistanceCurvatureStep) -> PyResult<Py<PyDict>> {
@@ -146,18 +147,18 @@ impl PyResistanceCurvatureFlowResult {
         self.inner.amg_all_converged
     }
 
-    /// Suggested 2D geometry (`"hyperbolic"`, `"spherical"`, `"torus"`, or `"euclidean"`).
+    /// Suggested 2D geometry (`SuggestedGeometry`).
     #[getter]
-    fn suggested_geometry(&self) -> &'static str {
-        self.inner.suggested_geometry.as_str()
+    fn suggested_geometry(&self) -> PySuggestedGeometry {
+        PySuggestedGeometry::from_core(self.inner.suggested_geometry)
     }
 
-    /// Suggested `ManifoldLayout2d` kind (`"hyperbolic"`, `"spherical"`, `"torus"`), or `None` for Euclidean.
+    /// Suggested `ManifoldLayout2d` kind (`ManifoldKind`), or `None` for Euclidean.
     #[getter]
-    fn suggested_manifold(&self) -> Option<&'static str> {
+    fn suggested_manifold(&self) -> Option<PyManifoldKind> {
         self.inner
             .suggested_manifold_kind()
-            .map(|_| self.inner.suggested_geometry.as_str())
+            .map(PyManifoldKind::from_core)
     }
 
     /// Return a `uint32` NumPy copy of canonical edge source endpoints `u < v`.
@@ -256,11 +257,11 @@ impl PyResistanceCurvatureFlowResult {
     /// Return a concise string representation of the `ResistanceCurvatureFlowResult`.
     fn __repr__(&self) -> String {
         format!(
-            "ResistanceCurvatureFlowResult(num_nodes={}, num_edges={}, mean_link_curvature={:.4}, suggested_geometry='{}', foster_rel_err={:.3e})",
+            "ResistanceCurvatureFlowResult(num_nodes={}, num_edges={}, mean_link_curvature={:.4}, suggested_geometry={}, foster_rel_err={:.3e})",
             self.inner.num_nodes,
             self.inner.num_edges,
             self.inner.mean_link_curvature,
-            self.suggested_geometry(),
+            self.suggested_geometry().repr_str(),
             self.inner.foster_rel_err,
         )
     }

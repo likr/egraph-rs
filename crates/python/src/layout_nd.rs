@@ -7,6 +7,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
+use crate::enums::PyDtype;
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
@@ -114,10 +115,11 @@ impl PyLayoutNd {
     /// Create a zero-initialized `LayoutNd` for `n` vertices in `dims` dimensions.
     #[staticmethod]
     #[pyo3(
-        signature = (n, dims, dtype = ScalarDtype::F64),
-        text_signature = "(n, dims, dtype='float64')"
+        signature = (n, dims, dtype = None),
+        text_signature = "(n, dims, dtype=None)"
     )]
-    fn zeros(n: StrictUsize, dims: StrictUsize, dtype: ScalarDtype) -> PyResult<Self> {
+    fn zeros(n: StrictUsize, dims: StrictUsize, dtype: Option<ScalarDtype>) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let inner = match dtype {
             ScalarDtype::F64 => LayoutNd::<f64>::zeros(n.0, dims.0)
                 .map(LayoutNdInner::F64)
@@ -132,16 +134,17 @@ impl PyLayoutNd {
     /// Create a deterministically initialized `LayoutNd` for `n` vertices in `dims` dimensions.
     #[staticmethod]
     #[pyo3(
-        signature = (n, dims, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = ScalarDtype::F64),
-        text_signature = "(n, dims, *, seed=42, scale=1.0, dtype='float64')"
+        signature = (n, dims, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = None),
+        text_signature = "(n, dims, *, seed=42, scale=1.0, dtype=None)"
     )]
     fn init(
         n: StrictUsize,
         dims: StrictUsize,
         seed: StrictU64,
         scale: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let inner = match dtype {
             ScalarDtype::F64 => LayoutNd::<f64>::init(n.0, dims.0, seed.0, scale.0)
                 .map(LayoutNdInner::F64)
@@ -183,10 +186,10 @@ impl PyLayoutNd {
         }
     }
 
-    /// Scalar coordinate precision (`"float64"` or `"float32"`).
+    /// Scalar coordinate precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype_enum().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype_enum().to_py()
     }
 
     /// Return the number of vertices in the layout.
@@ -314,10 +317,10 @@ impl PyLayoutNd {
     /// Return a concise string representation of the `LayoutNd`.
     fn __repr__(&self) -> String {
         format!(
-            "LayoutNd(num_nodes={}, dims={}, dtype='{}')",
+            "LayoutNd(num_nodes={}, dims={}, dtype={})",
             self.num_nodes(),
             self.dims(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

@@ -74,8 +74,8 @@ fn select_maxmin_sp_pivots<'py>(
 /// Compute Koren's degree-normalized 2D spectral initialization from `L_sym`.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, target_std = Some(StrictF64(1.0)), tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42), dtype = ScalarDtype::F64),
-    text_signature = "(graph, *, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype='float64')"
+    signature = (graph, *, target_std = Some(StrictF64(1.0)), tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42), dtype = None),
+    text_signature = "(graph, *, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype=None)"
 )]
 fn koren_spectral_init(
     py: Python<'_>,
@@ -84,8 +84,9 @@ fn koren_spectral_init(
     tol: StrictF64,
     max_iterations: StrictUsize,
     seed: StrictU64,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let t_std = target_std.map(|v| v.0);
     validate_koren_params(tol.0, max_iterations.0, t_std).map_err(core_error_to_py)?;
     let g = graph.inner();
@@ -145,8 +146,8 @@ fn smallest_laplacian_eigenpairs<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, dims = StrictUsize(2), *, eig_eps = StrictF64(1e-10), tol = StrictF64(1e-6), max_iterations = StrictUsize(1000), seed = StrictU64(42), degree_normalize = true, dtype = ScalarDtype::F64),
-    text_signature = "(graph, dims=2, *, eig_eps=1e-10, tol=1e-6, max_iterations=1000, seed=42, degree_normalize=True, dtype='float64')"
+    signature = (graph, dims = StrictUsize(2), *, eig_eps = StrictF64(1e-10), tol = StrictF64(1e-6), max_iterations = StrictUsize(1000), seed = StrictU64(42), degree_normalize = true, dtype = None),
+    text_signature = "(graph, dims=2, *, eig_eps=1e-10, tol=1e-6, max_iterations=1000, seed=42, degree_normalize=True, dtype=None)"
 )]
 fn rd_mds(
     py: Python<'_>,
@@ -157,8 +158,9 @@ fn rd_mds(
     max_iterations: StrictUsize,
     seed: StrictU64,
     degree_normalize: bool,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayoutNd> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     if dims.0 == 0 {
         return Err(invalid_input_err("dims must be >= 1"));
     }

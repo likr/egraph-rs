@@ -1,10 +1,7 @@
 //! Frozen result types for `CoarseBackbone` layout generation.
 
 use egraph::clustering::CoarseLouvainConfig;
-use egraph::layout::{
-    CoarseBackboneConfig, CoarseBackboneResult, CoarseBackboneStats, CoarseDistanceBackend,
-    CoarseEdgeLengthMode,
-};
+use egraph::layout::{CoarseBackboneConfig, CoarseBackboneResult, CoarseBackboneStats};
 use numpy::PyArray1;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyKeyError;
@@ -12,8 +9,9 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, normalize_enum_key};
+use crate::enums::{PyCoarseDistanceBackend, PyCoarseEdgeLengthMode};
+use crate::errors::core_error_to_py;
+use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize};
 use crate::layout_buffers::PyLayout2d;
 
 /// Diagnostic telemetry produced by `CoarseBackbone` initialization.
@@ -294,31 +292,6 @@ impl PyCoarseBackboneResult {
     }
 }
 
-pub(super) fn parse_coarse_edge_length_mode(raw: &str) -> Result<CoarseEdgeLengthMode, String> {
-    match normalize_enum_key(raw).as_str() {
-        "conductanceinverse" | "conductance" | "inverseconductance" => {
-            Ok(CoarseEdgeLengthMode::ConductanceInverse)
-        }
-        "resistancecurvatureflow" | "resistancecurvature" | "rcf" => {
-            Ok(CoarseEdgeLengthMode::ResistanceCurvatureFlow)
-        }
-        _ => Err(format!(
-            "unknown edge_length_mode {raw:?}; expected 'conductance_inverse' or 'resistance_curvature_flow'"
-        )),
-    }
-}
-
-pub(super) fn parse_coarse_distance_backend(raw: &str) -> Result<CoarseDistanceBackend, String> {
-    match normalize_enum_key(raw).as_str() {
-        "rhgh" => Ok(CoarseDistanceBackend::Rhgh),
-        "chebyshevdog" | "dog" => Ok(CoarseDistanceBackend::ChebyshevDog),
-        "shortestpath" | "sp" => Ok(CoarseDistanceBackend::ShortestPath),
-        _ => Err(format!(
-            "unknown distance_backend {raw:?}; expected 'rhgh', 'chebyshev_dog', or 'shortest_path'"
-        )),
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_coarse_backbone_config(
     max_coarse_nodes: StrictUsize,
@@ -327,8 +300,8 @@ pub(super) fn build_coarse_backbone_config(
     max_passes: StrictUsize,
     min_modularity_gain: StrictF64,
     max_outer_rounds: StrictUsize,
-    edge_length_mode: &str,
-    distance_backend: &str,
+    edge_length_mode: PyCoarseEdgeLengthMode,
+    distance_backend: PyCoarseDistanceBackend,
     alpha: StrictF64,
     c0: StrictF64,
     kappa: StrictF64,
@@ -349,10 +322,6 @@ pub(super) fn build_coarse_backbone_config(
     robust_quantile: StrictF64,
     seed: StrictU64,
 ) -> PyResult<CoarseBackboneConfig> {
-    let mode =
-        parse_coarse_edge_length_mode(edge_length_mode).map_err(unsupported_operation_err)?;
-    let backend =
-        parse_coarse_distance_backend(distance_backend).map_err(unsupported_operation_err)?;
     let louvain = CoarseLouvainConfig::new()
         .with_max_coarse_nodes(max_coarse_nodes.0)
         .with_resolution(resolution.0)
@@ -363,8 +332,8 @@ pub(super) fn build_coarse_backbone_config(
         .with_seed(seed.0);
     let cfg = CoarseBackboneConfig::new()
         .with_louvain(louvain)
-        .with_edge_length_mode(mode)
-        .with_distance_backend(backend)
+        .with_edge_length_mode(edge_length_mode.to_core())
+        .with_distance_backend(distance_backend.to_core())
         .with_alpha(alpha.0)
         .with_c0(c0.0)
         .with_kappa(kappa.0)

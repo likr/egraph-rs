@@ -7,19 +7,19 @@ use pyo3::prelude::*;
 use super::mds::{MdsSource, validate_euclidean_target_dims};
 use crate::array_extract::extract_f64_2d_raw;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
 use crate::layout3d::PyLayout3d;
-use crate::solvers::layout_dispatch::SolverTargetKind;
 
 /// Cooperative Pivot Multidimensional Scaling (`PivotMds`) layout generator.
 #[pyclass(name = "PivotMds", module = "egraph._core")]
 pub struct PyPivotMds {
     source: MdsSource,
     pivots: Option<Vec<u32>>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     dtype: ScalarDtype,
     config: PivotMdsConfig,
 }
@@ -30,21 +30,22 @@ impl PyPivotMds {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = "layout2d", dims = None, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', dims=None, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype='float64')"
+        signature = (graph, *, target = None, dims = None, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = None),
+        text_signature = "(graph, *, target=None, dims=None, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None)"
     )]
     fn new(
         graph: &PyCsrGraph,
-        target: &str,
+        target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         num_pivots: StrictUsize,
         seed: StrictU64,
         min_degree: StrictUsize,
         target_std: Option<StrictF64>,
         pivots: Option<&Bound<'_, PyAny>>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let target_kind = SolverTargetKind::from_str(target)?;
+        let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_dims =
             validate_euclidean_target_dims(target_kind, dims.map(|d| d.0), "PivotMds")?;
         let pivots_vec = pivots
@@ -69,18 +70,19 @@ impl PyPivotMds {
     /// Construct a `PivotMds` generator from an `(N, K)` distance matrix.
     #[staticmethod]
     #[pyo3(
-        signature = (distances_nk, *, target = "layout2d", dims = None, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(distances_nk, *, target='layout2d', dims=None, target_std=1.0, seed=42, dtype='float64')"
+        signature = (distances_nk, *, target = None, dims = None, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
+        text_signature = "(distances_nk, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None)"
     )]
     fn from_distances(
         distances_nk: &Bound<'_, PyAny>,
-        target: &str,
+        target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         target_std: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let target_kind = SolverTargetKind::from_str(target)?;
+        let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_dims =
             validate_euclidean_target_dims(target_kind, dims.map(|d| d.0), "PivotMds")?;
         let (flat, n_nodes, n_pivots) = extract_f64_2d_raw(distances_nk, "distances_nk")?;
@@ -103,13 +105,13 @@ impl PyPivotMds {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.target.as_str()
+    fn target(&self) -> PyTargetKind {
+        self.target
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype.as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype.to_py()
     }
 
     /// Generate the target layout (`Layout2d`, `Layout3d`, or `LayoutNd`).
@@ -140,42 +142,42 @@ impl PyPivotMds {
             }};
         }
         match (self.target, self.dtype, &self.source) {
-            (SolverTargetKind::Layout2d, ScalarDtype::F64, MdsSource::Graph(g)) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F64, MdsSource::Graph(g)) => {
                 run_pivot_graph!(Layout2d<f64>, g, |l| {
                     Py::new(py, PyLayout2d::from_f64_layout(&l))
                         .map(|o| o.into_bound(py).into_any())
                 })
             }
-            (SolverTargetKind::Layout2d, ScalarDtype::F32, MdsSource::Graph(g)) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F32, MdsSource::Graph(g)) => {
                 run_pivot_graph!(Layout2d<f32>, g, |l| {
                     Py::new(py, PyLayout2d::from_f32_layout(&l))
                         .map(|o| o.into_bound(py).into_any())
                 })
             }
-            (SolverTargetKind::Layout3d, ScalarDtype::F64, MdsSource::Graph(g)) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F64, MdsSource::Graph(g)) => {
                 run_pivot_graph!(Layout3d<f64>, g, |l| {
                     Py::new(py, PyLayout3d::from_f64_layout(&l))
                         .map(|o| o.into_bound(py).into_any())
                 })
             }
-            (SolverTargetKind::Layout3d, ScalarDtype::F32, MdsSource::Graph(g)) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F32, MdsSource::Graph(g)) => {
                 run_pivot_graph!(Layout3d<f32>, g, |l| {
                     Py::new(py, PyLayout3d::from_f32_layout(&l))
                         .map(|o| o.into_bound(py).into_any())
                 })
             }
-            (SolverTargetKind::LayoutNd, ScalarDtype::F64, MdsSource::Graph(g)) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F64, MdsSource::Graph(g)) => {
                 run_pivot_graph!(LayoutNd<f64>, g, |l| {
                     Py::new(py, PyLayoutNd::from_f64_nd(l)).map(|o| o.into_bound(py).into_any())
                 })
             }
-            (SolverTargetKind::LayoutNd, ScalarDtype::F32, MdsSource::Graph(g)) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F32, MdsSource::Graph(g)) => {
                 run_pivot_graph!(LayoutNd<f32>, g, |l| {
                     Py::new(py, PyLayoutNd::from_f32_nd(l)).map(|o| o.into_bound(py).into_any())
                 })
             }
             (
-                SolverTargetKind::Layout2d,
+                PyTargetKind::Layout2d,
                 ScalarDtype::F64,
                 MdsSource::Distances {
                     flat,
@@ -186,7 +188,7 @@ impl PyPivotMds {
                 Py::new(py, PyLayout2d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
             (
-                SolverTargetKind::Layout2d,
+                PyTargetKind::Layout2d,
                 ScalarDtype::F32,
                 MdsSource::Distances {
                     flat,
@@ -197,7 +199,7 @@ impl PyPivotMds {
                 Py::new(py, PyLayout2d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
             (
-                SolverTargetKind::Layout3d,
+                PyTargetKind::Layout3d,
                 ScalarDtype::F64,
                 MdsSource::Distances {
                     flat,
@@ -208,7 +210,7 @@ impl PyPivotMds {
                 Py::new(py, PyLayout3d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
             (
-                SolverTargetKind::Layout3d,
+                PyTargetKind::Layout3d,
                 ScalarDtype::F32,
                 MdsSource::Distances {
                     flat,
@@ -219,7 +221,7 @@ impl PyPivotMds {
                 Py::new(py, PyLayout3d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
             }),
             (
-                SolverTargetKind::LayoutNd,
+                PyTargetKind::LayoutNd,
                 ScalarDtype::F64,
                 MdsSource::Distances {
                     flat,
@@ -230,7 +232,7 @@ impl PyPivotMds {
                 Py::new(py, PyLayoutNd::from_f64_nd(l)).map(|o| o.into_bound(py).into_any())
             }),
             (
-                SolverTargetKind::LayoutNd,
+                PyTargetKind::LayoutNd,
                 ScalarDtype::F32,
                 MdsSource::Distances {
                     flat,
@@ -240,8 +242,8 @@ impl PyPivotMds {
             ) => run_pivot_dist!(LayoutNd<f32>, flat, *num_nodes, *num_cols, |l| {
                 Py::new(py, PyLayoutNd::from_f32_nd(l)).map(|o| o.into_bound(py).into_any())
             }),
-            (SolverTargetKind::Manifold2d, _, _) => Err(unsupported_operation_err(
-                "PivotMds does not support target='manifold2d'",
+            (PyTargetKind::Manifold2d, _, _) => Err(unsupported_operation_err(
+                "PivotMds does not support TargetKind.Manifold2d",
             )),
         }
     }
@@ -251,8 +253,8 @@ impl PyPivotMds {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = ScalarDtype::F64),
-    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype='float64')"
+    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = None),
+    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None)"
 )]
 fn pivot_mds(
     py: Python<'_>,
@@ -262,8 +264,9 @@ fn pivot_mds(
     min_degree: StrictUsize,
     target_std: Option<StrictF64>,
     pivots: Option<&Bound<'_, PyAny>>,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let explicit_pivots = pivots
         .filter(|p| !p.is_none())
         .map(|p| extract_u32_1d(p, "pivots"))
@@ -296,8 +299,8 @@ fn pivot_mds(
 /// Compute a 2D `Layout2d` via Core-First MaxMin PivotMDS with optional isotropic std normalization.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), dtype = ScalarDtype::F64),
-    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, dtype='float64')"
+    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), dtype = None),
+    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, dtype=None)"
 )]
 fn pivot_mds_init(
     py: Python<'_>,
@@ -306,7 +309,7 @@ fn pivot_mds_init(
     seed: StrictU64,
     min_degree: StrictUsize,
     target_std: Option<StrictF64>,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
     pivot_mds(
         py, graph, num_pivots, seed, min_degree, target_std, None, dtype,
@@ -316,16 +319,17 @@ fn pivot_mds_init(
 /// Compute a 2D `Layout2d` via PivotMDS from a precomputed `(N, K)` distance matrix.
 #[pyfunction]
 #[pyo3(
-    signature = (distances_nk, *, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = ScalarDtype::F64),
-    text_signature = "(distances_nk, *, target_std=1.0, seed=42, dtype='float64')"
+    signature = (distances_nk, *, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
+    text_signature = "(distances_nk, *, target_std=1.0, seed=42, dtype=None)"
 )]
 fn pivot_mds_from_distances(
     py: Python<'_>,
     distances_nk: &Bound<'_, PyAny>,
     target_std: Option<StrictF64>,
     seed: StrictU64,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let (flat, n_nodes, n_pivots) = extract_f64_2d_raw(distances_nk, "distances_nk")?;
     let cfg = PivotMdsConfig::new()
         .with_seed(seed.0)
@@ -350,15 +354,16 @@ fn pivot_mds_from_distances(
 /// Compute a `dims`-dimensional `LayoutNd` via Representative/Landmark MDS from an `(N, R)` distance matrix.
 #[pyfunction]
 #[pyo3(
-    signature = (distances_to_reps, dims = StrictUsize(2), *, dtype = ScalarDtype::F64),
-    text_signature = "(distances_to_reps, dims=2, *, dtype='float64')"
+    signature = (distances_to_reps, dims = StrictUsize(2), *, dtype = None),
+    text_signature = "(distances_to_reps, dims=2, *, dtype=None)"
 )]
 fn representative_mds(
     py: Python<'_>,
     distances_to_reps: &Bound<'_, PyAny>,
     dims: StrictUsize,
-    dtype: ScalarDtype,
+    dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayoutNd> {
+    let dtype = dtype.unwrap_or(ScalarDtype::F64);
     if dims.0 == 0 {
         return Err(invalid_input_err("dims must be >= 1"));
     }

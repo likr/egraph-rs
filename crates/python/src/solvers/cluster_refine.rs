@@ -2,16 +2,14 @@
 
 use egraph::layout as egraph_layout;
 use egraph_layout::{
-    ClusterRefineConfig, ClusterRefineMethod, ClusterRefineSolver,
-    refine_cluster_layout as layout_refine_cluster_layout,
+    ClusterRefineConfig, ClusterRefineSolver, refine_cluster_layout as layout_refine_cluster_layout,
 };
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::invalid_input_err;
+use crate::enums::{PyClusterRefineMethod, PyDtype, PySolverStatus};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d,
-    normalize_enum_key, solver_status_str,
 };
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{
@@ -19,21 +17,11 @@ use crate::solver_common::{
     format_optional_usize, impl_dual_solver, write_back_solver_layout,
 };
 
-pub(super) fn parse_cluster_refine_method(raw: &str) -> Result<ClusterRefineMethod, String> {
-    match normalize_enum_key(raw).as_str() {
-        "kmeans" | "km" => Ok(ClusterRefineMethod::Kmeans),
-        "hac" | "upgma" => Ok(ClusterRefineMethod::Hac),
-        _ => Err(format!(
-            "unknown cluster refine method {raw:?}; expected 'kmeans' or 'hac'"
-        )),
-    }
-}
-
 impl_dual_solver!(ClusterRefineInner, ClusterRefineSolver);
 
 /// Cooperative cluster-faithful layout refiner (`Cluster-kmeans` and `Cluster-HAC`, Cai et al., 2024).
 ///
-/// Supports both `"float64"` and `"float32"` `Layout2d` while releasing the Python GIL.
+/// Supports both `Dtype.Float64` and `Dtype.Float32` `Layout2d` while releasing the Python GIL.
 #[pyclass(name = "ClusterRefineSolver", module = "egraph._core")]
 pub struct PyClusterRefineSolver {
     inner: ClusterRefineInner,
@@ -48,30 +36,31 @@ impl PyClusterRefineSolver {
         signature = (
             labels,
             *,
-            method = "kmeans",
+            method = None,
             max_iterations = StrictUsize(10),
             kmeans_n_init = StrictUsize(5),
             kmeans_max_iterations = StrictUsize(100),
             shift_step = StrictF64(1.0),
             margin = StrictF64(0.1),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(labels, *, method='kmeans', max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype='float64')"
+        text_signature = "(labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         labels: &Bound<'_, PyAny>,
-        method: &str,
+        method: Option<PyClusterRefineMethod>,
         max_iterations: StrictUsize,
         kmeans_n_init: StrictUsize,
         kmeans_max_iterations: StrictUsize,
         shift_step: StrictF64,
         margin: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_method = parse_cluster_refine_method(method).map_err(invalid_input_err)?;
+        let parsed_method = method.unwrap_or(PyClusterRefineMethod::Kmeans).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let labels_vec = extract_u32_1d(labels, "labels")?;
         let cfg = ClusterRefineConfig::new()
             .with_method(parsed_method)
@@ -103,31 +92,32 @@ impl PyClusterRefineSolver {
             graph,
             labels,
             *,
-            method = "kmeans",
+            method = None,
             max_iterations = StrictUsize(10),
             kmeans_n_init = StrictUsize(5),
             kmeans_max_iterations = StrictUsize(100),
             shift_step = StrictF64(1.0),
             margin = StrictF64(0.1),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, labels, *, method='kmeans', max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype='float64')"
+        text_signature = "(graph, labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
         graph: &PyCsrGraph,
         labels: &Bound<'_, PyAny>,
-        method: &str,
+        method: Option<PyClusterRefineMethod>,
         max_iterations: StrictUsize,
         kmeans_n_init: StrictUsize,
         kmeans_max_iterations: StrictUsize,
         shift_step: StrictF64,
         margin: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_method = parse_cluster_refine_method(method).map_err(invalid_input_err)?;
+        let parsed_method = method.unwrap_or(PyClusterRefineMethod::Kmeans).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let labels_vec = extract_u32_1d(labels, "labels")?;
         let cfg = ClusterRefineConfig::new()
             .with_method(parsed_method)
@@ -152,7 +142,7 @@ impl PyClusterRefineSolver {
 
     /// Execute one cluster refinement round in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -163,13 +153,13 @@ impl PyClusterRefineSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     /// Run cluster refinement until convergence or `max_iterations` in place on `layout`.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -191,10 +181,10 @@ impl PyClusterRefineSolver {
         }
     }
 
-    /// Current solver status (`"initialized"`, `"running"`, `"converged"`, or `"completed"`).
+    /// Current solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     /// Number of refinement rounds executed so far.
@@ -224,23 +214,23 @@ impl PyClusterRefineSolver {
         }
     }
 
-    /// Solver scalar precision (`"float64"` or `"float32"`).
+    /// Solver scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     /// Return a concise string representation of the `ClusterRefineSolver`.
     fn __repr__(&self) -> String {
         format!(
-            "ClusterRefineSolver(num_nodes={}, num_clusters={}, last_moved_count={}, status='{}', iteration={}/{}, dtype='{}')",
+            "ClusterRefineSolver(num_nodes={}, num_clusters={}, last_moved_count={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
             self.num_clusters(),
             self.last_moved_count(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }
@@ -256,7 +246,7 @@ impl PyClusterRefineSolver {
         labels,
         *,
         graph = None,
-        method = "kmeans",
+        method = None,
         max_iterations = StrictUsize(10),
         kmeans_n_init = StrictUsize(5),
         kmeans_max_iterations = StrictUsize(100),
@@ -264,14 +254,14 @@ impl PyClusterRefineSolver {
         margin = StrictF64(0.1),
         seed = StrictU64(42)
     ),
-    text_signature = "(layout, labels, *, graph=None, method='kmeans', max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42)"
+    text_signature = "(layout, labels, *, graph=None, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42)"
 )]
 fn refine_cluster_layout(
     py: Python<'_>,
     layout: &Bound<'_, PyLayout2d>,
     labels: &Bound<'_, PyAny>,
     graph: Option<&PyCsrGraph>,
-    method: &str,
+    method: Option<PyClusterRefineMethod>,
     max_iterations: StrictUsize,
     kmeans_n_init: StrictUsize,
     kmeans_max_iterations: StrictUsize,
@@ -279,7 +269,7 @@ fn refine_cluster_layout(
     margin: StrictF64,
     seed: StrictU64,
 ) -> PyResult<usize> {
-    let parsed_method = parse_cluster_refine_method(method).map_err(invalid_input_err)?;
+    let parsed_method = method.unwrap_or(PyClusterRefineMethod::Kmeans).to_core();
     let labels_vec = extract_u32_1d(labels, "labels")?;
     let cfg = ClusterRefineConfig::new()
         .with_method(parsed_method)

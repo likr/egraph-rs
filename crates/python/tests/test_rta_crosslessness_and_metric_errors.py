@@ -67,22 +67,28 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
             (ValueError,), lambda: eg.prism_distortion(layout, short_layout)
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.evaluate_metrics(g, nan_layout, ["sns"])
+            (ValueError,),
+            lambda: eg.evaluate_metrics(g, nan_layout, [eg.MetricTarget.ScaleNormalizedStress]),
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.evaluate_metrics(g, short_layout, ["sns"])
+            (ValueError,),
+            lambda: eg.evaluate_metrics(g, short_layout, [eg.MetricTarget.ScaleNormalizedStress]),
         )
 
         # Invalid target inputs.
-        self.assert_no_panic_raises((TypeError,), lambda: eg.evaluate_metrics(g, layout, "sns"))
+        self.assert_no_panic_raises(
+            (TypeError,), lambda: eg.evaluate_metrics(g, layout, "sns")  # type: ignore[arg-type]
+        )
         self.assert_no_panic_raises(
             (TypeError,), lambda: eg.evaluate_metrics(g, layout, [123])  # type: ignore[list-item]
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.evaluate_metrics(g, layout, ["unknown_metric"])
+            (TypeError,),
+            lambda: eg.evaluate_metrics(g, layout, ["unknown_metric"]),  # type: ignore[list-item]
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.evaluate_metrics(g, layout, [""])
+            (TypeError,),
+            lambda: eg.evaluate_metrics(g, layout, [""]),  # type: ignore[list-item]
         )
 
         # Invalid sampling parameters.
@@ -290,19 +296,19 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
 
         # Selective evaluate_metrics with new targets + labels error guard.
         with self.assertRaises(ValueError):
-            eg.evaluate_metrics(k4, sq, ["adjusted_patch_nig"])
+            eg.evaluate_metrics(k4, sq, [eg.MetricTarget.AdjustedPatchNig])
 
         rep = eg.evaluate_metrics(
             k4,
             sq,
             [
-                "crosslessness",
-                "sampled_crosslessness",
-                "minimum_angle",
-                "minimum_angle_a1",
-                "layout_degeneracy",
-                "adjusted_patch_nig",
-                "landmark_stratified_rta",
+                eg.MetricTarget.Crosslessness,
+                eg.MetricTarget.SampledCrosslessness,
+                eg.MetricTarget.MinimumAngle,
+                eg.MetricTarget.MinimumAngleA1,
+                eg.MetricTarget.LayoutDegeneracy,
+                eg.MetricTarget.AdjustedPatchNig,
+                eg.MetricTarget.LandmarkStratifiedRta,
             ],
             labels=[0, 0, 1, 1],
             num_landmarks=4,
@@ -325,7 +331,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         rep_comm = eg.evaluate_metrics(
             g_comm,
             l_comm,
-            ["adjusted_patch_nig"],
+            [eg.MetricTarget.AdjustedPatchNig],
             labels=labels_c,
             patch_radius=16,
         )
@@ -363,7 +369,11 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         rep_dir4 = eg.evaluate_metrics(
             g_dir4,
             l_dir4,
-            ["crossing_number", "crosslessness", "sampled_crosslessness"],
+            [
+                eg.MetricTarget.CrossingNumber,
+                eg.MetricTarget.Crosslessness,
+                eg.MetricTarget.SampledCrosslessness,
+            ],
             num_samples=100,
             seed=42,
         )

@@ -5,12 +5,13 @@ use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::PyTargetKind;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 
 use super::gumap::{GuMapInner, PyGuMapSolver};
-use super::layout_dispatch::{SolverTargetKind, dispatch_riemannian_target};
+use super::layout_dispatch::dispatch_riemannian_target;
 
 #[allow(clippy::too_many_arguments)]
 fn build_gumap_config(
@@ -46,7 +47,7 @@ fn build_gumap_config(
 pub(super) fn build_gumap_from_fuzzy_set(
     py: Python<'_>,
     probs: &PySparseProbabilities,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     negative_sample_rate: StrictUsize,
     learning_rate: StrictF64,
@@ -91,7 +92,7 @@ pub(super) fn build_gumap_from_fuzzy_set(
 pub(super) fn build_gumap_from_knn(
     py: Python<'_>,
     knn: &PyKnnGraph,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     negative_sample_rate: StrictUsize,
     learning_rate: StrictF64,
@@ -137,7 +138,7 @@ pub(super) fn build_gumap_from_graph_dog(
     py: Python<'_>,
     graph: &PyCsrGraph,
     max_2hop_per_node: StrictUsize,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
     degree_normalize: bool,
@@ -210,7 +211,7 @@ pub(super) fn build_gumap_from_landmarks(
     graph: &PyCsrGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     negative_sample_rate: StrictUsize,
     learning_rate: StrictF64,

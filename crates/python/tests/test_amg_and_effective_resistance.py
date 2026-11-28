@@ -92,14 +92,16 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         x_sync = res_sync.solution
 
         status = s_new.start_solve(b3)
-        self.assertIn(status, ("initialized", "converged"))
+        self.assertIn(status, (eg.SolverStatus.Initialized, eg.SolverStatus.Converged))
         if not s_new.is_finished:
             s_new.step()
             s_new.run()
         np.testing.assert_allclose(s_new.solution(), x_sync, atol=1e-12)
 
         b_mat = np.column_stack([b, 2.0 * b - 1.0])
-        s_grid = eg.AmgPcgSolver.from_graph_laplacian(g, kind="combinatorial", shift=1e-3)
+        s_grid = eg.AmgPcgSolver.from_graph_laplacian(
+            g, kind=eg.AmgLaplacianKind.Combinatorial, shift=1e-3
+        )
         b_res = s_grid.solve_batch(b_mat)
         x_mat = b_res.solutions
         self.assertTrue(b_res.all_converged)
@@ -110,7 +112,9 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         # 3. Hub-dominated graph + singular disconnected + isolated + zero RHS + tiny/huge scale
         hub_edges = [(0, i) for i in range(1, 500)] + [(500, 501), (501, 502)]
         g_hub = eg.CsrGraph.from_edges(505, hub_edges, directed=False, sanitize=True)
-        s_hub = eg.AmgPcgSolver.from_graph_laplacian(g_hub, kind="combinatorial", shift=0.0)
+        s_hub = eg.AmgPcgSolver.from_graph_laplacian(
+            g_hub, kind=eg.AmgLaplacianKind.Combinatorial, shift=0.0
+        )
         self.assertLess(s_hub.operator_complexity, 2.0)
         b_hub = np.zeros(505, dtype=np.float64)
         b_hub[0] = 1.0
@@ -143,8 +147,12 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             lambda: eg.AmgPcgSolver(2, [0, 2, 4], [0, 1, 0, 1], [-1.0, 0.0, 0.0, 2.0]),
         )
         self.assert_no_panic_raises(
-            (ValueError,),
-            lambda: eg.AmgPcgSolver.from_graph_laplacian(g, kind="random_walk"),
+            (TypeError,),
+            lambda: eg.AmgPcgSolver.from_graph_laplacian(g, kind="random_walk"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.AmgPcgSolver.from_graph_laplacian(g, kind="combinatorial"),  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: s_grid.solve(np.full(n, float("nan")))
@@ -204,7 +212,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         sig_pmds = inspect.signature(eg.pivot_mds_init)
         self.assertEqual(sig_pmds.parameters["num_pivots"].default, 50)
         self.assertEqual(sig_pmds.parameters["target_std"].default, 1.0)
-        self.assertEqual(sig_pmds.parameters["dtype"].default, "float64")
+        self.assertIsNone(sig_pmds.parameters["dtype"].default)
 
         sig_hybrid = inspect.signature(eg.build_hybrid_adaptive_knn)
         self.assertEqual(sig_hybrid.parameters["k_factor"].default, 3.0)
@@ -344,9 +352,10 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         assert lg_w is not None and cg_w is not None
         np.testing.assert_allclose(lg_w * cg_w, 1.0, rtol=1e-12)
         ml = eg.ManifoldLayout2d.from_layout_scaled(
-            "hyperbolic", eg.pivot_mds_init(lg, num_pivots=6, min_degree=1)
+            eg.ManifoldKind.HyperbolicPoincare,
+            eg.pivot_mds_init(lg, num_pivots=6, min_degree=1),
         )
-        sgd = eg.SgdSolver.full(lg, target="manifold2d", iterations=10, seed=42)
+        sgd = eg.SgdSolver.full(lg, target=eg.TargetKind.Manifold2d, iterations=10, seed=42)
         sgd.run(ml)
         self.assertTrue(ml.is_all_finite())
 
@@ -359,8 +368,8 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
                 t_edges.append((u, ((r + 1) % 8) * 8 + c))
         g_t8 = eg.CsrGraph.from_edges(64, t_edges, directed=False, sanitize=True)
         flow_t8 = eg.resistance_curvature_flow(g_t8, steps=0)
-        self.assertEqual(flow_t8.suggested_geometry, "torus")
-        self.assertEqual(flow_t8.suggested_manifold, "torus")
+        self.assertEqual(flow_t8.suggested_geometry, eg.SuggestedGeometry.Torus)
+        self.assertEqual(flow_t8.suggested_manifold, eg.ManifoldKind.Torus2d)
 
         # 4. Adversarial checks without PanicException
         self.assert_no_panic_raises(

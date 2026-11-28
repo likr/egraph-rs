@@ -37,7 +37,11 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
         l_sym, inv_sqrt = eg.symmetric_normalized_laplacian(g)
         l_rw = eg.random_walk_laplacian(g)
         l_shift = eg.shifted_normalized_laplacian(l_sym, lambda_max=2.0)
-        l_disp = eg.laplacian(g, kind="combinatorial")
+        l_disp = eg.laplacian(g, kind=eg.LaplacianKind.Combinatorial)
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.laplacian(g, kind="combinatorial"),  # type: ignore[arg-type]
+        )
         np.testing.assert_allclose(l_comb.to_dense(), l_disp.to_dense(), atol=1e-12)
         self.assertEqual(len(inv_sqrt), 16)
         self.assertTrue(l_sym.is_symmetric())
@@ -90,32 +94,32 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
         g = _make_grid(4, 4)
         dmat = eg.all_pairs_bfs(g)
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            c_nd = eg.classical_mds(g, dims=3, dtype=dtype_str)
-            c_from_d = eg.classical_mds_from_distances(dmat, dims=3, dtype=dtype_str)
+        for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            c_nd = eg.classical_mds(g, dims=3, dtype=dtype_enum)
+            c_from_d = eg.classical_mds_from_distances(dmat, dims=3, dtype=dtype_enum)
             self.assertEqual(c_nd.dims, 3)
-            self.assertEqual(c_nd.dtype, dtype_str)
+            self.assertEqual(c_nd.dtype, dtype_enum)
             np.testing.assert_allclose(c_nd.coords(copy=True), c_from_d.coords(copy=True), atol=1e-5)
 
-            p_lay = eg.pivot_mds(g, num_pivots=6, min_degree=1, seed=42, dtype=dtype_str)
+            p_lay = eg.pivot_mds(g, num_pivots=6, min_degree=1, seed=42, dtype=dtype_enum)
             pivots = eg.select_maxmin_sp_pivots(g, 6, seed=42, min_degree=1)
-            p_from_d = eg.pivot_mds_from_distances(dmat[:, pivots], seed=42, dtype=dtype_str)
+            p_from_d = eg.pivot_mds_from_distances(dmat[:, pivots], seed=42, dtype=dtype_enum)
             self.assertEqual(p_lay.num_nodes, 16)
             self.assertEqual(p_from_d.num_nodes, 16)
-            self.assertEqual(p_from_d.dtype, dtype_str)
+            self.assertEqual(p_from_d.dtype, dtype_enum)
 
-            r_true = eg.rd_mds(g, dims=3, degree_normalize=True, seed=42, dtype=dtype_str)
-            r_false = eg.rd_mds(g, dims=3, degree_normalize=False, seed=42, dtype=dtype_str)
+            r_true = eg.rd_mds(g, dims=3, degree_normalize=True, seed=42, dtype=dtype_enum)
+            r_false = eg.rd_mds(g, dims=3, degree_normalize=False, seed=42, dtype=dtype_enum)
             self.assertEqual(r_true.dims, 3)
             self.assertEqual(r_false.dims, 3)
 
             # Layout2d scale & copy; LayoutNd init, copy, get, set, normalize_std
-            l2 = eg.Layout2d.init(8, seed=7, scale=3.0, dtype=dtype_str)
+            l2 = eg.Layout2d.init(8, seed=7, scale=3.0, dtype=dtype_enum)
             l2_cp = l2.copy()
             l2_cp.set_x(0, 99.0)
             self.assertNotAlmostEqual(l2.x(0), 99.0)
 
-            lnd = eg.LayoutNd.init(6, 4, seed=7, scale=2.0, dtype=dtype_str)
+            lnd = eg.LayoutNd.init(6, 4, seed=7, scale=2.0, dtype=dtype_enum)
             self.assertEqual(lnd.dims, 4)
             self.assertEqual(len(lnd), 6)
             lnd_cp = lnd.copy()
@@ -164,16 +168,16 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
             ],
             dtype=np.float64,
         )
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             l_one = eg.Layout2d.from_coords(twin_coords.astype(np_dtype))
             l_run = eg.Layout2d.from_coords(twin_coords.astype(np_dtype))
             l_fn_cmp = eg.Layout2d.from_coords(twin_coords.astype(np_dtype))
-            td_one = eg.TwinDeclutterer(iterations=1, dtype=dtype_str)
+            td_one = eg.TwinDeclutterer(iterations=1, dtype=dtype_enum)
             td_one.apply(l_one)
             self.assertGreater(td_one.last_cluster_count, 0)
             self.assertGreater(td_one.last_moved_count, 0)
-            td_run = eg.TwinDeclutterer(iterations=4, dtype=dtype_str)
-            self.assertEqual(td_run.dtype, dtype_str)
+            td_run = eg.TwinDeclutterer(iterations=4, dtype=dtype_enum)
+            self.assertEqual(td_run.dtype, dtype_enum)
             self.assertIn("TwinDeclutterer(", repr(td_run))
             td_run.apply(l_run)
             self.assertGreater(td_run.last_pass_count, 0)
@@ -216,7 +220,7 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
         l_large_coincident = eg.Layout2d.from_coords(
             np.full((4, 2), 1e308, dtype=np.float64)
         )
-        td_large = eg.TwinDeclutterer(iterations=4, dtype="float64")
+        td_large = eg.TwinDeclutterer(iterations=4, dtype=eg.Dtype.Float64)
         td_large.apply(l_large_coincident)
         self.assertTrue(l_large_coincident.is_all_finite())
 
@@ -226,7 +230,7 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
                 dtype=np.float64,
             )
         )
-        td_multi = eg.TwinDeclutterer(iterations=4, dtype="float64")
+        td_multi = eg.TwinDeclutterer(iterations=4, dtype=eg.Dtype.Float64)
         td_multi.apply(l_large_multi)
         self.assertTrue(l_large_multi.is_all_finite())
 

@@ -9,48 +9,17 @@ use egraph::layout::{
     Auto2d, Auto3d, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetSolver,
     TsNetStage,
 };
-use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
+use egraph::neighborhood::SymmetrizationMode;
 use egraph::spatial::{IbFftConfig, InterpolationOrder};
 use pyo3::prelude::*;
 
+use crate::enums::{PyTargetKind, PyTsNetBackend};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, normalize_enum_key};
+use crate::ffi_convert::ScalarDtype;
 
 use super::fit_field_stats::PyFitFieldStats;
-use super::layout_dispatch::{DualTargetSolver, SolverTargetKind, TargetLayout};
+use super::layout_dispatch::{DualTargetSolver, TargetLayout};
 use super::tsnet_builders::parse_stage_iterations;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum TsNetBackendChoice {
-    Auto,
-    Auto2d,
-    Auto3d,
-    Exact,
-    BarnesHut,
-    FitFft,
-    LinearFft,
-}
-
-impl TsNetBackendChoice {
-    pub(super) fn parse_str(raw: &str) -> Result<Self, String> {
-        match normalize_enum_key(raw).as_str() {
-            "auto" => Ok(Self::Auto),
-            "auto2d" => Ok(Self::Auto2d),
-            "auto3d" => Ok(Self::Auto3d),
-            "exact" => Ok(Self::Exact),
-            "barneshut" | "bh" => Ok(Self::BarnesHut),
-            "fitfft" | "fft" | "fftinterpolation" | "fit" => Ok(Self::FitFft),
-            "linearfft" | "l" => Ok(Self::LinearFft),
-            _ => Err(format!(
-                "unknown tsNET backend {raw:?}; expected 'auto', 'auto2d', 'auto3d', 'exact', 'barnes_hut', 'fit_fft', or 'linear_fft'"
-            )),
-        }
-    }
-
-    pub(super) fn parse(raw: &str) -> PyResult<Self> {
-        Self::parse_str(raw).map_err(unsupported_operation_err)
-    }
-}
 
 pub(super) enum ResolvedTsNetBackend {
     L2(TsNetBackend2d),
@@ -60,8 +29,8 @@ pub(super) enum ResolvedTsNetBackend {
 }
 
 pub(super) fn validate_and_resolve_tsnet_backend(
-    target: SolverTargetKind,
-    choice: TsNetBackendChoice,
+    target: PyTargetKind,
+    choice: PyTsNetBackend,
     theta: f64,
     ibfft: IbFftConfig,
 ) -> PyResult<ResolvedTsNetBackend> {
@@ -70,73 +39,71 @@ pub(super) fn validate_and_resolve_tsnet_backend(
         .map_err(core_error_to_py)?;
     ibfft.validate().map_err(core_error_to_py)?;
     match target {
-        SolverTargetKind::Layout2d => {
+        PyTargetKind::Layout2d => {
             let b = match choice {
-                TsNetBackendChoice::Auto | TsNetBackendChoice::Auto2d => {
+                PyTsNetBackend::Auto | PyTsNetBackend::Auto2d => {
                     TsNetBackend2d::Auto(Auto2d::new().with_ibfft(ibfft))
                 }
-                TsNetBackendChoice::Auto3d => {
+                PyTsNetBackend::Auto3d => {
                     return Err(unsupported_operation_err(
-                        "tsNET backend='auto3d' only supports target='layout3d'; use 'auto' or 'auto2d' for target='layout2d'",
+                        "TsNetBackend.Auto3d only supports TargetKind.Layout3d; use TsNetBackend.Auto or TsNetBackend.Auto2d for TargetKind.Layout2d",
                     ));
                 }
-                TsNetBackendChoice::Exact => TsNetBackend2d::Exact(NeighborExact::new()),
-                TsNetBackendChoice::BarnesHut => {
+                PyTsNetBackend::Exact => TsNetBackend2d::Exact(NeighborExact::new()),
+                PyTsNetBackend::BarnesHut => {
                     TsNetBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
                 }
-                TsNetBackendChoice::FitFft => {
-                    TsNetBackend2d::FitFft(FitFft::new().with_ibfft(ibfft))
-                }
-                TsNetBackendChoice::LinearFft => {
+                PyTsNetBackend::FitFft => TsNetBackend2d::FitFft(FitFft::new().with_ibfft(ibfft)),
+                PyTsNetBackend::LinearFft => {
                     TsNetBackend2d::LinearFft(LinearFft::new().with_ibfft(ibfft))
                 }
             };
             Ok(ResolvedTsNetBackend::L2(b))
         }
-        SolverTargetKind::Layout3d => {
+        PyTargetKind::Layout3d => {
             let b = match choice {
-                TsNetBackendChoice::Auto | TsNetBackendChoice::Auto3d => {
+                PyTsNetBackend::Auto | PyTsNetBackend::Auto3d => {
                     TsNetBackend3d::Auto(Auto3d::new().with_theta(theta))
                 }
-                TsNetBackendChoice::Auto2d => {
+                PyTsNetBackend::Auto2d => {
                     return Err(unsupported_operation_err(
-                        "tsNET backend='auto2d' only supports target='layout2d'; use 'auto' or 'auto3d' for target='layout3d'",
+                        "TsNetBackend.Auto2d only supports TargetKind.Layout2d; use TsNetBackend.Auto or TsNetBackend.Auto3d for TargetKind.Layout3d",
                     ));
                 }
-                TsNetBackendChoice::Exact => TsNetBackend3d::Exact(NeighborExact::new()),
-                TsNetBackendChoice::BarnesHut => {
+                PyTsNetBackend::Exact => TsNetBackend3d::Exact(NeighborExact::new()),
+                PyTsNetBackend::BarnesHut => {
                     TsNetBackend3d::BarnesHut(NeighborBarnesHut::new(theta))
                 }
-                TsNetBackendChoice::FitFft | TsNetBackendChoice::LinearFft => {
+                PyTsNetBackend::FitFft | PyTsNetBackend::LinearFft => {
                     return Err(unsupported_operation_err(
-                        "FFT tsNET backends ('fit_fft'/'linear_fft') only support target='layout2d'; use 'auto', 'auto3d', 'barnes_hut', or 'exact' for target='layout3d'",
+                        "FFT tsNET backends (TsNetBackend.FitFft / TsNetBackend.LinearFft) only support TargetKind.Layout2d; use Auto, Auto3d, BarnesHut, or Exact for TargetKind.Layout3d",
                     ));
                 }
             };
             Ok(ResolvedTsNetBackend::L3(b))
         }
-        SolverTargetKind::LayoutNd => match choice {
-            TsNetBackendChoice::Auto | TsNetBackendChoice::Exact => {
+        PyTargetKind::LayoutNd => match choice {
+            PyTsNetBackend::Auto | PyTsNetBackend::Exact => {
                 Ok(ResolvedTsNetBackend::Nd(NeighborExact::new()))
             }
-            TsNetBackendChoice::Auto2d
-            | TsNetBackendChoice::Auto3d
-            | TsNetBackendChoice::BarnesHut
-            | TsNetBackendChoice::FitFft
-            | TsNetBackendChoice::LinearFft => Err(unsupported_operation_err(
-                "tsNET with target='layout_nd' only supports 'exact' (or 'auto') repulsion; use target='layout2d' or target='layout3d' for spatial/FFT approximations",
+            PyTsNetBackend::Auto2d
+            | PyTsNetBackend::Auto3d
+            | PyTsNetBackend::BarnesHut
+            | PyTsNetBackend::FitFft
+            | PyTsNetBackend::LinearFft => Err(unsupported_operation_err(
+                "tsNET with TargetKind.LayoutNd only supports TsNetBackend.Exact (or Auto) repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
             )),
         },
-        SolverTargetKind::Manifold2d => match choice {
-            TsNetBackendChoice::Auto | TsNetBackendChoice::Exact => {
+        PyTargetKind::Manifold2d => match choice {
+            PyTsNetBackend::Auto | PyTsNetBackend::Exact => {
                 Ok(ResolvedTsNetBackend::M2(NeighborExact::new()))
             }
-            TsNetBackendChoice::Auto2d
-            | TsNetBackendChoice::Auto3d
-            | TsNetBackendChoice::BarnesHut
-            | TsNetBackendChoice::FitFft
-            | TsNetBackendChoice::LinearFft => Err(unsupported_operation_err(
-                "tsNET with target='manifold2d' only supports 'exact' (or 'auto') geodesic repulsion; use target='layout2d' or target='layout3d' for spatial/FFT approximations",
+            PyTsNetBackend::Auto2d
+            | PyTsNetBackend::Auto3d
+            | PyTsNetBackend::BarnesHut
+            | PyTsNetBackend::FitFft
+            | PyTsNetBackend::LinearFft => Err(unsupported_operation_err(
+                "tsNET with TargetKind.Manifold2d only supports TsNetBackend.Exact (or Auto) geodesic repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
             )),
         },
     }
@@ -154,12 +121,12 @@ pub(crate) enum TsNetInner {
 }
 
 impl DualTargetSolver for TsNetInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
-            Self::M2F64(_) | Self::M2F32(_) => SolverTargetKind::Manifold2d,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
+            Self::M2F64(_) | Self::M2F32(_) => PyTargetKind::Manifold2d,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -314,62 +281,64 @@ impl TsNetInner {
             Self::M2F32(s) => s.current_stage_lr(),
         }
     }
-    pub(super) fn resolved_backend(&self) -> &'static str {
+    pub(super) fn resolved_backend(&self) -> PyTsNetBackend {
         let n = self.num_nodes();
         match self {
             Self::L2F64(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => "exact",
-                TsNetBackend2d::BarnesHut(_) => "barnes_hut",
-                TsNetBackend2d::FitFft(_) => "fit_fft",
-                TsNetBackend2d::LinearFft(_) => "linear_fft",
+                TsNetBackend2d::Exact(_) => PyTsNetBackend::Exact,
+                TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
+                TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
+                TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
                 TsNetBackend2d::Auto(a) => {
                     if n <= a.exact_threshold() {
-                        "exact"
+                        PyTsNetBackend::Exact
                     } else {
-                        "linear_fft"
+                        PyTsNetBackend::LinearFft
                     }
                 }
-                _ => "exact",
+                _ => PyTsNetBackend::Exact,
             },
             Self::L2F32(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => "exact",
-                TsNetBackend2d::BarnesHut(_) => "barnes_hut",
-                TsNetBackend2d::FitFft(_) => "fit_fft",
-                TsNetBackend2d::LinearFft(_) => "linear_fft",
+                TsNetBackend2d::Exact(_) => PyTsNetBackend::Exact,
+                TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
+                TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
+                TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
                 TsNetBackend2d::Auto(a) => {
                     if n <= a.exact_threshold() {
-                        "exact"
+                        PyTsNetBackend::Exact
                     } else {
-                        "linear_fft"
+                        PyTsNetBackend::LinearFft
                     }
                 }
-                _ => "exact",
+                _ => PyTsNetBackend::Exact,
             },
             Self::L3F64(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => "exact",
-                TsNetBackend3d::BarnesHut(_) => "barnes_hut",
+                TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
+                TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
                 TsNetBackend3d::Auto(a) => {
                     if n <= a.exact_threshold() {
-                        "exact"
+                        PyTsNetBackend::Exact
                     } else {
-                        "barnes_hut"
+                        PyTsNetBackend::BarnesHut
                     }
                 }
-                _ => "exact",
+                _ => PyTsNetBackend::Exact,
             },
             Self::L3F32(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => "exact",
-                TsNetBackend3d::BarnesHut(_) => "barnes_hut",
+                TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
+                TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
                 TsNetBackend3d::Auto(a) => {
                     if n <= a.exact_threshold() {
-                        "exact"
+                        PyTsNetBackend::Exact
                     } else {
-                        "barnes_hut"
+                        PyTsNetBackend::BarnesHut
                     }
                 }
-                _ => "exact",
+                _ => PyTsNetBackend::Exact,
             },
-            Self::NdF64(_) | Self::NdF32(_) | Self::M2F64(_) | Self::M2F32(_) => "exact",
+            Self::NdF64(_) | Self::NdF32(_) | Self::M2F64(_) | Self::M2F32(_) => {
+                PyTsNetBackend::Exact
+            }
         }
     }
     pub(super) fn last_fft_stats(&self) -> Option<PyFitFieldStats> {
@@ -378,18 +347,6 @@ impl TsNetInner {
             Self::L2F32(s) => s.last_fft_stats().map(PyFitFieldStats::from_fit),
             _ => None,
         }
-    }
-}
-
-pub(super) fn parse_tsnet_sampling_mode(raw: &str) -> PyResult<TwoHopSamplingMode> {
-    match normalize_enum_key(raw).as_str() {
-        "degreeorderedhubsuppressed" | "degreeordered" | "hubsuppressed" => {
-            Ok(TwoHopSamplingMode::DegreeOrderedHubSuppressed)
-        }
-        "twosteprandomwalk" | "randomwalk" | "rw" => Ok(TwoHopSamplingMode::TwoStepRandomWalk),
-        _ => Err(unsupported_operation_err(format!(
-            "unknown 2-hop sampling mode {raw:?}; expected 'degree_ordered_hub_suppressed' or 'two_step_random_walk'"
-        ))),
     }
 }
 
@@ -415,8 +372,8 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_tsnet_config_and_backend(
-    target: SolverTargetKind,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     perplexity_c: f64,
     min_perplexity: f64,
     max_perplexity: f64,
@@ -426,7 +383,6 @@ pub(super) fn build_tsnet_config_and_backend(
     row_normalize: bool,
     opts: TsNetStageOpts<'_, '_>,
 ) -> PyResult<(TsNetConfig, ResolvedTsNetBackend)> {
-    let choice = TsNetBackendChoice::parse(backend)?;
     let order =
         InterpolationOrder::from_order(opts.interpolation_order).map_err(core_error_to_py)?;
     let ibfft = IbFftConfig::default()
@@ -434,7 +390,7 @@ pub(super) fn build_tsnet_config_and_backend(
         .with_intervals(opts.intervals)
         .with_min_grid_dim(opts.min_grid_dim)
         .with_max_grid_dim(opts.max_grid_dim);
-    let resolved = validate_and_resolve_tsnet_backend(target, choice, opts.theta, ibfft)?;
+    let resolved = validate_and_resolve_tsnet_backend(target, backend, opts.theta, ibfft)?;
     let stage_iterations = match opts.stage_iterations {
         Some(obj) if !obj.is_none() => parse_stage_iterations(obj)?,
         _ => [250, 250, 500],

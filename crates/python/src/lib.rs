@@ -33,6 +33,7 @@ mod dataset;
 mod dynamic_kdtree;
 mod edge_polylines;
 mod edge_polylines_helpers;
+mod enums;
 mod errors;
 mod ffi_convert;
 mod layout3d;
@@ -79,6 +80,7 @@ fn pep440_version(semver: &str) -> String {
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", pep440_version(env!("CARGO_PKG_VERSION")))?;
+    enums::register(m)?;
     errors::register(m)?;
     csr_graph::register(m)?;
     layout_buffers::register(m)?;

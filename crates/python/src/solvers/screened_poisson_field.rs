@@ -2,41 +2,20 @@
 
 use egraph::{core as egraph_core, spatial as egraph_spatial};
 use egraph_core::CoreError;
-use egraph_spatial::{
-    DensityFieldKernel, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,
-};
+use egraph_spatial::{ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput};
 use numpy::PyArray2;
 use numpy::ndarray::Array2;
 use pyo3::prelude::*;
 
 use super::screened_poisson_stats::PyScreenedPoissonOutput;
+use crate::enums::{PyDensityFieldKernel, PyDtype};
 use crate::errors::{dimension_mismatch_err, invalid_input_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictUsize, core_error_to_py, normalize_enum_key,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
-
-pub(super) fn parse_density_field_kernel(raw: &str) -> Result<DensityFieldKernel, String> {
-    match normalize_enum_key(raw).as_str() {
-        "screenedpoisson" | "sp" => Ok(DensityFieldKernel::ScreenedPoisson),
-        "singlegaussian" | "gaussian" | "sg" => Ok(DensityFieldKernel::SingleGaussian),
-        _ => Err(format!(
-            "unknown density field kernel {raw:?}; expected 'screened_poisson' or 'single_gaussian'"
-        )),
-    }
-}
-
-fn density_field_kernel_str(kernel: DensityFieldKernel) -> &'static str {
-    match kernel {
-        DensityFieldKernel::ScreenedPoisson => "screened_poisson",
-        DensityFieldKernel::SingleGaussian => "single_gaussian",
-        _ => "screened_poisson",
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_screened_poisson_config(
-    kernel: &str,
+    kernel: PyDensityFieldKernel,
     grid_size: StrictUsize,
     padding_factor: StrictUsize,
     margin_ratio: StrictF64,
@@ -48,9 +27,8 @@ pub(super) fn build_screened_poisson_config(
     rho_max: Option<StrictF64>,
     exact_adjoint: bool,
 ) -> PyResult<ScreenedPoissonConfig> {
-    let kernel_enum = parse_density_field_kernel(kernel).map_err(invalid_input_err)?;
     let cfg = ScreenedPoissonConfig::default()
-        .with_kernel(kernel_enum)
+        .with_kernel(kernel.to_core())
         .with_grid_size(grid_size.0)
         .with_padding_factor(padding_factor.0)
         .with_margin_ratio(margin_ratio.0)
@@ -86,7 +64,7 @@ impl PyScreenedPoissonField2d {
     #[pyo3(
         signature = (
             *,
-            kernel = "screened_poisson",
+            kernel = None,
             grid_size = StrictUsize(512),
             padding_factor = StrictUsize(2),
             margin_ratio = StrictF64(0.1),
@@ -97,13 +75,13 @@ impl PyScreenedPoissonField2d {
             rho_max_factor = StrictF64(4.0),
             rho_max = None,
             exact_adjoint = true,
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(*, kernel='screened_poisson', grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, dtype='float64')"
+        text_signature = "(*, kernel=None, grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
-        kernel: &str,
+        kernel: Option<PyDensityFieldKernel>,
         grid_size: StrictUsize,
         padding_factor: StrictUsize,
         margin_ratio: StrictF64,
@@ -114,8 +92,10 @@ impl PyScreenedPoissonField2d {
         rho_max_factor: StrictF64,
         rho_max: Option<StrictF64>,
         exact_adjoint: bool,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let kernel = kernel.unwrap_or(PyDensityFieldKernel::ScreenedPoisson);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = build_screened_poisson_config(
             kernel,
             grid_size,
@@ -169,9 +149,9 @@ impl PyScreenedPoissonField2d {
                 .map_err(core_error_to_py)
             }
             _ => Err(dimension_mismatch_err(format!(
-                "layout dtype '{}' does not match ScreenedPoissonField2d dtype '{}'",
-                layout.dtype(),
-                self.dtype()
+                "layout dtype {} does not match ScreenedPoissonField2d dtype {}",
+                layout.dtype().repr_str(),
+                self.dtype().repr_str()
             ))),
         }
     }
@@ -211,9 +191,9 @@ impl PyScreenedPoissonField2d {
                 .map_err(core_error_to_py)
             }
             _ => Err(dimension_mismatch_err(format!(
-                "layout dtype '{}' does not match ScreenedPoissonField2d dtype '{}'",
-                layout.dtype(),
-                self.dtype()
+                "layout dtype {} does not match ScreenedPoissonField2d dtype {}",
+                layout.dtype().repr_str(),
+                self.dtype().repr_str()
             ))),
         }
     }
@@ -279,14 +259,14 @@ impl PyScreenedPoissonField2d {
         }
     }
 
-    /// Density kernel name (`"screened_poisson"` or `"single_gaussian"`).
+    /// Density kernel (`DensityFieldKernel`).
     #[getter]
-    fn kernel(&self) -> &'static str {
+    fn kernel(&self) -> PyDensityFieldKernel {
         let k = match &self.inner {
             ScreenedPoissonFieldInner::F64(f) => f.config().kernel,
             ScreenedPoissonFieldInner::F32(f) => f.config().kernel,
         };
-        density_field_kernel_str(k)
+        PyDensityFieldKernel::from_core(k)
     }
 
     /// Whether exact variational adjoint masking is enabled.
@@ -298,24 +278,24 @@ impl PyScreenedPoissonField2d {
         }
     }
 
-    /// Field coordinate precision (`"float64"` or `"float32"`).
+    /// Field coordinate precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
+    fn dtype(&self) -> PyDtype {
         match &self.inner {
-            ScreenedPoissonFieldInner::F64(_) => "float64",
-            ScreenedPoissonFieldInner::F32(_) => "float32",
+            ScreenedPoissonFieldInner::F64(_) => PyDtype::Float64,
+            ScreenedPoissonFieldInner::F32(_) => PyDtype::Float32,
         }
     }
 
     /// Return a concise string representation of the `ScreenedPoissonField2d`.
     fn __repr__(&self) -> String {
         format!(
-            "ScreenedPoissonField2d(kernel='{}', grid_size={}, padding_factor={}, exact_adjoint={}, dtype='{}')",
-            self.kernel(),
+            "ScreenedPoissonField2d(kernel={}, grid_size={}, padding_factor={}, exact_adjoint={}, dtype={})",
+            self.kernel().repr_str(),
             self.grid_size(),
             self.padding_factor(),
             self.exact_adjoint(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

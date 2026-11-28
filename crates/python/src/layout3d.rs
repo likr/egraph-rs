@@ -6,6 +6,7 @@ use numpy::PyArray2;
 use numpy::ndarray::{Array2, ArrayViewMut2};
 use pyo3::prelude::*;
 
+use crate::enums::PyDtype;
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, ffi_error_to_py, invalid_input_err,
     non_finite_value_err,
@@ -55,8 +56,9 @@ impl PyLayout3d {
 impl PyLayout3d {
     /// Create a zero-initialized `Layout3d` for `n` vertices.
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn zeros(n: &Bound<'_, PyAny>, dtype: ScalarDtype) -> PyResult<Self> {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn zeros(n: &Bound<'_, PyAny>, dtype: Option<ScalarDtype>) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let n_usize = extract_non_negative_usize(n, "n")?;
         let inner = match dtype {
             ScalarDtype::F64 => Layout3dInner::F64(
@@ -72,15 +74,16 @@ impl PyLayout3d {
     /// Create a deterministically initialized `Layout3d` for `n` vertices using `seed` and `scale`.
     #[staticmethod]
     #[pyo3(
-        signature = (n, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = ScalarDtype::F64),
-        text_signature = "(n, *, seed=42, scale=1.0, dtype='float64')"
+        signature = (n, *, seed = StrictU64(42), scale = StrictF64(1.0), dtype = None),
+        text_signature = "(n, *, seed=42, scale=1.0, dtype=None)"
     )]
     fn init(
         n: &Bound<'_, PyAny>,
         seed: StrictU64,
         scale: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let n_usize = extract_non_negative_usize(n, "n")?;
         let inner = match dtype {
             ScalarDtype::F64 => {
@@ -111,15 +114,16 @@ impl PyLayout3d {
     /// Create a `Layout3d` from separate 1D coordinate arrays `x`, `y`, and `z`.
     #[staticmethod]
     #[pyo3(
-        signature = (x, y, z, *, dtype = ScalarDtype::F64),
-        text_signature = "(x, y, z, *, dtype='float64')"
+        signature = (x, y, z, *, dtype = None),
+        text_signature = "(x, y, z, *, dtype=None)"
     )]
     fn from_xyz(
         x: &Bound<'_, PyAny>,
         y: &Bound<'_, PyAny>,
         z: &Bound<'_, PyAny>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let xv = extract_optional_weights_1d(Some(x), "x")?.unwrap_or_default();
         let yv = extract_optional_weights_1d(Some(y), "y")?.unwrap_or_default();
         let zv = extract_optional_weights_1d(Some(z), "z")?.unwrap_or_default();
@@ -294,10 +298,10 @@ impl PyLayout3d {
     }
 
     #[getter]
-    pub(crate) fn dtype(&self) -> &'static str {
+    pub(crate) fn dtype(&self) -> PyDtype {
         match &self.inner {
-            Layout3dInner::F64(_) => ScalarDtype::F64.as_str(),
-            Layout3dInner::F32(_) => ScalarDtype::F32.as_str(),
+            Layout3dInner::F64(_) => PyDtype::Float64,
+            Layout3dInner::F32(_) => PyDtype::Float32,
         }
     }
 
@@ -354,7 +358,11 @@ impl PyLayout3d {
     }
 
     fn __repr__(&self) -> String {
-        format!("Layout3d(len={}, dtype='{}')", self.__len__(), self.dtype())
+        format!(
+            "Layout3d(len={}, dtype={})",
+            self.__len__(),
+            self.dtype().repr_str()
+        )
     }
 }
 

@@ -9,44 +9,12 @@ use egraph::layout::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSo
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyFrBackend, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
-use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, execute_target_action,
-};
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum FrBackendChoice {
-    Auto,
-    Exact,
-    BarnesHut,
-    Grid,
-}
-
-pub(super) fn parse_fr_backend_choice(raw: &str) -> Result<FrBackendChoice, String> {
-    match normalize_enum_key(raw).as_str() {
-        "auto" => Ok(FrBackendChoice::Auto),
-        "exact" => Ok(FrBackendChoice::Exact),
-        "barneshut" | "bh" => Ok(FrBackendChoice::BarnesHut),
-        "grid" => Ok(FrBackendChoice::Grid),
-        _ => Err(format!(
-            "unknown Fruchterman-Reingold backend {raw:?}; expected 'auto', 'exact', 'barnes_hut', or 'grid'"
-        )),
-    }
-}
-
-#[cfg(test)]
-pub(super) fn parse_fr_backend(raw: &str) -> Result<FrBackend, String> {
-    match parse_fr_backend_choice(raw)? {
-        FrBackendChoice::Auto | FrBackendChoice::Exact => Ok(FrBackend::exact()),
-        FrBackendChoice::BarnesHut => Ok(FrBackend::barnes_hut(1.2)),
-        FrBackendChoice::Grid => Ok(FrBackend::grid()),
-    }
-}
+use super::layout_dispatch::{DualTargetSolver, SolverAction, TargetLayout, execute_target_action};
 
 enum ResolvedFrBackend {
     Euclid23(FrBackend),
@@ -54,37 +22,36 @@ enum ResolvedFrBackend {
 }
 
 fn validate_and_resolve_fr_backend(
-    target: SolverTargetKind,
-    raw_backend: &str,
+    target: PyTargetKind,
+    backend: PyFrBackend,
     theta: f64,
 ) -> PyResult<ResolvedFrBackend> {
     ForceBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
-    let choice = parse_fr_backend_choice(raw_backend).map_err(unsupported_operation_err)?;
     match target {
-        SolverTargetKind::Layout2d | SolverTargetKind::Layout3d => {
-            let b = match choice {
-                FrBackendChoice::Auto | FrBackendChoice::Exact => FrBackend::exact(),
-                FrBackendChoice::BarnesHut => FrBackend::barnes_hut(theta),
-                FrBackendChoice::Grid => FrBackend::grid(),
+        PyTargetKind::Layout2d | PyTargetKind::Layout3d => {
+            let b = match backend {
+                PyFrBackend::Auto | PyFrBackend::Exact => FrBackend::exact(),
+                PyFrBackend::BarnesHut => FrBackend::barnes_hut(theta),
+                PyFrBackend::Grid => FrBackend::grid(),
             };
             Ok(ResolvedFrBackend::Euclid23(b))
         }
-        SolverTargetKind::LayoutNd => match choice {
-            FrBackendChoice::Auto | FrBackendChoice::Exact => {
+        PyTargetKind::LayoutNd => match backend {
+            PyFrBackend::Auto | PyFrBackend::Exact => {
                 Ok(ResolvedFrBackend::ExactOnly(ForceExact::new()))
             }
-            FrBackendChoice::BarnesHut | FrBackendChoice::Grid => Err(unsupported_operation_err(
-                "FruchtermanReingoldSolver with target='layout_nd' only supports backend='exact' (or 'auto'); use target='layout2d' or target='layout3d' for Barnes-Hut or Grid repulsion",
+            PyFrBackend::BarnesHut | PyFrBackend::Grid => Err(unsupported_operation_err(
+                "FruchtermanReingoldSolver with TargetKind.LayoutNd only supports FrBackend.Exact (or Auto); use TargetKind.Layout2d or TargetKind.Layout3d for Barnes-Hut or Grid repulsion",
             )),
         },
-        SolverTargetKind::Manifold2d => match choice {
-            FrBackendChoice::Auto | FrBackendChoice::Exact => {
+        PyTargetKind::Manifold2d => match backend {
+            PyFrBackend::Auto | PyFrBackend::Exact => {
                 Ok(ResolvedFrBackend::ExactOnly(ForceExact::new()))
             }
-            FrBackendChoice::BarnesHut | FrBackendChoice::Grid => Err(unsupported_operation_err(
-                "FruchtermanReingoldSolver with target='manifold2d' only supports backend='exact' (or 'auto') geodesic repulsion; use target='layout2d' or target='layout3d' for Barnes-Hut or Grid repulsion",
+            PyFrBackend::BarnesHut | PyFrBackend::Grid => Err(unsupported_operation_err(
+                "FruchtermanReingoldSolver with TargetKind.Manifold2d only supports FrBackend.Exact (or Auto) geodesic repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for Barnes-Hut or Grid repulsion",
             )),
         },
     }
@@ -102,12 +69,12 @@ pub(super) enum FrInner {
 }
 
 impl DualTargetSolver for FrInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
-            Self::M2F64(_) | Self::M2F32(_) => SolverTargetKind::Manifold2d,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
+            Self::M2F64(_) | Self::M2F32(_) => PyTargetKind::Manifold2d,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -234,8 +201,8 @@ impl PyFruchtermanReingoldSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            backend = "exact",
+            target = None,
+            backend = None,
             iterations = StrictUsize(200),
             k = None,
             area = None,
@@ -243,15 +210,15 @@ impl PyFruchtermanReingoldSolver {
             gravity = StrictF64(0.0),
             theta = StrictF64(1.2),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='exact', iterations=200, k=None, area=None, initial_temperature=None, gravity=0.0, theta=1.2, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, k=None, area=None, initial_temperature=None, gravity=0.0, theta=1.2, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyFrBackend>,
         iterations: StrictUsize,
         k: Option<StrictF64>,
         area: Option<StrictF64>,
@@ -259,8 +226,11 @@ impl PyFruchtermanReingoldSolver {
         gravity: StrictF64,
         theta: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let backend = backend.unwrap_or(PyFrBackend::Exact);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = validate_and_resolve_fr_backend(target, backend, theta.0)?;
         let cfg = FruchtermanReingoldConfig::new()
             .with_iterations(iterations.0)
@@ -274,38 +244,43 @@ impl PyFruchtermanReingoldSolver {
         let inner = py
             .detach(|| match (resolved_backend, dtype) {
                 (ResolvedFrBackend::Euclid23(b), ScalarDtype::F64) => match target {
-                    SolverTargetKind::Layout2d => FruchtermanReingoldSolver::<
-                        Layout2d<f64>,
-                        FrBackend,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::L2F64),
-                    SolverTargetKind::Layout3d => FruchtermanReingoldSolver::<
-                        Layout3d<f64>,
-                        FrBackend,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::L3F64),
+                    PyTargetKind::Layout2d => {
+                        FruchtermanReingoldSolver::<Layout2d<f64>, FrBackend>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::L2F64)
+                    }
+                    PyTargetKind::Layout3d => {
+                        FruchtermanReingoldSolver::<Layout3d<f64>, FrBackend>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::L3F64)
+                    }
                     _ => unreachable!(),
                 },
                 (ResolvedFrBackend::Euclid23(b), ScalarDtype::F32) => match target {
-                    SolverTargetKind::Layout2d => FruchtermanReingoldSolver::<
-                        Layout2d<f32>,
-                        FrBackend,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::L2F32),
-                    SolverTargetKind::Layout3d => FruchtermanReingoldSolver::<
-                        Layout3d<f32>,
-                        FrBackend,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::L3F32),
+                    PyTargetKind::Layout2d => {
+                        FruchtermanReingoldSolver::<Layout2d<f32>, FrBackend>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::L2F32)
+                    }
+                    PyTargetKind::Layout3d => {
+                        FruchtermanReingoldSolver::<Layout3d<f32>, FrBackend>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::L3F32)
+                    }
                     _ => unreachable!(),
                 },
                 (ResolvedFrBackend::ExactOnly(b), ScalarDtype::F64) => match target {
-                    SolverTargetKind::LayoutNd => FruchtermanReingoldSolver::<
-                        LayoutNd<f64>,
-                        ForceExact,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::NdF64),
-                    SolverTargetKind::Manifold2d => FruchtermanReingoldSolver::<
+                    PyTargetKind::LayoutNd => {
+                        FruchtermanReingoldSolver::<LayoutNd<f64>, ForceExact>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::NdF64)
+                    }
+                    PyTargetKind::Manifold2d => FruchtermanReingoldSolver::<
                         ManifoldLayout2d<f64>,
                         ForceExact,
                     >::with_backend(&*g, cfg, b)
@@ -313,12 +288,13 @@ impl PyFruchtermanReingoldSolver {
                     _ => unreachable!(),
                 },
                 (ResolvedFrBackend::ExactOnly(b), ScalarDtype::F32) => match target {
-                    SolverTargetKind::LayoutNd => FruchtermanReingoldSolver::<
-                        LayoutNd<f32>,
-                        ForceExact,
-                    >::with_backend(&*g, cfg, b)
-                    .map(FrInner::NdF32),
-                    SolverTargetKind::Manifold2d => FruchtermanReingoldSolver::<
+                    PyTargetKind::LayoutNd => {
+                        FruchtermanReingoldSolver::<LayoutNd<f32>, ForceExact>::with_backend(
+                            &*g, cfg, b,
+                        )
+                        .map(FrInner::NdF32)
+                    }
+                    PyTargetKind::Manifold2d => FruchtermanReingoldSolver::<
                         ManifoldLayout2d<f32>,
                         ForceExact,
                     >::with_backend(&*g, cfg, b)
@@ -334,7 +310,7 @@ impl PyFruchtermanReingoldSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -350,7 +326,7 @@ impl PyFruchtermanReingoldSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -361,7 +337,7 @@ impl PyFruchtermanReingoldSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -372,13 +348,13 @@ impl PyFruchtermanReingoldSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -439,19 +415,19 @@ impl PyFruchtermanReingoldSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "FruchtermanReingoldSolver(num_nodes={}, target='{}', status='{}', iteration={}/{}, dtype='{}')",
+            "FruchtermanReingoldSolver(num_nodes={}, target={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

@@ -9,6 +9,7 @@ use egraph_layout::{
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::PyDtype;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{SolverLayout, extract_solver_layout, write_back_solver_layout};
@@ -63,9 +64,9 @@ impl PyTwinDeclutterer {
             r_cap_rel = StrictF64(3e-3),
             min_pair_rel = StrictF64(5e-7),
             iterations = StrictUsize(4),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, dtype='float64')"
+        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, dtype=None)"
     )]
     fn new(
         eps_rel: StrictF64,
@@ -73,8 +74,9 @@ impl PyTwinDeclutterer {
         r_cap_rel: StrictF64,
         min_pair_rel: StrictF64,
         iterations: StrictUsize,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg =
             build_twin_declutter_config(eps_rel, r_frac, r_cap_rel, min_pair_rel, iterations)?;
         let inner = match dtype {
@@ -108,10 +110,10 @@ impl PyTwinDeclutterer {
         }
     }
 
-    /// Scalar precision dtype (`"float64"` or `"float32"`).
+    /// Scalar precision dtype (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     /// Number of twin clusters detected in the most recent pass.
@@ -170,8 +172,8 @@ impl PyTwinDeclutterer {
 
     fn __repr__(&self) -> String {
         format!(
-            "TwinDeclutterer(dtype='{}', last_pass_count={}, last_cluster_count={}, last_moved_count={})",
-            self.dtype(),
+            "TwinDeclutterer(dtype={}, last_pass_count={}, last_cluster_count={}, last_moved_count={})",
+            self.dtype().repr_str(),
             self.last_pass_count(),
             self.last_cluster_count(),
             self.last_moved_count(),

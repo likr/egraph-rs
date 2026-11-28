@@ -5,13 +5,14 @@ use egraph::layout::{LargeVisConfig, LargeVisSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, dispatch_riemannian_target,
-    execute_target_action, impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, dispatch_riemannian_target, execute_target_action,
+    impl_riemannian_target_solver, match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(LargeVisInner, LargeVisSolver);
@@ -31,7 +32,7 @@ impl PyLargeVisSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             iterations = StrictUsize(200),
             negative_samples = StrictUsize(5),
             gamma = StrictF64(7.0),
@@ -39,14 +40,14 @@ impl PyLargeVisSolver {
             min_lr = StrictF64(1e-4),
             degree_exponent = StrictF64(0.75),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', iterations=200, negative_samples=5, gamma=7.0, initial_lr=1.0, min_lr=1e-4, degree_exponent=0.75, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, iterations=200, negative_samples=5, gamma=7.0, initial_lr=1.0, min_lr=1e-4, degree_exponent=0.75, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         negative_samples: StrictUsize,
         gamma: StrictF64,
@@ -54,8 +55,10 @@ impl PyLargeVisSolver {
         min_lr: StrictF64,
         degree_exponent: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = LargeVisConfig::new()
             .with_iterations(iterations.0)
             .with_negative_samples(negative_samples.0)
@@ -83,7 +86,7 @@ impl PyLargeVisSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -99,7 +102,7 @@ impl PyLargeVisSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -110,7 +113,7 @@ impl PyLargeVisSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -121,13 +124,13 @@ impl PyLargeVisSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -161,20 +164,20 @@ impl PyLargeVisSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "LargeVisSolver(num_nodes={}, target='{}', springs={}, status='{}', iteration={}/{}, dtype='{}')",
+            "LargeVisSolver(num_nodes={}, target={}, springs={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_springs(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

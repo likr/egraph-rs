@@ -6,13 +6,15 @@ use egraph::neighborhood::DogVaradhanStats;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::enums::{
+    PyBarrierSymmetry, PyDtype, PyOrtmannPivotStrategy, PySgdScheduleKind, PySolverStatus,
+    PyTargetKind,
+};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::PyDogVaradhanLandmarks;
 use crate::solver_common::format_optional_usize;
 
-use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, execute_target_action,
-};
+use super::layout_dispatch::{DualTargetSolver, SolverAction, execute_target_action};
 use super::sgd_barrier::{build_sparse_barrier_dog, build_sparse_barrier_from_landmarks};
 use super::sgd_baselines::build_ortmann_sparse_stress_solver;
 use super::sgd_core::{
@@ -64,23 +66,32 @@ impl PySgdSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_full(
-            py, graph, target, iterations, eps, schedule, step_scale, max_mu, seed, dtype,
+            py,
+            graph,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -88,8 +99,8 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (num_nodes, src, tgt, dij, *, dji = None, wij = None, wji = None, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(num_nodes, src, tgt, dij, *, dji=None, wij=None, wji=None, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (num_nodes, src, tgt, dij, *, dji = None, wij = None, wji = None, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(num_nodes, src, tgt, dij, *, dji=None, wij=None, wji=None, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn from_pairs(
         py: Python<'_>,
@@ -100,18 +111,32 @@ impl PySgdSolver {
         dji: Option<&Bound<'_, PyAny>>,
         wij: Option<&Bound<'_, PyAny>>,
         wji: Option<&Bound<'_, PyAny>>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_from_pairs(
-            py, num_nodes, src, tgt, dij, dji, wij, wji, target, iterations, eps, schedule,
-            step_scale, max_mu, seed, dtype,
+            py,
+            num_nodes,
+            src,
+            tgt,
+            dij,
+            dji,
+            wij,
+            wji,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -119,8 +144,8 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (num_nodes, spring_src, spring_tgt, spring_dij, hinge_src, hinge_tgt, hinge_dij, *, spring_dji = None, spring_wij = None, spring_wji = None, hinge_dji = None, hinge_wij = None, hinge_wji = None, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(num_nodes, spring_src, spring_tgt, spring_dij, hinge_src, hinge_tgt, hinge_dij, *, spring_dji=None, spring_wij=None, spring_wji=None, hinge_dji=None, hinge_wij=None, hinge_wji=None, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (num_nodes, spring_src, spring_tgt, spring_dij, hinge_src, hinge_tgt, hinge_dij, *, spring_dji = None, spring_wij = None, spring_wji = None, hinge_dji = None, hinge_wij = None, hinge_wji = None, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(num_nodes, spring_src, spring_tgt, spring_dij, hinge_src, hinge_tgt, hinge_dij, *, spring_dji=None, spring_wij=None, spring_wji=None, hinge_dji=None, hinge_wij=None, hinge_wji=None, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn from_pairs_with_hinges(
         py: Python<'_>,
@@ -137,19 +162,38 @@ impl PySgdSolver {
         hinge_dji: Option<&Bound<'_, PyAny>>,
         hinge_wij: Option<&Bound<'_, PyAny>>,
         hinge_wji: Option<&Bound<'_, PyAny>>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_from_pairs_with_hinges(
-            py, num_nodes, spring_src, spring_tgt, spring_dij, spring_dji, spring_wij, spring_wji,
-            hinge_src, hinge_tgt, hinge_dij, hinge_dji, hinge_wij, hinge_wji, target, iterations,
-            eps, schedule, step_scale, max_mu, seed, dtype,
+            py,
+            num_nodes,
+            spring_src,
+            spring_tgt,
+            spring_dij,
+            spring_dji,
+            spring_wij,
+            spring_wji,
+            hinge_src,
+            hinge_tgt,
+            hinge_dij,
+            hinge_dji,
+            hinge_wij,
+            hinge_wji,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -157,8 +201,8 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (num_nodes, src, tgt, dists, weights, is_hinge, *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(num_nodes, src, tgt, dists, weights, is_hinge, *, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (num_nodes, src, tgt, dists, weights, is_hinge, *, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(num_nodes, src, tgt, dists, weights, is_hinge, *, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn from_packed_symmetric(
         py: Python<'_>,
@@ -168,18 +212,31 @@ impl PySgdSolver {
         dists: &Bound<'_, PyAny>,
         weights: &Bound<'_, PyAny>,
         is_hinge: &Bound<'_, PyAny>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_from_packed_symmetric(
-            py, num_nodes, src, tgt, dists, weights, is_hinge, target, iterations, eps, schedule,
-            step_scale, max_mu, seed, dtype,
+            py,
+            num_nodes,
+            src,
+            tgt,
+            dists,
+            weights,
+            is_hinge,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -187,23 +244,32 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn full(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_full(
-            py, graph, target, iterations, eps, schedule, step_scale, max_mu, seed, dtype,
+            py,
+            graph,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -211,19 +277,19 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, landmarks, pivots = None, *, target = SolverTargetKind::Layout2d, max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = "sym_max", omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, landmarks, pivots=None, *, target='layout2d', max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym='sym_max', omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, landmarks, pivots = None, *, target = None, max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = None, omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, landmarks, pivots=None, *, target=None, max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym=None, omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn sparse_barrier_from_landmarks(
         py: Python<'_>,
         graph: &PyCsrGraph,
         landmarks: &PyDogVaradhanLandmarks,
         pivots: Option<&Bound<'_, PyAny>>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         max_2hop_per_node: StrictUsize,
         hinge_repulsion: bool,
         delta_rel: StrictF64,
-        barrier_sym: &str,
+        barrier_sym: Option<PyBarrierSymmetry>,
         omega_1: StrictF64,
         omega_2: StrictF64,
         gamma_non2: StrictF64,
@@ -236,22 +302,22 @@ impl PySgdSolver {
         degree_weight_beta: StrictF64,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_sparse_barrier_from_landmarks(
             py,
             graph,
             landmarks,
             pivots,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             max_2hop_per_node,
             hinge_repulsion,
             delta_rel,
-            barrier_sym,
+            barrier_sym.unwrap_or(PyBarrierSymmetry::SymMax),
             omega_1,
             omega_2,
             gamma_non2,
@@ -264,11 +330,11 @@ impl PySgdSolver {
             degree_weight_beta,
             iterations,
             eps,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
             step_scale,
             max_mu,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -276,13 +342,13 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = "sym_max", omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym='sym_max', omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = None, omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym=None, omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn sparse_barrier_dog(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
@@ -298,7 +364,7 @@ impl PySgdSolver {
         max_2hop_per_node: StrictUsize,
         hinge_repulsion: bool,
         delta_rel: StrictF64,
-        barrier_sym: &str,
+        barrier_sym: Option<PyBarrierSymmetry>,
         omega_1: StrictF64,
         omega_2: StrictF64,
         gamma_non2: StrictF64,
@@ -311,16 +377,16 @@ impl PySgdSolver {
         degree_weight_beta: StrictF64,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_sparse_barrier_dog(
             py,
             graph,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             degree,
             num_landmarks,
             degree_normalize,
@@ -336,7 +402,7 @@ impl PySgdSolver {
             max_2hop_per_node,
             hinge_repulsion,
             delta_rel,
-            barrier_sym,
+            barrier_sym.unwrap_or(PyBarrierSymmetry::SymMax),
             omega_1,
             omega_2,
             gamma_non2,
@@ -349,11 +415,11 @@ impl PySgdSolver {
             degree_weight_beta,
             iterations,
             eps,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
             step_scale,
             max_mu,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -361,34 +427,34 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, pairs_per_node = StrictUsize(30), *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, pairs_per_node=30, *, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, pairs_per_node = StrictUsize(30), *, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, pairs_per_node=30, *, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn random_pair(
         py: Python<'_>,
         graph: &PyCsrGraph,
         pairs_per_node: StrictUsize,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_random_pair(
             py,
             graph,
             pairs_per_node,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             iterations,
             eps,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
             step_scale,
             max_mu,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -396,8 +462,8 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, embedding, k = StrictUsize(30), min_dist = StrictF64(1e-3), *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, embedding, k=30, min_dist=0.001, *, target='layout2d', iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, embedding, k = StrictUsize(30), min_dist = StrictF64(1e-3), *, target = None, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, embedding, k=30, min_dist=0.001, *, target=None, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn omega(
         py: Python<'_>,
@@ -405,18 +471,29 @@ impl PySgdSolver {
         embedding: &Bound<'_, PyAny>,
         k: StrictUsize,
         min_dist: StrictF64,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_omega(
-            py, graph, embedding, k, min_dist, target, iterations, eps, schedule, step_scale,
-            max_mu, seed, dtype,
+            py,
+            graph,
+            embedding,
+            k,
+            min_dist,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            iterations,
+            eps,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
+            step_scale,
+            max_mu,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -424,40 +501,40 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, negatives_per_node = StrictUsize(5), target_distance = StrictF64(2.0), weight = StrictF64(0.25), hinge_only = true, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', negatives_per_node=5, target_distance=2.0, weight=0.25, hinge_only=True, iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, negatives_per_node = StrictUsize(5), target_distance = StrictF64(2.0), weight = StrictF64(0.25), hinge_only = true, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, negatives_per_node=5, target_distance=2.0, weight=0.25, hinge_only=True, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn streaming_negatives(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         negatives_per_node: StrictUsize,
         target_distance: StrictF64,
         weight: StrictF64,
         hinge_only: bool,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_streaming_negatives(
             py,
             graph,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             negatives_per_node,
             target_distance,
             weight,
             hinge_only,
             iterations,
             eps,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
             step_scale,
             max_mu,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -465,39 +542,39 @@ impl PySgdSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = SolverTargetKind::Layout2d, num_pivots = StrictUsize(100), pivot_strategy = "kmeans_sp", iterations = StrictUsize(200), eta_max = None, eta_min = None, eps = StrictF64(0.1), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, target='layout2d', num_pivots=100, pivot_strategy='kmeans_sp', iterations=200, eta_max=None, eta_min=None, eps=0.1, seed=42, dtype='float64')"
+        signature = (graph, *, target = None, num_pivots = StrictUsize(100), pivot_strategy = None, iterations = StrictUsize(200), eta_max = None, eta_min = None, eps = StrictF64(0.1), seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, num_pivots=100, pivot_strategy=None, iterations=200, eta_max=None, eta_min=None, eps=0.1, seed=42, dtype=None)"
     )]
     fn ortmann_sparse_stress(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         num_pivots: StrictUsize,
-        pivot_strategy: &str,
+        pivot_strategy: Option<PyOrtmannPivotStrategy>,
         iterations: StrictUsize,
         eta_max: Option<StrictF64>,
         eta_min: Option<StrictF64>,
         eps: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_ortmann_sparse_stress_solver(
             py,
             graph,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             num_pivots,
-            pivot_strategy,
+            pivot_strategy.unwrap_or(PyOrtmannPivotStrategy::KmeansSp),
             iterations,
             eta_max,
             eta_min,
             eps,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -513,7 +590,7 @@ impl PySgdSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -524,7 +601,7 @@ impl PySgdSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -535,14 +612,14 @@ impl PySgdSolver {
     }
 
     #[pyo3(
-        signature = (*, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "exponential", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42)),
-        text_signature = "($self, *, iterations=60, eps=0.01, schedule='exponential', step_scale=1.0, max_mu=None, seed=42)"
+        signature = (*, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42)),
+        text_signature = "($self, *, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42)"
     )]
     fn reset_schedule(
         &mut self,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
@@ -551,7 +628,7 @@ impl PySgdSolver {
             &mut self.inner,
             iterations,
             eps,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Exponential),
             step_scale,
             max_mu,
             seed,
@@ -565,7 +642,7 @@ impl PySgdSolver {
         layout: &Bound<'_, PyAny>,
         start_iter: StrictUsize,
         count: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_schedule_window(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -589,13 +666,13 @@ impl PySgdSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -639,21 +716,21 @@ impl PySgdSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "SgdSolver(num_nodes={}, target='{}', springs={}, hinges={}, status='{}', iteration={}/{}, dtype='{}')",
+            "SgdSolver(num_nodes={}, target={}, springs={}, hinges={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_springs(),
             self.num_hinges(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

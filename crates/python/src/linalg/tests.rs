@@ -3,9 +3,9 @@
 use egraph::core::CsrGraph;
 use egraph::linalg::{LaplacianKind, spectral_moment_stats};
 
-use super::amg_helpers::parse_amg_laplacian_kind;
 use super::chebyshev::{resolve_dog_r1_defaults, validate_dog_jl_params};
 use super::spectral::validate_koren_params;
+use crate::enums::{PyAmgLaplacianKind, PyLaplacianKind};
 
 #[test]
 fn test_linalg_spectral_and_amg_helpers() {
@@ -33,14 +33,15 @@ fn test_linalg_spectral_and_amg_helpers() {
     assert!(validate_dog_jl_params(25, 64, f64::NAN).is_err());
 
     assert_eq!(
-        parse_amg_laplacian_kind("combinatorial").unwrap(),
+        PyAmgLaplacianKind::Combinatorial.to_core(),
         LaplacianKind::Combinatorial
     );
     assert_eq!(
-        parse_amg_laplacian_kind("symmetric_normalized").unwrap(),
+        PyAmgLaplacianKind::SymmetricNormalized.to_core(),
         LaplacianKind::SymmetricNormalized
     );
-    assert!(parse_amg_laplacian_kind("random_walk").is_err());
-    assert!(parse_amg_laplacian_kind("rw").is_err());
-    assert!(parse_amg_laplacian_kind("unknown").is_err());
+    assert_eq!(
+        PyLaplacianKind::RandomWalk.to_core(),
+        LaplacianKind::RandomWalk
+    );
 }

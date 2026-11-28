@@ -7,10 +7,11 @@ use numpy::{PyArray1, PyArray2, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::edge_polylines::{PolylinePointsArray, PolylineTarget, PyEdgePolylines};
+use crate::edge_polylines::{PolylinePointsArray, PyEdgePolylines};
+use crate::enums::PyTargetKind;
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, ffi_error_to_py, invalid_input_err,
-    non_finite_value_err,
+    non_finite_value_err, unsupported_operation_err,
 };
 use crate::ffi_convert::ScalarDtype;
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
@@ -181,7 +182,7 @@ impl PyEdgePolylines {
 
     pub(crate) fn build_owned_f64(
         py: Python<'_>,
-        target: PolylineTarget,
+        target: PyTargetKind,
         offsets: Vec<u32>,
         flat: Vec<f64>,
         dims: usize,
@@ -206,7 +207,7 @@ impl PyEdgePolylines {
 
     pub(crate) fn build_owned_f32(
         py: Python<'_>,
-        target: PolylineTarget,
+        target: PyTargetKind,
         offsets: Vec<u32>,
         flat: Vec<f32>,
         dims: usize,
@@ -244,13 +245,7 @@ impl PyEdgePolylines {
                         .detach(|| EdgePolylines::straight_line_from_graph(&*g, &soa))
                         .map_err(core_error_to_py)?;
                     let (offs, pts) = poly.into_parts();
-                    Self::build_owned_f64(
-                        py,
-                        PolylineTarget::Layout2d,
-                        offs,
-                        pts.to_interleaved(),
-                        2,
-                    )
+                    Self::build_owned_f64(py, PyTargetKind::Layout2d, offs, pts.to_interleaved(), 2)
                 }
                 Layout2dInner::F32(buf) => {
                     let soa = buf.to_layout2d();
@@ -258,13 +253,7 @@ impl PyEdgePolylines {
                         .detach(|| EdgePolylines::straight_line_from_graph(&*g, &soa))
                         .map_err(core_error_to_py)?;
                     let (offs, pts) = poly.into_parts();
-                    Self::build_owned_f32(
-                        py,
-                        PolylineTarget::Layout2d,
-                        offs,
-                        pts.to_interleaved(),
-                        2,
-                    )
+                    Self::build_owned_f32(py, PyTargetKind::Layout2d, offs, pts.to_interleaved(), 2)
                 }
             };
         }
@@ -277,13 +266,7 @@ impl PyEdgePolylines {
                         .detach(|| EdgePolylines::straight_line_from_graph(&*g, &soa))
                         .map_err(core_error_to_py)?;
                     let (offs, pts) = poly.into_parts();
-                    Self::build_owned_f64(
-                        py,
-                        PolylineTarget::Layout3d,
-                        offs,
-                        pts.to_interleaved(),
-                        3,
-                    )
+                    Self::build_owned_f64(py, PyTargetKind::Layout3d, offs, pts.to_interleaved(), 3)
                 }
                 Layout3dInner::F32(buf) => {
                     let soa = buf.to_layout3d();
@@ -291,13 +274,7 @@ impl PyEdgePolylines {
                         .detach(|| EdgePolylines::straight_line_from_graph(&*g, &soa))
                         .map_err(core_error_to_py)?;
                     let (offs, pts) = poly.into_parts();
-                    Self::build_owned_f32(
-                        py,
-                        PolylineTarget::Layout3d,
-                        offs,
-                        pts.to_interleaved(),
-                        3,
-                    )
+                    Self::build_owned_f32(py, PyTargetKind::Layout3d, offs, pts.to_interleaved(), 3)
                 }
             };
         }
@@ -312,7 +289,7 @@ impl PyEdgePolylines {
                     let (offs, pts) = poly.into_parts();
                     Self::build_owned_f64(
                         py,
-                        PolylineTarget::LayoutNd,
+                        PyTargetKind::LayoutNd,
                         offs,
                         pts.coords().to_vec(),
                         dims,
@@ -326,7 +303,7 @@ impl PyEdgePolylines {
                     let (offs, pts) = poly.into_parts();
                     Self::build_owned_f32(
                         py,
-                        PolylineTarget::LayoutNd,
+                        PyTargetKind::LayoutNd,
                         offs,
                         pts.coords().to_vec(),
                         dims,
@@ -341,39 +318,39 @@ impl PyEdgePolylines {
 
     pub(crate) fn with_subdivisions_impl(&self, py: Python<'_>, k_sub: usize) -> PyResult<Self> {
         match (self.target_kind(), self.dtype_kind()) {
-            (PolylineTarget::Layout2d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                 let core = self.to_core_2d_f64(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
                     .map_err(core_error_to_py)?;
                 let (offs, pts) = sub.into_parts();
-                Self::build_owned_f64(py, PolylineTarget::Layout2d, offs, pts.to_interleaved(), 2)
+                Self::build_owned_f64(py, PyTargetKind::Layout2d, offs, pts.to_interleaved(), 2)
             }
-            (PolylineTarget::Layout2d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F32) => {
                 let core = self.to_core_2d_f32(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
                     .map_err(core_error_to_py)?;
                 let (offs, pts) = sub.into_parts();
-                Self::build_owned_f32(py, PolylineTarget::Layout2d, offs, pts.to_interleaved(), 2)
+                Self::build_owned_f32(py, PyTargetKind::Layout2d, offs, pts.to_interleaved(), 2)
             }
-            (PolylineTarget::Layout3d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F64) => {
                 let core = self.to_core_3d_f64(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
                     .map_err(core_error_to_py)?;
                 let (offs, pts) = sub.into_parts();
-                Self::build_owned_f64(py, PolylineTarget::Layout3d, offs, pts.to_interleaved(), 3)
+                Self::build_owned_f64(py, PyTargetKind::Layout3d, offs, pts.to_interleaved(), 3)
             }
-            (PolylineTarget::Layout3d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F32) => {
                 let core = self.to_core_3d_f32(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
                     .map_err(core_error_to_py)?;
                 let (offs, pts) = sub.into_parts();
-                Self::build_owned_f32(py, PolylineTarget::Layout3d, offs, pts.to_interleaved(), 3)
+                Self::build_owned_f32(py, PyTargetKind::Layout3d, offs, pts.to_interleaved(), 3)
             }
-            (PolylineTarget::LayoutNd, ScalarDtype::F64) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F64) => {
                 let core = self.to_core_nd_f64(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
@@ -382,13 +359,13 @@ impl PyEdgePolylines {
                 let dims = pts.dims();
                 Self::build_owned_f64(
                     py,
-                    PolylineTarget::LayoutNd,
+                    PyTargetKind::LayoutNd,
                     offs,
                     pts.coords().to_vec(),
                     dims,
                 )
             }
-            (PolylineTarget::LayoutNd, ScalarDtype::F32) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F32) => {
                 let core = self.to_core_nd_f32(py)?;
                 let sub = py
                     .detach(|| core.with_subdivisions(k_sub))
@@ -397,12 +374,15 @@ impl PyEdgePolylines {
                 let dims = pts.dims();
                 Self::build_owned_f32(
                     py,
-                    PolylineTarget::LayoutNd,
+                    PyTargetKind::LayoutNd,
                     offs,
                     pts.coords().to_vec(),
                     dims,
                 )
             }
+            (PyTargetKind::Manifold2d, _) => Err(unsupported_operation_err(
+                "EdgePolylines does not support TargetKind.Manifold2d",
+            )),
         }
     }
 }

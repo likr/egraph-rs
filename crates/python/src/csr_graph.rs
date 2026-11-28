@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 
 pub(crate) use crate::csr_helpers::extract_flat_edges;
 use crate::csr_helpers::{CsrGraphInner, build_csr_inner, build_edges_inner};
+use crate::enums::PyDtype;
 use crate::ffi_convert::{
     ScalarDtype, StrictUsize, core_error_to_py, extract_non_negative_usize,
     extract_optional_weights_1d, extract_u32_1d, pairs_to_u32_array2,
@@ -51,8 +52,8 @@ impl PyCsrGraph {
     /// Construct a `CsrGraph` from CSR `indptr`, `indices`, and optional `weights`.
     #[staticmethod]
     #[pyo3(
-        signature = (indptr, indices, weights = None, *, directed = false, sanitize = true, weight_dtype = ScalarDtype::F64),
-        text_signature = "(indptr, indices, weights=None, *, directed=False, sanitize=True, weight_dtype='float64')"
+        signature = (indptr, indices, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
+        text_signature = "(indptr, indices, weights=None, *, directed=False, sanitize=True, weight_dtype=None)"
     )]
     fn from_csr(
         py: Python<'_>,
@@ -61,8 +62,9 @@ impl PyCsrGraph {
         weights: Option<&Bound<'_, PyAny>>,
         directed: bool,
         sanitize: bool,
-        weight_dtype: ScalarDtype,
+        weight_dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = weight_dtype.unwrap_or(ScalarDtype::F64);
         let indptr_vec = extract_u32_1d(indptr, "indptr")?;
         let indices_vec = extract_u32_1d(indices, "indices")?;
         let weights_vec = extract_optional_weights_1d(weights, "weights")?;
@@ -73,7 +75,7 @@ impl PyCsrGraph {
                 weights_vec.as_deref(),
                 directed,
                 sanitize,
-                weight_dtype,
+                dtype,
             )
         })?;
         Ok(Self { inner })
@@ -82,8 +84,8 @@ impl PyCsrGraph {
     /// Construct a `CsrGraph` from `num_nodes` and an `(M, 2)` edge list with optional `weights`.
     #[staticmethod]
     #[pyo3(
-        signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = ScalarDtype::F64),
-        text_signature = "(num_nodes, edges, weights=None, *, directed=False, sanitize=True, weight_dtype='float64')"
+        signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
+        text_signature = "(num_nodes, edges, weights=None, *, directed=False, sanitize=True, weight_dtype=None)"
     )]
     fn from_edges(
         py: Python<'_>,
@@ -92,8 +94,9 @@ impl PyCsrGraph {
         weights: Option<&Bound<'_, PyAny>>,
         directed: bool,
         sanitize: bool,
-        weight_dtype: ScalarDtype,
+        weight_dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = weight_dtype.unwrap_or(ScalarDtype::F64);
         let num_nodes_usize = extract_non_negative_usize(num_nodes, "num_nodes")?;
         let flat_edges = extract_flat_edges(edges)?;
         let weights_vec = extract_optional_weights_1d(weights, "weights")?;
@@ -104,7 +107,7 @@ impl PyCsrGraph {
                 weights_vec.as_deref(),
                 directed,
                 sanitize,
-                weight_dtype,
+                dtype,
             )
         })?;
         Ok(Self { inner })
@@ -113,8 +116,8 @@ impl PyCsrGraph {
     /// Alias for :meth:`CsrGraph.from_edges` matching WASM `CsrGraph.fromEdgeList`.
     #[staticmethod]
     #[pyo3(
-        signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = ScalarDtype::F64),
-        text_signature = "(num_nodes, edges, weights=None, *, directed=False, sanitize=True, weight_dtype='float64')"
+        signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
+        text_signature = "(num_nodes, edges, weights=None, *, directed=False, sanitize=True, weight_dtype=None)"
     )]
     fn from_edge_list(
         py: Python<'_>,
@@ -123,7 +126,7 @@ impl PyCsrGraph {
         weights: Option<&Bound<'_, PyAny>>,
         directed: bool,
         sanitize: bool,
-        weight_dtype: ScalarDtype,
+        weight_dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_edges(
             py,
@@ -186,10 +189,10 @@ impl PyCsrGraph {
         }
     }
 
-    /// Stored edge weight scalar precision (`"float64"` or `"float32"`).
+    /// Stored edge weight scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn weight_dtype(&self) -> &'static str {
-        self.inner.weight_dtype().as_str()
+    fn weight_dtype(&self) -> PyDtype {
+        self.inner.weight_dtype().to_py()
     }
 
     /// Return the degree (outgoing degree for directed graphs) of vertex `u`.

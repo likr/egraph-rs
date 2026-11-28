@@ -50,14 +50,13 @@ pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize;
     }
     Ok([vals[0], vals[1], vals[2]])
 }
+use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopSamplingMode};
 use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
 
 use super::fit_field_stats::PyTsNetStage;
-use super::layout_dispatch::SolverTargetKind;
 use super::tsnet::PyTsNetSolver;
 use super::tsnet_config::{
     ResolvedTsNetBackend, TsNetInner, TsNetStageOpts, build_tsnet_config_and_backend,
-    parse_tsnet_sampling_mode,
 };
 
 macro_rules! dispatch_tsnet_ctor {
@@ -106,8 +105,8 @@ macro_rules! dispatch_tsnet_ctor {
 pub(super) fn build_pure_2hop(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     perplexity_c: StrictF64,
     min_perplexity: StrictF64,
     max_perplexity: StrictF64,
@@ -118,9 +117,8 @@ pub(super) fn build_pure_2hop(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
+        target,
         backend,
         perplexity_c.0,
         min_perplexity.0,
@@ -144,8 +142,8 @@ pub(super) fn build_from_knn(
     knn: &PyKnnGraph,
     perplexities: Option<&Bound<'_, PyAny>>,
     uniform_perplexity: StrictF64,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     power: StrictF64,
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
@@ -153,9 +151,8 @@ pub(super) fn build_from_knn(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
+        target,
         backend,
         0.9,
         5.0,
@@ -181,23 +178,13 @@ pub(super) fn build_from_knn(
 pub(super) fn build_from_probabilities(
     py: Python<'_>,
     probs: &PySparseProbabilities,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
-        backend,
-        0.9,
-        5.0,
-        1200.0,
-        2.0,
-        50,
-        1e-5,
-        false,
-        opts,
+        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
     )?;
     let probs_owned = probs.inner().clone();
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
@@ -211,8 +198,8 @@ pub(super) fn build_from_probabilities_with_stages(
     py: Python<'_>,
     probs: &PySparseProbabilities,
     stages: &Bound<'_, PyAny>,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     learning_rate: Option<StrictF64>,
     learning_rate_divisor: StrictF64,
     jacobi_precondition: bool,
@@ -220,13 +207,12 @@ pub(super) fn build_from_probabilities_with_stages(
     epsilon_r: StrictF64,
     theta: StrictF64,
     intervals: StrictUsize,
-    interpolation_order: StrictUsize,
+    interpolation_order: usize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
     seed: StrictU64,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
     if is_non_sequence_container(stages) {
         return Err(PyTypeError::new_err(
             "stages must be a sequence or iterable of TsNetStage",
@@ -257,22 +243,13 @@ pub(super) fn build_from_probabilities_with_stages(
         epsilon_r: epsilon_r.0,
         theta: theta.0,
         intervals: intervals.0,
-        interpolation_order: interpolation_order.0,
+        interpolation_order,
         min_grid_dim: min_grid_dim.0,
         max_grid_dim: max_grid_dim.0,
         seed: seed.0,
     };
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
-        backend,
-        0.9,
-        5.0,
-        1200.0,
-        2.0,
-        50,
-        1e-5,
-        false,
-        opts,
+        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
     )?;
     let cfg = cfg.with_stages(stage_vec);
     cfg.validate().map_err(core_error_to_py)?;
@@ -289,8 +266,8 @@ pub(super) fn build_from_graph_partial_bfs(
     graph: &PyCsrGraph,
     k: StrictUsize,
     uniform_perplexity: StrictF64,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     power: StrictF64,
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
@@ -298,9 +275,8 @@ pub(super) fn build_from_graph_partial_bfs(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
+        target,
         backend,
         0.9,
         5.0,
@@ -326,26 +302,15 @@ pub(super) fn build_from_graph_row_normalized(
     w2: StrictF64,
     max_2hop_per_node: Option<StrictUsize>,
     degree_beta: StrictF64,
-    mode: &str,
+    mode: PyTwoHopSamplingMode,
     max_bridge_degree: Option<StrictUsize>,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let target_kind = SolverTargetKind::from_str(target)?;
-    let sampling_mode = parse_tsnet_sampling_mode(mode)?;
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target_kind,
-        backend,
-        0.9,
-        5.0,
-        1200.0,
-        2.0,
-        50,
-        1e-5,
-        false,
-        opts,
+        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
     )?;
     let g = graph.inner();
     let (w2_val, max_2hop_val, beta_val, bridge_val) = (
@@ -360,7 +325,7 @@ pub(super) fn build_from_graph_row_normalized(
             w2_val,
             max_2hop_val,
             beta_val,
-            sampling_mode,
+            mode.to_core(),
             bridge_val,
             cfg,
             b,

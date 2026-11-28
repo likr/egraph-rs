@@ -160,12 +160,12 @@ class TestClustering(unittest.TestCase):
         np.testing.assert_array_equal(sizes, np.array([3, 3], dtype=np.uint32))
 
         base_coarse = np.array([[-5.0, 1.0], [5.0, -1.0]], dtype=np.float64)
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            coarse_coords = _to_float_array(base_coarse, dtype_str)
+        for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            coarse_coords = _to_float_array(base_coarse, "float64" if dtype_enum == eg.Dtype.Float64 else "float32")
             cl = eg.Layout2d.from_coords(coarse_coords)
             f1 = eg.project_clustered_layout(cl, n2c, spread_radius=0.5, seed=42)
             f2 = eg.project_clustered_layout(cl, n2c, spread_radius=0.5, seed=42)
-            self.assertEqual(f1.dtype, dtype_str)
+            self.assertEqual(f1.dtype, dtype_enum)
             self.assertEqual(len(f1), 6)
             self.assertTrue(f1.is_all_finite())
             c1 = f1.coords(copy=True)
@@ -205,84 +205,120 @@ class TestManifoldLayout2d(unittest.TestCase):
         self.assertNotIn("PanicException", type(ctx.exception).__name__)
 
     def test_manifold_layout2d_all_manifolds_f64_and_f32(self) -> None:
-        for raw_kind, canonical in (
-            ("hyperbolic", "hyperbolic"),
-            ("hyperbolic_poincare", "hyperbolic"),
-            ("poincare", "hyperbolic"),
-            ("spherical", "spherical"),
-            ("sphere", "spherical"),
-            ("torus", "torus"),
-            ("torus-2d", "torus"),
+        for canonical in (
+            eg.ManifoldKind.HyperbolicPoincare,
+            eg.ManifoldKind.HyperbolicLorentz,
+            eg.ManifoldKind.Spherical,
+            eg.ManifoldKind.Torus2d,
         ):
-            mz = eg.ManifoldLayout2d.zeros(raw_kind, 4, dtype="float32")
+            mz = eg.ManifoldLayout2d.zeros(canonical, 4, dtype=eg.Dtype.Float32)
             self.assertEqual(mz.kind, canonical)
-            self.assertEqual(mz.dtype, "float32")
+            self.assertEqual(mz.dtype, eg.Dtype.Float32)
             self.assertEqual(len(mz), 4)
             self.assertFalse(mz.is_empty())
             self.assertIn("ManifoldLayout2d(", repr(mz))
 
         # Hyperbolic Poincare clamping + geodesic distance
-        mh = eg.ManifoldLayout2d.from_coords("hyperbolic", [[0.0, 0.0], [3.0, 4.0]])
+        mh = eg.ManifoldLayout2d.from_coords(
+            eg.ManifoldKind.HyperbolicPoincare, [[0.0, 0.0], [3.0, 4.0]]
+        )
         ch = mh.coords()
         self.assertEqual(ch.dtype, np.float64)
         self.assertLess(math.hypot(float(ch[1, 0]), float(ch[1, 1])), 1.0)
-        mh2 = eg.ManifoldLayout2d.from_coords("hyperbolic", np.array([[0.0, 0.0], [0.5, 0.0]], dtype=np.float32))
-        self.assertEqual(mh2.dtype, "float32")
+        mh2 = eg.ManifoldLayout2d.from_coords(
+            eg.ManifoldKind.HyperbolicPoincare,
+            np.array([[0.0, 0.0], [0.5, 0.0]], dtype=np.float32),
+        )
+        self.assertEqual(mh2.dtype, eg.Dtype.Float32)
         self.assertAlmostEqual(mh2.geodesic_distance(0, 1), 2.0 * math.atanh(0.5), places=5)
 
         # Spherical projection + equator quarter-circle distance
-        ms = eg.ManifoldLayout2d.from_coords("spherical", [[-0.5, -0.25], [math.pi / 2.0, math.pi / 2.0]])
+        ms = eg.ManifoldLayout2d.from_coords(
+            eg.ManifoldKind.Spherical, [[-0.5, -0.25], [math.pi / 2.0, math.pi / 2.0]]
+        )
         cs = ms.coords()
         self.assertTrue(0.0 <= float(cs[0, 0]) < 2.0 * math.pi)
         self.assertTrue(0.0 <= float(cs[0, 1]) <= math.pi)
         ms_eq = eg.ManifoldLayout2d.from_coords(
-            "spherical", [[0.2, math.pi / 2.0], [0.2 + math.pi / 2.0, math.pi / 2.0]]
+            eg.ManifoldKind.Spherical, [[0.2, math.pi / 2.0], [0.2 + math.pi / 2.0, math.pi / 2.0]]
         )
         self.assertAlmostEqual(ms_eq.geodesic_distance(0, 1), math.pi / 2.0, places=10)
 
         # Torus periodic wrapping + geodesic distance
         l_torus_in = eg.Layout2d.from_coords([[1.95, -0.95], [0.05, 0.95]])
-        mt = eg.ManifoldLayout2d.from_layout("torus", l_torus_in)
+        mt = eg.ManifoldLayout2d.from_layout(eg.ManifoldKind.Torus2d, l_torus_in)
         mt.project_all()
         ct = mt.coords()
         self.assertTrue(np.all((ct >= 0.0) & (ct < 1.0)))
         self.assertAlmostEqual(mt.geodesic_distance(0, 1), math.hypot(0.1, 0.1), places=10)
         back = mt.to_layout()
-        self.assertEqual(back.dtype, "float64")
+        self.assertEqual(back.dtype, eg.Dtype.Float64)
         np.testing.assert_allclose(back.coords(copy=True), ct)
 
-        # Errors
-        self.assert_no_panic_raises((ValueError,), lambda: eg.ManifoldLayout2d.zeros("euclidean", 3))
-        self.assert_no_panic_raises((TypeError,), lambda: eg.ManifoldLayout2d.zeros(123, 3))  # type: ignore[arg-type]
+        # Errors (including TypeError for legacy string kind / dtype)
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.ManifoldLayout2d.from_coords("torus", [[0.0, float("nan")]])
+            (TypeError,),
+            lambda: eg.ManifoldLayout2d.zeros("hyperbolic", 3),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.ManifoldLayout2d.zeros(123, 3),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.ManifoldLayout2d.zeros(eg.ManifoldKind.Torus2d, 3, dtype="float32"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (ValueError,),
+            lambda: eg.ManifoldLayout2d.from_coords(
+                eg.ManifoldKind.Torus2d, [[0.0, float("nan")]]
+            ),
         )
         self.assert_no_panic_raises((IndexError,), lambda: mt.geodesic_distance(0, 99))
-        self.assert_no_panic_raises((TypeError,), lambda: eg.ManifoldLayout2d.zeros("torus", True))
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.ManifoldLayout2d.zeros(eg.ManifoldKind.Torus2d, True),
+        )
 
         # Poincare Mobius centroid centering & safe initialization (f64 and f32)
         ax, ay = eg.poincare_mobius_add(-0.3, 0.4, 0.3, -0.4)
         self.assertLess(math.hypot(ax, ay), 1e-12)
-        for dtype_str in ("float64", "float32"):
-            mr = eg.ManifoldLayout2d.random_init("hyperbolic", 8, scale=0.25, seed=42, dtype=dtype_str)
-            self.assertEqual(mr.dtype, dtype_str)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            mr = eg.ManifoldLayout2d.random_init(
+                eg.ManifoldKind.HyperbolicPoincare, 8, scale=0.25, seed=42, dtype=dtype_enum
+            )
+            self.assertEqual(mr.dtype, dtype_enum)
             mr_coords = mr.coords()
             self.assertTrue(np.all(np.hypot(mr_coords[:, 0], mr_coords[:, 1]) <= 0.25 + 1e-5))
 
             m_off = eg.ManifoldLayout2d.from_coords(
-                "hyperbolic",
-                np.array([[0.6, 0.4], [0.7, 0.3], [0.55, 0.5]], dtype=np.float32 if dtype_str == "float32" else np.float64),
+                eg.ManifoldKind.HyperbolicPoincare,
+                np.array(
+                    [[0.6, 0.4], [0.7, 0.3], [0.55, 0.5]],
+                    dtype=np.float32 if dtype_enum == eg.Dtype.Float32 else np.float64,
+                ),
             )
             d_before = m_off.geodesic_distance(0, 1)
             m_off.center_poincare_centroid()
             cx, cy = m_off.poincare_centroid()
-            self.assertLess(math.hypot(cx, cy), 1e-10 if dtype_str == "float64" else 1e-4)
-            self.assertAlmostEqual(m_off.geodesic_distance(0, 1), d_before, places=9 if dtype_str == "float64" else 3)
+            self.assertLess(
+                math.hypot(cx, cy), 1e-10 if dtype_enum == eg.Dtype.Float64 else 1e-4
+            )
+            self.assertAlmostEqual(
+                m_off.geodesic_distance(0, 1),
+                d_before,
+                places=9 if dtype_enum == eg.Dtype.Float64 else 3,
+            )
             m_off.recenter_poincare_at(2)
-            self.assertLess(math.hypot(m_off.x(2), m_off.y(2)), 1e-10 if dtype_str == "float64" else 1e-4)
+            self.assertLess(
+                math.hypot(m_off.x(2), m_off.y(2)),
+                1e-10 if dtype_enum == eg.Dtype.Float64 else 1e-4,
+            )
 
         big_euclid = eg.Layout2d.from_coords([[10.0, -5.0], [20.0, 5.0], [30.0, 15.0]])
-        m_scaled = eg.ManifoldLayout2d.from_layout_scaled("hyperbolic", big_euclid, max_radius=0.7)
+        m_scaled = eg.ManifoldLayout2d.from_layout_scaled(
+            eg.ManifoldKind.HyperbolicPoincare, big_euclid, max_radius=0.7
+        )
         r_scaled = np.hypot(m_scaled.coords()[:, 0], m_scaled.coords()[:, 1])
         self.assertAlmostEqual(float(np.max(r_scaled)), 0.7, places=10)
 

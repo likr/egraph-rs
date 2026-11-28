@@ -5,13 +5,13 @@ use egraph::layout::{Sgd2Config, Sgd2Solver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyManifoldKind, PySgdScheduleKind, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
-use crate::manifold::manifold_kind_str;
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, dispatch_riemannian_target,
+    DualTargetSolver, SolverAction, TargetLayout, dispatch_riemannian_target,
     execute_target_action, extract_target_layout, impl_riemannian_target_solver,
     match_riemannian_target, write_back_target_layout,
 };
@@ -37,29 +37,31 @@ impl PySgd2Solver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             iterations = StrictUsize(60),
             eps = StrictF64(0.01),
             step_scale = StrictF64(1.0),
             batch_size = StrictUsize(4096),
             damping = StrictF64(1e-4),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', iterations=60, eps=0.01, step_scale=1.0, batch_size=4096, damping=1e-4, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, iterations=60, eps=0.01, step_scale=1.0, batch_size=4096, damping=1e-4, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
         step_scale: StrictF64,
         batch_size: StrictUsize,
         damping: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = Sgd2Config::new()
             .with_iterations(iterations.0)
             .with_eps(eps.0)
@@ -81,7 +83,7 @@ impl PySgd2Solver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -97,7 +99,7 @@ impl PySgd2Solver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -108,7 +110,7 @@ impl PySgd2Solver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -119,14 +121,14 @@ impl PySgd2Solver {
     }
 
     #[pyo3(
-        signature = (*, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = "squared", step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42)),
-        text_signature = "($self, *, iterations=60, eps=0.01, schedule='squared', step_scale=1.0, max_mu=None, seed=42)"
+        signature = (*, iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42)),
+        text_signature = "($self, *, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42)"
     )]
     fn reset_schedule(
         &mut self,
         iterations: StrictUsize,
         eps: StrictF64,
-        schedule: &str,
+        schedule: Option<PySgdScheduleKind>,
         step_scale: StrictF64,
         max_mu: Option<StrictF64>,
         seed: StrictU64,
@@ -134,7 +136,7 @@ impl PySgd2Solver {
         let sched = build_schedule_config(
             iterations.0,
             eps.0,
-            schedule,
+            schedule.unwrap_or(PySgdScheduleKind::Squared),
             step_scale.0,
             max_mu.map(|v| v.0),
         )?;
@@ -150,16 +152,16 @@ impl PySgd2Solver {
         layout: &Bound<'_, PyAny>,
         start_iter: StrictUsize,
         count: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         let mut extracted =
             extract_target_layout(layout, self.inner.target_kind(), self.inner.dtype())?;
         if let (Some(prev), Some(curr)) = (self.locked_manifold, extracted.manifold_kind())
             && prev != curr
         {
             return Err(unsupported_operation_err(format!(
-                "manifold solver is locked to '{}', got '{}'",
-                manifold_kind_str(prev),
-                manifold_kind_str(curr)
+                "manifold solver is locked to {}, got {}",
+                PyManifoldKind::from_core(prev).repr_str(),
+                PyManifoldKind::from_core(curr).repr_str()
             )));
         }
         let kind_opt = extracted.manifold_kind();
@@ -200,17 +202,17 @@ impl PySgd2Solver {
             self.locked_manifold = Some(curr);
         }
         write_back_target_layout(layout, extracted)?;
-        Ok(solver_status_str(status))
+        Ok(PySolverStatus::from_core(status))
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -244,20 +246,20 @@ impl PySgd2Solver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "Sgd2Solver(num_nodes={}, target='{}', springs={}, status='{}', iteration={}/{}, dtype='{}')",
+            "Sgd2Solver(num_nodes={}, target={}, springs={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_springs(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

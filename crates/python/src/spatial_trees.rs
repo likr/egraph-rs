@@ -6,6 +6,7 @@ use numpy::ndarray::Array2;
 use pyo3::prelude::*;
 
 use crate::array_extract::{extract_f64_1d, extract_f64_2d_raw};
+use crate::enums::PyDtype;
 use crate::errors::{dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, core_error_to_py, extract_optional_weights_1d};
 use crate::layout_nd::{LayoutNdInner, PyLayoutNd};
@@ -50,10 +51,11 @@ fn octree_to_py_array<'py>(
 
 #[pymethods]
 impl PyArenaOctree3d {
-    /// Construct an empty reusable 3D Barnes-Hut octree (`dtype="float64"` or `"float32"`).
+    /// Construct an empty reusable 3D Barnes-Hut octree (`Dtype.Float64` or `Dtype.Float32`).
     #[new]
-    #[pyo3(signature = (dtype = ScalarDtype::F64), text_signature = "(dtype='float64')")]
-    fn new(dtype: ScalarDtype) -> Self {
+    #[pyo3(signature = (dtype = None), text_signature = "(dtype=None)")]
+    fn new(dtype: Option<ScalarDtype>) -> Self {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let inner = match dtype {
             ScalarDtype::F64 => OctreeInner::F64(ArenaOctree3d::<f64>::new()),
             ScalarDtype::F32 => OctreeInner::F32(ArenaOctree3d::<f32>::new()),
@@ -79,12 +81,12 @@ impl PyArenaOctree3d {
         }
     }
 
-    /// Scalar precision (`"float64"` or `"float32"`).
+    /// Scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
+    fn dtype(&self) -> PyDtype {
         match &self.inner {
-            OctreeInner::F64(_) => ScalarDtype::F64.as_str(),
-            OctreeInner::F32(_) => ScalarDtype::F32.as_str(),
+            OctreeInner::F64(_) => PyDtype::Float64,
+            OctreeInner::F32(_) => PyDtype::Float32,
         }
     }
 
@@ -343,10 +345,10 @@ impl PyArenaOctree3d {
     /// Return a concise string representation of the `ArenaOctree3d`.
     fn __repr__(&self) -> String {
         format!(
-            "ArenaOctree3d(point_count={}, node_count={}, dtype='{}')",
+            "ArenaOctree3d(point_count={}, node_count={}, dtype={})",
             self.point_count(),
             self.node_count(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

@@ -6,9 +6,11 @@ from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks
 from ._core_types import (
-    EuclideanTargetKind,
-    SolverStatus,
-    TargetKind,
+    Dtype as Dtype,
+    GraphCneObjective as GraphCneObjective,
+    SgdScheduleKind as SgdScheduleKind,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
     _DtypeLike,
     _MatrixArrayLike,
 )
@@ -19,12 +21,17 @@ _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 __all__ = [
     "DogVaradhanStats",
     "DrGraphSolver",
+    "Dtype",
+    "GraphCneObjective",
     "GraphCneSolver",
     "LargeVisSolver",
     "PacmapGraphSolver",
     "Sgd2Solver",
+    "SgdScheduleKind",
     "SnapTFdpSolver",
+    "SolverStatus",
     "SparseBarrierStats",
+    "TargetKind",
 ]
 
 @final
@@ -95,14 +102,14 @@ class Sgd2Solver:
         cls,
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
         step_scale: float = 1.0,
         batch_size: int = 4096,
         damping: float = 1e-4,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> Sgd2Solver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
@@ -112,7 +119,7 @@ class Sgd2Solver:
         *,
         iterations: int = 60,
         eps: float = 0.01,
-        schedule: str = "squared",
+        schedule: SgdScheduleKind | None = None,
         step_scale: float = 1.0,
         max_mu: float | None = None,
         seed: int = 42,
@@ -140,7 +147,7 @@ class Sgd2Solver:
     @property
     def current_eta(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -149,7 +156,7 @@ class PacmapGraphSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         n_neighbors: int = 10,
         mn_ratio: float = 0.5,
         fp_ratio: float = 2.0,
@@ -161,14 +168,14 @@ class PacmapGraphSolver:
         num_landmarks: int = 16,
         landmarks: DogVaradhanLandmarks | _MatrixArrayLike | None = None,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
     @staticmethod
     def with_landmarks(
         graph: CsrGraph,
         landmarks: DogVaradhanLandmarks | _MatrixArrayLike,
         *,
-        target: TargetKind = "layout2d",
+        target: TargetKind | None = None,
         n_neighbors: int = 10,
         mn_ratio: float = 0.5,
         fp_ratio: float = 2.0,
@@ -179,7 +186,7 @@ class PacmapGraphSolver:
         degree_weight_beta: float = 0.0,
         num_landmarks: int = 16,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
@@ -201,7 +208,7 @@ class PacmapGraphSolver:
     @property
     def num_hinges(self) -> int: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -210,7 +217,7 @@ class LargeVisSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 200,
         negative_samples: int = 5,
         gamma: float = 7.0,
@@ -218,13 +225,13 @@ class LargeVisSolver:
         min_lr: float = 1e-4,
         degree_exponent: float = 0.75,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> LargeVisSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -240,7 +247,7 @@ class LargeVisSolver:
     @property
     def current_lr(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -249,7 +256,7 @@ class DrGraphSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         k_order: int = 1,
         negative_samples: int = 5,
         b: float = 2.0,
@@ -260,13 +267,13 @@ class DrGraphSolver:
         initial_lr: float = 1.0,
         min_lr: float = 1e-4,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> DrGraphSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -284,7 +291,7 @@ class DrGraphSolver:
     @property
     def current_lr(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -293,8 +300,8 @@ class GraphCneSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
-        objective: str = "infonce",
+        target: TargetKind | None = None,
+        objective: GraphCneObjective | None = None,
         negative_samples: int = 5,
         iterations: int = 400,
         initial_lr: float = 1.0,
@@ -302,13 +309,13 @@ class GraphCneSolver:
         repulsion_weight: float = 1.0,
         row_normalize: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> GraphCneSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -324,7 +331,7 @@ class GraphCneSolver:
     @property
     def current_lr(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -333,7 +340,7 @@ class SnapTFdpSolver:
         cls,
         graph: CsrGraph,
         *,
-        target: EuclideanTargetKind = "layout2d",
+        target: TargetKind | None = None,
         iterations: int = 200,
         negatives_per_edge: int = 3,
         learning_rate: float = 1.0,
@@ -345,13 +352,13 @@ class SnapTFdpSolver:
         degree_beta: float = 0.0,
         bounded_attraction: bool = True,
         seed: int = 42,
-        dtype: _DtypeLike = "float64",
+        dtype: _DtypeLike | None = None,
     ) -> SnapTFdpSolver: ...
     def step(self, layout: _EuclidLayout) -> SolverStatus: ...
     def run_steps(self, layout: _EuclidLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _EuclidLayout) -> SolverStatus: ...
     @property
-    def target(self) -> EuclideanTargetKind: ...
+    def target(self) -> TargetKind: ...
     @property
     def status(self) -> SolverStatus: ...
     @property
@@ -367,5 +374,5 @@ class SnapTFdpSolver:
     @property
     def current_eta(self) -> float: ...
     @property
-    def dtype(self) -> str: ...
+    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...

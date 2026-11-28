@@ -8,10 +8,10 @@ use pyo3::prelude::*;
 use super::screened_poisson_field::build_screened_poisson_config;
 use super::screened_poisson_stats::PyScreenedPoissonStats;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDensityFieldKernel, PyDtype, PySolverStatus};
 use crate::errors::dimension_mismatch_err;
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d,
-    solver_status_str,
 };
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{
@@ -23,7 +23,7 @@ impl_dual_solver!(ScreenedPoissonRefinerInner, ScreenedPoissonRefiner);
 
 #[allow(clippy::too_many_arguments)]
 fn build_screened_poisson_refiner_config(
-    kernel: &str,
+    kernel: PyDensityFieldKernel,
     grid_size: StrictUsize,
     padding_factor: StrictUsize,
     margin_ratio: StrictF64,
@@ -90,7 +90,7 @@ impl PyScreenedPoissonRefiner {
         signature = (
             num_nodes,
             *,
-            kernel = "screened_poisson",
+            kernel = None,
             grid_size = StrictUsize(512),
             padding_factor = StrictUsize(2),
             margin_ratio = StrictF64(0.1),
@@ -110,14 +110,14 @@ impl PyScreenedPoissonRefiner {
             recenter = true,
             energy_tol = StrictF64(1e-12),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(num_nodes, *, kernel='screened_poisson', grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, iterations=20, step_size=0.25, momentum=0.5, max_step_ratio=0.05, anchor_weight=0.0, gamma_tether=0.0, recenter=True, energy_tol=1e-12, seed=42, dtype='float64')"
+        text_signature = "(num_nodes, *, kernel=None, grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, iterations=20, step_size=0.25, momentum=0.5, max_step_ratio=0.05, anchor_weight=0.0, gamma_tether=0.0, recenter=True, energy_tol=1e-12, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         num_nodes: StrictUsize,
-        kernel: &str,
+        kernel: Option<PyDensityFieldKernel>,
         grid_size: StrictUsize,
         padding_factor: StrictUsize,
         margin_ratio: StrictF64,
@@ -137,8 +137,10 @@ impl PyScreenedPoissonRefiner {
         recenter: bool,
         energy_tol: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let kernel = kernel.unwrap_or(PyDensityFieldKernel::ScreenedPoisson);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = build_screened_poisson_refiner_config(
             kernel,
             grid_size,
@@ -182,7 +184,7 @@ impl PyScreenedPoissonRefiner {
         signature = (
             graph,
             *,
-            kernel = "screened_poisson",
+            kernel = None,
             grid_size = StrictUsize(512),
             padding_factor = StrictUsize(2),
             margin_ratio = StrictF64(0.1),
@@ -202,14 +204,14 @@ impl PyScreenedPoissonRefiner {
             recenter = true,
             energy_tol = StrictF64(1e-12),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, kernel='screened_poisson', grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, iterations=20, step_size=0.25, momentum=0.5, max_step_ratio=0.05, anchor_weight=0.0, gamma_tether=0.0, recenter=True, energy_tol=1e-12, seed=42, dtype='float64')"
+        text_signature = "(graph, *, kernel=None, grid_size=512, padding_factor=2, margin_ratio=0.1, sigma_ratio=0.015, sigma=None, screening_length_ratio=0.2, kappa=None, rho_max_factor=4.0, rho_max=None, exact_adjoint=True, iterations=20, step_size=0.25, momentum=0.5, max_step_ratio=0.05, anchor_weight=0.0, gamma_tether=0.0, recenter=True, energy_tol=1e-12, seed=42, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        kernel: &str,
+        kernel: Option<PyDensityFieldKernel>,
         grid_size: StrictUsize,
         padding_factor: StrictUsize,
         margin_ratio: StrictF64,
@@ -229,8 +231,10 @@ impl PyScreenedPoissonRefiner {
         recenter: bool,
         energy_tol: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let kernel = kernel.unwrap_or(PyDensityFieldKernel::ScreenedPoisson);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = build_screened_poisson_refiner_config(
             kernel,
             grid_size,
@@ -287,15 +291,15 @@ impl PyScreenedPoissonRefiner {
             }
             _ => Err(dimension_mismatch_err(format!(
                 "coarse_layout dtype '{}' does not match ScreenedPoissonRefiner dtype '{}'",
-                coarse_layout.dtype(),
-                self.dtype()
+                coarse_layout.dtype().repr_str(),
+                self.dtype().repr_str()
             ))),
         }
     }
 
     /// Execute one density refinement step in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -306,13 +310,13 @@ impl PyScreenedPoissonRefiner {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     /// Run density refinement to completion or early convergence in place on `layout`.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -370,10 +374,10 @@ impl PyScreenedPoissonRefiner {
         }
     }
 
-    /// Current solver status (`"initialized"`, `"running"`, `"converged"`, `"completed"`, or `"failed"`).
+    /// Current solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     /// Number of refinement iterations executed so far.
@@ -388,7 +392,7 @@ impl PyScreenedPoissonRefiner {
         self.inner.solver_total_iterations()
     }
 
-    /// Whether the refiner has reached `"converged"`, `"completed"`, or `"failed"`.
+    /// Whether the refiner has reached `Converged`, `Completed`, or `Failed`.
     #[getter]
     fn is_finished(&self) -> bool {
         self.inner.solver_status().is_finished()
@@ -403,21 +407,21 @@ impl PyScreenedPoissonRefiner {
         }
     }
 
-    /// Refiner scalar precision (`"float64"` or `"float32"`).
+    /// Refiner scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        PyDtype::from_scalar(self.inner.dtype())
     }
 
     /// Return a concise string representation of the `ScreenedPoissonRefiner`.
     fn __repr__(&self) -> String {
         format!(
-            "ScreenedPoissonRefiner(num_nodes={}, status='{}', iter={}/{}, dtype='{}')",
+            "ScreenedPoissonRefiner(num_nodes={}, status={}, iter={}/{}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

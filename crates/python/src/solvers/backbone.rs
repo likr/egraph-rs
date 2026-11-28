@@ -2,7 +2,7 @@
 
 use egraph::layout as egraph_layout;
 use egraph_layout::{
-    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver,
+    BackboneConfig, BackboneResult, BackboneSolver,
     extract_quadrilateral_backbone as layout_extract_quadrilateral_backbone,
 };
 use numpy::PyArray1;
@@ -11,26 +11,15 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::invalid_input_err;
+use crate::enums::{PyBackboneLayoutMode, PyDtype, PySolverStatus};
 use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, normalize_enum_key,
-    pairs_to_u32_array2, solver_status_str,
+    ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, pairs_to_u32_array2,
 };
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
     impl_dual_solver,
 };
-
-pub(super) fn parse_backbone_layout_mode(raw: &str) -> Result<BackboneLayoutMode, String> {
-    match normalize_enum_key(raw).as_str() {
-        "stress" | "stressmajorization" | "sm" => Ok(BackboneLayoutMode::StressMajorization),
-        "sgd" => Ok(BackboneLayoutMode::Sgd),
-        _ => Err(format!(
-            "unknown backbone layout_mode {raw:?}; expected 'stress' or 'sgd'"
-        )),
-    }
-}
 
 impl_dual_solver!(BackboneInner, BackboneSolver);
 
@@ -171,8 +160,8 @@ fn extract_quadrilateral_backbone(
 
 /// Cooperative Quadrilateral Simmelian Backbone layout solver (Nocaj et al., 2015).
 ///
-/// Extracts the Simmelian backbone and optimizes node coordinates using `"stress"` or `"sgd"`
-/// in either `"float64"` or `"float32"` precision while releasing the Python GIL.
+/// Extracts the Simmelian backbone and optimizes node coordinates using `BackboneLayoutMode.StressMajorization`
+/// or `BackboneLayoutMode.Sgd` in either `Dtype.Float64` or `Dtype.Float32` precision while releasing the Python GIL.
 #[pyclass(name = "BackboneSolver", module = "egraph._core")]
 pub struct PyBackboneSolver {
     inner: BackboneInner,
@@ -191,12 +180,12 @@ impl PyBackboneSolver {
             umst_weight_scale = StrictF64(1.0),
             non_backbone_weight_scale = StrictF64(0.0),
             use_weights = true,
-            layout_mode = "stress",
+            layout_mode = None,
             iterations = StrictUsize(100),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, layout_mode='stress', iterations=100, seed=42, dtype='float64')"
+        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, layout_mode=None, iterations=100, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -205,12 +194,15 @@ impl PyBackboneSolver {
         umst_weight_scale: StrictF64,
         non_backbone_weight_scale: StrictF64,
         use_weights: bool,
-        layout_mode: &str,
+        layout_mode: Option<PyBackboneLayoutMode>,
         iterations: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let mode = parse_backbone_layout_mode(layout_mode).map_err(invalid_input_err)?;
+        let mode = layout_mode
+            .unwrap_or(PyBackboneLayoutMode::StressMajorization)
+            .to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = BackboneConfig::new()
             .with_retain_ratio(retain_ratio.0)
             .with_umst_weight_scale(umst_weight_scale.0)
@@ -232,7 +224,7 @@ impl PyBackboneSolver {
 
     /// Execute one backbone layout iteration in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -243,13 +235,13 @@ impl PyBackboneSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     /// Run backbone layout optimization to completion in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -263,10 +255,10 @@ impl PyBackboneSolver {
         PyBackboneResult { inner: res }
     }
 
-    /// Current solver status (`"initialized"`, `"running"`, `"converged"`, `"completed"`, or `"failed"`).
+    /// Current solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     /// Number of iterations executed so far.
@@ -281,7 +273,7 @@ impl PyBackboneSolver {
         self.inner.solver_total_iterations()
     }
 
-    /// Whether the solver has reached `"converged"`, `"completed"`, or `"failed"`.
+    /// Whether the solver has reached `Converged`, `Completed`, or `Failed`.
     #[getter]
     fn is_finished(&self) -> bool {
         self.inner.solver_status().is_finished()
@@ -296,21 +288,21 @@ impl PyBackboneSolver {
         }
     }
 
-    /// Solver scalar precision (`"float64"` or `"float32"`).
+    /// Solver scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     /// Return a concise string representation of the `BackboneSolver`.
     fn __repr__(&self) -> String {
         format!(
-            "BackboneSolver(num_nodes={}, status='{}', iteration={}/{}, dtype='{}')",
+            "BackboneSolver(num_nodes={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

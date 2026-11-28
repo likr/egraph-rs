@@ -10,14 +10,13 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::force_classic::{ResolvedForceBackend, resolve_force_backend};
-use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, execute_target_action,
-};
+use super::layout_dispatch::{DualTargetSolver, SolverAction, TargetLayout, execute_target_action};
 
 enum ForceAtlas2Inner {
     L2F64(ForceAtlas2Solver<Layout2d<f64>, ForceBackend>),
@@ -29,11 +28,11 @@ enum ForceAtlas2Inner {
 }
 
 impl DualTargetSolver for ForceAtlas2Inner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -190,8 +189,8 @@ impl PyForceAtlas2Solver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            backend = "auto",
+            target = None,
+            backend = None,
             iterations = StrictUsize(200),
             theta = StrictF64(1.2),
             use_barnes_hut = None,
@@ -207,15 +206,15 @@ impl PyForceAtlas2Solver {
             default_node_radius = StrictF64(1.0),
             node_radii = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='auto', iterations=200, theta=1.2, use_barnes_hut=None, linlog_mode=False, strong_gravity=False, gravity=1.0, scaling_ratio=2.0, edge_weight_influence=1.0, outbound_attraction_distribution=False, jitter_tolerance=1.0, max_displacement=None, prevent_overlap=False, default_node_radius=1.0, node_radii=None, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, theta=1.2, use_barnes_hut=None, linlog_mode=False, strong_gravity=False, gravity=1.0, scaling_ratio=2.0, edge_weight_influence=1.0, outbound_attraction_distribution=False, jitter_tolerance=1.0, max_displacement=None, prevent_overlap=False, default_node_radius=1.0, node_radii=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyForceBackend>,
         iterations: StrictUsize,
         theta: StrictF64,
         use_barnes_hut: Option<bool>,
@@ -231,8 +230,11 @@ impl PyForceAtlas2Solver {
         default_node_radius: StrictF64,
         node_radii: Option<&Bound<'_, PyAny>>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let backend = backend.unwrap_or(PyForceBackend::Auto);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = resolve_force_backend(target, backend, use_barnes_hut, theta.0)?;
         let radii_vec = match node_radii {
             Some(obj) if !obj.is_none() => Some(extract_f64_1d(obj, "node_radii")?),
@@ -254,86 +256,96 @@ impl PyForceAtlas2Solver {
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py
-            .detach(|| match (resolved_backend, dtype, radii_vec.as_deref()) {
-                (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64, Some(r)) => {
-                    match target {
-                        SolverTargetKind::Layout2d => ForceAtlas2Solver::<
-                            Layout2d<f64>,
-                            ForceBackend,
-                        >::with_node_radii_and_backend(
-                            &*g, cfg, r, b
+            .detach(|| {
+                match (resolved_backend, dtype, radii_vec.as_deref()) {
+                    (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64, Some(r)) => {
+                        match target {
+                            PyTargetKind::Layout2d => ForceAtlas2Solver::<
+                                Layout2d<f64>,
+                                ForceBackend,
+                            >::with_node_radii_and_backend(
+                                &*g, cfg, r, b
+                            )
+                            .map(ForceAtlas2Inner::L2F64),
+                            PyTargetKind::Layout3d => ForceAtlas2Solver::<
+                                Layout3d<f64>,
+                                ForceBackend,
+                            >::with_node_radii_and_backend(
+                                &*g, cfg, r, b
+                            )
+                            .map(ForceAtlas2Inner::L3F64),
+                            _ => unreachable!(),
+                        }
+                    }
+                    (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32, Some(r)) => {
+                        match target {
+                            PyTargetKind::Layout2d => ForceAtlas2Solver::<
+                                Layout2d<f32>,
+                                ForceBackend,
+                            >::with_node_radii_and_backend(
+                                &*g, cfg, r, b
+                            )
+                            .map(ForceAtlas2Inner::L2F32),
+                            PyTargetKind::Layout3d => ForceAtlas2Solver::<
+                                Layout3d<f32>,
+                                ForceBackend,
+                            >::with_node_radii_and_backend(
+                                &*g, cfg, r, b
+                            )
+                            .map(ForceAtlas2Inner::L3F32),
+                            _ => unreachable!(),
+                        }
+                    }
+                    (ResolvedForceBackend::NdExact(b), ScalarDtype::F64, Some(r)) => {
+                        ForceAtlas2Solver::<LayoutNd<f64>, ForceExact>::with_node_radii_and_backend(
+                            &*g, cfg, r, b,
                         )
-                        .map(ForceAtlas2Inner::L2F64),
-                        SolverTargetKind::Layout3d => ForceAtlas2Solver::<
-                            Layout3d<f64>,
-                            ForceBackend,
-                        >::with_node_radii_and_backend(
-                            &*g, cfg, r, b
-                        )
-                        .map(ForceAtlas2Inner::L3F64),
-                        _ => unreachable!(),
-                    }
-                }
-                (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32, Some(r)) => {
-                    match target {
-                        SolverTargetKind::Layout2d => ForceAtlas2Solver::<
-                            Layout2d<f32>,
-                            ForceBackend,
-                        >::with_node_radii_and_backend(
-                            &*g, cfg, r, b
-                        )
-                        .map(ForceAtlas2Inner::L2F32),
-                        SolverTargetKind::Layout3d => ForceAtlas2Solver::<
-                            Layout3d<f32>,
-                            ForceBackend,
-                        >::with_node_radii_and_backend(
-                            &*g, cfg, r, b
-                        )
-                        .map(ForceAtlas2Inner::L3F32),
-                        _ => unreachable!(),
-                    }
-                }
-                (ResolvedForceBackend::NdExact(b), ScalarDtype::F64, Some(r)) => {
-                    ForceAtlas2Solver::<LayoutNd<f64>, ForceExact>::with_node_radii_and_backend(
-                        &*g, cfg, r, b,
-                    )
-                    .map(ForceAtlas2Inner::NdF64)
-                }
-                (ResolvedForceBackend::NdExact(b), ScalarDtype::F32, Some(r)) => {
-                    ForceAtlas2Solver::<LayoutNd<f32>, ForceExact>::with_node_radii_and_backend(
-                        &*g, cfg, r, b,
-                    )
-                    .map(ForceAtlas2Inner::NdF32)
-                }
-                (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64, None) => match target {
-                    SolverTargetKind::Layout2d => {
-                        ForceAtlas2Solver::<Layout2d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
-                            .map(ForceAtlas2Inner::L2F64)
-                    }
-                    SolverTargetKind::Layout3d => {
-                        ForceAtlas2Solver::<Layout3d<f64>, ForceBackend>::with_backend(&*g, cfg, b)
-                            .map(ForceAtlas2Inner::L3F64)
-                    }
-                    _ => unreachable!(),
-                },
-                (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32, None) => match target {
-                    SolverTargetKind::Layout2d => {
-                        ForceAtlas2Solver::<Layout2d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
-                            .map(ForceAtlas2Inner::L2F32)
-                    }
-                    SolverTargetKind::Layout3d => {
-                        ForceAtlas2Solver::<Layout3d<f32>, ForceBackend>::with_backend(&*g, cfg, b)
-                            .map(ForceAtlas2Inner::L3F32)
-                    }
-                    _ => unreachable!(),
-                },
-                (ResolvedForceBackend::NdExact(b), ScalarDtype::F64, None) => {
-                    ForceAtlas2Solver::<LayoutNd<f64>, ForceExact>::with_backend(&*g, cfg, b)
                         .map(ForceAtlas2Inner::NdF64)
-                }
-                (ResolvedForceBackend::NdExact(b), ScalarDtype::F32, None) => {
-                    ForceAtlas2Solver::<LayoutNd<f32>, ForceExact>::with_backend(&*g, cfg, b)
+                    }
+                    (ResolvedForceBackend::NdExact(b), ScalarDtype::F32, Some(r)) => {
+                        ForceAtlas2Solver::<LayoutNd<f32>, ForceExact>::with_node_radii_and_backend(
+                            &*g, cfg, r, b,
+                        )
                         .map(ForceAtlas2Inner::NdF32)
+                    }
+                    (ResolvedForceBackend::Euclid23(b), ScalarDtype::F64, None) => match target {
+                        PyTargetKind::Layout2d => {
+                            ForceAtlas2Solver::<Layout2d<f64>, ForceBackend>::with_backend(
+                                &*g, cfg, b,
+                            )
+                            .map(ForceAtlas2Inner::L2F64)
+                        }
+                        PyTargetKind::Layout3d => {
+                            ForceAtlas2Solver::<Layout3d<f64>, ForceBackend>::with_backend(
+                                &*g, cfg, b,
+                            )
+                            .map(ForceAtlas2Inner::L3F64)
+                        }
+                        _ => unreachable!(),
+                    },
+                    (ResolvedForceBackend::Euclid23(b), ScalarDtype::F32, None) => match target {
+                        PyTargetKind::Layout2d => {
+                            ForceAtlas2Solver::<Layout2d<f32>, ForceBackend>::with_backend(
+                                &*g, cfg, b,
+                            )
+                            .map(ForceAtlas2Inner::L2F32)
+                        }
+                        PyTargetKind::Layout3d => {
+                            ForceAtlas2Solver::<Layout3d<f32>, ForceBackend>::with_backend(
+                                &*g, cfg, b,
+                            )
+                            .map(ForceAtlas2Inner::L3F32)
+                        }
+                        _ => unreachable!(),
+                    },
+                    (ResolvedForceBackend::NdExact(b), ScalarDtype::F64, None) => {
+                        ForceAtlas2Solver::<LayoutNd<f64>, ForceExact>::with_backend(&*g, cfg, b)
+                            .map(ForceAtlas2Inner::NdF64)
+                    }
+                    (ResolvedForceBackend::NdExact(b), ScalarDtype::F32, None) => {
+                        ForceAtlas2Solver::<LayoutNd<f32>, ForceExact>::with_backend(&*g, cfg, b)
+                            .map(ForceAtlas2Inner::NdF32)
+                    }
                 }
             })
             .map_err(core_error_to_py)?;
@@ -341,7 +353,7 @@ impl PyForceAtlas2Solver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Step)
     }
 
@@ -351,7 +363,7 @@ impl PyForceAtlas2Solver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut None,
@@ -362,18 +374,18 @@ impl PyForceAtlas2Solver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Run)
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -481,19 +493,19 @@ impl PyForceAtlas2Solver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "ForceAtlas2Solver(num_nodes={}, target='{}', status='{}', iteration={}/{}, dtype='{}')",
+            "ForceAtlas2Solver(num_nodes={}, target={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.status(),
+            self.target().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

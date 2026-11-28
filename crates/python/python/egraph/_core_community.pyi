@@ -7,11 +7,17 @@ import numpy.typing as npt
 
 from ._core_core import CsrGraph, Layout2d
 from ._core_neighborhood import RhghLandmarksResult
-from ._core_types import _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
+from ._core_types import (
+    LeidenObjective as LeidenObjective,
+    _IndexArrayLike,
+    _MatrixArrayLike,
+    _WeightArrayLike,
+)
 
 __all__ = [
     "KMeansResult",
     "LabelPropagationResult",
+    "LeidenObjective",
     "LeidenResult",
     "LouvainCoarsenResult",
     "LouvainResult",
@@ -166,7 +172,7 @@ def label_propagation(
 def leiden_communities(
     graph: CsrGraph,
     *,
-    objective: str = "modularity",
+    objective: LeidenObjective | None = None,
     resolution: float = 1.0,
     randomness: float = 0.01,
     max_passes: int = 100,

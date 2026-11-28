@@ -7,20 +7,19 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
+use crate::enums::{PyManifoldKind, PySgdScheduleKind, PySolverStatus, PyTargetKind};
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, index_out_of_bounds_err, invalid_input_err,
     unsupported_operation_err,
 };
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d, is_non_sequence_container,
-    solver_status_str,
 };
-use crate::manifold::manifold_kind_str;
 use crate::solver_common::vec_f64_to_f32_checked;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverTargetKind, TargetLayout, dispatch_riemannian_target,
-    extract_target_layout, match_riemannian_target, write_back_target_layout,
+    DualTargetSolver, TargetLayout, dispatch_riemannian_target, extract_target_layout,
+    match_riemannian_target, write_back_target_layout,
 };
 use super::sgd::PySgdSolver;
 use super::sgd_core::{SgdInner, build_schedule_config};
@@ -75,10 +74,10 @@ pub(super) fn build_from_packed_symmetric(
     dists: &Bound<'_, PyAny>,
     weights: &Bound<'_, PyAny>,
     is_hinge: &Bound<'_, PyAny>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -176,7 +175,7 @@ pub(super) fn execute_reset_schedule(
     inner: &mut SgdInner,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -199,15 +198,15 @@ pub(super) fn execute_schedule_window(
     layout: &Bound<'_, PyAny>,
     start_iter: StrictUsize,
     count: StrictUsize,
-) -> PyResult<&'static str> {
+) -> PyResult<PySolverStatus> {
     let mut extracted = extract_target_layout(layout, inner.target_kind(), inner.dtype())?;
     if let (Some(prev), Some(curr)) = (*locked_manifold, extracted.manifold_kind())
         && prev != curr
     {
         return Err(unsupported_operation_err(format!(
-            "manifold solver is locked to '{}', got '{}'",
-            manifold_kind_str(prev),
-            manifold_kind_str(curr)
+            "manifold solver is locked to {}, got {}",
+            PyManifoldKind::from_core(prev).repr_str(),
+            PyManifoldKind::from_core(curr).repr_str()
         )));
     }
     let kind_opt = extracted.manifold_kind();
@@ -248,5 +247,5 @@ pub(super) fn execute_schedule_window(
         *locked_manifold = Some(curr);
     }
     write_back_target_layout(layout, extracted)?;
-    Ok(solver_status_str(status))
+    Ok(PySolverStatus::from_core(status))
 }

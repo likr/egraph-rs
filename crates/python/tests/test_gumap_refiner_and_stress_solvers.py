@@ -48,8 +48,8 @@ def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np
     return rng.uniform(-scale, scale, size=(n, 2)).astype(np.float64)
 
 
-def _to_float_array(coords: npt.NDArray[np.float64], dtype_str: str) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+def _to_float_array(coords: npt.NDArray[np.float64], dt: eg.Dtype) -> npt.NDArray[np.floating[Any]]:
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -79,9 +79,9 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         n = barbell.num_nodes
         init_coords = _seeded_coords(n, seed=19, scale=1.0)
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            s_new_def = eg.GuMapSolver(barbell, iterations=15, dtype=dtype_str)
-            s_dog_def = eg.GuMapSolver.from_graph_dog(barbell, iterations=15, dtype=dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            s_new_def = eg.GuMapSolver(barbell, iterations=15, dtype=dt)
+            s_dog_def = eg.GuMapSolver.from_graph_dog(barbell, iterations=15, dtype=dt)
             l_new_def = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_dog_def = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             s_new_def.run(l_new_def)
@@ -89,10 +89,10 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
             np.testing.assert_array_equal(l_new_def.coords(copy=True), l_dog_def.coords(copy=True))
 
             s_run = eg.GuMapSolver.from_graph_dog(
-                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=25, seed=42, dtype=dtype_str
+                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=25, seed=42, dtype=dt
             )
             s_step = eg.GuMapSolver.from_graph_dog(
-                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=25, seed=42, dtype=dtype_str
+                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=25, seed=42, dtype=dt
             )
             self.assertGreater(s_run.num_edges, 0)
             a, b = s_run.ab
@@ -101,17 +101,17 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
 
             l_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
-            self.assertEqual(s_run.run(l_run), "completed")
-            self.assertEqual(s_step.run_steps(l_step, 7), "running")
+            self.assertEqual(s_run.run(l_run), eg.SolverStatus.Completed)
+            self.assertEqual(s_step.run_steps(l_step, 7), eg.SolverStatus.Running)
             while not s_step.is_finished:
                 s_step.step(l_step)
-            self.assertEqual(s_step.status, "completed")
+            self.assertEqual(s_step.status, eg.SolverStatus.Completed)
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
         # Barbell cluster separation from all-zeros initial layout
         s_sep = eg.GuMapSolver.from_graph_dog(barbell, iterations=120, seed=42)
         l_zero = eg.Layout2d.zeros(n)
-        self.assertEqual(s_sep.run(l_zero), "completed")
+        self.assertEqual(s_sep.run(l_zero), eg.SolverStatus.Completed)
         coords = l_zero.coords(copy=True)
         c0 = np.mean(coords[:6], axis=0)
         c1 = np.mean(coords[6:], axis=0)
@@ -124,20 +124,20 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         s_fuz = eg.GuMapSolver.from_fuzzy_set(fuzzy, iterations=15, seed=42)
         for s in (s_knn, s_fuz):
             lay = eg.Layout2d.zeros(n)
-            self.assertEqual(s.run(lay), "completed")
+            self.assertEqual(s.run(lay), eg.SolverStatus.Completed)
             self.assertTrue(lay.is_all_finite())
 
         # from_landmarks parity with from_graph_dog
         lm = eg.compute_regularized_dog_varadhan_landmarks(barbell, degree=20, num_landmarks=8, seed=42)
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             s_dog = eg.GuMapSolver.from_graph_dog(
-                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=15, seed=42, dtype=dtype_str
+                barbell, max_2hop_per_node=32, degree=20, num_landmarks=8, iterations=15, seed=42, dtype=dt
             )
             s_lm_run = eg.GuMapSolver.from_landmarks(
-                barbell, lm, max_2hop_per_node=32, iterations=15, seed=42, dtype=dtype_str
+                barbell, lm, max_2hop_per_node=32, iterations=15, seed=42, dtype=dt
             )
             s_lm_step = eg.GuMapSolver.from_landmarks(
-                barbell, lm, max_2hop_per_node=32, iterations=15, seed=42, dtype=dtype_str
+                barbell, lm, max_2hop_per_node=32, iterations=15, seed=42, dtype=dt
             )
             l_dog = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_lm_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
@@ -160,7 +160,7 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
 
         # symmetric_negative=False diverges deterministically from True across all 4 constructors
         # while preserving step() == run() bit-exactness for both float64 and float32.
-        def _build_gumap(label: str, sym: bool, dt: str) -> eg.GuMapSolver:
+        def _build_gumap(label: str, sym: bool, dt: eg.Dtype) -> eg.GuMapSolver:
             if label == "from_fuzzy_set":
                 return eg.GuMapSolver.from_fuzzy_set(
                     fuzzy, iterations=10, symmetric_negative=sym, seed=42, dtype=dt
@@ -184,11 +184,11 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
                 barbell, lm, max_2hop_per_node=32, iterations=10, symmetric_negative=sym, seed=42, dtype=dt
             )
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
             for label in ("from_fuzzy_set", "from_knn", "from_graph_dog", "from_landmarks"):
-                s_true = _build_gumap(label, True, dtype_str)
-                s_false_run = _build_gumap(label, False, dtype_str)
-                s_false_step = _build_gumap(label, False, dtype_str)
+                s_true = _build_gumap(label, True, dt)
+                s_false_run = _build_gumap(label, False, dt)
+                s_false_step = _build_gumap(label, False, dt)
                 l_true = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
                 l_false_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
                 l_false_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
@@ -201,7 +201,7 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
                 np.testing.assert_array_equal(l_false_run.coords(copy=True), l_false_step.coords(copy=True))
                 self.assertFalse(
                     np.allclose(l_true.coords(copy=True), l_false_run.coords(copy=True)),
-                    f"{label}/{dtype_str}: symmetric_negative=False matched True",
+                    f"{label}/{dt}: symmetric_negative=False matched True",
                 )
 
     def test_spatial_intruder_refiner(self) -> None:
@@ -211,7 +211,7 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         # Clean layout skips cleanly and converges early
         ref_clean = eg.SpatialIntruderRefiner(g, iterations=4, k_cap=32, seed=42)
         l_clean = eg.Layout2d.from_coords(clean)
-        self.assertEqual(ref_clean.run(l_clean), "converged")
+        self.assertEqual(ref_clean.run(l_clean), eg.SolverStatus.Converged)
         st_clean = ref_clean.stats()
         self.assertEqual(st_clean["n_fp_total"], 0)
         self.assertTrue(st_clean["round_stats"][0]["skipped"])
@@ -222,14 +222,14 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         folded[8] = np.array([0.08, 0.08], dtype=np.float64)
         dist_before = float(np.hypot(folded[0, 0] - folded[8, 0], folded[0, 1] - folded[8, 1]))
 
-        for dtype_str in ("float64", "float32"):
-            r_run = eg.SpatialIntruderRefiner(g, iterations=4, k_cap=32, seed=42, dtype=dtype_str)
-            r_step = eg.SpatialIntruderRefiner(g, iterations=4, k_cap=32, seed=42, dtype=dtype_str)
-            folded_typed = _to_float_array(folded, dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            r_run = eg.SpatialIntruderRefiner(g, iterations=4, k_cap=32, seed=42, dtype=dt)
+            r_step = eg.SpatialIntruderRefiner(g, iterations=4, k_cap=32, seed=42, dtype=dt)
+            folded_typed = _to_float_array(folded, dt)
             lf_run = eg.Layout2d.from_coords(folded_typed)
             lf_step = eg.Layout2d.from_coords(folded_typed)
             st = r_run.run(lf_run)
-            self.assertIn(st, ("converged", "completed"))
+            self.assertIn(st, (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
             r_step.run_steps(lf_step, 1)
             while not r_step.is_finished:
                 r_step.step(lf_step)
@@ -250,14 +250,14 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
             dtype=np.float64,
         )
         strip_np2_before = eg.neighborhood_preservation_2hop(g_strip, eg.Layout2d.from_coords(strip_folded))
-        for dtype_str in ("float64", "float32"):
-            rs_run = eg.SpatialIntruderRefiner(g_strip, iterations=4, k_cap=32, seed=42, dtype=dtype_str)
-            rs_step = eg.SpatialIntruderRefiner(g_strip, iterations=4, k_cap=32, seed=42, dtype=dtype_str)
-            strip_typed = _to_float_array(strip_folded, dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            rs_run = eg.SpatialIntruderRefiner(g_strip, iterations=4, k_cap=32, seed=42, dtype=dt)
+            rs_step = eg.SpatialIntruderRefiner(g_strip, iterations=4, k_cap=32, seed=42, dtype=dt)
+            strip_typed = _to_float_array(strip_folded, dt)
             ls_run = eg.Layout2d.from_coords(strip_typed)
             ls_step = eg.Layout2d.from_coords(strip_typed)
             st_strip = rs_run.run(ls_run)
-            self.assertIn(st_strip, ("converged", "completed"))
+            self.assertIn(st_strip, (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
             rs_step.run_steps(ls_step, 1)
             while not rs_step.is_finished:
                 rs_step.step(ls_step)
@@ -302,15 +302,15 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         twin_edges.extend([(0, 9), (0, 10), (9, 10)])
         g_twin = eg.CsrGraph.from_edges(11, twin_edges, directed=False, sanitize=True)
         twin_init = np.vstack([clean, np.array([[0.0, 0.0], [0.0, 0.0]], dtype=np.float64)])
-        for dtype_str in ("float64", "float32"):
-            twin_typed = _to_float_array(twin_init, dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            twin_typed = _to_float_array(twin_init, dt)
             lt_run = eg.Layout2d.from_coords(twin_typed)
             lt_step = eg.Layout2d.from_coords(twin_typed)
             rt_run = eg.SpatialIntruderRefiner(
-                g_twin, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dtype_str
+                g_twin, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dt
             )
             rt_step = eg.SpatialIntruderRefiner(
-                g_twin, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dtype_str
+                g_twin, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dt
             )
             rt_run.run(lt_run)
             rt_step.step(lt_step)
@@ -327,16 +327,16 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         g = _make_grid(3, 3)
         init_coords = _seeded_coords(9, seed=21, scale=1.5)
 
-        for dtype_str, np_dtype in (("float64", np.float64), ("float32", np.float32)):
-            sm_run = eg.StressMajorizationSolver.from_graph(g, max_iterations=30, epsilon=1e-6, dtype=dtype_str)
-            sm_step = eg.StressMajorizationSolver.from_graph(g, max_iterations=30, epsilon=1e-6, dtype=dtype_str)
+        for dt, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
+            sm_run = eg.StressMajorizationSolver.from_graph(g, max_iterations=30, epsilon=1e-6, dtype=dt)
+            sm_step = eg.StressMajorizationSolver.from_graph(g, max_iterations=30, epsilon=1e-6, dtype=dt)
             l_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             l_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
 
             self.assertIsNone(sm_run.last_stress)
             s_before = sm_run.compute_stress(l_run)
             st_sm = sm_run.run(l_run)
-            self.assertIn(st_sm, ("converged", "completed"))
+            self.assertIn(st_sm, (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
             s_after = sm_run.compute_stress(l_run)
             self.assertIsNotNone(sm_run.last_stress)
             self.assertLess(s_after, s_before * 0.25)
@@ -346,11 +346,11 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
                 sm_step.step(l_step)
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
-            kk_run = eg.KamadaKawaiSolver.from_graph(g, dtype=dtype_str)
-            kk_step = eg.KamadaKawaiSolver.from_graph(g, dtype=dtype_str)
+            kk_run = eg.KamadaKawaiSolver.from_graph(g, dtype=dt)
+            kk_step = eg.KamadaKawaiSolver.from_graph(g, dtype=dt)
             lk_run = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
             lk_step = eg.Layout2d.from_coords(init_coords.astype(np_dtype))
-            self.assertIn(kk_run.run(lk_run), ("converged", "completed"))
+            self.assertIn(kk_run.run(lk_run), (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
             kk_step.run_steps(lk_step, 5)
             while not kk_step.is_finished:
                 kk_step.step(lk_step)
@@ -368,7 +368,7 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         )
         kk_sing = eg.KamadaKawaiSolver.from_distance_matrix(dmat_collinear, eps=1e-3, max_iterations=60)
         l_col = eg.Layout2d.from_coords([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]])
-        self.assertIn(kk_sing.run(l_col), ("converged", "completed"))
+        self.assertIn(kk_sing.run(l_col), (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
         self.assertTrue(l_col.is_all_finite())
 
         dmat_disc = np.array(
@@ -382,7 +382,7 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
         )
         sm_disc = eg.StressMajorizationSolver.from_distance_matrix(dmat_disc)
         l_disc = eg.Layout2d.from_coords([[0.0, 0.0], [0.2, 0.0], [5.0, 1.0], [8.0, 1.0]])
-        self.assertIn(sm_disc.run(l_disc), ("converged", "completed"))
+        self.assertIn(sm_disc.run(l_disc), (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
         self.assertTrue(l_disc.is_all_finite())
 
         # Validation errors on distance matrices
@@ -401,28 +401,50 @@ class TestGumapRefinerAndStressSolvers(unittest.TestCase):
 
         # Cross-target backend= alias and strategy/backend conflict checks
         for sm_b in (
-            eg.StressMajorizationSolver(g, backend="euclidean_pcg", max_iterations=10),
-            eg.StressMajorizationSolver.from_graph(g, backend="geodesic_gradient", max_iterations=10),
+            eg.StressMajorizationSolver(
+                g, backend=eg.StressMajorizationBackend.EuclideanPcg, max_iterations=10
+            ),
+            eg.StressMajorizationSolver.from_graph(
+                g, backend=eg.StressMajorizationBackend.GeodesicGradient, max_iterations=10
+            ),
             eg.StressMajorizationSolver.from_distance_matrix(
-                dmat_disc, backend="geodesic_gradient", max_iterations=10
+                dmat_disc, backend=eg.StressMajorizationBackend.GeodesicGradient, max_iterations=10
             ),
             eg.StressMajorizationSolver(
-                g, strategy="euclidean_pcg", backend="euclidean_pcg", max_iterations=10
+                g,
+                strategy=eg.StressMajorizationBackend.EuclideanPcg,
+                backend=eg.StressMajorizationBackend.EuclideanPcg,
+                max_iterations=10,
             ),
         ):
             lay_b = eg.Layout2d.init(sm_b.num_nodes, seed=7)
-            self.assertIn(sm_b.run(lay_b), ("converged", "completed"))
+            self.assertIn(sm_b.run(lay_b), (eg.SolverStatus.Converged, eg.SolverStatus.Completed))
             self.assertTrue(lay_b.is_all_finite())
+
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.StressMajorizationSolver(g, backend="euclidean_pcg"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.StressMajorizationSolver(g, strategy="auto"),  # type: ignore[arg-type]
+        )
 
         conflict_fns: tuple[Callable[[], eg.StressMajorizationSolver], ...] = (
             lambda: eg.StressMajorizationSolver(
-                g, strategy="euclidean_pcg", backend="geodesic_gradient"
+                g,
+                strategy=eg.StressMajorizationBackend.EuclideanPcg,
+                backend=eg.StressMajorizationBackend.GeodesicGradient,
             ),
             lambda: eg.StressMajorizationSolver.from_graph(
-                g, strategy="auto", backend="euclidean_pcg"
+                g,
+                strategy=eg.StressMajorizationBackend.Auto,
+                backend=eg.StressMajorizationBackend.EuclideanPcg,
             ),
             lambda: eg.StressMajorizationSolver.from_distance_matrix(
-                dmat_disc, strategy="geodesic_gradient", backend="euclidean_pcg"
+                dmat_disc,
+                strategy=eg.StressMajorizationBackend.GeodesicGradient,
+                backend=eg.StressMajorizationBackend.EuclideanPcg,
             ),
         )
         for conflict_fn in conflict_fns:

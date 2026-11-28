@@ -3,6 +3,7 @@ from __future__ import annotations
 from egraph._core import (
     KMeansResult as KMeansResult,
     LabelPropagationResult as LabelPropagationResult,
+    LeidenObjective as LeidenObjective,
     LeidenResult as LeidenResult,
     LouvainCoarsenResult as LouvainCoarsenResult,
     LouvainResult as LouvainResult,
@@ -23,6 +24,7 @@ from egraph._core import (
 __all__ = [
     "KMeansResult",
     "LabelPropagationResult",
+    "LeidenObjective",
     "LeidenResult",
     "LouvainCoarsenResult",
     "LouvainResult",

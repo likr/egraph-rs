@@ -4,7 +4,7 @@ use egraph::layout::force::BarnesHut as ForceBarnesHut;
 use egraph::layout::neighbor::BarnesHut as NeighborBarnesHut;
 use egraph::layout::{
     FrBackend, FruchtermanReingoldConfig, GemConfig, GemSolver, RhoSchedule, SelConfig,
-    SelLayoutBackend, SelLayoutSolver, SelWeightMapping, TFdpBackend2d, TFdpConfig,
+    SelLayoutSolver, TFdpBackend2d, TFdpConfig,
 };
 use egraph::spatial::{IbFftConfig, InterpolationOrder};
 use numpy::PyArray1;
@@ -12,41 +12,19 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
+use crate::enums::{
+    InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PyFrBackend, PySelLayoutBackend,
+    PySelWeightMapping, PySolverStatus,
 };
+use crate::errors::{core_error_to_py, invalid_input_err};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
 };
 
-use super::force_fr::{FrBackendChoice, parse_fr_backend_choice};
-use super::t_fdp::{TFdpBackendChoice, build_t_fdp_backend_2d};
-
-pub(super) fn parse_sel_weight_mapping(raw: &str) -> Result<SelWeightMapping, String> {
-    match normalize_enum_key(raw).as_str() {
-        "sigmoid" => Ok(SelWeightMapping::Sigmoid),
-        "linear" => Ok(SelWeightMapping::Linear),
-        "tanh" => Ok(SelWeightMapping::Tanh),
-        "customlogistic" | "logistic" => Ok(SelWeightMapping::CustomLogistic),
-        "binary" => Ok(SelWeightMapping::Binary),
-        _ => Err(format!(
-            "unknown SEL mapping {raw:?}; expected 'sigmoid', 'linear', 'tanh', 'custom_logistic', or 'binary'"
-        )),
-    }
-}
-
-pub(super) fn parse_sel_layout_backend(raw: &str) -> Result<SelLayoutBackend, String> {
-    match normalize_enum_key(raw).as_str() {
-        "fr" | "fruchtermanreingold" => Ok(SelLayoutBackend::Fr),
-        "tfdp" => Ok(SelLayoutBackend::TFdp),
-        _ => Err(format!(
-            "unknown SEL layout_backend {raw:?}; expected 'fr' or 't_fdp'"
-        )),
-    }
-}
+use super::t_fdp_builders::build_t_fdp_backend_2d;
 
 impl_dual_solver!(GemInner, GemSolver);
 
@@ -76,9 +54,9 @@ impl PyGemSolver {
             rotation_sensitivity = None,
             perturbation = StrictF64(32.0),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, edge_length=128.0, gravity=0.0625, t_init=128.0, t_max=256.0, t_min=3.0, max_iterations=None, oscillation_angle=3.141592653589793, rotation_angle=1.0471975511965976, oscillation_sensitivity=0.3333333333333333, rotation_sensitivity=None, perturbation=32.0, seed=42, dtype='float64')"
+        text_signature = "(graph, *, edge_length=128.0, gravity=0.0625, t_init=128.0, t_max=256.0, t_min=3.0, max_iterations=None, oscillation_angle=3.141592653589793, rotation_angle=1.0471975511965976, oscillation_sensitivity=0.3333333333333333, rotation_sensitivity=None, perturbation=32.0, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -95,8 +73,9 @@ impl PyGemSolver {
         rotation_sensitivity: Option<StrictF64>,
         perturbation: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = GemConfig::new()
             .with_edge_length(edge_length.0)
             .with_gravity(gravity.0)
@@ -122,7 +101,7 @@ impl PyGemSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -132,18 +111,18 @@ impl PyGemSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -170,18 +149,18 @@ impl PyGemSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "GemSolver(num_nodes={}, status='{}', iteration={}/{}, dtype='{}')",
+            "GemSolver(num_nodes={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }
@@ -198,13 +177,13 @@ fn parse_sel_fr_config(
     dict: &Bound<'_, PyDict>,
 ) -> PyResult<(FruchtermanReingoldConfig, FrBackend)> {
     let mut cfg = FruchtermanReingoldConfig::default();
-    let mut backend_str = "exact".to_string();
+    let mut backend = PyFrBackend::Exact;
     let mut theta = ForceBarnesHut::default().theta();
     for (k_any, v_any) in dict.iter() {
         let key: String = k_any.extract()?;
         match key.as_str() {
             "iterations" => cfg = cfg.with_iterations(v_any.extract::<StrictUsize>()?.0),
-            "backend" => backend_str = v_any.extract()?,
+            "backend" => backend = v_any.extract::<PyFrBackend>()?,
             "k" => cfg = cfg.with_k(v_any.extract::<Option<StrictF64>>()?.map(|x| x.0)),
             "area" => cfg = cfg.with_area(v_any.extract::<Option<StrictF64>>()?.map(|x| x.0)),
             "initial_temperature" => {
@@ -223,12 +202,11 @@ fn parse_sel_fr_config(
     ForceBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
-    let fr_backend =
-        match parse_fr_backend_choice(&backend_str).map_err(unsupported_operation_err)? {
-            FrBackendChoice::Auto | FrBackendChoice::Exact => FrBackend::exact(),
-            FrBackendChoice::BarnesHut => FrBackend::barnes_hut(theta),
-            FrBackendChoice::Grid => FrBackend::grid(),
-        };
+    let fr_backend = match backend {
+        PyFrBackend::Auto | PyFrBackend::Exact => FrBackend::exact(),
+        PyFrBackend::BarnesHut => FrBackend::barnes_hut(theta),
+        PyFrBackend::Grid => FrBackend::grid(),
+    };
     fr_backend.validate().map_err(core_error_to_py)?;
     Ok((cfg, fr_backend))
 }
@@ -236,7 +214,7 @@ fn parse_sel_fr_config(
 fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFdpBackend2d)> {
     let def = TFdpConfig::default();
     let ibfft_def = IbFftConfig::default();
-    let mut backend = "ibfft".to_string();
+    let mut backend = PyFieldRepulsionBackend::IbFft;
     let mut iterations = def.iterations;
     let mut learning_rate = def.learning_rate;
     let mut momentum = def.momentum;
@@ -254,7 +232,7 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
     for (k_any, v_any) in dict.iter() {
         let key: String = k_any.extract()?;
         match key.as_str() {
-            "backend" => backend = v_any.extract()?,
+            "backend" => backend = v_any.extract::<PyFieldRepulsionBackend>()?,
             "iterations" => iterations = v_any.extract::<StrictUsize>()?.0,
             "learning_rate" => learning_rate = v_any.extract::<StrictF64>()?.0,
             "momentum" => momentum = v_any.extract::<StrictF64>()?.0,
@@ -264,7 +242,9 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
             "rho_start" => rho_start = v_any.extract::<StrictF64>()?.0,
             "rho_end" => rho_end = v_any.extract::<StrictF64>()?.0,
             "rho_power" => rho_power = v_any.extract::<StrictF64>()?.0,
-            "interpolation_order" => interpolation_order = v_any.extract::<StrictUsize>()?.0,
+            "interpolation_order" => {
+                interpolation_order = v_any.extract::<InterpolationOrderArg>()?.0;
+            }
             "intervals" => intervals = v_any.extract::<StrictUsize>()?.0,
             "min_grid_dim" => min_grid_dim = v_any.extract::<StrictUsize>()?.0,
             "max_grid_dim" => max_grid_dim = v_any.extract::<StrictUsize>()?.0,
@@ -276,14 +256,13 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
             }
         }
     }
-    let choice = TFdpBackendChoice::parse(&backend)?;
     let order = InterpolationOrder::from_order(interpolation_order).map_err(core_error_to_py)?;
     let ibfft = IbFftConfig::default()
         .with_order(order)
         .with_intervals(intervals)
         .with_min_grid_dim(min_grid_dim)
         .with_max_grid_dim(max_grid_dim);
-    let resolved_backend = build_t_fdp_backend_2d(choice, theta, ibfft)?;
+    let resolved_backend = build_t_fdp_backend_2d(backend, theta, ibfft)?;
     let rho = RhoSchedule::new()
         .with_start_weight(rho_start)
         .with_end_weight(rho_end)
@@ -310,32 +289,32 @@ impl PySelLayoutSolver {
             *,
             tree_depth = StrictUsize(5),
             pq_max_pops = StrictUsize(10),
-            mapping = "sigmoid",
-            layout_backend = "fr",
+            mapping = None,
+            layout_backend = None,
             iterations = StrictUsize(200),
             seed = StrictU64(42),
             fr_config = None,
             t_fdp_config = None,
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, tree_depth=5, pq_max_pops=10, mapping='sigmoid', layout_backend='fr', iterations=200, seed=42, fr_config=None, t_fdp_config=None, dtype='float64')"
+        text_signature = "(graph, *, tree_depth=5, pq_max_pops=10, mapping=None, layout_backend=None, iterations=200, seed=42, fr_config=None, t_fdp_config=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
         tree_depth: StrictUsize,
         pq_max_pops: StrictUsize,
-        mapping: &str,
-        layout_backend: &str,
+        mapping: Option<PySelWeightMapping>,
+        layout_backend: Option<PySelLayoutBackend>,
         iterations: StrictUsize,
         seed: StrictU64,
         fr_config: Option<&Bound<'_, PyDict>>,
         t_fdp_config: Option<&Bound<'_, PyDict>>,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_mapping = parse_sel_weight_mapping(mapping).map_err(invalid_input_err)?;
-        let parsed_backend =
-            parse_sel_layout_backend(layout_backend).map_err(unsupported_operation_err)?;
+        let parsed_mapping = mapping.unwrap_or(PySelWeightMapping::Sigmoid).to_core();
+        let parsed_backend = layout_backend.unwrap_or(PySelLayoutBackend::Fr).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let mut cfg = SelConfig::new()
             .with_tree_depth(tree_depth.0)
             .with_pq_max_pops(pq_max_pops.0)
@@ -363,7 +342,7 @@ impl PySelLayoutSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -373,12 +352,12 @@ impl PySelLayoutSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -400,8 +379,8 @@ impl PySelLayoutSolver {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -428,19 +407,19 @@ impl PySelLayoutSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "SelLayoutSolver(num_nodes={}, se_target={:.4}, status='{}', iteration={}/{}, dtype='{}')",
+            "SelLayoutSolver(num_nodes={}, se_target={:.4}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
             self.se_target(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

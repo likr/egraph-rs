@@ -6,14 +6,15 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::PyDogVaradhanLandmarks;
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, dispatch_riemannian_target,
-    execute_target_action, impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, dispatch_riemannian_target, execute_target_action,
+    impl_riemannian_target_solver, match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(PacmapGraphInner, PacmapGraphSolver);
@@ -74,7 +75,7 @@ impl PyPacmapGraphSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             n_neighbors = StrictUsize(10),
             mn_ratio = StrictF64(0.5),
             fp_ratio = StrictF64(2.0),
@@ -86,14 +87,14 @@ impl PyPacmapGraphSolver {
             num_landmarks = StrictUsize(16),
             landmarks = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         n_neighbors: StrictUsize,
         mn_ratio: StrictF64,
         fp_ratio: StrictF64,
@@ -105,8 +106,10 @@ impl PyPacmapGraphSolver {
         num_landmarks: StrictUsize,
         landmarks: Option<&Bound<'_, PyAny>>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = build_pacmap_config(
             n_neighbors,
             mn_ratio,
@@ -173,7 +176,7 @@ impl PyPacmapGraphSolver {
             graph,
             landmarks,
             *,
-            target = SolverTargetKind::Layout2d,
+            target = None,
             n_neighbors = StrictUsize(10),
             mn_ratio = StrictF64(0.5),
             fp_ratio = StrictF64(2.0),
@@ -184,15 +187,15 @@ impl PyPacmapGraphSolver {
             degree_weight_beta = StrictF64(0.0),
             num_landmarks = StrictUsize(16),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, landmarks, *, target='layout2d', n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, seed=42, dtype='float64')"
+        text_signature = "(graph, landmarks, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, seed=42, dtype=None)"
     )]
     fn with_landmarks(
         py: Python<'_>,
         graph: &PyCsrGraph,
         landmarks: &Bound<'_, PyAny>,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         n_neighbors: StrictUsize,
         mn_ratio: StrictF64,
         fp_ratio: StrictF64,
@@ -203,7 +206,7 @@ impl PyPacmapGraphSolver {
         degree_weight_beta: StrictF64,
         num_landmarks: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::new(
             py,
@@ -225,7 +228,7 @@ impl PyPacmapGraphSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -241,7 +244,7 @@ impl PyPacmapGraphSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -252,7 +255,7 @@ impl PyPacmapGraphSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -263,13 +266,13 @@ impl PyPacmapGraphSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -303,21 +306,21 @@ impl PyPacmapGraphSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "PacmapGraphSolver(num_nodes={}, target='{}', springs={}, hinges={}, status='{}', iteration={}/{}, dtype='{}')",
+            "PacmapGraphSolver(num_nodes={}, target={}, springs={}, hinges={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_springs(),
             self.num_hinges(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

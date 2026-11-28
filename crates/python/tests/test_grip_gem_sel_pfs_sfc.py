@@ -61,9 +61,9 @@ def _collinear_coords(n: int) -> npt.NDArray[np.float64]:
 
 
 def _to_float_array(
-    coords: npt.NDArray[np.float64], dtype_str: str
+    coords: npt.NDArray[np.float64], dt: eg.Dtype
 ) -> npt.NDArray[np.floating[Any]]:
-    if dtype_str == "float32":
+    if dt == eg.Dtype.Float32:
         return coords.astype(np.float32)
     return coords.astype(np.float64)
 
@@ -84,14 +84,14 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         base = _seeded_coords(n, seed=37, scale=2.0)
 
         # 1. GripSolver
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
             g_run = eg.GripSolver(
-                graph, rounds_min=3, rounds_max=8, seed=11, dtype=dtype_str
+                graph, rounds_min=3, rounds_max=8, seed=11, dtype=dt
             )
             g_step = eg.GripSolver(
-                graph, rounds_min=3, rounds_max=8, seed=11, dtype=dtype_str
+                graph, rounds_min=3, rounds_max=8, seed=11, dtype=dt
             )
             self.assertGreaterEqual(g_run.num_levels, 1)
             self.assertIn("GripSolver", repr(g_run))
@@ -117,11 +117,11 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.GripSolver(graph, temp_s=-1.0))
 
         # 2. GemSolver
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            m_run = eg.GemSolver(graph, max_iterations=12, seed=13, dtype=dtype_str)
-            m_step = eg.GemSolver(graph, max_iterations=12, seed=13, dtype=dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            m_run = eg.GemSolver(graph, max_iterations=12, seed=13, dtype=dt)
+            m_step = eg.GemSolver(graph, max_iterations=12, seed=13, dtype=dt)
             self.assertIn("GemSolver", repr(m_run))
             m_run.run(l_run)
             m_step.step(l_step)
@@ -155,18 +155,24 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.GemSolver(graph, perturbation=-1.0))
 
         # 3. SelLayoutSolver (5 mappings x 2 backends x 2 dtypes)
-        for dtype_str in ("float64", "float32"):
-            for mapping in ("sigmoid", "linear", "tanh", "custom_logistic", "binary"):
-                for backend in ("fr", "t_fdp"):
-                    l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                    l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            for mapping in (
+                eg.SelWeightMapping.Sigmoid,
+                eg.SelWeightMapping.Linear,
+                eg.SelWeightMapping.Tanh,
+                eg.SelWeightMapping.CustomLogistic,
+                eg.SelWeightMapping.Binary,
+            ):
+                for backend in (eg.SelLayoutBackend.Fr, eg.SelLayoutBackend.TFdp):
+                    l_run = eg.Layout2d.from_coords(_to_float_array(base, dt))
+                    l_step = eg.Layout2d.from_coords(_to_float_array(base, dt))
                     s_run = eg.SelLayoutSolver(
                         graph,
                         mapping=mapping,
                         layout_backend=backend,
                         iterations=8,
                         seed=41,
-                        dtype=dtype_str,
+                        dtype=dt,
                     )
                     s_step = eg.SelLayoutSolver(
                         graph,
@@ -174,7 +180,7 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
                         layout_backend=backend,
                         iterations=8,
                         seed=41,
-                        dtype=dtype_str,
+                        dtype=dt,
                     )
                     weights = s_run.modulated_weights()
                     self.assertEqual(weights.dtype, np.float64)
@@ -194,31 +200,35 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
 
         self.assert_no_panic_raises((ValueError,), lambda: eg.SelLayoutSolver(graph, tree_depth=0))
         self.assert_no_panic_raises((ValueError,), lambda: eg.SelLayoutSolver(graph, pq_max_pops=0))
-        self.assert_no_panic_raises((ValueError,), lambda: eg.SelLayoutSolver(graph, mapping="bad"))
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.SelLayoutSolver(graph, layout_backend="bad")
+            (TypeError,),
+            lambda: eg.SelLayoutSolver(graph, mapping="bad"),  # type: ignore[arg-type]
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.SelLayoutSolver(graph, layout_backend="bad"),  # type: ignore[arg-type]
         )
         # Nested t_fdp_config must inherit valid IbFftConfig::default() grid settings
-        for dtype_str in ("float64", "float32"):
-            l_cfg = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            l_cfg = eg.Layout2d.from_coords(_to_float_array(base, dt))
             s_cfg = eg.SelLayoutSolver(
                 graph,
-                layout_backend="t_fdp",
+                layout_backend=eg.SelLayoutBackend.TFdp,
                 t_fdp_config={"alpha": 1.2, "iterations": 6},
-                dtype=dtype_str,
+                dtype=dt,
             )
             s_cfg.run(l_cfg)
             self.assertTrue(s_cfg.is_finished)
             self.assertTrue(l_cfg.is_all_finite())
-        l_custom = eg.Layout2d.from_coords(_to_float_array(base, "float64"))
+        l_custom = eg.Layout2d.from_coords(_to_float_array(base, eg.Dtype.Float64))
         s_custom = eg.SelLayoutSolver(
             graph,
-            layout_backend="t_fdp",
+            layout_backend=eg.SelLayoutBackend.TFdp,
             t_fdp_config={
-                "backend": "ib_fft",
+                "backend": eg.FieldRepulsionBackend.IbFft,
                 "iterations": 4,
                 "alpha": 1.2,
-                "interpolation_order": 3,
+                "interpolation_order": eg.InterpolationOrder.Cubic,
                 "intervals": 16,
                 "min_grid_dim": 32,
                 "max_grid_dim": 128,
@@ -230,53 +240,59 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         self.assert_no_panic_raises(
             (ValueError,),
             lambda: eg.SelLayoutSolver(
-                graph, layout_backend="t_fdp", t_fdp_config={"min_grid_dim": 50}
+                graph, layout_backend=eg.SelLayoutBackend.TFdp, t_fdp_config={"min_grid_dim": 50}
             ),
         )
         self.assert_no_panic_raises(
             (ValueError,),
             lambda: eg.SelLayoutSolver(
-                graph, layout_backend="t_fdp", t_fdp_config={"unknown_key": 1}
+                graph, layout_backend=eg.SelLayoutBackend.TFdp, t_fdp_config={"unknown_key": 1}
+            ),
+        )
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.SelLayoutSolver(
+                graph, layout_backend=eg.SelLayoutBackend.TFdp, t_fdp_config={"backend": "ib_fft"}
             ),
         )
         self.assert_no_panic_raises(
             (eg.InvalidInputError,),
             lambda: eg.SelLayoutSolver(
-                graph, layout_backend="fr", fr_config={"theta": -1.0}
+                graph, layout_backend=eg.SelLayoutBackend.Fr, fr_config={"theta": -1.0}
             ),
         )
         # Nested t_fdp_config Barnes-Hut must default theta to NeighborBarnesHut::default().theta (0.5)
-        for dtype_str in ("float64", "float32"):
-            l_bh_def = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_bh_05 = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_bh_12 = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            l_bh_def = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_bh_05 = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            l_bh_12 = eg.Layout2d.from_coords(_to_float_array(base, dt))
             eg.SelLayoutSolver(
                 graph,
-                layout_backend="t_fdp",
-                t_fdp_config={"backend": "barnes_hut", "iterations": 12, "seed": 42},
-                dtype=dtype_str,
+                layout_backend=eg.SelLayoutBackend.TFdp,
+                t_fdp_config={"backend": eg.FieldRepulsionBackend.BarnesHut, "iterations": 12, "seed": 42},
+                dtype=dt,
             ).run(l_bh_def)
             eg.SelLayoutSolver(
                 graph,
-                layout_backend="t_fdp",
+                layout_backend=eg.SelLayoutBackend.TFdp,
                 t_fdp_config={
-                    "backend": "barnes_hut",
+                    "backend": eg.FieldRepulsionBackend.BarnesHut,
                     "theta": 0.5,
                     "iterations": 12,
                     "seed": 42,
                 },
-                dtype=dtype_str,
+                dtype=dt,
             ).run(l_bh_05)
             eg.SelLayoutSolver(
                 graph,
-                layout_backend="t_fdp",
+                layout_backend=eg.SelLayoutBackend.TFdp,
                 t_fdp_config={
-                    "backend": "barnes_hut",
+                    "backend": eg.FieldRepulsionBackend.BarnesHut,
                     "theta": 1.2,
                     "iterations": 12,
                     "seed": 42,
                 },
-                dtype=dtype_str,
+                dtype=dt,
             ).run(l_bh_12)
             np.testing.assert_array_equal(
                 l_bh_def.coords(copy=True), l_bh_05.coords(copy=True)
@@ -292,11 +308,11 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         coincident = _seeded_coords(n, seed=51, scale=0.2)
         coincident[1] = coincident[0]
 
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(coincident, dtype_str))
-            l_cmp = eg.Layout2d.from_coords(_to_float_array(coincident, dtype_str))
-            p_run = eg.PfsPrimeOverlapRemoval(hw, hh, padding=0.05, seed=7, dtype=dtype_str)
-            p_cmp = eg.PfsPrimeOverlapRemoval(hw, hh, padding=0.05, seed=7, dtype=dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            l_run = eg.Layout2d.from_coords(_to_float_array(coincident, dt))
+            l_cmp = eg.Layout2d.from_coords(_to_float_array(coincident, dt))
+            p_run = eg.PfsPrimeOverlapRemoval(hw, hh, padding=0.05, seed=7, dtype=dt)
+            p_cmp = eg.PfsPrimeOverlapRemoval(hw, hh, padding=0.05, seed=7, dtype=dt)
             self.assertIn("PfsPrimeOverlapRemoval", repr(p_run))
             p_run.apply(l_run)
             p_cmp.apply(l_cmp)
@@ -308,9 +324,9 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
             )
 
             # Collinear 1D layout with from_radii and NOR check
-            l_orig = eg.Layout2d.from_coords(_to_float_array(_collinear_coords(n), dtype_str))
-            l_adj = eg.Layout2d.from_coords(_to_float_array(_collinear_coords(n), dtype_str))
-            p_rad = eg.PfsPrimeOverlapRemoval.from_radii(radii, padding=0.0, seed=7, dtype=dtype_str)
+            l_orig = eg.Layout2d.from_coords(_to_float_array(_collinear_coords(n), dt))
+            l_adj = eg.Layout2d.from_coords(_to_float_array(_collinear_coords(n), dt))
+            p_rad = eg.PfsPrimeOverlapRemoval.from_radii(radii, padding=0.0, seed=7, dtype=dt)
             p_rad.apply(l_adj)
             self.assertEqual(p_rad.last_overlap_count, 0)
             nor = eg.nor_metrics(l_orig, l_adj, radii, radii, graph=graph)
@@ -333,10 +349,10 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         )
 
         # 5. SfcLayout (hilbert & morton, zero co-location, permutation)
-        for dtype_str in ("float64", "float32"):
-            for curve in ("hilbert", "morton"):
-                sfc1 = eg.SfcLayout(graph, curve=curve, scale=80.0, seed=9, dtype=dtype_str)
-                sfc2 = eg.SfcLayout(graph, curve=curve, scale=80.0, seed=9, dtype=dtype_str)
+        for dt in (eg.Dtype.Float64, eg.Dtype.Float32):
+            for curve in (eg.SfcCurveKind.Hilbert, eg.SfcCurveKind.Morton):
+                sfc1 = eg.SfcLayout(graph, curve=curve, scale=80.0, seed=9, dtype=dt)
+                sfc2 = eg.SfcLayout(graph, curve=curve, scale=80.0, seed=9, dtype=dt)
                 self.assertIn("SfcLayout", repr(sfc1))
                 l_run = sfc1.generate()
                 l_cmp = sfc2.generate()
@@ -360,7 +376,10 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.SfcLayout(graph, resolution_order=1)
         )
-        self.assert_no_panic_raises((ValueError,), lambda: eg.SfcLayout(graph, curve="peano"))
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.SfcLayout(graph, curve="peano"),  # type: ignore[arg-type]
+        )
 
         # Shared degenerate topologies across Grip, Gem, Sel, PfsPrime, Sfc
         for g_deg in (
@@ -413,14 +432,14 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
                 s: eg.GripSolver
                 | eg.GemSolver
                 | eg.SelLayoutSolver = bad_solver,
-            ) -> str:
+            ) -> eg.SolverStatus:
                 return s.run(bad_lay)
 
             def _run_wrong(
                 s: eg.GripSolver
                 | eg.GemSolver
                 | eg.SelLayoutSolver = bad_solver,
-            ) -> str:
+            ) -> eg.SolverStatus:
                 return s.run(wrong_lay)
 
             self.assert_no_panic_raises((ValueError,), _run_bad)

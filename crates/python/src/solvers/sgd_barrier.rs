@@ -1,29 +1,17 @@
 //! Sparse Barrier SGD constructors and config builders.
 
-use egraph::layout::{BarrierSymmetry, SgdSolver, SparseBarrierConfig};
+use egraph::layout::{SgdSolver, SparseBarrierConfig};
 use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d, normalize_enum_key,
-};
+use crate::enums::{PyBarrierSymmetry, PySgdScheduleKind, PyTargetKind};
+use crate::errors::core_error_to_py;
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::neighborhood::PyDogVaradhanLandmarks;
 
-use super::layout_dispatch::SolverTargetKind;
 use super::sgd::PySgdSolver;
 use super::sgd_core::{SgdInner, build_schedule_config};
-
-pub(super) fn parse_barrier_symmetry(raw: &str) -> Result<BarrierSymmetry, String> {
-    match normalize_enum_key(raw).as_str() {
-        "symmax" => Ok(BarrierSymmetry::SymMax),
-        "symavg" => Ok(BarrierSymmetry::SymAvg),
-        _ => Err(format!(
-            "unknown barrier_sym {raw:?}; expected 'sym_max' or 'sym_avg'"
-        )),
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_sparse_barrier_from_landmarks(
@@ -31,11 +19,11 @@ pub(super) fn build_sparse_barrier_from_landmarks(
     graph: &PyCsrGraph,
     landmarks: &PyDogVaradhanLandmarks,
     pivots: Option<&Bound<'_, PyAny>>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     max_2hop_per_node: StrictUsize,
     hinge_repulsion: bool,
     delta_rel: StrictF64,
-    barrier_sym: &str,
+    barrier_sym: PyBarrierSymmetry,
     omega_1: StrictF64,
     omega_2: StrictF64,
     gamma_non2: StrictF64,
@@ -48,7 +36,7 @@ pub(super) fn build_sparse_barrier_from_landmarks(
     degree_weight_beta: StrictF64,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -61,7 +49,6 @@ pub(super) fn build_sparse_barrier_from_landmarks(
         step_scale.0,
         max_mu.map(|v| v.0),
     )?;
-    let sym = parse_barrier_symmetry(barrier_sym).map_err(unsupported_operation_err)?;
     let pivots_vec = match pivots {
         Some(obj) if !obj.is_none() => Some(extract_u32_1d(obj, "pivots")?),
         _ => None,
@@ -70,7 +57,7 @@ pub(super) fn build_sparse_barrier_from_landmarks(
         .with_max_2hop_per_node(max_2hop_per_node.0)
         .with_hinge_repulsion(hinge_repulsion)
         .with_delta_rel(delta_rel.0)
-        .with_barrier_sym(sym)
+        .with_barrier_sym(barrier_sym.to_core())
         .with_omega_1(omega_1.0)
         .with_omega_2(omega_2.0)
         .with_gamma_non2(gamma_non2.0)
@@ -89,35 +76,35 @@ pub(super) fn build_sparse_barrier_from_landmarks(
         .detach(|| {
             let piv = pivots_vec.as_deref();
             match (target, dtype) {
-                (SolverTargetKind::Layout2d, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::L2F64(s), st))
                 }
-                (SolverTargetKind::Layout2d, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, ScalarDtype::F32) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::L2F32(s), st))
                 }
-                (SolverTargetKind::Layout3d, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, ScalarDtype::F64) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::L3F64(s), st))
                 }
-                (SolverTargetKind::Layout3d, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, ScalarDtype::F32) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::L3F32(s), st))
                 }
-                (SolverTargetKind::LayoutNd, ScalarDtype::F64) => {
+                (PyTargetKind::LayoutNd, ScalarDtype::F64) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::NdF64(s), st))
                 }
-                (SolverTargetKind::LayoutNd, ScalarDtype::F32) => {
+                (PyTargetKind::LayoutNd, ScalarDtype::F32) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::NdF32(s), st))
                 }
-                (SolverTargetKind::Manifold2d, ScalarDtype::F64) => {
+                (PyTargetKind::Manifold2d, ScalarDtype::F64) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::M2F64(s), st))
                 }
-                (SolverTargetKind::Manifold2d, ScalarDtype::F32) => {
+                (PyTargetKind::Manifold2d, ScalarDtype::F32) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::M2F32(s), st))
                 }
@@ -131,7 +118,7 @@ pub(super) fn build_sparse_barrier_from_landmarks(
 pub(super) fn build_sparse_barrier_dog(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
     degree_normalize: bool,
@@ -147,7 +134,7 @@ pub(super) fn build_sparse_barrier_dog(
     max_2hop_per_node: StrictUsize,
     hinge_repulsion: bool,
     delta_rel: StrictF64,
-    barrier_sym: &str,
+    barrier_sym: PyBarrierSymmetry,
     omega_1: StrictF64,
     omega_2: StrictF64,
     gamma_non2: StrictF64,
@@ -160,7 +147,7 @@ pub(super) fn build_sparse_barrier_dog(
     degree_weight_beta: StrictF64,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -173,7 +160,6 @@ pub(super) fn build_sparse_barrier_dog(
         step_scale.0,
         max_mu.map(|v| v.0),
     )?;
-    let sym = parse_barrier_symmetry(barrier_sym).map_err(unsupported_operation_err)?;
     let dog_cfg = DogVaradhanConfig::new()
         .with_t1(t1.map(|v| v.0))
         .with_t2(t2.map(|v| v.0))
@@ -192,7 +178,7 @@ pub(super) fn build_sparse_barrier_dog(
         .with_max_2hop_per_node(max_2hop_per_node.0)
         .with_hinge_repulsion(hinge_repulsion)
         .with_delta_rel(delta_rel.0)
-        .with_barrier_sym(sym)
+        .with_barrier_sym(barrier_sym.to_core())
         .with_omega_1(omega_1.0)
         .with_omega_2(omega_2.0)
         .with_gamma_non2(gamma_non2.0)
@@ -208,35 +194,35 @@ pub(super) fn build_sparse_barrier_dog(
     let g = graph.inner();
     let (inner, b_stats, d_stats) = py
         .detach(|| match (target, dtype) {
-            (SolverTargetKind::Layout2d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::L2F64(s), b, d))
             }
-            (SolverTargetKind::Layout2d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout2d, ScalarDtype::F32) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::L2F32(s), b, d))
             }
-            (SolverTargetKind::Layout3d, ScalarDtype::F64) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F64) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::L3F64(s), b, d))
             }
-            (SolverTargetKind::Layout3d, ScalarDtype::F32) => {
+            (PyTargetKind::Layout3d, ScalarDtype::F32) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::L3F32(s), b, d))
             }
-            (SolverTargetKind::LayoutNd, ScalarDtype::F64) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F64) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::NdF64(s), b, d))
             }
-            (SolverTargetKind::LayoutNd, ScalarDtype::F32) => {
+            (PyTargetKind::LayoutNd, ScalarDtype::F32) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::NdF32(s), b, d))
             }
-            (SolverTargetKind::Manifold2d, ScalarDtype::F64) => {
+            (PyTargetKind::Manifold2d, ScalarDtype::F64) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::M2F64(s), b, d))
             }
-            (SolverTargetKind::Manifold2d, ScalarDtype::F32) => {
+            (PyTargetKind::Manifold2d, ScalarDtype::F32) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::M2F32(s), b, d))
             }

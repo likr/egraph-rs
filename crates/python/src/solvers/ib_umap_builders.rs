@@ -9,14 +9,13 @@ use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyFieldRepulsionBackend, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 use crate::solver_common::{DualIterativeSolver, SolverLayout};
 
 use super::fit_field_stats::build_ibfft_config;
-use super::layout_dispatch::SolverTargetKind;
-use super::t_fdp::TFdpBackendChoice;
 
 pub(super) enum IbUmapInner {
     F64(IbUmapSolver<Layout2d<f64>, IbUmapBackend2d>),
@@ -89,8 +88,8 @@ impl DualIterativeSolver for IbUmapInner {
 
 #[allow(clippy::too_many_arguments)]
 fn build_ib_umap_config(
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyFieldRepulsionBackend,
     iterations: usize,
     learning_rate: f64,
     min_dist: f64,
@@ -107,25 +106,25 @@ fn build_ib_umap_config(
     max_grid_dim: usize,
     seed: u64,
 ) -> PyResult<(IbUmapConfig, IbUmapBackend2d)> {
-    let target_kind = SolverTargetKind::from_str(target)?;
-    if target_kind != SolverTargetKind::Layout2d {
+    if target != PyTargetKind::Layout2d {
         return Err(unsupported_operation_err(format!(
-            "IbUmapSolver only supports target='layout2d', got '{}'",
-            target_kind.as_str()
+            "IbUmapSolver only supports TargetKind.Layout2d, got {}",
+            target.repr_str()
         )));
     }
-    let choice = TFdpBackendChoice::parse(backend)?;
     NeighborBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
     let ibfft = build_ibfft_config(interpolation_order, intervals, min_grid_dim, max_grid_dim)?;
     ibfft.validate().map_err(core_error_to_py)?;
-    let backend_2d = match choice {
-        TFdpBackendChoice::Auto | TFdpBackendChoice::IbFft => {
+    let backend_2d = match backend {
+        PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
             IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft))
         }
-        TFdpBackendChoice::BarnesHut => IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta)),
-        TFdpBackendChoice::Exact => IbUmapBackend2d::Exact(NeighborExact::new()),
+        PyFieldRepulsionBackend::BarnesHut => {
+            IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
+        }
+        PyFieldRepulsionBackend::Exact => IbUmapBackend2d::Exact(NeighborExact::new()),
     };
     backend_2d.validate().map_err(core_error_to_py)?;
 
@@ -148,7 +147,7 @@ fn build_ib_umap_config(
 pub(super) fn build_ib_umap_new(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: &str,
+    target: PyTargetKind,
     max_2hop_per_node: StrictUsize,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
@@ -162,7 +161,7 @@ pub(super) fn build_ib_umap_new(
     t2: Option<StrictF64>,
     alpha: Option<StrictF64>,
     beta_floor: Option<StrictF64>,
-    backend: &str,
+    backend: PyFieldRepulsionBackend,
     iterations: StrictUsize,
     learning_rate: StrictF64,
     min_dist: StrictF64,
@@ -173,7 +172,7 @@ pub(super) fn build_ib_umap_new(
     tau_scale: StrictF64,
     hub_damping: bool,
     theta: StrictF64,
-    interpolation_order: StrictUsize,
+    interpolation_order: usize,
     intervals: StrictUsize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
@@ -193,7 +192,7 @@ pub(super) fn build_ib_umap_new(
         tau_scale.0,
         hub_damping,
         theta.0,
-        interpolation_order.0,
+        interpolation_order,
         intervals.0,
         min_grid_dim.0,
         max_grid_dim.0,
@@ -245,8 +244,8 @@ pub(super) fn build_ib_umap_from_landmarks(
     graph: &PyCsrGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyFieldRepulsionBackend,
     iterations: StrictUsize,
     learning_rate: StrictF64,
     min_dist: StrictF64,
@@ -257,7 +256,7 @@ pub(super) fn build_ib_umap_from_landmarks(
     tau_scale: StrictF64,
     hub_damping: bool,
     theta: StrictF64,
-    interpolation_order: StrictUsize,
+    interpolation_order: usize,
     intervals: StrictUsize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
@@ -277,7 +276,7 @@ pub(super) fn build_ib_umap_from_landmarks(
         tau_scale.0,
         hub_damping,
         theta.0,
-        interpolation_order.0,
+        interpolation_order,
         intervals.0,
         min_grid_dim.0,
         max_grid_dim.0,
@@ -316,8 +315,8 @@ pub(super) fn build_ib_umap_from_knn(
     knn: &PyKnnGraph,
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyFieldRepulsionBackend,
     iterations: StrictUsize,
     learning_rate: StrictF64,
     min_dist: StrictF64,
@@ -328,7 +327,7 @@ pub(super) fn build_ib_umap_from_knn(
     tau_scale: StrictF64,
     hub_damping: bool,
     theta: StrictF64,
-    interpolation_order: StrictUsize,
+    interpolation_order: usize,
     intervals: StrictUsize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
@@ -348,7 +347,7 @@ pub(super) fn build_ib_umap_from_knn(
         tau_scale.0,
         hub_damping,
         theta.0,
-        interpolation_order.0,
+        interpolation_order,
         intervals.0,
         min_grid_dim.0,
         max_grid_dim.0,
@@ -381,8 +380,8 @@ pub(super) fn build_ib_umap_from_fuzzy_set(
     py: Python<'_>,
     probs: &PySparseProbabilities,
     degrees: Option<&Bound<'_, PyAny>>,
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyFieldRepulsionBackend,
     iterations: StrictUsize,
     learning_rate: StrictF64,
     min_dist: StrictF64,
@@ -393,7 +392,7 @@ pub(super) fn build_ib_umap_from_fuzzy_set(
     tau_scale: StrictF64,
     hub_damping: bool,
     theta: StrictF64,
-    interpolation_order: StrictUsize,
+    interpolation_order: usize,
     intervals: StrictUsize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
@@ -413,7 +412,7 @@ pub(super) fn build_ib_umap_from_fuzzy_set(
         tau_scale.0,
         hub_damping,
         theta.0,
-        interpolation_order.0,
+        interpolation_order,
         intervals.0,
         min_grid_dim.0,
         max_grid_dim.0,

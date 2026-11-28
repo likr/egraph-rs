@@ -9,6 +9,7 @@ from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_types import (
     CrossingPairDict,
+    MetricTarget as MetricTarget,
     TorusCrossingDict,
     _EdgeArrayLike,
     _IndexArrayLike,
@@ -22,6 +23,7 @@ __all__ = [
     "CrossingSummary",
     "LayoutDegeneracy",
     "MetricReport",
+    "MetricTarget",
     "MinimumAngleSummary",
     "RtaEvaluation",
     "StressEvaluation",
@@ -329,7 +331,7 @@ def edge_angle(x1: float, y1: float, x2: float, y2: float) -> float | None: ...
 def evaluate_metrics(
     graph: CsrGraph,
     layout: _AnyLayout,
-    targets: Iterable[str],
+    targets: Iterable[MetricTarget],
     *,
     num_pivots: int = 64,
     num_samples: int = 4096,

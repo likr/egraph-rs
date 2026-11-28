@@ -11,7 +11,8 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, unsupported_operation_err};
+use crate::enums::PyMetricTarget;
+use crate::errors::core_error_to_py;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, extract_optional_weights_1d, extract_u32_1d,
     is_non_sequence_container,
@@ -22,96 +23,22 @@ use crate::solver_common::vec_f64_to_f32_checked;
 use super::nd_manifold_helpers::{MetricLayoutInput, OwnedMetricLayout};
 use super::report::PyMetricReport;
 
-pub(super) fn parse_metric_target(raw: &str) -> Result<MetricTarget, String> {
-    let normalized: String = raw
-        .trim()
-        .chars()
-        .filter(|c| *c != '_' && *c != '-' && !c.is_whitespace())
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    match normalized.as_str() {
-        "scalenormalizedstress" | "sns" => Ok(MetricTarget::ScaleNormalizedStress),
-        "sampledscalenormalizedstress" | "sampledsns" => {
-            Ok(MetricTarget::SampledScaleNormalizedStress)
-        }
-        "geodesicdistortion" => Ok(MetricTarget::GeodesicDistortion),
-        "crossingnumber" | "sweepcrossingnumber" => Ok(MetricTarget::CrossingNumber),
-        "crossingedges" => Ok(MetricTarget::CrossingEdges),
-        "crossingangle" | "sweepcrossingangle" => Ok(MetricTarget::CrossingAngle),
-        "sampledcrossingnumber" | "sampledcrossing" => Ok(MetricTarget::SampledCrossingNumber),
-        "crosslessness" => Ok(MetricTarget::Crosslessness),
-        "sampledcrosslessness" => Ok(MetricTarget::SampledCrosslessness),
-        "toruscrossingnumber" | "toruscrossing" => Ok(MetricTarget::TorusCrossingNumber),
-        "crossingedgestorus" | "toruscrossingedges" => Ok(MetricTarget::CrossingEdgesTorus),
-        "neighborhoodpreservation1hop" | "np1" => Ok(MetricTarget::NeighborhoodPreservation1Hop),
-        "neighborhoodpreservation2hop" | "np2" => Ok(MetricTarget::NeighborhoodPreservation2Hop),
-        "samplednp1" | "sampledneighborhoodpreservation1hop" => Ok(MetricTarget::SampledNp1),
-        "samplednp2" | "sampledneighborhoodpreservation2hop" => Ok(MetricTarget::SampledNp2),
-        "gabrielgraphproperty" | "gabrielproperty" => Ok(MetricTarget::GabrielGraphProperty),
-        "noderesolution" => Ok(MetricTarget::NodeResolution),
-        "relativeneighborhoodpreservation" | "drng" | "drngpreservation" => {
-            Ok(MetricTarget::RelativeNeighborhoodPreservation)
-        }
-        "gabrielgraphpreservation" | "dgg" | "dggpreservation" => {
-            Ok(MetricTarget::GabrielGraphPreservation)
-        }
-        "aspectratio" => Ok(MetricTarget::AspectRatio),
-        "angularresolution" => Ok(MetricTarget::AngularResolution),
-        "minimumangle" | "minangle" | "minimumanglea2" | "minanglea2" => {
-            Ok(MetricTarget::MinimumAngle)
-        }
-        "minimumanglea1" | "minanglea1" => Ok(MetricTarget::MinimumAngleA1),
-        "layoutdegeneracy" => Ok(MetricTarget::LayoutDegeneracy),
-        "idealedgelengths" => Ok(MetricTarget::IdealEdgeLengths),
-        "prismdistortion" | "prism" => Ok(MetricTarget::PrismDistortion),
-        "adjustedpatchnig" | "patchnig" => Ok(MetricTarget::AdjustedPatchNig),
-        "clusterareafaithfulness" | "clusterarea" | "gcaf" => {
-            Ok(MetricTarget::ClusterAreaFaithfulness)
-        }
-        "landmarkstratifiedrta" | "lstratifiedrta" | "rta" => {
-            Ok(MetricTarget::LandmarkStratifiedRta)
-        }
-        "dsc" | "distanceconsistency" => Ok(MetricTarget::DistanceConsistency),
-        "dc" | "distributionconsistency" => Ok(MetricTarget::DistributionConsistency),
-        "cdm" | "classdensitymeasure" => Ok(MetricTarget::ClassDensityMeasure),
-        "hdm" | "2dhdm" | "histogramdensitymeasure" => Ok(MetricTarget::HistogramDensityMeasure),
-        "sepmeknng" | "sepmeknng2" => Ok(MetricTarget::SepmeKnng),
-        "sepmerng" => Ok(MetricTarget::SepmeRng),
-        "sepmegab" => Ok(MetricTarget::SepmeGab),
-        "sepmegong" => Ok(MetricTarget::SepmeGong),
-        "neighborhoodhit" | "mnh" => Ok(MetricTarget::NeighborhoodHit),
-        "silhouette" | "silhouettescore" => Ok(MetricTarget::SilhouetteScore),
-        "calinskiharabasz" | "calinskiharabaszscore" | "ch" => {
-            Ok(MetricTarget::CalinskiHarabaszScore)
-        }
-        "daviesbouldin" | "daviesbouldinscore" | "db" => Ok(MetricTarget::DaviesBouldinScore),
-        "cqkmeansari" => Ok(MetricTarget::CqKmeansAri),
-        "cqkmeansami" => Ok(MetricTarget::CqKmeansAmi),
-        "cqhachom" | "cqhachomogeneity" => Ok(MetricTarget::CqHacHom),
-        "cqhacami" => Ok(MetricTarget::CqHacAmi),
-        "pairwisedistanceoverlaperror" | "pdoe" => Ok(MetricTarget::PairwiseDistanceOverlapError),
-        "sprawlternn" => Ok(MetricTarget::SprawlterNn),
-        "normetrics" | "nor" => Ok(MetricTarget::NorMetrics),
-        _ => Err(format!("unknown metric target {raw:?}")),
-    }
-}
-
 fn extract_metric_targets(targets: &Bound<'_, PyAny>) -> PyResult<Vec<MetricTarget>> {
     if is_non_sequence_container(targets) {
         return Err(PyTypeError::new_err(
-            "targets must be a sequence or iterable of metric target strings",
+            "targets must be a sequence or iterable of MetricTarget",
         ));
     }
     let iter = targets.try_iter().map_err(|_| {
-        PyTypeError::new_err("targets must be a sequence or iterable of metric target strings")
+        PyTypeError::new_err("targets must be a sequence or iterable of MetricTarget")
     })?;
     let mut parsed = Vec::new();
     for item_res in iter {
         let item = item_res?;
-        let raw = item
-            .extract::<String>()
-            .map_err(|_| PyTypeError::new_err("metric target entries must be strings"))?;
-        parsed.push(parse_metric_target(&raw).map_err(unsupported_operation_err)?);
+        let target = item.extract::<PyMetricTarget>().map_err(|_| {
+            PyTypeError::new_err("metric target entries must be MetricTarget enum values")
+        })?;
+        parsed.push(target.to_core());
     }
     Ok(parsed)
 }

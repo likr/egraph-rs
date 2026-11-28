@@ -1,33 +1,19 @@
 //! Tree and SGD-based node overlap removal (`GTreeOverlapRemoval`, `ForbidOverlapRemoval`).
 
 use egraph::core::NodeExtents2d;
-use egraph::layout::{
-    ForbidConfig, ForbidOverlapRemoval, ForbidVariant, GTreeConfig, GTreeOverlapRemoval,
-};
+use egraph::layout::{ForbidConfig, ForbidOverlapRemoval, GTreeConfig, GTreeOverlapRemoval};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
-};
+use crate::enums::{PyDtype, PyForbidVariant, PySolverStatus};
+use crate::errors::core_error_to_py;
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
     vec_f64_to_f32_checked,
 };
-
-pub(super) fn parse_forbid_variant(raw: &str) -> Result<ForbidVariant, String> {
-    match normalize_enum_key(raw).as_str() {
-        "forbid" => Ok(ForbidVariant::Forbid),
-        "forbidprime" | "forbid'" | "forbidp" => Ok(ForbidVariant::ForbidPrime),
-        "sparseforbid" | "sparse" => Ok(ForbidVariant::SparseForbid),
-        _ => Err(format!(
-            "unknown FORBID variant {raw:?}; expected 'forbid', 'forbid_prime', or 'sparse_forbid'"
-        )),
-    }
-}
 
 impl_dual_solver!(GTreeInner, GTreeOverlapRemoval);
 impl_dual_solver!(ForbidInner, ForbidOverlapRemoval);
@@ -51,9 +37,9 @@ impl PyGTreeOverlapRemoval {
             padding = StrictF64(0.0),
             compact_t_max = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype='float64')"
+        text_signature = "(half_widths, half_heights, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -63,8 +49,9 @@ impl PyGTreeOverlapRemoval {
         padding: StrictF64,
         compact_t_max: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = GTreeConfig::new()
             .with_max_iterations(max_iterations.0)
             .with_padding(padding.0)
@@ -103,9 +90,9 @@ impl PyGTreeOverlapRemoval {
             padding = StrictF64(0.0),
             compact_t_max = None,
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(radii, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype='float64')"
+        text_signature = "(radii, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
@@ -114,8 +101,9 @@ impl PyGTreeOverlapRemoval {
         padding: StrictF64,
         compact_t_max: Option<StrictF64>,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = GTreeConfig::new()
             .with_max_iterations(max_iterations.0)
             .with_padding(padding.0)
@@ -139,7 +127,7 @@ impl PyGTreeOverlapRemoval {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -149,12 +137,12 @@ impl PyGTreeOverlapRemoval {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -167,8 +155,8 @@ impl PyGTreeOverlapRemoval {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -195,19 +183,19 @@ impl PyGTreeOverlapRemoval {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "GTreeOverlapRemoval(num_nodes={}, last_overlap_count={}, status='{}', iteration={}/{}, dtype='{}')",
+            "GTreeOverlapRemoval(num_nodes={}, last_overlap_count={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
             self.last_overlap_count(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }
@@ -227,7 +215,7 @@ impl PyForbidOverlapRemoval {
             half_widths,
             half_heights,
             *,
-            variant = "sparse_forbid",
+            variant = None,
             max_scale_iters = StrictUsize(20),
             sgd_iterations = StrictUsize(30),
             sparse_k = StrictUsize(30),
@@ -235,15 +223,15 @@ impl PyForbidOverlapRemoval {
             scale_step = StrictF64(0.1),
             padding = StrictF64(0.0),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, variant='sparse_forbid', max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype='float64')"
+        text_signature = "(half_widths, half_heights, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         half_widths: &Bound<'_, PyAny>,
         half_heights: &Bound<'_, PyAny>,
-        variant: &str,
+        variant: Option<PyForbidVariant>,
         max_scale_iters: StrictUsize,
         sgd_iterations: StrictUsize,
         sparse_k: StrictUsize,
@@ -251,9 +239,10 @@ impl PyForbidOverlapRemoval {
         scale_step: StrictF64,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_variant = parse_forbid_variant(variant).map_err(unsupported_operation_err)?;
+        let parsed_variant = variant.unwrap_or(PyForbidVariant::SparseForbid).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = ForbidConfig::new()
             .with_variant(parsed_variant)
             .with_max_scale_iters(max_scale_iters.0)
@@ -292,7 +281,7 @@ impl PyForbidOverlapRemoval {
         signature = (
             radii,
             *,
-            variant = "sparse_forbid",
+            variant = None,
             max_scale_iters = StrictUsize(20),
             sgd_iterations = StrictUsize(30),
             sparse_k = StrictUsize(30),
@@ -300,14 +289,14 @@ impl PyForbidOverlapRemoval {
             scale_step = StrictF64(0.1),
             padding = StrictF64(0.0),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(radii, *, variant='sparse_forbid', max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype='float64')"
+        text_signature = "(radii, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
         radii: &Bound<'_, PyAny>,
-        variant: &str,
+        variant: Option<PyForbidVariant>,
         max_scale_iters: StrictUsize,
         sgd_iterations: StrictUsize,
         sparse_k: StrictUsize,
@@ -315,9 +304,10 @@ impl PyForbidOverlapRemoval {
         scale_step: StrictF64,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
-        let parsed_variant = parse_forbid_variant(variant).map_err(unsupported_operation_err)?;
+        let parsed_variant = variant.unwrap_or(PyForbidVariant::SparseForbid).to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = ForbidConfig::new()
             .with_variant(parsed_variant)
             .with_max_scale_iters(max_scale_iters.0)
@@ -347,7 +337,7 @@ impl PyForbidOverlapRemoval {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -357,12 +347,12 @@ impl PyForbidOverlapRemoval {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -375,8 +365,8 @@ impl PyForbidOverlapRemoval {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -403,19 +393,19 @@ impl PyForbidOverlapRemoval {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "ForbidOverlapRemoval(num_nodes={}, last_overlap_count={}, status='{}', iteration={}/{}, dtype='{}')",
+            "ForbidOverlapRemoval(num_nodes={}, last_overlap_count={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
             self.last_overlap_count(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

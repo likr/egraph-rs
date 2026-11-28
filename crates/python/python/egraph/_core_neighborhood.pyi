@@ -8,6 +8,7 @@ import numpy.typing as npt
 from ._core_core import CsrGraph, Layout2d, LayoutNd
 from ._core_linalg import CsrMatrix
 from ._core_types import (
+    TwoHopSamplingMode as TwoHopSamplingMode,
     _CoordArrayLike,
     _IndexArrayLike,
     _MatrixArrayLike,
@@ -24,6 +25,7 @@ __all__ = [
     "RhghLandmarksResult",
     "Sparse12HopPairs",
     "SparseProbabilities",
+    "TwoHopSamplingMode",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
     "build_gumap_12hop_priority_csr",
@@ -379,7 +381,7 @@ def extract_sparse_1hop_2hop_pairs(
     *,
     max_2hop_per_node: int = 32,
     seed: int = 42,
-    mode: str = "degree_ordered_hub_suppressed",
+    mode: TwoHopSamplingMode | None = None,
     max_bridge_degree: int | None = None,
 ) -> Sparse12HopPairs: ...
 
@@ -391,7 +393,7 @@ def graph_12hop_row_normalized_probabilities(
     max_2hop_per_node: int | None = None,
     *,
     degree_beta: float = 0.0,
-    mode: str = "degree_ordered_hub_suppressed",
+    mode: TwoHopSamplingMode | None = None,
     max_bridge_degree: int | None = None,
     seed: int = 42,
 ) -> SparseProbabilities: ...

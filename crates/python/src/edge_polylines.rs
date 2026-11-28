@@ -9,39 +9,12 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{dimension_mismatch_err, index_out_of_bounds_err, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, StrictUsize, extract_u32_1d, normalize_enum_key};
+use crate::ffi_convert::{ScalarDtype, StrictUsize, extract_u32_1d};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::layout_nd::{LayoutNdInner, PyLayoutNd};
 use crate::layout3d::{Layout3dInner, PyLayout3d};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PolylineTarget {
-    Layout2d,
-    Layout3d,
-    LayoutNd,
-}
-
-impl PolylineTarget {
-    pub(crate) fn from_str(raw: &str) -> PyResult<Self> {
-        match normalize_enum_key(raw).as_str() {
-            "layout2d" => Ok(Self::Layout2d),
-            "layout3d" => Ok(Self::Layout3d),
-            "layoutnd" => Ok(Self::LayoutNd),
-            _ => Err(unsupported_operation_err(format!(
-                "unsupported EdgePolylines target {raw:?}; expected 'layout2d', 'layout3d', or 'layout_nd'"
-            ))),
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Layout2d => "layout2d",
-            Self::Layout3d => "layout3d",
-            Self::LayoutNd => "layout_nd",
-        }
-    }
-}
 
 pub(crate) enum PolylinePointsArray {
     F64(Py<PyArray2<f64>>),
@@ -51,7 +24,7 @@ pub(crate) enum PolylinePointsArray {
 /// Owned, UAF-safe edge polyline buffer (`edge_offsets` + 2D control-point array).
 #[pyclass(name = "EdgePolylines", module = "egraph._core")]
 pub struct PyEdgePolylines {
-    target: PolylineTarget,
+    target: PyTargetKind,
     dtype: ScalarDtype,
     dims: usize,
     edge_offsets: Py<PyArray1<u32>>,
@@ -60,7 +33,7 @@ pub struct PyEdgePolylines {
 
 impl PyEdgePolylines {
     pub(crate) fn from_raw_parts(
-        target: PolylineTarget,
+        target: PyTargetKind,
         dtype: ScalarDtype,
         dims: usize,
         edge_offsets: Py<PyArray1<u32>>,
@@ -75,7 +48,7 @@ impl PyEdgePolylines {
         }
     }
 
-    pub(crate) fn target_kind(&self) -> PolylineTarget {
+    pub(crate) fn target_kind(&self) -> PyTargetKind {
         self.target
     }
 
@@ -142,30 +115,35 @@ impl PyEdgePolylines {
         py: Python<'_>,
         edge_offsets: &Bound<'_, PyAny>,
         points: &Bound<'_, PyAny>,
-        target: Option<&str>,
+        target: Option<PyTargetKind>,
     ) -> PyResult<Self> {
         let offsets = extract_u32_1d(edge_offsets, "edge_offsets")?;
-        let requested_target = target.map(PolylineTarget::from_str).transpose()?;
+        if target == Some(PyTargetKind::Manifold2d) {
+            return Err(unsupported_operation_err(
+                "EdgePolylines does not support TargetKind.Manifold2d",
+            ));
+        }
+        let requested_target = target;
         if let Ok(l2) = points.cast::<PyLayout2d>() {
             if let Some(t) = requested_target
-                && t != PolylineTarget::Layout2d
+                && t != PyTargetKind::Layout2d
             {
                 return Err(dimension_mismatch_err(format!(
-                    "Layout2d points require target='layout2d', got '{}'",
-                    t.as_str()
+                    "Layout2d points require TargetKind.Layout2d, got {}",
+                    t.repr_str()
                 )));
             }
             return match l2.borrow().inner() {
                 Layout2dInner::F64(buf) => Self::build_owned_f64(
                     py,
-                    PolylineTarget::Layout2d,
+                    PyTargetKind::Layout2d,
                     offsets,
                     buf.as_slice().to_vec(),
                     2,
                 ),
                 Layout2dInner::F32(buf) => Self::build_owned_f32(
                     py,
-                    PolylineTarget::Layout2d,
+                    PyTargetKind::Layout2d,
                     offsets,
                     buf.as_slice().to_vec(),
                     2,
@@ -174,24 +152,24 @@ impl PyEdgePolylines {
         }
         if let Ok(l3) = points.cast::<PyLayout3d>() {
             if let Some(t) = requested_target
-                && t != PolylineTarget::Layout3d
+                && t != PyTargetKind::Layout3d
             {
                 return Err(dimension_mismatch_err(format!(
-                    "Layout3d points require target='layout3d', got '{}'",
-                    t.as_str()
+                    "Layout3d points require TargetKind.Layout3d, got {}",
+                    t.repr_str()
                 )));
             }
             return match l3.borrow().inner() {
                 Layout3dInner::F64(buf) => Self::build_owned_f64(
                     py,
-                    PolylineTarget::Layout3d,
+                    PyTargetKind::Layout3d,
                     offsets,
                     buf.as_slice().to_vec(),
                     3,
                 ),
                 Layout3dInner::F32(buf) => Self::build_owned_f32(
                     py,
-                    PolylineTarget::Layout3d,
+                    PyTargetKind::Layout3d,
                     offsets,
                     buf.as_slice().to_vec(),
                     3,
@@ -200,24 +178,24 @@ impl PyEdgePolylines {
         }
         if let Ok(lnd) = points.cast::<PyLayoutNd>() {
             if let Some(t) = requested_target
-                && t != PolylineTarget::LayoutNd
+                && t != PyTargetKind::LayoutNd
             {
                 return Err(dimension_mismatch_err(format!(
-                    "LayoutNd points require target='layout_nd', got '{}'",
-                    t.as_str()
+                    "LayoutNd points require TargetKind.LayoutNd, got {}",
+                    t.repr_str()
                 )));
             }
             return match lnd.borrow().inner() {
                 LayoutNdInner::F64(nd) => Self::build_owned_f64(
                     py,
-                    PolylineTarget::LayoutNd,
+                    PyTargetKind::LayoutNd,
                     offsets,
                     nd.coords().to_vec(),
                     nd.dims(),
                 ),
                 LayoutNdInner::F32(nd) => Self::build_owned_f32(
                     py,
-                    PolylineTarget::LayoutNd,
+                    PyTargetKind::LayoutNd,
                     offsets,
                     nd.coords().to_vec(),
                     nd.dims(),
@@ -234,21 +212,21 @@ impl PyEdgePolylines {
             }
             let dims = untyped.shape()[1];
             let resolved_target = match requested_target {
-                Some(PolylineTarget::Layout2d) if dims != 2 => {
+                Some(PyTargetKind::Layout2d) if dims != 2 => {
                     return Err(dimension_mismatch_err(format!(
-                        "target='layout2d' requires points with 2 columns, got {dims}"
+                        "TargetKind.Layout2d requires points with 2 columns, got {dims}"
                     )));
                 }
-                Some(PolylineTarget::Layout3d) if dims != 3 => {
+                Some(PyTargetKind::Layout3d) if dims != 3 => {
                     return Err(dimension_mismatch_err(format!(
-                        "target='layout3d' requires points with 3 columns, got {dims}"
+                        "TargetKind.Layout3d requires points with 3 columns, got {dims}"
                     )));
                 }
                 Some(t) => t,
                 None => match dims {
-                    2 => PolylineTarget::Layout2d,
-                    3 => PolylineTarget::Layout3d,
-                    _ => PolylineTarget::LayoutNd,
+                    2 => PyTargetKind::Layout2d,
+                    3 => PyTargetKind::Layout3d,
+                    _ => PyTargetKind::LayoutNd,
                 },
             };
             if let Ok(arr) = points.extract::<PyReadonlyArray2<'_, f32>>() {
@@ -266,21 +244,21 @@ impl PyEdgePolylines {
 
         let (flat, _, dims) = extract_f64_2d(points, "points")?;
         let resolved_target = match requested_target {
-            Some(PolylineTarget::Layout2d) if dims != 2 => {
+            Some(PyTargetKind::Layout2d) if dims != 2 => {
                 return Err(dimension_mismatch_err(format!(
-                    "target='layout2d' requires points with 2 columns, got {dims}"
+                    "TargetKind.Layout2d requires points with 2 columns, got {dims}"
                 )));
             }
-            Some(PolylineTarget::Layout3d) if dims != 3 => {
+            Some(PyTargetKind::Layout3d) if dims != 3 => {
                 return Err(dimension_mismatch_err(format!(
-                    "target='layout3d' requires points with 3 columns, got {dims}"
+                    "TargetKind.Layout3d requires points with 3 columns, got {dims}"
                 )));
             }
             Some(t) => t,
             None => match dims {
-                2 => PolylineTarget::Layout2d,
-                3 => PolylineTarget::Layout3d,
-                _ => PolylineTarget::LayoutNd,
+                2 => PyTargetKind::Layout2d,
+                3 => PyTargetKind::Layout3d,
+                _ => PyTargetKind::LayoutNd,
             },
         };
         Self::build_owned_f64(py, resolved_target, offsets, flat, dims)
@@ -297,13 +275,13 @@ impl PyEdgePolylines {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.target.as_str()
+    fn target(&self) -> PyTargetKind {
+        self.target
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype.as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype.to_py()
     }
 
     #[getter]
@@ -459,12 +437,12 @@ impl PyEdgePolylines {
 
     fn __repr__(&self, py: Python<'_>) -> String {
         format!(
-            "EdgePolylines(num_edges={}, total_points={}, dims={}, target='{}', dtype='{}')",
+            "EdgePolylines(num_edges={}, total_points={}, dims={}, target={}, dtype={})",
             self.num_edges(py),
             self.total_points(py),
             self.dims,
-            self.target.as_str(),
-            self.dtype.as_str()
+            self.target.repr_str(),
+            self.dtype.to_py().repr_str()
         )
     }
 }

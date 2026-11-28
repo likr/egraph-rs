@@ -6,9 +6,8 @@ use pyo3::prelude::*;
 
 use super::spatial_refiner_stats::{PySpatialRefinerRoundStats, PySpatialRefinerStats};
 use crate::csr_graph::PyCsrGraph;
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, solver_status_str,
-};
+use crate::enums::{PyDtype, PySolverStatus};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
@@ -52,9 +51,9 @@ impl PySpatialIntruderRefiner {
             k_cap_min = StrictUsize(1),
             min_sep_ratio = StrictF64(0.0),
             w_sep = StrictF64(0.0),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, dtype='float64')"
+        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -76,8 +75,9 @@ impl PySpatialIntruderRefiner {
         k_cap_min: StrictUsize,
         min_sep_ratio: StrictF64,
         w_sep: StrictF64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = SpatialRefinerConfig::new()
             .with_iterations(iterations.0)
             .with_k_cap(k_cap.0)
@@ -112,7 +112,7 @@ impl PySpatialIntruderRefiner {
 
     /// Execute one spatial intruder refinement round in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -123,13 +123,13 @@ impl PySpatialIntruderRefiner {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     /// Run spatial refinement to completion (or early convergence) in place on `layout` while releasing the GIL.
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -143,10 +143,10 @@ impl PySpatialIntruderRefiner {
         PySpatialRefinerStats::from_inner(stats)
     }
 
-    /// Current solver status (`"initialized"`, `"running"`, `"converged"`, `"completed"`, or `"failed"`).
+    /// Current solver status (`SolverStatus`).
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     /// Number of refinement rounds executed so far.
@@ -196,21 +196,21 @@ impl PySpatialIntruderRefiner {
         .map_err(core_error_to_py)
     }
 
-    /// Refiner scalar precision (`"float64"` or `"float32"`).
+    /// Refiner scalar precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        PyDtype::from_scalar(self.inner.dtype())
     }
 
     /// Return a concise string representation of the `SpatialIntruderRefiner`.
     fn __repr__(&self) -> String {
         format!(
-            "SpatialIntruderRefiner(num_nodes={}, status='{}', round={}/{}, dtype='{}')",
+            "SpatialIntruderRefiner(num_nodes={}, status={}, round={}/{}, dtype={})",
             self.num_nodes(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

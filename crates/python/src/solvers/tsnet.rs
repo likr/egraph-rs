@@ -4,7 +4,11 @@ use egraph::core::ManifoldKind;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::enums::{
+    InterpolationOrderArg, PyDtype, PySolverStatus, PyTargetKind, PyTsNetBackend,
+    PyTwoHopSamplingMode,
+};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
 use crate::solver_common::SolverAction;
 
@@ -32,7 +36,7 @@ macro_rules! tsnet_stage_opts {
             epsilon_r: $eps.0,
             theta: $th.0,
             intervals: $iv.0,
-            interpolation_order: $ord.0,
+            interpolation_order: $ord.unwrap_or(InterpolationOrderArg(3)).0,
             min_grid_dim: $ming.0,
             max_grid_dim: $maxg.0,
             seed: $seed.0,
@@ -40,8 +44,8 @@ macro_rules! tsnet_stage_opts {
     };
 }
 
-/// Cooperative unified tsNET solver supporting Policy 1A targets (`"layout2d"`, `"layout3d"`,
-/// `"layout_nd"`, `"manifold2d"`) and Option 1 repulsion backends.
+/// Cooperative unified tsNET solver supporting `TargetKind` (`Layout2d`, `Layout3d`,
+/// `LayoutNd`, `Manifold2d`) and `TsNetBackend` repulsion backends.
 #[pyclass(name = "TsNetSolver", module = "egraph._core")]
 pub struct PyTsNetSolver {
     inner: TsNetInner,
@@ -62,14 +66,14 @@ impl PyTsNetSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, backend = "auto", *, target = "layout2d", perplexity_c = StrictF64(0.9), min_perplexity = StrictF64(5.0), max_perplexity = StrictF64(1200.0), power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, backend='auto', *, target='layout2d', perplexity_c=0.9, min_perplexity=5.0, max_perplexity=1200.0, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (graph, backend = None, *, target = None, perplexity_c = StrictF64(0.9), min_perplexity = StrictF64(5.0), max_perplexity = StrictF64(1200.0), power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, backend=None, *, target=None, perplexity_c=0.9, min_perplexity=5.0, max_perplexity=1200.0, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        backend: &str,
-        target: &str,
+        backend: Option<PyTsNetBackend>,
+        target: Option<PyTargetKind>,
         perplexity_c: StrictF64,
         min_perplexity: StrictF64,
         max_perplexity: StrictF64,
@@ -89,12 +93,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -118,8 +122,8 @@ impl PyTsNetSolver {
         build_pure_2hop(
             py,
             graph,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             perplexity_c,
             min_perplexity,
             max_perplexity,
@@ -128,21 +132,21 @@ impl PyTsNetSolver {
             sigma_tolerance,
             row_normalize,
             opts,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, backend = "auto", *, target = "layout2d", perplexity_c = StrictF64(0.9), min_perplexity = StrictF64(5.0), max_perplexity = StrictF64(1200.0), power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, backend='auto', *, target='layout2d', perplexity_c=0.9, min_perplexity=5.0, max_perplexity=1200.0, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (graph, backend = None, *, target = None, perplexity_c = StrictF64(0.9), min_perplexity = StrictF64(5.0), max_perplexity = StrictF64(1200.0), power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, backend=None, *, target=None, perplexity_c=0.9, min_perplexity=5.0, max_perplexity=1200.0, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn pure_2hop(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        backend: &str,
-        target: &str,
+        backend: Option<PyTsNetBackend>,
+        target: Option<PyTargetKind>,
         perplexity_c: StrictF64,
         min_perplexity: StrictF64,
         max_perplexity: StrictF64,
@@ -162,12 +166,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -191,8 +195,8 @@ impl PyTsNetSolver {
         build_pure_2hop(
             py,
             graph,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             perplexity_c,
             min_perplexity,
             max_perplexity,
@@ -201,23 +205,23 @@ impl PyTsNetSolver {
             sigma_tolerance,
             row_normalize,
             opts,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (knn, perplexities = None, uniform_perplexity = StrictF64(15.0), *, target = "layout2d", backend = "auto", power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(knn, perplexities=None, uniform_perplexity=15.0, *, target='layout2d', backend='auto', power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (knn, perplexities = None, uniform_perplexity = StrictF64(15.0), *, target = None, backend = None, power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(knn, perplexities=None, uniform_perplexity=15.0, *, target=None, backend=None, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn from_knn(
         py: Python<'_>,
         knn: &PyKnnGraph,
         perplexities: Option<&Bound<'_, PyAny>>,
         uniform_perplexity: StrictF64,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyTsNetBackend>,
         power: StrictF64,
         sigma_iters: StrictUsize,
         sigma_tolerance: StrictF64,
@@ -234,12 +238,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -265,28 +269,28 @@ impl PyTsNetSolver {
             knn,
             perplexities,
             uniform_perplexity,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             power,
             sigma_iters,
             sigma_tolerance,
             row_normalize,
             opts,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, backend = "auto", *, target = "layout2d", stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(probs, backend='auto', *, target='layout2d', stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (probs, backend = None, *, target = None, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, backend=None, *, target=None, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn from_probabilities(
         py: Python<'_>,
         probs: &PySparseProbabilities,
-        backend: &str,
-        target: &str,
+        backend: Option<PyTsNetBackend>,
+        target: Option<PyTargetKind>,
         stage_iterations: Option<&Bound<'_, PyAny>>,
         exaggeration: StrictF64,
         lambda_c_stage1: StrictF64,
@@ -299,12 +303,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -325,21 +329,28 @@ impl PyTsNetSolver {
             max_grid_dim,
             seed
         );
-        build_from_probabilities(py, probs, target, backend, opts, dtype)
+        build_from_probabilities(
+            py,
+            probs,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
+            opts,
+            dtype.unwrap_or(ScalarDtype::F64),
+        )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, stages, *, target = "layout2d", backend = "auto", learning_rate = None, learning_rate_divisor = StrictF64(3.0), jacobi_precondition = true, momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(probs, stages, *, target='layout2d', backend='auto', learning_rate=None, learning_rate_divisor=3.0, jacobi_precondition=True, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, seed=42, dtype='float64')"
+        signature = (probs, stages, *, target = None, backend = None, learning_rate = None, learning_rate_divisor = StrictF64(3.0), jacobi_precondition = true, momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, stages, *, target=None, backend=None, learning_rate=None, learning_rate_divisor=3.0, jacobi_precondition=True, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_probabilities_with_stages(
         py: Python<'_>,
         probs: &PySparseProbabilities,
         stages: &Bound<'_, PyAny>,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyTsNetBackend>,
         learning_rate: Option<StrictF64>,
         learning_rate_divisor: StrictF64,
         jacobi_precondition: bool,
@@ -347,18 +358,18 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_from_probabilities_with_stages(
             py,
             probs,
             stages,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             learning_rate,
             learning_rate_divisor,
             jacobi_precondition,
@@ -366,27 +377,27 @@ impl PyTsNetSolver {
             epsilon_r,
             theta,
             intervals,
-            interpolation_order,
+            interpolation_order.unwrap_or(InterpolationOrderArg(3)).0,
             min_grid_dim,
             max_grid_dim,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, k = StrictUsize(15), uniform_perplexity = StrictF64(15.0), target = "layout2d", backend = "auto", power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, k=15, uniform_perplexity=15.0, target='layout2d', backend='auto', power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (graph, *, k = StrictUsize(15), uniform_perplexity = StrictF64(15.0), target = None, backend = None, power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, k=15, uniform_perplexity=15.0, target=None, backend=None, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn from_graph_partial_bfs(
         py: Python<'_>,
         graph: &PyCsrGraph,
         k: StrictUsize,
         uniform_perplexity: StrictF64,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyTsNetBackend>,
         power: StrictF64,
         sigma_iters: StrictUsize,
         sigma_tolerance: StrictF64,
@@ -403,12 +414,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -434,22 +445,22 @@ impl PyTsNetSolver {
             graph,
             k,
             uniform_perplexity,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             power,
             sigma_iters,
             sigma_tolerance,
             row_normalize,
             opts,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, w2 = StrictF64(0.35), max_2hop_per_node = Some(StrictUsize(32)), degree_beta = StrictF64(0.0), mode = "degree_ordered_hub_suppressed", max_bridge_degree = None, target = "layout2d", backend = "auto", stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = StrictUsize(3), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, w2=0.35, max_2hop_per_node=32, degree_beta=0.0, mode='degree_ordered_hub_suppressed', max_bridge_degree=None, target='layout2d', backend='auto', stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=3, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype='float64')"
+        signature = (graph, *, w2 = StrictF64(0.35), max_2hop_per_node = Some(StrictUsize(32)), degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, target = None, backend = None, stage_iterations = None, exaggeration = StrictF64(4.0), lambda_c_stage1 = StrictF64(0.1), lambda_c_stage2 = StrictF64(0.01), lambda_c_stage3 = StrictF64(0.0), lambda_r_stage3 = StrictF64(0.0), learning_rate = None, learning_rate_divisor = StrictF64(3.0), momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), jacobi_precondition = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, w2=0.35, max_2hop_per_node=32, degree_beta=0.0, mode=None, max_bridge_degree=None, target=None, backend=None, stage_iterations=None, exaggeration=4.0, lambda_c_stage1=0.1, lambda_c_stage2=0.01, lambda_c_stage3=0.0, lambda_r_stage3=0.0, learning_rate=None, learning_rate_divisor=3.0, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, jacobi_precondition=True, seed=42, dtype=None)"
     )]
     fn from_graph_row_normalized(
         py: Python<'_>,
@@ -457,10 +468,10 @@ impl PyTsNetSolver {
         w2: StrictF64,
         max_2hop_per_node: Option<StrictUsize>,
         degree_beta: StrictF64,
-        mode: &str,
+        mode: Option<PyTwoHopSamplingMode>,
         max_bridge_degree: Option<StrictUsize>,
-        target: &str,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyTsNetBackend>,
         stage_iterations: Option<&Bound<'_, PyAny>>,
         exaggeration: StrictF64,
         lambda_c_stage1: StrictF64,
@@ -473,12 +484,12 @@ impl PyTsNetSolver {
         epsilon_r: StrictF64,
         theta: StrictF64,
         intervals: StrictUsize,
-        interpolation_order: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
         min_grid_dim: StrictUsize,
         max_grid_dim: StrictUsize,
         jacobi_precondition: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let opts = tsnet_stage_opts!(
             stage_iterations,
@@ -505,12 +516,12 @@ impl PyTsNetSolver {
             w2,
             max_2hop_per_node,
             degree_beta,
-            mode,
+            mode.unwrap_or(PyTwoHopSamplingMode::DegreeOrderedHubSuppressed),
             max_bridge_degree,
-            target,
-            backend,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
             opts,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -520,7 +531,7 @@ impl PyTsNetSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -536,7 +547,7 @@ impl PyTsNetSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -547,7 +558,7 @@ impl PyTsNetSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -558,12 +569,12 @@ impl PyTsNetSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
     #[getter]
     fn iteration(&self) -> usize {
@@ -578,7 +589,7 @@ impl PyTsNetSolver {
         self.inner.solver_status().is_finished()
     }
     #[getter]
-    fn resolved_backend(&self) -> &'static str {
+    fn resolved_backend(&self) -> PyTsNetBackend {
         self.inner.resolved_backend()
     }
     #[getter]
@@ -601,20 +612,20 @@ impl PyTsNetSolver {
         self.inner.current_stage_lr()
     }
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "TsNetSolver(num_nodes={}, target='{}', backend='{}', status='{}', iteration={}/{:?}, dtype='{}')",
+            "TsNetSolver(num_nodes={}, target={}, backend={}, status={}, iteration={}/{:?}, dtype={})",
             self.num_nodes(),
-            self.target(),
-            self.resolved_backend(),
-            self.status(),
+            self.target().repr_str(),
+            self.resolved_backend().repr_str(),
+            self.status().repr_str(),
             self.iteration(),
             self.total_iterations(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

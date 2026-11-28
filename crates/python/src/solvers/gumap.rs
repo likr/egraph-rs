@@ -5,7 +5,8 @@ use egraph::layout::GuMapSolver;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 use crate::solver_common::format_optional_usize;
 
@@ -14,8 +15,8 @@ use super::gumap_builders::{
     build_gumap_from_landmarks,
 };
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, execute_target_action,
-    impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, execute_target_action, impl_riemannian_target_solver,
+    match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(GuMapInner, GuMapSolver);
@@ -42,14 +43,14 @@ impl PyGuMapSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = SolverTargetKind::Layout2d, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, max_2hop_per_node=32, *, target='layout2d', degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype='float64')"
+        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
         max_2hop_per_node: StrictUsize,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
@@ -73,13 +74,13 @@ impl PyGuMapSolver {
         sigma_tolerance: StrictF64,
         symmetric_negative: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_gumap_from_graph_dog(
             py,
             graph,
             max_2hop_per_node,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             degree,
             num_landmarks,
             degree_normalize,
@@ -103,7 +104,7 @@ impl PyGuMapSolver {
             sigma_tolerance,
             symmetric_negative,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -111,13 +112,13 @@ impl PyGuMapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(probs, *, target='layout2d', iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype='float64')"
+        signature = (probs, *, target = None, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, *, target=None, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype=None)"
     )]
     fn from_fuzzy_set(
         py: Python<'_>,
         probs: &PySparseProbabilities,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         negative_sample_rate: StrictUsize,
         learning_rate: StrictF64,
@@ -129,12 +130,12 @@ impl PyGuMapSolver {
         sigma_tolerance: StrictF64,
         symmetric_negative: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_gumap_from_fuzzy_set(
             py,
             probs,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             iterations,
             negative_sample_rate,
             learning_rate,
@@ -146,7 +147,7 @@ impl PyGuMapSolver {
             sigma_tolerance,
             symmetric_negative,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -154,13 +155,13 @@ impl PyGuMapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (knn, *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(knn, *, target='layout2d', iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype='float64')"
+        signature = (knn, *, target = None, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(knn, *, target=None, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype=None)"
     )]
     fn from_knn(
         py: Python<'_>,
         knn: &PyKnnGraph,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         negative_sample_rate: StrictUsize,
         learning_rate: StrictF64,
@@ -172,12 +173,12 @@ impl PyGuMapSolver {
         sigma_tolerance: StrictF64,
         symmetric_negative: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_gumap_from_knn(
             py,
             knn,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             iterations,
             negative_sample_rate,
             learning_rate,
@@ -189,7 +190,7 @@ impl PyGuMapSolver {
             sigma_tolerance,
             symmetric_negative,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -197,14 +198,14 @@ impl PyGuMapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = SolverTargetKind::Layout2d, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, max_2hop_per_node=32, *, target='layout2d', degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype='float64')"
+        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype=None)"
     )]
     fn from_graph_dog(
         py: Python<'_>,
         graph: &PyCsrGraph,
         max_2hop_per_node: StrictUsize,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
@@ -228,13 +229,13 @@ impl PyGuMapSolver {
         sigma_tolerance: StrictF64,
         symmetric_negative: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_gumap_from_graph_dog(
             py,
             graph,
             max_2hop_per_node,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             degree,
             num_landmarks,
             degree_normalize,
@@ -258,7 +259,7 @@ impl PyGuMapSolver {
             sigma_tolerance,
             symmetric_negative,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
@@ -266,15 +267,15 @@ impl PyGuMapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = SolverTargetKind::Layout2d, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, landmarks, max_2hop_per_node=32, *, target='layout2d', iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype='float64')"
+        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = None, iterations = StrictUsize(200), negative_sample_rate = StrictUsize(5), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), symmetric_negative = true, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, landmarks, max_2hop_per_node=32, *, target=None, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, seed=42, dtype=None)"
     )]
     fn from_landmarks(
         py: Python<'_>,
         graph: &PyCsrGraph,
         landmarks: &PyDogVaradhanLandmarks,
         max_2hop_per_node: StrictUsize,
-        target: SolverTargetKind,
+        target: Option<PyTargetKind>,
         iterations: StrictUsize,
         negative_sample_rate: StrictUsize,
         learning_rate: StrictF64,
@@ -286,14 +287,14 @@ impl PyGuMapSolver {
         sigma_tolerance: StrictF64,
         symmetric_negative: bool,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         build_gumap_from_landmarks(
             py,
             graph,
             landmarks,
             max_2hop_per_node,
-            target,
+            target.unwrap_or(PyTargetKind::Layout2d),
             iterations,
             negative_sample_rate,
             learning_rate,
@@ -305,12 +306,12 @@ impl PyGuMapSolver {
             sigma_tolerance,
             symmetric_negative,
             seed,
-            dtype,
+            dtype.unwrap_or(ScalarDtype::F64),
         )
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -326,7 +327,7 @@ impl PyGuMapSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -337,7 +338,7 @@ impl PyGuMapSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut self.locked_manifold,
@@ -348,13 +349,13 @@ impl PyGuMapSolver {
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -398,20 +399,20 @@ impl PyGuMapSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "GuMapSolver(num_nodes={}, target='{}', num_edges={}, status='{}', iteration={}/{}, dtype='{}')",
+            "GuMapSolver(num_nodes={}, target={}, num_edges={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.num_edges(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

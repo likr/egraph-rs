@@ -9,38 +9,13 @@ use egraph::spatial::IbFftConfig;
 use pyo3::prelude::*;
 
 use super::fit_field_stats::build_ibfft_config;
-use super::layout_dispatch::{DualTargetSolver, SolverTargetKind, TargetLayout};
+use super::layout_dispatch::{DualTargetSolver, TargetLayout};
+use crate::enums::{PyFieldRepulsionBackend, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::{ScalarDtype, normalize_enum_key};
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum TFdpBackendChoice {
-    Auto,
-    IbFft,
-    BarnesHut,
-    Exact,
-}
-
-impl TFdpBackendChoice {
-    pub(super) fn parse_str(raw: &str) -> Result<Self, String> {
-        match normalize_enum_key(raw).as_str() {
-            "auto" => Ok(Self::Auto),
-            "ibfft" | "fft" => Ok(Self::IbFft),
-            "barneshut" | "bh" => Ok(Self::BarnesHut),
-            "exact" => Ok(Self::Exact),
-            _ => Err(format!(
-                "unknown TFdpSolver backend {raw:?}; expected 'auto', 'ib_fft', 'barnes_hut', or 'exact'"
-            )),
-        }
-    }
-
-    pub(super) fn parse(raw: &str) -> PyResult<Self> {
-        Self::parse_str(raw).map_err(unsupported_operation_err)
-    }
-}
+use crate::ffi_convert::ScalarDtype;
 
 pub(super) fn build_t_fdp_backend_2d(
-    choice: TFdpBackendChoice,
+    choice: PyFieldRepulsionBackend,
     theta: f64,
     ibfft: IbFftConfig,
 ) -> PyResult<TFdpBackend2d> {
@@ -49,11 +24,13 @@ pub(super) fn build_t_fdp_backend_2d(
         .map_err(core_error_to_py)?;
     ibfft.validate().map_err(core_error_to_py)?;
     Ok(match choice {
-        TFdpBackendChoice::Auto | TFdpBackendChoice::IbFft => {
+        PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
             TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft))
         }
-        TFdpBackendChoice::BarnesHut => TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta)),
-        TFdpBackendChoice::Exact => TFdpBackend2d::Exact(NeighborExact::new()),
+        PyFieldRepulsionBackend::BarnesHut => {
+            TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
+        }
+        PyFieldRepulsionBackend::Exact => TFdpBackend2d::Exact(NeighborExact::new()),
     })
 }
 
@@ -73,11 +50,11 @@ pub(super) enum TFdpInner {
 }
 
 impl DualTargetSolver for TFdpInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
-            Self::L2F64(_) | Self::L2F32(_) => SolverTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => SolverTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => SolverTargetKind::LayoutNd,
+            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
+            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
+            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
         }
     }
 
@@ -184,8 +161,8 @@ impl DualTargetSolver for TFdpInner {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_t_fdp_config_and_backend(
-    target: &str,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyFieldRepulsionBackend,
     iterations: usize,
     learning_rate: f64,
     momentum: f64,
@@ -201,50 +178,48 @@ pub(super) fn build_t_fdp_config_and_backend(
     max_grid_dim: usize,
     seed: u64,
 ) -> PyResult<(TFdpConfig, ResolvedTFdpBackend)> {
-    let target_kind = SolverTargetKind::from_str(target)?;
-    let choice = TFdpBackendChoice::parse(backend)?;
     NeighborBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
     let ibfft = build_ibfft_config(interpolation_order, intervals, min_grid_dim, max_grid_dim)?;
-    let resolved = match target_kind {
-        SolverTargetKind::Layout2d => match choice {
-            TFdpBackendChoice::Auto | TFdpBackendChoice::IbFft => {
+    let resolved = match target {
+        PyTargetKind::Layout2d => match backend {
+            PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
                 ResolvedTFdpBackend::L2(TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft)))
             }
-            TFdpBackendChoice::BarnesHut => {
+            PyFieldRepulsionBackend::BarnesHut => {
                 ResolvedTFdpBackend::L2(TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
             }
-            TFdpBackendChoice::Exact => {
+            PyFieldRepulsionBackend::Exact => {
                 ResolvedTFdpBackend::L2(TFdpBackend2d::Exact(NeighborExact::new()))
             }
         },
-        SolverTargetKind::Layout3d => match choice {
-            TFdpBackendChoice::Auto | TFdpBackendChoice::BarnesHut => {
+        PyTargetKind::Layout3d => match backend {
+            PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::BarnesHut => {
                 ResolvedTFdpBackend::L3(TFdpBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
             }
-            TFdpBackendChoice::Exact => {
+            PyFieldRepulsionBackend::Exact => {
                 ResolvedTFdpBackend::L3(TFdpBackend3d::Exact(NeighborExact::new()))
             }
-            TFdpBackendChoice::IbFft => {
+            PyFieldRepulsionBackend::IbFft => {
                 return Err(unsupported_operation_err(
-                    "TFdpSolver backend='ib_fft' only supports target='layout2d'; use 'auto', 'barnes_hut', or 'exact' for target='layout3d'",
+                    "TFdpSolver FieldRepulsionBackend.IbFft only supports TargetKind.Layout2d; use Auto, BarnesHut, or Exact for TargetKind.Layout3d",
                 ));
             }
         },
-        SolverTargetKind::LayoutNd => match choice {
-            TFdpBackendChoice::Auto | TFdpBackendChoice::Exact => {
+        PyTargetKind::LayoutNd => match backend {
+            PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::Exact => {
                 ResolvedTFdpBackend::Nd(NeighborExact::new())
             }
-            TFdpBackendChoice::IbFft | TFdpBackendChoice::BarnesHut => {
+            PyFieldRepulsionBackend::IbFft | PyFieldRepulsionBackend::BarnesHut => {
                 return Err(unsupported_operation_err(
-                    "TFdpSolver with target='layout_nd' only supports 'exact' (or 'auto') repulsion; use target='layout2d' or target='layout3d' for spatial/FFT backends",
+                    "TFdpSolver with TargetKind.LayoutNd only supports FieldRepulsionBackend.Exact (or Auto) repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT backends",
                 ));
             }
         },
-        SolverTargetKind::Manifold2d => {
+        PyTargetKind::Manifold2d => {
             return Err(unsupported_operation_err(
-                "TFdpSolver only supports Euclidean targets ('layout2d', 'layout3d', 'layout_nd'), not 'manifold2d'",
+                "TFdpSolver only supports Euclidean targets (TargetKind.Layout2d, TargetKind.Layout3d, TargetKind.LayoutNd), not TargetKind.Manifold2d",
             ));
         }
     };

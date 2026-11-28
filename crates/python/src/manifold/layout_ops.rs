@@ -4,7 +4,7 @@ use egraph::core::ManifoldLayout2d;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::unsupported_operation_err;
+use crate::enums::PyManifoldKind;
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, ffi_error_to_py,
 };
@@ -12,16 +12,15 @@ use crate::layout_buffers::{Layout2dInner, PyLayout2d, extract_layout_inner};
 
 use super::geodesic::{
     build_core_f32, build_core_f64, checked_f64_to_f32, inner_from_core_f32, inner_from_core_f64,
-    parse_manifold_kind,
 };
 use super::layout::ManifoldLayout2dInner;
 
 pub(super) fn from_layout_impl(
     py: Python<'_>,
-    kind: &str,
+    kind: PyManifoldKind,
     layout: &PyLayout2d,
 ) -> PyResult<ManifoldLayout2dInner> {
-    let mk = parse_manifold_kind(kind).map_err(unsupported_operation_err)?;
+    let mk = kind.to_core();
     py.detach(|| match layout.inner() {
         Layout2dInner::F64(buf) => {
             ManifoldLayout2d::from_layout(mk, buf.to_layout2d()).map(inner_from_core_f64)
@@ -35,10 +34,10 @@ pub(super) fn from_layout_impl(
 
 pub(super) fn from_coords_impl(
     py: Python<'_>,
-    kind: &str,
+    kind: PyManifoldKind,
     coords: &Bound<'_, PyAny>,
 ) -> PyResult<ManifoldLayout2dInner> {
-    let mk = parse_manifold_kind(kind).map_err(unsupported_operation_err)?;
+    let mk = kind.to_core();
     let buf_inner = extract_layout_inner(coords)?;
     py.detach(|| match buf_inner {
         Layout2dInner::F64(buf) => {
@@ -53,13 +52,13 @@ pub(super) fn from_coords_impl(
 
 pub(super) fn random_init_impl(
     py: Python<'_>,
-    kind: &str,
+    kind: PyManifoldKind,
     n: StrictUsize,
     scale: StrictF64,
     seed: StrictU64,
     dtype: ScalarDtype,
 ) -> PyResult<ManifoldLayout2dInner> {
-    let mk = parse_manifold_kind(kind).map_err(unsupported_operation_err)?;
+    let mk = kind.to_core();
     let (n_val, scale_val, seed_val) = (n.0, scale.0, seed.0);
     py.detach(|| match dtype {
         ScalarDtype::F64 => ManifoldLayout2d::<f64>::random_init(mk, n_val, scale_val, seed_val)
@@ -72,11 +71,11 @@ pub(super) fn random_init_impl(
 
 pub(super) fn from_layout_scaled_impl(
     py: Python<'_>,
-    kind: &str,
+    kind: PyManifoldKind,
     layout: &PyLayout2d,
     max_radius: StrictF64,
 ) -> PyResult<ManifoldLayout2dInner> {
-    let mk = parse_manifold_kind(kind).map_err(unsupported_operation_err)?;
+    let mk = kind.to_core();
     let mr = max_radius.0;
     py.detach(|| match layout.inner() {
         Layout2dInner::F64(buf) => ManifoldLayout2d::from_layout_scaled(mk, &buf.to_layout2d(), mr)

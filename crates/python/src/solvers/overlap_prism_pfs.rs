@@ -5,8 +5,9 @@ use egraph::layout::{PfsPrimeConfig, PfsPrimeOverlapRemoval, PrismConfig, PrismO
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
+use crate::enums::{PyDtype, PySolverStatus};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, solver_status_str};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
@@ -37,9 +38,9 @@ impl PyPrismOverlapRemoval {
             cg_tolerance = StrictF64(1e-3),
             padding = StrictF64(0.0),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype='float64')"
+        text_signature = "(half_widths, half_heights, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -51,8 +52,9 @@ impl PyPrismOverlapRemoval {
         cg_tolerance: StrictF64,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = PrismConfig::new()
             .with_max_iterations(max_iterations.0)
             .with_max_scale_factor(max_scale_factor.0)
@@ -95,9 +97,9 @@ impl PyPrismOverlapRemoval {
             cg_tolerance = StrictF64(1e-3),
             padding = StrictF64(0.0),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(radii, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype='float64')"
+        text_signature = "(radii, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
@@ -108,8 +110,9 @@ impl PyPrismOverlapRemoval {
         cg_tolerance: StrictF64,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = PrismConfig::new()
             .with_max_iterations(max_iterations.0)
             .with_max_scale_factor(max_scale_factor.0)
@@ -135,7 +138,7 @@ impl PyPrismOverlapRemoval {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Step)
     }
 
@@ -145,12 +148,12 @@ impl PyPrismOverlapRemoval {
         py: Python<'_>,
         layout: &Bound<'_, PyLayout2d>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::RunSteps(steps.0))
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<PySolverStatus> {
         execute_solver_action(&mut self.inner, py, layout, SolverAction::Run)
     }
 
@@ -163,8 +166,8 @@ impl PyPrismOverlapRemoval {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -191,19 +194,19 @@ impl PyPrismOverlapRemoval {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "PrismOverlapRemoval(num_nodes={}, last_overlap_count={}, status='{}', iteration={}/{}, dtype='{}')",
+            "PrismOverlapRemoval(num_nodes={}, last_overlap_count={}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
             self.last_overlap_count(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }
@@ -223,8 +226,8 @@ pub struct PyPfsPrimeOverlapRemoval {
 impl PyPfsPrimeOverlapRemoval {
     #[new]
     #[pyo3(
-        signature = (half_widths, half_heights, *, padding = StrictF64(0.0), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(half_widths, half_heights, *, padding=0.0, seed=42, dtype='float64')"
+        signature = (half_widths, half_heights, *, padding = StrictF64(0.0), seed = StrictU64(42), dtype = None),
+        text_signature = "(half_widths, half_heights, *, padding=0.0, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -232,8 +235,9 @@ impl PyPfsPrimeOverlapRemoval {
         half_heights: &Bound<'_, PyAny>,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = PfsPrimeConfig::new()
             .with_padding(padding.0)
             .with_seed(seed.0);
@@ -262,16 +266,17 @@ impl PyPfsPrimeOverlapRemoval {
 
     #[staticmethod]
     #[pyo3(
-        signature = (radii, *, padding = StrictF64(0.0), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(radii, *, padding=0.0, seed=42, dtype='float64')"
+        signature = (radii, *, padding = StrictF64(0.0), seed = StrictU64(42), dtype = None),
+        text_signature = "(radii, *, padding=0.0, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
         radii: &Bound<'_, PyAny>,
         padding: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let cfg = PfsPrimeConfig::new()
             .with_padding(padding.0)
             .with_seed(seed.0);
@@ -328,19 +333,19 @@ impl PyPfsPrimeOverlapRemoval {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
+    fn dtype(&self) -> PyDtype {
         match &self.inner {
-            PfsPrimeInner::F64(_) => "float64",
-            PfsPrimeInner::F32(_) => "float32",
+            PfsPrimeInner::F64(_) => PyDtype::Float64,
+            PfsPrimeInner::F32(_) => PyDtype::Float32,
         }
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "PfsPrimeOverlapRemoval(num_nodes={}, last_overlap_count={}, dtype='{}')",
+            "PfsPrimeOverlapRemoval(num_nodes={}, last_overlap_count={}, dtype={})",
             self.num_nodes(),
             self.last_overlap_count(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

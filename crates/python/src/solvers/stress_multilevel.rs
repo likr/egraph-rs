@@ -8,15 +8,12 @@ use egraph::layout::{MaxentStressConfig, MaxentStressSolver};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
+use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, normalize_enum_key, solver_status_str,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
-use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, SolverTargetKind, TargetLayout, execute_target_action,
-};
+use super::layout_dispatch::{DualTargetSolver, SolverAction, TargetLayout, execute_target_action};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MaxentBackendChoice {
@@ -26,55 +23,46 @@ enum MaxentBackendChoice {
 }
 
 fn resolve_maxent_backend(
-    target: SolverTargetKind,
-    backend: &str,
+    target: PyTargetKind,
+    backend: PyForceBackend,
     use_barnes_hut: Option<bool>,
     theta: f64,
 ) -> PyResult<MaxentBackendChoice> {
     MaxentBarnesHut::new(theta)
         .validate()
         .map_err(core_error_to_py)?;
-    let parsed = match normalize_enum_key(backend).as_str() {
-        "auto" => MaxentBackendChoice::Auto,
-        "exact" => MaxentBackendChoice::Exact,
-        "barneshut" | "bh" => MaxentBackendChoice::BarnesHut,
-        _ => {
-            return Err(unsupported_operation_err(format!(
-                "unknown MaxentStressSolver backend {backend:?}; expected 'auto', 'exact', or 'barnes_hut'"
-            )));
-        }
+    let parsed = match backend {
+        PyForceBackend::Auto => MaxentBackendChoice::Auto,
+        PyForceBackend::Exact => MaxentBackendChoice::Exact,
+        PyForceBackend::BarnesHut => MaxentBackendChoice::BarnesHut,
     };
     let effective = match (parsed, use_barnes_hut) {
         (MaxentBackendChoice::Auto, None) => match target {
-            SolverTargetKind::Layout2d | SolverTargetKind::Layout3d => {
-                MaxentBackendChoice::BarnesHut
-            }
-            SolverTargetKind::LayoutNd => MaxentBackendChoice::Exact,
-            SolverTargetKind::Manifold2d => MaxentBackendChoice::Exact,
+            PyTargetKind::Layout2d | PyTargetKind::Layout3d => MaxentBackendChoice::BarnesHut,
+            PyTargetKind::LayoutNd => MaxentBackendChoice::Exact,
+            PyTargetKind::Manifold2d => MaxentBackendChoice::Exact,
         },
         (MaxentBackendChoice::Auto, Some(true)) => MaxentBackendChoice::BarnesHut,
         (MaxentBackendChoice::Auto, Some(false)) => MaxentBackendChoice::Exact,
         (MaxentBackendChoice::Exact, Some(true)) => {
             return Err(invalid_input_err(
-                "conflicting options: backend='exact' cannot be combined with use_barnes_hut=True",
+                "conflicting options: backend=ForceBackend.Exact cannot be combined with use_barnes_hut=True",
             ));
         }
         (MaxentBackendChoice::BarnesHut, Some(false)) => {
             return Err(invalid_input_err(
-                "conflicting options: backend='barnes_hut' cannot be combined with use_barnes_hut=False",
+                "conflicting options: backend=ForceBackend.BarnesHut cannot be combined with use_barnes_hut=False",
             ));
         }
         (b, _) => b,
     };
     match (target, effective) {
-        (SolverTargetKind::Manifold2d, _) => Err(unsupported_operation_err(
-            "MaxentStressSolver supports target='layout2d', 'layout3d', or 'layout_nd' (not 'manifold2d')",
+        (PyTargetKind::Manifold2d, _) => Err(unsupported_operation_err(
+            "MaxentStressSolver supports TargetKind.Layout2d, TargetKind.Layout3d, or TargetKind.LayoutNd (not TargetKind.Manifold2d)",
         )),
-        (SolverTargetKind::LayoutNd, MaxentBackendChoice::BarnesHut) => {
-            Err(unsupported_operation_err(
-                "MaxentStressSolver Barnes-Hut repulsion only supports target='layout2d' or target='layout3d'; use backend='exact' (or 'auto') for target='layout_nd'",
-            ))
-        }
+        (PyTargetKind::LayoutNd, MaxentBackendChoice::BarnesHut) => Err(unsupported_operation_err(
+            "MaxentStressSolver Barnes-Hut repulsion only supports TargetKind.Layout2d or TargetKind.Layout3d; use ForceBackend.Exact (or ForceBackend.Auto) for TargetKind.LayoutNd",
+        )),
         (_, choice) => Ok(choice),
     }
 }
@@ -130,15 +118,15 @@ macro_rules! match_maxent_target {
 }
 
 impl DualTargetSolver for MaxentStressInner {
-    fn target_kind(&self) -> SolverTargetKind {
+    fn target_kind(&self) -> PyTargetKind {
         match self {
             Self::L2BhF64(_) | Self::L2BhF32(_) | Self::L2ExF64(_) | Self::L2ExF32(_) => {
-                SolverTargetKind::Layout2d
+                PyTargetKind::Layout2d
             }
             Self::L3BhF64(_) | Self::L3BhF32(_) | Self::L3ExF64(_) | Self::L3ExF32(_) => {
-                SolverTargetKind::Layout3d
+                PyTargetKind::Layout3d
             }
-            Self::NdExF64(_) | Self::NdExF32(_) => SolverTargetKind::LayoutNd,
+            Self::NdExF64(_) | Self::NdExF32(_) => PyTargetKind::LayoutNd,
         }
     }
     fn dtype(&self) -> ScalarDtype {
@@ -192,8 +180,8 @@ impl PyMaxentStressSolver {
         signature = (
             graph,
             *,
-            target = SolverTargetKind::Layout2d,
-            backend = "auto",
+            target = None,
+            backend = None,
             q = None,
             alpha_init = StrictF64(1.0),
             alpha_decay = StrictF64(0.3),
@@ -207,15 +195,15 @@ impl PyMaxentStressSolver {
             use_barnes_hut = None,
             eps_sq = StrictF64(1e-6),
             seed = StrictU64(42),
-            dtype = ScalarDtype::F64
+            dtype = None
         ),
-        text_signature = "(graph, *, target='layout2d', backend='auto', q=None, alpha_init=1.0, alpha_decay=0.3, alpha_min=0.008, stages=5, steps_per_stage=50, tol=1e-3, cg_tol=0.1, cg_max_iters=10, theta=1.2, use_barnes_hut=None, eps_sq=1e-6, seed=42, dtype='float64')"
+        text_signature = "(graph, *, target=None, backend=None, q=None, alpha_init=1.0, alpha_decay=0.3, alpha_min=0.008, stages=5, steps_per_stage=50, tol=1e-3, cg_tol=0.1, cg_max_iters=10, theta=1.2, use_barnes_hut=None, eps_sq=1e-6, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyCsrGraph,
-        target: SolverTargetKind,
-        backend: &str,
+        target: Option<PyTargetKind>,
+        backend: Option<PyForceBackend>,
         q: Option<StrictF64>,
         alpha_init: StrictF64,
         alpha_decay: StrictF64,
@@ -229,8 +217,11 @@ impl PyMaxentStressSolver {
         use_barnes_hut: Option<bool>,
         eps_sq: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let target = target.unwrap_or(PyTargetKind::Layout2d);
+        let backend = backend.unwrap_or(PyForceBackend::Auto);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let choice = resolve_maxent_backend(target, backend, use_barnes_hut, theta.0)?;
         let cfg = MaxentStressConfig::new()
             .with_q(q.map(|v| v.0))
@@ -248,7 +239,7 @@ impl PyMaxentStressSolver {
         let g = graph.inner();
         let inner = py
             .detach(|| match (target, choice, dtype) {
-                (SolverTargetKind::Layout2d, MaxentBackendChoice::BarnesHut, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, MaxentBackendChoice::BarnesHut, ScalarDtype::F64) => {
                     MaxentStressSolver::<Layout2d<f64>, MaxentBarnesHut>::new_with_backend(
                         &*g,
                         cfg,
@@ -256,7 +247,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L2BhF64)
                 }
-                (SolverTargetKind::Layout2d, MaxentBackendChoice::BarnesHut, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, MaxentBackendChoice::BarnesHut, ScalarDtype::F32) => {
                     MaxentStressSolver::<Layout2d<f32>, MaxentBarnesHut>::new_with_backend(
                         &*g,
                         cfg,
@@ -264,7 +255,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L2BhF32)
                 }
-                (SolverTargetKind::Layout2d, MaxentBackendChoice::Exact, ScalarDtype::F64) => {
+                (PyTargetKind::Layout2d, MaxentBackendChoice::Exact, ScalarDtype::F64) => {
                     MaxentStressSolver::<Layout2d<f64>, MaxentExact>::new_with_backend(
                         &*g,
                         cfg,
@@ -272,7 +263,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L2ExF64)
                 }
-                (SolverTargetKind::Layout2d, MaxentBackendChoice::Exact, ScalarDtype::F32) => {
+                (PyTargetKind::Layout2d, MaxentBackendChoice::Exact, ScalarDtype::F32) => {
                     MaxentStressSolver::<Layout2d<f32>, MaxentExact>::new_with_backend(
                         &*g,
                         cfg,
@@ -280,7 +271,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L2ExF32)
                 }
-                (SolverTargetKind::Layout3d, MaxentBackendChoice::BarnesHut, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, MaxentBackendChoice::BarnesHut, ScalarDtype::F64) => {
                     MaxentStressSolver::<Layout3d<f64>, MaxentBarnesHut>::new_with_backend(
                         &*g,
                         cfg,
@@ -288,7 +279,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L3BhF64)
                 }
-                (SolverTargetKind::Layout3d, MaxentBackendChoice::BarnesHut, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, MaxentBackendChoice::BarnesHut, ScalarDtype::F32) => {
                     MaxentStressSolver::<Layout3d<f32>, MaxentBarnesHut>::new_with_backend(
                         &*g,
                         cfg,
@@ -296,7 +287,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L3BhF32)
                 }
-                (SolverTargetKind::Layout3d, MaxentBackendChoice::Exact, ScalarDtype::F64) => {
+                (PyTargetKind::Layout3d, MaxentBackendChoice::Exact, ScalarDtype::F64) => {
                     MaxentStressSolver::<Layout3d<f64>, MaxentExact>::new_with_backend(
                         &*g,
                         cfg,
@@ -304,7 +295,7 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L3ExF64)
                 }
-                (SolverTargetKind::Layout3d, MaxentBackendChoice::Exact, ScalarDtype::F32) => {
+                (PyTargetKind::Layout3d, MaxentBackendChoice::Exact, ScalarDtype::F32) => {
                     MaxentStressSolver::<Layout3d<f32>, MaxentExact>::new_with_backend(
                         &*g,
                         cfg,
@@ -312,14 +303,14 @@ impl PyMaxentStressSolver {
                     )
                     .map(MaxentStressInner::L3ExF32)
                 }
-                (SolverTargetKind::LayoutNd, _, ScalarDtype::F64) => MaxentStressSolver::<
+                (PyTargetKind::LayoutNd, _, ScalarDtype::F64) => MaxentStressSolver::<
                     LayoutNd<f64>,
                     MaxentExact,
                 >::new_with_backend(
                     &*g, cfg, MaxentExact::new()
                 )
                 .map(MaxentStressInner::NdExF64),
-                (SolverTargetKind::LayoutNd, _, ScalarDtype::F32) => MaxentStressSolver::<
+                (PyTargetKind::LayoutNd, _, ScalarDtype::F32) => MaxentStressSolver::<
                     LayoutNd<f32>,
                     MaxentExact,
                 >::new_with_backend(
@@ -333,7 +324,7 @@ impl PyMaxentStressSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn step(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Step)
     }
 
@@ -343,7 +334,7 @@ impl PyMaxentStressSolver {
         py: Python<'_>,
         layout: &Bound<'_, PyAny>,
         steps: StrictUsize,
-    ) -> PyResult<&'static str> {
+    ) -> PyResult<PySolverStatus> {
         execute_target_action(
             &mut self.inner,
             &mut None,
@@ -354,13 +345,13 @@ impl PyMaxentStressSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    fn run(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<PySolverStatus> {
         execute_target_action(&mut self.inner, &mut None, py, layout, SolverAction::Run)
     }
 
     #[getter]
-    fn target(&self) -> &'static str {
-        self.inner.target_kind().as_str()
+    fn target(&self) -> PyTargetKind {
+        self.inner.target_kind()
     }
 
     #[getter]
@@ -374,8 +365,8 @@ impl PyMaxentStressSolver {
     }
 
     #[getter]
-    fn status(&self) -> &'static str {
-        solver_status_str(self.inner.solver_status())
+    fn status(&self) -> PySolverStatus {
+        PySolverStatus::from_core(self.inner.solver_status())
     }
 
     #[getter]
@@ -399,21 +390,21 @@ impl PyMaxentStressSolver {
     }
 
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.inner.dtype().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.inner.dtype().to_py()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "MaxentStressSolver(num_nodes={}, target='{}', q={:.3}, alpha={:.4}, status='{}', iteration={}/{}, dtype='{}')",
+            "MaxentStressSolver(num_nodes={}, target={}, q={:.3}, alpha={:.4}, status={}, iteration={}/{}, dtype={})",
             self.num_nodes(),
-            self.target(),
+            self.target().repr_str(),
             self.effective_q(),
             self.current_alpha(),
-            self.status(),
+            self.status().repr_str(),
             self.iteration(),
             format_optional_usize(self.total_iterations()),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

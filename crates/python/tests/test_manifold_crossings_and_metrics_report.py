@@ -33,14 +33,14 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
 
     def test_manifold_lorentz_scale_aspect_torus_and_crossings(self) -> None:
         # Hyperbolic Lorentz + conversion to Poincare + Lorentz/Poincare functions
-        mlor = eg.ManifoldLayout2d.hyperbolic_lorentz(4, dtype="float64")
-        self.assertEqual(mlor.kind, "hyperbolic_lorentz")
+        mlor = eg.ManifoldLayout2d.hyperbolic_lorentz(4, dtype=eg.Dtype.Float64)
+        self.assertEqual(mlor.kind, eg.ManifoldKind.HyperbolicLorentz)
         mlor.set_point(0, 0.0, 0.0)
         mlor.set_point(1, 0.4, 0.2)
         view = mlor.coords(copy=False)
         self.assertEqual(view.shape, (4, 2))
         mpoin = mlor.to_poincare_layout()
-        self.assertEqual(mpoin.kind, "hyperbolic")
+        self.assertEqual(mpoin.kind, eg.ManifoldKind.HyperbolicPoincare)
 
         px, py = eg.lorentz_to_poincare_point(0.4, 0.2)
         self.assertLess(math.hypot(px, py), 1.0)
@@ -77,7 +77,9 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertGreaterEqual(len(lsegs), g_t.num_edges)
 
         g_x = eg.CsrGraph.from_edges(4, [(0, 2), (1, 3)], directed=False)
-        m_tx = eg.ManifoldLayout2d.from_coords("torus", [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]])
+        m_tx = eg.ManifoldLayout2d.from_coords(
+            eg.ManifoldKind.Torus2d, [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
+        )
         self.assertEqual(eg.torus_crossing_number(g_x, m_tx), 1)
         x_tor = eg.crossing_edges_torus(g_x, m_tx)
         self.assertEqual(len(x_tor), 1)
@@ -86,14 +88,14 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
 
         # Spherical & hyperbolic crossing metrics
         m_sx = eg.ManifoldLayout2d.from_coords(
-            "spherical",
+            eg.ManifoldKind.Spherical,
             [[0.0, 1.2], [1.0, 1.2], [0.5, 0.5], [0.5, 2.0]],
         )
         self.assertGreaterEqual(eg.spherical_crossing_number(g_x, m_sx), 0)
         self.assertIsInstance(eg.crossing_edges_spherical(g_x, m_sx), list)
 
         m_hx = eg.ManifoldLayout2d.from_coords(
-            "hyperbolic",
+            eg.ManifoldKind.HyperbolicPoincare,
             [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]],
         )
         self.assertEqual(eg.hyperbolic_crossing_number(g_x, m_hx), 1)
@@ -106,54 +108,54 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         eg.SgdSolver.full(g, iterations=10, seed=42).run(l2_adj)
         hw = np.full(8, 0.1, dtype=np.float64)
         hh = np.full(8, 0.1, dtype=np.float64)
-        m_tor = eg.ManifoldLayout2d.from_layout("torus", l2_adj)
+        m_tor = eg.ManifoldLayout2d.from_layout(eg.ManifoldKind.Torus2d, l2_adj)
 
         all_targets = [
-            "scale_normalized_stress",
-            "sampled_scale_normalized_stress",
-            "crossing_number",
-            "crossing_edges",
-            "crossing_angle",
-            "sampled_crossing_number",
-            "crosslessness",
-            "sampled_crosslessness",
-            "neighborhood_preservation_1hop",
-            "neighborhood_preservation_2hop",
-            "sampled_np1",
-            "sampled_np2",
-            "gabriel_graph_property",
-            "node_resolution",
-            "relative_neighborhood_preservation",
-            "gabriel_graph_preservation",
-            "aspect_ratio",
-            "angular_resolution",
-            "minimum_angle",
-            "minimum_angle_a1",
-            "layout_degeneracy",
-            "ideal_edge_lengths",
-            "prism_distortion",
-            "adjusted_patch_nig",
-            "cluster_area_faithfulness",
-            "landmark_stratified_rta",
-            "distance_consistency",
-            "distribution_consistency",
-            "class_density_measure",
-            "histogram_density_measure",
-            "sepme_knng",
-            "sepme_rng",
-            "sepme_gab",
-            "sepme_gong",
-            "neighborhood_hit",
-            "silhouette_score",
-            "calinski_harabasz_score",
-            "davies_bouldin_score",
-            "cq_kmeans_ari",
-            "cq_kmeans_ami",
-            "cq_hac_hom",
-            "cq_hac_ami",
-            "pairwise_distance_overlap_error",
-            "sprawlter_nn",
-            "nor_metrics",
+            eg.MetricTarget.ScaleNormalizedStress,
+            eg.MetricTarget.SampledScaleNormalizedStress,
+            eg.MetricTarget.CrossingNumber,
+            eg.MetricTarget.CrossingEdges,
+            eg.MetricTarget.CrossingAngle,
+            eg.MetricTarget.SampledCrossingNumber,
+            eg.MetricTarget.Crosslessness,
+            eg.MetricTarget.SampledCrosslessness,
+            eg.MetricTarget.NeighborhoodPreservation1Hop,
+            eg.MetricTarget.NeighborhoodPreservation2Hop,
+            eg.MetricTarget.SampledNp1,
+            eg.MetricTarget.SampledNp2,
+            eg.MetricTarget.GabrielGraphProperty,
+            eg.MetricTarget.NodeResolution,
+            eg.MetricTarget.RelativeNeighborhoodPreservation,
+            eg.MetricTarget.GabrielGraphPreservation,
+            eg.MetricTarget.AspectRatio,
+            eg.MetricTarget.AngularResolution,
+            eg.MetricTarget.MinimumAngle,
+            eg.MetricTarget.MinimumAngleA1,
+            eg.MetricTarget.LayoutDegeneracy,
+            eg.MetricTarget.IdealEdgeLengths,
+            eg.MetricTarget.PrismDistortion,
+            eg.MetricTarget.AdjustedPatchNig,
+            eg.MetricTarget.ClusterAreaFaithfulness,
+            eg.MetricTarget.LandmarkStratifiedRta,
+            eg.MetricTarget.DistanceConsistency,
+            eg.MetricTarget.DistributionConsistency,
+            eg.MetricTarget.ClassDensityMeasure,
+            eg.MetricTarget.HistogramDensityMeasure,
+            eg.MetricTarget.SepmeKnng,
+            eg.MetricTarget.SepmeRng,
+            eg.MetricTarget.SepmeGab,
+            eg.MetricTarget.SepmeGong,
+            eg.MetricTarget.NeighborhoodHit,
+            eg.MetricTarget.SilhouetteScore,
+            eg.MetricTarget.CalinskiHarabaszScore,
+            eg.MetricTarget.DaviesBouldinScore,
+            eg.MetricTarget.CqKmeansAri,
+            eg.MetricTarget.CqKmeansAmi,
+            eg.MetricTarget.CqHacHom,
+            eg.MetricTarget.CqHacAmi,
+            eg.MetricTarget.PairwiseDistanceOverlapError,
+            eg.MetricTarget.SprawlterNn,
+            eg.MetricTarget.NorMetrics,
         ]
         rep = eg.evaluate_metrics(
             g,
@@ -179,7 +181,13 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertIsNone(rep.geodesic_distortion)
 
         rep_m = eg.evaluate_metrics(
-            g, m_tor, ["geodesic_distortion", "torus_crossing_number", "crossing_edges_torus"]
+            g,
+            m_tor,
+            [
+                eg.MetricTarget.GeodesicDistortion,
+                eg.MetricTarget.TorusCrossingNumber,
+                eg.MetricTarget.CrossingEdgesTorus,
+            ],
         )
         self.assertIsNotNone(rep_m.geodesic_distortion)
         self.assertIsNotNone(rep_m.torus_crossing_number)
@@ -228,16 +236,18 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
 
         g_pair = eg.CsrGraph.from_edges(2, [(0, 1)], directed=False)
         ml_extreme = eg.ManifoldLayout2d.from_coords(
-            "hyperbolic_lorentz",
+            eg.ManifoldKind.HyperbolicLorentz,
             np.array([[1e160, 0.0], [1.0, 0.0]], dtype=np.float64),
         )
-        gd_extreme = eg.evaluate_metrics(g_pair, ml_extreme, ["geodesic_distortion"]).geodesic_distortion
+        gd_extreme = eg.evaluate_metrics(
+            g_pair, ml_extreme, [eg.MetricTarget.GeodesicDistortion]
+        ).geodesic_distortion
         assert gd_extreme is not None
         self.assertTrue(math.isfinite(gd_extreme))
         self.assertAlmostEqual(gd_extreme, d160 - 1.0, places=9)
 
         ml_max = eg.ManifoldLayout2d.from_coords(
-            "hyperbolic_lorentz",
+            eg.ManifoldKind.HyperbolicLorentz,
             np.array([[1.5e308, 1.5e308], [-1.5e308, 0.0]], dtype=np.float64),
         )
         poinc_max = ml_max.to_poincare_layout()
@@ -255,7 +265,7 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertAlmostEqual(em_max_y / 1e153, 7.282376575609851, places=10)
 
         ml_off = eg.ManifoldLayout2d.from_coords(
-            "hyperbolic_lorentz",
+            eg.ManifoldKind.HyperbolicLorentz,
             np.array([[1e160, 0.0], [1e160, 1e155]], dtype=np.float64),
         )
         d_before = ml_off.geodesic_distance(0, 1)
@@ -275,7 +285,7 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
             ([[1e200, 5e35], [1e200, -5e35]], 3.0, 165.78612669557128),
         ):
             ml_ext = eg.ManifoldLayout2d.from_coords(
-                "hyperbolic_lorentz", np.array(coords, dtype=np.float64)
+                eg.ManifoldKind.HyperbolicLorentz, np.array(coords, dtype=np.float64)
             )
             d0 = ml_ext.geodesic_distance(0, 1)
             self.assertAlmostEqual(d0, expected_d, places=7)

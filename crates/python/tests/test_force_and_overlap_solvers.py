@@ -67,40 +67,44 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
 
     def test_linlog_and_fr_solvers(self) -> None:
         sig_ll = inspect.signature(eg.LinLogSolver)
-        self.assertEqual(sig_ll.parameters["repulsion_model"].default, "edge_repulsion")
+        self.assertIsNone(sig_ll.parameters["repulsion_model"].default)
         self.assertEqual(sig_ll.parameters["repulsion_exponent"].default, -1.0)
-        self.assertEqual(sig_ll.parameters["dtype"].default, "float64")
+        self.assertIsNone(sig_ll.parameters["dtype"].default)
 
         sig_fr = inspect.signature(eg.FruchtermanReingoldSolver)
-        self.assertEqual(sig_fr.parameters["backend"].default, "exact")
+        self.assertIsNone(sig_fr.parameters["backend"].default)
         self.assertEqual(sig_fr.parameters["theta"].default, 1.2)
 
         graph = _make_barbell(5, bridge_len=2)
         n = graph.num_nodes
         base = _seeded_coords(n, seed=13, scale=2.0)
 
-        for dtype_str in ("float64", "float32"):
-            for rep_model in ("edge_repulsion", "node_repulsion"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            for rep_model in (
+                eg.LinLogRepulsion.EdgeRepulsion,
+                eg.LinLogRepulsion.NodeRepulsion,
+            ):
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
                 ll1 = eg.LinLogSolver(
                     graph,
                     iterations=15,
                     repulsion_model=rep_model,
-                    use_barnes_hut=(rep_model == "edge_repulsion"),
+                    use_barnes_hut=(rep_model == eg.LinLogRepulsion.EdgeRepulsion),
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 ll2 = eg.LinLogSolver(
                     graph,
                     iterations=15,
                     repulsion_model=rep_model,
-                    use_barnes_hut=(rep_model == "edge_repulsion"),
+                    use_barnes_hut=(rep_model == eg.LinLogRepulsion.EdgeRepulsion),
                     seed=7,
-                    dtype=dtype_str,
+                    dtype=dtype_enum,
                 )
                 self.assertEqual(ll1.num_nodes, n)
-                self.assertEqual(ll1.dtype, dtype_str)
+                self.assertEqual(ll1.dtype, dtype_enum)
                 assert ll1.max_displacement is not None
                 self.assertGreater(ll1.max_displacement, 0.0)
                 self.assertIn("LinLogSolver", repr(ll1))
@@ -116,14 +120,18 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 self.assertTrue(ll2.is_finished)
                 np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
-            for backend in ("exact", "barnes_hut", "grid"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+            for backend in (
+                eg.FrBackend.Exact,
+                eg.FrBackend.BarnesHut,
+                eg.FrBackend.Grid,
+            ):
+                l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
                 fr1 = eg.FruchtermanReingoldSolver(
-                    graph, iterations=12, backend=backend, seed=11, dtype=dtype_str
+                    graph, iterations=12, backend=backend, seed=11, dtype=dtype_enum
                 )
                 fr2 = eg.FruchtermanReingoldSolver(
-                    graph, iterations=12, backend=backend, seed=11, dtype=dtype_str
+                    graph, iterations=12, backend=backend, seed=11, dtype=dtype_enum
                 )
                 self.assertGreater(fr1.optimal_distance, 0.0)
                 self.assertGreater(fr1.current_temperature, 0.0)
@@ -136,13 +144,13 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.LinLogSolver(graph, repulsion_model="bad")
+            (TypeError,), lambda: eg.LinLogSolver(graph, repulsion_model="edge_repulsion")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.LinLogSolver(graph, theta=-1.0)
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.FruchtermanReingoldSolver(graph, backend="bad")  # type: ignore[arg-type]
+            (TypeError,), lambda: eg.FruchtermanReingoldSolver(graph, backend="exact")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.FruchtermanReingoldSolver(graph, k=0.0)
@@ -159,9 +167,10 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
         radii = np.full(n, 2.0, dtype=np.float64)
         base = _seeded_coords(n, seed=5, scale=0.2)
 
-        for dtype_str in ("float64", "float32"):
-            l_run = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
-            l_step = eg.Layout2d.from_coords(_to_float_array(base, dtype_str))
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            l_run = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
+            l_step = eg.Layout2d.from_coords(_to_float_array(base, dt_str))
             fa1 = eg.ForceAtlas2Solver(
                 g,
                 iterations=30,
@@ -169,7 +178,7 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 default_node_radius=1.5,
                 node_radii=radii,
                 seed=42,
-                dtype=dtype_str,
+                dtype=dtype_enum,
             )
             fa2 = eg.ForceAtlas2Solver(
                 g,
@@ -178,7 +187,7 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 default_node_radius=1.5,
                 node_radii=radii,
                 seed=42,
-                dtype=dtype_str,
+                dtype=dtype_enum,
             )
             self.assertTrue(fa1.prevent_overlap)
             self.assertEqual(fa1.default_node_radius, 1.5)
@@ -213,9 +222,9 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
 
     def test_gtree_and_forbid_overlap_removal(self) -> None:
         sig_fb = inspect.signature(eg.ForbidOverlapRemoval)
-        self.assertEqual(sig_fb.parameters["variant"].default, "sparse_forbid")
+        self.assertIsNone(sig_fb.parameters["variant"].default)
         sig_fb_rad = inspect.signature(eg.ForbidOverlapRemoval.from_radii)
-        self.assertEqual(sig_fb_rad.parameters["variant"].default, "sparse_forbid")
+        self.assertIsNone(sig_fb_rad.parameters["variant"].default)
 
         n = 12
         rng = np.random.default_rng(77)
@@ -224,17 +233,18 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
         hw = np.full(n, 0.5, dtype=np.float64)
         hh = np.full(n, 0.35, dtype=np.float64)
 
-        for dtype_str in ("float64", "float32"):
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
             for use_radii in (False, True):
-                l_run = eg.Layout2d.from_coords(_to_float_array(coords, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(coords, dtype_str))
+                l_run = eg.Layout2d.from_coords(_to_float_array(coords, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(coords, dt_str))
                 if use_radii:
-                    gt1 = eg.GTreeOverlapRemoval.from_radii(hw, seed=42, dtype=dtype_str)
-                    gt2 = eg.GTreeOverlapRemoval.from_radii(hw, seed=42, dtype=dtype_str)
+                    gt1 = eg.GTreeOverlapRemoval.from_radii(hw, seed=42, dtype=dtype_enum)
+                    gt2 = eg.GTreeOverlapRemoval.from_radii(hw, seed=42, dtype=dtype_enum)
                     check_hh = hw
                 else:
-                    gt1 = eg.GTreeOverlapRemoval(hw, hh, seed=42, dtype=dtype_str)
-                    gt2 = eg.GTreeOverlapRemoval(hw, hh, seed=42, dtype=dtype_str)
+                    gt1 = eg.GTreeOverlapRemoval(hw, hh, seed=42, dtype=dtype_enum)
+                    gt2 = eg.GTreeOverlapRemoval(hw, hh, seed=42, dtype=dtype_enum)
                     check_hh = hh
                 self.assertIn("GTreeOverlapRemoval", repr(gt1))
                 gt1.run(l_run)
@@ -244,14 +254,18 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 self.assertEqual(gt1.last_overlap_count, 0)
                 self.assertEqual(len(eg.rectangle_overlaps(l_run, hw, check_hh)), 0)
 
-            for variant in ("forbid", "forbid_prime", "sparse_forbid"):
-                l_run = eg.Layout2d.from_coords(_to_float_array(coords, dtype_str))
-                l_step = eg.Layout2d.from_coords(_to_float_array(coords, dtype_str))
+            for variant in (
+                eg.ForbidVariant.Forbid,
+                eg.ForbidVariant.ForbidPrime,
+                eg.ForbidVariant.SparseForbid,
+            ):
+                l_run = eg.Layout2d.from_coords(_to_float_array(coords, dt_str))
+                l_step = eg.Layout2d.from_coords(_to_float_array(coords, dt_str))
                 fb1 = eg.ForbidOverlapRemoval(
-                    hw, hh, variant=variant, max_scale_iters=25, sgd_iterations=40, seed=42, dtype=dtype_str
+                    hw, hh, variant=variant, max_scale_iters=25, sgd_iterations=40, seed=42, dtype=dtype_enum
                 )
                 fb2 = eg.ForbidOverlapRemoval(
-                    hw, hh, variant=variant, max_scale_iters=25, sgd_iterations=40, seed=42, dtype=dtype_str
+                    hw, hh, variant=variant, max_scale_iters=25, sgd_iterations=40, seed=42, dtype=dtype_enum
                 )
                 self.assertIn("ForbidOverlapRemoval", repr(fb1))
                 fb1.run(l_run)
@@ -261,32 +275,43 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
                 self.assertEqual(fb1.last_overlap_count, 0)
                 self.assertEqual(len(eg.rectangle_overlaps(l_run, hw, hh)), 0)
 
-            fb_rad = eg.ForbidOverlapRemoval.from_radii(hw, variant="forbid", seed=42, dtype=dtype_str)
-            l_rad = eg.Layout2d.from_coords(_to_float_array(coords, dtype_str))
+            fb_rad = eg.ForbidOverlapRemoval.from_radii(
+                hw, variant=eg.ForbidVariant.Forbid, seed=42, dtype=dtype_enum
+            )
+            l_rad = eg.Layout2d.from_coords(_to_float_array(coords, dt_str))
             fb_rad.run(l_rad)
             self.assertEqual(fb_rad.last_overlap_count, 0)
 
-        # Verify N=80 > sparse_k=30 default behavior matches sparse_forbid and diverges from forbid
+        # Verify N=80 > sparse_k=30 default behavior matches SparseForbid and diverges from Forbid
         coords80 = np.random.default_rng(123).uniform(-0.3, 0.3, size=(80, 2)).astype(np.float64)
         hw80 = np.full(80, 0.25, dtype=np.float64)
         hh80 = np.full(80, 0.25, dtype=np.float64)
-        for dtype_str in ("float64", "float32"):
-            c80 = _to_float_array(coords80, dtype_str)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            dt_str = "float64" if dtype_enum == eg.Dtype.Float64 else "float32"
+            c80 = _to_float_array(coords80, dt_str)
             l_def = eg.Layout2d.from_coords(c80)
             l_sp = eg.Layout2d.from_coords(c80)
             l_fb = eg.Layout2d.from_coords(c80)
-            eg.ForbidOverlapRemoval(hw80, hh80, dtype=dtype_str).step(l_def)
-            eg.ForbidOverlapRemoval(hw80, hh80, variant="sparse_forbid", dtype=dtype_str).step(l_sp)
-            eg.ForbidOverlapRemoval(hw80, hh80, variant="forbid", dtype=dtype_str).step(l_fb)
+            eg.ForbidOverlapRemoval(hw80, hh80, dtype=dtype_enum).step(l_def)
+            eg.ForbidOverlapRemoval(
+                hw80, hh80, variant=eg.ForbidVariant.SparseForbid, dtype=dtype_enum
+            ).step(l_sp)
+            eg.ForbidOverlapRemoval(
+                hw80, hh80, variant=eg.ForbidVariant.Forbid, dtype=dtype_enum
+            ).step(l_fb)
             np.testing.assert_array_equal(l_def.coords(copy=True), l_sp.coords(copy=True))
             self.assertFalse(np.allclose(l_def.coords(copy=True), l_fb.coords(copy=True)))
 
             lr_def = eg.Layout2d.from_coords(c80)
             lr_sp = eg.Layout2d.from_coords(c80)
             lr_fb = eg.Layout2d.from_coords(c80)
-            eg.ForbidOverlapRemoval.from_radii(hw80, dtype=dtype_str).step(lr_def)
-            eg.ForbidOverlapRemoval.from_radii(hw80, variant="sparse_forbid", dtype=dtype_str).step(lr_sp)
-            eg.ForbidOverlapRemoval.from_radii(hw80, variant="forbid", dtype=dtype_str).step(lr_fb)
+            eg.ForbidOverlapRemoval.from_radii(hw80, dtype=dtype_enum).step(lr_def)
+            eg.ForbidOverlapRemoval.from_radii(
+                hw80, variant=eg.ForbidVariant.SparseForbid, dtype=dtype_enum
+            ).step(lr_sp)
+            eg.ForbidOverlapRemoval.from_radii(
+                hw80, variant=eg.ForbidVariant.Forbid, dtype=dtype_enum
+            ).step(lr_fb)
             np.testing.assert_array_equal(lr_def.coords(copy=True), lr_sp.coords(copy=True))
             self.assertFalse(np.allclose(lr_def.coords(copy=True), lr_fb.coords(copy=True)))
 
@@ -300,7 +325,7 @@ class TestForceAndOverlapSolvers(unittest.TestCase):
             (ValueError,), lambda: eg.GTreeOverlapRemoval([1.0], [1.0], compact_t_max=1.0)
         )
         self.assert_no_panic_raises(
-            (ValueError,), lambda: eg.ForbidOverlapRemoval([1.0], [1.0], variant="unknown")
+            (TypeError,), lambda: eg.ForbidOverlapRemoval([1.0], [1.0], variant="sparse_forbid")  # type: ignore[arg-type]
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.ForbidOverlapRemoval([1.0], [1.0], scale_step=0.0)

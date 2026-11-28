@@ -1,20 +1,19 @@
 //! Core SGD constructors, schedule helpers, and polymorphic trait implementations.
 
-use egraph::layout::{SgdScheduleConfig, SgdScheduleKind, SgdSolver, StreamingNegativeConfig};
+use egraph::layout::{SgdScheduleConfig, SgdSolver, StreamingNegativeConfig};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{core_error_to_py, dimension_mismatch_err, unsupported_operation_err};
+use crate::enums::{PySgdScheduleKind, PyTargetKind};
+use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_coords_any, extract_u32_1d,
-    normalize_enum_key,
 };
 use crate::solver_common::vec_f64_to_f32_checked;
 
 use super::layout_dispatch::{
-    SolverTargetKind, dispatch_riemannian_target, impl_riemannian_target_solver,
-    match_riemannian_target,
+    dispatch_riemannian_target, impl_riemannian_target_solver, match_riemannian_target,
 };
 use super::sgd::PySgdSolver;
 
@@ -42,31 +41,16 @@ impl SgdInner {
     }
 }
 
-pub(super) fn parse_sgd_schedule_kind(raw: &str) -> Result<SgdScheduleKind, String> {
-    match normalize_enum_key(raw).as_str() {
-        "exponential" => Ok(SgdScheduleKind::Exponential),
-        "linear" => Ok(SgdScheduleKind::Linear),
-        "quadratic" => Ok(SgdScheduleKind::Quadratic),
-        "reciprocal" => Ok(SgdScheduleKind::Reciprocal),
-        "constant" => Ok(SgdScheduleKind::Constant),
-        "squared" => Ok(SgdScheduleKind::Squared),
-        _ => Err(format!(
-            "unknown SGD schedule {raw:?}; expected 'exponential', 'linear', 'quadratic', 'reciprocal', 'constant', or 'squared'"
-        )),
-    }
-}
-
 pub(super) fn build_schedule_config(
     iterations: usize,
     eps: f64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: f64,
     max_mu: Option<f64>,
 ) -> PyResult<SgdScheduleConfig> {
-    let kind = parse_sgd_schedule_kind(schedule).map_err(unsupported_operation_err)?;
     let cfg = SgdScheduleConfig::new(iterations)
         .with_eps(eps)
-        .with_kind(kind)
+        .with_kind(schedule.to_core())
         .with_step_scale(step_scale)
         .with_max_mu(max_mu);
     cfg.validate().map_err(core_error_to_py)?;
@@ -96,10 +80,10 @@ pub(super) fn build_from_pairs(
     dji: Option<&Bound<'_, PyAny>>,
     wij: Option<&Bound<'_, PyAny>>,
     wji: Option<&Bound<'_, PyAny>>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -195,10 +179,10 @@ pub(super) fn build_from_pairs_with_hinges(
     hinge_dji: Option<&Bound<'_, PyAny>>,
     hinge_wij: Option<&Bound<'_, PyAny>>,
     hinge_wji: Option<&Bound<'_, PyAny>>,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -315,10 +299,10 @@ pub(super) fn build_from_pairs_with_hinges(
 pub(super) fn build_full(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -350,10 +334,10 @@ pub(super) fn build_random_pair(
     py: Python<'_>,
     graph: &PyCsrGraph,
     pairs_per_node: StrictUsize,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -387,10 +371,10 @@ pub(super) fn build_omega(
     embedding: &Bound<'_, PyAny>,
     k: StrictUsize,
     min_dist: StrictF64,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,
@@ -428,14 +412,14 @@ pub(super) fn build_omega(
 pub(super) fn build_streaming_negatives(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: SolverTargetKind,
+    target: PyTargetKind,
     negatives_per_node: StrictUsize,
     target_distance: StrictF64,
     weight: StrictF64,
     hinge_only: bool,
     iterations: StrictUsize,
     eps: StrictF64,
-    schedule: &str,
+    schedule: PySgdScheduleKind,
     step_scale: StrictF64,
     max_mu: Option<StrictF64>,
     seed: StrictU64,

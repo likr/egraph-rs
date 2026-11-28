@@ -7,15 +7,15 @@ use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::errors::{invalid_input_err, non_finite_value_err, unsupported_operation_err};
+use crate::enums::{PyDtype, PyManifoldKind};
+use crate::errors::{invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, ffi_error_to_py,
 };
 use crate::layout_buffers::PyLayout2d;
 
 use super::geodesic::{
-    build_core_f32, build_core_f64, inner_from_core_f32, inner_from_core_f64,
-    manifold_coords_array, manifold_kind_str, parse_manifold_kind,
+    build_core_f32, build_core_f64, inner_from_core_f32, inner_from_core_f64, manifold_coords_array,
 };
 use super::layout_ops::{
     apply_tangent_step_impl, center_poincare_centroid_impl, from_coords_impl, from_layout_impl,
@@ -38,8 +38,7 @@ pub(crate) enum ManifoldLayout2dInner {
     },
 }
 
-/// 2D node coordinate layout constrained to a non-Euclidean manifold (`"hyperbolic"`,
-/// `"hyperbolic_lorentz"`, `"spherical"`, or `"torus"`).
+/// 2D node coordinate layout constrained to a non-Euclidean manifold (`ManifoldKind`).
 #[pyclass(name = "ManifoldLayout2d", module = "egraph._core", from_py_object)]
 #[derive(Clone)]
 pub struct PyManifoldLayout2d {
@@ -68,22 +67,24 @@ impl PyManifoldLayout2d {
     /// Create a zero-initialized `ManifoldLayout2d` of `n` vertices on `kind`.
     #[staticmethod]
     #[pyo3(
-        signature = (kind, n, dtype = ScalarDtype::F64),
-        text_signature = "(kind, n, dtype='float64')"
+        signature = (kind, n, dtype = None),
+        text_signature = "(kind, n, dtype=None)"
     )]
-    fn zeros(kind: &str, n: StrictUsize, dtype: ScalarDtype) -> PyResult<Self> {
-        let mk = parse_manifold_kind(kind).map_err(unsupported_operation_err)?;
+    fn zeros(kind: PyManifoldKind, n: StrictUsize, dtype: Option<ScalarDtype>) -> Self {
+        let mk = kind.to_core();
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let inner = match dtype {
             ScalarDtype::F64 => inner_from_core_f64(ManifoldLayout2d::zeros(mk, n.0)),
             ScalarDtype::F32 => inner_from_core_f32(ManifoldLayout2d::zeros(mk, n.0)),
         };
-        Ok(Self { inner })
+        Self { inner }
     }
 
     /// Create a zero-initialized Poincaré disk `ManifoldLayout2d` for `n` vertices.
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn hyperbolic_poincare(n: StrictUsize, dtype: ScalarDtype) -> Self {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn hyperbolic_poincare(n: StrictUsize, dtype: Option<ScalarDtype>) -> Self {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let mk = ManifoldKind::HyperbolicPoincare;
         let inner = match dtype {
             ScalarDtype::F64 => inner_from_core_f64(ManifoldLayout2d::zeros(mk, n.0)),
@@ -94,8 +95,9 @@ impl PyManifoldLayout2d {
 
     /// Create a zero-initialized Lorentz hyperboloid `ManifoldLayout2d` for `n` vertices.
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn hyperbolic_lorentz(n: StrictUsize, dtype: ScalarDtype) -> Self {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn hyperbolic_lorentz(n: StrictUsize, dtype: Option<ScalarDtype>) -> Self {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let mk = ManifoldKind::HyperbolicLorentz;
         let inner = match dtype {
             ScalarDtype::F64 => inner_from_core_f64(ManifoldLayout2d::zeros(mk, n.0)),
@@ -106,8 +108,9 @@ impl PyManifoldLayout2d {
 
     /// Create a zero-initialized spherical `ManifoldLayout2d` for `n` vertices.
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn spherical(n: StrictUsize, dtype: ScalarDtype) -> Self {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn spherical(n: StrictUsize, dtype: Option<ScalarDtype>) -> Self {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let mk = ManifoldKind::Spherical;
         let inner = match dtype {
             ScalarDtype::F64 => inner_from_core_f64(ManifoldLayout2d::zeros(mk, n.0)),
@@ -118,8 +121,9 @@ impl PyManifoldLayout2d {
 
     /// Create a zero-initialized flat unit torus `ManifoldLayout2d` for `n` vertices.
     #[staticmethod]
-    #[pyo3(signature = (n, dtype = ScalarDtype::F64), text_signature = "(n, dtype='float64')")]
-    fn torus_2d(n: StrictUsize, dtype: ScalarDtype) -> Self {
+    #[pyo3(signature = (n, dtype = None), text_signature = "(n, dtype=None)")]
+    fn torus_2d(n: StrictUsize, dtype: Option<ScalarDtype>) -> Self {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let mk = ManifoldKind::Torus2d;
         let inner = match dtype {
             ScalarDtype::F64 => inner_from_core_f64(ManifoldLayout2d::zeros(mk, n.0)),
@@ -131,7 +135,7 @@ impl PyManifoldLayout2d {
     /// Wrap an existing Euclidean `Layout2d` and project all points onto manifold `kind`.
     #[staticmethod]
     #[pyo3(signature = (kind, layout), text_signature = "(kind, layout)")]
-    fn from_layout(py: Python<'_>, kind: &str, layout: &PyLayout2d) -> PyResult<Self> {
+    fn from_layout(py: Python<'_>, kind: PyManifoldKind, layout: &PyLayout2d) -> PyResult<Self> {
         Ok(Self {
             inner: from_layout_impl(py, kind, layout)?,
         })
@@ -140,7 +144,11 @@ impl PyManifoldLayout2d {
     /// Construct a `ManifoldLayout2d` from an `(N, 2)` array or sequence and project onto `kind`.
     #[staticmethod]
     #[pyo3(signature = (kind, coords), text_signature = "(kind, coords)")]
-    fn from_coords(py: Python<'_>, kind: &str, coords: &Bound<'_, PyAny>) -> PyResult<Self> {
+    fn from_coords(
+        py: Python<'_>,
+        kind: PyManifoldKind,
+        coords: &Bound<'_, PyAny>,
+    ) -> PyResult<Self> {
         Ok(Self {
             inner: from_coords_impl(py, kind, coords)?,
         })
@@ -149,16 +157,16 @@ impl PyManifoldLayout2d {
     /// Create a deterministically seeded safe random initialization on `kind`.
     #[staticmethod]
     #[pyo3(
-        signature = (kind, n, *, scale = StrictF64(0.25), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(kind, n, *, scale=0.25, seed=42, dtype='float64')"
+        signature = (kind, n, *, scale = StrictF64(0.25), seed = StrictU64(42), dtype = None),
+        text_signature = "(kind, n, *, scale=0.25, seed=42, dtype=None)"
     )]
     fn init(
         py: Python<'_>,
-        kind: &str,
+        kind: PyManifoldKind,
         n: StrictUsize,
         scale: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::random_init(py, kind, n, scale, seed, dtype)
     }
@@ -166,17 +174,18 @@ impl PyManifoldLayout2d {
     /// Create a deterministically seeded safe random initialization on `kind`.
     #[staticmethod]
     #[pyo3(
-        signature = (kind, n, *, scale = StrictF64(0.25), seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(kind, n, *, scale=0.25, seed=42, dtype='float64')"
+        signature = (kind, n, *, scale = StrictF64(0.25), seed = StrictU64(42), dtype = None),
+        text_signature = "(kind, n, *, scale=0.25, seed=42, dtype=None)"
     )]
     fn random_init(
         py: Python<'_>,
-        kind: &str,
+        kind: PyManifoldKind,
         n: StrictUsize,
         scale: StrictF64,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         Ok(Self {
             inner: random_init_impl(py, kind, n, scale, seed, dtype)?,
         })
@@ -190,7 +199,7 @@ impl PyManifoldLayout2d {
     )]
     fn from_layout_scaled(
         py: Python<'_>,
-        kind: &str,
+        kind: PyManifoldKind,
         layout: &PyLayout2d,
         max_radius: StrictF64,
     ) -> PyResult<Self> {
@@ -202,15 +211,16 @@ impl PyManifoldLayout2d {
     /// Initialize a 2D torus layout from 4-mode spectral phase coordinates of `graph`.
     #[staticmethod]
     #[pyo3(
-        signature = (graph, *, seed = StrictU64(42), dtype = ScalarDtype::F64),
-        text_signature = "(graph, *, seed=42, dtype='float64')"
+        signature = (graph, *, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, seed=42, dtype=None)"
     )]
     fn torus_spectral_phase_init(
         py: Python<'_>,
         graph: &PyCsrGraph,
         seed: StrictU64,
-        dtype: ScalarDtype,
+        dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
         Ok(Self {
             inner: torus_spectral_phase_init_impl(py, graph, seed, dtype)?,
         })
@@ -221,19 +231,19 @@ impl PyManifoldLayout2d {
         self.clone()
     }
 
-    /// Canonical manifold kind name.
+    /// Canonical `ManifoldKind` variant.
     #[getter]
-    fn kind(&self) -> &'static str {
+    fn kind(&self) -> PyManifoldKind {
         match &self.inner {
-            ManifoldLayout2dInner::F64 { kind, .. } => manifold_kind_str(*kind),
-            ManifoldLayout2dInner::F32 { kind, .. } => manifold_kind_str(*kind),
+            ManifoldLayout2dInner::F64 { kind, .. } => PyManifoldKind::from_core(*kind),
+            ManifoldLayout2dInner::F32 { kind, .. } => PyManifoldKind::from_core(*kind),
         }
     }
 
-    /// Scalar coordinate precision (`"float64"` or `"float32"`).
+    /// Scalar coordinate precision (`Dtype.Float64` or `Dtype.Float32`).
     #[getter]
-    fn dtype(&self) -> &'static str {
-        self.dtype_enum().as_str()
+    fn dtype(&self) -> PyDtype {
+        self.dtype_enum().to_py()
     }
 
     /// Physical geodesic scale factor (`> 0`).
@@ -486,10 +496,10 @@ impl PyManifoldLayout2d {
     /// Return a concise string representation of the `ManifoldLayout2d`.
     fn __repr__(&self) -> String {
         format!(
-            "ManifoldLayout2d(kind='{}', len={}, dtype='{}')",
-            self.kind(),
+            "ManifoldLayout2d(kind={}, len={}, dtype={})",
+            self.kind().repr_str(),
             self.__len__(),
-            self.dtype()
+            self.dtype().repr_str()
         )
     }
 }

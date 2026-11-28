@@ -187,7 +187,7 @@ class TestInteropEndToEndWorkflows(unittest.TestCase):
         init = eg.pivot_mds_init(csr, num_pivots=16, seed=42)
         tsnet = eg.TsNetSolver.pure_2hop(
             csr,
-            backend="exact",
+            backend=eg.TsNetBackend.Exact,
             stage_iterations=(10, 10, 10),
             seed=42,
         )
@@ -212,7 +212,10 @@ class TestInteropEndToEndWorkflows(unittest.TestCase):
         metrics = eg.evaluate_metrics(
             csr,
             layout_gumap,
-            ["neighborhood_preservation_2hop", "scale_normalized_stress"],
+            [
+                eg.MetricTarget.NeighborhoodPreservation2Hop,
+                eg.MetricTarget.ScaleNormalizedStress,
+            ],
         )
         self.assertTrue(np.isfinite(metrics["neighborhood_preservation_2hop"]))
         self.assertTrue(np.isfinite(metrics["scale_normalized_stress"]))

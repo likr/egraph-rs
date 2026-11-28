@@ -380,7 +380,7 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         h_0d = eg.build_hybrid_adaptive_knn(g13, coords13, np.array(3.0), k=4, max_row_k=6).knn
         self.assertEqual(h_0d.num_nodes, 13)
         ts_0d = eg.TsNetSolver.from_knn(
-            knn, np.array(3.0), backend="barnes_hut", stage_iterations=(1, 1, 1)
+            knn, np.array(3.0), backend=eg.TsNetBackend.BarnesHut, stage_iterations=(1, 1, 1)
         )
         self.assertEqual(ts_0d.num_nodes, 16)
 

@@ -56,17 +56,17 @@ class TestCoreLayoutApiParity(unittest.TestCase):
         np.testing.assert_array_equal(orig_ids, np.array([0, 1, 2], dtype=np.uint32))
 
     def test_layout2d_and_layoutnd_parity_f64_and_f32(self) -> None:
-        for dtype in ("float64", "float32"):
-            empty = eg.Layout2d.zeros(0, dtype=dtype)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            empty = eg.Layout2d.zeros(0, dtype=dtype_enum)
             self.assertTrue(empty.is_empty())
 
-            layout = eg.Layout2d.zeros(4, dtype=dtype)
+            layout = eg.Layout2d.zeros(4, dtype=dtype_enum)
             self.assertEqual(layout.num_nodes, 4)
             self.assertFalse(layout.is_empty())
 
-            l_init = eg.Layout2d.init(5, seed=42, dtype=dtype)
+            l_init = eg.Layout2d.init(5, seed=42, dtype=dtype_enum)
             self.assertEqual(l_init.num_nodes, 5)
-            self.assertEqual(l_init.dtype, dtype)
+            self.assertEqual(l_init.dtype, dtype_enum)
             self.assertTrue(l_init.is_all_finite())
             copied = l_init.copy_coords()
             self.assertEqual(copied.shape, (5, 2))
@@ -86,11 +86,11 @@ class TestCoreLayoutApiParity(unittest.TestCase):
             )
             self.assertAlmostEqual(pooled_std, 2.0, places=4)
 
-            nd = eg.LayoutNd.zeros(4, 3, dtype=dtype)
+            nd = eg.LayoutNd.zeros(4, 3, dtype=dtype_enum)
             self.assertEqual(len(nd), 4)
             self.assertEqual(nd.num_nodes, 4)
             self.assertEqual(nd.dims, 3)
-            self.assertEqual(nd.dtype, dtype)
+            self.assertEqual(nd.dtype, dtype_enum)
             self.assertFalse(nd.is_empty())
             self.assertTrue(nd.is_all_finite())
 
@@ -98,25 +98,25 @@ class TestCoreLayoutApiParity(unittest.TestCase):
             view[2, 1] = 7.25
             np.testing.assert_allclose(nd.coords(copy=True)[2, 1], 7.25, rtol=1e-5)
 
-            np_dtype = np.float64 if dtype == "float64" else np.float32
+            np_dtype = np.float64 if dtype_enum == eg.Dtype.Float64 else np.float32
             nd2 = eg.LayoutNd.from_coords(np.ones((3, 5), dtype=np_dtype))
             self.assertEqual(nd2.dims, 5)
-            self.assertEqual(nd2.dtype, dtype)
+            self.assertEqual(nd2.dtype, dtype_enum)
 
     def test_manifold_layout_and_distances(self) -> None:
-        for dtype in ("float64", "float32"):
-            hyp = eg.ManifoldLayout2d.hyperbolic_poincare(3, dtype=dtype)
-            self.assertEqual(hyp.kind, "hyperbolic")
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            hyp = eg.ManifoldLayout2d.hyperbolic_poincare(3, dtype=dtype_enum)
+            self.assertEqual(hyp.kind, eg.ManifoldKind.HyperbolicPoincare)
             self.assertEqual(hyp.num_nodes, 3)
-            self.assertEqual(hyp.dtype, dtype)
-            sph = eg.ManifoldLayout2d.spherical(2, dtype=dtype)
-            self.assertEqual(sph.kind, "spherical")
+            self.assertEqual(hyp.dtype, dtype_enum)
+            sph = eg.ManifoldLayout2d.spherical(2, dtype=dtype_enum)
+            self.assertEqual(sph.kind, eg.ManifoldKind.Spherical)
             self.assertEqual(sph.num_nodes, 2)
-            tor = eg.ManifoldLayout2d.torus_2d(2, dtype=dtype)
-            self.assertEqual(tor.kind, "torus")
+            tor = eg.ManifoldLayout2d.torus_2d(2, dtype=dtype_enum)
+            self.assertEqual(tor.kind, eg.ManifoldKind.Torus2d)
             self.assertEqual(tor.num_nodes, 2)
 
-            m = eg.ManifoldLayout2d.zeros("hyperbolic", 3, dtype=dtype)
+            m = eg.ManifoldLayout2d.zeros(eg.ManifoldKind.HyperbolicPoincare, 3, dtype=dtype_enum)
             m.set_point(0, 0.1, 0.2)
             m.set_point(1, -0.15, 0.25)
             self.assertTrue(m.is_all_finite())
@@ -205,14 +205,14 @@ class TestDatasetSpatialMetricsApiParity(unittest.TestCase):
         iel = eg.ideal_edge_lengths_with_unit(g, layout, unit_edge_length=1.0)
         self.assertGreaterEqual(iel, 0.0)
         m = eg.evaluate_metrics(
-            g, layout, ["ideal_edge_lengths"], ideal_edge_length=2.0
+            g, layout, [eg.MetricTarget.IdealEdgeLengths], ideal_edge_length=2.0
         )
         self.assertGreater(m["ideal_edge_lengths"], 0.0)
 
         g_w = eg.CsrGraph.from_edges(2, [(0, 1)], weights=[1.0])
         l_w = eg.Layout2d.from_coords([[0.0, 0.0], [2.5, 0.0]])
         mw = eg.evaluate_metrics(
-            g_w, l_w, ["ideal_edge_lengths"], ideal_edge_length=2.5
+            g_w, l_w, [eg.MetricTarget.IdealEdgeLengths], ideal_edge_length=2.5
         )
         self.assertAlmostEqual(mw["ideal_edge_lengths"], 0.0, places=12)
 
@@ -225,14 +225,14 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
     def test_linalg_and_neighborhood_functions(self) -> None:
         g = _grid_graph(3, 3)
 
-        for dtype in ("float64", "float32"):
-            cmds = eg.classical_mds_2d(g, dtype=dtype)
-            self.assertEqual(cmds.dtype, dtype)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            cmds = eg.classical_mds_2d(g, dtype=dtype_enum)
+            self.assertEqual(cmds.dtype, dtype_enum)
             self.assertTrue(cmds.is_all_finite())
 
-            rmds = eg.rd_mds(g, dims=3, seed=42, dtype=dtype)
+            rmds = eg.rd_mds(g, dims=3, seed=42, dtype=dtype_enum)
             self.assertEqual(rmds.dims, 3)
-            self.assertEqual(rmds.dtype, dtype)
+            self.assertEqual(rmds.dtype, dtype_enum)
 
             eg.normalize_layout_2d(cmds, target_std=1.5, seed=42)
             self.assertAlmostEqual(
@@ -240,7 +240,7 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
             )
 
             rep_dist = eg.all_pairs_bfs(g)[:, :4]
-            rep_nd = eg.representative_mds(rep_dist, dims=2, dtype=dtype)
+            rep_nd = eg.representative_mds(rep_dist, dims=2, dtype=dtype_enum)
             self.assertEqual(rep_nd.num_nodes, 9)
             self.assertEqual(rep_nd.dims, 2)
 
@@ -291,17 +291,17 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
     def test_solvers_tsnet_tfdp_ibumap_options_and_getters(self) -> None:
         g = _grid_graph(3, 3)
 
-        for dtype in ("float64", "float32"):
-            layout = eg.pivot_mds_init(g, num_pivots=5, seed=42, dtype=dtype)
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            layout = eg.pivot_mds_init(g, num_pivots=5, seed=42, dtype=dtype_enum)
 
             tsnet = eg.TsNetSolver.from_graph_partial_bfs(
                 g,
                 k=4,
                 uniform_perplexity=3.0,
-                backend="fit_fft",
+                backend=eg.TsNetBackend.FitFft,
                 stage_iterations=(2, 2, 2),
                 seed=42,
-                dtype=dtype,
+                dtype=dtype_enum,
             )
             self.assertIsNone(tsnet.last_fft_stats())
             tsnet.step(layout)
@@ -311,14 +311,14 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
 
             tfdp = eg.TFdpSolver(
                 g,
-                backend="ib_fft",
+                backend=eg.FieldRepulsionBackend.IbFft,
                 iterations=5,
-                interpolation_order=3,
+                interpolation_order=eg.InterpolationOrder.Cubic,
                 intervals=16,
                 min_grid_dim=32,
                 max_grid_dim=128,
                 seed=42,
-                dtype=dtype,
+                dtype=dtype_enum,
             )
             self.assertEqual(tfdp.num_edges, g.nnz)
             self.assertEqual(tfdp.total_fft_2d_calls, 0)
@@ -339,14 +339,14 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
                 t2=None,
                 alpha=None,
                 beta_floor=None,
-                backend="ib_fft",
+                backend=eg.FieldRepulsionBackend.IbFft,
                 iterations=5,
-                interpolation_order=1,
+                interpolation_order=eg.InterpolationOrder.Bilinear,
                 intervals=16,
                 min_grid_dim=32,
                 max_grid_dim=128,
                 seed=42,
-                dtype=dtype,
+                dtype=dtype_enum,
             )
             self.assertGreater(ibumap.num_edges, 0)
             self.assertIsNotNone(ibumap.a)
@@ -369,13 +369,22 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
         self.assertGreaterEqual(d_stats["degree"], 40)
         gm_default = eg.GuMapSolver.from_graph_dog(g, min_degree=1, jl_dim=8, iterations=3)
         self.assertEqual(len(gm_default.ab), 2)
-        ib_default = eg.IbUmapSolver(g, min_degree=1, jl_dim=8, backend="exact", iterations=3)
+        ib_default = eg.IbUmapSolver(
+            g, min_degree=1, jl_dim=8, backend=eg.FieldRepulsionBackend.Exact, iterations=3
+        )
         self.assertIsNotNone(ib_default.ab)
 
         l_m = eg.pivot_mds_init(g, num_pivots=5, seed=42)
-        ev_def = eg.evaluate_metrics(g, l_m, ["sampled_sns", "sampled_crossing_number"])
+        ev_def = eg.evaluate_metrics(
+            g, l_m, [eg.MetricTarget.SampledScaleNormalizedStress, eg.MetricTarget.SampledCrossingNumber]
+        )
         ev_exp = eg.evaluate_metrics(
-            g, l_m, ["sampled_sns", "sampled_crossing_number"], num_pivots=64, num_samples=4096, seed=42
+            g,
+            l_m,
+            [eg.MetricTarget.SampledScaleNormalizedStress, eg.MetricTarget.SampledCrossingNumber],
+            num_pivots=64,
+            num_samples=4096,
+            seed=42,
         )
         self.assertEqual(ev_def.to_dict(), ev_exp.to_dict())
 
