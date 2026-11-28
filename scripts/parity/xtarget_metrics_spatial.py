@@ -31,15 +31,15 @@ def run_cross_target_metrics_spatial_parity(
     payload: list[dict[str, Any]] = []
     py_results: dict[str, dict[str, Any]] = {}
     targets = [
-        "sns",
-        "crossing_number",
-        "np1",
-        "np2",
-        "sampled_np1",
-        "sampled_np2",
-        "drng",
-        "dgg",
-        "aspect_ratio",
+        eg.MetricTarget.ScaleNormalizedStress,
+        eg.MetricTarget.CrossingNumber,
+        eg.MetricTarget.NeighborhoodPreservation1Hop,
+        eg.MetricTarget.NeighborhoodPreservation2Hop,
+        eg.MetricTarget.SampledNp1,
+        eg.MetricTarget.SampledNp2,
+        eg.MetricTarget.RelativeNeighborhoodPreservation,
+        eg.MetricTarget.GabrielGraphPreservation,
+        eg.MetricTarget.AspectRatio,
     ]
 
     for name, spec in fixtures.items():
@@ -102,7 +102,17 @@ for (const c of spec) {
   const rep = mod.evaluateMetrics(
     g,
     l,
-    ['sns', 'crossingNumber', 'np1', 'np2', 'sampledNp1', 'sampledNp2', 'drng', 'dgg', 'aspectRatio'],
+    [
+      mod.MetricTarget.ScaleNormalizedStress,
+      mod.MetricTarget.CrossingNumber,
+      mod.MetricTarget.NeighborhoodPreservation1Hop,
+      mod.MetricTarget.NeighborhoodPreservation2Hop,
+      mod.MetricTarget.SampledNp1,
+      mod.MetricTarget.SampledNp2,
+      mod.MetricTarget.RelativeNeighborhoodPreservation,
+      mod.MetricTarget.GabrielGraphPreservation,
+      mod.MetricTarget.AspectRatio,
+    ],
     { numPivots: 4, numSamples: 5, seed: 42 },
   );
   const rec = rep.toRecord();

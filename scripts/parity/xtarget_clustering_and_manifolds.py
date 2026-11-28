@@ -67,24 +67,42 @@ def run_cross_target_clustering_manifold_parity(
     man_sph_init_f32 = (man_init_f32 + 1.5).astype(np.float32)
     man_py32: dict[str, dict[str, Any]] = {}
     man_py64: dict[str, dict[str, Any]] = {}
-    for kind in ("hyperbolic", "spherical", "torus"):
-        m_step_scale = 0.02 if kind == "torus" else (0.2 if kind == "spherical" else 1.0)
-        m_init = man_sph_init_f32 if kind == "spherical" else man_init_f32
-        ml32 = eg.ManifoldLayout2d.from_coords(kind, m_init)
+    for kind_key, kind_enum in (
+        ("hyperbolic", eg.ManifoldKind.HyperbolicPoincare),
+        ("spherical", eg.ManifoldKind.Spherical),
+        ("torus", eg.ManifoldKind.Torus2d),
+    ):
+        m_step_scale = 0.02 if kind_key == "torus" else (0.2 if kind_key == "spherical" else 1.0)
+        m_init = man_sph_init_f32 if kind_key == "spherical" else man_init_f32
+        ml32 = eg.ManifoldLayout2d.from_coords(kind_enum, m_init)
         sgd_m32 = eg.SgdSolver.full(
-            g16, target="manifold2d", iterations=10, eps=0.01, schedule="exponential", step_scale=m_step_scale, seed=42, dtype="float32"
+            g16,
+            target=eg.TargetKind.Manifold2d,
+            iterations=10,
+            eps=0.01,
+            schedule=eg.SgdScheduleKind.Exponential,
+            step_scale=m_step_scale,
+            seed=42,
+            dtype=eg.Dtype.Float32,
         )
         sgd_m32.run(ml32)
-        man_py32[kind] = {
+        man_py32[kind_key] = {
             "coords": ml32.coords(),
             "dist": float(ml32.geodesic_distance(0, 15)),
         }
-        ml64 = eg.ManifoldLayout2d.from_coords(kind, m_init.astype(np.float64))
+        ml64 = eg.ManifoldLayout2d.from_coords(kind_enum, m_init.astype(np.float64))
         sgd_m64 = eg.SgdSolver.full(
-            g16, target="manifold2d", iterations=10, eps=0.01, schedule="exponential", step_scale=m_step_scale, seed=42, dtype="float64"
+            g16,
+            target=eg.TargetKind.Manifold2d,
+            iterations=10,
+            eps=0.01,
+            schedule=eg.SgdScheduleKind.Exponential,
+            step_scale=m_step_scale,
+            seed=42,
+            dtype=eg.Dtype.Float64,
         )
         sgd_m64.run(ml64)
-        man_py64[kind] = {
+        man_py64[kind_key] = {
             "coords": ml64.coords(),
             "dist": float(ml64.geodesic_distance(0, 15)),
         }
@@ -122,13 +140,17 @@ const manInit = new Float32Array(spec.man_init16);
 const manSphInit = new Float32Array(spec.man_sph_init16);
 
 const manifolds = {};
-for (const [pyKind, wasmKind] of [['hyperbolic', 'hyperbolicPoincare'], ['spherical', 'spherical'], ['torus', 'torus']]) {
+for (const [pyKind, wasmKind] of [
+  ['hyperbolic', mod.ManifoldKind.HyperbolicPoincare],
+  ['spherical', mod.ManifoldKind.Spherical],
+  ['torus', mod.ManifoldKind.Torus2d],
+]) {
   const mStepScale = pyKind === 'torus' ? 0.02 : (pyKind === 'spherical' ? 0.2 : 1.0);
   const mInit = pyKind === 'spherical' ? manSphInit : manInit;
   const mlRun = mod.ManifoldLayout2d.fromCoords(wasmKind, mInit);
   const mlStep = mod.ManifoldLayout2d.fromCoords(wasmKind, mInit);
-  const sRun = mod.SgdSolver.full(g16, { target: 'manifold2d', iterations: 10, eps: 0.01, kind: 'exponential', stepScale: mStepScale, seed: 42 });
-  const sStep = mod.SgdSolver.full(g16, { target: 'manifold2d', iterations: 10, eps: 0.01, kind: 'exponential', stepScale: mStepScale, seed: 42 });
+  const sRun = mod.SgdSolver.full(g16, { target: mod.TargetKind.Manifold2d, iterations: 10, eps: 0.01, kind: mod.SgdScheduleKind.Exponential, stepScale: mStepScale, seed: 42 });
+  const sStep = mod.SgdSolver.full(g16, { target: mod.TargetKind.Manifold2d, iterations: 10, eps: 0.01, kind: mod.SgdScheduleKind.Exponential, stepScale: mStepScale, seed: 42 });
   sRun.run(mlRun);
   sStep.runSteps(mlStep, 4);
   while (!sStep.isFinished) sStep.step(mlStep);

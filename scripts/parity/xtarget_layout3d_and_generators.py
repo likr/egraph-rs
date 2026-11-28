@@ -42,7 +42,7 @@ def run_cross_target_layout3d_generators_parity(
     zs_f32 = init3_f32[:, 2].copy()
 
     # 1. Layout3d lifecycle: zeros, init, from_coords, from_xyz, x/y/z/set_x/y/z, normalize_std, coords
-    l3_zeros = eg.Layout3d.zeros(4, dtype="float32")
+    l3_zeros = eg.Layout3d.zeros(4, dtype=eg.Dtype.Float32)
     assert l3_zeros.num_nodes == 4 and not l3_zeros.is_empty()
     l3_zeros.set_x(1, 0.25)
     l3_zeros.set_y(1, -0.5)
@@ -51,7 +51,7 @@ def run_cross_target_layout3d_generators_parity(
     assert abs(l3_zeros.y(1) + 0.5) < 1e-6
     assert abs(l3_zeros.z(1) - 0.75) < 1e-6
 
-    l3_init = eg.Layout3d.init(16, seed=42, scale=0.9, dtype="float32")
+    l3_init = eg.Layout3d.init(16, seed=42, scale=0.9, dtype=eg.Dtype.Float32)
     l3_init.normalize_std(1.0)
     assert l3_init.is_all_finite()
     l3_init_py = l3_init.coords(copy=True).ravel()
@@ -60,10 +60,10 @@ def run_cross_target_layout3d_generators_parity(
     l3_from_xyz = eg.Layout3d.from_xyz(xs_f32, ys_f32, zs_f32)
     assert np.array_equal(l3_from_coords.coords(copy=True), l3_from_xyz.coords(copy=True))
 
-    # 2. 3D solvers with target="layout3d" (run vs run_steps + step equivalence)
+    # 2. 3D solvers with target=TargetKind.Layout3d (run vs run_steps + step equivalence)
     def run_3d_pair(mk: Any, chunk: int) -> Any:
         sr, ss = mk(), mk()
-        assert sr.target == "layout3d"
+        assert sr.target == eg.TargetKind.Layout3d
         lr = eg.Layout3d.from_coords(init3_f32)
         ls = eg.Layout3d.from_coords(init3_f32)
         sr.run(lr)
@@ -76,26 +76,26 @@ def run_cross_target_layout3d_generators_parity(
 
     lm16 = eg.compute_regularized_dog_varadhan_landmarks(g16, degree=15, num_landmarks=8, seed=42)
     solvers_3d_py: dict[str, Any] = {
-        "sgd": run_3d_pair(lambda: eg.SgdSolver.full(g16, target="layout3d", iterations=6, seed=42, dtype="float32"), 2),
-        "sgd2": run_3d_pair(lambda: eg.Sgd2Solver(g16, target="layout3d", iterations=6, batch_size=8, seed=42, dtype="float32"), 2),
-        "pacmap": run_3d_pair(lambda: eg.PacmapGraphSolver.with_landmarks(g16, lm16, target="layout3d", n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype="float32"), 2),
-        "largevis": run_3d_pair(lambda: eg.LargeVisSolver(g16, target="layout3d", iterations=6, negative_samples=2, seed=42, dtype="float32"), 2),
-        "drgraph": run_3d_pair(lambda: eg.DrGraphSolver(g16, target="layout3d", iterations=6, negative_samples=2, seed=42, dtype="float32"), 2),
-        "graph_cne": run_3d_pair(lambda: eg.GraphCneSolver(g16, target="layout3d", iterations=6, negative_samples=2, seed=42, dtype="float32"), 2),
-        "snap_t_fdp": run_3d_pair(lambda: eg.SnapTFdpSolver(g16, target="layout3d", iterations=6, negatives_per_edge=2, seed=42, dtype="float32"), 2),
-        "tsnet_exact": run_3d_pair(lambda: eg.TsNetSolver.pure_2hop(g16, target="layout3d", backend="exact", stage_iterations=(2, 2, 2), seed=42, dtype="float32"), 2),
-        "tsnet_bh": run_3d_pair(lambda: eg.TsNetSolver.pure_2hop(g16, target="layout3d", backend="barnes_hut", stage_iterations=(2, 2, 2), theta=0.5, seed=42, dtype="float32"), 2),
-        "tfdp_exact": run_3d_pair(lambda: eg.TFdpSolver(g16, target="layout3d", backend="exact", iterations=6, seed=42, dtype="float32"), 2),
-        "tfdp_bh": run_3d_pair(lambda: eg.TFdpSolver(g16, target="layout3d", backend="barnes_hut", iterations=6, theta=0.5, seed=42, dtype="float32"), 2),
-        "gumap": run_3d_pair(lambda: eg.GuMapSolver.from_graph_dog(g16, target="layout3d", max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=6, learning_rate=0.2, seed=42, dtype="float32"), 2),
-        "fa2": run_3d_pair(lambda: eg.ForceAtlas2Solver(g16, target="layout3d", backend="barnes_hut", iterations=6, theta=0.5, seed=42, dtype="float32"), 2),
-        "linlog": run_3d_pair(lambda: eg.LinLogSolver(g16, target="layout3d", backend="barnes_hut", iterations=6, theta=0.5, seed=42, dtype="float32"), 2),
-        "yh": run_3d_pair(lambda: eg.YifanHuSolver(g16, target="layout3d", backend="barnes_hut", max_iterations_per_level=6, min_coarsen_size=6, theta=0.5, seed=42, dtype="float32"), 3),
-        "fr_exact": run_3d_pair(lambda: eg.FruchtermanReingoldSolver(g16, target="layout3d", backend="exact", iterations=6, seed=42, dtype="float32"), 2),
-        "fr_bh": run_3d_pair(lambda: eg.FruchtermanReingoldSolver(g16, target="layout3d", backend="barnes_hut", iterations=6, theta=0.5, seed=42, dtype="float32"), 2),
-        "maxent": run_3d_pair(lambda: eg.MaxentStressSolver(g16, target="layout3d", backend="barnes_hut", stages=2, steps_per_stage=3, theta=0.5, seed=42, dtype="float32"), 2),
-        "sm_pcg": run_3d_pair(lambda: eg.StressMajorizationSolver.from_graph(g16, target="layout3d", backend="euclidean_pcg", max_iterations=8, dtype="float32"), 3),
-        "kk": run_3d_pair(lambda: eg.KamadaKawaiSolver.from_graph(g16, target="layout3d", max_iterations=8, eps=1e-3, max_inner_iters=25, dtype="float32"), 3),
+        "sgd": run_3d_pair(lambda: eg.SgdSolver.full(g16, target=eg.TargetKind.Layout3d, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        "sgd2": run_3d_pair(lambda: eg.Sgd2Solver(g16, target=eg.TargetKind.Layout3d, iterations=6, batch_size=8, seed=42, dtype=eg.Dtype.Float32), 2),
+        "pacmap": run_3d_pair(lambda: eg.PacmapGraphSolver.with_landmarks(g16, lm16, target=eg.TargetKind.Layout3d, n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32), 2),
+        "largevis": run_3d_pair(lambda: eg.LargeVisSolver(g16, target=eg.TargetKind.Layout3d, iterations=6, negative_samples=2, seed=42, dtype=eg.Dtype.Float32), 2),
+        "drgraph": run_3d_pair(lambda: eg.DrGraphSolver(g16, target=eg.TargetKind.Layout3d, iterations=6, negative_samples=2, seed=42, dtype=eg.Dtype.Float32), 2),
+        "graph_cne": run_3d_pair(lambda: eg.GraphCneSolver(g16, target=eg.TargetKind.Layout3d, iterations=6, negative_samples=2, seed=42, dtype=eg.Dtype.Float32), 2),
+        "snap_t_fdp": run_3d_pair(lambda: eg.SnapTFdpSolver(g16, target=eg.TargetKind.Layout3d, iterations=6, negatives_per_edge=2, seed=42, dtype=eg.Dtype.Float32), 2),
+        "tsnet_exact": run_3d_pair(lambda: eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32), 2),
+        "tsnet_bh": run_3d_pair(lambda: eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.BarnesHut, stage_iterations=(2, 2, 2), theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "tfdp_exact": run_3d_pair(lambda: eg.TFdpSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        "tfdp_bh": run_3d_pair(lambda: eg.TFdpSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.FieldRepulsionBackend.BarnesHut, iterations=6, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "gumap": run_3d_pair(lambda: eg.GuMapSolver.from_graph_dog(g16, target=eg.TargetKind.Layout3d, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=6, learning_rate=0.2, seed=42, dtype=eg.Dtype.Float32), 2),
+        "fa2": run_3d_pair(lambda: eg.ForceAtlas2Solver(g16, target=eg.TargetKind.Layout3d, backend=eg.ForceBackend.BarnesHut, iterations=6, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "linlog": run_3d_pair(lambda: eg.LinLogSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.ForceBackend.BarnesHut, iterations=6, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "yh": run_3d_pair(lambda: eg.YifanHuSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.ForceBackend.BarnesHut, max_iterations_per_level=6, min_coarsen_size=6, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 3),
+        "fr_exact": run_3d_pair(lambda: eg.FruchtermanReingoldSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.FrBackend.Exact, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        "fr_bh": run_3d_pair(lambda: eg.FruchtermanReingoldSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.FrBackend.BarnesHut, iterations=6, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "maxent": run_3d_pair(lambda: eg.MaxentStressSolver(g16, target=eg.TargetKind.Layout3d, backend=eg.ForceBackend.BarnesHut, stages=2, steps_per_stage=3, theta=0.5, seed=42, dtype=eg.Dtype.Float32), 2),
+        "sm_pcg": run_3d_pair(lambda: eg.StressMajorizationSolver.from_graph(g16, target=eg.TargetKind.Layout3d, backend=eg.StressMajorizationBackend.EuclideanPcg, max_iterations=8, dtype=eg.Dtype.Float32), 3),
+        "kk": run_3d_pair(lambda: eg.KamadaKawaiSolver.from_graph(g16, target=eg.TargetKind.Layout3d, max_iterations=8, eps=1e-3, max_inner_iters=25, dtype=eg.Dtype.Float32), 3),
     }
 
     # 3. EdgePolylines + FdebSolver (2D & 3D) with Python GC safety after dropping inputs
@@ -123,28 +123,28 @@ def run_cross_target_layout3d_generators_parity(
 
     # 4. LayoutGenerator classes (2D and 3D)
     gens_py: dict[str, Any] = {
-        "pivot_2d": eg.PivotMds(g16, target="layout2d", num_pivots=6, seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "pivot_3d": eg.PivotMds(g16, target="layout3d", num_pivots=6, seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "classical_2d": eg.ClassicalMds(g16, target="layout2d", dtype="float32").generate().coords(copy=True).ravel(),
-        "classical_3d": eg.ClassicalMds(g16, target="layout3d", dtype="float32").generate().coords(copy=True).ravel(),
-        "hde_2d": eg.Hde(g16, target="layout2d", dimensions=6, seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "hde_3d": eg.Hde(g16, target="layout3d", dimensions=6, seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "rdmds_2d": eg.RdMds(g16, target="layout2d", seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "rdmds_3d": eg.RdMds(g16, target="layout3d", seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "koren_2d": eg.KorenSpectral(g16, target="layout2d", seed=42, dtype="float32").generate().coords(copy=True).ravel(),
-        "koren_3d": eg.KorenSpectral(g16, target="layout3d", seed=42, dtype="float32").generate().coords(copy=True).ravel(),
+        "pivot_2d": eg.PivotMds(g16, target=eg.TargetKind.Layout2d, num_pivots=6, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "pivot_3d": eg.PivotMds(g16, target=eg.TargetKind.Layout3d, num_pivots=6, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "classical_2d": eg.ClassicalMds(g16, target=eg.TargetKind.Layout2d, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "classical_3d": eg.ClassicalMds(g16, target=eg.TargetKind.Layout3d, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "hde_2d": eg.Hde(g16, target=eg.TargetKind.Layout2d, dimensions=6, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "hde_3d": eg.Hde(g16, target=eg.TargetKind.Layout3d, dimensions=6, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "rdmds_2d": eg.RdMds(g16, target=eg.TargetKind.Layout2d, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "rdmds_3d": eg.RdMds(g16, target=eg.TargetKind.Layout3d, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "koren_2d": eg.KorenSpectral(g16, target=eg.TargetKind.Layout2d, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
+        "koren_3d": eg.KorenSpectral(g16, target=eg.TargetKind.Layout3d, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
         "coarse_backbone": eg.CoarseBackbone(
             g16_bb,
             max_coarse_nodes=4,
-            edge_length_mode="resistance_curvature_flow",
-            distance_backend="rhgh",
+            edge_length_mode=eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+            distance_backend=eg.CoarseDistanceBackend.Rhgh,
             coarse_t_max=20,
             seed=42,
-            dtype="float32",
+            dtype=eg.Dtype.Float32,
         ).generate().fine_layout.coords(copy=True).ravel(),
-        "sfc_coords": eg.SfcLayout(g16, curve="hilbert", seed=42, dtype="float32").generate().coords(copy=True).ravel(),
+        "sfc_coords": eg.SfcLayout(g16, curve=eg.SfcCurveKind.Hilbert, seed=42, dtype=eg.Dtype.Float32).generate().coords(copy=True).ravel(),
     }
-    sfc_g = eg.SfcLayout(g16, curve="hilbert", seed=42, dtype="float32")
+    sfc_g = eg.SfcLayout(g16, curve=eg.SfcCurveKind.Hilbert, seed=42, dtype=eg.Dtype.Float32)
     _ = sfc_g.generate()
     sfc_order_py = list(sfc_g.vertex_order())
 
@@ -192,7 +192,7 @@ l3Xyz.free?.();
 const run3dPair = (mk, chunk) => {
   const sr = mk();
   const ss = mk();
-  assert.equal(sr.target, 'layout3d');
+  assert.equal(sr.target, mod.TargetKind.Layout3d);
   const lr = mod.Layout3d.fromCoords(init3);
   const ls = mod.Layout3d.fromCoords(init3);
   sr.run(lr);
@@ -206,26 +206,26 @@ const run3dPair = (mk, chunk) => {
 
 const lm16 = mod.computeRegularizedDogVaradhanLandmarks(g16, { degree: 15, numLandmarks: 8, seed: 42 });
 const solvers3d = {
-  sgd: run3dPair(() => mod.SgdSolver.full(g16, { target: 'layout3d', iterations: 6, seed: 42 }), 2),
-  sgd2: run3dPair(() => new mod.Sgd2Solver(g16, { target: 'layout3d', iterations: 6, batchSize: 8, seed: 42 }), 2),
-  pacmap: run3dPair(() => mod.PacmapGraphSolver.withLandmarks(g16, lm16, { target: 'layout3d', nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 }), 2),
-  largevis: run3dPair(() => new mod.LargeVisSolver(g16, { target: 'layout3d', iterations: 6, negativeSamples: 2, seed: 42 }), 2),
-  drgraph: run3dPair(() => new mod.DrGraphSolver(g16, { target: 'layout3d', iterations: 6, negativeSamples: 2, seed: 42 }), 2),
-  graph_cne: run3dPair(() => new mod.GraphCneSolver(g16, { target: 'layout3d', iterations: 6, negativeSamples: 2, seed: 42 }), 2),
-  snap_t_fdp: run3dPair(() => new mod.SnapTFdpSolver(g16, { target: 'layout3d', iterations: 6, negativesPerEdge: 2, seed: 42 }), 2),
-  tsnet_exact: run3dPair(() => mod.TsNetSolver.pure2Hop(g16, { target: 'layout3d', backend: 'exact', stageIterations: [2, 2, 2], seed: 42 }), 2),
-  tsnet_bh: run3dPair(() => mod.TsNetSolver.pure2Hop(g16, { target: 'layout3d', backend: 'barnesHut', stageIterations: [2, 2, 2], theta: 0.5, seed: 42 }), 2),
-  tfdp_exact: run3dPair(() => new mod.TFdpSolver(g16, { target: 'layout3d', backend: 'exact', iterations: 6, seed: 42 }), 2),
-  tfdp_bh: run3dPair(() => new mod.TFdpSolver(g16, { target: 'layout3d', backend: 'barnesHut', iterations: 6, theta: 0.5, seed: 42 }), 2),
-  gumap: run3dPair(() => mod.GuMapSolver.fromGraphDog(g16, { target: 'layout3d', max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 6, learningRate: 0.2, seed: 42 }), 2),
-  fa2: run3dPair(() => new mod.ForceAtlas2Solver(g16, { target: 'layout3d', backend: 'barnesHut', iterations: 6, theta: 0.5, seed: 42 }), 2),
-  linlog: run3dPair(() => new mod.LinLogSolver(g16, { target: 'layout3d', backend: 'barnesHut', iterations: 6, theta: 0.5, seed: 42 }), 2),
-  yh: run3dPair(() => new mod.YifanHuSolver(g16, { target: 'layout3d', backend: 'barnesHut', maxIterationsPerLevel: 6, minCoarsenSize: 6, theta: 0.5, seed: 42 }), 3),
-  fr_exact: run3dPair(() => new mod.FruchtermanReingoldSolver(g16, { target: 'layout3d', backend: 'exact', iterations: 6, seed: 42 }), 2),
-  fr_bh: run3dPair(() => new mod.FruchtermanReingoldSolver(g16, { target: 'layout3d', backend: 'barnesHut', iterations: 6, theta: 0.5, seed: 42 }), 2),
-  maxent: run3dPair(() => new mod.MaxentStressSolver(g16, { target: 'layout3d', backend: 'barnesHut', stages: 2, stepsPerStage: 3, theta: 0.5, seed: 42 }), 2),
-  sm_pcg: run3dPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: 'layout3d', backend: 'euclideanPcg', maxIterations: 8 }), 3),
-  kk: run3dPair(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: 'layout3d', maxIterations: 8, eps: 1e-3, maxInnerIters: 25 }), 3),
+  sgd: run3dPair(() => mod.SgdSolver.full(g16, { target: mod.TargetKind.Layout3d, iterations: 6, seed: 42 }), 2),
+  sgd2: run3dPair(() => new mod.Sgd2Solver(g16, { target: mod.TargetKind.Layout3d, iterations: 6, batchSize: 8, seed: 42 }), 2),
+  pacmap: run3dPair(() => mod.PacmapGraphSolver.withLandmarks(g16, lm16, { target: mod.TargetKind.Layout3d, nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 }), 2),
+  largevis: run3dPair(() => new mod.LargeVisSolver(g16, { target: mod.TargetKind.Layout3d, iterations: 6, negativeSamples: 2, seed: 42 }), 2),
+  drgraph: run3dPair(() => new mod.DrGraphSolver(g16, { target: mod.TargetKind.Layout3d, iterations: 6, negativeSamples: 2, seed: 42 }), 2),
+  graph_cne: run3dPair(() => new mod.GraphCneSolver(g16, { target: mod.TargetKind.Layout3d, iterations: 6, negativeSamples: 2, seed: 42 }), 2),
+  snap_t_fdp: run3dPair(() => new mod.SnapTFdpSolver(g16, { target: mod.TargetKind.Layout3d, iterations: 6, negativesPerEdge: 2, seed: 42 }), 2),
+  tsnet_exact: run3dPair(() => mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }), 2),
+  tsnet_bh: run3dPair(() => mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.BarnesHut, stageIterations: [2, 2, 2], theta: 0.5, seed: 42 }), 2),
+  tfdp_exact: run3dPair(() => new mod.TFdpSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 }), 2),
+  tfdp_bh: run3dPair(() => new mod.TFdpSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.FieldRepulsionBackend.BarnesHut, iterations: 6, theta: 0.5, seed: 42 }), 2),
+  gumap: run3dPair(() => mod.GuMapSolver.fromGraphDog(g16, { target: mod.TargetKind.Layout3d, max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 6, learningRate: 0.2, seed: 42 }), 2),
+  fa2: run3dPair(() => new mod.ForceAtlas2Solver(g16, { target: mod.TargetKind.Layout3d, backend: mod.ForceBackend.BarnesHut, iterations: 6, theta: 0.5, seed: 42 }), 2),
+  linlog: run3dPair(() => new mod.LinLogSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.ForceBackend.BarnesHut, iterations: 6, theta: 0.5, seed: 42 }), 2),
+  yh: run3dPair(() => new mod.YifanHuSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.ForceBackend.BarnesHut, maxIterationsPerLevel: 6, minCoarsenSize: 6, theta: 0.5, seed: 42 }), 3),
+  fr_exact: run3dPair(() => new mod.FruchtermanReingoldSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.FrBackend.Exact, iterations: 6, seed: 42 }), 2),
+  fr_bh: run3dPair(() => new mod.FruchtermanReingoldSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.FrBackend.BarnesHut, iterations: 6, theta: 0.5, seed: 42 }), 2),
+  maxent: run3dPair(() => new mod.MaxentStressSolver(g16, { target: mod.TargetKind.Layout3d, backend: mod.ForceBackend.BarnesHut, stages: 2, stepsPerStage: 3, theta: 0.5, seed: 42 }), 2),
+  sm_pcg: run3dPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: mod.TargetKind.Layout3d, backend: mod.StressMajorizationBackend.EuclideanPcg, maxIterations: 8 }), 3),
+  kk: run3dPair(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: mod.TargetKind.Layout3d, maxIterations: 8, eps: 1e-3, maxInnerIters: 25 }), 3),
 };
 
 // EdgePolylines + FdebSolver (2D & 3D) across memory.grow
@@ -263,8 +263,8 @@ const genCoords = (gen) => {
 const g16Bb = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
 const cbGen = new mod.CoarseBackbone(g16Bb, {
   maxCoarseNodes: 4,
-  edgeLengthMode: 'resistanceCurvatureFlow',
-  distanceBackend: 'rhgh',
+  edgeLengthMode: mod.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+  distanceBackend: mod.CoarseDistanceBackend.Rhgh,
   coarseTMax: 20,
   seed: 42,
 });
@@ -272,23 +272,23 @@ const cbRes = cbGen.generateResult();
 const cbCoords = Array.from(cbRes.fineLayout().coordsView());
 cbRes.free?.(); cbGen.free?.(); g16Bb.free?.();
 
-const sfcGen = new mod.SfcLayout(g16, { curve: 'hilbert', seed: 42 });
+const sfcGen = new mod.SfcLayout(g16, { curve: mod.SfcCurveKind.Hilbert, seed: 42 });
 const sfcLay = sfcGen.generate();
 const sfcCoords = Array.from(sfcLay.coordsView());
 const sfcOrder = Array.from(sfcGen.vertexOrder());
 sfcLay.free?.(); sfcGen.free?.();
 
 const gens = {
-  pivot_2d: genCoords(new mod.PivotMds({ target: 'layout2d', numPivots: 6, seed: 42 })),
-  pivot_3d: genCoords(new mod.PivotMds({ target: 'layout3d', numPivots: 6, seed: 42 })),
-  classical_2d: genCoords(new mod.ClassicalMds({ target: 'layout2d' })),
-  classical_3d: genCoords(new mod.ClassicalMds({ target: 'layout3d' })),
-  hde_2d: genCoords(new mod.Hde({ target: 'layout2d', dimensions: 6, seed: 42 })),
-  hde_3d: genCoords(new mod.Hde({ target: 'layout3d', dimensions: 6, seed: 42 })),
-  rdmds_2d: genCoords(new mod.RdMds({ target: 'layout2d', seed: 42 })),
-  rdmds_3d: genCoords(new mod.RdMds({ target: 'layout3d', seed: 42 })),
-  koren_2d: genCoords(new mod.KorenSpectral({ target: 'layout2d', seed: 42 })),
-  koren_3d: genCoords(new mod.KorenSpectral({ target: 'layout3d', seed: 42 })),
+  pivot_2d: genCoords(new mod.PivotMds({ target: mod.TargetKind.Layout2d, numPivots: 6, seed: 42 })),
+  pivot_3d: genCoords(new mod.PivotMds({ target: mod.TargetKind.Layout3d, numPivots: 6, seed: 42 })),
+  classical_2d: genCoords(new mod.ClassicalMds({ target: mod.TargetKind.Layout2d })),
+  classical_3d: genCoords(new mod.ClassicalMds({ target: mod.TargetKind.Layout3d })),
+  hde_2d: genCoords(new mod.Hde({ target: mod.TargetKind.Layout2d, dimensions: 6, seed: 42 })),
+  hde_3d: genCoords(new mod.Hde({ target: mod.TargetKind.Layout3d, dimensions: 6, seed: 42 })),
+  rdmds_2d: genCoords(new mod.RdMds({ target: mod.TargetKind.Layout2d, seed: 42 })),
+  rdmds_3d: genCoords(new mod.RdMds({ target: mod.TargetKind.Layout3d, seed: 42 })),
+  koren_2d: genCoords(new mod.KorenSpectral({ target: mod.TargetKind.Layout2d, seed: 42 })),
+  koren_3d: genCoords(new mod.KorenSpectral({ target: mod.TargetKind.Layout3d, seed: 42 })),
   coarse_backbone: cbCoords,
   sfc_coords: sfcCoords,
 };

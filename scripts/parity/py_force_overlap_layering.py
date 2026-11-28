@@ -33,65 +33,73 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
     fuzzy16 = eg.compute_fuzzy_simplicial_set(knn16)
     deg16 = np.diff(g16.indptr()).astype(np.uint32)
 
-    for dtype_name, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+    for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
         init16_typed = init16.astype(np_dtype)
         init25_typed = init25.astype(np_dtype)
 
         # 1. TFdpSolver across all 3 backends + from_knn
-        for backend in ("ib_fft", "barnes_hut", "exact"):
-            sr = eg.TFdpSolver(g16, backend=backend, iterations=8, seed=42, dtype=dtype_name)
-            ss = eg.TFdpSolver(g16, backend=backend, iterations=8, seed=42, dtype=dtype_name)
+        for backend in (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        ):
+            sr = eg.TFdpSolver(g16, backend=backend, iterations=8, seed=42, dtype=dtype_enum)
+            ss = eg.TFdpSolver(g16, backend=backend, iterations=8, seed=42, dtype=dtype_enum)
             lr = eg.Layout2d.from_coords(init16_typed)
             ls = eg.Layout2d.from_coords(init16_typed)
             rho0 = sr.current_rho
-            assert sr.run(lr) == "completed"
+            assert sr.run(lr) == eg.SolverStatus.Completed
             assert sr.current_rho <= rho0
-            assert ss.run_steps(ls, 3) == "running"
+            assert ss.run_steps(ls, 3) == eg.SolverStatus.Running
             while not ss.is_finished:
                 ss.step(ls)
-            assert ss.status == "completed"
+            assert ss.status == eg.SolverStatus.Completed
             assert lr.is_all_finite()
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True)), (
-                f"TFdpSolver/{backend}/{dtype_name} step != run"
+                f"TFdpSolver/{backend}/{dtype_enum} step != run"
             )
 
-        tk1 = eg.TFdpSolver.from_knn(knn16, backend="exact", iterations=6, seed=42, dtype=dtype_name)
+        tk1 = eg.TFdpSolver.from_knn(knn16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum)
         tk2 = eg.TFdpSolver.from_knn(
             knn16.indptr(), knn16.indices(), knn16.distances(),
-            backend="exact", iterations=6, seed=42, dtype=dtype_name,
+            backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum,
         )
         lk1 = eg.Layout2d.from_coords(init16_typed)
         lk2 = eg.Layout2d.from_coords(init16_typed)
-        assert tk1.run(lk1) == "completed"
-        assert tk2.run(lk2) == "completed"
+        assert tk1.run(lk1) == eg.SolverStatus.Completed
+        assert tk2.run(lk2) == eg.SolverStatus.Completed
         assert np.array_equal(lk1.coords(copy=True), lk2.coords(copy=True))
 
         # 2. IbUmapSolver across all 3 backends + from_knn + from_fuzzy_set
-        for backend in ("ib_fft", "barnes_hut", "exact"):
-            ir = eg.IbUmapSolver(g16, max_2hop_per_node=20, backend=backend, iterations=6, seed=42, dtype=dtype_name)
-            is_ = eg.IbUmapSolver(g16, max_2hop_per_node=20, backend=backend, iterations=6, seed=42, dtype=dtype_name)
+        for backend in (
+            eg.FieldRepulsionBackend.IbFft,
+            eg.FieldRepulsionBackend.BarnesHut,
+            eg.FieldRepulsionBackend.Exact,
+        ):
+            ir = eg.IbUmapSolver(g16, max_2hop_per_node=20, backend=backend, iterations=6, seed=42, dtype=dtype_enum)
+            is_ = eg.IbUmapSolver(g16, max_2hop_per_node=20, backend=backend, iterations=6, seed=42, dtype=dtype_enum)
             lr = eg.Layout2d.from_coords(init16_typed)
             ls = eg.Layout2d.from_coords(init16_typed)
-            assert ir.run(lr) == "completed"
+            assert ir.run(lr) == eg.SolverStatus.Completed
             assert math.isclose(ir.current_rho, 1.0, rel_tol=1e-9)
-            assert is_.run_steps(ls, 2) == "running"
+            assert is_.run_steps(ls, 2) == eg.SolverStatus.Running
             while not is_.is_finished:
                 is_.step(ls)
             assert lr.is_all_finite()
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True)), (
-                f"IbUmapSolver/{backend}/{dtype_name} step != run"
+                f"IbUmapSolver/{backend}/{dtype_enum} step != run"
             )
 
-        ik = eg.IbUmapSolver.from_knn(knn16, backend="exact", iterations=6, seed=42, dtype=dtype_name)
-        ifs = eg.IbUmapSolver.from_fuzzy_set(fuzzy16, degrees=deg16, backend="exact", iterations=6, seed=42, dtype=dtype_name)
+        ik = eg.IbUmapSolver.from_knn(knn16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum)
+        ifs = eg.IbUmapSolver.from_fuzzy_set(fuzzy16, degrees=deg16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum)
         lik = eg.Layout2d.from_coords(init16_typed)
         lif = eg.Layout2d.from_coords(init16_typed)
-        assert ik.run(lik) == "completed" and lik.is_all_finite()
-        assert ifs.run(lif) == "completed" and lif.is_all_finite()
+        assert ik.run(lik) == eg.SolverStatus.Completed and lik.is_all_finite()
+        assert ifs.run(lif) == eg.SolverStatus.Completed and lif.is_all_finite()
 
-        # 3. Separated SGD embedding solvers + SgdSolver(schedule="squared")
+        # 3. Separated SGD embedding solvers + SgdSolver(schedule=SgdScheduleKind.Squared)
         force_sgd_builders: list[tuple[str, Callable[[], Any]]] = [
-            ("snap_t_fdp", bind_call(eg.SnapTFdpSolver, g16, iterations=8, negatives_per_edge=3, seed=42, dtype=dtype_name)),
+            ("snap_t_fdp", bind_call(eg.SnapTFdpSolver, g16, iterations=8, negatives_per_edge=3, seed=42, dtype=dtype_enum)),
             (
                 "pacmap_graph",
                 bind_call(
@@ -100,77 +108,77 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
                     n_neighbors=5,
                     phase_iterations=(3, 3, 4),
                     seed=42,
-                    dtype=dtype_name,
+                    dtype=dtype_enum,
                 ),
             ),
-            ("sgd2", bind_call(eg.Sgd2Solver, g16, iterations=8, batch_size=16, seed=42, dtype=dtype_name)),
-            ("squared", bind_call(eg.SgdSolver.full, g16, iterations=8, schedule="squared", seed=42, dtype=dtype_name)),
+            ("sgd2", bind_call(eg.Sgd2Solver, g16, iterations=8, batch_size=16, seed=42, dtype=dtype_enum)),
+            ("squared", bind_call(eg.SgdSolver.full, g16, iterations=8, schedule=eg.SgdScheduleKind.Squared, seed=42, dtype=dtype_enum)),
         ]
         for s_name, mk_s in force_sgd_builders:
             sr = mk_s()
             ss = mk_s()
             lr = eg.Layout2d.from_coords(init16_typed)
             ls = eg.Layout2d.from_coords(init16_typed)
-            assert sr.run(lr) == "completed", f"SGD solver {s_name} did not complete"
-            assert ss.run_steps(ls, 3) == "running"
+            assert sr.run(lr) == eg.SolverStatus.Completed, f"SGD solver {s_name} did not complete"
+            assert ss.run_steps(ls, 3) == eg.SolverStatus.Running
             while not ss.is_finished:
                 ss.step(ls)
             assert lr.is_all_finite()
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True)), (
-                f"SGD solver {s_name}/{dtype_name} step != run"
+                f"SGD solver {s_name}/{dtype_enum} step != run"
             )
 
         # 4. ForceAtlas2Solver (Barnes-Hut & Exact)
-        for backend in ("barnes_hut", "exact"):
-            fr = eg.ForceAtlas2Solver(g16, iterations=10, backend=backend, seed=42, dtype=dtype_name)
-            fs = eg.ForceAtlas2Solver(g16, iterations=10, backend=backend, seed=42, dtype=dtype_name)
+        for backend in (eg.ForceBackend.BarnesHut, eg.ForceBackend.Exact):
+            fr = eg.ForceAtlas2Solver(g16, iterations=10, backend=backend, seed=42, dtype=dtype_enum)
+            fs = eg.ForceAtlas2Solver(g16, iterations=10, backend=backend, seed=42, dtype=dtype_enum)
             lr = eg.Layout2d.from_coords(init16_typed)
             ls = eg.Layout2d.from_coords(init16_typed)
-            assert fr.run(lr) == "completed"
-            assert fs.run_steps(ls, 4) == "running"
+            assert fr.run(lr) == eg.SolverStatus.Completed
+            assert fs.run_steps(ls, 4) == eg.SolverStatus.Running
             while not fs.is_finished:
                 fs.step(ls)
             assert lr.is_all_finite()
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True)), (
-                f"ForceAtlas2Solver/backend={backend}/{dtype_name} step != run"
+                f"ForceAtlas2Solver/backend={backend}/{dtype_enum} step != run"
             )
 
         # 5. YifanHuSolver (multilevel)
-        yr = eg.YifanHuSolver(g25, max_iterations_per_level=10, min_coarsen_size=6, min_coarsen_ratio=0.9, seed=42, dtype=dtype_name)
-        ys = eg.YifanHuSolver(g25, max_iterations_per_level=10, min_coarsen_size=6, min_coarsen_ratio=0.9, seed=42, dtype=dtype_name)
+        yr = eg.YifanHuSolver(g25, max_iterations_per_level=10, min_coarsen_size=6, min_coarsen_ratio=0.9, seed=42, dtype=dtype_enum)
+        ys = eg.YifanHuSolver(g25, max_iterations_per_level=10, min_coarsen_size=6, min_coarsen_ratio=0.9, seed=42, dtype=dtype_enum)
         assert yr.num_levels >= 2
         lyr = eg.Layout2d.from_coords(init25_typed)
         lys = eg.Layout2d.from_coords(init25_typed)
-        assert yr.run(lyr) in ("converged", "completed")
+        assert yr.run(lyr) in (eg.SolverStatus.Converged, eg.SolverStatus.Completed)
         assert yr.current_level == 0
         ys.step(lys)
         ys.run_steps(lys, 4)
         ys.run(lys)
         assert lyr.is_all_finite()
         assert np.array_equal(lyr.coords(copy=True), lys.coords(copy=True)), (
-            f"YifanHuSolver/{dtype_name} step != run"
+            f"YifanHuSolver/{dtype_enum} step != run"
         )
 
         # 6. PrismOverlapRemoval (new + from_radii)
         prism_init = (init16 * 0.15).astype(np_dtype)
         hw = np.full(16, 0.5, dtype=np.float64)
         hh = np.full(16, 0.4, dtype=np.float64)
-        pr = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_name)
-        ps = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_name)
+        pr = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_enum)
+        ps = eg.PrismOverlapRemoval(hw, hh, max_iterations=50, padding=0.05, seed=42, dtype=dtype_enum)
         lpr = eg.Layout2d.from_coords(prism_init)
         lps = eg.Layout2d.from_coords(prism_init)
-        assert pr.run(lpr) == "converged"
+        assert pr.run(lpr) == eg.SolverStatus.Converged
         assert pr.last_overlap_count == 0
         ps.step(lps)
         ps.run_steps(lps, 2)
         ps.run(lps)
         assert np.array_equal(lpr.coords(copy=True), lps.coords(copy=True))
-        tol_p = 1e-4 if dtype_name == "float32" else 1e-8
+        tol_p = 1e-4 if dtype_enum == eg.Dtype.Float32 else 1e-8
         assert count_rect_overlaps(lpr.coords(copy=True), hw + 0.025, hh + 0.025, tol=tol_p) == 0
 
-        pr_rad = eg.PrismOverlapRemoval.from_radii(np.full(16, 0.4, dtype=np.float64), max_iterations=50, seed=42, dtype=dtype_name)
+        pr_rad = eg.PrismOverlapRemoval.from_radii(np.full(16, 0.4, dtype=np.float64), max_iterations=50, seed=42, dtype=dtype_enum)
         l_rad = eg.Layout2d.from_coords(prism_init)
-        assert pr_rad.run(l_rad) == "converged"
+        assert pr_rad.run(l_rad) == eg.SolverStatus.Converged
         assert pr_rad.last_overlap_count == 0
 
         # 7. SeparationConstraint + projection helpers
@@ -200,8 +208,8 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
         poly_s = eg.EdgePolylines.straight_line_from_graph(g16, l_fdeb)
         fr_fdeb = eg.FdebSolver(poly_r, cycles=2, steps_per_cycle=6)
         fs_fdeb = eg.FdebSolver(poly_s, cycles=2, steps_per_cycle=6)
-        assert fr_fdeb.dtype == dtype_name and fr_fdeb.target == "layout2d"
-        assert fr_fdeb.run(poly_r) == "completed"
+        assert fr_fdeb.dtype == dtype_enum and fr_fdeb.target == eg.TargetKind.Layout2d
+        assert fr_fdeb.run(poly_r) == eg.SolverStatus.Completed
         fs_fdeb.step(poly_s)
         fs_fdeb.run_steps(poly_s, 3)
         fs_fdeb.run(poly_s)
@@ -223,8 +231,8 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
 
     skip_edges = [(0, 1), (1, 2), (2, 3), (4, 3)]
     skip_dag = eg.CsrGraph.from_edges(5, skip_edges, directed=True, sanitize=True)
-    lp = eg.assign_layers(skip_dag, method="longest_path")
-    ns = eg.assign_layers(skip_dag, method="network_simplex")
+    lp = eg.assign_layers(skip_dag, method=eg.LayeringMethod.LongestPath)
+    ns = eg.assign_layers(skip_dag, method=eg.LayeringMethod.NetworkSimplex)
     assert lp.dtype == np.uint32 and ns.dtype == np.uint32
     for u, v in skip_edges:
         assert int(lp[u]) < int(lp[v]) and int(ns[u]) < int(ns[v])
@@ -232,8 +240,8 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
     ns_span = sum(int(ns[v]) - int(ns[u]) for u, v in skip_edges)
     assert ns_span < lp_span
     layered_cs = eg.generate_layered_constraints(skip_dag, ns, min_layer_distance=2.0)
-    l_lay = eg.Layout2d.zeros(5, dtype="float64")
-    eg.project_layout_axis(l_lay, 1, layered_cs)
+    l_lay = eg.Layout2d.zeros(5, dtype=eg.Dtype.Float64)
+    eg.project_layout_axis(l_lay, eg.LayoutAxis.Y, layered_cs)
     ys_lay = l_lay.coords(copy=True)[:, 1]
     for u, v in skip_edges:
         assert float(ys_lay[v] - ys_lay[u]) >= 2.0 - 1e-6

@@ -66,14 +66,12 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
   const l5Arr = [100, 5, 100, 4294967295, 5];
   assert.equal(mod.clusterAreaFaithfulness(l5, new Uint32Array(l5Arr)), mod.clusterAreaFaithfulness(l5, l5Arr));
   l5.free?.();
-  for (const t of ['clusterAreaFaithfulness', 'gcaf']) {
-    const rep = mod.evaluateMetrics(gImb, lImb, [t], {
-      labels: imbLabels, gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7,
-    });
-    assert.ok(Math.abs(rep.clusterAreaFaithfulness - cafCustom) < 1e-12);
-    assert.ok(Math.abs(rep.toRecord().clusterAreaFaithfulness - cafCustom) < 1e-12);
-    rep.free?.();
-  }
+  const rep = mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness], {
+    labels: imbLabels, gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7,
+  });
+  assert.ok(Math.abs(rep.clusterAreaFaithfulness - cafCustom) < 1e-12);
+  assert.ok(Math.abs(rep.toRecord().clusterAreaFaithfulness - cafCustom) < 1e-12);
+  rep.free?.();
 
   const detInf = mod.clusterAreaFaithfulnessDetail(lImb, imbLabels, { boundaryR95: Number.POSITIVE_INFINITY });
   assert.ok(Math.abs(detInf.inFrac - 1.0) < 1e-12);
@@ -100,7 +98,7 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
   lCol.free?.();
 
   // Lazy gMax=4 passes without gcaf target
-  const lazyOk = mod.evaluateMetrics(gImb, lImb, ['aspectRatio'], { gMax: 4 });
+  const lazyOk = mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.AspectRatio], { gMax: 4 });
   assert.ok(Number.isFinite(lazyOk.aspectRatio));
   assert.equal(lazyOk.clusterAreaFaithfulness, undefined);
   lazyOk.free?.();
@@ -126,7 +124,7 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
     assertNonPanicError(`gcafDetail bad labels (${tag})`, () => mod.clusterAreaFaithfulnessDetail(lImb, badLabels));
     assertNonPanicError(
       `gcaf eval bad labels (${tag})`,
-      () => mod.evaluateMetrics(gImb, lImb, ['gcaf'], { labels: badLabels }),
+      () => mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: badLabels }),
     );
   }
   for (const [tag, nullish] of [['null', null], ['undefined', undefined]]) {
@@ -134,7 +132,7 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
     assertNonPanicError(`gcafDetail nullish labels (${tag})`, () => mod.clusterAreaFaithfulnessDetail(lImb, nullish));
     assertNonPanicError(
       `gcaf eval nullish labels (${tag})`,
-      () => mod.evaluateMetrics(gImb, lImb, ['gcaf'], { labels: nullish }),
+      () => mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: nullish }),
     );
   }
   const nanCoords = new Float32Array(imbCoords); nanCoords[0] = Number.NaN;
@@ -151,8 +149,8 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
     assertNonPanicError(`gcaf gamma=${bv}`, () => mod.clusterAreaFaithfulness(lImb, imbLabels, { stevensGamma: bv }));
   }
   for (const br of [0, -1, Number.NaN, Number.NEGATIVE_INFINITY]) assertNonPanicError(`gcaf r95=${br}`, () => mod.clusterAreaFaithfulness(lImb, imbLabels, { boundaryR95: br }));
-  assertNonPanicError('gcaf eval missing labels', () => mod.evaluateMetrics(gImb, lImb, ['gcaf']));
-  assertNonPanicError('gcaf eval lazy gMax=4', () => mod.evaluateMetrics(gImb, lImb, ['clusterAreaFaithfulness'], { labels: imbLabels, gMax: 4 }));
+  assertNonPanicError('gcaf eval missing labels', () => mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness]));
+  assertNonPanicError('gcaf eval lazy gMax=4', () => mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: imbLabels, gMax: 4 }));
 
   // Target nodeWeights & clusterWeights parity + errors
   const imbNw = new Float64Array(24);
@@ -161,7 +159,7 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
   const cafNw = mod.clusterAreaFaithfulness(lImb, imbLabels, { stevensGamma: 2.0, nodeWeights: imbNw });
   const cafCw = mod.clusterAreaFaithfulness(lImb, imbLabels, { stevensGamma: 2.0, clusterWeights: imbCw });
   assert.ok(Math.abs(cafNw - cafCw) < 1e-12);
-  const evalCw = mod.evaluateMetrics(gImb, lImb, ['gcaf'], { labels: imbLabels, stevensGamma: 2.0, clusterWeights: imbCw });
+  const evalCw = mod.evaluateMetrics(gImb, lImb, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: imbLabels, stevensGamma: 2.0, clusterWeights: imbCw });
   assert.ok(Math.abs(evalCw.clusterAreaFaithfulness - cafCw) < 1e-12);
   evalCw.free?.();
   assertNonPanicError('gcaf both weights', () => mod.clusterAreaFaithfulness(lImb, imbLabels, { nodeWeights: imbNw, clusterWeights: imbCw }));
@@ -196,7 +194,7 @@ if (typeof mod.leidenCommunities === 'function') {
   );
   const bb8Init = new Float32Array([-2, 0, -1.5, 0.5, -2.5, 0.5, -2, 1, 2, 0, 2.5, 0.5, 1.5, 0.5, 2, 1]);
 
-  const lRes = mod.leidenCommunities(gBb8, { objective: 'modularity', resolution: 1.0, seed: 42 });
+  const lRes = mod.leidenCommunities(gBb8, { objective: mod.LeidenObjective.Modularity, resolution: 1.0, seed: 42 });
   assert.equal(lRes.numCommunities, 2);
   assert.ok(lRes.labelsView() instanceof Uint32Array);
   assert.equal(lRes.toRecord().numCommunities, 2);
@@ -212,7 +210,7 @@ if (typeof mod.leidenCommunities === 'function') {
   assert.deepEqual(Array.from(lRun.coordsView()), Array.from(lStep.coordsView()));
   llRun.free?.(); llStep.free?.();
 
-  const frRun = new mod.FruchtermanReingoldSolver(gBb8, { iterations: 6, backend: 'barnesHut', seed: 42 });
+  const frRun = new mod.FruchtermanReingoldSolver(gBb8, { iterations: 6, backend: mod.FrBackend.BarnesHut, seed: 42 });
   frRun.run(lRun);
   assert.equal(frRun.currentTemperature, 0);
   frRun.free?.();
@@ -232,7 +230,7 @@ if (typeof mod.leidenCommunities === 'function') {
   assert.equal(gt.lastOverlapCount, 0);
   gt.free?.();
 
-  const fb = mod.ForbidOverlapRemoval.fromRadii(hw, { variant: 'forbid', maxScaleIters: 20, sgdIterations: 20, seed: 42 });
+  const fb = mod.ForbidOverlapRemoval.fromRadii(hw, { variant: mod.ForbidVariant.Forbid, maxScaleIters: 20, sgdIterations: 20, seed: 42 });
   const lOvFb = mod.Layout2d.fromCoords(new Float32Array([0, 0, 0.05, 0.02, -0.04, 0.03, 0.02, -0.04, 0.08, 0.06, -0.07, -0.05, 0.01, 0.05, -0.02, 0.01]));
   fb.run(lOvFb);
   assert.equal(fb.lastOverlapCount, 0);
@@ -245,7 +243,7 @@ if (typeof mod.leidenCommunities === 'function') {
   assertNonPanicError('community treemap empty', () => mod.squarifiedTreemap([]));
   assertNonPanicError('community gtree len mismatch', () => new mod.GTreeOverlapRemoval([1, 1], [1]));
   assertNonPanicError('community forbid bad variant', () => new mod.ForbidOverlapRemoval([1], [1], { variant: 'bad' }));
-  assertNonPanicError('community eval dsc missing labels', () => mod.evaluateMetrics(gBb8, lRun, ['dsc']));
+  assertNonPanicError('community eval dsc missing labels', () => mod.evaluateMetrics(gBb8, lRun, [mod.MetricTarget.DistanceConsistency]));
 
   lOvFb.free?.(); lOv.free?.(); lStep.free?.(); lRun.free?.(); gBb8.free?.();
 }

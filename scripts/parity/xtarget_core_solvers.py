@@ -55,47 +55,57 @@ def run_cross_target_core_solvers_parity(
     hinge_s_ones = [1.0] * len(g16_edges)
     lm16 = eg.compute_regularized_dog_varadhan_landmarks(g16, degree=15, num_landmarks=8, seed=42)
 
-    def run_py_solvers(dtype_name: str) -> dict[str, Any]:
-        c16 = init16_f32 if dtype_name == "float32" else init16_f64
-        c9_fold = folded9_f32 if dtype_name == "float32" else folded9_f32.astype(np.float64)
-        c9_init = init9_f32 if dtype_name == "float32" else init9_f32.astype(np.float64)
-        c11_twin = twin11_f32 if dtype_name == "float32" else twin11_f32.astype(np.float64)
+    def run_py_solvers(dtype_enum: Any) -> dict[str, Any]:
+        c16 = init16_f32 if dtype_enum == eg.Dtype.Float32 else init16_f64
+        c9_fold = folded9_f32 if dtype_enum == eg.Dtype.Float32 else folded9_f32.astype(np.float64)
+        c9_init = init9_f32 if dtype_enum == eg.Dtype.Float32 else init9_f32.astype(np.float64)
+        c11_twin = twin11_f32 if dtype_enum == eg.Dtype.Float32 else twin11_f32.astype(np.float64)
 
         out: dict[str, Any] = {}
-        for bk in ("fit_fft", "linear_fft", "barnes_hut", "exact"):
+        for bk_key, bk_enum in (
+            ("fit_fft", eg.TsNetBackend.FitFft),
+            ("linear_fft", eg.TsNetBackend.LinearFft),
+            ("barnes_hut", eg.TsNetBackend.BarnesHut),
+            ("exact", eg.TsNetBackend.Exact),
+        ):
             lay = eg.Layout2d.from_coords(c16)
             sv = eg.TsNetSolver.pure_2hop(
-                g16, backend=bk, interpolation_order=3, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_name
+                g16,
+                backend=bk_enum,
+                interpolation_order=eg.InterpolationOrder.Cubic,
+                stage_iterations=(4, 4, 4),
+                seed=42,
+                dtype=dtype_enum,
             )
             sv.run(lay)
-            out[f"tsnet_{bk}"] = lay.coords(copy=True)
-            out[f"tsnet_{bk}_ffts"] = int(sv.total_fft_2d_calls)
+            out[f"tsnet_{bk_key}"] = lay.coords(copy=True)
+            out[f"tsnet_{bk_key}_ffts"] = int(sv.total_fft_2d_calls)
 
-        for tag, w2_val, cap_val, bk in (
-            ("tsnet_rn_uncapped", 0.5, None, "fit_fft"),
-            ("tsnet_rn_capped", 0.35, 8, "exact"),
+        for tag, w2_val, cap_val, bk_enum in (
+            ("tsnet_rn_uncapped", 0.5, None, eg.TsNetBackend.FitFft),
+            ("tsnet_rn_capped", 0.35, 8, eg.TsNetBackend.Exact),
         ):
             l_rn = eg.Layout2d.from_coords(c16)
             sv_rn = eg.TsNetSolver.from_graph_row_normalized(
                 g16,
                 w2=w2_val,
                 max_2hop_per_node=cap_val,
-                backend=bk,
-                interpolation_order=3,
+                backend=bk_enum,
+                interpolation_order=eg.InterpolationOrder.Cubic,
                 stage_iterations=(4, 4, 4),
                 seed=42,
-                dtype=dtype_name,
+                dtype=dtype_enum,
             )
             sv_rn.run(l_rn)
             out[tag] = l_rn.coords(copy=True)
             out[f"{tag}_ffts"] = int(sv_rn.total_fft_2d_calls)
 
         sgd_map = {
-            "sgd_full": eg.SgdSolver.full(g16, iterations=10, eps=0.01, schedule="exponential", step_scale=1.0, seed=42, dtype=dtype_name),
-            "sgd_dog": eg.SgdSolver.sparse_barrier_dog(g16, degree=15, num_landmarks=8, iterations=10, eps=0.01, seed=42, dtype=dtype_name),
-            "sgd_rp": eg.SgdSolver.random_pair(g16, pairs_per_node=4, iterations=10, eps=0.01, seed=42, dtype=dtype_name),
-            "sgd_omega": eg.SgdSolver.omega(g16, emb16, k=4, min_dist=1e-3, iterations=10, eps=0.01, seed=42, dtype=dtype_name),
-            "sgd_stream": eg.SgdSolver.streaming_negatives(g16, negatives_per_node=3, target_distance=2.0, weight=0.25, hinge_only=True, iterations=10, eps=0.01, seed=42, dtype=dtype_name),
+            "sgd_full": eg.SgdSolver.full(g16, iterations=10, eps=0.01, schedule=eg.SgdScheduleKind.Exponential, step_scale=1.0, seed=42, dtype=dtype_enum),
+            "sgd_dog": eg.SgdSolver.sparse_barrier_dog(g16, degree=15, num_landmarks=8, iterations=10, eps=0.01, seed=42, dtype=dtype_enum),
+            "sgd_rp": eg.SgdSolver.random_pair(g16, pairs_per_node=4, iterations=10, eps=0.01, seed=42, dtype=dtype_enum),
+            "sgd_omega": eg.SgdSolver.omega(g16, emb16, k=4, min_dist=1e-3, iterations=10, eps=0.01, seed=42, dtype=dtype_enum),
+            "sgd_stream": eg.SgdSolver.streaming_negatives(g16, negatives_per_node=3, target_distance=2.0, weight=0.25, hinge_only=True, iterations=10, eps=0.01, seed=42, dtype=dtype_enum),
             "sgd_hinges": eg.SgdSolver.from_pairs_with_hinges(
                 16,
                 hinge_s_src,
@@ -113,7 +123,7 @@ def run_cross_target_core_solvers_parity(
                 iterations=10,
                 eps=0.01,
                 seed=42,
-                dtype=dtype_name,
+                dtype=dtype_enum,
             ),
         }
         for k, sv in sgd_map.items():
@@ -123,38 +133,38 @@ def run_cross_target_core_solvers_parity(
             out[f"{k}_springs"] = int(sv.num_springs)
             out[f"{k}_hinges"] = int(sv.num_hinges)
 
-        l_gm = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_name == "float32" else gumap_init16_f64)
+        l_gm = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_enum == eg.Dtype.Float32 else gumap_init16_f64)
         gm = eg.GuMapSolver.from_graph_dog(
-            g16, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=15, learning_rate=0.2, seed=42, dtype=dtype_name
+            g16, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=15, learning_rate=0.2, seed=42, dtype=dtype_enum
         )
         gm.run(l_gm)
         out["gumap"] = l_gm.coords(copy=True)
         out["gumap_edges"] = int(gm.num_edges)
 
-        l_gm_lm = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_name == "float32" else gumap_init16_f64)
+        l_gm_lm = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_enum == eg.Dtype.Float32 else gumap_init16_f64)
         gm_lm = eg.GuMapSolver.from_landmarks(
-            g16, lm16, max_2hop_per_node=16, iterations=15, learning_rate=0.2, seed=42, dtype=dtype_name
+            g16, lm16, max_2hop_per_node=16, iterations=15, learning_rate=0.2, seed=42, dtype=dtype_enum
         )
         gm_lm.run(l_gm_lm)
         out["gumap_lm"] = l_gm_lm.coords(copy=True)
         out["gumap_lm_edges"] = int(gm_lm.num_edges)
 
-        l_gm_asym = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_name == "float32" else gumap_init16_f64)
+        l_gm_asym = eg.Layout2d.from_coords(gumap_init16_f32 if dtype_enum == eg.Dtype.Float32 else gumap_init16_f64)
         gm_asym = eg.GuMapSolver.from_graph_dog(
-            g16, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=15, learning_rate=0.2, symmetric_negative=False, seed=42, dtype=dtype_name
+            g16, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=15, learning_rate=0.2, symmetric_negative=False, seed=42, dtype=dtype_enum
         )
         gm_asym.run(l_gm_asym)
         out["gumap_asym"] = l_gm_asym.coords(copy=True)
 
         l_rf = eg.Layout2d.from_coords(c9_fold)
-        rf = eg.SpatialIntruderRefiner(g9, iterations=3, k_cap=32, sgd_iterations=10, seed=42, dtype=dtype_name)
+        rf = eg.SpatialIntruderRefiner(g9, iterations=3, k_cap=32, sgd_iterations=10, seed=42, dtype=dtype_enum)
         rf.run(l_rf)
         out["refiner"] = l_rf.coords(copy=True)
         out["refiner_fp"] = int(rf.stats()["n_fp_total"])
 
         l_rf_dyn = eg.Layout2d.from_coords(c9_fold)
         rf_dyn = eg.SpatialIntruderRefiner(
-            g9, iterations=4, k_cap=8, sgd_iterations=10, seed=42, w_anchor2=0.5, k_cap_decay=0.5, k_cap_min=2, dtype=dtype_name
+            g9, iterations=4, k_cap=8, sgd_iterations=10, seed=42, w_anchor2=0.5, k_cap_decay=0.5, k_cap_min=2, dtype=dtype_enum
         )
         rf_dyn.step(l_rf_dyn)
         assert rf_dyn.current_k_cap == 4
@@ -166,26 +176,26 @@ def run_cross_target_core_solvers_parity(
 
         l_rf_sep = eg.Layout2d.from_coords(c11_twin)
         rf_sep = eg.SpatialIntruderRefiner(
-            g11_twin, iterations=3, k_cap=16, sgd_iterations=10, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dtype_name
+            g11_twin, iterations=3, k_cap=16, sgd_iterations=10, min_sep_ratio=0.15, w_sep=1.0, seed=42, dtype=dtype_enum
         )
         rf_sep.run(l_rf_sep)
         out["refiner_sep"] = l_rf_sep.coords(copy=True)
         out["refiner_sep_total"] = int(rf_sep.stats()["n_sep_total"])
 
         l_sm = eg.Layout2d.from_coords(c16)
-        sm = eg.StressMajorizationSolver.from_graph(g16, max_iterations=15, epsilon=1e-6, dtype=dtype_name)
+        sm = eg.StressMajorizationSolver.from_graph(g16, max_iterations=15, epsilon=1e-6, dtype=dtype_enum)
         sm.run(l_sm)
         out["sm"] = l_sm.coords(copy=True)
         out["sm_stress"] = float(sm.last_stress or 0.0)
 
         l_kk = eg.Layout2d.from_coords(c9_init)
-        kk = eg.KamadaKawaiSolver.from_graph(g9, eps=1e-3, max_inner_iters=40, max_iterations=20, dtype=dtype_name)
+        kk = eg.KamadaKawaiSolver.from_graph(g9, eps=1e-3, max_inner_iters=40, max_iterations=20, dtype=dtype_enum)
         kk.run(l_kk)
         out["kk"] = l_kk.coords(copy=True)
         return out
 
-    py32 = run_py_solvers("float32")
-    py64 = run_py_solvers("float64")
+    py32 = run_py_solvers(eg.Dtype.Float32)
+    py64 = run_py_solvers(eg.Dtype.Float64)
 
     spec_payload = {
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
@@ -237,9 +247,14 @@ const runPairAndCheckStep = (mkSolver, initCoords, stepChunk) => {
 };
 
 const solvers = {};
-for (const [pyBk, wasmBk] of [['fit_fft', 'fitFft'], ['linear_fft', 'linearFft'], ['barnes_hut', 'barnesHut'], ['exact', 'exact']]) {
+for (const [pyBk, wasmBk] of [
+  ['fit_fft', mod.TsNetBackend.FitFft],
+  ['linear_fft', mod.TsNetBackend.LinearFft],
+  ['barnes_hut', mod.TsNetBackend.BarnesHut],
+  ['exact', mod.TsNetBackend.Exact],
+]) {
   const res = runPairAndCheckStep(
-    () => mod.TsNetSolver.pure2Hop(g16, { backend: wasmBk, interpolationOrder: 3, stageIterations: [4, 4, 4], seed: 42 }),
+    () => mod.TsNetSolver.pure2Hop(g16, { backend: wasmBk, interpolationOrder: mod.InterpolationOrder.Cubic, stageIterations: [4, 4, 4], seed: 42 }),
     init16, 5,
   );
   solvers[`tsnet_${pyBk}`] = res.coords;
@@ -248,11 +263,11 @@ for (const [pyBk, wasmBk] of [['fit_fft', 'fitFft'], ['linear_fft', 'linearFft']
 }
 
 for (const [tag, w2Val, capVal, bk] of [
-  ['tsnet_rn_uncapped', 0.5, null, 'fitFft'],
-  ['tsnet_rn_capped', 0.35, 8, 'exact'],
+  ['tsnet_rn_uncapped', 0.5, null, mod.TsNetBackend.FitFft],
+  ['tsnet_rn_capped', 0.35, 8, mod.TsNetBackend.Exact],
 ]) {
   const res = runPairAndCheckStep(
-    () => mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: w2Val, max2hopPerNode: capVal, backend: bk, interpolationOrder: 3, stageIterations: [4, 4, 4], seed: 42 }),
+    () => mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: w2Val, max2hopPerNode: capVal, backend: bk, interpolationOrder: mod.InterpolationOrder.Cubic, stageIterations: [4, 4, 4], seed: 42 }),
     init16, 5,
   );
   solvers[tag] = res.coords;
@@ -261,7 +276,7 @@ for (const [tag, w2Val, capVal, bk] of [
 }
 
 const sgdSpecs = [
-  ['sgd_full', () => mod.SgdSolver.full(g16, { iterations: 10, eps: 0.01, kind: 'exponential', stepScale: 1.0, seed: 42 })],
+  ['sgd_full', () => mod.SgdSolver.full(g16, { iterations: 10, eps: 0.01, kind: mod.SgdScheduleKind.Exponential, stepScale: 1.0, seed: 42 })],
   ['sgd_dog', () => mod.SgdSolver.sparseBarrierDog(g16, { degree: 15, numLandmarks: 8, iterations: 10, eps: 0.01, seed: 42 })],
   ['sgd_rp', () => mod.SgdSolver.randomPair(g16, { pairsPerNode: 4, iterations: 10, eps: 0.01, seed: 42 })],
   ['sgd_omega', () => mod.SgdSolver.omega(g16, emb16, 8, { k: 4, minDist: 1e-3, iterations: 10, eps: 0.01, seed: 42 })],

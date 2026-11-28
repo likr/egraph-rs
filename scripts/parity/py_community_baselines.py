@@ -26,50 +26,50 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
     init10 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float64)
 
     # 1. Leiden (Modularity & CPM)
-    l_mod1 = eg.leiden_communities(g_bb, objective="modularity", resolution=1.0, seed=42)
-    l_mod2 = eg.leiden_communities(g_bb, objective="mod", resolution=1.0, seed=42)
+    l_mod1 = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Modularity, resolution=1.0, seed=42)
+    l_mod2 = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Modularity, resolution=1.0, seed=42)
     assert np.array_equal(l_mod1.labels, l_mod2.labels)
     assert l_mod1.num_communities == 2
     assert float(l_mod1.modularity) > 0.35
-    l_cpm = eg.leiden_communities(g_bb, objective="cpm", resolution=0.3, seed=42)
+    l_cpm = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Cpm, resolution=0.3, seed=42)
     assert l_cpm.num_communities >= 2
     l_empty = eg.leiden_communities(eg.CsrGraph.from_edges(0, [], directed=False))
     assert l_empty.num_communities == 0 and len(l_empty.labels) == 0
 
-    for dtype_name, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+    for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
         init10_t = init10.astype(np_dtype)
 
         # 2. LinLog, FR, FA2 prevent_overlap
-        for rep_model in ("edge_repulsion", "node_repulsion"):
+        for rep_model in (eg.LinLogRepulsion.EdgeRepulsion, eg.LinLogRepulsion.NodeRepulsion):
             sr = eg.LinLogSolver(
-                g_bb, iterations=10, repulsion_model=rep_model, use_barnes_hut=True, seed=42, dtype=dtype_name
+                g_bb, iterations=10, repulsion_model=rep_model, use_barnes_hut=True, seed=42, dtype=dtype_enum
             )
             ss = eg.LinLogSolver(
-                g_bb, iterations=10, repulsion_model=rep_model, use_barnes_hut=True, seed=42, dtype=dtype_name
+                g_bb, iterations=10, repulsion_model=rep_model, use_barnes_hut=True, seed=42, dtype=dtype_enum
             )
             lr = eg.Layout2d.from_coords(init10_t)
             ls = eg.Layout2d.from_coords(init10_t)
-            assert sr.run(lr) == "completed"
+            assert sr.run(lr) == eg.SolverStatus.Completed
             assert math.isfinite(sr.energy(lr))
-            assert ss.run_steps(ls, 3) == "running"
+            assert ss.run_steps(ls, 3) == eg.SolverStatus.Running
             while not ss.is_finished:
                 ss.step(ls)
             assert lr.is_all_finite()
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True))
 
-        for backend in ("exact", "barnes_hut", "grid"):
+        for backend in (eg.FrBackend.Exact, eg.FrBackend.BarnesHut, eg.FrBackend.Grid):
             fr = eg.FruchtermanReingoldSolver(
-                g_bb, iterations=10, backend=backend, seed=42, dtype=dtype_name
+                g_bb, iterations=10, backend=backend, seed=42, dtype=dtype_enum
             )
             fs = eg.FruchtermanReingoldSolver(
-                g_bb, iterations=10, backend=backend, seed=42, dtype=dtype_name
+                g_bb, iterations=10, backend=backend, seed=42, dtype=dtype_enum
             )
             lr = eg.Layout2d.from_coords(init10_t)
             ls = eg.Layout2d.from_coords(init10_t)
             assert fr.optimal_distance > 0.0
-            assert fr.run(lr) == "completed"
+            assert fr.run(lr) == eg.SolverStatus.Completed
             assert fr.current_temperature == 0.0
-            assert fs.run_steps(ls, 3) == "running"
+            assert fs.run_steps(ls, 3) == eg.SolverStatus.Running
             while not fs.is_finished:
                 fs.step(ls)
             assert lr.is_all_finite()
@@ -83,7 +83,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
             default_node_radius=0.5,
             node_radii=radii10,
             seed=42,
-            dtype=dtype_name,
+            dtype=dtype_enum,
         )
         fas = eg.ForceAtlas2Solver(
             g_bb,
@@ -92,13 +92,13 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
             default_node_radius=0.5,
             node_radii=radii10,
             seed=42,
-            dtype=dtype_name,
+            dtype=dtype_enum,
         )
         assert far.prevent_overlap is True
         assert np.allclose(far.node_radii, radii10)
         lfar = eg.Layout2d.from_coords(init10_t)
         lfas = eg.Layout2d.from_coords(init10_t)
-        assert far.run(lfar) == "completed"
+        assert far.run(lfar) == eg.SolverStatus.Completed
         fas.step(lfas)
         fas.run_steps(lfas, 4)
         fas.run(lfas)
@@ -108,16 +108,16 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
         # 3. Quadrilateral Simmelian Backbone
         bb_res = eg.extract_quadrilateral_backbone(g_bb, retain_ratio=0.3)
         assert len(bb_res["backbone_edges"]) >= len(bb_res["umst_edges"])
-        for mode in ("stress", "sgd"):
+        for mode in (eg.BackboneLayoutMode.StressMajorization, eg.BackboneLayoutMode.Sgd):
             br = eg.BackboneSolver(
-                g_bb, retain_ratio=0.3, layout_mode=mode, iterations=10, seed=42, dtype=dtype_name
+                g_bb, retain_ratio=0.3, layout_mode=mode, iterations=10, seed=42, dtype=dtype_enum
             )
             bs = eg.BackboneSolver(
-                g_bb, retain_ratio=0.3, layout_mode=mode, iterations=10, seed=42, dtype=dtype_name
+                g_bb, retain_ratio=0.3, layout_mode=mode, iterations=10, seed=42, dtype=dtype_enum
             )
             lr = eg.Layout2d.from_coords(init10_t)
             ls = eg.Layout2d.from_coords(init10_t)
-            assert br.run(lr) == "completed"
+            assert br.run(lr) == eg.SolverStatus.Completed
             bs.step(ls)
             bs.run(ls)
             assert lr.is_all_finite()
@@ -140,12 +140,12 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
             dtype=np_dtype,
         )
         comm_labels = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1], dtype=np.uint32)
-        for cr_method in ("kmeans", "hac"):
+        for cr_method in (eg.ClusterRefineMethod.Kmeans, eg.ClusterRefineMethod.Hac):
             cr1 = eg.ClusterRefineSolver.from_graph(
-                g_bb, comm_labels, method=cr_method, max_iterations=5, seed=42, dtype=dtype_name
+                g_bb, comm_labels, method=cr_method, max_iterations=5, seed=42, dtype=dtype_enum
             )
             cr2 = eg.ClusterRefineSolver.from_graph(
-                g_bb, comm_labels, method=cr_method, max_iterations=5, seed=42, dtype=dtype_name
+                g_bb, comm_labels, method=cr_method, max_iterations=5, seed=42, dtype=dtype_enum
             )
             lcr1 = eg.Layout2d.from_coords(swapped)
             lcr2 = eg.Layout2d.from_coords(swapped)
@@ -162,9 +162,13 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
             )
             assert moved > 0
 
-        for box_mode in ("treemap", "force_directed"):
-            for intra_mode in ("fr", "sgd_full", "yifan_hu"):
-                cw = [2.0, 1.0] if box_mode == "treemap" else None
+        for box_mode in (eg.GibBoxLayoutMode.SquarifiedTreemap, eg.GibBoxLayoutMode.ForceDirected):
+            for intra_mode in (
+                eg.GibIntraLayoutMode.Fr,
+                eg.GibIntraLayoutMode.SgdFull,
+                eg.GibIntraLayoutMode.YifanHu,
+            ):
+                cw = [2.0, 1.0] if box_mode == eg.GibBoxLayoutMode.SquarifiedTreemap else None
                 gr = eg.GroupInABoxSolver(
                     g_bb,
                     comm_labels,
@@ -174,7 +178,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
                     fd_iterations=6,
                     cluster_weights=cw,
                     seed=42,
-                    dtype=dtype_name,
+                    dtype=dtype_enum,
                 )
                 gs = eg.GroupInABoxSolver(
                     g_bb,
@@ -185,7 +189,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
                     fd_iterations=6,
                     cluster_weights=cw,
                     seed=42,
-                    dtype=dtype_name,
+                    dtype=dtype_enum,
                 )
                 lr = eg.Layout2d.from_coords(init10_t)
                 ls = eg.Layout2d.from_coords(init10_t)
@@ -201,8 +205,8 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
         ov_coords[1] = ov_coords[0]
         hw10 = np.full(10, 0.45, dtype=np.float64)
         hh10 = np.full(10, 0.35, dtype=np.float64)
-        gtr = eg.GTreeOverlapRemoval(hw10, hh10, max_iterations=25, padding=0.02, seed=42, dtype=dtype_name)
-        gts = eg.GTreeOverlapRemoval(hw10, hh10, max_iterations=25, padding=0.02, seed=42, dtype=dtype_name)
+        gtr = eg.GTreeOverlapRemoval(hw10, hh10, max_iterations=25, padding=0.02, seed=42, dtype=dtype_enum)
+        gts = eg.GTreeOverlapRemoval(hw10, hh10, max_iterations=25, padding=0.02, seed=42, dtype=dtype_enum)
         lgtr = eg.Layout2d.from_coords(ov_coords)
         lgts = eg.Layout2d.from_coords(ov_coords)
         gtr.run(lgtr)
@@ -212,12 +216,16 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
         assert np.array_equal(lgtr.coords(copy=True), lgts.coords(copy=True))
         assert len(eg.rectangle_overlaps(lgtr, hw10, hh10)) == 0
 
-        for variant in ("forbid", "forbid_prime", "sparse_forbid"):
+        for variant in (
+            eg.ForbidVariant.Forbid,
+            eg.ForbidVariant.ForbidPrime,
+            eg.ForbidVariant.SparseForbid,
+        ):
             fbr = eg.ForbidOverlapRemoval(
-                hw10, hh10, variant=variant, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=dtype_name
+                hw10, hh10, variant=variant, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=dtype_enum
             )
             fbs = eg.ForbidOverlapRemoval(
-                hw10, hh10, variant=variant, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=dtype_name
+                hw10, hh10, variant=variant, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=dtype_enum
             )
             lfbr = eg.Layout2d.from_coords(ov_coords)
             lfbs = eg.Layout2d.from_coords(ov_coords)
@@ -268,30 +276,30 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
         nor_wo = eg.nor_metrics(eg.Layout2d.from_coords(ov_coords), lgtr, hw10, hh10)
         assert nor_wo["el_rsd"] == 0.0
 
-        cluster_metric_targets = [
-            "distance_consistency",
-            "distribution_consistency",
-            "class_density_measure",
-            "histogram_density_measure",
-            "sepme_knng",
-            "sepme_rng",
-            "sepme_gab",
-            "sepme_gong",
-            "neighborhood_hit",
-            "silhouette_score",
-            "calinski_harabasz_score",
-            "davies_bouldin_score",
-            "cq_kmeans_ari",
-            "cq_kmeans_ami",
-            "cq_hac_hom",
-            "cq_hac_ami",
-            "pairwise_distance_overlap_error",
-            "sprawlter_nn",
+        cluster_metric_specs = [
+            (eg.MetricTarget.DistanceConsistency, "distance_consistency"),
+            (eg.MetricTarget.DistributionConsistency, "distribution_consistency"),
+            (eg.MetricTarget.ClassDensityMeasure, "class_density_measure"),
+            (eg.MetricTarget.HistogramDensityMeasure, "histogram_density_measure"),
+            (eg.MetricTarget.SepmeKnng, "sepme_knng"),
+            (eg.MetricTarget.SepmeRng, "sepme_rng"),
+            (eg.MetricTarget.SepmeGab, "sepme_gab"),
+            (eg.MetricTarget.SepmeGong, "sepme_gong"),
+            (eg.MetricTarget.NeighborhoodHit, "neighborhood_hit"),
+            (eg.MetricTarget.SilhouetteScore, "silhouette_score"),
+            (eg.MetricTarget.CalinskiHarabaszScore, "calinski_harabasz_score"),
+            (eg.MetricTarget.DaviesBouldinScore, "davies_bouldin_score"),
+            (eg.MetricTarget.CqKmeansAri, "cq_kmeans_ari"),
+            (eg.MetricTarget.CqKmeansAmi, "cq_kmeans_ami"),
+            (eg.MetricTarget.CqHacHom, "cq_hac_hom"),
+            (eg.MetricTarget.CqHacAmi, "cq_hac_ami"),
+            (eg.MetricTarget.PairwiseDistanceOverlapError, "pairwise_distance_overlap_error"),
+            (eg.MetricTarget.SprawlterNn, "sprawlter_nn"),
         ]
         ev_cluster = eg.evaluate_metrics(
             g_bb,
             l_sep,
-            cluster_metric_targets,
+            [t for t, _ in cluster_metric_specs],
             labels=comm_labels,
             sepme_knng_k=2,
             neighborhood_hit_k=3,
@@ -301,11 +309,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
             sprawlter_node_radius=0.5,
             seed=42,
         )
-        assert set(ev_cluster.keys()) == set(cluster_metric_targets)
-        ev_alias = eg.evaluate_metrics(
-            g_bb, l_sep, ["sepme_knng2", "sepme-knng2"], labels=comm_labels, sepme_knng_k=2
-        )
-        assert abs(ev_alias["sepme_knng"] - ev_cluster["sepme_knng"]) < 1e-12
+        assert set(ev_cluster.keys()) == {k for _, k in cluster_metric_specs}
 
     rects = eg.squarified_treemap([3.0, 2.0, 1.0], width=100.0, height=50.0, x=0.0, y=0.0)
     assert rects.shape == (3, 4)
@@ -343,7 +347,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
         ("ForbidOverlapRemoval/nan_layout", lambda: eg.ForbidOverlapRemoval.from_radii([0.5] * 10).step(l10_nan)),
         ("partition_agreement/len_mismatch", lambda: eg.partition_agreement([0, 1], [0])),
         ("sepme_knng/k0", lambda: eg.sepme_knng(l10_nan, [0] * 10, k=0)),
-        ("evaluate_metrics/cluster_metrics_missing_labels", lambda: eg.evaluate_metrics(g_bb, eg.Layout2d.zeros(10), ["dsc"])),
+        ("evaluate_metrics/cluster_metrics_missing_labels", lambda: eg.evaluate_metrics(g_bb, eg.Layout2d.zeros(10), [eg.MetricTarget.DistanceConsistency])),
     ]
     for label, fn in community_bad_cases:
         assert_non_panic_error(label, fn)

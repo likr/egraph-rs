@@ -37,18 +37,18 @@ def run_cross_target_hde_sgd_presets_parity(
 
     init10_f32 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float32)
 
-    hde_py = eg.hde(g_asym, dimensions=16, normalize=True, seed=42, dtype="float32")
-    hde_piv_py = eg.hde(g_asym, pivots=[0, 5, 10, 15], normalize=True, seed=42, dtype="float32")
-    hde_nd_py = eg.hde_nd(g_asym, dimensions=16, output_dims=3, normalize=True, seed=42, dtype="float32")
+    hde_py = eg.hde(g_asym, dimensions=16, normalize=True, seed=42, dtype=eg.Dtype.Float32)
+    hde_piv_py = eg.hde(g_asym, pivots=[0, 5, 10, 15], normalize=True, seed=42, dtype=eg.Dtype.Float32)
+    hde_nd_py = eg.hde_nd(g_asym, dimensions=16, output_dims=3, normalize=True, seed=42, dtype=eg.Dtype.Float32)
 
     sgd_factories: tuple[tuple[str, Callable[[], Any]], ...] = (
-        ("ort_kmeans", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy="kmeans_sp", iterations=10, seed=42, dtype="float32")),
-        ("ort_maxmin_rand", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy="maxmin_random_sp", iterations=10, seed=42, dtype="float32")),
-        ("ort_maxmin", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy="maxmin_sp", iterations=10, seed=42, dtype="float32")),
-        ("largevis", lambda: eg.LargeVisSolver(g_bb, iterations=10, negative_samples=3, seed=42, dtype="float32")),
-        ("drgraph", lambda: eg.DrGraphSolver(g_bb, k_order=1, negative_samples=3, iterations=10, seed=42, dtype="float32")),
-        ("cne_infonce", lambda: eg.GraphCneSolver(g_bb, objective="infonce", negative_samples=3, iterations=10, seed=42, dtype="float32")),
-        ("cne_neg_tsne", lambda: eg.GraphCneSolver(g_bb, objective="neg_tsne", negative_samples=3, iterations=10, seed=42, dtype="float32")),
+        ("ort_kmeans", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.KmeansSp, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
+        ("ort_maxmin_rand", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.MaxminRandomSp, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
+        ("ort_maxmin", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.MaxminSp, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
+        ("largevis", lambda: eg.LargeVisSolver(g_bb, iterations=10, negative_samples=3, seed=42, dtype=eg.Dtype.Float32)),
+        ("drgraph", lambda: eg.DrGraphSolver(g_bb, k_order=1, negative_samples=3, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
+        ("cne_infonce", lambda: eg.GraphCneSolver(g_bb, objective=eg.GraphCneObjective.InfoNce, negative_samples=3, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
+        ("cne_neg_tsne", lambda: eg.GraphCneSolver(g_bb, objective=eg.GraphCneObjective.NegTSne, negative_samples=3, iterations=10, seed=42, dtype=eg.Dtype.Float32)),
     )
     sgd_py: dict[str, Any] = {}
     for key, mk in sgd_factories:
@@ -85,13 +85,13 @@ const hdeOut = {
 lHde.free?.(); lHdePiv.free?.(); lHdeNd.free?.();
 
 const sgdConfigs = [
-  ['ort_kmeans', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: 'kmeansSp', iterations: 10, seed: 42 })],
-  ['ort_maxmin_rand', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: 'maxminRandomSp', iterations: 10, seed: 42 })],
-  ['ort_maxmin', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: 'maxminSp', iterations: 10, seed: 42 })],
+  ['ort_kmeans', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: mod.OrtmannPivotStrategy.KmeansSp, iterations: 10, seed: 42 })],
+  ['ort_maxmin_rand', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: mod.OrtmannPivotStrategy.MaxminRandomSp, iterations: 10, seed: 42 })],
+  ['ort_maxmin', () => mod.SgdSolver.ortmannSparseStress(gBb, { numPivots: 4, pivotStrategy: mod.OrtmannPivotStrategy.MaxminSp, iterations: 10, seed: 42 })],
   ['largevis', () => new mod.LargeVisSolver(gBb, { iterations: 10, negativeSamples: 3, seed: 42 })],
   ['drgraph', () => new mod.DrGraphSolver(gBb, { kOrder: 1, negativeSamples: 3, iterations: 10, seed: 42 })],
-  ['cne_infonce', () => new mod.GraphCneSolver(gBb, { objective: 'infoNce', negativeSamples: 3, iterations: 10, seed: 42 })],
-  ['cne_neg_tsne', () => new mod.GraphCneSolver(gBb, { objective: 'negTSne', negativeSamples: 3, iterations: 10, seed: 42 })],
+  ['cne_infonce', () => new mod.GraphCneSolver(gBb, { objective: mod.GraphCneObjective.InfoNce, negativeSamples: 3, iterations: 10, seed: 42 })],
+  ['cne_neg_tsne', () => new mod.GraphCneSolver(gBb, { objective: mod.GraphCneObjective.NegTSne, negativeSamples: 3, iterations: 10, seed: 42 })],
 ];
 const sgdOut = {};
 for (const [k, mk] of sgdConfigs) {

@@ -55,23 +55,27 @@ def run_cross_target_overlap_cluster_metrics_parity(
     hh10_f32 = [0.35] * 10
 
     # GTree & FORBID
-    gt_box = eg.GTreeOverlapRemoval(hw10_f32, hh10_f32, max_iterations=25, padding=0.02, seed=42, dtype="float32")
+    gt_box = eg.GTreeOverlapRemoval(hw10_f32, hh10_f32, max_iterations=25, padding=0.02, seed=42, dtype=eg.Dtype.Float32)
     l_gt_box = eg.Layout2d.from_coords(ov_f32)
     gt_box.run(l_gt_box)
-    gt_rad = eg.GTreeOverlapRemoval.from_radii(hw10_f32, max_iterations=25, padding=0.02, seed=42, dtype="float32")
+    gt_rad = eg.GTreeOverlapRemoval.from_radii(hw10_f32, max_iterations=25, padding=0.02, seed=42, dtype=eg.Dtype.Float32)
     l_gt_rad = eg.Layout2d.from_coords(ov_f32)
     gt_rad.run(l_gt_rad)
 
     fb_py: dict[str, dict[str, Any]] = {}
-    for var in ("forbid", "forbid_prime", "sparse_forbid"):
+    for var_name, var_enum in (
+        ("forbid", eg.ForbidVariant.Forbid),
+        ("forbid_prime", eg.ForbidVariant.ForbidPrime),
+        ("sparse_forbid", eg.ForbidVariant.SparseForbid),
+    ):
         fb = eg.ForbidOverlapRemoval(
-            hw10_f32, hh10_f32, variant=var, max_scale_iters=25, sgd_iterations=30, seed=42, dtype="float32"
+            hw10_f32, hh10_f32, variant=var_enum, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=eg.Dtype.Float32
         )
         lay = eg.Layout2d.from_coords(ov_f32)
         fb.run(lay)
-        fb_py[var] = {"coords": lay.coords(copy=True), "ov": int(fb.last_overlap_count)}
+        fb_py[var_name] = {"coords": lay.coords(copy=True), "ov": int(fb.last_overlap_count)}
     fb_rad = eg.ForbidOverlapRemoval.from_radii(
-        hw10_f32, variant="forbid", max_scale_iters=25, sgd_iterations=30, seed=42, dtype="float32"
+        hw10_f32, variant=eg.ForbidVariant.Forbid, max_scale_iters=25, sgd_iterations=30, seed=42, dtype=eg.Dtype.Float32
     )
     l_fb_rad = eg.Layout2d.from_coords(ov_f32)
     fb_rad.run(l_fb_rad)
@@ -84,18 +88,18 @@ def run_cross_target_overlap_cluster_metrics_parity(
     l_fb80_sp = eg.Layout2d.from_coords(ov80_f32)
     l_fb80_full = eg.Layout2d.from_coords(ov80_f32)
     l_fb80_x = eg.Layout2d.from_coords(ov80_f32)
-    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, dtype="float32").step(l_fb80_def)
-    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, variant="sparse_forbid", dtype="float32").step(l_fb80_sp)
-    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, variant="forbid", dtype="float32").step(l_fb80_full)
-    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, sgd_iterations=5, dtype="float32").step(l_fb80_x)
+    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, dtype=eg.Dtype.Float32).step(l_fb80_def)
+    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, variant=eg.ForbidVariant.SparseForbid, dtype=eg.Dtype.Float32).step(l_fb80_sp)
+    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, variant=eg.ForbidVariant.Forbid, dtype=eg.Dtype.Float32).step(l_fb80_full)
+    eg.ForbidOverlapRemoval(hw80_f32, hh80_f32, sgd_iterations=5, dtype=eg.Dtype.Float32).step(l_fb80_x)
     lr_fb80_def = eg.Layout2d.from_coords(ov80_f32)
     lr_fb80_sp = eg.Layout2d.from_coords(ov80_f32)
     lr_fb80_full = eg.Layout2d.from_coords(ov80_f32)
     lr_fb80_x = eg.Layout2d.from_coords(ov80_f32)
-    eg.ForbidOverlapRemoval.from_radii(hw80_f32, dtype="float32").step(lr_fb80_def)
-    eg.ForbidOverlapRemoval.from_radii(hw80_f32, variant="sparse_forbid", dtype="float32").step(lr_fb80_sp)
-    eg.ForbidOverlapRemoval.from_radii(hw80_f32, variant="forbid", dtype="float32").step(lr_fb80_full)
-    eg.ForbidOverlapRemoval.from_radii(hw80_f32, sgd_iterations=5, dtype="float32").step(lr_fb80_x)
+    eg.ForbidOverlapRemoval.from_radii(hw80_f32, dtype=eg.Dtype.Float32).step(lr_fb80_def)
+    eg.ForbidOverlapRemoval.from_radii(hw80_f32, variant=eg.ForbidVariant.SparseForbid, dtype=eg.Dtype.Float32).step(lr_fb80_sp)
+    eg.ForbidOverlapRemoval.from_radii(hw80_f32, variant=eg.ForbidVariant.Forbid, dtype=eg.Dtype.Float32).step(lr_fb80_full)
+    eg.ForbidOverlapRemoval.from_radii(hw80_f32, sgd_iterations=5, dtype=eg.Dtype.Float32).step(lr_fb80_x)
 
     # Cluster baselines & evaluate_metrics
     l_sep = eg.Layout2d.from_coords(sep_f32)
@@ -107,24 +111,24 @@ def run_cross_target_overlap_cluster_metrics_parity(
     nor_g_py = eg.nor_metrics(l_ov, l_gt_box, hw10_f32, hh10_f32, graph=g_bb)
     nor_nog_py = eg.nor_metrics(l_ov, l_gt_box, hw10_f32, hh10_f32)
     cluster_metric_targets = [
-        "distance_consistency",
-        "distribution_consistency",
-        "class_density_measure",
-        "histogram_density_measure",
-        "sepme_knng",
-        "sepme_rng",
-        "sepme_gab",
-        "sepme_gong",
-        "neighborhood_hit",
-        "silhouette_score",
-        "calinski_harabasz_score",
-        "davies_bouldin_score",
-        "cq_kmeans_ari",
-        "cq_kmeans_ami",
-        "cq_hac_hom",
-        "cq_hac_ami",
-        "pairwise_distance_overlap_error",
-        "sprawlter_nn",
+        eg.MetricTarget.DistanceConsistency,
+        eg.MetricTarget.DistributionConsistency,
+        eg.MetricTarget.ClassDensityMeasure,
+        eg.MetricTarget.HistogramDensityMeasure,
+        eg.MetricTarget.SepmeKnng,
+        eg.MetricTarget.SepmeRng,
+        eg.MetricTarget.SepmeGab,
+        eg.MetricTarget.SepmeGong,
+        eg.MetricTarget.NeighborhoodHit,
+        eg.MetricTarget.SilhouetteScore,
+        eg.MetricTarget.CalinskiHarabaszScore,
+        eg.MetricTarget.DaviesBouldinScore,
+        eg.MetricTarget.CqKmeansAri,
+        eg.MetricTarget.CqKmeansAmi,
+        eg.MetricTarget.CqHacHom,
+        eg.MetricTarget.CqHacAmi,
+        eg.MetricTarget.PairwiseDistanceOverlapError,
+        eg.MetricTarget.SprawlterNn,
     ]
     ev_cluster_py = eg.evaluate_metrics(
         g_bb,
@@ -195,14 +199,18 @@ const lGtRad = mod.Layout2d.fromCoords(ov);
 gtRad.run(lGtRad);
 
 const fb = {};
-for (const [pyVar, wasmVar] of [['forbid', 'forbid'], ['forbid_prime', 'forbidPrime'], ['sparse_forbid', 'sparseForbid']]) {
+for (const [pyVar, wasmVar] of [
+  ['forbid', mod.ForbidVariant.Forbid],
+  ['forbid_prime', mod.ForbidVariant.ForbidPrime],
+  ['sparse_forbid', mod.ForbidVariant.SparseForbid],
+]) {
   const s = new mod.ForbidOverlapRemoval(hw10, hh10, { variant: wasmVar, maxScaleIters: 25, sgdIterations: 30, seed: 42 });
   const l = mod.Layout2d.fromCoords(ov);
   s.run(l);
   fb[pyVar] = { coords: Array.from(l.coordsView()), ov: s.lastOverlapCount };
   l.free?.(); s.free?.();
 }
-const fbRad = mod.ForbidOverlapRemoval.fromRadii(hw10, { variant: 'forbid', maxScaleIters: 25, sgdIterations: 30, seed: 42 });
+const fbRad = mod.ForbidOverlapRemoval.fromRadii(hw10, { variant: mod.ForbidVariant.Forbid, maxScaleIters: 25, sgdIterations: 30, seed: 42 });
 const lFbRad = mod.Layout2d.fromCoords(ov);
 fbRad.run(lFbRad);
 
@@ -216,8 +224,8 @@ const lFb80X = mod.Layout2d.fromCoords(ov80);
 const lFb80RadDef = mod.Layout2d.fromCoords(ov80);
 const lFb80RadX = mod.Layout2d.fromCoords(ov80);
 new mod.ForbidOverlapRemoval(hw80, hh80).step(lFb80Def);
-new mod.ForbidOverlapRemoval(hw80, hh80, { variant: 'sparseForbid' }).step(lFb80Sp);
-new mod.ForbidOverlapRemoval(hw80, hh80, { variant: 'forbid' }).step(lFb80Full);
+new mod.ForbidOverlapRemoval(hw80, hh80, { variant: mod.ForbidVariant.SparseForbid }).step(lFb80Sp);
+new mod.ForbidOverlapRemoval(hw80, hh80, { variant: mod.ForbidVariant.Forbid }).step(lFb80Full);
 new mod.ForbidOverlapRemoval(hw80, hh80, { sgdIterations: 5 }).step(lFb80X);
 mod.ForbidOverlapRemoval.fromRadii(hw80).step(lFb80RadDef);
 mod.ForbidOverlapRemoval.fromRadii(hw80, { sgdIterations: 5 }).step(lFb80RadX);
@@ -234,11 +242,24 @@ const evRep = mod.evaluateMetrics(
   gBb,
   lSep,
   [
-    'distanceConsistency', 'distributionConsistency', 'classDensityMeasure', 'histogramDensityMeasure',
-    'sepmeKnng', 'sepmeRng', 'sepmeGab', 'sepmeGong',
-    'neighborhoodHit', 'silhouetteScore', 'calinskiHarabaszScore', 'daviesBouldinScore',
-    'cqKmeansAri', 'cqKmeansAmi', 'cqHacHom', 'cqHacAmi',
-    'pairwiseDistanceOverlapError', 'sprawlterNn',
+    mod.MetricTarget.DistanceConsistency,
+    mod.MetricTarget.DistributionConsistency,
+    mod.MetricTarget.ClassDensityMeasure,
+    mod.MetricTarget.HistogramDensityMeasure,
+    mod.MetricTarget.SepmeKnng,
+    mod.MetricTarget.SepmeRng,
+    mod.MetricTarget.SepmeGab,
+    mod.MetricTarget.SepmeGong,
+    mod.MetricTarget.NeighborhoodHit,
+    mod.MetricTarget.SilhouetteScore,
+    mod.MetricTarget.CalinskiHarabaszScore,
+    mod.MetricTarget.DaviesBouldinScore,
+    mod.MetricTarget.CqKmeansAri,
+    mod.MetricTarget.CqKmeansAmi,
+    mod.MetricTarget.CqHacHom,
+    mod.MetricTarget.CqHacAmi,
+    mod.MetricTarget.PairwiseDistanceOverlapError,
+    mod.MetricTarget.SprawlterNn,
   ],
   {
     labels: commLabels, sepmeKnngK: 2, neighborhoodHitK: 3, dcGridSize: 16, cdmGridSize: 32,

@@ -44,44 +44,51 @@ def run_cross_target_force_multilevel_parity(
     lm16 = eg.compute_regularized_dog_varadhan_landmarks(g16, num_landmarks=8, seed=42)
     fuzzy16 = eg.compute_fuzzy_simplicial_set(knn16)
 
-    def run_py_force(dtype_name: str) -> dict[str, Any]:
-        c16 = init16_f32 if dtype_name == "float32" else init16_f64
-        c25 = init25_f32 if dtype_name == "float32" else init25_f64
+    def run_py_force(dtype_enum: Any) -> dict[str, Any]:
+        c16 = init16_f32 if dtype_enum == eg.Dtype.Float32 else init16_f64
+        c25 = init25_f32 if dtype_enum == eg.Dtype.Float32 else init25_f64
 
         out: dict[str, Any] = {}
-        for bk in ("ib_fft", "barnes_hut", "exact"):
+        for bk_key, bk_enum in (
+            ("ib_fft", eg.FieldRepulsionBackend.IbFft),
+            ("barnes_hut", eg.FieldRepulsionBackend.BarnesHut),
+            ("exact", eg.FieldRepulsionBackend.Exact),
+        ):
             l_tf = eg.Layout2d.from_coords(c16)
-            eg.TFdpSolver(g16, backend=bk, iterations=8, seed=42, dtype=dtype_name).run(l_tf)
-            out[f"tfdp_{bk}"] = l_tf.coords(copy=True)
+            eg.TFdpSolver(g16, backend=bk_enum, iterations=8, seed=42, dtype=dtype_enum).run(l_tf)
+            out[f"tfdp_{bk_key}"] = l_tf.coords(copy=True)
 
             l_ib = eg.Layout2d.from_coords(c16)
-            eg.IbUmapSolver(g16, backend=bk, iterations=6, seed=42, dtype=dtype_name).run(l_ib)
-            out[f"ibumap_{bk}"] = l_ib.coords(copy=True)
+            eg.IbUmapSolver(g16, backend=bk_enum, iterations=6, seed=42, dtype=dtype_enum).run(l_ib)
+            out[f"ibumap_{bk_key}"] = l_ib.coords(copy=True)
 
         l_tfk = eg.Layout2d.from_coords(c16)
-        eg.TFdpSolver.from_knn(knn16, backend="exact", iterations=6, seed=42, dtype=dtype_name).run(l_tfk)
+        eg.TFdpSolver.from_knn(knn16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum).run(l_tfk)
         out["tfdp_knn"] = l_tfk.coords(copy=True)
 
         l_ibk = eg.Layout2d.from_coords(c16)
-        eg.IbUmapSolver.from_knn(knn16, backend="exact", iterations=6, seed=42, dtype=dtype_name).run(l_ibk)
+        eg.IbUmapSolver.from_knn(knn16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum).run(l_ibk)
         out["ibumap_knn"] = l_ibk.coords(copy=True)
 
         l_ibf = eg.Layout2d.from_coords(c16)
-        eg.IbUmapSolver.from_fuzzy_set(fuzzy16, degrees=deg16, backend="exact", iterations=6, seed=42, dtype=dtype_name).run(l_ibf)
+        eg.IbUmapSolver.from_fuzzy_set(fuzzy16, degrees=deg16, backend=eg.FieldRepulsionBackend.Exact, iterations=6, seed=42, dtype=dtype_enum).run(l_ibf)
         out["ibumap_fset"] = l_ibf.coords(copy=True)
 
-        for bk in ("exact", "ib_fft"):
+        for bk_key, bk_enum in (
+            ("exact", eg.FieldRepulsionBackend.Exact),
+            ("ib_fft", eg.FieldRepulsionBackend.IbFft),
+        ):
             l_ibl = eg.Layout2d.from_coords(c16)
             s_ibl = eg.IbUmapSolver.from_landmarks(
-                g16, lm16, max_2hop_per_node=16, backend=bk, iterations=6, seed=42, dtype=dtype_name
+                g16, lm16, max_2hop_per_node=16, backend=bk_enum, iterations=6, seed=42, dtype=dtype_enum
             )
             s_ibl.run(l_ibl)
-            out[f"ibumap_lm_{bk}"] = l_ibl.coords(copy=True)
-            out[f"ibumap_lm_{bk}_edges"] = int(s_ibl.num_edges)
+            out[f"ibumap_lm_{bk_key}"] = l_ibl.coords(copy=True)
+            out[f"ibumap_lm_{bk_key}_edges"] = int(s_ibl.num_edges)
 
         l_pmk = eg.Layout2d.from_coords(c16)
         s_pmk = eg.PacmapGraphSolver(
-            g16, n_neighbors=2, phase_iterations=(3, 3, 4), keep_all_1hop=True, seed=42, dtype=dtype_name
+            g16, n_neighbors=2, phase_iterations=(3, 3, 4), keep_all_1hop=True, seed=42, dtype=dtype_enum
         )
         s_pmk.run(l_pmk)
         out["sgd_pacmap_keep"] = l_pmk.coords(copy=True)
@@ -90,45 +97,45 @@ def run_cross_target_force_multilevel_parity(
         l_pm_lm = eg.Layout2d.from_coords(c16)
         s_pm_lm = eg.PacmapGraphSolver.with_landmarks(
             g16, lm16, n_neighbors=4, phase_iterations=(3, 3, 4),
-            keep_all_1hop=True, max_1hop_per_node=2, degree_weight_beta=0.5, seed=42, dtype=dtype_name,
+            keep_all_1hop=True, max_1hop_per_node=2, degree_weight_beta=0.5, seed=42, dtype=dtype_enum,
         )
         s_pm_lm.run(l_pm_lm)
         out["sgd_pacmap_cap_beta_lm"] = l_pm_lm.coords(copy=True)
         out["sgd_pacmap_cap_beta_lm_springs"] = int(s_pm_lm.num_springs)
 
         sgd_specs = {
-            "sgd_snap": eg.SnapTFdpSolver(g16, iterations=8, negatives_per_edge=3, seed=42, dtype=dtype_name),
-            "sgd_snap_beta": eg.SnapTFdpSolver(g16, iterations=8, negatives_per_edge=3, degree_beta=0.5, bounded_attraction=False, seed=42, dtype=dtype_name),
-            "sgd_pacmap": eg.PacmapGraphSolver(g16, n_neighbors=5, phase_iterations=(3, 3, 4), seed=42, dtype=dtype_name),
-            "sgd_sgd2": eg.Sgd2Solver(g16, iterations=8, batch_size=16, seed=42, dtype=dtype_name),
-            "sgd_squared": eg.SgdSolver.full(g16, iterations=8, schedule="squared", seed=42, dtype=dtype_name),
+            "sgd_snap": eg.SnapTFdpSolver(g16, iterations=8, negatives_per_edge=3, seed=42, dtype=dtype_enum),
+            "sgd_snap_beta": eg.SnapTFdpSolver(g16, iterations=8, negatives_per_edge=3, degree_beta=0.5, bounded_attraction=False, seed=42, dtype=dtype_enum),
+            "sgd_pacmap": eg.PacmapGraphSolver(g16, n_neighbors=5, phase_iterations=(3, 3, 4), seed=42, dtype=dtype_enum),
+            "sgd_sgd2": eg.Sgd2Solver(g16, iterations=8, batch_size=16, seed=42, dtype=dtype_enum),
+            "sgd_squared": eg.SgdSolver.full(g16, iterations=8, schedule=eg.SgdScheduleKind.Squared, seed=42, dtype=dtype_enum),
         }
         for k, sv in sgd_specs.items():
             lay = eg.Layout2d.from_coords(c16)
             sv.run(lay)
             out[k] = lay.coords(copy=True)
 
-        for tag, bk in (("fa2_bh", "barnes_hut"), ("fa2_exact", "exact")):
+        for tag, bk_enum in (("fa2_bh", eg.ForceBackend.BarnesHut), ("fa2_exact", eg.ForceBackend.Exact)):
             l_fa = eg.Layout2d.from_coords(c16)
-            eg.ForceAtlas2Solver(g16, iterations=10, backend=bk, seed=42, dtype=dtype_name).run(l_fa)
+            eg.ForceAtlas2Solver(g16, iterations=10, backend=bk_enum, seed=42, dtype=dtype_enum).run(l_fa)
             out[tag] = l_fa.coords(copy=True)
 
         l_fa_cap = eg.Layout2d.from_coords(c16)
-        eg.ForceAtlas2Solver(g16, iterations=10, backend="barnes_hut", max_displacement=0.25, seed=42, dtype=dtype_name).run(l_fa_cap)
+        eg.ForceAtlas2Solver(g16, iterations=10, backend=eg.ForceBackend.BarnesHut, max_displacement=0.25, seed=42, dtype=dtype_enum).run(l_fa_cap)
         out["fa2_cap"] = l_fa_cap.coords(copy=True)
 
         l_yh = eg.Layout2d.from_coords(c25)
         yh = eg.YifanHuSolver(
             g25, max_iterations_per_level=10, min_coarsen_size=6, min_coarsen_ratio=0.9,
-            convergence_tolerance=1e-6, seed=42, dtype=dtype_name,
+            convergence_tolerance=1e-6, seed=42, dtype=dtype_enum,
         )
         yh.run(l_yh)
         out["yh"] = l_yh.coords(copy=True)
         out["yh_levels"] = int(yh.num_levels)
         return out
 
-    py32 = run_py_force("float32")
-    py64 = run_py_force("float64")
+    py32 = run_py_force(eg.Dtype.Float32)
+    py64 = run_py_force(eg.Dtype.Float64)
 
     spec_payload = {
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
@@ -172,7 +179,11 @@ const runPairAndCheckStep = (mkSolver, initCoords, stepChunk) => {
 };
 
 const solvers = {};
-for (const [pyBk, wasmBk] of [['ib_fft', 'ibFft'], ['barnes_hut', 'barnesHut'], ['exact', 'exact']]) {
+for (const [pyBk, wasmBk] of [
+  ['ib_fft', mod.FieldRepulsionBackend.IbFft],
+  ['barnes_hut', mod.FieldRepulsionBackend.BarnesHut],
+  ['exact', mod.FieldRepulsionBackend.Exact],
+]) {
   {
     const r = runPairAndCheckStep(() => new mod.TFdpSolver(g16, { backend: wasmBk, iterations: 8, seed: 42 }), init16, 3);
     solvers[`tfdp_${pyBk}`] = r.coords;
@@ -189,7 +200,7 @@ for (const [pyBk, wasmBk] of [['ib_fft', 'ibFft'], ['barnes_hut', 'barnesHut'], 
   const r = runPairAndCheckStep(
     () => mod.TFdpSolver.fromKnn(
       new Uint32Array(spec.knn_indptr), new Uint32Array(spec.knn_indices), new Float64Array(spec.knn_dists),
-      { backend: 'exact', iterations: 6, seed: 42 },
+      { backend: mod.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 },
     ),
     init16, 2,
   );
@@ -197,18 +208,18 @@ for (const [pyBk, wasmBk] of [['ib_fft', 'ibFft'], ['barnes_hut', 'barnesHut'], 
   r.sR.free?.(); r.sS.free?.();
 }
 {
-  const r = runPairAndCheckStep(() => mod.IbUmapSolver.fromKnn(knn16, { backend: 'exact', iterations: 6, seed: 42 }), init16, 2);
+  const r = runPairAndCheckStep(() => mod.IbUmapSolver.fromKnn(knn16, { backend: mod.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 }), init16, 2);
   solvers.ibumap_knn = r.coords;
   r.sR.free?.(); r.sS.free?.();
 }
 {
-  const r = runPairAndCheckStep(() => mod.IbUmapSolver.fromFuzzySet(fuzzy16, new Uint32Array(spec.deg16), { backend: 'exact', iterations: 6, seed: 42 }), init16, 2);
+  const r = runPairAndCheckStep(() => mod.IbUmapSolver.fromFuzzySet(fuzzy16, new Uint32Array(spec.deg16), { backend: mod.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 }), init16, 2);
   solvers.ibumap_fset = r.coords;
   r.sR.free?.(); r.sS.free?.();
 }
 {
   const lm16 = mod.computeRegularizedDogVaradhanLandmarks(g16, { numLandmarks: 8, seed: 42 });
-  for (const [pyBk, wasmBk] of [['exact', 'exact'], ['ib_fft', 'ibFft']]) {
+  for (const [pyBk, wasmBk] of [['exact', mod.FieldRepulsionBackend.Exact], ['ib_fft', mod.FieldRepulsionBackend.IbFft]]) {
     const r = runPairAndCheckStep(() => mod.IbUmapSolver.fromLandmarks(g16, lm16, 16, { backend: wasmBk, iterations: 6, seed: 42 }), init16, 2);
     solvers[`ibumap_lm_${pyBk}`] = r.coords;
     solvers[`ibumap_lm_${pyBk}_edges`] = r.sR.numEdges;
@@ -241,10 +252,10 @@ for (const [k, mk] of [
   ['sgd_snap_beta', () => new mod.SnapTFdpSolver(g16, { iterations: 8, negativesPerEdge: 3, degreeBeta: 0.5, boundedAttraction: false, seed: 42 })],
   ['sgd_pacmap', () => new mod.PacmapGraphSolver(g16, { nNeighbors: 5, phaseIterations: [3, 3, 4], seed: 42 })],
   ['sgd_sgd2', () => new mod.Sgd2Solver(g16, { iterations: 8, batchSize: 16, seed: 42 })],
-  ['sgd_squared', () => mod.SgdSolver.full(g16, { iterations: 8, kind: 'squared', seed: 42 })],
-  ['fa2_bh', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: 'barnesHut', seed: 42 })],
-  ['fa2_exact', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: 'exact', seed: 42 })],
-  ['fa2_cap', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: 'barnesHut', maxDisplacement: 0.25, seed: 42 })],
+  ['sgd_squared', () => mod.SgdSolver.full(g16, { iterations: 8, kind: mod.SgdScheduleKind.Squared, seed: 42 })],
+  ['fa2_bh', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: mod.ForceBackend.BarnesHut, seed: 42 })],
+  ['fa2_exact', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: mod.ForceBackend.Exact, seed: 42 })],
+  ['fa2_cap', () => new mod.ForceAtlas2Solver(g16, { iterations: 10, backend: mod.ForceBackend.BarnesHut, maxDisplacement: 0.25, seed: 42 })],
 ]) {
   const r = runPairAndCheckStep(mk, init16, 3);
   solvers[k] = r.coords;

@@ -28,19 +28,19 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
     assert piv1.dtype == np.uint32 and piv1.shape == (12,)
     assert np.array_equal(piv1, piv2) and int(piv1.max()) < n
 
-    for dtype_name, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+    for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
         lp = eg.pivot_mds_init(
-            g, num_pivots=12, seed=42, min_degree=2, target_std=1.0, dtype=dtype_name
+            g, num_pivots=12, seed=42, min_degree=2, target_std=1.0, dtype=dtype_enum
         )
-        assert lp.dtype == dtype_name and lp.is_all_finite()
+        assert lp.dtype == dtype_enum and lp.is_all_finite()
         cp = lp.coords(copy=True)
         assert cp.dtype == np_dtype and cp.shape == (n, 2)
         assert abs(float(np.std(cp)) - 1.0) < 1e-4
 
         lk = eg.koren_spectral_init(
-            g, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype=dtype_name
+            g, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype=dtype_enum
         )
-        assert lk.dtype == dtype_name and lk.is_all_finite()
+        assert lk.dtype == dtype_enum and lk.is_all_finite()
         ck = lk.coords(copy=True)
         assert ck.dtype == np_dtype and ck.shape == (n, 2)
         assert abs(float(np.std(ck)) - 1.0) < 1e-4
@@ -52,8 +52,8 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
     for empty_n in (0, 1):
         ge = eg.CsrGraph.from_edges(empty_n, [])
         assert len(eg.select_maxmin_sp_pivots(ge, 4)) == empty_n
-        assert len(eg.pivot_mds_init(ge, num_pivots=4, dtype="float32")) == empty_n
-        assert len(eg.koren_spectral_init(ge, dtype="float64")) == empty_n
+        assert len(eg.pivot_mds_init(ge, num_pivots=4, dtype=eg.Dtype.Float32)) == empty_n
+        assert len(eg.koren_spectral_init(ge, dtype=eg.Dtype.Float64)) == empty_n
         lm_e = eg.compute_regularized_dog_varadhan_landmarks(ge)
         assert lm_e.num_nodes == empty_n
         assert len(lm_e.alt_distances([0] if empty_n == 1 else [], [0] if empty_n == 1 else [])) == empty_n
@@ -175,7 +175,7 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
     x_amg_batch = batch_res.solutions
     assert batch_res.all_converged and np.allclose(x_amg_batch[:, 0], x_amg, atol=1e-12)
 
-    amg_sing = eg.AmgPcgSolver.from_graph_laplacian(g, kind="combinatorial", shift=0.0)
+    amg_sing = eg.AmgPcgSolver.from_graph_laplacian(g, kind=eg.AmgLaplacianKind.Combinatorial, shift=0.0)
     b_sing = np.zeros(n, dtype=np.float64)
     b_sing[0] = 1.0
     b_sing[64] = -1.0

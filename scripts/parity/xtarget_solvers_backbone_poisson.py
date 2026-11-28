@@ -39,14 +39,14 @@ def run_cross_target_solvers_backbone_poisson_parity(
         g16,
         k=8,
         uniform_perplexity=6.0,
-        backend="fit_fft",
+        backend=eg.TsNetBackend.FitFft,
         stage_iterations=(2, 2, 2),
         intervals=1,
-        interpolation_order=1,
+        interpolation_order=eg.InterpolationOrder.Bilinear,
         min_grid_dim=16,
         max_grid_dim=64,
         seed=42,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     assert ts_partial_py.last_fft_stats() is None
     ts_partial_py.run(l_ts_py)
@@ -59,22 +59,22 @@ def run_cross_target_solvers_backbone_poisson_parity(
         w2=0.5,
         max_2hop_per_node=4,
         degree_beta=0.35,
-        mode="degree_ordered_hub_suppressed",
-        backend="fit_fft",
+        mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed,
+        backend=eg.TsNetBackend.FitFft,
         stage_iterations=(2, 2, 2),
         intervals=1,
-        interpolation_order=1,
+        interpolation_order=eg.InterpolationOrder.Bilinear,
         min_grid_dim=16,
         max_grid_dim=64,
         seed=42,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     ts_rn_py.run(l_ts_rn_py)
 
     l_tfdp_knn_py = eg.Layout2d.from_coords(init16_f32)
     tfdp_knn_py = eg.TFdpSolver.from_knn(
-        rerank_py, backend="exact", iterations=4, interpolation_order=1, intervals=16,
-        min_grid_dim=32, max_grid_dim=128, seed=42, dtype="float32",
+        rerank_py, backend=eg.FieldRepulsionBackend.Exact, iterations=4, interpolation_order=eg.InterpolationOrder.Bilinear, intervals=16,
+        min_grid_dim=32, max_grid_dim=128, seed=42, dtype=eg.Dtype.Float32,
     )
     tfdp_knn_py.run(l_tfdp_knn_py)
 
@@ -88,25 +88,25 @@ def run_cross_target_solvers_backbone_poisson_parity(
         p_exp=0.5,
         eps_psd=1e-4,
         t_coarse=32.0,
-        backend="ib_fft",
+        backend=eg.FieldRepulsionBackend.IbFft,
         iterations=5,
-        interpolation_order=1,
+        interpolation_order=eg.InterpolationOrder.Bilinear,
         intervals=16,
         min_grid_dim=32,
         max_grid_dim=128,
         seed=42,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     ib_py.run(l_ib_py)
 
     lm_dog_default_py = eg.compute_regularized_dog_varadhan_landmarks(g16)
-    sgd_dog_py = eg.SgdSolver.sparse_barrier_dog(g16, iterations=4, seed=42, min_degree=1, jl_dim=8, dtype="float32")
+    sgd_dog_py = eg.SgdSolver.sparse_barrier_dog(g16, iterations=4, seed=42, min_degree=1, jl_dim=8, dtype=eg.Dtype.Float32)
     dog_stats_py = sgd_dog_py.dog_stats()
     assert dog_stats_py is not None
     l_sgd_dog_py = eg.Layout2d.from_coords(init16_f32)
     sgd_dog_py.run(l_sgd_dog_py)
 
-    gm_dog_py = eg.GuMapSolver.from_graph_dog(g16, min_degree=1, jl_dim=8, iterations=4, seed=42, dtype="float32")
+    gm_dog_py = eg.GuMapSolver.from_graph_dog(g16, min_degree=1, jl_dim=8, iterations=4, seed=42, dtype=eg.Dtype.Float32)
 
     l_fdeb_py = eg.Layout2d.from_coords(init16_f32)
     poly_fdeb_py = eg.EdgePolylines.straight_line_from_graph(g16, l_fdeb_py)
@@ -124,26 +124,26 @@ def run_cross_target_solvers_backbone_poisson_parity(
     bb_py = eg.coarse_backbone_init(
         g16_bb_py,
         max_coarse_nodes=4,
-        edge_length_mode="resistance_curvature_flow",
-        distance_backend="rhgh",
+        edge_length_mode=eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+        distance_backend=eg.CoarseDistanceBackend.Rhgh,
         coarse_t_max=20,
         seed=42,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     bb_aligned_py = eg.Layout2d.from_coords(bb_py["fine_layout"].coords(copy=True))
     eg.align_clustered_centroids(bb_aligned_py, bb_py["coarse_layout"], bb_py["node_to_coarse"], gamma_tether=0.5)
 
-    sp_def_py = eg.ScreenedPoissonField2d(dtype="float32")
+    sp_def_py = eg.ScreenedPoissonField2d(dtype=eg.Dtype.Float32)
     assert sp_def_py.grid_size == 512
     sp_field_py = eg.ScreenedPoissonField2d(
-        kernel="screened_poisson",
+        kernel=eg.DensityFieldKernel.ScreenedPoisson,
         grid_size=64,
         padding_factor=2,
         sigma=0.2,
         kappa=1.0,
         rho_max=0.1,
         exact_adjoint=True,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     l_sp_init_py = eg.Layout2d.from_coords(init16_f32)
     sp_eval_py = sp_field_py.evaluate_in_bounds(l_sp_init_py, -2.0, -2.0, 2.0, 2.0)
@@ -160,7 +160,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
         iterations=4,
         anchor_weight=0.1,
         seed=42,
-        dtype="float32",
+        dtype=eg.Dtype.Float32,
     )
     sp_ref_py.run(l_sp_ref_py)
 
@@ -179,17 +179,17 @@ const init16 = new Float32Array(spec.init16);
 const lTs = mod.Layout2d.fromCoords(init16);
 const lTsProg = mod.Layout2d.fromCoords(init16);
 const tsOpts = {
-  backend: 'fitFft',
+  backend: mod.TsNetBackend.FitFft,
   stageIterations: [2, 2, 2],
   intervals: 1,
-  interpolationOrder: 1,
+  interpolationOrder: mod.InterpolationOrder.Bilinear,
   minGridDim: 16,
   maxGridDim: 64,
   seed: 42,
 };
 const tsPartial = mod.TsNetSolver.fromGraphPartialBfs(g16, { k: 8, uniformPerplexity: 6.0, ...tsOpts });
 const tsPartialProg = mod.TsNetSolver.fromGraphPartialBfs(g16, { k: 8, uniformPerplexity: 6.0, ...tsOpts });
-const tsRn = mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, mode: 'degreeOrderedHubSuppressed', ...tsOpts });
+const tsRn = mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, mode: mod.TwoHopSamplingMode.DegreeOrderedHubSuppressed, ...tsOpts });
 const lTsRn = mod.Layout2d.fromCoords(init16);
 tsRn.run(lTsRn);
 assert.equal(tsPartial.lastFftStats(), undefined);
@@ -202,13 +202,13 @@ assert.deepEqual(Array.from(lTs.coordsView()), Array.from(lTsProg.coordsView()))
 
 const knnObj = mod.KnnGraph.fromCsr(16, new Uint32Array(spec.rerank_indptr), new Uint32Array(spec.rerank_indices), new Float64Array(spec.rerank_dists));
 const lTfdpKnn = mod.Layout2d.fromCoords(init16);
-const tfdpKnn = mod.TFdpSolver.fromKnn(knnObj, { backend: 'exact', iterations: 4, interpolationOrder: 1, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42 });
+const tfdpKnn = mod.TFdpSolver.fromKnn(knnObj, { backend: mod.FieldRepulsionBackend.Exact, iterations: 4, interpolationOrder: mod.InterpolationOrder.Bilinear, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42 });
 tfdpKnn.run(lTfdpKnn);
 
 const lIb = mod.Layout2d.fromCoords(init16);
 const ib = new mod.IbUmapSolver(g16, {
   numLandmarks: 8, minDegree: 1, jlDim: 8, degreeNormalize: true, pExp: 0.5, epsPsd: 1e-4, tCoarse: 32.0,
-  backend: 'ibFft', iterations: 5, interpolationOrder: 1, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42,
+  backend: mod.FieldRepulsionBackend.IbFft, iterations: 5, interpolationOrder: mod.InterpolationOrder.Bilinear, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42,
 });
 ib.run(lIb);
 
@@ -230,7 +230,7 @@ const rhghRes = mod.computePivotedRhghLandmarks(g16, { numLandmarks: 8, minDegre
 const rhghLm = rhghRes.landmarks();
 const g16Bb = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
 const bb = mod.coarseBackboneInit(g16Bb, {
-  maxCoarseNodes: 4, edgeLengthMode: "resistanceCurvatureFlow", distanceBackend: "rhgh", coarseTMax: 20, seed: 42,
+  maxCoarseNodes: 4, edgeLengthMode: mod.CoarseEdgeLengthMode.ResistanceCurvatureFlow, distanceBackend: mod.CoarseDistanceBackend.Rhgh, coarseTMax: 20, seed: 42,
 });
 const bbAligned = mod.Layout2d.fromCoords(bb.fineLayout().copyCoords());
 const bbCoarse = bb.coarseLayout();
@@ -240,7 +240,7 @@ const spDef = new mod.ScreenedPoissonField2d();
 assert.equal(spDef.gridSize, 512);
 spDef.free?.();
 const spField = new mod.ScreenedPoissonField2d({
-  kernel: "screenedPoisson", gridSize: 64, paddingFactor: 2, sigma: 0.2, kappa: 1.0, rhoMax: 0.1, exactAdjoint: true,
+  kernel: mod.DensityFieldKernel.ScreenedPoisson, gridSize: 64, paddingFactor: 2, sigma: 0.2, kappa: 1.0, rhoMax: 0.1, exactAdjoint: true,
 });
 const lSpInit = mod.Layout2d.fromCoords(init16);
 const spEval = spField.evaluateInBounds(lSpInit, -2.0, -2.0, 2.0, 2.0);

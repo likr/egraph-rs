@@ -48,9 +48,9 @@ def run_cross_target_classic_overlap_baselines_parity(
     radii10_f32 = [0.50] * 10
 
     maxent_py: dict[str, dict[str, Any]] = {}
-    for tag, bk in (("bh", "barnes_hut"), ("exact", "exact")):
+    for tag, bk in (("bh", eg.ForceBackend.BarnesHut), ("exact", eg.ForceBackend.Exact)):
         ms = eg.MaxentStressSolver(
-            g_bb, q=0.4, stages=2, steps_per_stage=5, backend=bk, seed=42, dtype="float32"
+            g_bb, q=0.4, stages=2, steps_per_stage=5, backend=bk, seed=42, dtype=eg.Dtype.Float32
         )
         lay = eg.Layout2d.from_coords(init10_f32)
         ms.run(lay)
@@ -59,47 +59,53 @@ def run_cross_target_classic_overlap_baselines_parity(
             "q": float(ms.effective_q),
             "alpha": float(ms.current_alpha),
         }
-    maxent_auto_grid_py = float(eg.MaxentStressSolver(g_grid, dtype="float32").effective_q)
-    maxent_auto_star_py = float(eg.MaxentStressSolver(g_star, dtype="float32").effective_q)
+    maxent_auto_grid_py = float(eg.MaxentStressSolver(g_grid, dtype=eg.Dtype.Float32).effective_q)
+    maxent_auto_star_py = float(eg.MaxentStressSolver(g_star, dtype=eg.Dtype.Float32).effective_q)
 
-    grip_s = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype="float32")
+    grip_s = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=eg.Dtype.Float32)
     l_grip = eg.Layout2d.from_coords(init10_f32)
     grip_s.run(l_grip)
     grip_py = {"coords": l_grip.coords(copy=True), "num_levels": int(grip_s.num_levels)}
 
-    gem_s = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype="float32")
+    gem_s = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=eg.Dtype.Float32)
     l_gem = eg.Layout2d.from_coords(init10_f32)
     gem_s.run(l_gem)
     gem_py = l_gem.coords(copy=True)
-    assert eg.GemSolver(g_bb, dtype="float32").total_iterations == min(4 * 10, 400)
+    assert eg.GemSolver(g_bb, dtype=eg.Dtype.Float32).total_iterations == min(4 * 10, 400)
 
     sel_py: dict[str, dict[str, Any]] = {}
-    for mapping, backend in (("sigmoid", "fr"), ("tanh", "t_fdp")):
+    for key, mapping, backend in (
+        ("sigmoid_fr", eg.SelWeightMapping.Sigmoid, eg.SelLayoutBackend.Fr),
+        ("tanh_t_fdp", eg.SelWeightMapping.Tanh, eg.SelLayoutBackend.TFdp),
+    ):
         ss = eg.SelLayoutSolver(
-            g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype="float32"
+            g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=eg.Dtype.Float32
         )
         lay = eg.Layout2d.from_coords(init10_f32)
         ss.run(lay)
-        sel_py[f"{mapping}_{backend}"] = {
+        sel_py[key] = {
             "coords": lay.coords(copy=True),
             "se_target": float(ss.se_target),
             "weights": ss.modulated_weights(),
         }
 
-    pfs_box = eg.PfsPrimeOverlapRemoval(hw10_f32, hh10_f32, padding=0.02, seed=42, dtype="float32")
+    pfs_box = eg.PfsPrimeOverlapRemoval(hw10_f32, hh10_f32, padding=0.02, seed=42, dtype=eg.Dtype.Float32)
     l_pfs_box = eg.Layout2d.from_coords(ov_f32)
     pfs_box.apply(l_pfs_box)
-    pfs_rad = eg.PfsPrimeOverlapRemoval.from_radii(radii10_f32, padding=0.0, seed=42, dtype="float32")
+    pfs_rad = eg.PfsPrimeOverlapRemoval.from_radii(radii10_f32, padding=0.0, seed=42, dtype=eg.Dtype.Float32)
     l_col_orig = eg.Layout2d.from_coords(col_f32)
     l_pfs_rad = eg.Layout2d.from_coords(col_f32)
     pfs_rad.apply(l_pfs_rad)
     pfs_nor_py = eg.nor_metrics(l_col_orig, l_pfs_rad, radii10_f32, radii10_f32, graph=g_bb)
 
     sfc_py: dict[str, dict[str, Any]] = {}
-    for curve in ("hilbert", "morton"):
-        sc = eg.SfcLayout(g_bb, curve=curve, scale=80.0, seed=42, dtype="float32")
+    for curve_key, curve_enum in (
+        ("hilbert", eg.SfcCurveKind.Hilbert),
+        ("morton", eg.SfcCurveKind.Morton),
+    ):
+        sc = eg.SfcLayout(g_bb, curve=curve_enum, scale=80.0, seed=42, dtype=eg.Dtype.Float32)
         lay = sc.generate()
-        sfc_py[curve] = {
+        sfc_py[curve_key] = {
             "coords": lay.coords(copy=True),
             "order": sc.vertex_order().tolist(),
             "dups": int(eg.layout_degeneracy(g_bb, lay)["duplicate_nodes_f32"]),
@@ -134,7 +140,7 @@ const hh10 = new Float32Array(spec.hh10);
 const radii10 = new Float32Array(spec.radii10);
 
 const maxentOut = {};
-for (const [tag, bk] of [['bh', 'barnesHut'], ['exact', 'exact']]) {
+for (const [tag, bk] of [['bh', mod.ForceBackend.BarnesHut], ['exact', mod.ForceBackend.Exact]]) {
   const s1 = new mod.MaxentStressSolver(gBb, { q: 0.4, stages: 2, stepsPerStage: 5, backend: bk, seed: 42 });
   const s2 = new mod.MaxentStressSolver(gBb, { q: 0.4, stages: 2, stepsPerStage: 5, backend: bk, seed: 42 });
   const l1 = mod.Layout2d.fromCoords(init10);
@@ -172,15 +178,18 @@ if (!arrEq(gemCoords, Array.from(lm2.coordsView()))) throw new Error('WASM Gem s
 lm1.free?.(); lm2.free?.(); gem1.free?.(); gem2.free?.();
 
 const selOut = {};
-for (const [mapping, pyBk, wasmBk] of [['sigmoid', 'fr', 'fr'], ['tanh', 't_fdp', 'tFdp']]) {
+for (const [key, mapping, wasmBk] of [
+  ['sigmoid_fr', mod.SelWeightMapping.Sigmoid, mod.SelLayoutBackend.Fr],
+  ['tanh_t_fdp', mod.SelWeightMapping.Tanh, mod.SelLayoutBackend.TFdp],
+]) {
   const s1 = new mod.SelLayoutSolver(gBb, { mapping, layoutBackend: wasmBk, iterations: 8, seed: 42 });
   const s2 = new mod.SelLayoutSolver(gBb, { mapping, layoutBackend: wasmBk, iterations: 8, seed: 42 });
   const l1 = mod.Layout2d.fromCoords(init10);
   const l2 = mod.Layout2d.fromCoords(init10);
   s1.run(l1); s2.step(l2); s2.runSteps(l2, 2); s2.run(l2);
   const c1 = Array.from(l1.coordsView());
-  if (!arrEq(c1, Array.from(l2.coordsView()))) throw new Error(`WASM SEL step()!=run() for ${mapping}/${wasmBk}`);
-  selOut[`${mapping}_${pyBk}`] = { coords: c1, seTarget: s1.seTarget, weights: Array.from(s1.modulatedWeights()) };
+  if (!arrEq(c1, Array.from(l2.coordsView()))) throw new Error(`WASM SEL step()!=run() for ${key}`);
+  selOut[key] = { coords: c1, seTarget: s1.seTarget, weights: Array.from(s1.modulatedWeights()) };
   l1.free?.(); l2.free?.(); s1.free?.(); s2.free?.();
 }
 
@@ -205,15 +214,15 @@ norG.free?.(); lColOrig.free?.(); lPfRad.free?.(); pfRad.free?.();
 lPf1.free?.(); lPf2.free?.(); pfBox1.free?.(); pfBox2.free?.();
 
 const sfcOut = {};
-for (const curve of ['hilbert', 'morton']) {
-  const s1 = new mod.SfcLayout(gBb, { curve, scale: 80.0, seed: 42 });
-  const s2 = new mod.SfcLayout(gBb, { curve, scale: 80.0, seed: 42 });
+for (const [curveKey, curveEnum] of [['hilbert', mod.SfcCurveKind.Hilbert], ['morton', mod.SfcCurveKind.Morton]]) {
+  const s1 = new mod.SfcLayout(gBb, { curve: curveEnum, scale: 80.0, seed: 42 });
+  const s2 = new mod.SfcLayout(gBb, { curve: curveEnum, scale: 80.0, seed: 42 });
   const l1 = s1.generate();
   const l2 = s2.generate();
   const c1 = Array.from(l1.coordsView());
-  if (!arrEq(c1, Array.from(l2.coordsView()))) throw new Error(`WASM SFC deterministic generate mismatch for ${curve}`);
+  if (!arrEq(c1, Array.from(l2.coordsView()))) throw new Error(`WASM SFC deterministic generate mismatch for ${curveKey}`);
   const deg = mod.layoutDegeneracy(gBb, l1);
-  sfcOut[curve] = { coords: c1, order: Array.from(s1.vertexOrder()), dups: deg.duplicateNodesF32 };
+  sfcOut[curveKey] = { coords: c1, order: Array.from(s1.vertexOrder()), dups: deg.duplicateNodesF32 };
   deg.free?.(); l1.free?.(); l2.free?.(); s1.free?.(); s2.free?.();
 }
 

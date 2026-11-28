@@ -34,28 +34,28 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
     init10 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float64)
     init_asym = np.array(make_asymmetric_coords(n_asym, scale=1.2), dtype=np.float64)
 
-    for dtype_name, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+    for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
         init10_t = init10.astype(np_dtype)
         init_asym_t = init_asym.astype(np_dtype)
 
         # 1. HDE & HDE-ND
         for norm in (True, False):
-            lh1 = eg.hde(g_asym, dimensions=16, normalize=norm, seed=42, dtype=dtype_name)
-            lh2 = eg.hde(g_asym, dimensions=16, normalize=norm, seed=42, dtype=dtype_name)
-            assert lh1.dtype == dtype_name and lh1.is_all_finite()
+            lh1 = eg.hde(g_asym, dimensions=16, normalize=norm, seed=42, dtype=dtype_enum)
+            lh2 = eg.hde(g_asym, dimensions=16, normalize=norm, seed=42, dtype=dtype_enum)
+            assert lh1.dtype == dtype_enum and lh1.is_all_finite()
             ch1 = lh1.coords(copy=True)
             assert ch1.shape == (n_asym, 2) and ch1.dtype == np_dtype
             assert np.array_equal(ch1, lh2.coords(copy=True))
 
-        lhp = eg.hde(g_asym, pivots=[0, 5, 10, 15], seed=42, dtype=dtype_name)
+        lhp = eg.hde(g_asym, pivots=[0, 5, 10, 15], seed=42, dtype=dtype_enum)
         assert lhp.is_all_finite() and lhp.coords(copy=False).shape == (n_asym, 2)
 
         for out_dims in (2, 3):
             nd1 = eg.hde_nd(
-                g_asym, dimensions=16, output_dims=out_dims, seed=42, dtype=dtype_name
+                g_asym, dimensions=16, output_dims=out_dims, seed=42, dtype=dtype_enum
             )
             nd2 = eg.hde_nd(
-                g_asym, dimensions=16, output_dims=out_dims, seed=42, dtype=dtype_name
+                g_asym, dimensions=16, output_dims=out_dims, seed=42, dtype=dtype_enum
             )
             assert nd1.num_nodes == n_asym and nd1.dims == out_dims and nd1.is_all_finite()
             cnd1 = nd1.coords(copy=True)
@@ -68,47 +68,47 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
                 "ortmann_kmeans_sp",
                 bind_call(
                     eg.SgdSolver.ortmann_sparse_stress,
-                    g_bb, num_pivots=4, pivot_strategy="kmeans_sp", iterations=10, seed=42, dtype=dtype_name,
+                    g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.KmeansSp, iterations=10, seed=42, dtype=dtype_enum,
                 ),
             ),
             (
                 "ortmann_maxmin_random_sp",
                 bind_call(
                     eg.SgdSolver.ortmann_sparse_stress,
-                    g_bb, num_pivots=4, pivot_strategy="maxmin_random_sp", iterations=10, seed=42, dtype=dtype_name,
+                    g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.MaxminRandomSp, iterations=10, seed=42, dtype=dtype_enum,
                 ),
             ),
             (
                 "ortmann_maxmin_sp",
                 bind_call(
                     eg.SgdSolver.ortmann_sparse_stress,
-                    g_bb, num_pivots=4, pivot_strategy="maxmin_sp", iterations=10, seed=42, dtype=dtype_name,
+                    g_bb, num_pivots=4, pivot_strategy=eg.OrtmannPivotStrategy.MaxminSp, iterations=10, seed=42, dtype=dtype_enum,
                 ),
             ),
             (
                 "largevis",
-                bind_call(eg.LargeVisSolver, g_bb, iterations=10, negative_samples=3, seed=42, dtype=dtype_name),
+                bind_call(eg.LargeVisSolver, g_bb, iterations=10, negative_samples=3, seed=42, dtype=dtype_enum),
             ),
             (
                 "drgraph_k1",
-                bind_call(eg.DrGraphSolver, g_bb, k_order=1, negative_samples=3, iterations=10, seed=42, dtype=dtype_name),
+                bind_call(eg.DrGraphSolver, g_bb, k_order=1, negative_samples=3, iterations=10, seed=42, dtype=dtype_enum),
             ),
             (
                 "drgraph_k2",
-                bind_call(eg.DrGraphSolver, g_bb, k_order=2, negative_samples=3, iterations=10, seed=42, dtype=dtype_name),
+                bind_call(eg.DrGraphSolver, g_bb, k_order=2, negative_samples=3, iterations=10, seed=42, dtype=dtype_enum),
             ),
             (
                 "graph_cne_infonce",
                 bind_call(
                     eg.GraphCneSolver,
-                    g_bb, objective="infonce", negative_samples=3, iterations=10, seed=42, dtype=dtype_name,
+                    g_bb, objective=eg.GraphCneObjective.InfoNce, negative_samples=3, iterations=10, seed=42, dtype=dtype_enum,
                 ),
             ),
             (
                 "graph_cne_neg_tsne",
                 bind_call(
                     eg.GraphCneSolver,
-                    g_bb, objective="neg_tsne", negative_samples=3, iterations=10, seed=42, dtype=dtype_name,
+                    g_bb, objective=eg.GraphCneObjective.NegTSne, negative_samples=3, iterations=10, seed=42, dtype=dtype_enum,
                 ),
             ),
         ]
@@ -119,8 +119,8 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
             lr1 = eg.Layout2d.from_coords(init10_t)
             lr2 = eg.Layout2d.from_coords(init10_t)
             ls = eg.Layout2d.from_coords(init10_t)
-            assert sr1.run(lr1) == "completed", label
-            assert sr2.run(lr2) == "completed", label
+            assert sr1.run(lr1) == eg.SolverStatus.Completed, label
+            assert sr2.run(lr2) == eg.SolverStatus.Completed, label
             ss.step(ls)
             ss.run_steps(ls, 3)
             ss.run(ls)
@@ -129,23 +129,23 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
             assert np.array_equal(lr1.coords(copy=True), ls.coords(copy=True)), label
 
         # 3. MaxentStressSolver
-        for backend in ("barnes_hut", "exact"):
+        for backend in (eg.ForceBackend.BarnesHut, eg.ForceBackend.Exact):
             mr1 = eg.MaxentStressSolver(
-                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_name
+                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_enum
             )
             mr2 = eg.MaxentStressSolver(
-                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_name
+                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_enum
             )
             ms = eg.MaxentStressSolver(
-                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_name
+                g_asym, q=0.5, stages=2, steps_per_stage=4, backend=backend, seed=42, dtype=dtype_enum
             )
             assert abs(mr1.effective_q - 0.5) < 1e-12
             assert abs(mr1.current_alpha - 1.0) < 1e-12
             lr1 = eg.Layout2d.from_coords(init_asym_t)
             lr2 = eg.Layout2d.from_coords(init_asym_t)
             ls = eg.Layout2d.from_coords(init_asym_t)
-            assert mr1.run(lr1) in ("completed", "converged")
-            assert mr2.run(lr2) in ("completed", "converged")
+            assert mr1.run(lr1) in (eg.SolverStatus.Completed, eg.SolverStatus.Converged)
+            assert mr2.run(lr2) in (eg.SolverStatus.Completed, eg.SolverStatus.Converged)
             assert mr1.current_alpha < 1.0
             ms.step(ls)
             ms.run_steps(ls, 3)
@@ -155,9 +155,9 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
             assert np.array_equal(lr1.coords(copy=True), ls.coords(copy=True))
 
         # 4. GRIP, GEM, SEL
-        gr1 = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_name)
-        gr2 = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_name)
-        gs = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_name)
+        gr1 = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_enum)
+        gr2 = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_enum)
+        gs = eg.GripSolver(g_bb, rounds_min=3, rounds_max=8, seed=42, dtype=dtype_enum)
         assert gr1.num_levels >= 1
         lgr1 = eg.Layout2d.from_coords(init10_t)
         lgr2 = eg.Layout2d.from_coords(init10_t)
@@ -171,10 +171,10 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         assert np.array_equal(lgr1.coords(copy=True), lgr2.coords(copy=True))
         assert np.array_equal(lgr1.coords(copy=True), lgs.coords(copy=True))
 
-        gm1 = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_name)
-        gm2 = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_name)
-        gms = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_name)
-        assert eg.GemSolver(g_bb, dtype=dtype_name).total_iterations == min(4 * 10, 400)
+        gm1 = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_enum)
+        gm2 = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_enum)
+        gms = eg.GemSolver(g_bb, max_iterations=12, seed=42, dtype=dtype_enum)
+        assert eg.GemSolver(g_bb, dtype=dtype_enum).total_iterations == min(4 * 10, 400)
         lgm1 = eg.Layout2d.from_coords(init10_t)
         lgm2 = eg.Layout2d.from_coords(init10_t)
         lgms = eg.Layout2d.from_coords(init10_t)
@@ -187,16 +187,22 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         assert np.array_equal(lgm1.coords(copy=True), lgm2.coords(copy=True))
         assert np.array_equal(lgm1.coords(copy=True), lgms.coords(copy=True))
 
-        for mapping in ("sigmoid", "linear", "tanh", "custom_logistic", "binary"):
-            for backend in ("fr", "t_fdp"):
+        for mapping in (
+            eg.SelWeightMapping.Sigmoid,
+            eg.SelWeightMapping.Linear,
+            eg.SelWeightMapping.Tanh,
+            eg.SelWeightMapping.CustomLogistic,
+            eg.SelWeightMapping.Binary,
+        ):
+            for backend in (eg.SelLayoutBackend.Fr, eg.SelLayoutBackend.TFdp):
                 sel1 = eg.SelLayoutSolver(
-                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_name
+                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_enum
                 )
                 sel2 = eg.SelLayoutSolver(
-                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_name
+                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_enum
                 )
                 sels = eg.SelLayoutSolver(
-                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_name
+                    g_bb, mapping=mapping, layout_backend=backend, iterations=8, seed=42, dtype=dtype_enum
                 )
                 assert math.isfinite(sel1.se_target)
                 mw = sel1.modulated_weights()
@@ -220,8 +226,8 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         hh10 = np.full(10, 0.35, dtype=np.float64)
         radii10 = np.full(10, 0.50, dtype=np.float64)
 
-        pf1 = eg.PfsPrimeOverlapRemoval(hw10, hh10, padding=0.02, seed=42, dtype=dtype_name)
-        pf2 = eg.PfsPrimeOverlapRemoval(hw10, hh10, padding=0.02, seed=42, dtype=dtype_name)
+        pf1 = eg.PfsPrimeOverlapRemoval(hw10, hh10, padding=0.02, seed=42, dtype=dtype_enum)
+        pf2 = eg.PfsPrimeOverlapRemoval(hw10, hh10, padding=0.02, seed=42, dtype=dtype_enum)
         lpf1 = eg.Layout2d.from_coords(ov_coords)
         lpf2 = eg.Layout2d.from_coords(ov_coords)
         pf1.apply(lpf1)
@@ -236,7 +242,7 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         ]).astype(np_dtype)
         l_col_orig = eg.Layout2d.from_coords(col_coords)
         l_col_adj = eg.Layout2d.from_coords(col_coords)
-        pfr = eg.PfsPrimeOverlapRemoval.from_radii(radii10, padding=0.0, seed=42, dtype=dtype_name)
+        pfr = eg.PfsPrimeOverlapRemoval.from_radii(radii10, padding=0.0, seed=42, dtype=dtype_enum)
         pfr.apply(l_col_adj)
         assert pfr.last_overlap_count == 0
         assert len(eg.rectangle_overlaps(l_col_adj, radii10, radii10)) == 0
@@ -244,14 +250,14 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         assert abs(float(nor_pfs["oo_nni"])) < 1e-12
 
         # 6. SFC Layout Generator (0 co-location)
-        for curve in ("hilbert", "morton"):
-            sfc1 = eg.SfcLayout(g_bb, curve=curve, scale=80.0, seed=42, dtype=dtype_name)
-            sfc2 = eg.SfcLayout(g_bb, curve=curve, scale=80.0, seed=42, dtype=dtype_name)
+        for curve in (eg.SfcCurveKind.Hilbert, eg.SfcCurveKind.Morton):
+            sfc1 = eg.SfcLayout(g_bb, curve=curve, scale=80.0, seed=42, dtype=dtype_enum)
+            sfc2 = eg.SfcLayout(g_bb, curve=curve, scale=80.0, seed=42, dtype=dtype_enum)
             lsfc1 = sfc1.generate()
             lsfc2 = sfc2.generate()
             ord1 = sfc1.vertex_order()
             assert ord1.dtype == np.uint32 and sorted(ord1.tolist()) == list(range(10))
-            assert lsfc1.dtype == dtype_name and lsfc1.is_all_finite()
+            assert lsfc1.dtype == dtype_enum and lsfc1.is_all_finite()
             assert np.array_equal(lsfc1.coords(copy=True), lsfc2.coords(copy=True))
             assert eg.layout_degeneracy(g_bb, lsfc1)["duplicate_nodes_f32"] == 0
 
@@ -315,12 +321,12 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         ("hde/oob_pivot", lambda: eg.hde(g_bb, pivots=[999]), (IndexError,)),
         ("hde/bool_seed", lambda: eg.hde(g_bb, seed=True), (TypeError,)),
         ("ortmann/num_pivots_0", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, num_pivots=0), (ValueError,)),
-        ("ortmann/bad_strategy", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, pivot_strategy="bad"), (ValueError,)),
+        ("ortmann/bad_strategy", lambda: eg.SgdSolver.ortmann_sparse_stress(g_bb, pivot_strategy="bad"), (TypeError,)),
         ("largevis/neg_gamma", lambda: eg.LargeVisSolver(g_bb, gamma=-1.0), (ValueError,)),
         ("largevis/bool_seed", lambda: eg.LargeVisSolver(g_bb, seed=True), (TypeError,)),
         ("drgraph/k_order_0", lambda: eg.DrGraphSolver(g_bb, k_order=0), (ValueError,)),
         ("drgraph/bad_ratio", lambda: eg.DrGraphSolver(g_bb, coarsen_stop_ratio=1.5), (ValueError,)),
-        ("graph_cne/bad_obj", lambda: eg.GraphCneSolver(g_bb, objective="bad"), (ValueError,)),
+        ("graph_cne/bad_obj", lambda: eg.GraphCneSolver(g_bb, objective="bad"), (TypeError,)),
         ("graph_cne/neg_rep", lambda: eg.GraphCneSolver(g_bb, repulsion_weight=-0.5), (ValueError,)),
         ("largevis/nan_layout", lambda: eg.LargeVisSolver(g_bb, iterations=2).run(bad_lay), (ValueError,)),
         ("largevis/wrong_len", lambda: eg.LargeVisSolver(g_bb, iterations=2).run(wrong_lay), (ValueError,)),
@@ -336,8 +342,8 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         ("gem/gravity_neg", lambda: eg.GemSolver(g_bb, gravity=-1.0), (ValueError,)),
         ("gem/nan_layout", lambda: eg.GemSolver(g_bb, max_iterations=2).run(bad_lay), (ValueError,)),
         ("sel/tree_depth_0", lambda: eg.SelLayoutSolver(g_bb, tree_depth=0), (ValueError,)),
-        ("sel/bad_mapping", lambda: eg.SelLayoutSolver(g_bb, mapping="bad"), (ValueError,)),
-        ("sel/bad_backend", lambda: eg.SelLayoutSolver(g_bb, layout_backend="bad"), (ValueError,)),
+        ("sel/bad_mapping", lambda: eg.SelLayoutSolver(g_bb, mapping="bad"), (TypeError,)),
+        ("sel/bad_backend", lambda: eg.SelLayoutSolver(g_bb, layout_backend="bad"), (TypeError,)),
         ("sel/nan_layout", lambda: eg.SelLayoutSolver(g_bb, iterations=2).run(bad_lay), (ValueError,)),
         ("pfs_prime/len_mismatch", lambda: eg.PfsPrimeOverlapRemoval([1.0, 2.0], [1.0]), (ValueError,)),
         ("pfs_prime/neg_hw", lambda: eg.PfsPrimeOverlapRemoval([-1.0], [1.0]), (ValueError,)),
@@ -347,7 +353,7 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
         ("pfs_prime/wrong_len", lambda: eg.PfsPrimeOverlapRemoval(hw10_ok, hh10_ok).apply(wrong_lay), (ValueError,)),
         ("sfc/scale_0", lambda: eg.SfcLayout(g_bb, scale=0.0), (ValueError,)),
         ("sfc/res_order_16", lambda: eg.SfcLayout(g_bb, resolution_order=16), (ValueError,)),
-        ("sfc/bad_curve", lambda: eg.SfcLayout(g_bb, curve="peano"), (ValueError,)),
+        ("sfc/bad_curve", lambda: eg.SfcLayout(g_bb, curve="peano"), (TypeError,)),
     ]
     for label, fn, expected in classic_bad_cases:
         assert_non_panic_error(label, fn, expected_types=expected)

@@ -40,11 +40,11 @@ def run_cross_target_nd_solvers_metrics_parity(
     labels16 = [0] * 8 + [1] * 8
 
     # LayoutNd lifecycle checks in Python.
-    nd0 = eg.LayoutNd.zeros(4, 3, dtype="float32")
+    nd0 = eg.LayoutNd.zeros(4, 3, dtype=eg.Dtype.Float32)
     assert nd0.dims == 3 and nd0.num_nodes == 4 and len(nd0) == 4
     nd0.set(1, 2, 0.75)
     assert abs(nd0.get(1, 2) - 0.75) < 1e-6
-    nd_init = eg.LayoutNd.init(16, 3, seed=42, scale=0.8, dtype="float32")
+    nd_init = eg.LayoutNd.init(16, 3, seed=42, scale=0.8, dtype=eg.Dtype.Float32)
     nd_cp = nd_init.copy()
     nd_cp.normalize_std(1.0)
     assert nd_cp.is_all_finite()
@@ -66,28 +66,28 @@ def run_cross_target_nd_solvers_metrics_parity(
 
     py_solvers: dict[str, Any] = {}
     solver_makers_3d: list[tuple[str, Any, int]] = [
-        ("sgd", lambda: eg.SgdSolver.full(g16, target="layout_nd", iterations=6, seed=42, dtype="float32"), 2),
+        ("sgd", lambda: eg.SgdSolver.full(g16, target=eg.TargetKind.LayoutNd, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
         (
             "tsnet",
             lambda: eg.TsNetSolver.pure_2hop(
-                g16, target="layout_nd", backend="exact", stage_iterations=(3, 3, 3), seed=42, dtype="float32"
+                g16, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.Exact, stage_iterations=(3, 3, 3), seed=42, dtype=eg.Dtype.Float32
             ),
             3,
         ),
         (
             "gumap",
             lambda: eg.GuMapSolver.from_graph_dog(
-                g16, target="layout_nd", max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=8, learning_rate=0.2, seed=42, dtype="float32"
+                g16, target=eg.TargetKind.LayoutNd, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=8, learning_rate=0.2, seed=42, dtype=eg.Dtype.Float32
             ),
             3,
         ),
-        ("sm", lambda: eg.StressMajorizationSolver.from_graph(g16, target="layout_nd", max_iterations=10, dtype="float32"), 3),
-        ("kk", lambda: eg.KamadaKawaiSolver.from_graph(g16, target="layout_nd", max_iterations=10, eps=1e-3, max_inner_iters=30, dtype="float32"), 3),
-        ("maxent", lambda: eg.MaxentStressSolver(g16, target="layout_nd", backend="exact", stages=2, steps_per_stage=3, seed=42, dtype="float32"), 2),
-        ("fr", lambda: eg.FruchtermanReingoldSolver(g16, target="layout_nd", backend="exact", iterations=6, seed=42, dtype="float32"), 2),
-        ("linlog", lambda: eg.LinLogSolver(g16, target="layout_nd", backend="exact", iterations=6, seed=42, dtype="float32"), 2),
-        ("fa2", lambda: eg.ForceAtlas2Solver(g16, target="layout_nd", backend="exact", iterations=6, seed=42, dtype="float32"), 2),
-        ("yh", lambda: eg.YifanHuSolver(g16, target="layout_nd", backend="exact", max_iterations_per_level=6, min_coarsen_size=6, seed=42, dtype="float32"), 3),
+        ("sm", lambda: eg.StressMajorizationSolver.from_graph(g16, target=eg.TargetKind.LayoutNd, max_iterations=10, dtype=eg.Dtype.Float32), 3),
+        ("kk", lambda: eg.KamadaKawaiSolver.from_graph(g16, target=eg.TargetKind.LayoutNd, max_iterations=10, eps=1e-3, max_inner_iters=30, dtype=eg.Dtype.Float32), 3),
+        ("maxent", lambda: eg.MaxentStressSolver(g16, target=eg.TargetKind.LayoutNd, backend=eg.ForceBackend.Exact, stages=2, steps_per_stage=3, seed=42, dtype=eg.Dtype.Float32), 2),
+        ("fr", lambda: eg.FruchtermanReingoldSolver(g16, target=eg.TargetKind.LayoutNd, backend=eg.FrBackend.Exact, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        ("linlog", lambda: eg.LinLogSolver(g16, target=eg.TargetKind.LayoutNd, backend=eg.ForceBackend.Exact, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        ("fa2", lambda: eg.ForceAtlas2Solver(g16, target=eg.TargetKind.LayoutNd, backend=eg.ForceBackend.Exact, iterations=6, seed=42, dtype=eg.Dtype.Float32), 2),
+        ("yh", lambda: eg.YifanHuSolver(g16, target=eg.TargetKind.LayoutNd, backend=eg.ForceBackend.Exact, max_iterations_per_level=6, min_coarsen_size=6, seed=42, dtype=eg.Dtype.Float32), 3),
     ]
     for name, mk, chunk in solver_makers_3d:
         _, coords = run_py_pair(mk, init3_f32, chunk)
@@ -108,8 +108,8 @@ def run_cross_target_nd_solvers_metrics_parity(
     py_solvers["fdeb3_ax1"] = poly_fd3_r.points_axis(1)
 
     # 4D checks (SgdSolver, StressMajorizationSolver, EdgePolylines + FdebSolver)
-    _, sgd4_c = run_py_pair(lambda: eg.SgdSolver.full(g16, target="layout_nd", iterations=5, seed=42, dtype="float32"), init4_f32, 2)
-    _, sm4_c = run_py_pair(lambda: eg.StressMajorizationSolver.from_graph(g16, target="layout_nd", max_iterations=6, dtype="float32"), init4_f32, 2)
+    _, sgd4_c = run_py_pair(lambda: eg.SgdSolver.full(g16, target=eg.TargetKind.LayoutNd, iterations=5, seed=42, dtype=eg.Dtype.Float32), init4_f32, 2)
+    _, sm4_c = run_py_pair(lambda: eg.StressMajorizationSolver.from_graph(g16, target=eg.TargetKind.LayoutNd, max_iterations=6, dtype=eg.Dtype.Float32), init4_f32, 2)
     l_fd4 = eg.LayoutNd.from_coords(init4_f32)
     poly_fd4 = eg.EdgePolylines.straight_line_from_graph(g16, l_fd4)
     fd4 = eg.FdebSolver(poly_fd4, cycles=1, steps_per_cycle=3)
@@ -122,9 +122,9 @@ def run_cross_target_nd_solvers_metrics_parity(
 
     # ArenaOctree3d (exact theta=0.0 vs BH theta=0.5, unit & weighted)
     l_oct = eg.LayoutNd.from_coords(init3_f32)
-    oct_u = eg.ArenaOctree3d(dtype="float32")
+    oct_u = eg.ArenaOctree3d(dtype=eg.Dtype.Float32)
     oct_u.build(l_oct)
-    oct_w = eg.ArenaOctree3d(dtype="float32")
+    oct_w = eg.ArenaOctree3d(dtype=eg.Dtype.Float32)
     oct_w.build(l_oct, masses=masses16)
     py_oct = {
         "coul_ex": oct_u.compute_coulomb_repulsion(theta=0.0, eps_sq=1e-6).ravel(),
@@ -152,10 +152,21 @@ def run_cross_target_nd_solvers_metrics_parity(
     # N-D evaluate_metrics + standalone metrics
     l3_eval = eg.LayoutNd.from_coords(init3_f32)
     nd_targets = [
-        "sns", "sampled_sns", "np1", "np2", "node_resolution", "drng", "dgg",
-        "ideal_edge_lengths", "layout_degeneracy", "landmark_stratified_rta",
-        "silhouette_score", "calinski_harabasz_score", "davies_bouldin_score",
-        "distance_consistency", "neighborhood_hit",
+        eg.MetricTarget.ScaleNormalizedStress,
+        eg.MetricTarget.SampledScaleNormalizedStress,
+        eg.MetricTarget.NeighborhoodPreservation1Hop,
+        eg.MetricTarget.NeighborhoodPreservation2Hop,
+        eg.MetricTarget.NodeResolution,
+        eg.MetricTarget.RelativeNeighborhoodPreservation,
+        eg.MetricTarget.GabrielGraphPreservation,
+        eg.MetricTarget.IdealEdgeLengths,
+        eg.MetricTarget.LayoutDegeneracy,
+        eg.MetricTarget.LandmarkStratifiedRta,
+        eg.MetricTarget.SilhouetteScore,
+        eg.MetricTarget.CalinskiHarabaszScore,
+        eg.MetricTarget.DaviesBouldinScore,
+        eg.MetricTarget.DistanceConsistency,
+        eg.MetricTarget.NeighborhoodHit,
     ]
     ev3_py = eg.evaluate_metrics(
         g16, l3_eval, nd_targets,
@@ -167,7 +178,7 @@ def run_cross_target_nd_solvers_metrics_parity(
     deg3_py = eg.layout_degeneracy(g16, l3_eval)
 
     # Invalid-dim adversarial non-panic checks in Python
-    assert_non_panic_error("py/nd/dims_0", lambda: eg.LayoutNd.zeros(4, 0, dtype="float32"))
+    assert_non_panic_error("py/nd/dims_0", lambda: eg.LayoutNd.zeros(4, 0, dtype=eg.Dtype.Float32))
     assert_non_panic_error("py/octree/4d", lambda: oct_u.build(eg.LayoutNd.from_coords(init4_f32)))
     assert_non_panic_error("py/kdtree/bad_q", lambda: kd3.k_nearest([0.0, 1.0], 2))
 
@@ -210,18 +221,18 @@ const runPair = (mk, base, dims, chunk) => {
 };
 
 const solvers = {
-  sgd: runPair(() => mod.SgdSolver.full(g16, { target: 'layoutNd', iterations: 6, seed: 42 }), init3, 3, 2),
-  tsnet: runPair(() => mod.TsNetSolver.pure2Hop(g16, { target: 'layoutNd', backend: 'exact', stageIterations: [3, 3, 3], seed: 42 }), init3, 3, 3),
-  gumap: runPair(() => mod.GuMapSolver.fromGraphDog(g16, { target: 'layoutNd', max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 8, learningRate: 0.2, seed: 42 }), init3, 3, 3),
-  sm: runPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: 'layoutNd', maxIterations: 10 }), init3, 3, 3),
-  kk: runPair(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: 'layoutNd', maxIterations: 10, eps: 1e-3, maxInnerIters: 30 }), init3, 3, 3),
-  maxent: runPair(() => new mod.MaxentStressSolver(g16, { target: 'layoutNd', backend: 'exact', stages: 2, stepsPerStage: 3, seed: 42 }), init3, 3, 2),
-  fr: runPair(() => new mod.FruchtermanReingoldSolver(g16, { target: 'layoutNd', backend: 'exact', iterations: 6, seed: 42 }), init3, 3, 2),
-  linlog: runPair(() => new mod.LinLogSolver(g16, { target: 'layoutNd', backend: 'exact', iterations: 6, seed: 42 }), init3, 3, 2),
-  fa2: runPair(() => new mod.ForceAtlas2Solver(g16, { target: 'layoutNd', backend: 'exact', iterations: 6, seed: 42 }), init3, 3, 2),
-  yh: runPair(() => new mod.YifanHuSolver(g16, { target: 'layoutNd', backend: 'exact', maxIterationsPerLevel: 6, minCoarsenSize: 6, seed: 42 }), init3, 3, 3),
-  sgd4: runPair(() => mod.SgdSolver.full(g16, { target: 'layoutNd', iterations: 5, seed: 42 }), init4, 4, 2),
-  sm4: runPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: 'layoutNd', maxIterations: 6 }), init4, 4, 2),
+  sgd: runPair(() => mod.SgdSolver.full(g16, { target: mod.TargetKind.LayoutNd, iterations: 6, seed: 42 }), init3, 3, 2),
+  tsnet: runPair(() => mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.Exact, stageIterations: [3, 3, 3], seed: 42 }), init3, 3, 3),
+  gumap: runPair(() => mod.GuMapSolver.fromGraphDog(g16, { target: mod.TargetKind.LayoutNd, max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 8, learningRate: 0.2, seed: 42 }), init3, 3, 3),
+  sm: runPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: mod.TargetKind.LayoutNd, maxIterations: 10 }), init3, 3, 3),
+  kk: runPair(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: mod.TargetKind.LayoutNd, maxIterations: 10, eps: 1e-3, maxInnerIters: 30 }), init3, 3, 3),
+  maxent: runPair(() => new mod.MaxentStressSolver(g16, { target: mod.TargetKind.LayoutNd, backend: mod.ForceBackend.Exact, stages: 2, stepsPerStage: 3, seed: 42 }), init3, 3, 2),
+  fr: runPair(() => new mod.FruchtermanReingoldSolver(g16, { target: mod.TargetKind.LayoutNd, backend: mod.FrBackend.Exact, iterations: 6, seed: 42 }), init3, 3, 2),
+  linlog: runPair(() => new mod.LinLogSolver(g16, { target: mod.TargetKind.LayoutNd, backend: mod.ForceBackend.Exact, iterations: 6, seed: 42 }), init3, 3, 2),
+  fa2: runPair(() => new mod.ForceAtlas2Solver(g16, { target: mod.TargetKind.LayoutNd, backend: mod.ForceBackend.Exact, iterations: 6, seed: 42 }), init3, 3, 2),
+  yh: runPair(() => new mod.YifanHuSolver(g16, { target: mod.TargetKind.LayoutNd, backend: mod.ForceBackend.Exact, maxIterationsPerLevel: 6, minCoarsenSize: 6, seed: 42 }), init3, 3, 3),
+  sgd4: runPair(() => mod.SgdSolver.full(g16, { target: mod.TargetKind.LayoutNd, iterations: 5, seed: 42 }), init4, 4, 2),
+  sm4: runPair(() => mod.StressMajorizationSolver.fromGraph(g16, { target: mod.TargetKind.LayoutNd, maxIterations: 6 }), init4, 4, 2),
 };
 
 {
@@ -283,10 +294,21 @@ const labels16 = new Uint32Array(spec.labels16);
 const ev3 = mod.evaluateMetrics(
   g16, lOct,
   [
-    'sns', 'sampledScaleNormalizedStress', 'np1', 'np2', 'nodeResolution', 'drng', 'dgg',
-    'idealEdgeLengths', 'layoutDegeneracy', 'landmarkStratifiedRta',
-    'silhouetteScore', 'calinskiHarabaszScore', 'daviesBouldinScore',
-    'distanceConsistency', 'neighborhoodHit',
+    mod.MetricTarget.ScaleNormalizedStress,
+    mod.MetricTarget.SampledScaleNormalizedStress,
+    mod.MetricTarget.NeighborhoodPreservation1Hop,
+    mod.MetricTarget.NeighborhoodPreservation2Hop,
+    mod.MetricTarget.NodeResolution,
+    mod.MetricTarget.RelativeNeighborhoodPreservation,
+    mod.MetricTarget.GabrielGraphPreservation,
+    mod.MetricTarget.IdealEdgeLengths,
+    mod.MetricTarget.LayoutDegeneracy,
+    mod.MetricTarget.LandmarkStratifiedRta,
+    mod.MetricTarget.SilhouetteScore,
+    mod.MetricTarget.CalinskiHarabaszScore,
+    mod.MetricTarget.DaviesBouldinScore,
+    mod.MetricTarget.DistanceConsistency,
+    mod.MetricTarget.NeighborhoodHit,
   ],
   { numPivots: 4, numSamples: 64, seed: 42, labels: labels16, numLandmarks: 4, numTriplets: 50, minDegree: 1, neighborhoodHitK: 3 },
 ).toRecord();

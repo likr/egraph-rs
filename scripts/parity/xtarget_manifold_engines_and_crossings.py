@@ -34,10 +34,10 @@ def run_cross_target_manifold_engines_crossings_parity(
     g4_x = eg.CsrGraph.from_edges(4, g4_x_edges, directed=False, sanitize=True)
 
     c16 = np.array(make_asymmetric_coords(16, scale=0.4), dtype=np.float32)
-    poin_init = eg.ManifoldLayout2d.from_layout_scaled("hyperbolic_poincare", eg.Layout2d.from_coords(c16), max_radius=0.5)
-    lor_init = eg.ManifoldLayout2d.init("hyperbolic_lorentz", 16, scale=0.35, seed=42, dtype="float32")
-    sph_init = eg.ManifoldLayout2d.init("spherical", 16, scale=0.5, seed=42, dtype="float32")
-    tor_init = eg.ManifoldLayout2d.torus_spectral_phase_init(g16, seed=42, dtype="float32")
+    poin_init = eg.ManifoldLayout2d.from_layout_scaled(eg.ManifoldKind.HyperbolicPoincare, eg.Layout2d.from_coords(c16), max_radius=0.5)
+    lor_init = eg.ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicLorentz, 16, scale=0.35, seed=42, dtype=eg.Dtype.Float32)
+    sph_init = eg.ManifoldLayout2d.init(eg.ManifoldKind.Spherical, 16, scale=0.5, seed=42, dtype=eg.Dtype.Float32)
+    tor_init = eg.ManifoldLayout2d.torus_spectral_phase_init(g16, seed=42, dtype=eg.Dtype.Float32)
 
     poin_c = poin_init.coords(copy=True)
     lor_c = lor_init.coords(copy=True)
@@ -45,7 +45,7 @@ def run_cross_target_manifold_engines_crossings_parity(
     tor_c = tor_init.coords(copy=True)
 
     # Metric + Einstein midpoint radial rescale_geodesic exact cross-target parity
-    m_res = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", poin_c)
+    m_res = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, poin_c)
     m_res.set_scale(1.5)
     m_res.set_aspect(1.25)
     assert m_res.metric() == (1.5, 1.25)
@@ -72,37 +72,37 @@ def run_cross_target_manifold_engines_crossings_parity(
 
     def make_17_py() -> list[tuple[str, Any]]:
         return [
-            ("full", eg.SgdSolver.full(g16, target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("from_pairs", eg.SgdSolver.from_pairs(16, packed_src, packed_tgt, packed_d, target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("from_pairs_with_hinges", eg.SgdSolver.from_pairs_with_hinges(16, packed_src, packed_tgt, packed_d, [0], [15], [2.5], target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("from_packed_symmetric", eg.SgdSolver.from_packed_symmetric(16, packed_src, packed_tgt, packed_d, packed_w, packed_h, target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("sparse_barrier_from_landmarks", eg.SgdSolver.sparse_barrier_from_landmarks(g16, lm16, target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("sparse_barrier_dog", eg.SgdSolver.sparse_barrier_dog(g16, target="manifold2d", degree=15, num_landmarks=8, iterations=4, seed=42, dtype="float32")),
-            ("streaming_negatives", eg.SgdSolver.streaming_negatives(g16, target="manifold2d", negatives_per_node=2, iterations=4, seed=42, dtype="float32")),
-            ("random_pair", eg.SgdSolver.random_pair(g16, target="manifold2d", pairs_per_node=3, iterations=4, seed=42, dtype="float32")),
-            ("omega", eg.SgdSolver.omega(g16, emb16, k=3, target="manifold2d", iterations=4, seed=42, dtype="float32")),
-            ("sgd2", eg.Sgd2Solver(g16, target="manifold2d", iterations=4, batch_size=8, seed=42, dtype="float32")),
-            ("pacmap_graph", eg.PacmapGraphSolver(g16, target="manifold2d", n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype="float32")),
-            ("pacmap_graph_with_landmarks", eg.PacmapGraphSolver.with_landmarks(g16, lm16, target="manifold2d", n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype="float32")),
-            ("snap_t_fdp", eg.SnapTFdpSolver(g16, target="manifold2d", iterations=4, negatives_per_edge=2, seed=42, dtype="float32")),
-            ("ortmann_sparse_stress", eg.SgdSolver.ortmann_sparse_stress(g16, target="manifold2d", num_pivots=4, iterations=4, seed=42, dtype="float32")),
-            ("largevis", eg.LargeVisSolver(g16, target="manifold2d", iterations=4, negative_samples=2, seed=42, dtype="float32")),
-            ("drgraph", eg.DrGraphSolver(g16, target="manifold2d", iterations=4, negative_samples=2, seed=42, dtype="float32")),
-            ("graph_cne", eg.GraphCneSolver(g16, target="manifold2d", iterations=4, negative_samples=2, seed=42, dtype="float32")),
+            ("full", eg.SgdSolver.full(g16, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("from_pairs", eg.SgdSolver.from_pairs(16, packed_src, packed_tgt, packed_d, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("from_pairs_with_hinges", eg.SgdSolver.from_pairs_with_hinges(16, packed_src, packed_tgt, packed_d, [0], [15], [2.5], target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("from_packed_symmetric", eg.SgdSolver.from_packed_symmetric(16, packed_src, packed_tgt, packed_d, packed_w, packed_h, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("sparse_barrier_from_landmarks", eg.SgdSolver.sparse_barrier_from_landmarks(g16, lm16, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("sparse_barrier_dog", eg.SgdSolver.sparse_barrier_dog(g16, target=eg.TargetKind.Manifold2d, degree=15, num_landmarks=8, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("streaming_negatives", eg.SgdSolver.streaming_negatives(g16, target=eg.TargetKind.Manifold2d, negatives_per_node=2, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("random_pair", eg.SgdSolver.random_pair(g16, target=eg.TargetKind.Manifold2d, pairs_per_node=3, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("omega", eg.SgdSolver.omega(g16, emb16, k=3, target=eg.TargetKind.Manifold2d, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("sgd2", eg.Sgd2Solver(g16, target=eg.TargetKind.Manifold2d, iterations=4, batch_size=8, seed=42, dtype=eg.Dtype.Float32)),
+            ("pacmap_graph", eg.PacmapGraphSolver(g16, target=eg.TargetKind.Manifold2d, n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32)),
+            ("pacmap_graph_with_landmarks", eg.PacmapGraphSolver.with_landmarks(g16, lm16, target=eg.TargetKind.Manifold2d, n_neighbors=4, phase_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32)),
+            ("snap_t_fdp", eg.SnapTFdpSolver(g16, target=eg.TargetKind.Manifold2d, iterations=4, negatives_per_edge=2, seed=42, dtype=eg.Dtype.Float32)),
+            ("ortmann_sparse_stress", eg.SgdSolver.ortmann_sparse_stress(g16, target=eg.TargetKind.Manifold2d, num_pivots=4, iterations=4, seed=42, dtype=eg.Dtype.Float32)),
+            ("largevis", eg.LargeVisSolver(g16, target=eg.TargetKind.Manifold2d, iterations=4, negative_samples=2, seed=42, dtype=eg.Dtype.Float32)),
+            ("drgraph", eg.DrGraphSolver(g16, target=eg.TargetKind.Manifold2d, iterations=4, negative_samples=2, seed=42, dtype=eg.Dtype.Float32)),
+            ("graph_cne", eg.GraphCneSolver(g16, target=eg.TargetKind.Manifold2d, iterations=4, negative_samples=2, seed=42, dtype=eg.Dtype.Float32)),
         ]
 
     sgd17_py: dict[str, Any] = {}
     for mode_name, sv in make_17_py():
-        assert sv.target == "manifold2d", f"{mode_name} target mismatch: {sv.target}"
+        assert sv.target == eg.TargetKind.Manifold2d, f"{mode_name} target mismatch: {sv.target}"
         if hasattr(sv, "supports_manifold"):
             assert sv.supports_manifold, f"{mode_name} must support manifold"
-        ml_m = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", poin_c)
+        ml_m = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, poin_c)
         sv.run(ml_m)
         assert ml_m.is_all_finite()
         sgd17_py[mode_name] = ml_m.coords(copy=True).ravel()
 
     # Remaining 5 Manifold solvers + reset_schedule / run_schedule_window + max_mu check
-    def run_mani_py(mk: Any, kind: str, base: Any, chunk: int) -> Any:
+    def run_mani_py(mk: Any, kind: Any, base: Any, chunk: int) -> Any:
         sr, ss = mk(), mk()
         lr = eg.ManifoldLayout2d.from_coords(kind, base)
         ls = eg.ManifoldLayout2d.from_coords(kind, base)
@@ -114,32 +114,32 @@ def run_cross_target_manifold_engines_crossings_parity(
         return lr.coords(copy=True).ravel()
 
     mani_py = {
-        "tsnet_sph": run_mani_py(lambda: eg.TsNetSolver.pure_2hop(g16, target="manifold2d", backend="exact", stage_iterations=(2, 2, 2), seed=42, dtype="float32"), "spherical", sph_c, 2),
-        "gumap_tor": run_mani_py(lambda: eg.GuMapSolver.from_graph_dog(g16, target="manifold2d", max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=5, learning_rate=0.2, seed=42, dtype="float32"), "torus_2d", tor_c, 2),
-        "sm_lor": run_mani_py(lambda: eg.StressMajorizationSolver.from_graph(g16, target="manifold2d", max_iterations=5, dtype="float32"), "hyperbolic_lorentz", lor_c, 2),
-        "kk_poin": run_mani_py(lambda: eg.KamadaKawaiSolver.from_graph(g16, target="manifold2d", max_iterations=5, eps=1e-3, max_inner_iters=20, dtype="float32"), "hyperbolic_poincare", poin_c, 2),
-        "fr_sph": run_mani_py(lambda: eg.FruchtermanReingoldSolver(g16, target="manifold2d", iterations=5, backend="exact", seed=42, dtype="float32"), "spherical", sph_c, 2),
+        "tsnet_sph": run_mani_py(lambda: eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32), eg.ManifoldKind.Spherical, sph_c, 2),
+        "gumap_tor": run_mani_py(lambda: eg.GuMapSolver.from_graph_dog(g16, target=eg.TargetKind.Manifold2d, max_2hop_per_node=16, degree=15, num_landmarks=8, iterations=5, learning_rate=0.2, seed=42, dtype=eg.Dtype.Float32), eg.ManifoldKind.Torus2d, tor_c, 2),
+        "sm_lor": run_mani_py(lambda: eg.StressMajorizationSolver.from_graph(g16, target=eg.TargetKind.Manifold2d, max_iterations=5, dtype=eg.Dtype.Float32), eg.ManifoldKind.HyperbolicLorentz, lor_c, 2),
+        "kk_poin": run_mani_py(lambda: eg.KamadaKawaiSolver.from_graph(g16, target=eg.TargetKind.Manifold2d, max_iterations=5, eps=1e-3, max_inner_iters=20, dtype=eg.Dtype.Float32), eg.ManifoldKind.HyperbolicPoincare, poin_c, 2),
+        "fr_sph": run_mani_py(lambda: eg.FruchtermanReingoldSolver(g16, target=eg.TargetKind.Manifold2d, iterations=5, backend=eg.FrBackend.Exact, seed=42, dtype=eg.Dtype.Float32), eg.ManifoldKind.Spherical, sph_c, 2),
     }
 
     # Schedule window + max_mu parity on Layout2d and ManifoldLayout2d
-    sv_w2 = eg.SgdSolver.full(g16, iterations=6, max_mu=None, seed=42, dtype="float32")
+    sv_w2 = eg.SgdSolver.full(g16, iterations=6, max_mu=None, seed=42, dtype=eg.Dtype.Float32)
     l_w2 = eg.Layout2d.from_coords(c16)
     sv_w2.run_schedule_window(l_w2, 0, 3)
     sv_w2.reset_schedule(iterations=4, max_mu=0.05, seed=99)
     sv_w2.run_schedule_window(l_w2, 0, 2)
     win_2d_py = l_w2.coords(copy=True).ravel()
 
-    sv_wm = eg.SgdSolver.full(g16, target="manifold2d", iterations=6, max_mu=None, seed=42, dtype="float32")
-    l_wm = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", poin_c)
+    sv_wm = eg.SgdSolver.full(g16, target=eg.TargetKind.Manifold2d, iterations=6, max_mu=None, seed=42, dtype=eg.Dtype.Float32)
+    l_wm = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, poin_c)
     sv_wm.run_schedule_window(l_wm, 0, 3)
     sv_wm.reset_schedule(iterations=4, max_mu=0.05, seed=99)
     sv_wm.run_schedule_window(l_wm, 0, 2)
     win_mani_py = l_wm.coords(copy=True).ravel()
 
     # Crossings, torus rectangular extents, auto_pan, geodesic_distortion
-    ml_poin_x = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", np.array([[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]], dtype=np.float32))
-    ml_sph_x = eg.ManifoldLayout2d.from_coords("spherical", np.array([[0.0, 1.2], [0.6, 1.2], [0.6, 1.9], [0.0, 1.9]], dtype=np.float32))
-    ml_tor_x = eg.ManifoldLayout2d.from_coords("torus_2d", np.array([[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], dtype=np.float32))
+    ml_poin_x = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, np.array([[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]], dtype=np.float32))
+    ml_sph_x = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.Spherical, np.array([[0.0, 1.2], [0.6, 1.2], [0.6, 1.9], [0.0, 1.9]], dtype=np.float32))
+    ml_tor_x = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.Torus2d, np.array([[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], dtype=np.float32))
     ml_tor_x.set_torus_extents(2.0, 0.5)
 
     sph_cn_py = int(eg.spherical_crossing_number(g4_x, ml_sph_x))
@@ -153,7 +153,7 @@ def run_cross_target_manifold_engines_crossings_parity(
     tor_segs_lay_py = np.concatenate([s.ravel() for s in eg.torus_layout_edge_segments(g4_x, ml_tor_x)])
     tor_pan_py = tor_init.torus_auto_pan(g16).coords(copy=True).ravel()
     gd_poin_py = float(eg.geodesic_distortion(g16, poin_init))
-    ev_gd_py = float(eg.evaluate_metrics(g16, poin_init, ["geodesic_distortion"]).geodesic_distortion or 0.0)
+    ev_gd_py = float(eg.evaluate_metrics(g16, poin_init, [eg.MetricTarget.GeodesicDistortion]).geodesic_distortion or 0.0)
     gg_mani_py = {
         "poincare": eg.gabriel_graph_edges(poin_init).ravel().tolist(),
         "lorentz": eg.gabriel_graph_edges(lor_init).ravel().tolist(),
@@ -168,9 +168,9 @@ def run_cross_target_manifold_engines_crossings_parity(
     }
 
     # Adversarial antipodal & Poincare boundary-clamp non-panic checks
-    ml_anti = eg.ManifoldLayout2d.from_coords("spherical", np.array([[0.0, math.pi * 0.5], [math.pi, math.pi * 0.5]], dtype=np.float32))
+    ml_anti = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.Spherical, np.array([[0.0, math.pi * 0.5], [math.pi, math.pi * 0.5]], dtype=np.float32))
     assert math.isfinite(ml_anti.geodesic_distance(0, 1))
-    ml_clamp = eg.ManifoldLayout2d.from_coords("hyperbolic_poincare", np.array([[0.99999, 0.0], [0.0, 0.99999]], dtype=np.float32))
+    ml_clamp = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, np.array([[0.99999, 0.0], [0.0, 0.99999]], dtype=np.float32))
     ml_clamp.project_all()
     assert ml_clamp.is_all_finite()
     assert_non_panic_error("py/manifold/bad_scale", lambda: m_res.set_scale(0.0))
@@ -202,7 +202,7 @@ const lorC = new Float32Array(spec.lor);
 const sphC = new Float32Array(spec.sph);
 const torC = new Float32Array(spec.tor);
 
-const mRes = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', poinC);
+const mRes = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, poinC);
 mRes.setScale(1.5);
 mRes.setAspect(1.25);
 assert.equal(mRes.scale, 1.5);
@@ -211,7 +211,7 @@ assert.deepEqual(mRes.metric(), { scale: 1.5, aspect: 1.25 });
 mRes.rescaleGeodesic(2.4);
 const rescaledPoin = Array.from(mRes.coordsView());
 
-const mLor = mod.ManifoldLayout2d.fromCoords('hyperbolicLorentz', lorC);
+const mLor = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicLorentz, lorC);
 const lorToPoin = Array.from(mLor.toPoincareLayout().coordsView());
 const lExp = Array.from(mod.lorentzExpMap(0.15, -0.1, 0.08, 0.12));
 const lLog = Array.from(mod.lorentzLogMap(0.15, -0.1, lExp[0], lExp[1]));
@@ -229,30 +229,30 @@ const pW = new Float32Array(spec.packed_w);
 const pH = new Uint8Array(spec.packed_h);
 
 const sgdMakers = [
-  ['full', () => mod.SgdSolver.full(g16, { target: 'manifold2d', iterations: 4, seed: 42 })],
-  ['from_pairs', () => mod.SgdSolver.fromPairs(16, pSrc, pTgt, pD, { target: 'manifold2d', iterations: 4, seed: 42 })],
-  ['from_pairs_with_hinges', () => mod.SgdSolver.fromPairsWithHinges(16, pSrc, pTgt, pD, new Uint32Array([0]), new Uint32Array([15]), new Float32Array([2.5]), { target: 'manifold2d', iterations: 4, seed: 42 })],
-  ['from_packed_symmetric', () => mod.SgdSolver.fromPackedSymmetric(16, pSrc, pTgt, pD, { target: 'manifold2d', weights: pW, isHinge: pH, iterations: 4, seed: 42 })],
-  ['sparse_barrier_from_landmarks', () => mod.SgdSolver.sparseBarrierFromLandmarks(g16, lm16, { target: 'manifold2d', iterations: 4, seed: 42 })],
-  ['sparse_barrier_dog', () => mod.SgdSolver.sparseBarrierDog(g16, { target: 'manifold2d', degree: 15, numLandmarks: 8, iterations: 4, seed: 42 })],
-  ['streaming_negatives', () => mod.SgdSolver.streamingNegatives(g16, { target: 'manifold2d', negativesPerNode: 2, iterations: 4, seed: 42 })],
-  ['random_pair', () => mod.SgdSolver.randomPair(g16, { target: 'manifold2d', pairsPerNode: 3, iterations: 4, seed: 42 })],
-  ['omega', () => mod.SgdSolver.omega(g16, emb16, 8, { target: 'manifold2d', k: 3, iterations: 4, seed: 42 })],
-  ['sgd2', () => new mod.Sgd2Solver(g16, { target: 'manifold2d', iterations: 4, batchSize: 8, seed: 42 })],
-  ['pacmap_graph', () => new mod.PacmapGraphSolver(g16, { target: 'manifold2d', nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 })],
-  ['pacmap_graph_with_landmarks', () => mod.PacmapGraphSolver.withLandmarks(g16, lm16, { target: 'manifold2d', nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 })],
-  ['snap_t_fdp', () => new mod.SnapTFdpSolver(g16, { target: 'manifold2d', iterations: 4, negativesPerEdge: 2, seed: 42 })],
-  ['ortmann_sparse_stress', () => mod.SgdSolver.ortmannSparseStress(g16, { target: 'manifold2d', numPivots: 4, iterations: 4, seed: 42 })],
-  ['largevis', () => new mod.LargeVisSolver(g16, { target: 'manifold2d', iterations: 4, negativeSamples: 2, seed: 42 })],
-  ['drgraph', () => new mod.DrGraphSolver(g16, { target: 'manifold2d', iterations: 4, negativeSamples: 2, seed: 42 })],
-  ['graph_cne', () => new mod.GraphCneSolver(g16, { target: 'manifold2d', iterations: 4, negativeSamples: 2, seed: 42 })],
+  ['full', () => mod.SgdSolver.full(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, seed: 42 })],
+  ['from_pairs', () => mod.SgdSolver.fromPairs(16, pSrc, pTgt, pD, { target: mod.TargetKind.Manifold2d, iterations: 4, seed: 42 })],
+  ['from_pairs_with_hinges', () => mod.SgdSolver.fromPairsWithHinges(16, pSrc, pTgt, pD, new Uint32Array([0]), new Uint32Array([15]), new Float32Array([2.5]), { target: mod.TargetKind.Manifold2d, iterations: 4, seed: 42 })],
+  ['from_packed_symmetric', () => mod.SgdSolver.fromPackedSymmetric(16, pSrc, pTgt, pD, { target: mod.TargetKind.Manifold2d, weights: pW, isHinge: pH, iterations: 4, seed: 42 })],
+  ['sparse_barrier_from_landmarks', () => mod.SgdSolver.sparseBarrierFromLandmarks(g16, lm16, { target: mod.TargetKind.Manifold2d, iterations: 4, seed: 42 })],
+  ['sparse_barrier_dog', () => mod.SgdSolver.sparseBarrierDog(g16, { target: mod.TargetKind.Manifold2d, degree: 15, numLandmarks: 8, iterations: 4, seed: 42 })],
+  ['streaming_negatives', () => mod.SgdSolver.streamingNegatives(g16, { target: mod.TargetKind.Manifold2d, negativesPerNode: 2, iterations: 4, seed: 42 })],
+  ['random_pair', () => mod.SgdSolver.randomPair(g16, { target: mod.TargetKind.Manifold2d, pairsPerNode: 3, iterations: 4, seed: 42 })],
+  ['omega', () => mod.SgdSolver.omega(g16, emb16, 8, { target: mod.TargetKind.Manifold2d, k: 3, iterations: 4, seed: 42 })],
+  ['sgd2', () => new mod.Sgd2Solver(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, batchSize: 8, seed: 42 })],
+  ['pacmap_graph', () => new mod.PacmapGraphSolver(g16, { target: mod.TargetKind.Manifold2d, nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 })],
+  ['pacmap_graph_with_landmarks', () => mod.PacmapGraphSolver.withLandmarks(g16, lm16, { target: mod.TargetKind.Manifold2d, nNeighbors: 4, phaseIterations: [2, 2, 2], seed: 42 })],
+  ['snap_t_fdp', () => new mod.SnapTFdpSolver(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, negativesPerEdge: 2, seed: 42 })],
+  ['ortmann_sparse_stress', () => mod.SgdSolver.ortmannSparseStress(g16, { target: mod.TargetKind.Manifold2d, numPivots: 4, iterations: 4, seed: 42 })],
+  ['largevis', () => new mod.LargeVisSolver(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, negativeSamples: 2, seed: 42 })],
+  ['drgraph', () => new mod.DrGraphSolver(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, negativeSamples: 2, seed: 42 })],
+  ['graph_cne', () => new mod.GraphCneSolver(g16, { target: mod.TargetKind.Manifold2d, iterations: 4, negativeSamples: 2, seed: 42 })],
 ];
 const sgd17 = {};
 for (const [k, mk] of sgdMakers) {
   const s = mk();
-  assert.equal(s.target, 'manifold2d');
+  assert.equal(s.target, mod.TargetKind.Manifold2d);
   if (s.supportsManifold !== undefined) assert.equal(s.supportsManifold, true);
-  const ml = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', poinC);
+  const ml = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, poinC);
   s.run(ml);
   assert.ok(ml.isAllFinite());
   sgd17[k] = Array.from(ml.coordsView());
@@ -273,11 +273,11 @@ const runMani = (mk, kind, base, chunk) => {
   return cr;
 };
 const mani = {
-  tsnet_sph: runMani(() => mod.TsNetSolver.pure2Hop(g16, { target: 'manifold2d', backend: 'exact', stageIterations: [2, 2, 2], seed: 42 }), 'spherical', sphC, 2),
-  gumap_tor: runMani(() => mod.GuMapSolver.fromGraphDog(g16, { target: 'manifold2d', max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 5, learningRate: 0.2, seed: 42 }), 'torus', torC, 2),
-  sm_lor: runMani(() => mod.StressMajorizationSolver.fromGraph(g16, { target: 'manifold2d', maxIterations: 5 }), 'hyperbolicLorentz', lorC, 2),
-  kk_poin: runMani(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: 'manifold2d', maxIterations: 5, eps: 1e-3, maxInnerIters: 20 }), 'hyperbolicPoincare', poinC, 2),
-  fr_sph: runMani(() => new mod.FruchtermanReingoldSolver(g16, { target: 'manifold2d', iterations: 5, backend: 'exact', seed: 42 }), 'spherical', sphC, 2),
+  tsnet_sph: runMani(() => mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }), mod.ManifoldKind.Spherical, sphC, 2),
+  gumap_tor: runMani(() => mod.GuMapSolver.fromGraphDog(g16, { target: mod.TargetKind.Manifold2d, max2hopPerNode: 16, degree: 15, numLandmarks: 8, iterations: 5, learningRate: 0.2, seed: 42 }), mod.ManifoldKind.Torus2d, torC, 2),
+  sm_lor: runMani(() => mod.StressMajorizationSolver.fromGraph(g16, { target: mod.TargetKind.Manifold2d, maxIterations: 5 }), mod.ManifoldKind.HyperbolicLorentz, lorC, 2),
+  kk_poin: runMani(() => mod.KamadaKawaiSolver.fromGraph(g16, { target: mod.TargetKind.Manifold2d, maxIterations: 5, eps: 1e-3, maxInnerIters: 20 }), mod.ManifoldKind.HyperbolicPoincare, poinC, 2),
+  fr_sph: runMani(() => new mod.FruchtermanReingoldSolver(g16, { target: mod.TargetKind.Manifold2d, iterations: 5, backend: mod.FrBackend.Exact, seed: 42 }), mod.ManifoldKind.Spherical, sphC, 2),
 };
 
 const svW2 = mod.SgdSolver.full(g16, { iterations: 6, seed: 42 });
@@ -288,17 +288,17 @@ svW2.runScheduleWindow(lW2, 0, 2);
 const win2d = Array.from(lW2.coordsView());
 lW2.free?.(); svW2.free?.();
 
-const svWm = mod.SgdSolver.full(g16, { target: 'manifold2d', iterations: 6, seed: 42 });
-const lWm = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', poinC);
+const svWm = mod.SgdSolver.full(g16, { target: mod.TargetKind.Manifold2d, iterations: 6, seed: 42 });
+const lWm = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, poinC);
 svWm.runScheduleWindow(lWm, 0, 3);
 svWm.resetSchedule({ iterations: 4, maxMu: 0.05, seed: 99 });
 svWm.runScheduleWindow(lWm, 0, 2);
 const winMani = Array.from(lWm.coordsView());
 lWm.free?.(); svWm.free?.();
 
-const mlPoinX = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', new Float32Array([0, 0, 0.5, 0, 0.5, 0.5, 0, 0.5]));
-const mlSphX = mod.ManifoldLayout2d.fromCoords('spherical', new Float32Array([0, 1.2, 0.6, 1.2, 0.6, 1.9, 0, 1.9]));
-const mlTorX = mod.ManifoldLayout2d.fromCoords('torus', new Float32Array([0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9]));
+const mlPoinX = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, new Float32Array([0, 0, 0.5, 0, 0.5, 0.5, 0, 0.5]));
+const mlSphX = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Spherical, new Float32Array([0, 1.2, 0.6, 1.2, 0.6, 1.9, 0, 1.9]));
+const mlTorX = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Torus2d, new Float32Array([0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9]));
 mlTorX.setTorusExtents(2.0, 0.5);
 
 const sphCn = mod.sphericalCrossingNumber(g4, mlSphX);
@@ -316,11 +316,11 @@ const torSegsEdge = Array.from(mod.torusEdgeSegments(0.9, 0.2, 0.1, 0.8));
 const torSegsLay = Array.from(mod.torusLayoutEdgeSegments(g4, mlTorX));
 const mTorSpec = mod.torusSpectralPhaseInit(g16, 42);
 const torPan = Array.from(mTorSpec.torusAutoPan(g16).coordsView());
-const mPoin = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', poinC);
+const mPoin = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, poinC);
 const gdPoin = mod.geodesicDistortion(g16, mPoin);
-const evGd = mod.evaluateMetrics(g16, mPoin, ['geodesicDistortion']).geodesicDistortion;
-const mSph = mod.ManifoldLayout2d.fromCoords('spherical', sphC);
-const mTor = mod.ManifoldLayout2d.fromCoords('torus', torC);
+const evGd = mod.evaluateMetrics(g16, mPoin, [mod.MetricTarget.GeodesicDistortion]).geodesicDistortion;
+const mSph = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Spherical, sphC);
+const mTor = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Torus2d, torC);
 const ggMani = {
   poincare: Array.from(mod.gabrielGraphEdges(mPoin)),
   lorentz: Array.from(mod.gabrielGraphEdges(mLor)),
@@ -334,9 +334,9 @@ const rngMani = {
   torus: Array.from(mod.relativeNeighborhoodEdges(mTor)),
 };
 
-const mlAnti = mod.ManifoldLayout2d.fromCoords('spherical', new Float32Array([0, Math.PI * 0.5, Math.PI, Math.PI * 0.5]));
+const mlAnti = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Spherical, new Float32Array([0, Math.PI * 0.5, Math.PI, Math.PI * 0.5]));
 assert.ok(Number.isFinite(mlAnti.geodesicDistance(0, 1)));
-const mlClamp = mod.ManifoldLayout2d.fromCoords('hyperbolicPoincare', new Float32Array([0.99999, 0, 0, 0.99999]));
+const mlClamp = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.HyperbolicPoincare, new Float32Array([0.99999, 0, 0, 0.99999]));
 mlClamp.projectAll();
 assert.ok(mlClamp.isAllFinite());
 assertNonPanicError('wasm/manifold/bad_scale', () => mRes.setScale(0.0));

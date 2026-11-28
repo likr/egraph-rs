@@ -108,9 +108,12 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
     })
 
     # 3. Layout2d.zeros (float64 & float32) zero-copy coords(copy=False) round-trip
-    for dtype_name, np_dtype in (("float64", np.float64), ("float32", np.float32)):
+    for dtype_enum, dtype_name, np_dtype in (
+        (eg.Dtype.Float64, "float64", np.float64),
+        (eg.Dtype.Float32, "float32", np.float32),
+    ):
         t0 = time.perf_counter()
-        layout = eg.Layout2d.zeros(5, dtype=dtype_name)
+        layout = eg.Layout2d.zeros(5, dtype=dtype_enum)
         assert len(layout) == 5
         assert layout.is_all_finite() is True
 
@@ -216,13 +219,13 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
 
     t0 = time.perf_counter()
     metric_targets = [
-        "sns",
-        "crossing_number",
-        "np1",
-        "np2",
-        "drng",
-        "dgg",
-        "aspect_ratio",
+        eg.MetricTarget.ScaleNormalizedStress,
+        eg.MetricTarget.CrossingNumber,
+        eg.MetricTarget.NeighborhoodPreservation1Hop,
+        eg.MetricTarget.NeighborhoodPreservation2Hop,
+        eg.MetricTarget.RelativeNeighborhoodPreservation,
+        eg.MetricTarget.GabrielGraphPreservation,
+        eg.MetricTarget.AspectRatio,
     ]
     for name, spec in fixtures.items():
         n = spec["n"]
@@ -353,12 +356,12 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
     )
     assert_non_panic_error(
         "evaluate_metrics/nan",
-        lambda: eg.evaluate_metrics(g_p, l_nan, ["sns"]),
+        lambda: eg.evaluate_metrics(g_p, l_nan, [eg.MetricTarget.ScaleNormalizedStress]),
         expected_types=(ValueError,),
     )
     assert_non_panic_error(
         "evaluate_metrics/non_list_targets",
-        lambda: eg.evaluate_metrics(g_p, l_ok, "sns"),
+        lambda: eg.evaluate_metrics(g_p, l_ok, eg.MetricTarget.ScaleNormalizedStress),
         expected_types=(TypeError,),
     )
     assert_non_panic_error(
@@ -369,7 +372,7 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
     assert_non_panic_error(
         "evaluate_metrics/unknown_target",
         lambda: eg.evaluate_metrics(g_p, l_ok, ["unknown_metric"]),
-        expected_types=(ValueError,),
+        expected_types=(TypeError,),
     )
     assert_non_panic_error(
         "sampled_scale_normalized_stress/zero_pivots",

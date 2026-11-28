@@ -37,25 +37,25 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     init260_f32 = np.array(make_asymmetric_coords(260, scale=0.6), dtype=np.float32)
 
     ts_auto_small = eg.TsNetSolver.pure_2hop(
-        g16, backend="auto", stage_iterations=(2, 2, 2), seed=42, dtype="float32"
+        g16, backend=eg.TsNetBackend.Auto, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
     )
-    assert ts_auto_small.resolved_backend == "exact"
+    assert ts_auto_small.resolved_backend == eg.TsNetBackend.Exact
     l_auto_sm = eg.Layout2d.from_coords(init16_f32)
     ts_auto_small.run(l_auto_sm)
     assert ts_auto_small.total_fft_2d_calls == 0
 
     ts_auto_big = eg.TsNetSolver.pure_2hop(
-        g260, backend="auto", stage_iterations=(1, 1, 1),
-        learning_rate_divisor=3.0, seed=42, dtype="float32",
+        g260, backend=eg.TsNetBackend.Auto, stage_iterations=(1, 1, 1),
+        learning_rate_divisor=3.0, seed=42, dtype=eg.Dtype.Float32,
     )
-    assert ts_auto_big.resolved_backend == "linear_fft"
+    assert ts_auto_big.resolved_backend == eg.TsNetBackend.LinearFft
     l_auto_bg = eg.Layout2d.from_coords(init260_f32)
     ts_auto_big.run(l_auto_bg)
     assert ts_auto_big.total_fft_2d_calls > 0
 
     # TsNetStage + from_probabilities_with_stages + SparseProbabilities.from_csr
     probs_rw = eg.graph_12hop_row_normalized_probabilities(
-        g16, w2=0.4, max_2hop_per_node=8, degree_beta=0.25, mode="two_step_random_walk", max_bridge_degree=3, seed=42
+        g16, w2=0.4, max_2hop_per_node=8, degree_beta=0.25, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, max_bridge_degree=3, seed=42
     )
     probs_csr = eg.SparseProbabilities.from_csr(16, probs_rw.indptr(), probs_rw.indices(), probs_rw.values())
     assert list(probs_csr.indptr()) == list(probs_rw.indptr())
@@ -64,14 +64,14 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
         eg.TsNetStage(2, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0),
     ]
     l_st_py = eg.Layout2d.from_coords(init16_f32)
-    ts_st_py = eg.TsNetSolver.from_probabilities_with_stages(probs_csr, stages_py, backend="exact", learning_rate_divisor=3.0, seed=42, dtype="float32")
+    ts_st_py = eg.TsNetSolver.from_probabilities_with_stages(probs_csr, stages_py, backend=eg.TsNetBackend.Exact, learning_rate_divisor=3.0, seed=42, dtype=eg.Dtype.Float32)
     ts_st_py.run(l_st_py)
 
-    pairs_rw = eg.extract_sparse_1hop_2hop_pairs(g16, max_2hop_per_node=8, mode="two_step_random_walk", max_bridge_degree=3, seed=42)
+    pairs_rw = eg.extract_sparse_1hop_2hop_pairs(g16, max_2hop_per_node=8, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, max_bridge_degree=3, seed=42)
     l_rn_rw = eg.Layout2d.from_coords(init16_f32)
     ts_rn_rw = eg.TsNetSolver.from_graph_row_normalized(
-        g16, w2=0.4, max_2hop_per_node=8, degree_beta=0.25, mode="two_step_random_walk", max_bridge_degree=3,
-        backend="exact", stage_iterations=(2, 2, 2), seed=42, dtype="float32",
+        g16, w2=0.4, max_2hop_per_node=8, degree_beta=0.25, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, max_bridge_degree=3,
+        backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32,
     )
     ts_rn_rw.run(l_rn_rw)
 
@@ -81,27 +81,27 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     probs16 = eg.compute_knn_probabilities(knn16, perps16)
 
     l_sgd_new = eg.Layout2d.from_coords(init16_f32)
-    s_sgd_new = eg.SgdSolver(g16, dtype="float32")
+    s_sgd_new = eg.SgdSolver(g16, dtype=eg.Dtype.Float32)
     assert s_sgd_new.total_iterations == 60
     s_sgd_new.run(l_sgd_new)
 
     gumap_init16_f32 = (init16_f32 * 5.0).astype(np.float32)
     l_gm_new = eg.Layout2d.from_coords(gumap_init16_f32)
     l_gm_dog = eg.Layout2d.from_coords(gumap_init16_f32)
-    s_gm_new = eg.GuMapSolver(g16, dtype="float32")
-    eg.GuMapSolver.from_graph_dog(g16, dtype="float32").step(l_gm_dog)
+    s_gm_new = eg.GuMapSolver(g16, dtype=eg.Dtype.Float32)
+    eg.GuMapSolver.from_graph_dog(g16, dtype=eg.Dtype.Float32).step(l_gm_dog)
     s_gm_new.step(l_gm_new)
     assert np.array_equal(l_gm_new.coords(copy=True), l_gm_dog.coords(copy=True))
     l_gm_lr = eg.Layout2d.from_coords(gumap_init16_f32)
-    eg.GuMapSolver(g16, learning_rate=0.2, dtype="float32").step(l_gm_lr)
+    eg.GuMapSolver(g16, learning_rate=0.2, dtype=eg.Dtype.Float32).step(l_gm_lr)
 
     si_ctors: dict[str, Any] = {
-        "new": eg.TsNetSolver(g16, backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
-        "pure": eg.TsNetSolver.pure_2hop(g16, backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
-        "knn": eg.TsNetSolver.from_knn(knn16, perps16, backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
-        "probs": eg.TsNetSolver.from_probabilities(probs16, backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
-        "bfs": eg.TsNetSolver.from_graph_partial_bfs(g16, k=15, uniform_perplexity=15.0, backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
-        "rn": eg.TsNetSolver.from_graph_row_normalized(g16, w2=0.35, max_2hop_per_node=32, mode="degree_ordered_hub_suppressed", backend="exact", stage_iterations=(2, 3, 2), dtype="float32"),
+        "new": eg.TsNetSolver(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
+        "pure": eg.TsNetSolver.pure_2hop(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
+        "knn": eg.TsNetSolver.from_knn(knn16, perps16, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
+        "probs": eg.TsNetSolver.from_probabilities(probs16, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
+        "bfs": eg.TsNetSolver.from_graph_partial_bfs(g16, k=15, uniform_perplexity=15.0, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
+        "rn": eg.TsNetSolver.from_graph_row_normalized(g16, w2=0.35, max_2hop_per_node=32, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 3, 2), dtype=eg.Dtype.Float32),
     }
     si_coords_py: dict[str, Any] = {}
     for k_si, sv_si in si_ctors.items():
@@ -119,12 +119,12 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
         [[0.0, 0.0], [0.0, 0.0], [1e-7, -1e-7], [1.0, 0.0], [2.0, 1.0], [0.0, 2.0]],
         dtype=np.float32,
     )
-    td_1 = eg.TwinDeclutterer(iterations=1, dtype="float32")
+    td_1 = eg.TwinDeclutterer(iterations=1, dtype=eg.Dtype.Float32)
     l_td_1 = eg.Layout2d.from_coords(twin_coords_f32)
     td_1.apply(l_td_1)
     assert td_1.last_moved_count >= 2 and td_1.last_cluster_count >= 1
-    td_r = eg.TwinDeclutterer(iterations=4, dtype="float32")
-    td_s = eg.TwinDeclutterer(iterations=4, dtype="float32")
+    td_r = eg.TwinDeclutterer(iterations=4, dtype=eg.Dtype.Float32)
+    td_s = eg.TwinDeclutterer(iterations=4, dtype=eg.Dtype.Float32)
     l_td_r = eg.Layout2d.from_coords(twin_coords_f32)
     l_td_s = eg.Layout2d.from_coords(twin_coords_f32)
     td_r.apply(l_td_r)
@@ -154,7 +154,7 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     # 4. DijkstraWorkspace / dijkstra_single_source / all_pairs_dijkstra (weighted + disconnected)
     w6_edges = [(0, 1), (1, 2), (0, 2), (2, 3), (4, 5)]
     w6_weights = [1.0, 1.5, 4.0, 2.0, 0.7]
-    g6_w = eg.CsrGraph.from_edges(6, w6_edges, weights=w6_weights, directed=False, sanitize=True, weight_dtype="float32")
+    g6_w = eg.CsrGraph.from_edges(6, w6_edges, weights=w6_weights, directed=False, sanitize=True, weight_dtype=eg.Dtype.Float32)
     dws = eg.DijkstraWorkspace(6)
     d_ws0 = dws.dijkstra_from(g6_w, 0)
     d_ss0 = eg.dijkstra_single_source(g6_w, 0)
@@ -182,7 +182,7 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
 
     assert len(g6_w) == 6 and g6_w.has_edge(0, 1) and not g6_w.has_edge(0, 4)
     assert g6_w.edge_weight(0, 4) is None and abs(float(g6_w.edge_weight(0, 1) or 0.0) - 1.0) < 1e-6
-    assert not g6_w.is_connected() and g16.is_connected() and g6_w.weight_dtype == "float32"
+    assert not g6_w.is_connected() and g16.is_connected() and g6_w.weight_dtype == eg.Dtype.Float32
 
     assert_non_panic_error("py/dijkstra/oob", lambda: eg.dijkstra_single_source(g6_w, 99))
 
@@ -202,32 +202,32 @@ const g260 = mod.CsrGraph.fromEdgeList(260, new Uint32Array(spec.g260_edges));
 const init16 = new Float32Array(spec.init16);
 const init260 = new Float32Array(spec.init260);
 
-const tsSm = mod.TsNetSolver.pure2Hop(g16, { backend: 'auto2d', stageIterations: [2, 2, 2], seed: 42 });
-assert.equal(tsSm.resolvedBackend, 'exact');
+const tsSm = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.Auto2d, stageIterations: [2, 2, 2], seed: 42 });
+assert.equal(tsSm.resolvedBackend, mod.TsNetBackend.Exact);
 const lSm = mod.Layout2d.fromCoords(init16);
 tsSm.run(lSm);
 assert.equal(tsSm.totalFft2dCalls, 0);
 
-const tsBg = mod.TsNetSolver.pure2Hop(g260, { backend: 'auto2d', stageIterations: [1, 1, 1], learningRateDivisor: 3.0, seed: 42 });
-assert.equal(tsBg.resolvedBackend, 'linearFft');
+const tsBg = mod.TsNetSolver.pure2Hop(g260, { backend: mod.TsNetBackend.Auto2d, stageIterations: [1, 1, 1], learningRateDivisor: 3.0, seed: 42 });
+assert.equal(tsBg.resolvedBackend, mod.TsNetBackend.LinearFft);
 const lBg = mod.Layout2d.fromCoords(init260);
 tsBg.run(lBg);
 assert.ok(tsBg.totalFft2dCalls > 0);
 
-const probsRw = mod.graph12hopRowNormalizedProbabilitiesWithOptions(g16, { w2: 0.4, max2hopPerNode: 8, degreeBeta: 0.25, mode: 'twoStepRandomWalk', maxBridgeDegree: 3, seed: 42 });
+const probsRw = mod.graph12hopRowNormalizedProbabilitiesWithOptions(g16, { w2: 0.4, max2hopPerNode: 8, degreeBeta: 0.25, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, maxBridgeDegree: 3, seed: 42 });
 const probsCsr = mod.SparseProbabilities.fromCsr(16, probsRw.indptr(), probsRw.indices(), probsRw.values());
 const stages = [
   new mod.TsNetStage(2, { exaggeration: 4.0, lambdaKl: 1.0, lambdaC: 0.1, lambdaR: 0.0 }),
   new mod.TsNetStage(2, { exaggeration: 1.0, lambdaKl: 1.0, lambdaC: 0.0, lambdaR: 0.0 }),
 ];
-const tsSt = mod.TsNetSolver.fromProbabilitiesWithStages(probsCsr, stages, { backend: 'exact', learningRateDivisor: 3.0, seed: 42 });
+const tsSt = mod.TsNetSolver.fromProbabilitiesWithStages(probsCsr, stages, { backend: mod.TsNetBackend.Exact, learningRateDivisor: 3.0, seed: 42 });
 const lSt = mod.Layout2d.fromCoords(init16);
 tsSt.run(lSt);
 
-const pairsRw = mod.extractSparse1hop2hopPairsWithMode(g16, { max2hopPerNode: 8, mode: 'twoStepRandomWalk', maxBridgeDegree: 3, seed: 42 });
+const pairsRw = mod.extractSparse1hop2hopPairsWithMode(g16, { max2hopPerNode: 8, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, maxBridgeDegree: 3, seed: 42 });
 const tsRnRw = mod.TsNetSolver.fromGraphRowNormalized(g16, {
-  w2: 0.4, max2hopPerNode: 8, degreeBeta: 0.25, mode: 'twoStepRandomWalk', maxBridgeDegree: 3,
-  backend: 'exact', stageIterations: [2, 2, 2], seed: 42,
+  w2: 0.4, max2hopPerNode: 8, degreeBeta: 0.25, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, maxBridgeDegree: 3,
+  backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42,
 });
 const lRnRw = mod.Layout2d.fromCoords(init16);
 tsRnRw.run(lRnRw);
@@ -251,14 +251,14 @@ const pureRes16 = mod.buildPure2hopKnn(g16);
 const knn16 = pureRes16.knn();
 const perps16 = mod.computeNodewise2hopPerplexities(g16);
 const probs16 = mod.computeKnnProbabilities(knn16, perps16);
-const siOpts = { backend: 'exact', stageIterations: [2, 3, 2] };
+const siOpts = { backend: mod.TsNetBackend.Exact, stageIterations: [2, 3, 2] };
 const siSolvers = {
   new: new mod.TsNetSolver(g16, siOpts),
   pure: mod.TsNetSolver.pure2Hop(g16, siOpts),
   knn: mod.TsNetSolver.fromKnn(knn16, { perplexities: Array.from(perps16), uniformPerplexity: 15.0, ...siOpts }),
   probs: mod.TsNetSolver.fromProbabilities(probs16, siOpts),
   bfs: mod.TsNetSolver.fromGraphPartialBfs(g16, { k: 15, uniformPerplexity: 15.0, ...siOpts }),
-  rn: mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: 0.35, max2hopPerNode: 32, mode: 'degreeOrderedHubSuppressed', ...siOpts }),
+  rn: mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: 0.35, max2hopPerNode: 32, mode: mod.TwoHopSamplingMode.DegreeOrderedHubSuppressed, ...siOpts }),
 };
 const siCoords = {};
 for (const [kSi, svSi] of Object.entries(siSolvers)) {
@@ -325,7 +325,7 @@ assert.equal(g6W.edgeWeight(0, 4), undefined);
 assert.ok(Math.abs(g6W.edgeWeight(0, 1) - 1.0) < 1e-6);
 assert.equal(g6W.isConnected(), false);
 assert.equal(g16.isConnected(), true);
-assert.equal(g6W.weightDtype, 'float32');
+assert.equal(g6W.weightDtype, mod.WeightDtype.Float32);
 assertNonPanicError('wasm/dijkstra/oob', () => mod.dijkstraSingleSource(g6W, 99));
 
 const out = {

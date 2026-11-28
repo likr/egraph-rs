@@ -73,7 +73,7 @@ def run_cross_target_gcaf_parity(
         l_imb24_py, imb24_labels, stevens_gamma=2.0, cluster_weights=imb24_cw, return_per_cluster=True
     )
     gcaf_imb_eval_py = eg.evaluate_metrics(
-        g_imb24_py, l_imb24_py, ["gcaf"], labels=imb24_labels,
+        g_imb24_py, l_imb24_py, [eg.MetricTarget.ClusterAreaFaithfulness], labels=imb24_labels,
         g_max=64, sigma_cells=0.9, kappa=8.0, tau_frac=0.2, boundary_r95=2.5, stevens_gamma=0.7,
     )
     int20_coords_f64 = np.array(
@@ -106,7 +106,7 @@ def run_cross_target_gcaf_parity(
         gcaf_small_n_py[case["name"]] = {
             "caf": float(eg.cluster_area_faithfulness(l_case, case["labels"], **kwargs)),
             "det": eg.cluster_area_faithfulness_detail(l_case, case["labels"], return_per_cluster=True, **kwargs),
-            "eval": eg.evaluate_metrics(g_case, l_case, ["gcaf"], labels=case["labels"], **kwargs),
+            "eval": eg.evaluate_metrics(g_case, l_case, [eg.MetricTarget.ClusterAreaFaithfulness], labels=case["labels"], **kwargs),
         }
 
     spec_payload = {
@@ -148,7 +148,7 @@ for (let i = 0; i < 24; i++) imb24Nw[i] = i < 20 ? 1.5 : 3.0;
 const imb24Cw = new Float64Array([30.0, 12.0]);
 const gcafImbNwDet = mod.clusterAreaFaithfulnessDetail(lImb24, imb24Labels, { stevensGamma: 2.0, nodeWeights: imb24Nw });
 const gcafImbCwDet = mod.clusterAreaFaithfulnessDetail(lImb24, imb24Labels, { stevensGamma: 2.0, clusterWeights: imb24Cw });
-const gcafImbEval = mod.evaluateMetrics(gImb24, lImb24, ['gcaf'], { labels: imb24Labels, gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7 });
+const gcafImbEval = mod.evaluateMetrics(gImb24, lImb24, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: imb24Labels, gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7 });
 const lInt20 = mod.Layout2d.fromCoords(new Float32Array(spec.int20_coords));
 const gcafInt20Det = mod.clusterAreaFaithfulnessDetail(lInt20, new Uint32Array(spec.int20_labels));
 const lGcafB0 = mod.Layout2d.zeros(0);
@@ -198,7 +198,7 @@ for (const c of spec.gcaf_small_n) {
   const cafOpts = { gMax: c.g_max, sigmaCells: c.sigma_cells, boundaryR95: bR95, stevensGamma: c.stevens_gamma };
   const cafVal = mod.clusterAreaFaithfulness(lCase, cLabels, cafOpts);
   const detHandle = mod.clusterAreaFaithfulnessDetail(lCase, cLabels, cafOpts);
-  const evalHandle = mod.evaluateMetrics(gCase, lCase, ['gcaf'], { labels: cLabels, ...cafOpts });
+  const evalHandle = mod.evaluateMetrics(gCase, lCase, [mod.MetricTarget.ClusterAreaFaithfulness], { labels: cLabels, ...cafOpts });
   const evalRec = evalHandle.toRecord();
   gcafSmallN[c.name] = {
     caf: cafVal, det: readGcafDet(detHandle),

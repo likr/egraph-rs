@@ -91,7 +91,17 @@ if (typeof mod.scaleNormalizedStress === 'function') {
   assert.ok(pd.sigmaDist < 1e-5 && pd.sigmaDisp < 1e-5);
   pd.free?.();
 
-  const rep = mod.evaluateMetrics(gBb, lBb, ['sns', 'crossingNumber', 'np1', 'np2'], { numPivots: 4, numSamples: 200, seed: 42 });
+  const rep = mod.evaluateMetrics(
+    gBb,
+    lBb,
+    [
+      mod.MetricTarget.ScaleNormalizedStress,
+      mod.MetricTarget.CrossingNumber,
+      mod.MetricTarget.NeighborhoodPreservation1Hop,
+      mod.MetricTarget.NeighborhoodPreservation2Hop,
+    ],
+    { numPivots: 4, numSamples: 200, seed: 42 },
+  );
   const rec = rep.toRecord();
   assert.deepEqual(
     Object.keys(rec).sort(),
@@ -119,7 +129,8 @@ if (typeof mod.scaleNormalizedStress === 'function') {
   lNan.coordsView()[0] = Number.NaN;
   assertNonPanicError('metrics sns dim mismatch', () => mod.scaleNormalizedStress(gBb, lShort));
   assertNonPanicError('metrics sweep nan', () => mod.sweepCrossingNumber(gBb, lNan));
-  assertNonPanicError('metrics bad targets', () => mod.evaluateMetrics(gBb, lBb, 'sns'));
+  assertNonPanicError('metrics bad targets', () => mod.evaluateMetrics(gBb, lBb, mod.MetricTarget.ScaleNormalizedStress));
+  assertNonPanicError('metrics string target', () => mod.evaluateMetrics(gBb, lBb, ['sns']));
   assertNonPanicError('metrics zero pivots', () => mod.sampledScaleNormalizedStress(gBb, lBb, { numPivots: 0, seed: 42 }));
   assertNonPanicError('metrics neg seed', () => mod.sampledScaleNormalizedStress(gBb, lBb, { numPivots: 4, seed: -1 }));
 

@@ -79,11 +79,11 @@ if (typeof mod.TsNetSolver === 'function') {
     initArr[2 * i + 1] = 0.6 * Math.sin(1.13 * i - 0.21) - 0.09 * i / 16.0;
   }
 
-  const tsR = mod.TsNetSolver.pure2Hop(g16, { backend: 'fitFft', stageIterations: [4, 4, 4], seed: 42 });
-  const tsS = mod.TsNetSolver.pure2Hop(g16, { backend: 'fitFft', stageIterations: [4, 4, 4], seed: 42 });
+  const tsR = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.FitFft, stageIterations: [4, 4, 4], seed: 42 });
+  const tsS = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.FitFft, stageIterations: [4, 4, 4], seed: 42 });
   const lR = Layout2d.fromCoords(initArr);
   const lS = Layout2d.fromCoords(initArr);
-  assert.equal(tsR.run(lR), 'completed');
+  assert.equal(tsR.run(lR), mod.SolverStatus.Completed);
   tsS.runSteps(lS, 5);
   while (!tsS.isFinished) tsS.step(lS);
   assert.deepEqual(Array.from(lR.coordsView()), Array.from(lS.coordsView()));
@@ -92,15 +92,15 @@ if (typeof mod.TsNetSolver === 'function') {
   lR.free?.();
   lS.free?.();
 
-  const ml = mod.ManifoldLayout2d.fromCoords('torus', new Float32Array([1.2, -0.1, 0.9, 0.2]));
-  assert.equal(ml.kind, 'torus');
+  const ml = mod.ManifoldLayout2d.fromCoords(mod.ManifoldKind.Torus2d, new Float32Array([1.2, -0.1, 0.9, 0.2]));
+  assert.equal(ml.kind, mod.ManifoldKind.Torus2d);
   ml.projectAll();
   assert.ok(ml.geodesicDistance(0, 1) >= 0);
   ml.free?.();
 
   const sgdR = mod.SgdSolver.sparseBarrierDog(g16, { degree: 15, numLandmarks: 8, iterations: 8, seed: 42 });
   const sgdL = Layout2d.fromCoords(initArr);
-  assert.equal(sgdR.run(sgdL), 'completed');
+  assert.equal(sgdR.run(sgdL), mod.SolverStatus.Completed);
   assert.ok(sgdL.isAllFinite());
   sgdR.free?.();
   sgdL.free?.();
@@ -171,7 +171,7 @@ if (typeof mod.TFdpSolver === 'function') {
     const lr = Layout2d.fromCoords(initArr);
     const ls = Layout2d.fromCoords(initArr);
     const stR = sr.run(lr);
-    assert.ok(stR === 'completed' || stR === 'converged', `${label} run status=${stR}`);
+    assert.ok(stR === mod.SolverStatus.Completed || stR === mod.SolverStatus.Converged, `${label} run status=${stR}`);
     ss.runSteps(ls, stepChunk);
     while (!ss.isFinished) ss.step(ls);
     assert.deepEqual(Array.from(lr.coordsView()), Array.from(ls.coordsView()), `${label} step != run`);
@@ -182,16 +182,16 @@ if (typeof mod.TFdpSolver === 'function') {
     ls.free?.();
   };
 
-  for (const bk of ['ibFft', 'barnesHut', 'exact']) {
+  for (const bk of [mod.FieldRepulsionBackend.IbFft, mod.FieldRepulsionBackend.BarnesHut, mod.FieldRepulsionBackend.Exact]) {
     checkStepEqRun(() => new mod.TFdpSolver(g16, { backend: bk, iterations: 8, seed: 42 }), init16, 3, `TFdp/${bk}`);
     checkStepEqRun(() => new mod.IbUmapSolver(g16, { backend: bk, iterations: 6, seed: 42 }), init16, 2, `IbUmap/${bk}`);
   }
   checkStepEqRun(() => new mod.SnapTFdpSolver(g16, { iterations: 8, negativesPerEdge: 3, seed: 42 }), init16, 3, 'SnapTFdpSolver');
   checkStepEqRun(() => new mod.PacmapGraphSolver(g16, { nNeighbors: 5, phaseIterations: [3, 3, 4], seed: 42 }), init16, 4, 'PacmapGraphSolver');
   checkStepEqRun(() => new mod.Sgd2Solver(g16, { iterations: 8, batchSize: 16, seed: 42 }), init16, 3, 'Sgd2Solver');
-  checkStepEqRun(() => mod.SgdSolver.full(g16, { iterations: 8, kind: 'squared', seed: 42 }), init16, 3, 'Sgd.squared');
-  checkStepEqRun(() => new mod.ForceAtlas2Solver(g16, { iterations: 8, backend: 'barnesHut', seed: 42 }), init16, 3, 'FA2/bh');
-  checkStepEqRun(() => new mod.ForceAtlas2Solver(g16, { iterations: 8, backend: 'exact', seed: 42 }), init16, 3, 'FA2/exact');
+  checkStepEqRun(() => mod.SgdSolver.full(g16, { iterations: 8, kind: mod.SgdScheduleKind.Squared, seed: 42 }), init16, 3, 'Sgd.squared');
+  checkStepEqRun(() => new mod.ForceAtlas2Solver(g16, { iterations: 8, backend: mod.ForceBackend.BarnesHut, seed: 42 }), init16, 3, 'FA2/bh');
+  checkStepEqRun(() => new mod.ForceAtlas2Solver(g16, { iterations: 8, backend: mod.ForceBackend.Exact, seed: 42 }), init16, 3, 'FA2/exact');
   checkStepEqRun(() => new mod.YifanHuSolver(g16, { maxIterationsPerLevel: 8, minCoarsenSize: 6, minCoarsenRatio: 0.9, seed: 42 }), init16, 3, 'YifanHu');
 
   const prismInit = init16.map((v) => v * 0.15);
@@ -210,7 +210,7 @@ if (typeof mod.TFdpSolver === 'function') {
   const polyS = mod.EdgePolylines.straightLineFromGraph(g16, lFdeb);
   const fdebR = new mod.FdebSolver(polyR, { cycles: 2, stepsPerCycle: 6 });
   const fdebS = new mod.FdebSolver(polyS, { cycles: 2, stepsPerCycle: 6 });
-  assert.equal(fdebR.run(polyR), 'completed');
+  assert.equal(fdebR.run(polyR), mod.SolverStatus.Completed);
   fdebS.step(polyS);
   fdebS.runSteps(polyS, 3);
   while (!fdebS.isFinished) fdebS.step(polyS);
@@ -224,14 +224,14 @@ if (typeof mod.TFdpSolver === 'function') {
   lFdeb.free?.();
 
   // runProgressive parity vs run()
-  const pRun = new mod.ForceAtlas2Solver(g16, { iterations: 6, backend: 'exact', seed: 42 });
-  const pProg = new mod.ForceAtlas2Solver(g16, { iterations: 6, backend: 'exact', seed: 42 });
+  const pRun = new mod.ForceAtlas2Solver(g16, { iterations: 6, backend: mod.ForceBackend.Exact, seed: 42 });
+  const pProg = new mod.ForceAtlas2Solver(g16, { iterations: 6, backend: mod.ForceBackend.Exact, seed: 42 });
   const lpRun = Layout2d.fromCoords(init16);
   const lpProg = Layout2d.fromCoords(init16);
   pRun.run(lpRun);
   const frames = [];
   const pCtx = await indexMod.runProgressive(pProg, lpProg, (ctx) => frames.push(ctx.iteration), { frameBudgetMs: 10, stepsPerYield: 1 });
-  assert.equal(pCtx.status, 'completed');
+  assert.equal(pCtx.status, mod.SolverStatus.Completed);
   assert.ok(frames.length >= 1);
   assert.deepEqual(Array.from(lpRun.coordsView()), Array.from(lpProg.coordsView()));
   pRun.free?.(); pProg.free?.(); lpRun.free?.(); lpProg.free?.();
@@ -247,11 +247,11 @@ if (typeof mod.TFdpSolver === 'function') {
   assert.ok(mod.cycleEdges(cyc).length >= 2);
   const dag = mod.removeCycles(cyc);
   assert.equal(mod.cycleEdges(dag).length, 0);
-  const layersNs = mod.assignLayers(dag, 'networkSimplex');
+  const layersNs = mod.assignLayers(dag, mod.LayeringMethod.NetworkSimplex);
   assert.equal(layersNs.length, 4);
   const lCs = mod.generateLayeredConstraints(dag, layersNs, 2.0);
   const lDag = Layout2d.zeros(4);
-  mod.projectLayoutAxis(lDag, 1, lCs);
+  mod.projectLayoutAxis(lDag, mod.LayoutAxis.Y, lCs);
   for (const c of lCs) c.free?.();
   lDag.free?.();
   dag.free?.();
@@ -271,7 +271,7 @@ if (typeof mod.TFdpSolver === 'function') {
   assertNonPanicError('force yh bad stepRatio', () => new mod.YifanHuSolver(g16, { stepRatio: 1.0 }));
   assertNonPanicError('force prism len mismatch', () => new mod.PrismOverlapRemoval(new Float32Array([1, 1]), new Float32Array([1])));
   assertNonPanicError('force constraint nan', () => new mod.SeparationConstraint(0, 1, Number.NaN));
-  assertNonPanicError('force assignLayers undir', () => mod.assignLayers(g16, 'longestPath'));
+  assertNonPanicError('force assignLayers undir', () => mod.assignLayers(g16, mod.LayeringMethod.LongestPath));
   assertNonPanicError('force fdeb dim mismatch', () => new mod.FdebSolver(poly16).step(polyBad));
   polyBad.free?.();
   poly16.free?.();

@@ -51,9 +51,9 @@ def run_cross_target_spatial_quality_parity(
     sns_dist_py = float(eg.scale_normalized_stress_from_distances(l_grid, apsp_py))
     iel_unit_py = float(eg.ideal_edge_lengths_with_unit(g_grid, l_grid, 1.5))
     eval_iel_py = eg.evaluate_metrics(
-        g_grid, l_grid, ["sns", "ideal_edge_lengths"], num_pivots=4, num_samples=64, seed=42, ideal_edge_length=1.5
+        g_grid, l_grid, [eg.MetricTarget.ScaleNormalizedStress, eg.MetricTarget.IdealEdgeLengths], num_pivots=4, num_samples=64, seed=42, ideal_edge_length=1.5
     )
-    eval_default_py = eg.evaluate_metrics(g_grid, l_grid, ["sampled_sns", "sampled_crossing_number"])
+    eval_default_py = eg.evaluate_metrics(g_grid, l_grid, [eg.MetricTarget.SampledScaleNormalizedStress, eg.MetricTarget.SampledCrossingNumber])
     sampled_sns_default_py = float(eg.sampled_scale_normalized_stress(g_grid, l_grid))
     sampled_cr_default_py = float(eg.sampled_crossing_number(g_grid, l_grid))
     l_grid_adj = eg.Layout2d.from_coords(grid_coords_f32 + np.array([0.05, -0.03], dtype=np.float32))
@@ -77,14 +77,14 @@ def run_cross_target_spatial_quality_parity(
         g_grid,
         l_grid,
         [
-            "crosslessness",
-            "sampled_crosslessness",
-            "minimum_angle",
-            "minimum_angle_a1",
-            "layout_degeneracy",
-            "adjusted_patch_nig",
-            "cluster_area_faithfulness",
-            "landmark_stratified_rta",
+            eg.MetricTarget.Crosslessness,
+            eg.MetricTarget.SampledCrosslessness,
+            eg.MetricTarget.MinimumAngle,
+            eg.MetricTarget.MinimumAngleA1,
+            eg.MetricTarget.LayoutDegeneracy,
+            eg.MetricTarget.AdjustedPatchNig,
+            eg.MetricTarget.ClusterAreaFaithfulness,
+            eg.MetricTarget.LandmarkStratifiedRta,
         ],
         num_samples=100,
         seed=42,
@@ -141,10 +141,10 @@ const apsp = mod.allPairsBfs(gGrid, 1.0);
 const sssp = Array.from(mod.bfsSingleSource(gGrid, 0, 2.0));
 const snsDist = mod.scaleNormalizedStressFromDistances(lGrid, apsp);
 const ielUnit = mod.idealEdgeLengthsWithUnit(gGrid, lGrid, 1.5);
-const evalRep = mod.evaluateMetrics(gGrid, lGrid, ['sns', 'idealEdgeLengths'], {
+const evalRep = mod.evaluateMetrics(gGrid, lGrid, [mod.MetricTarget.ScaleNormalizedStress, mod.MetricTarget.IdealEdgeLengths], {
   numPivots: 4, numSamples: 64, seed: 42, idealEdgeLength: 1.5,
 });
-const evalDefRep = mod.evaluateMetrics(gGrid, lGrid, ['sampledScaleNormalizedStress', 'sampledCrossingNumber']);
+const evalDefRep = mod.evaluateMetrics(gGrid, lGrid, [mod.MetricTarget.SampledScaleNormalizedStress, mod.MetricTarget.SampledCrossingNumber]);
 const sampledSnsDef = mod.sampledScaleNormalizedStress(gGrid, lGrid);
 const sampledCrDef = mod.sampledCrossingNumber(gGrid, lGrid);
 const lGridAdj = mod.Layout2d.fromCoords(new Float32Array(spec.grid_coords.map((v, i) => v + (i % 2 === 0 ? 0.05 : -0.03))));
@@ -172,7 +172,16 @@ for (let r = 0; r < qLmIds.length; r++) {
 const qRtaTbl = mod.landmarkStratifiedRtaFromLandmarks(lGrid, qLmIds, new Float64Array(qTblFlat), { numTriplets: 1000, seed: 42 });
 const qEval = mod.evaluateMetrics(
   gGrid, lGrid,
-  ['crosslessness', 'sampledCrosslessness', 'minimumAngle', 'minimumAngleA1', 'layoutDegeneracy', 'adjustedPatchNig', 'clusterAreaFaithfulness', 'landmarkStratifiedRta'],
+  [
+    mod.MetricTarget.Crosslessness,
+    mod.MetricTarget.SampledCrosslessness,
+    mod.MetricTarget.MinimumAngle,
+    mod.MetricTarget.MinimumAngleA1,
+    mod.MetricTarget.LayoutDegeneracy,
+    mod.MetricTarget.AdjustedPatchNig,
+    mod.MetricTarget.ClusterAreaFaithfulness,
+    mod.MetricTarget.LandmarkStratifiedRta,
+  ],
   { numSamples: 100, seed: 42, labels: qComm, numLandmarks: 4, numTriplets: 50, minDegree: 1, patchRadius: 16, canvasSize: 2048, padFrac: 0.04 },
 );
 

@@ -50,34 +50,41 @@ def run_cross_target_community_backbone_parity(
     comm_labels = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
     radii10 = [0.6] * 10
 
-    leiden_mod_py = eg.leiden_communities(g_bb, objective="modularity", resolution=1.0, seed=42)
-    leiden_cpm_py = eg.leiden_communities(g_bb, objective="cpm", resolution=0.3, seed=42)
+    leiden_mod_py = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Modularity, resolution=1.0, seed=42)
+    leiden_cpm_py = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Cpm, resolution=0.3, seed=42)
 
     linlog_py: dict[str, dict[str, Any]] = {}
-    for rep in ("edge_repulsion", "node_repulsion"):
+    for rep_key, rep_enum in (
+        ("edge_repulsion", eg.LinLogRepulsion.EdgeRepulsion),
+        ("node_repulsion", eg.LinLogRepulsion.NodeRepulsion),
+    ):
         ll = eg.LinLogSolver(
-            g_bb, iterations=8, repulsion_model=rep, backend="barnes_hut", seed=42, dtype="float32"
+            g_bb, iterations=8, repulsion_model=rep_enum, backend=eg.ForceBackend.BarnesHut, seed=42, dtype=eg.Dtype.Float32
         )
         lay = eg.Layout2d.from_coords(init10_f32)
         ll.run(lay)
-        linlog_py[rep] = {
+        linlog_py[rep_key] = {
             "coords": lay.coords(copy=True),
             "energy": float(ll.energy(lay)),
             "max_disp": float(ll.max_displacement),
         }
 
     fr_py: dict[str, dict[str, Any]] = {}
-    for backend in ("exact", "barnes_hut", "grid"):
-        fr = eg.FruchtermanReingoldSolver(g_bb, iterations=8, backend=backend, seed=42, dtype="float32")
+    for bk_key, bk_enum in (
+        ("exact", eg.FrBackend.Exact),
+        ("barnes_hut", eg.FrBackend.BarnesHut),
+        ("grid", eg.FrBackend.Grid),
+    ):
+        fr = eg.FruchtermanReingoldSolver(g_bb, iterations=8, backend=bk_enum, seed=42, dtype=eg.Dtype.Float32)
         lay = eg.Layout2d.from_coords(init10_f32)
         fr.run(lay)
-        fr_py[backend] = {
+        fr_py[bk_key] = {
             "coords": lay.coords(copy=True),
             "opt_dist": float(fr.optimal_distance),
         }
 
     fa2_ov = eg.ForceAtlas2Solver(
-        g_bb, iterations=8, prevent_overlap=True, default_node_radius=0.5, node_radii=radii10, seed=42, dtype="float32"
+        g_bb, iterations=8, prevent_overlap=True, default_node_radius=0.5, node_radii=radii10, seed=42, dtype=eg.Dtype.Float32
     )
     l_fa2_py = eg.Layout2d.from_coords(init10_f32)
     fa2_ov.run(l_fa2_py)
@@ -86,38 +93,47 @@ def run_cross_target_community_backbone_parity(
 
     bb_ex_py = eg.extract_quadrilateral_backbone(g_bb, retain_ratio=0.3)
     bb_sol_py: dict[str, Any] = {}
-    for mode in ("stress", "sgd"):
-        bs = eg.BackboneSolver(g_bb, retain_ratio=0.3, layout_mode=mode, iterations=8, seed=42, dtype="float32")
+    for mode_key, mode_enum in (
+        ("stress", eg.BackboneLayoutMode.StressMajorization),
+        ("sgd", eg.BackboneLayoutMode.Sgd),
+    ):
+        bs = eg.BackboneSolver(g_bb, retain_ratio=0.3, layout_mode=mode_enum, iterations=8, seed=42, dtype=eg.Dtype.Float32)
         lay = eg.Layout2d.from_coords(init10_f32)
         bs.run(lay)
-        bb_sol_py[mode] = lay.coords(copy=True)
+        bb_sol_py[mode_key] = lay.coords(copy=True)
 
     cr_py: dict[str, dict[str, Any]] = {}
-    for method in ("kmeans", "hac"):
+    for method_key, method_enum in (
+        ("kmeans", eg.ClusterRefineMethod.Kmeans),
+        ("hac", eg.ClusterRefineMethod.Hac),
+    ):
         cs = eg.ClusterRefineSolver.from_graph(
-            g_bb, comm_labels, method=method, max_iterations=5, seed=42, dtype="float32"
+            g_bb, comm_labels, method=method_enum, max_iterations=5, seed=42, dtype=eg.Dtype.Float32
         )
         lay = eg.Layout2d.from_coords(swapped_f32)
         cs.run(lay)
-        cr_py[method] = {
+        cr_py[method_key] = {
             "coords": lay.coords(copy=True),
             "moved": int(cs.last_moved_count),
             "clusters": int(cs.num_clusters),
         }
     l_cr_fn = eg.Layout2d.from_coords(swapped_f32)
-    cr_fn_moved_py = int(eg.refine_cluster_layout(l_cr_fn, comm_labels, method="kmeans", max_iterations=5, seed=42))
+    cr_fn_moved_py = int(eg.refine_cluster_layout(l_cr_fn, comm_labels, method=eg.ClusterRefineMethod.Kmeans, max_iterations=5, seed=42))
     cr_fn_coords_py = l_cr_fn.coords(copy=True)
 
     treemap_py = eg.squarified_treemap([5.0, 3.0, 2.0], width=100.0, height=50.0, x=5.0, y=10.0)
     gib_py: dict[str, dict[str, Any]] = {}
-    for bmode, imode, cw in (("treemap", "fr", [2.0, 1.0]), ("force_directed", "yifan_hu", None)):
+    for key, bmode, imode, cw in (
+        ("treemap_fr", eg.GibBoxLayoutMode.SquarifiedTreemap, eg.GibIntraLayoutMode.Fr, [2.0, 1.0]),
+        ("force_directed_yifan_hu", eg.GibBoxLayoutMode.ForceDirected, eg.GibIntraLayoutMode.YifanHu, None),
+    ):
         gs = eg.GroupInABoxSolver(
             g_bb, comm_labels, box_mode=bmode, intra_mode=imode, intra_iterations=6,
-            fd_iterations=6, cluster_weights=cw, seed=42, dtype="float32",
+            fd_iterations=6, cluster_weights=cw, seed=42, dtype=eg.Dtype.Float32,
         )
         lay = eg.Layout2d.from_coords(init10_f32)
         gs.run(lay)
-        gib_py[f"{bmode}_{imode}"] = {
+        gib_py[key] = {
             "coords": lay.coords(copy=True),
             "boxes": gs.boxes(),
         }
@@ -141,12 +157,15 @@ const init10 = new Float32Array(spec.init10);
 const swapped = new Float32Array(spec.swapped);
 const commLabels = new Uint32Array(spec.comm_labels);
 
-const lMod = mod.leidenCommunities(gBb, { objective: 'modularity', resolution: 1.0, seed: 42 });
-const lCpm = mod.leidenCommunities(gBb, { objective: 'cpm', resolution: 0.3, seed: 42 });
+const lMod = mod.leidenCommunities(gBb, { objective: mod.LeidenObjective.Modularity, resolution: 1.0, seed: 42 });
+const lCpm = mod.leidenCommunities(gBb, { objective: mod.LeidenObjective.Cpm, resolution: 0.3, seed: 42 });
 
 const linlog = {};
-for (const [pyRep, wasmRep] of [['edge_repulsion', 'edgeRepulsion'], ['node_repulsion', 'nodeRepulsion']]) {
-  const s = new mod.LinLogSolver(gBb, { iterations: 8, repulsionModel: wasmRep, backend: 'barnesHut', seed: 42 });
+for (const [pyRep, wasmRep] of [
+  ['edge_repulsion', mod.LinLogRepulsion.EdgeRepulsion],
+  ['node_repulsion', mod.LinLogRepulsion.NodeRepulsion],
+]) {
+  const s = new mod.LinLogSolver(gBb, { iterations: 8, repulsionModel: wasmRep, backend: mod.ForceBackend.BarnesHut, seed: 42 });
   const l = mod.Layout2d.fromCoords(init10);
   s.run(l);
   linlog[pyRep] = { coords: Array.from(l.coordsView()), energy: s.energy(l), maxDisp: s.maxDisplacement };
@@ -154,7 +173,11 @@ for (const [pyRep, wasmRep] of [['edge_repulsion', 'edgeRepulsion'], ['node_repu
 }
 
 const fr = {};
-for (const [pyBk, wasmBk] of [['exact', 'exact'], ['barnes_hut', 'barnesHut'], ['grid', 'grid']]) {
+for (const [pyBk, wasmBk] of [
+  ['exact', mod.FrBackend.Exact],
+  ['barnes_hut', mod.FrBackend.BarnesHut],
+  ['grid', mod.FrBackend.Grid],
+]) {
   const s = new mod.FruchtermanReingoldSolver(gBb, { iterations: 8, backend: wasmBk, seed: 42 });
   const l = mod.Layout2d.fromCoords(init10);
   s.run(l);
@@ -173,39 +196,45 @@ lFa2.free?.(); fa2.free?.();
 const bbEx = mod.extractQuadrilateralBackbone(gBb, { retainRatio: 0.3 });
 const bbCsr = bbEx.backboneCsr();
 const bbSol = {};
-for (const mode of ['stress', 'sgd']) {
-  const s = new mod.BackboneSolver(gBb, { retainRatio: 0.3, layoutMode: mode, iterations: 8, seed: 42 });
+for (const [modeKey, modeEnum] of [
+  ['stress', mod.BackboneLayoutMode.StressMajorization],
+  ['sgd', mod.BackboneLayoutMode.Sgd],
+]) {
+  const s = new mod.BackboneSolver(gBb, { retainRatio: 0.3, layoutMode: modeEnum, iterations: 8, seed: 42 });
   const l = mod.Layout2d.fromCoords(init10);
   s.run(l);
-  bbSol[mode] = Array.from(l.coordsView());
+  bbSol[modeKey] = Array.from(l.coordsView());
   l.free?.(); s.free?.();
 }
 
 const cr = {};
-for (const method of ['kmeans', 'hac']) {
-  const s = mod.ClusterRefineSolver.fromGraph(gBb, commLabels, { method, maxIterations: 5, seed: 42 });
+for (const [methodKey, methodEnum] of [
+  ['kmeans', mod.ClusterRefineMethod.Kmeans],
+  ['hac', mod.ClusterRefineMethod.Hac],
+]) {
+  const s = mod.ClusterRefineSolver.fromGraph(gBb, commLabels, { method: methodEnum, maxIterations: 5, seed: 42 });
   const l = mod.Layout2d.fromCoords(swapped);
   s.run(l);
-  cr[method] = { coords: Array.from(l.coordsView()), moved: s.lastMovedCount, clusters: s.numClusters };
+  cr[methodKey] = { coords: Array.from(l.coordsView()), moved: s.lastMovedCount, clusters: s.numClusters };
   l.free?.(); s.free?.();
 }
 const lCrFn = mod.Layout2d.fromCoords(swapped);
-const crFnMoved = mod.refineClusterLayout(lCrFn, commLabels, { method: 'kmeans', maxIterations: 5, seed: 42 });
+const crFnMoved = mod.refineClusterLayout(lCrFn, commLabels, { method: mod.ClusterRefineMethod.Kmeans, maxIterations: 5, seed: 42 });
 const crFnCoords = Array.from(lCrFn.coordsView());
 lCrFn.free?.();
 
 const treemap = Array.from(mod.squarifiedTreemap([5.0, 3.0, 2.0], { width: 100.0, height: 50.0, x: 5.0, y: 10.0 }));
 const gib = {};
-for (const [pyBm, wasmBm, pyIm, wasmIm, cw] of [
-  ['treemap', 'treemap', 'fr', 'fr', [2.0, 1.0]],
-  ['force_directed', 'forceDirected', 'yifan_hu', 'yifanHu', null],
+for (const [key, wasmBm, wasmIm, cw] of [
+  ['treemap_fr', mod.GibBoxLayoutMode.SquarifiedTreemap, mod.GibIntraLayoutMode.Fr, [2.0, 1.0]],
+  ['force_directed_yifan_hu', mod.GibBoxLayoutMode.ForceDirected, mod.GibIntraLayoutMode.YifanHu, null],
 ]) {
   const s = new mod.GroupInABoxSolver(gBb, commLabels, {
     boxMode: wasmBm, intraMode: wasmIm, intraIterations: 6, fdIterations: 6, clusterWeights: cw, seed: 42,
   });
   const l = mod.Layout2d.fromCoords(init10);
   s.run(l);
-  gib[`${pyBm}_${pyIm}`] = { coords: Array.from(l.coordsView()), boxes: s.boxes() };
+  gib[key] = { coords: Array.from(l.coordsView()), boxes: s.boxes() };
   l.free?.(); s.free?.();
 }
 

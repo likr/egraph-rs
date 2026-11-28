@@ -57,17 +57,18 @@ def run_cross_target_overlap_layering_parity(
 
     ce_py = eg.cycle_edges(g_cyc)
     dag_py = eg.remove_cycles(g_cyc)
-    layers_lp_py = eg.assign_layers(g_skip, method="longest_path")
-    layers_ns_py = eg.assign_layers(g_skip, method="network_simplex")
+    layers_lp_py = eg.assign_layers(g_skip, method=eg.LayeringMethod.LongestPath)
+    layers_ns_py = eg.assign_layers(g_skip, method=eg.LayeringMethod.NetworkSimplex)
 
-    def run_py_postproc(dtype_name: str) -> dict[str, Any]:
-        cp = prism_init_f32 if dtype_name == "float32" else prism_init_f64
-        np_dt = np.float32 if dtype_name == "float32" else np.float64
+    def run_py_postproc(dtype_enum: eg.Dtype) -> dict[str, Any]:
+        is_f32 = dtype_enum == eg.Dtype.Float32
+        cp = prism_init_f32 if is_f32 else prism_init_f64
+        np_dt = np.float32 if is_f32 else np.float64
 
         out: dict[str, Any] = {}
         l_pr = eg.Layout2d.from_coords(cp)
         pr = eg.PrismOverlapRemoval(
-            hw16_f32.astype(np_dt), hh16_f32.astype(np_dt), max_iterations=50, padding=0.05, seed=42, dtype=dtype_name
+            hw16_f32.astype(np_dt), hh16_f32.astype(np_dt), max_iterations=50, padding=0.05, seed=42, dtype=dtype_enum
         )
         pr.run(l_pr)
         out["prism_box"] = l_pr.coords(copy=True)
@@ -75,7 +76,7 @@ def run_cross_target_overlap_layering_parity(
 
         l_pr_rad = eg.Layout2d.from_coords(cp)
         pr_rad = eg.PrismOverlapRemoval.from_radii(
-            rad16_f32.astype(np_dt), max_iterations=50, seed=42, dtype=dtype_name
+            rad16_f32.astype(np_dt), max_iterations=50, seed=42, dtype=dtype_enum
         )
         pr_rad.run(l_pr_rad)
         out["prism_rad"] = l_pr_rad.coords(copy=True)
@@ -93,8 +94,8 @@ def run_cross_target_overlap_layering_parity(
         out["proj_1d"] = arr_1d
 
         layered_cs = eg.generate_layered_constraints(g_skip, layers_ns_py, min_layer_distance=2.0)
-        l_ax = eg.Layout2d.zeros(5, dtype=dtype_name)
-        eg.project_layout_axis(l_ax, 1, layered_cs)
+        l_ax = eg.Layout2d.zeros(5, dtype=dtype_enum)
+        eg.project_layout_axis(l_ax, eg.LayoutAxis.Y, layered_cs)
         out["proj_axis"] = l_ax.coords(copy=True)
 
         l_rc = eg.Layout2d.from_coords(rect_init_f32.astype(np_dt))
@@ -113,8 +114,8 @@ def run_cross_target_overlap_layering_parity(
         out["fdeb_points"] = poly_fd.points()
         return out
 
-    py32 = run_py_postproc("float32")
-    py64 = run_py_postproc("float64")
+    py32 = run_py_postproc(eg.Dtype.Float32)
+    py64 = run_py_postproc(eg.Dtype.Float64)
 
     spec_payload = {
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
@@ -191,11 +192,11 @@ for (const c of cs1d) c.free?.();
 const ce = Array.from(mod.cycleEdges(gCyc));
 const dag = mod.removeCycles(gCyc);
 const dagCe = Array.from(mod.cycleEdges(dag));
-const layersLp = Array.from(mod.assignLayers(gSkip, 'longestPath'));
-const layersNs = Array.from(mod.assignLayers(gSkip, 'networkSimplex'));
+const layersLp = Array.from(mod.assignLayers(gSkip, mod.LayeringMethod.LongestPath));
+const layersNs = Array.from(mod.assignLayers(gSkip, mod.LayeringMethod.NetworkSimplex));
 const layeredCs = mod.generateLayeredConstraints(gSkip, new Uint32Array(layersNs), 2.0);
 const lAx = mod.Layout2d.zeros(5);
-mod.projectLayoutAxis(lAx, 1, layeredCs);
+mod.projectLayoutAxis(lAx, mod.LayoutAxis.Y, layeredCs);
 const projAxis = Array.from(lAx.coordsView());
 for (const c of layeredCs) c.free?.();
 

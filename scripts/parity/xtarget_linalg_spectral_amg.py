@@ -31,13 +31,13 @@ def run_cross_target_linalg_spectral_parity(
 
     pivots = eg.select_maxmin_sp_pivots(g, 12, seed=42, min_degree=2)
     pmds_f32 = eg.pivot_mds_init(
-        g, num_pivots=12, seed=42, min_degree=2, target_std=1.0, dtype="float32"
+        g, num_pivots=12, seed=42, min_degree=2, target_std=1.0, dtype=eg.Dtype.Float32
     ).coords(copy=True)
     pmds_unnorm = eg.pivot_mds_init(
-        g, num_pivots=12, seed=42, min_degree=2, target_std=None, dtype="float32"
+        g, num_pivots=12, seed=42, min_degree=2, target_std=None, dtype=eg.Dtype.Float32
     ).coords(copy=True)
     koren_f32 = eg.koren_spectral_init(
-        g, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype="float32"
+        g, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype=eg.Dtype.Float32
     ).coords(copy=True)
     lams, evecs, inv_d, used_dense = eg.smallest_laplacian_eigenpairs(
         g, n_modes=4, tol=1e-4, max_iterations=300, seed=42
@@ -72,7 +72,7 @@ def run_cross_target_linalg_spectral_parity(
         amg_step_py.run()
     x_amg_step_py = amg_step_py.solution()
 
-    amg_sing_py = eg.AmgPcgSolver.from_graph_laplacian(g, kind="combinatorial", shift=0.0)
+    amg_sing_py = eg.AmgPcgSolver.from_graph_laplacian(g, kind=eg.AmgLaplacianKind.Combinatorial, shift=0.0)
     b_sing_py = np.zeros(n, dtype=np.float64)
     b_sing_py[0] = 1.0
     b_sing_py[64] = -1.0
@@ -141,7 +141,7 @@ if (!amgStep.isFinished) {
   amgStep.step();
   amgStep.run();
 }
-const amgSing = mod.AmgPcgSolver.fromGraphLaplacian(g, "combinatorial", 0.0);
+const amgSing = mod.AmgPcgSolver.fromGraphLaplacian(g, mod.AmgLaplacianKind.Combinatorial, 0.0);
 const amgSingRes = amgSing.solve(new Float64Array(spec.b_sing));
 
 const aniso = mod.anisotropicLaplacian(g, {
@@ -348,8 +348,9 @@ console.log(JSON.stringify(out));
     check_f64("rcf/foster_sum", [rcf_py.foster_sum], [ws["rcf"]["fosterSum"]], tol=1e-10)
     check_f64("rcf/expected_foster", [rcf_py.expected_foster], [ws["rcf"]["expectedFoster"]], tol=1e-10)
     check_f64("rcf/mean_link_curvature", [rcf_py.mean_link_curvature], [ws["rcf"]["meanLink"]], tol=1e-10)
-    assert rcf_py.suggested_geometry == ws["rcf"]["suggestedGeom"]
-    assert rcf_py.suggested_manifold == ws["rcf"]["suggestedManifold"]
+    assert int(rcf_py.suggested_geometry) == ws["rcf"]["suggestedGeom"]
+    py_suggested_mani = int(rcf_py.suggested_manifold) if rcf_py.suggested_manifold is not None else None
+    assert py_suggested_mani == ws["rcf"]["suggestedManifold"]
     assert len(rcf_py.step_history()) == ws["rcf"]["stepsLen"]
     check_f32("rcf/length_graph_weights", rcf_len_py.weights(), ws["rcf"]["lenWeights"], tol=1e-5)
     check_f32("rcf/conductance_graph_weights", rcf_cond_py.weights(), ws["rcf"]["condWeights"], tol=1e-5)

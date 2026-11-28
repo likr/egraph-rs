@@ -39,9 +39,9 @@ def run_cross_target_core_dataset_manifold_parity(
     karate_py = eg.load_dataset("karate")
 
     # 2. Layout2d methods & LayoutNd
-    l2_empty = eg.Layout2d.zeros(0, dtype="float32")
+    l2_empty = eg.Layout2d.zeros(0, dtype=eg.Dtype.Float32)
     assert l2_empty.is_empty() is True
-    l2_py = eg.Layout2d.zeros(4, dtype="float32")
+    l2_py = eg.Layout2d.zeros(4, dtype=eg.Dtype.Float32)
     assert l2_py.num_nodes == 4
     assert l2_py.is_empty() is False
     l2_py.set_x(0, 1.0)
@@ -54,36 +54,38 @@ def run_cross_target_core_dataset_manifold_parity(
     l2_py.normalize_std(target_std=1.5)
     l2_norm_coords = l2_py.copy_coords()
 
-    l2_init_py = eg.Layout2d.init(5, seed=42, dtype="float32")
+    l2_init_py = eg.Layout2d.init(5, seed=42, dtype=eg.Dtype.Float32)
     assert l2_init_py.num_nodes == 5
     l2_init_coords_py = l2_init_py.copy_coords()
 
-    nd_zero = eg.LayoutNd.zeros(3, 4, dtype="float32")
+    nd_zero = eg.LayoutNd.zeros(3, 4, dtype=eg.Dtype.Float32)
     assert nd_zero.num_nodes == 3 and nd_zero.dims == 4 and nd_zero.is_all_finite() and not nd_zero.is_empty()
     nd_arr_f32 = np.arange(1, 13, dtype=np.float32).reshape(3, 4)
     nd_py = eg.LayoutNd.from_coords(nd_arr_f32)
     assert nd_py.num_nodes == 3 and nd_py.dims == 4 and nd_py.is_all_finite()
 
     # 3. ManifoldLayout2d methods & geodesic helpers
-    ml_hyp_py = eg.ManifoldLayout2d.hyperbolic_poincare(2, dtype="float32")
-    ml_sph_py = eg.ManifoldLayout2d.spherical(2, dtype="float32")
-    ml_tor_py = eg.ManifoldLayout2d.torus_2d(2, dtype="float32")
-    assert ml_hyp_py.kind == "hyperbolic" and ml_hyp_py.num_nodes == 2
-    assert ml_sph_py.kind == "spherical" and ml_sph_py.num_nodes == 2
-    assert ml_tor_py.kind == "torus" and ml_tor_py.num_nodes == 2
+    ml_hyp_py = eg.ManifoldLayout2d.hyperbolic_poincare(2, dtype=eg.Dtype.Float32)
+    ml_sph_py = eg.ManifoldLayout2d.spherical(2, dtype=eg.Dtype.Float32)
+    ml_tor_py = eg.ManifoldLayout2d.torus_2d(2, dtype=eg.Dtype.Float32)
+    assert ml_hyp_py.kind == eg.ManifoldKind.HyperbolicPoincare and ml_hyp_py.num_nodes == 2
+    assert ml_sph_py.kind == eg.ManifoldKind.Spherical and ml_sph_py.num_nodes == 2
+    assert ml_tor_py.kind == eg.ManifoldKind.Torus2d and ml_tor_py.num_nodes == 2
 
-    ml_py = eg.ManifoldLayout2d.zeros("hyperbolic", 2, dtype="float32")
+    ml_py = eg.ManifoldLayout2d.zeros(eg.ManifoldKind.HyperbolicPoincare, 2, dtype=eg.Dtype.Float32)
     ml_py.set_point(0, 0.1, 0.2)
     ml_py.set_point(1, -0.1, 0.05)
     ml_x0, ml_y0 = ml_py.x(0), ml_py.y(0)
     td_vx, td_vy = ml_py.tangent_delta(0, 1)
     ml_py.apply_tangent_step(0, td_vx * 0.1, td_vy * 0.1)
     ml_coords_after = ml_py.coords()
-    ml_rand_py = eg.ManifoldLayout2d.random_init("hyperbolic", 4, scale=0.25, seed=42, dtype="float32")
+    ml_rand_py = eg.ManifoldLayout2d.random_init(eg.ManifoldKind.HyperbolicPoincare, 4, scale=0.25, seed=42, dtype=eg.Dtype.Float32)
     ml_rand_py.center_poincare_centroid()
     ml_rand_cent_py = ml_rand_py.poincare_centroid()
     ml_scaled_py = eg.ManifoldLayout2d.from_layout_scaled(
-        "hyperbolic", eg.Layout2d.from_coords(np.array([[10.0, -5.0], [20.0, 5.0], [30.0, 15.0]], dtype=np.float32)), max_radius=0.7
+        eg.ManifoldKind.HyperbolicPoincare,
+        eg.Layout2d.from_coords(np.array([[10.0, -5.0], [20.0, 5.0], [30.0, 15.0]], dtype=np.float32)),
+        max_radius=0.7,
     )
     ml_scaled_py.recenter_poincare(0.1, -0.1)
     ml_scaled_py.recenter_poincare_at(1)
@@ -133,11 +135,11 @@ const ndCoords = Array.from(lNd.copyCoords());
 const mlHyp = mod.ManifoldLayout2d.hyperbolicPoincare(2);
 const mlSph = mod.ManifoldLayout2d.spherical(2);
 const mlTor = mod.ManifoldLayout2d.torus2d(2);
-assert.equal(mlHyp.kind, 'hyperbolicPoincare');
+assert.equal(mlHyp.kind, mod.ManifoldKind.HyperbolicPoincare);
 assert.equal(mlHyp.numNodes, 2);
-assert.equal(mlSph.kind, 'spherical');
+assert.equal(mlSph.kind, mod.ManifoldKind.Spherical);
 assert.equal(mlSph.numNodes, 2);
-assert.equal(mlTor.kind, 'torus');
+assert.equal(mlTor.kind, mod.ManifoldKind.Torus2d);
 assert.equal(mlTor.numNodes, 2);
 const ml = mod.ManifoldLayout2d.hyperbolicPoincare(2);
 ml.setPoint(0, 0.1, 0.2);
@@ -147,11 +149,11 @@ const mly0 = ml.y(0);
 const td = ml.tangentDelta(0, 1);
 ml.applyTangentStep(0, td[0] * 0.1, td[1] * 0.1);
 const mlCoords = Array.from(ml.coords());
-const mlRand = mod.ManifoldLayout2d.randomInit('hyperbolicPoincare', 4, { scale: 0.25, seed: 42 });
+const mlRand = mod.ManifoldLayout2d.randomInit(mod.ManifoldKind.HyperbolicPoincare, 4, { scale: 0.25, seed: 42 });
 mlRand.centerPoincareCentroid();
 const mlRandCent = Array.from(mlRand.poincareCentroid());
 const lScaleIn = mod.Layout2d.fromCoords(new Float32Array([10, -5, 20, 5, 30, 15]));
-const mlScaled = mod.ManifoldLayout2d.fromLayoutScaled('hyperbolicPoincare', lScaleIn, 0.7);
+const mlScaled = mod.ManifoldLayout2d.fromLayoutScaled(mod.ManifoldKind.HyperbolicPoincare, lScaleIn, 0.7);
 mlScaled.recenterPoincare(0.1, -0.1);
 mlScaled.recenterPoincareAt(1);
 const mlScaledCoords = Array.from(mlScaled.coords());
