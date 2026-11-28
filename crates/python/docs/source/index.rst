@@ -18,7 +18,7 @@ Features
 
 * Zero-copy graph and coordinate buffers (``CsrGraph``, ``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``)
 * 3D and $N$-dimensional spatial engine (``Layout3d``, ``ArenaOctree3d``, ``DynamicKdTree``, explicit ``target=TargetKind.Layout3d | TargetKind.LayoutNd`` solvers, $N$-D quality metrics)
-* Non-Euclidean manifold engine (Poincaré hyperbolic disk ``ManifoldKind.HyperbolicPoincare``, Lorentz hyperboloid ``ManifoldKind.HyperbolicLorentz``, sphere ``ManifoldKind.Spherical``, periodic torus ``ManifoldKind.Torus2d`` with ``ManifoldMetric``, ``torus_spectral_phase_init``, ``torus_auto_pan``, ``target=TargetKind.Manifold2d`` solvers, and geodesic crossings)
+* Non-Euclidean manifold engine (Poincaré hyperbolic disk ``ManifoldKind.HyperbolicPoincare``, Lorentz hyperboloid ``ManifoldKind.HyperbolicLorentz``, sphere ``ManifoldKind.Spherical``, periodic torus ``ManifoldKind.Torus2d`` with physical metric scaling (``metric()``, ``scale``, ``aspect``, ``rescale_geodesic``), ``torus_spectral_phase_init``, ``torus_auto_pan``, ``target=TargetKind.Manifold2d`` solvers, and geodesic crossings)
 * Ecosystem interoperability via ``egraph.interop`` (``scipy.sparse``, ``networkx``, ``igraph`` via ``to_igraph`` / ``to_networkx``)
 * Structured ``EgraphError(ValueError)`` exception hierarchy (9 typed subclasses matching ``CoreError``), native Rust-backed enum types (``TargetKind``, ``TsNetBackend``, ``MetricTarget``, etc.), and keyword-only ``*`` hyperparameters
 * Comprehensive layout, clustering, and metric suite (see :doc:`reference/paper_mapping` for full literature attribution):
