@@ -3,14 +3,25 @@
   publish = "dist"
   command = """
     set -euo pipefail
-    if ! command -v cargo >/dev/null 2>&1; then
-      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
-      . "$HOME/.cargo/env"
+    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    mkdir -p "$CARGO_HOME/bin"
+    export PATH="$CARGO_HOME/bin:$PATH"
+    if ! command -v rustup >/dev/null 2>&1; then
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --default-toolchain stable --profile minimal --no-modify-path
     fi
+    rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+    rustup default stable
     rustup target add wasm32-unknown-unknown
     if ! command -v wasm-pack >/dev/null 2>&1; then
+      WASM_PACK_BIN_DIR="$CARGO_HOME/bin"
+      if [ ! -w "$WASM_PACK_BIN_DIR" ]; then
+        WASM_PACK_BIN_DIR="$HOME/.local/bin"
+        mkdir -p "$WASM_PACK_BIN_DIR"
+        export PATH="$WASM_PACK_BIN_DIR:$PATH"
+      fi
       curl -fsSL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz \
-        | tar -xz --strip-components=1 -C "$HOME/.cargo/bin" wasm-pack-v0.15.1-x86_64-unknown-linux-musl/wasm-pack
+        | tar -xz --strip-components=1 -C "$WASM_PACK_BIN_DIR" wasm-pack-v0.15.1-x86_64-unknown-linux-musl/wasm-pack
     fi
     (cd ../../crates/wasm && wasm-pack build --no-opt --target web --profile wasm-release -d pkg . && node scripts/assemble_pkg.mjs)
     if command -v wasm-opt >/dev/null 2>&1; then
@@ -18,7 +29,9 @@
         ../../crates/wasm/pkg/egraph_wasm_bg.wasm \
         -o ../../crates/wasm/pkg/egraph_wasm_bg.wasm
     fi
-    npm install --no-audit --no-fund --no-package-lock
+    if { [ ! -e ../../node_modules/vite ] || [ ! -e ../../node_modules/egraph ]; } && { [ ! -e node_modules/vite ] || [ ! -e node_modules/egraph ]; }; then
+      npm --prefix ../.. ci --no-audit --no-fund
+    fi
     npm run build
   """
 
