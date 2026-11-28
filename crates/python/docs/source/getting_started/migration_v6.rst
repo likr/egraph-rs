@@ -1,7 +1,7 @@
 Migrating to egraph v6
 ======================
 
-``egraph`` v6 (``6.0.0b3``) introduces a clean-break, strictly single-threaded, zero-copy architecture across Native Rust, Python, and WebAssembly, replacing legacy string mode selectors with native typed enum classes.
+``egraph`` v6 (``6.0.0b4``) introduces a clean-break, strictly single-threaded, zero-copy architecture across Native Rust, Python, and WebAssembly, replacing legacy string mode selectors with native typed enum classes.
 
 For the full side-by-side Python and WebAssembly/TypeScript before/after guide—including the ``alpha.8 -> alpha.9`` clean-break remediation and typed enum migration—see ``docs/MIGRATION_V6.md`` in the repository (`MIGRATION_V6.md on GitHub <https://github.com/likr/egraph-rs/blob/master/docs/MIGRATION_V6.md>`_).
 

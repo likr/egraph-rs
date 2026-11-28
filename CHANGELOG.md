@@ -5,6 +5,29 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-beta.4] - 2026-11-29
+
+### Added
+
+- **Unweighted `CsrGraph<()>` Support, Solver IR Accessors & MDS/Eigen Hooks (`egraph-core`, `egraph-linalg*`, `egraph-layout-*`, `egraph-rs`)**:
+  - Added sealed `egraph_core::EdgeWeight` (`()`, `f32`, `f64`) enabling unweighted `CsrGraph<()>` construction across `linalg`, `linalg-mds`, `neighborhood`, `IbUmapSolver`, `TFdpSolver`, `SgdSolver`, and `OrtmannSparseProblem`.
+  - Completed read-only problem IR accessors across layout solvers, exposed `TFdpSolver::rep_scale`, `TsNetConfig::compute_stage_lr`, `IbUmapConfig.repulsive_eps`, `PivotMds::from_pivot_distances`, `OrtmannSparseProblem::from_pivots`, `SgdSolver::ortmann_sparse_stress_from_pivots`, `RdMds::from_eigenpairs` / `subspace_dim`, and `egraph_linalg::smallest_eigenpairs_from_inverse_operator`.
+  - Added `[f64; 8]` stack fast path and explicit coincident-point no-op contract to `RiemannianLayout::move_pair_radial`.
+- **Literature Mapping & Published Tutorials (`docs/PAPER_MAPPING.md`, Sphinx, `notebooks/`)**:
+  - Added `docs/PAPER_MAPPING.md` and Sphinx paper references mapping all algorithms and quality metrics to peer-reviewed/preprint literature while clearly distinguishing `egraph-rs` extensions.
+  - Restructured Sphinx tutorials (`crates/python/docs/source/`) and 9 English Google Colab notebooks (`notebooks/01..09_*.ipynb`) focusing on published algorithms with typed enum APIs.
+- **Revamped Web Demo & Deployment Config (`examples/web/`, `netlify.toml`)**:
+  - Modernized the interactive Vite + React + D3 WebAssembly demo (`examples/web/`) across 17 algorithm/geometry pages—including 3D `Layout3d`, `EdgePolylines`, non-Euclidean manifolds, live metrics, updated `playwright_smoke.mjs`, and `netlify.toml`.
+
+### Changed
+
+- **Abolished String-Based Mode Selectors Across Python, WASM/TS, and CLI**:
+  - Replaced string mode/target/dtype/backend/metric parameters with 34 native PyO3 enum classes (`#[pyclass(eq, eq_int, frozen, hash, from_py_object)]` + `Dtype` / NumPy dtypes) in `crates/python`, 34 `#[wasm_bindgen]` C-like enums (`TargetKind`, `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.) in `crates/wasm` with strict TypeScript `.d.ts` definitions, `clap::ValueEnum` in `egraph-cli`, and updated cross-target parity checks.
+- **Relaxed Repulsion & Strategy Trait Bounds (`egraph-layout-{neighbor,force,stress}`)**:
+  - Removed `: Clone` super-bounds from 9 repulsion and strategy traits in favor of conditional `impl Clone` on solvers.
+- **Documentation English Unification & Metadata Cleanup**:
+  - Unified `docs/V6_API_FREEZE_SPEC.md`, `docs/archive/*.md`, and all notebooks in English, removed redundant `homepage` fields from workspace `Cargo.toml` manifests (enforced in `scripts/packaging_checks.py`), and stripped internal workflow/non-repository references across docs and examples.
+
 ## [6.0.0-beta.3] - 2026-11-28
 
 ### Changed

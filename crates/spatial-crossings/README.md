@@ -2,7 +2,7 @@
 
 Sweep-line edge-crossing detection and non-Euclidean geodesic crossing geometry for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-spatial-crossings` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.3`) and import items via `use egraph::prelude::*;` (or `use egraph::spatial::...;`).
+> **Recommended Entry Point**: `egraph-spatial-crossings` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.4`) and import items via `use egraph::prelude::*;` (or `use egraph::spatial::...;`).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Provides deterministic, single-threaded segment intersection and edge-crossing k
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-spatial-crossings@6.0.0-beta.3
+cargo add egraph-spatial-crossings@6.0.0-beta.4
 ```
 
 ## Links

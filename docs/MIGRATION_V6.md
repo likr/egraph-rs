@@ -22,7 +22,7 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
-## Upgrading from `v6.0.0-beta.3` String Modes to Typed Enums
+## Upgrading from `<= beta.3` String Modes to `v6.0.0-beta.4` Typed Enums
 
 Earlier v6 prereleases (`<= beta.3`) accepted string literals for solver targets, backends, manifolds, schedules, dtypes, and metric names (e.g., `target="layout3d"`, `backend="fit_fft"`, `targets=["sns", "np2"]`, `weightDtype: "float32"`). **String-based mode selection is abolished** in favor of 34 native typed enums in both Python (`#[pyclass]` on `egraph._core`) and WebAssembly (`#[wasm_bindgen]` C-like enums):
 
