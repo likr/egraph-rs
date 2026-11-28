@@ -1,7 +1,7 @@
 FdebSolver
 ==========
 
-Cooperative Force-Directed Edge Bundling (FDEB) solver constructed from an :class:`egraph.EdgePolylines` buffer (``FdebSolver(polylines, ...)``) and stepped in place on ``EdgePolylines`` (targeting ``"layout2d"``, ``"layout3d"``, or ``"layout_nd"``) via ``step(polylines)`` / ``run_steps(polylines, steps)`` / ``run(polylines)``.
+Cooperative Force-Directed Edge Bundling (FDEB) solver constructed from an :class:`egraph.EdgePolylines` buffer (``FdebSolver(polylines, ...)``) supporting ``EdgePolylines`` backed by ``Layout2d``, ``Layout3d``, or ``LayoutNd`` (exposed via ``target`` as ``TargetKind.Layout2d``, ``TargetKind.Layout3d``, or ``TargetKind.LayoutNd``) and stepped in place via ``step(polylines)`` / ``run_steps(polylines, steps)`` / ``run(polylines)``.
 
 .. autoclass:: egraph.FdebSolver
    :members:

@@ -1,7 +1,7 @@
 ForbidOverlapRemoval
 ====================
 
-Stress-based node overlap removal solver (``ForbidOverlapRemoval``), defaulting to $O(N \log N)$ ``variant="sparse_forbid"`` alongside ``"forbid"`` and ``"forbid_prime"``.
+Stress-based node overlap removal solver (``ForbidOverlapRemoval``), defaulting to $O(N \log N)$ ``variant=ForbidVariant.SparseForbid`` alongside ``ForbidVariant.Forbid`` and ``ForbidVariant.ForbidPrime``.
 
 .. autoclass:: egraph.ForbidOverlapRemoval
    :members:

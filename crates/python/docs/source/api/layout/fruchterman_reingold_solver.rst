@@ -1,7 +1,7 @@
 FruchtermanReingoldSolver
 =========================
 
-Cooperative Fruchterman-Reingold force-directed layout solver supporting ``"exact"``, ``"barnes_hut"``, and ``"grid"`` repulsion backends across ``target="layout2d" | "layout3d" | "layout_nd" | "manifold2d"`` (``"exact"`` only for ``"layout_nd"`` and ``"manifold2d"``).
+Cooperative Fruchterman-Reingold force-directed layout solver supporting ``FrBackend.Auto``, ``FrBackend.Exact``, ``FrBackend.BarnesHut``, and ``FrBackend.Grid`` repulsion backends across ``target=TargetKind.Layout2d | TargetKind.Layout3d | TargetKind.LayoutNd | TargetKind.Manifold2d`` (``FrBackend.Exact`` only for ``TargetKind.LayoutNd`` and ``TargetKind.Manifold2d``).
 
 .. autoclass:: egraph.FruchtermanReingoldSolver
    :members:

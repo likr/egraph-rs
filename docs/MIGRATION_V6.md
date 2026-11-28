@@ -481,7 +481,7 @@ Between `alpha.8` and `6.0.0-alpha.9` (`6.0.0a9`), all cross-target API inconsis
 
 The v6 API Freeze hardens Rust traits, eliminates runtime layout/backend multiplexing, introduces `Layout3d` and `EdgePolylines`, enforces explicit `target` and structured errors across Python/WASM, and locks the **28-crate** workspace (`24` publishable + `4` non-publishable `egraph-{ffi,python,wasm,cli}`).
 
-### 1. Option 1: Compile-Time Typed Backends (`B`) & Open Traits (Rust)
+### 1. Compile-Time Typed Backends (`B`) & Open Traits (Rust)
 
 - **Promoted Backend Type Parameter**: `TsNetSolver<L, B>`, `TFdpSolver<L, B>`, `ForceAtlas2Solver<L, B>`, `LinLogSolver<L, B>`, `YifanHuSolver<L, B>`, `FruchtermanReingoldSolver<L, B>`, `MaxentStressSolver<L, B>`, and `StressMajorizationSolver<L, S>` carry their repulsion/solver backend as a type parameter `B` (defaulted via `DefaultTsNetBackend`, `DefaultTFdpBackend`, `DefaultForceBackend`, `DefaultFrBackend`, `DefaultMaxentBackend`, `DefaultStressStrategy`).
 - **Backend Structs & Parameter Separation**: `use_barnes_hut: bool` and runtime backend enums are removed from `*Config`. Parameters live on the backend structs themselves (`BarnesHut::new(theta)`, `FitFft::new(...)`, `LinearFft::new(...)`, `IbFft::new(...)`, `Grid`, `Exact`, `Auto2d`, `Auto3d`, `EuclideanPcg`, `GeodesicGradient`), leaving `Exact` free of unused fields.
@@ -521,9 +521,9 @@ tsnet.run(&mut l_3d)?;
 use egraph::core::{CsrGraph, CsrGraphBuilder};
 
 let mut builder = CsrGraphBuilder::<f64>::new(false);
-let u = builder.add_node();
-let v = builder.add_node();
-builder.add_edge(u, v, 1.5)?;
+let u = builder.add_node()?;
+let v = builder.add_node()?;
+builder.add_weighted_edge(u, v, 1.5)?;
 let graph: CsrGraph<f64> = builder.build(true)?;
 ```
 

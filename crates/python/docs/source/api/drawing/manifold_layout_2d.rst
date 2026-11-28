@@ -1,7 +1,7 @@
 ManifoldLayout2d
 ================
 
-2D non-Euclidean manifold coordinate container supporting Poincaré hyperbolic disk (``"hyperbolic"``), Lorentz hyperboloid (``"hyperbolic_lorentz"`` with ``to_poincare_layout()``), unit sphere $S^2$ (``"spherical"``), and periodic 2D torus $T^2$ (``"torus"`` with ``torus_spectral_phase_init()`` and ``torus_auto_pan()``), plus physical ``ManifoldMetric`` scaling (``scale``, ``aspect``, ``metric()``, ``set_scale()``, ``set_aspect()``, ``set_torus_extents()``, ``rescale_geodesic()``).
+2D non-Euclidean manifold coordinate container supporting Poincaré hyperbolic disk (``ManifoldKind.HyperbolicPoincare``), Lorentz hyperboloid (``ManifoldKind.HyperbolicLorentz`` with ``to_poincare_layout()``), unit sphere $S^2$ (``ManifoldKind.Spherical``), and periodic 2D torus $T^2$ (``ManifoldKind.Torus2d`` with ``torus_spectral_phase_init()`` and ``torus_auto_pan()``), plus physical metric scaling (``scale``, ``aspect``, ``metric()``, ``set_scale()``, ``set_aspect()``, ``set_torus_extents()``, ``rescale_geodesic()``).
 
 .. autoclass:: egraph.ManifoldLayout2d
    :members:

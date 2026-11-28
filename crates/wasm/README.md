@@ -104,7 +104,7 @@ import {
   TsNetSolver,
 } from "egraph";
 
-// tsNET from Partial BFS k-NN (Kruiger et al., 2017; Meidiana & Hong, 2025)
+// tsNET from Partial BFS k-NN (Kruiger et al., 2017; Meidiana, Hong, & Ma, 2025, arXiv:2509.19785)
 const tsnet = TsNetSolver.fromGraphPartialBfs(graph, {
   k: 4,
   uniformPerplexity: 3.0,

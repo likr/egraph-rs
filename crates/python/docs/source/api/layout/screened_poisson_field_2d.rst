@@ -21,8 +21,9 @@ Reusable single-precision ``f32`` R2C-FFT Screened Poisson unilateral upper-boun
 Example
 -------
 
-.. code-block:: python
+.. doctest::
 
+   >>> import egraph as eg
    >>> import numpy as np
    >>> coords = np.array([[0.0, 0.0], [0.05, 0.02], [-0.04, 0.03], [0.02, -0.05]])
    >>> layout = eg.Layout2d.from_coords(coords)

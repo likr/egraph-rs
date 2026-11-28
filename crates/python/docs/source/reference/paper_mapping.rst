@@ -36,7 +36,7 @@ Layout Solvers
      - ``SgdSolver::ortmann_sparse_stress``
      - ``SgdSolver.ortmann_sparse_stress``
      - ``SgdSolver.ortmannSparseStress``
-     - Ortmann, Klimenta & Brandes (2016), *GD 2016* / *JGAA* 2017
+     - Ortmann, Klimenta & Brandes (2016), *GD 2016* / *JGAA* (2017); ``arXiv:1608.08909``
    * - Omega Resistance-Distance SGD
      - ``SgdSolver::omega``
      - ``SgdSolver.omega``
@@ -83,15 +83,15 @@ Layout Solvers
      - ``GemSolver``
      - Frick, Ludwig & Mehldau (1995), *GD '94*, LNCS 894, 388–403
    * - tsNET (k-NN / Probabilities / FIt-SNE)
-     - ``TsNetSolver::from_knn``, ``from_probabilities``, ``from_graph_partial_bfs``
+     - ``TsNetSolver::from_knn``, ``from_probabilities``, ``from_graph_partial_bfs``, ``FitFft``, ``LinearFft``
      - ``TsNetSolver.from_knn``, ``from_probabilities``, ``from_graph_partial_bfs``
      - ``TsNetSolver.fromKnn``, ``fromProbabilities``, ``fromGraphPartialBfs``
-     - Kruiger et al. (2017), *CGF* 36(3); Linderman et al. (2019), *Nat. Methods* 16(3)
+     - Kruiger et al. (2017), *CGF* 36(3), 283–294; Linderman et al. (2019), *Nat. Methods* 16, 243–245; Meidiana, Hong & Ma (2025), ``arXiv:2509.19785``
    * - t-FDP
      - ``TFdpSolver``
      - ``TFdpSolver``
      - ``TFdpSolver``
-     - Zhong et al. (2023), *IEEE TVCG* 30(7), 3440–3453
+     - Zhong et al. (2024), *IEEE TVCG* 30(7), 3650–3663 (``arXiv:2303.03964``, 2023)
    * - ibUMAP (k-NN / Fuzzy Set)
      - ``IbUmapSolver::from_knn``, ``from_fuzzy_set``
      - ``IbUmapSolver.from_knn``, ``from_fuzzy_set``
@@ -116,7 +116,7 @@ Layout Solvers
      - ``DrGraphSolver``
      - ``DrGraphSolver``
      - ``DrGraphSolver``
-     - Zhu et al. (2020), *IEEE TVCG* 27(2), 1666–1676
+     - Zhu et al. (2021), *IEEE TVCG* 27(2), 1666–1676 (``arXiv:2008.07799``, 2020)
    * - Graph-CNE
      - ``GraphCneSolver``
      - ``GraphCneSolver``
@@ -126,12 +126,12 @@ Layout Solvers
      - ``GripSolver``
      - ``GripSolver``
      - ``GripSolver``
-     - Gajer & Kobourov (2002), *JGAA* 6(3), 203–224
+     - Gajer, P. & Kobourov, S. G. (2002), *JGAA* 6(3), 203–224
    * - Quadrilateral Simmelian Backbone
      - ``BackboneSolver``, ``extract_quadrilateral_backbone``
      - ``BackboneSolver``, ``extract_quadrilateral_backbone``
      - ``BackboneSolver``, ``extractQuadrilateralBackbone``
-     - Nocaj, Ortmann & Brandes (2015), *IEEE TVCG* 21(1), 110–122
+     - Nocaj, Ortmann & Brandes (2015), *JGAA* 19(2), 595–618
    * - Structural Entropy Layout (SEL)
      - ``SelLayoutSolver``
      - ``SelLayoutSolver``
@@ -146,7 +146,7 @@ Layout Solvers
      - ``ClusterRefineSolver``, ``refine_cluster_layout``
      - ``ClusterRefineSolver``, ``refine_cluster_layout``
      - ``ClusterRefineSolver``, ``refineClusterLayout``
-     - Cai et al. (2024), ``Cluster-kmeans`` / ``Cluster-HAC``
+     - Cai et al. (2024), *IEEE PacificVis 2024*, 192–201 (``Cluster-kmeans`` / ``Cluster-HAC``)
 
 Initializers, Constraints, Edge Routing & Manifolds
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -184,7 +184,7 @@ Initializers, Constraints, Edge Routing & Manifolds
      - ``KorenSpectral``
      - ``KorenSpectral``, ``koren_spectral_init``
      - ``KorenSpectral``, ``korenSpectralInit``
-     - Koren (2003/2005), *COCOON 2003* / *Comput. Math. Appl.*
+     - Koren (2003/2005), *COCOON 2003* / *Comput. Math. Appl.* 49(11–12), 1867–1888
    * - Space-Filling Curve Proxy
      - ``SfcLayout``
      - ``SfcLayout``
@@ -194,17 +194,17 @@ Initializers, Constraints, Edge Routing & Manifolds
      - ``PrismOverlapRemoval``
      - ``PrismOverlapRemoval``
      - ``PrismOverlapRemoval``
-     - Gansner & Hu (2010), *JGAA* 14(1), 53–74
+     - Gansner & Hu (2010), *"Efficient, Proximity-Preserving Node Overlap Removal"*, *JGAA* 14(1), 53–74
    * - GTree Overlap Removal
      - ``GTreeOverlapRemoval``
      - ``GTreeOverlapRemoval``
      - ``GTreeOverlapRemoval``
-     - Nachmanson et al. (2016), *GD 2016*, LNCS 9801, 33–43
+     - Nachmanson, Nocaj, Bereg, Zhang & Holroyd, A. (2016), *GD 2016*, LNCS 9801, 33–43 (*JGAA* 21(5), 857–872, 2017)
    * - FORBID Overlap Removal
      - ``ForbidOverlapRemoval``
      - ``ForbidOverlapRemoval``
      - ``ForbidOverlapRemoval``
-     - Giovannangeli et al. (2022), *CGF* 41(3), 393–404
+     - Giovannangeli et al. (2023), *GD 2022*, LNCS 13764 / ``arXiv:2208.10334v2``
    * - PFS' Overlap Removal
      - ``PfsPrimeOverlapRemoval``
      - ``PfsPrimeOverlapRemoval``
@@ -214,7 +214,7 @@ Initializers, Constraints, Edge Routing & Manifolds
      - ``SeparationConstraint``, ``ConstraintProjector``
      - ``SeparationConstraint``, ``project_1d``, ``project_layout_axis``
      - ``SeparationConstraint``, ``project1d``, ``projectLayoutAxis``
-     - Dwyer, Marriott & Stuckey (2006), *IEEE TVCG* 12(5)
+     - Dwyer, Marriott & Stuckey (2006), *GD 2006*, LNCS 4372, 446–447; Dwyer, Koren & Marriott (2006), *IEEE TVCG* 12(5), 821–828
    * - DAG Layering & Network Simplex
      - ``assign_layers``, ``remove_cycles``, ``generate_layered_constraints``
      - ``assign_layers``, ``remove_cycles``, ``generate_layered_constraints``
@@ -224,7 +224,7 @@ Initializers, Constraints, Edge Routing & Manifolds
      - ``transitive_reduction*``
      - ``transitive_reduction``
      - ``transitiveReduction``
-     - Aho, Garey & Ullman (1972), *SIAM J. Comput.* 1(2)
+     - Aho, Garey & Ullman (1972), *SIAM J. Comput.*
    * - Force-Directed Edge Bundling (FDEB)
      - ``FdebSolver``, ``EdgePolylines``
      - ``FdebSolver``, ``EdgePolylines``
@@ -258,16 +258,21 @@ Clustering, Linear Algebra, Spatial & Quality Metrics
      - Python API
      - WASM / TS API
      - Literature Reference
-   * - Louvain / Leiden / Spectral / LabelProp / k-Means++
-     - ``Louvain``, ``Leiden``, ``SpectralClustering``, ``LabelPropagation``, ``KMeansPlusPlus``
-     - ``louvain_communities``, ``leiden_communities``, ``spectral_clustering``, ``label_propagation``, ``kmeans_plus_plus``
-     - ``louvainCommunities``, ``leidenCommunities``, ``spectralClustering``, ``labelPropagation``, ``kmeansPlusPlus``
-     - Blondel et al. (2008); Traag et al. (2019); Ng et al. (2001); Raghavan et al. (2007); Arthur & Vassilvitskii (2007)
-   * - AMG-PCG / Effective Resistances / Resistance Curvature Flow
-     - ``AmgPcgSolver``, ``compute_effective_resistances``, ``resistance_curvature_flow``
-     - ``AmgPcgSolver``, ``compute_effective_resistances``, ``resistance_curvature_flow``
-     - ``AmgPcgSolver``, ``computeEffectiveResistances``, ``resistanceCurvatureFlow``
-     - Notay (2010); Spielman & Srivastava (2011); Devriendt & Lambiotte (2022)
+   * - Louvain / Leiden / Spectral / LabelProp / k-Means++ / Coarsening
+     - ``Louvain``, ``Leiden``, ``SpectralClustering``, ``LabelPropagation``, ``KMeansPlusPlus``, ``coarsen_graph``
+     - ``louvain_communities``, ``leiden_communities``, ``spectral_clustering``, ``label_propagation``, ``kmeans_plus_plus``, ``coarsen_graph``
+     - ``louvainCommunities``, ``leidenCommunities``, ``spectralClustering``, ``labelPropagation``, ``kmeansPlusPlus``, ``coarsenGraph``
+     - Blondel et al. (2008); Traag et al. (2019); Ng et al. (2001); Raghavan et al. (2007); Arthur & Vassilvitskii (2007); Walshaw (2003)
+   * - AMG-PCG / Laplacians / Spectral Embeddings / Resistance Flow
+     - ``AmgPcgSolver``, ``laplacian``, ``combinatorial_laplacian``, ``symmetric_normalized_laplacian``, ``random_walk_laplacian``, ``shifted_normalized_laplacian``, ``compute_diffusion_embedding``, ``compute_resistance_embedding``, ``compute_effective_resistances``, ``resistance_curvature_flow``
+     - ``AmgPcgSolver``, ``laplacian``, ``combinatorial_laplacian``, ``symmetric_normalized_laplacian``, ``random_walk_laplacian``, ``shifted_normalized_laplacian``, ``compute_diffusion_embedding``, ``compute_resistance_embedding``, ``compute_effective_resistances``, ``resistance_curvature_flow``
+     - ``AmgPcgSolver``, ``laplacian``, ``combinatorialLaplacian``, ``symmetricNormalizedLaplacian``, ``randomWalkLaplacian``, ``shiftedNormalizedLaplacian``, ``computeDiffusionEmbedding``, ``computeResistanceEmbedding``, ``computeEffectiveResistances``, ``resistanceCurvatureFlow``
+     - Notay (2010); von Luxburg (2007); Coifman & Lafon (2006); von Luxburg, Radl & Hein (2014); Onoue (2025); Spielman & Srivastava (2011); Devriendt & Lambiotte (2022)
+   * - Neighborhood Probabilities & Fuzzy Simplicial Set
+     - ``compute_knn_probabilities``, ``compute_fuzzy_simplicial_set``, ``find_ab_params``
+     - ``compute_knn_probabilities``, ``compute_fuzzy_simplicial_set``, ``find_ab_params``
+     - ``computeKnnProbabilities``, ``computeFuzzySimplicialSet``, ``findAbParams``
+     - van der Maaten & Hinton (2008), *JMLR* 9; Kruiger et al. (2017), *CGF* 36(3); McInnes, Healy & Melville (2018), ``arXiv:1802.03426``
    * - Spatial Indexing & Crossings
      - ``ArenaQuadtree2d``, ``ArenaOctree3d``, ``StaticKdTree``, ``DynamicKdTree``, ``SweepLineCrossings``, ``Delaunay2d``
      - ``ArenaOctree3d``, ``DynamicKdTree``, ``crossing_number``, ``delaunay_triangulation``
@@ -277,12 +282,12 @@ Clustering, Linear Algebra, Spatial & Quality Metrics
      - ``scale_normalized_stress*``, ``geodesic_distortion``, ``neighborhood_preservation_*``, ``relative_neighborhood_preservation``, ``gabriel_graph_preservation``
      - ``scale_normalized_stress*``, ``geodesic_distortion``, ``neighborhood_preservation_*``, ``drng_preservation``, ``dgg_preservation``
      - ``scaleNormalizedStress*``, ``geodesicDistortion``, ``neighborhoodPreservation*``, ``drngPreservation``, ``dggPreservation``
-     - Kruskal (1964); Welch & Kobourov (2017); Miller et al. (2024); Kruiger et al. (2017); Eades et al. (2017)
+     - Kruskal (1964); Gansner et al. (2004); Ahmed et al. (2024), ``arXiv:2408.04688v2``; Miller et al. (2024); Kruiger et al. (2017); Eades et al. (2017)
    * - Aesthetic & Cluster Separation Metrics
-     - ``crosslessness``, ``angular_resolution``, ``prism_distortion``, ``distance_consistency``, ``class_density_measure``, ``sepme_*``, ``neighborhood_hit``, ``silhouette_score``, ``sprawlter_nn``, ``nor_metrics``
-     - ``crosslessness``, ``angular_resolution``, ``prism_distortion``, ``distance_consistency``, ``class_density_measure``, ``sepme_*``, ``neighborhood_hit``, ``silhouette_score``, ``sprawlter_nn``, ``nor_metrics``
-     - ``crosslessness``, ``angularResolution``, ``prismDistortion``, ``distanceConsistency``, ``classDensityMeasure``, ``sepme*``, ``neighborhoodHit``, ``silhouetteScore``, ``sprawlterNn``, ``norMetrics``
-     - Purchase (2002); Gansner & Hu (2010); Sips et al. (2009); Tatu et al. (2009); Aupetit & Sedlmair (2016); Paulovich et al. (2008); Rousseeuw (1987); Liu et al. (2020); Chen et al. (2020)
+     - ``crosslessness``, ``angular_resolution``, ``prism_distortion``, ``distance_consistency``, ``class_density_measure``, ``sepme_*``, ``neighborhood_hit``, ``silhouette_score``, ``partition_agreement``, ``cq_kmeans``, ``cq_hac``, ``pairwise_distance_overlap_error``, ``sprawlter_nn``, ``nor_metrics``
+     - ``crosslessness``, ``angular_resolution``, ``prism_distortion``, ``distance_consistency``, ``class_density_measure``, ``sepme_*``, ``neighborhood_hit``, ``silhouette_score``, ``partition_agreement``, ``cq_kmeans``, ``cq_hac``, ``pairwise_distance_overlap_error``, ``sprawlter_nn``, ``nor_metrics``
+     - ``crosslessness``, ``angularResolution``, ``prismDistortion``, ``distanceConsistency``, ``classDensityMeasure``, ``sepme*``, ``neighborhoodHit``, ``silhouetteScore``, ``partitionAgreement``, ``cqKmeans``, ``cqHac``, ``pairwiseDistanceOverlapError``, ``sprawlterNn``, ``norMetrics``
+     - Purchase (2002); Gansner & Hu (2010); Sips et al. (2009); Tatu et al. (2009); Aupetit & Sedlmair (2016); Paulovich et al. (2008); Rousseeuw (1987); Hubert & Arabie (1985); Vinh et al. (2010); Rosenberg & Hirschberg (2007); Meidiana et al. (2019); Cai et al. (2024); Nocaj et al. (2015), *JGAA* 19(2) (§4.3); Liu, Z. et al. (2020), *IEEE TVCG* 26(6); Chen et al. (2020)
 
 ``egraph-rs`` Original / Experimental Extensions (Unpublished)
 --------------------------------------------------------------

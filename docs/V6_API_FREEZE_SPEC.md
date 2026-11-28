@@ -2,7 +2,7 @@
 
 **Date**: 2026-11-27 / **Baseline**: `v6.0.0-alpha.9` (finalized 28-crate workspace)  
 **Objective**: Prior to the `v6.0.0` GA release and crates.io publication, resolve existing trait design limitations, SemVer lock-in, Cargo publishing boundaries, external dependency leaks, Python/WASM binding inconsistencies, and manifold geometry defects, establishing a stable API contract so future `v6.x` extensions (polygon surface graph drawing `SurfaceLayout`, new edge-bundling algorithms, dynamic constraints, 3D rendering, etc.) can be added with **zero breaking changes**.  
-**Status**: The API freeze architecture described in this specification (Decisions D1–D24 and the Option 1 type-parameter backend design) has been implemented and frozen across the 28-crate workspace.
+**Status**: The API freeze architecture described in this specification (Decisions D1–D24 and the compile-time type-parameter backend design) has been implemented and frozen across the 28-crate workspace.
 
 > [!IMPORTANT]
 > **Non-Negotiable Engineering Invariants (All Waves)**:
@@ -373,7 +373,7 @@ pub trait LayoutTransform {
 
 In addition, `coarse_backbone` moves from `layout-sgd` to `CoarseBackbone` (`LayoutGenerator`) in `layout-multilevel`, and `linalg-mds` initializers become `PivotMds`, `ClassicalMds`, `Hde`, `RdMds`, and `KorenSpectral` (`LayoutGenerator<Output = L>`).
 
-### 3.2 Eliminating Mixed 2D/ND State Corruption & Option 1 Type-Parameter Backends
+### 3.2 Eliminating Mixed 2D/ND State Corruption & Type-Parameter Backends
 
 Previously, implementing `IterativeSolver` for both `Layout2d` and `LayoutNd` on a single solver struct caused 6 solvers (`MaxentStressSolver`, `LinLogSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `FdebSolver`, and `ContinuousFdp`) to corrupt internal scratch buffers when alternating `Layout2d` and 2D `LayoutNd`.
 
@@ -382,7 +382,7 @@ Binding the target type `L` at construction via `IterativeSolver { type Target }
 - Prevents mismatched layout mixing at compile time
 - Eliminates unused dual 2D/ND scratch fields
 
-Furthermore, adopting **Option 1 (type parameter `B` for repulsion/solve backends with space-specific open trait impls)** eliminates `use_barnes_hut: bool`, runtime `TypeId::of::<L>()`, function pointers, and dead backend config fields:
+Furthermore, adopting **type parameter `B` for repulsion/solve backends with space-specific open trait impls** eliminates `use_barnes_hut: bool`, runtime `TypeId::of::<L>()`, function pointers, and dead backend config fields:
 - **Typed Backends & Default Associated Types**: `TsNetSolver<L, B>`, `TFdpSolver<L, B>`, `ForceAtlas2Solver<L, B>`, `LinLogSolver<L, B>`, `YifanHuSolver<L, B>`, `FruchtermanReingoldSolver<L, B>`, `MaxentStressSolver<L, B>`, and `StressMajorizationSolver<L, S>` resolve defaults via `DefaultTsNetBackend`, `DefaultTFdpBackend`, `DefaultForceBackend`, `DefaultFrBackend`, `DefaultMaxentBackend`, and `DefaultStressStrategy`.
 - **Compile-Time Fail Fast**: Invalid pairs (`ForceAtlas2Solver::<LayoutNd<f64>, BarnesHut>`, `TsNetSolver::<Layout3d<f64>, FitFft>`, `TFdpSolver::<Layout3d<f64>, IbFft>`) fail to compile (`Auto2d` and `Auto3d` are separated by space).
 - **Backend-Specific Config Separation**: `theta` lives on `BarnesHut::new(theta)` and FFT settings live on `FitFft::new()` / `LinearFft::new()` / `IbFft::new()`, keeping `Exact` free of unused fields while keeping repulsion traits open for external crates.
