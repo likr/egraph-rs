@@ -1,17 +1,18 @@
+export { ExampleCommunityLayout } from "./ExampleCommunityLayout";
 export { ExampleEdgeBundling } from "./ExampleEdgeBundling";
 export { ExampleForceAtlas2 } from "./ExampleForceAtlas2";
 export { ExampleGuMap } from "./ExampleGuMap";
 export { ExampleHyperbolicGeometry } from "./ExampleHyperbolicGeometry";
+export { ExampleIbUmap } from "./ExampleIbUmap";
 export { ExampleKamadaKawai } from "./ExampleKamadaKawai";
+export { ExampleLayout3d } from "./ExampleLayout3d";
 export { ExampleMds } from "./ExampleMds";
-export {
-  ExamplePrismOverlapRemoval,
-  ExamplePrismOverlapRemoval as ExampleOverwrapRemoval,
-} from "./ExamplePrismOverlapRemoval";
+export { ExamplePrismOverlapRemoval } from "./ExamplePrismOverlapRemoval";
 export { ExampleSgd } from "./ExampleSgd";
+export { ExampleSnapTFdp } from "./ExampleSnapTFdp";
 export { ExampleSphericalGeometry } from "./ExampleSphericalGeometry";
 export { ExampleStressMajorization } from "./ExampleStressMajorization";
 export { ExampleTFdp } from "./ExampleTFdp";
 export { ExampleTorusGeometry as ExampleTorus } from "./ExampleTorusGeometry";
-export { ExampleTsNetTrackA } from "./ExampleTsNetTrackA";
+export { ExampleTsNet } from "./ExampleTsNet";
 export { Home } from "./Home";

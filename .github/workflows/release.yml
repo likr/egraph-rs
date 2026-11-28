@@ -320,6 +320,12 @@ jobs:
           name: dist-npm-tgz
           path: crates/wasm/*.tgz
 
+      - name: Upload built Web Demo dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-demo-dist
+          path: examples/web/dist
+
   publish-crates:
     name: Publish to crates.io (OIDC)
     needs: [verify-tag-and-version, build-wheels, build-sdist, build-wasm]

@@ -1,82 +1,159 @@
-import { useEffect, useRef, useState } from "react";
-import { EdgePolylines, FdebSolver, Layout2d, SgdSolver, SolverStatus, runProgressive } from "egraph";
+import { useCallback, useMemo, useState } from "react";
+import {
+  EdgePolylines,
+  FdebSolver,
+  Layout2d,
+  SgdSolver,
+  SolverStatus,
+  TargetKind,
+} from "egraph";
+import { DemoControls } from "../components/DemoControls";
+import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
-import { loadMiserablesGraph } from "../graphUtils";
+import { useProgressiveSolver } from "../components/useProgressiveSolver";
+import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
 
 export function ExampleEdgeBundling() {
-  const sceneRef = useRef(null);
-  const [tick, setTick] = useState(0);
-  const [status, setStatus] = useState("initializing...");
+  const [dataset, setDataset] = useState("miserables");
+  const [cycles, setCycles] = useState(4);
+  const [stepsPerCycle, setStepsPerCycle] = useState(15);
+  const [springK, setSpringK] = useState(0.1);
+  const [seed, setSeed] = useState(4);
+  const datasets = useMemo(() => getDatasetOptions({ maxNodes: 500 }), []);
 
-  useEffect(() => {
-    const ac = new AbortController();
-    let graph = null;
-    let layout = null;
-    let polylines = null;
-    let sgd = null;
-    let fdeb = null;
+  const setupFn = useCallback(
+    async (signal) => {
+      const loaded = await loadGraph(dataset, { seed });
+      if (signal.aborted) {
+        loaded.graph.free();
+        return null;
+      }
+      const layout = Layout2d.init(loaded.numNodes, { seed });
+      const sgd = SgdSolver.full(loaded.graph, {
+        target: TargetKind.Layout2d,
+        iterations: 80,
+        eps: 0.1,
+        seed,
+      });
+      sgd.run(layout);
+      sgd.free();
 
-    (async () => {
-      try {
-        const loaded = await loadMiserablesGraph();
-        if (ac.signal.aborted) {
-          loaded.graph.free();
-          return;
-        }
-        graph = loaded.graph;
-        layout = Layout2d.init(loaded.numNodes, { seed: 4 });
-        sgd = SgdSolver.full(graph, { iterations: 80, eps: 0.1, seed: 4 });
-        sgd.run(layout);
+      const polylines = EdgePolylines.straightLineFromGraph(loaded.graph, layout);
+      const solver = new FdebSolver(polylines, {
+        cycles,
+        stepsPerCycle,
+        s0: 0.08,
+        springK,
+      });
 
-        sceneRef.current = {
+      return {
+        graph: loaded.graph,
+        layout,
+        solver,
+        loaded,
+        extra: {
+          targetBuffer: polylines,
+          cleanup: () => polylines.free(),
+        },
+        scene: {
           coords: layout.coordsView(),
           numNodes: loaded.numNodes,
           nodes: loaded.nodes,
           links: loaded.links,
-          nodeRadius: 4.5,
-        };
-        setTick((t) => t + 1);
-
-        polylines = EdgePolylines.straightLineFromGraph(graph, layout);
-        fdeb = new FdebSolver(polylines, { cycles: 4, stepsPerCycle: 15, s0: 0.08 });
-
-        await runProgressive(
-          fdeb,
-          polylines,
-          (ctx) => {
-            sceneRef.current.coords = layout.coordsView();
-            sceneRef.current.bundled = {
-              offsets: polylines.edgeOffsetsView(),
-              points: polylines.pointsView(),
-            };
-            setStatus(`FDEB: step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
-            setTick((t) => t + 1);
+          bundled: {
+            offsets: polylines.edgeOffsetsView(),
+            points: polylines.pointsView(),
           },
-          { frameBudgetMs: 10, signal: ac.signal },
-        );
-      } catch (err) {
-        if (err?.name !== "AbortError") {
-          setStatus(`Error: ${err.message}`);
-        }
-      }
-    })();
+          nodeRadius: loaded.numNodes > 200 ? 3 : 4.5,
+        },
+      };
+    },
+    [dataset, cycles, stepsPerCycle, springK, seed],
+  );
 
-    return () => {
-      ac.abort();
-      fdeb?.free();
-      polylines?.free();
-      sgd?.free();
-      layout?.free();
-      graph?.free();
+  const onAfterStep = useCallback(({ ctx, solver, layout, scene, extra }) => {
+    const polylines = extra.targetBuffer;
+    scene.coords = layout.coordsView();
+    scene.bundled = {
+      offsets: polylines.edgeOffsetsView(),
+      points: polylines.pointsView(),
     };
+    return `FDEB cycle ${solver.currentCycle}: step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
   }, []);
+
+  const onCompleteMetrics = useCallback(
+    ({ graph, layout }) => computePublishedMetrics(graph, layout, { seed }),
+    [seed],
+  );
+
+  const { sceneRef, tick, status, metrics, elapsedMs, playback } = useProgressiveSolver({
+    setupFn,
+    onAfterStep,
+    onCompleteMetrics,
+    deps: [dataset, cycles, stepsPerCycle, springK, seed],
+  });
 
   return (
     <div>
-      <div className="graph-status-bar">
-        <span className="tag is-info is-medium">Force-Directed Edge Bundling (FdebSolver + runProgressive)</span>
-        <span className="tag is-light">{status}</span>
-      </div>
+      <DemoHeader
+        title="Force-Directed Edge Bundling (FDEB)"
+        targetTag="EdgePolylines"
+        citation="Holten & Van Wijk (2009), CGF"
+        status={status}
+        metrics={metrics}
+        elapsedMs={elapsedMs}
+      />
+      <DemoControls
+        dataset={dataset}
+        onDatasetChange={setDataset}
+        datasets={datasets}
+        seed={seed}
+        onSeedChange={setSeed}
+        playback={playback}
+      >
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="fdeb-cycles">
+            Cycles ({cycles})
+          </label>
+          <input
+            id="fdeb-cycles"
+            type="range"
+            min="2"
+            max="6"
+            step="1"
+            value={cycles}
+            onChange={(e) => setCycles(Number(e.target.value))}
+          />
+        </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="fdeb-steps">
+            Steps/Cycle ({stepsPerCycle})
+          </label>
+          <input
+            id="fdeb-steps"
+            type="range"
+            min="8"
+            max="30"
+            step="2"
+            value={stepsPerCycle}
+            onChange={(e) => setStepsPerCycle(Number(e.target.value))}
+          />
+        </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="fdeb-k">
+            Spring K ({springK.toFixed(2)})
+          </label>
+          <input
+            id="fdeb-k"
+            type="range"
+            min="0.02"
+            max="0.5"
+            step="0.02"
+            value={springK}
+            onChange={(e) => setSpringK(Number(e.target.value))}
+          />
+        </div>
+      </DemoControls>
       <GraphCanvas sceneRef={sceneRef} tick={tick} />
     </div>
   );

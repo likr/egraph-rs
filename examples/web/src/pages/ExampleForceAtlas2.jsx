@@ -1,89 +1,169 @@
-import { useEffect, useRef, useState } from "react";
-import { ForceAtlas2Solver, ForceBackend, PivotMds, SolverStatus, runProgressive } from "egraph";
+import { useCallback, useMemo, useState } from "react";
+import { ForceAtlas2Solver, ForceBackend, PivotMds, SolverStatus, TargetKind } from "egraph";
+import { DemoControls } from "../components/DemoControls";
+import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
-import { loadEmbeddedGraph } from "../graphUtils";
+import { useProgressiveSolver } from "../components/useProgressiveSolver";
+import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
+
+const BACKEND_OPTIONS = [
+  { value: ForceBackend.BarnesHut, label: "BarnesHut" },
+  { value: ForceBackend.Exact, label: "Exact" },
+];
 
 export function ExampleForceAtlas2() {
-  const sceneRef = useRef(null);
-  const [dataset, setDataset] = useState("lesmis");
-  const [tick, setTick] = useState(0);
-  const [status, setStatus] = useState("initializing...");
+  const [dataset, setDataset] = useState("miserables");
+  const [backend, setBackend] = useState(ForceBackend.BarnesHut);
+  const [linlogMode, setLinlogMode] = useState(false);
+  const [strongGravity, setStrongGravity] = useState(false);
+  const [gravity, setGravity] = useState(1.0);
+  const [preventOverlap, setPreventOverlap] = useState(false);
+  const [seed, setSeed] = useState(42);
+  const datasets = useMemo(() => getDatasetOptions(), []);
 
-  useEffect(() => {
-    const ac = new AbortController();
-    let graph = null;
-    let layout = null;
-    let solver = null;
+  const setupFn = useCallback(
+    async (signal) => {
+      const loaded = await loadGraph(dataset, { seed });
+      if (signal.aborted) {
+        loaded.graph.free();
+        return null;
+      }
+      const mds = new PivotMds({
+        target: TargetKind.Layout2d,
+        numPivots: Math.min(32, loaded.numNodes),
+        seed,
+        targetStd: 1.0,
+      });
+      const layout = mds.generate(loaded.graph);
+      mds.free();
 
-    (async () => {
-      try {
-        const loaded = await loadEmbeddedGraph(dataset);
-        if (ac.signal.aborted) {
-          loaded.graph.free();
-          return;
-        }
-        graph = loaded.graph;
-        const mds = new PivotMds({ numPivots: 32, seed: 42, targetStd: 1.0 });
-        layout = mds.generate(graph);
-        mds.free();
-        solver = new ForceAtlas2Solver(graph, {
-          iterations: 200,
-          backend: ForceBackend.BarnesHut,
-          linlogMode: false,
-          seed: 42,
-        });
-        sceneRef.current = {
+      const solver = new ForceAtlas2Solver(loaded.graph, {
+        target: TargetKind.Layout2d,
+        backend,
+        iterations: 200,
+        linlogMode,
+        strongGravity,
+        gravity,
+        preventOverlap,
+        seed,
+      });
+      return {
+        graph: loaded.graph,
+        layout,
+        solver,
+        loaded,
+        scene: {
           coords: layout.coordsView(),
           numNodes: loaded.numNodes,
           nodes: loaded.nodes,
           links: loaded.links,
-          nodeRadius: loaded.numNodes > 200 ? 2.5 : 5,
-        };
-        setTick((t) => t + 1);
+          nodeRadius: loaded.numNodes > 200 ? 2.6 : 5,
+        },
+      };
+    },
+    [dataset, backend, linlogMode, strongGravity, gravity, preventOverlap, seed],
+  );
 
-        const t0 = performance.now();
-        await runProgressive(
-          solver,
-          layout,
-          (ctx) => {
-            sceneRef.current.coords = layout.coordsView();
-            setStatus(
-              `ForceAtlas2 (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
-            );
-            setTick((t) => t + 1);
-          },
-          { frameBudgetMs: 10, signal: ac.signal },
-        );
-        const dt = (performance.now() - t0).toFixed(1);
-        setStatus(`ForceAtlas2 completed in ${dt} ms (${loaded.numNodes} nodes)`);
-      } catch (err) {
-        if (err?.name !== "AbortError") {
-          setStatus(`Error: ${err.message}`);
-        }
-      }
-    })();
+  const onAfterStep = useCallback(
+    ({ ctx, layout, scene }) => {
+      scene.coords = layout.coordsView();
+      return `ForceAtlas2 (${ForceBackend[backend]}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
+    },
+    [backend],
+  );
 
-    return () => {
-      ac.abort();
-      solver?.free();
-      layout?.free();
-      graph?.free();
-    };
-  }, [dataset]);
+  const onCompleteMetrics = useCallback(
+    ({ graph, layout }) => computePublishedMetrics(graph, layout, { seed }),
+    [seed],
+  );
+
+  const { sceneRef, tick, status, metrics, elapsedMs, playback } = useProgressiveSolver({
+    setupFn,
+    onAfterStep,
+    onCompleteMetrics,
+    deps: [dataset, backend, linlogMode, strongGravity, gravity, preventOverlap, seed],
+  });
 
   return (
     <div>
-      <div className="graph-status-bar">
-        <span className="tag is-primary is-medium">ForceAtlas2 (barnesHut + runProgressive)</span>
-        <div className="select is-small">
-          <select value={dataset} onChange={(e) => setDataset(e.target.value)}>
-            <option value="lesmis">lesmis (77 nodes)</option>
-            <option value="karate">karate (34 nodes)</option>
-            <option value="1138_bus">1138_bus (1,138 nodes)</option>
-          </select>
+      <DemoHeader
+        title="ForceAtlas2"
+        targetTag="TargetKind.Layout2d"
+        citation="Jacomy et al. (2014), PLOS ONE"
+        status={status}
+        metrics={metrics}
+        elapsedMs={elapsedMs}
+      />
+      <DemoControls
+        dataset={dataset}
+        onDatasetChange={setDataset}
+        datasets={datasets}
+        seed={seed}
+        onSeedChange={setSeed}
+        playback={playback}
+      >
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="fa2-backend">
+            Backend
+          </label>
+          <div className="select is-small">
+            <select
+              id="fa2-backend"
+              value={backend}
+              onChange={(e) => setBackend(Number(e.target.value))}
+            >
+              {BACKEND_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <span className="tag is-light">{status}</span>
-      </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="fa2-gravity">
+            Gravity ({gravity.toFixed(1)})
+          </label>
+          <input
+            id="fa2-gravity"
+            type="range"
+            min="0.1"
+            max="5.0"
+            step="0.2"
+            value={gravity}
+            onChange={(e) => setGravity(Number(e.target.value))}
+          />
+        </div>
+        <div className="control-group">
+          <label className="label is-small mb-1">Options</label>
+          <div className="is-flex is-flex-wrap-wrap" style={{ gap: "0.6rem" }}>
+            <label className="checkbox is-size-7">
+              <input
+                type="checkbox"
+                checked={linlogMode}
+                onChange={(e) => setLinlogMode(e.target.checked)}
+              />{" "}
+              LinLog
+            </label>
+            <label className="checkbox is-size-7">
+              <input
+                type="checkbox"
+                checked={strongGravity}
+                onChange={(e) => setStrongGravity(e.target.checked)}
+              />{" "}
+              Strong Gravity
+            </label>
+            <label className="checkbox is-size-7">
+              <input
+                type="checkbox"
+                checked={preventOverlap}
+                onChange={(e) => setPreventOverlap(e.target.checked)}
+              />{" "}
+              Prevent Overlap
+            </label>
+          </div>
+        </div>
+      </DemoControls>
       <GraphCanvas sceneRef={sceneRef} tick={tick} />
     </div>
   );

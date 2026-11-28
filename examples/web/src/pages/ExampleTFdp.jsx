@@ -1,108 +1,150 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  FieldRepulsionBackend,
-  MetricTarget,
-  PivotMds,
-  SolverStatus,
-  TFdpSolver,
-  evaluateMetrics,
-  runProgressive,
-} from "egraph";
+import { useCallback, useMemo, useState } from "react";
+import { FieldRepulsionBackend, PivotMds, SolverStatus, TFdpSolver, TargetKind } from "egraph";
+import { DemoControls } from "../components/DemoControls";
+import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
-import { loadEmbeddedGraph } from "../graphUtils";
+import { useProgressiveSolver } from "../components/useProgressiveSolver";
+import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
+
+const BACKEND_OPTIONS = [
+  { value: FieldRepulsionBackend.IbFft, label: "IbFft" },
+  { value: FieldRepulsionBackend.BarnesHut, label: "BarnesHut" },
+  { value: FieldRepulsionBackend.Exact, label: "Exact" },
+];
 
 export function ExampleTFdp() {
-  const sceneRef = useRef(null);
-  const [dataset, setDataset] = useState("lesmis");
-  const [tick, setTick] = useState(0);
-  const [status, setStatus] = useState("initializing...");
+  const [dataset, setDataset] = useState("miserables");
+  const [backend, setBackend] = useState(FieldRepulsionBackend.IbFft);
+  const [iterations, setIterations] = useState(200);
+  const [alpha, setAlpha] = useState(0.1);
+  const [seed, setSeed] = useState(42);
+  const datasets = useMemo(() => getDatasetOptions(), []);
 
-  useEffect(() => {
-    const ac = new AbortController();
-    let graph = null;
-    let layout = null;
-    let solver = null;
+  const setupFn = useCallback(
+    async (signal) => {
+      const loaded = await loadGraph(dataset, { seed });
+      if (signal.aborted) {
+        loaded.graph.free();
+        return null;
+      }
+      const mds = new PivotMds({
+        target: TargetKind.Layout2d,
+        numPivots: Math.min(32, loaded.numNodes),
+        seed,
+        targetStd: 1.0,
+      });
+      const layout = mds.generate(loaded.graph);
+      mds.free();
 
-    (async () => {
-      try {
-        const loaded = await loadEmbeddedGraph(dataset);
-        if (ac.signal.aborted) {
-          loaded.graph.free();
-          return;
-        }
-        graph = loaded.graph;
-        const mds = new PivotMds({ numPivots: 32, seed: 42, targetStd: 1.0 });
-        layout = mds.generate(graph);
-        mds.free();
-        solver = new TFdpSolver(graph, {
-          backend: FieldRepulsionBackend.IbFft,
-          iterations: 200,
-          seed: 42,
-        });
-        sceneRef.current = {
+      const solver = new TFdpSolver(loaded.graph, {
+        target: TargetKind.Layout2d,
+        backend,
+        iterations,
+        alpha,
+        seed,
+      });
+      return {
+        graph: loaded.graph,
+        layout,
+        solver,
+        loaded,
+        scene: {
           coords: layout.coordsView(),
           numNodes: loaded.numNodes,
           nodes: loaded.nodes,
           links: loaded.links,
-          nodeRadius: loaded.numNodes > 200 ? 2.5 : 5,
-        };
-        setTick((t) => t + 1);
+          nodeRadius: loaded.numNodes > 200 ? 2.6 : 5,
+        },
+      };
+    },
+    [dataset, backend, iterations, alpha, seed],
+  );
 
-        const t0 = performance.now();
-        await runProgressive(
-          solver,
-          layout,
-          (ctx) => {
-            sceneRef.current.coords = layout.coordsView();
-            setStatus(
-              `t-FDP (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
-            );
-            setTick((t) => t + 1);
-          },
-          { frameBudgetMs: 10, signal: ac.signal },
-        );
-        const dt = (performance.now() - t0).toFixed(1);
-        const report = evaluateMetrics(
-          graph,
-          layout,
-          [MetricTarget.NeighborhoodPreservation2Hop, MetricTarget.ScaleNormalizedStress],
-          {
-          numPivots: 16,
-          numSamples: 128,
-          seed: 42,
-        });
-        const np2 = report.neighborhoodPreservation2Hop?.toFixed(4) ?? "n/a";
-        const sns = report.scaleNormalizedStress?.toFixed(4) ?? "n/a";
-        report.free();
-        setStatus(`t-FDP completed in ${dt} ms | NP2=${np2}, SNS=${sns}`);
-      } catch (err) {
-        if (err?.name !== "AbortError") {
-          setStatus(`Error: ${err.message}`);
-        }
-      }
-    })();
+  const onAfterStep = useCallback(
+    ({ ctx, layout, scene }) => {
+      scene.coords = layout.coordsView();
+      return `t-FDP (${FieldRepulsionBackend[backend]}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
+    },
+    [backend],
+  );
 
-    return () => {
-      ac.abort();
-      solver?.free();
-      layout?.free();
-      graph?.free();
-    };
-  }, [dataset]);
+  const onCompleteMetrics = useCallback(
+    ({ graph, layout }) => computePublishedMetrics(graph, layout, { seed }),
+    [seed],
+  );
+
+  const { sceneRef, tick, status, metrics, elapsedMs, playback } = useProgressiveSolver({
+    setupFn,
+    onAfterStep,
+    onCompleteMetrics,
+    deps: [dataset, backend, iterations, alpha, seed],
+  });
 
   return (
     <div>
-      <div className="graph-status-bar">
-        <span className="tag is-primary is-medium">t-FDP (TFdpSolver ibFft + runProgressive)</span>
-        <div className="select is-small">
-          <select value={dataset} onChange={(e) => setDataset(e.target.value)}>
-            <option value="lesmis">lesmis (77 nodes)</option>
-            <option value="1138_bus">1138_bus (1,138 nodes)</option>
-            <option value="3_elt">3_elt (4,720 nodes)</option>
-          </select>
+      <DemoHeader
+        title="t-FDP (Bounded Student-t Force-Directed)"
+        targetTag="TargetKind.Layout2d"
+        citation="Zhong et al. (2024), IEEE TVCG"
+        status={status}
+        metrics={metrics}
+        elapsedMs={elapsedMs}
+      />
+      <DemoControls
+        dataset={dataset}
+        onDatasetChange={setDataset}
+        datasets={datasets}
+        seed={seed}
+        onSeedChange={setSeed}
+        playback={playback}
+      >
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="tfdp-backend">
+            Backend
+          </label>
+          <div className="select is-small">
+            <select
+              id="tfdp-backend"
+              value={backend}
+              onChange={(e) => setBackend(Number(e.target.value))}
+            >
+              {BACKEND_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <span className="tag is-light">{status}</span>
-      </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="tfdp-iters">
+            Iterations ({iterations})
+          </label>
+          <input
+            id="tfdp-iters"
+            type="range"
+            min="80"
+            max="400"
+            step="20"
+            value={iterations}
+            onChange={(e) => setIterations(Number(e.target.value))}
+          />
+        </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="tfdp-alpha">
+            Alpha ({alpha.toFixed(2)})
+          </label>
+          <input
+            id="tfdp-alpha"
+            type="range"
+            min="0.02"
+            max="0.6"
+            step="0.02"
+            value={alpha}
+            onChange={(e) => setAlpha(Number(e.target.value))}
+          />
+        </div>
+      </DemoControls>
       <GraphCanvas sceneRef={sceneRef} tick={tick} />
     </div>
   );

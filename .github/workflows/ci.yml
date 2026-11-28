@@ -325,6 +325,37 @@ jobs:
           name: wasm-pkg
           path: crates/wasm/pkg
 
+      - name: Upload built Web Demo dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-demo-dist
+          path: examples/web/dist
+
+  deploy-web:
+    name: Deploy Web Demo to Netlify
+    needs: [wasm-pipeline]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-demo-dist
+          path: examples/web/dist
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Deploy examples/web/dist to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [[ -n "${NETLIFY_AUTH_TOKEN:-}" && -n "${NETLIFY_SITE_ID:-}" ]]; then
+            npx --yes netlify-cli@27.20.1 deploy --filter examples --no-build --prod --dir=examples/web/dist
+          else
+            echo "NETLIFY_AUTH_TOKEN / NETLIFY_SITE_ID not configured; skipping live Netlify deploy."
+          fi
+
   docs-check:
     name: Docs & Link Checks
     runs-on: ubuntu-latest

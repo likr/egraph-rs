@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { ManifoldLayout2d, SgdSolver, SolverStatus, TargetKind, runProgressive } from "egraph";
-import { loadMiserablesGraph } from "../graphUtils";
+import {
+  ManifoldKind,
+  ManifoldLayout2d,
+  SgdSolver,
+  SolverStatus,
+  TargetKind,
+  runProgressive,
+} from "egraph";
+import { DemoControls } from "../components/DemoControls";
+import { DemoHeader } from "../components/DemoHeader";
+import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
 
 function recenter(cx, cy, x, y) {
   const dx = x - cx;
@@ -35,9 +44,20 @@ function projectLinks(nodes, links, displayR) {
 }
 
 export function ExampleHyperbolicGeometry() {
-  const svgRef = useRef();
+  const svgRef = useRef(null);
+  const stateRef = useRef({ graph: null, manifold: null, solver: null, ac: null, loaded: null, t0: 0 });
+  const [dataset, setDataset] = useState("hyperbolic_tree");
+  const [iterations, setIterations] = useState(80);
+  const [seed, setSeed] = useState(4);
+  const [restartNonce, setRestartNonce] = useState(0);
   const [scene, setScene] = useState({ nodes: [], links: [] });
   const [status, setStatus] = useState("initializing...");
+  const [metrics, setMetrics] = useState(null);
+  const [elapsedMs, setElapsedMs] = useState(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
+
+  const datasets = useMemo(() => getDatasetOptions({ maxNodes: 500 }), []);
   const displayR = 500;
   const margin = 50;
 
@@ -58,73 +78,191 @@ export function ExampleHyperbolicGeometry() {
     d3.select(svgRef.current).call(drag);
   }, []);
 
+  const syncFrame = useCallback(
+    (ctx, loaded, manifold) => {
+      const raw = manifold.coordsView();
+      const nodes = loaded.nodes.map((node, i) => ({
+        ...node,
+        x: raw[2 * i] * displayR,
+        y: raw[2 * i + 1] * displayR,
+      }));
+      const links = loaded.links.map((l) => ({ ...l }));
+      projectLinks(nodes, links, displayR);
+      setScene({ nodes, links });
+      setStatus(
+        `Hyperbolic Poincare SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
+      );
+    },
+    [displayR],
+  );
+
+  const launchLoop = useCallback(
+    async (st, ac) => {
+      setIsRunning(true);
+      try {
+        await runProgressive(
+          st.solver,
+          st.manifold,
+          (ctx) => {
+            if (!ac.signal.aborted) syncFrame(ctx, st.loaded, st.manifold);
+          },
+          { frameBudgetMs: 10, signal: ac.signal },
+        );
+        if (!ac.signal.aborted) {
+          setIsRunning(false);
+          setIsFinished(true);
+          setElapsedMs(performance.now() - st.t0);
+          setMetrics(
+            computePublishedMetrics(st.graph, st.manifold, {
+              isManifold: true,
+              manifoldKind: ManifoldKind.HyperbolicPoincare,
+              seed,
+            }),
+          );
+        }
+      } catch (err) {
+        if (err?.name !== "AbortError") {
+          setIsRunning(false);
+          setStatus(`Error: ${err.message}`);
+        }
+      }
+    },
+    [seed, syncFrame],
+  );
+
   useEffect(() => {
     const ac = new AbortController();
-    let graph = null;
-    let manifold = null;
-    let solver = null;
+    stateRef.current.ac = ac;
+    setMetrics(null);
+    setElapsedMs(null);
+    setIsFinished(false);
+    setIsRunning(false);
+    setStatus("initializing...");
 
     (async () => {
       try {
-        const loaded = await loadMiserablesGraph();
+        const loaded = await loadGraph(dataset, { seed });
         if (ac.signal.aborted) {
           loaded.graph.free();
           return;
         }
-        graph = loaded.graph;
-        manifold = ManifoldLayout2d.hyperbolicPoincare(loaded.numNodes);
+        const manifold = ManifoldLayout2d.hyperbolicPoincare(loaded.numNodes);
         for (let i = 0; i < loaded.numNodes; i++) {
           const ang = (2 * Math.PI * i) / loaded.numNodes;
           const r = 0.08 * (1 + (i % 4)) * 0.25;
           manifold.setPoint(i, r * Math.cos(ang), r * Math.sin(ang));
         }
-        solver = SgdSolver.full(graph, {
+        const solver = SgdSolver.full(loaded.graph, {
           target: TargetKind.Manifold2d,
-          iterations: 80,
+          iterations,
           eps: 0.1,
-          seed: 4,
+          seed,
         });
-
-        const syncFrame = (ctx) => {
-          const raw = manifold.coordsView();
-          const nodes = loaded.nodes.map((node, i) => ({
-            ...node,
-            x: raw[2 * i] * displayR,
-            y: raw[2 * i + 1] * displayR,
-          }));
-          const links = loaded.links.map((l) => ({ ...l }));
-          projectLinks(nodes, links, displayR);
-          setScene({ nodes, links });
-          setStatus(`Hyperbolic Poincaré SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
-        };
-
-        await runProgressive(solver, manifold, syncFrame, {
-          frameBudgetMs: 10,
-          signal: ac.signal,
-        });
+        const st = stateRef.current;
+        st.graph = loaded.graph;
+        st.manifold = manifold;
+        st.solver = solver;
+        st.loaded = loaded;
+        st.t0 = performance.now();
+        await launchLoop(st, ac);
       } catch (err) {
-        if (err?.name !== "AbortError") {
-          setStatus(`Error: ${err.message}`);
-        }
+        if (err?.name !== "AbortError") setStatus(`Error: ${err.message}`);
       }
     })();
 
     return () => {
+      const st = stateRef.current;
       ac.abort();
-      solver?.free();
-      manifold?.free();
-      graph?.free();
+      st.ac?.abort();
+      st.ac = null;
+      st.solver?.free();
+      st.solver = null;
+      st.manifold?.free();
+      st.manifold = null;
+      st.graph?.free();
+      st.graph = null;
+      st.loaded = null;
     };
-  }, []);
+  }, [dataset, iterations, seed, restartNonce, launchLoop]);
+
+  const playback = {
+    isRunning,
+    isFinished,
+    pause: () => {
+      stateRef.current.ac?.abort();
+      stateRef.current.ac = null;
+      setIsRunning(false);
+    },
+    resume: () => {
+      const st = stateRef.current;
+      if (!st.solver || st.solver.isFinished || isRunning) return;
+      const ac = new AbortController();
+      st.ac = ac;
+      launchLoop(st, ac);
+    },
+    stepOnce: () => {
+      const st = stateRef.current;
+      if (!st.solver || st.solver.isFinished || isRunning) return;
+      const nextStatus = st.solver.step(st.manifold);
+      syncFrame(
+        {
+          iteration: st.solver.iteration,
+          totalIterations: st.solver.totalIterations,
+          status: nextStatus,
+        },
+        st.loaded,
+        st.manifold,
+      );
+      if (st.solver.isFinished) {
+        setIsFinished(true);
+        setElapsedMs(performance.now() - st.t0);
+        setMetrics(
+          computePublishedMetrics(st.graph, st.manifold, {
+            isManifold: true,
+            manifoldKind: ManifoldKind.HyperbolicPoincare,
+            seed,
+          }),
+        );
+      }
+    },
+    restart: () => setRestartNonce((n) => n + 1),
+  };
 
   const size = (displayR + margin) * 2;
+  const showLabels = scene.nodes.length <= 80;
   return (
     <div>
-      <div className="graph-status-bar">
-        <span className="tag is-info is-medium">Hyperbolic Geometry (ManifoldLayout2d + runProgressive)</span>
-        <span className="tag is-light">{status}</span>
-        <span className="tag is-white">Drag disk to recenter</span>
-      </div>
+      <DemoHeader
+        title="Hyperbolic Poincare Disk"
+        targetTag="TargetKind.Manifold2d"
+        citation="Nickel & Kiela (2017); Drag disk to recenter"
+        status={status}
+        metrics={metrics}
+        elapsedMs={elapsedMs}
+      />
+      <DemoControls
+        dataset={dataset}
+        onDatasetChange={setDataset}
+        datasets={datasets}
+        seed={seed}
+        onSeedChange={setSeed}
+        playback={playback}
+      >
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="hyp-iters">
+            Iterations ({iterations})
+          </label>
+          <input
+            id="hyp-iters"
+            type="range"
+            min="30"
+            max="200"
+            step="10"
+            value={iterations}
+            onChange={(e) => setIterations(Number(e.target.value))}
+          />
+        </div>
+      </DemoControls>
       <div className="graph-canvas-wrap">
         <svg ref={svgRef} style={{ cursor: "move" }} viewBox={`${-margin} ${-margin} ${size} ${size}`}>
           <defs>
@@ -172,10 +310,14 @@ export function ExampleHyperbolicGeometry() {
               )}
               {scene.nodes.map((node) => (
                 <g key={node.id} transform={`translate(${node.x},${node.y})`}>
-                  <circle r="5" fill={node.color} stroke="#fff" strokeWidth="1.5" />
-                  <text className="is-unselectable" fontSize="9" dx="7" dy="3">
-                    {node.name}
-                  </text>
+                  <circle r="5" fill={node.color} stroke="#fff" strokeWidth="1.5">
+                    <title>{node.name}</title>
+                  </circle>
+                  {showLabels && (
+                    <text className="is-unselectable" fontSize="9" dx="7" dy="3">
+                      {node.name}
+                    </text>
+                  )}
                 </g>
               ))}
             </g>

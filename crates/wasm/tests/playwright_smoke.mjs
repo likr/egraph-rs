@@ -305,26 +305,32 @@ try {
     `Expected N=5,000 runProgressive frame time <= 10 ms, got max=${browserBench.maxMs.toFixed(2)} ms`,
   );
 
-  // 3. Load built examples/web/dist/ SPA and verify all 13 demo routes render cleanly without errors
+  // 3. Load built examples/web/dist/ SPA and verify all 17 demo routes render cleanly without errors
   const canvasRoutes = [
-    "/tsnet-track-a",
+    "/tsnet",
     "/t-fdp",
-    "/force-atlas2",
+    "/ib-umap",
     "/gumap",
+    "/snap-t-fdp",
+    "/force-atlas2",
     "/sgd",
     "/kamada-kawai",
     "/stress-majorization",
     "/mds",
     "/edge-bundling",
     "/prism-overlap-removal",
+    "/community-layout",
   ];
+  const canvas3dRoutes = ["/layout-3d"];
   const svgRoutes = [
     "/hyperbolic-geometry",
     "/spherical-geometry",
     "/torus-geometry",
   ];
   await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
-  await page.waitForSelector("a[href='/tsnet-track-a']");
+  await page.waitForSelector("a[href='/tsnet']");
+  await page.waitForSelector("a[href='/layout-3d']");
+  await page.waitForSelector("a[href='/ib-umap']");
 
   for (const route of canvasRoutes) {
     await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
@@ -332,6 +338,16 @@ try {
     await page.waitForTimeout(250);
     const statusText = await page.locator(".graph-status-bar").innerText();
     assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
+    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
+  }
+
+  for (const route of canvas3dRoutes) {
+    await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-testid='graph-canvas-3d']");
+    await page.waitForTimeout(250);
+    const statusText = await page.locator(".graph-status-bar").innerText();
+    assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
+    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
   }
 
   for (const route of svgRoutes) {
@@ -340,7 +356,38 @@ try {
     await page.waitForTimeout(250);
     const statusText = await page.locator(".graph-status-bar").innerText();
     assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
+    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
   }
+
+  // 4. Interactive controls smoke test on /tsnet: dataset switch + Pause/Step/Restart + metrics check
+  await page.goto(`${baseUrl}/tsnet`, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-testid='dataset-select']");
+  await page.selectOption("[data-testid='dataset-select']", "karate_club");
+  await page.waitForTimeout(150);
+  const pauseBtn = page.locator("[data-testid='btn-pause']");
+  if (await pauseBtn.isVisible() && (await pauseBtn.isEnabled())) {
+    await pauseBtn.click();
+    const stepBtn = page.locator("[data-testid='btn-step']");
+    if (await stepBtn.isEnabled()) {
+      await stepBtn.click();
+    }
+  }
+  await page.locator("[data-testid='btn-restart']").click();
+  await page.waitForSelector(".metrics-bar", { timeout: 15000 });
+  const tsnetStatus = await page.locator(".graph-status-bar").innerText();
+  const tsnetMetrics = await page.locator(".metrics-bar").innerText();
+  assert(!tsnetStatus.includes("Error:") && !tsnetStatus.includes("NaN"), `Interactive /tsnet error: ${tsnetStatus}`);
+  assert(!tsnetMetrics.includes("NaN") && tsnetMetrics.includes("NP2:"), `Invalid /tsnet metrics: ${tsnetMetrics}`);
+
+  // 5. Interactive solver switch smoke test on /layout-3d
+  await page.goto(`${baseUrl}/layout-3d`, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-testid='graph-canvas-3d']");
+  await page.selectOption("#layout3d-solver", "pivot_mds");
+  await page.waitForSelector(".metrics-bar", { timeout: 10000 });
+  const layout3dStatus = await page.locator(".graph-status-bar").innerText();
+  const layout3dMetrics = await page.locator(".metrics-bar").innerText();
+  assert(!layout3dStatus.includes("Error:") && !layout3dStatus.includes("NaN"), `Interactive /layout-3d error: ${layout3dStatus}`);
+  assert(!layout3dMetrics.includes("NaN") && layout3dMetrics.includes("NP2:"), `Invalid /layout-3d metrics: ${layout3dMetrics}`);
 
   assert.equal(pageErrors.length, 0, `Page errors in Chromium: ${pageErrors.join("; ")}`);
   assert.equal(consoleErrors.length, 0, `Console errors in Chromium: ${consoleErrors.join("; ")}`);
