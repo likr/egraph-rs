@@ -31,6 +31,6 @@ labels:
 
 ## Live Registry Clean-Env Smoke Tests
 - [ ] Verify crates.io install in a fresh binary crate (`cargo new` + `egraph-rs = "=..."`, `use egraph::prelude::*;`, `cargo run --release`).
-- [ ] Verify PyPI install in fresh venv (`pip install --pre "egraph==..."` or stable pin), `importlib.metadata.version("egraph")`, and Track A/B + `evaluate_metrics` execution.
+- [ ] Verify PyPI install in fresh venv (`pip install --pre "egraph==..."` or stable pin), `importlib.metadata.version("egraph")`, and `TFdpSolver` / `SgdSolver.full` + `evaluate_metrics` execution.
 - [ ] Verify `npm view egraph dist-tags --json` (`next` for prereleases, `latest` for GA), clean `npm install`, and Node ESM smoke execution.
 - [ ] Verify GitHub Release assets (`.whl`, `.tar.gz`, `.tgz`) and clean local working tree.

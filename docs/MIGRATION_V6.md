@@ -1,23 +1,45 @@
-# Migrating to `egraph` v6 (`v6.0.0-beta.3`)
+# Migrating to `egraph` v6
 
 `egraph` v6 is a clean architectural redesign across Native Rust (Cargo package `egraph-rs` with `[lib] name = "egraph"`), Python (`egraph`), and WebAssembly/TypeScript (`egraph`), targeting strictly single-threaded, deterministic pure CPU execution with zero-copy CSR/SoA data buffers and 100% cross-target parity.
 
-For background on the v6 architecture, see [the v6 release plan](archive/V6_RELEASE_PLAN.md).
+For background on the v6 architecture, see [the API freeze specification](V6_API_FREEZE_SPEC.md), [the v6 release plan](archive/V6_RELEASE_PLAN.md), and [the paper correspondence table](PAPER_MAPPING.md).
 
 ---
 
 ## Summary of Breaking Changes
 
-| Area | Legacy (`v5` / `v6-alpha.0..3`) | `egraph` v6 (`v6.0.0-beta.3`) |
+| Area | Legacy (`v5` / `v6-alpha.0..3`) | `egraph` v6 |
 |---|---|---|
 | **Graph representation** | `Graph` / `DiGraph` storing `Py<PyAny>` or `JsValue` payloads | `CsrGraph` (`u32` CSR indices + numeric weights) + host-side metadata arrays + `egraph.interop` |
 | **Coordinate buffers** | `DrawingEuclidean2d` / `DrawingHyperbolic2d` / `DrawingSpherical2d` / `DrawingTorus2d` | `Layout2d`, `Layout3d`, `LayoutNd` (zero-copy `coords(copy=False)` / `coordsView()`), `ManifoldLayout2d`, `EdgePolylines` |
+| **Mode, target, dtype & metric selectors** | String literals (`"layout2d"`, `"fit_fft"`, `"sns"`, `"float32"`) | Native typed enums across Rust, Python, and WASM (`TargetKind`, `Dtype` / `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `FieldRepulsionBackend`, `ForceBackend`, `MetricTarget`, etc.) |
 | **Overlap removal** | `OverwrapRemoval` ($O(N^2)$) | `PrismOverlapRemoval` ($O(N \log N)$ Delaunay + bounded CG), `PfsPrimeOverlapRemoval` / `TwinDeclutterer` (`LayoutTransform.apply()`) |
-| **tsNET family** | `TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet` | Unified `TsNetSolver` (`pure_2hop` / `pure2Hop`, `from_graph_row_normalized` / `fromGraphRowNormalized`, `from_knn`, `from_probabilities`, `from_graph_partial_bfs`) with Option 1 typed backends (`auto`, `auto2d` [2D], `auto3d` [3D], `fit_fft`/`fitFft`, `linear_fft`/`linearFft`, `barnes_hut`/`barnesHut`, `exact`) |
+| **tsNET family** | `TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet` | Unified `TsNetSolver` (`from_knn`, `from_probabilities`, `from_graph_partial_bfs`, `pure_2hop`, `from_graph_row_normalized`) with typed `TsNetBackend` (`Auto`, `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, `Exact`) |
 | **Stress metric** | Unscaled `stress(drawing, dm)` (`NS`) | Scale-Normalized Stress (`scale_normalized_stress` / `scaleNormalizedStress`, `evaluate_metrics` / `evaluateMetrics`) |
 | **WASM packaging** | `egraph/dist/web/egraph_wasm`, UMD/Rollup, $2N$ `x(u)`/`y(u)` FFI loops | Pure ESM (`"type": "module"`), `await init()`, `CsrGraph.fromCsr`, `coordsView()`, `runProgressive()` |
 | **Community detection** | `Louvain`, `LabelPropagation`, `SpectralClustering`, `InfoMap` | `louvain_communities`, `label_propagation`, `spectral_clustering`, `kmeans_plus_plus`, `coarsen_graph` (`InfoMap` removed) |
 | **Python runtime** | Python `>= 3.6`, optional NumPy | Python `>= 3.10` (`abi3-py310`), required `numpy >= 1.26` |
+
+---
+
+## Upgrading from `v6.0.0-beta.3` String Modes to Typed Enums
+
+Earlier v6 prereleases (`<= beta.3`) accepted string literals for solver targets, backends, manifolds, schedules, dtypes, and metric names (e.g., `target="layout3d"`, `backend="fit_fft"`, `targets=["sns", "np2"]`, `weightDtype: "float32"`). **String-based mode selection is abolished** in favor of 34 native typed enums in both Python (`#[pyclass]` on `egraph._core`) and WebAssembly (`#[wasm_bindgen]` C-like enums):
+
+| Concept | Legacy String (`<= beta.3`) | Typed Enum (Python & WASM/TS) |
+|---|---|---|
+| **Target layout** | `"layout2d"`, `"layout3d"`, `"layout_nd"` / `"layoutNd"`, `"manifold2d"` | `TargetKind.Layout2d`, `TargetKind.Layout3d`, `TargetKind.LayoutNd`, `TargetKind.Manifold2d` |
+| **Scalar / weight dtype** | `"float64"`, `"float32"` | Python: `Dtype.Float64` / `Dtype.Float32` (or NumPy `np.float64` / `np.float32`); WASM: `WeightDtype.Float32` |
+| **Manifold geometry** | `"hyperbolic"`, `"hyperbolic_lorentz"` / `"hyperbolicLorentz"`, `"spherical"`, `"torus"` | `ManifoldKind.HyperbolicPoincare`, `ManifoldKind.HyperbolicLorentz`, `ManifoldKind.Spherical`, `ManifoldKind.Torus2d` |
+| **tsNET backend** | `"auto"`, `"auto2d"`, `"auto3d"`, `"fit_fft"` / `"fitFft"`, `"linear_fft"`, `"barnes_hut"`, `"exact"` | `TsNetBackend.Auto`, `TsNetBackend.Auto2d`, `TsNetBackend.Auto3d`, `TsNetBackend.FitFft`, `TsNetBackend.LinearFft`, `TsNetBackend.BarnesHut`, `TsNetBackend.Exact` |
+| **t-FDP / ibUMAP backend** | `"auto"`, `"ib_fft"` / `"ibFft"`, `"barnes_hut"`, `"exact"` | `FieldRepulsionBackend.Auto`, `FieldRepulsionBackend.IbFft`, `FieldRepulsionBackend.BarnesHut`, `FieldRepulsionBackend.Exact` |
+| **Force / FR / Stress backends** | `"barnes_hut"`, `"grid"`, `"euclidean_pcg"`, `"geodesic_gradient"` | `ForceBackend.*`, `FrBackend.*`, `StressMajorizationBackend.*` |
+| **Quality metric targets** | `["sns", "np2", "crossing_number"]` | `[MetricTarget.ScaleNormalizedStress, MetricTarget.NeighborhoodPreservation2Hop, MetricTarget.CrossingNumber]` |
+| **Solver lifecycle status** | `"initialized"`, `"running"`, `"converged"`, `"completed"`, `"failed"` | `SolverStatus.Initialized`, `SolverStatus.Running`, `SolverStatus.Converged`, `SolverStatus.Completed`, `SolverStatus.Failed` |
+
+Additional native enums cover all remaining domain options: `LayoutAxis` (`X`, `Y`), `InterpolationOrder` (`Bilinear`, `Cubic`), `SuggestedGeometry`, `TwoHopSamplingMode`, `SgdScheduleKind`, `BarrierSymmetry`, `OrtmannPivotStrategy`, `GraphCneObjective`, `LeidenObjective`, `LaplacianKind`, `AmgLaplacianKind`, `LayeringMethod`, `LinLogRepulsion`, `ForbidVariant`, `DensityFieldKernel`, `CoarseEdgeLengthMode`, `CoarseDistanceBackend`, `ClusterRefineMethod`, `BackboneLayoutMode`, `GibBoxLayoutMode`, `GibIntraLayoutMode`, `SfcCurveKind`, `SelWeightMapping`, and `SelLayoutBackend`.
+
+In Python, passing a `str` where an enum is expected raises `TypeError` immediately; in TypeScript/WASM, string arguments fail at compile time under `tsc` and raise `InvalidInput` at runtime.
 
 ---
 
@@ -66,7 +88,7 @@ graph_from_scipy = from_scipy_csr(adj_csr)
 indptr = np.array([0, 2, 4, 6], dtype=np.uint32)
 indices = np.array([1, 2, 0, 2, 0, 1], dtype=np.uint32)
 weights = np.array([1.0, 2.0, 1.0, 1.5, 2.0, 1.5], dtype=np.float64)
-tri = eg.CsrGraph.from_csr(indptr, indices, weights)
+tri = eg.CsrGraph.from_csr(indptr, indices, weights, weight_dtype=eg.Dtype.Float64)
 ```
 
 ### WASM / TypeScript: Before & After
@@ -89,7 +111,7 @@ for (const edge of data.links) {
 **After (v6):**
 
 ```ts
-import init, { CsrGraph } from "egraph";
+import init, { CsrGraph, WeightDtype } from "egraph";
 
 await init();
 
@@ -105,7 +127,9 @@ data.links.forEach((link, e) => {
   weights[e] = link.weight ?? 1.0;
 });
 
-const graph = CsrGraph.fromEdgeList(nodeMetadata.length, edges, weights);
+const graph = CsrGraph.fromEdgeList(nodeMetadata.length, edges, weights, {
+  weightDtype: WeightDtype.Float32,
+});
 ```
 
 ---
@@ -184,7 +208,7 @@ console.log(prism.lastOverlapCount, sigmaDist, sigmaDisp);
 
 ## 3. `TsNet` / `BhTsNet` / `FitTsNet` / `LTsNet` -> `TsNetSolver`
 
-Legacy v5/alpha split tsNET across four separate classes (`TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet`) with fixed $0.05 N$ perplexity and separate builders. v6 unifies them into **`TsNetSolver`**, supporting `"auto"`, `"auto2d"` (2D / `target="layout2d"`), `"auto3d"` (3D / `target="layout3d"`), `"fit_fft"` / `"fitFft"` (`"fft"` alias accepted), `"linear_fft"` / `"linearFft"`, `"barnes_hut"` / `"barnesHut"`, and `"exact"` backends, cooperative `step()` / `run_steps()` / `run()` execution, and the validated Track A preset **`pure_2hop` / `pure2Hop`** (pure 1+2-hop CSR + node-wise adaptive perplexity).
+Legacy v5/alpha split tsNET across four separate classes (`TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet`) with fixed $0.05 N$ perplexity and separate builders. v6 unifies them into **`TsNetSolver`**, supporting typed `TsNetBackend` variants (`Auto`, `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, `Exact`), cooperative `step()` / `run_steps()` / `run()` execution, `from_knn`, `from_probabilities`, `from_probabilities_with_stages`, and `from_graph_partial_bfs` (as well as `egraph-rs` extensions `pure_2hop` and `from_graph_row_normalized`).
 
 ### Python: Before & After
 
@@ -212,10 +236,11 @@ tsnet.run(drawing, graph, rng)
 import egraph as eg
 
 layout = eg.PivotMds(graph, num_pivots=50, seed=42).generate()
-solver = eg.TsNetSolver.pure_2hop(
+solver = eg.TsNetSolver.from_graph_partial_bfs(
     graph,
-    backend="fit_fft",    # "auto", "fit_fft", "linear_fft", "barnes_hut", or "exact"
-    perplexity_c=0.9,
+    k=15,
+    uniform_perplexity=15.0,
+    backend=eg.TsNetBackend.FitFft,
     seed=42,
 )
 solver.run(layout)
@@ -232,12 +257,13 @@ Custom $k$-NN or precomputed probability matrices remain first-class via `TsNetS
 **After (v6):**
 
 ```ts
-import { PivotMds, TsNetSolver, runProgressive } from "egraph";
+import { PivotMds, TsNetBackend, TsNetSolver, runProgressive } from "egraph";
 
 const layout = new PivotMds({ numPivots: 50, seed: 42 }).generate(graph);
-const solver = TsNetSolver.pure2Hop(graph, {
-  backend: "fitFft",
-  perplexityC: 0.9,
+const solver = TsNetSolver.fromGraphPartialBfs(graph, {
+  k: 15,
+  uniformPerplexity: 15.0,
+  backend: TsNetBackend.FitFft,
   seed: 42,
 });
 
@@ -252,7 +278,7 @@ await runProgressive(solver, layout, () => {
 
 Legacy `stress(drawing, dm)` computed unscaled Normalized Stress (`NS`), which depended on the arbitrary drawing scale (for example, `PivotMds` or `tsNET` coordinate magnitudes compared against unit shortest-path distances) and triggered an $O(N^3)$ `warshall_floyd` pass on every call in WASM `js_stress`.
 
-v6 introduces **Scale-Normalized Stress (`SNS`)**, which analytically solves for the optimal scalar scale $s^* = \frac{\sum w_{ij} d_{ij} \|x_i - x_j\|}{\sum w_{ij} \|x_i - x_j\|^2}$ in closed form, alongside $O(kN)$ pivot-sampled `SNS`, Bentley-Ottmann sweep-line crossings, and `StaticKdTree`-accelerated `NP1`/`NP2` via the selective `evaluate_metrics` / `evaluateMetrics` dispatcher.
+v6 introduces **Scale-Normalized Stress (`SNS`)**, which analytically solves for the optimal scalar scale $s^* = \frac{\sum w_{ij} d_{ij} \|x_i - x_j\|}{\sum w_{ij} \|x_i - x_j\|^2}$ in closed form, alongside $O(kN)$ pivot-sampled `SNS`, Bentley–Ottmann sweep-line crossings, and `StaticKdTree`-accelerated `NP1`/`NP2` via the selective `evaluate_metrics` / `evaluateMetrics` dispatcher.
 
 ### Python: Before & After
 
@@ -272,14 +298,19 @@ crossings = eg.crossing_number(graph, drawing)
 ```python
 import egraph as eg
 
-# Closed-form Scale-Normalized Stress (or use "sampled_sns" for large graphs)
+# Closed-form Scale-Normalized Stress (or MetricTarget.SampledScaleNormalizedStress for large graphs)
 sns = eg.scale_normalized_stress(graph, layout)
 
 # Or evaluate multiple metrics in one selective pass (skipping unrequested metrics)
 report = eg.evaluate_metrics(
     graph,
     layout,
-    ["sns", "np1", "np2", "crossing_number"],
+    [
+        eg.MetricTarget.ScaleNormalizedStress,
+        eg.MetricTarget.NeighborhoodPreservation1Hop,
+        eg.MetricTarget.NeighborhoodPreservation2Hop,
+        eg.MetricTarget.CrossingNumber,
+    ],
     num_pivots=64,
     num_samples=10_000,
     seed=42,
@@ -298,14 +329,18 @@ const rawStress = stress(graph, drawing); // Legacy O(N^3) all-pairs Warshall-Fl
 **After (v6):**
 
 ```ts
-import { evaluateMetrics, scaleNormalizedStress } from "egraph";
+import { MetricTarget, evaluateMetrics, scaleNormalizedStress } from "egraph";
 
 const sns = scaleNormalizedStress(graph, layout);
 
 const report = evaluateMetrics(
   graph,
   layout,
-  ["sns", "np2", "crossingNumber"],
+  [
+    MetricTarget.ScaleNormalizedStress,
+    MetricTarget.NeighborhoodPreservation2Hop,
+    MetricTarget.CrossingNumber,
+  ],
   { numPivots: 64, numSamples: 10_000, seed: 42 },
 );
 const record = report.toRecord();
@@ -342,9 +377,9 @@ for (const u of graph.nodeIndices()) {
 ```ts
 import init, {
   CsrGraph,
-  Layout2d,
+  FieldRepulsionBackend,
+  PivotMds,
   TFdpSolver,
-  pivotMdsInit,
   runProgressive,
 } from "egraph";
 
@@ -353,8 +388,12 @@ await init();
 
 // 2. Construct CSR graph in bulk (no per-node/per-edge FFI calls)
 const graph = CsrGraph.fromCsr(indptr, indices, weights, { directed: false, sanitize: true });
-const layout = pivotMdsInit(graph, { numPivots: 50, seed: 42 });
-const solver = new TFdpSolver(graph, { backend: "ibFft", iterations: 200, seed: 42 });
+const layout = new PivotMds({ numPivots: 50, seed: 42 }).generate(graph);
+const solver = new TFdpSolver(graph, {
+  backend: FieldRepulsionBackend.IbFft,
+  iterations: 200,
+  seed: 42,
+});
 
 // 3. Cooperative rAF loop with zero-copy linear-memory Float32Array view
 await runProgressive(
@@ -373,9 +412,9 @@ await runProgressive(
 
 ## Additional v6 Solver & Space Upgrades
 
-- **Track B Sparse Barrier SGD & GuMap**: Replace `SparseSgd.barrier(...).build_barrier_from_landmark_tables(...)` + manual scheduler loops with `SgdSolver.sparse_barrier_dog(graph, seed=42)` (or `SgdSolver.sparseBarrierDog(graph, { seed: 42 })` in WASM) and `SpatialIntruderRefiner(graph)` for 2D `StaticKdTree` post-refinement.
-- **Separated Force, Embedding, Multilevel & Edge-Bundling Solvers**: `TFdpSolver`, `IbUmapSolver`, `SnapTFdpSolver`, `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `Sgd2Solver`, `ForceAtlas2Solver`, `YifanHuSolver`, and `EdgePolylines.straight_line_from_graph(graph, layout)` + `FdebSolver(polylines)` (`step(polylines)` / `run(polylines)`, `polylines.edge_offsets()`, `polylines.points()`).
-- **Non-Euclidean Spaces**: Replace `DrawingHyperbolic2d`, `DrawingSpherical2d`, and `DrawingTorus2d` with `ManifoldLayout2d` (`"hyperbolic"`, `"hyperbolic_lorentz"` / `"hyperbolicLorentz"`, `"spherical"`, `"torus"`) + explicit `target="manifold2d"` on manifold-capable solvers (`SgdSolver`, `Sgd2Solver`, `PacmapGraphSolver`, `TsNetSolver`, `GuMapSolver`, `StressMajorizationSolver`, `KamadaKawaiSolver`, `FruchtermanReingoldSolver`).
+- **Sparse Barrier SGD & DoG Landmarks**: Replace `SparseSgd.barrier(...).build_barrier_from_landmark_tables(...)` + manual scheduler loops with `SgdSolver.sparse_barrier_dog(graph, seed=42)` (or `SgdSolver.sparseBarrierDog(graph, { seed: 42 })` in WASM) and `SpatialIntruderRefiner(graph)` for 2D `StaticKdTree` post-refinement.
+- **Separated Force, Embedding, Multilevel & Edge-Bundling Solvers**: `TFdpSolver`, `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `Sgd2Solver`, `ForceAtlas2Solver`, `YifanHuSolver`, and `EdgePolylines.straight_line_from_graph(graph, layout)` + `FdebSolver(polylines)` (`step(polylines)` / `run(polylines)`, `polylines.edge_offsets()`, `polylines.points()`).
+- **Non-Euclidean Spaces**: Replace `DrawingHyperbolic2d`, `DrawingSpherical2d`, and `DrawingTorus2d` with `ManifoldLayout2d` (`ManifoldKind.HyperbolicPoincare`, `ManifoldKind.HyperbolicLorentz`, `ManifoldKind.Spherical`, `ManifoldKind.Torus2d`) + explicit `target=TargetKind.Manifold2d` (`target: TargetKind.Manifold2d`) on manifold-capable solvers (`SgdSolver`, `Sgd2Solver`, `PacmapGraphSolver`, `TsNetSolver`, `GuMapSolver`, `StressMajorizationSolver`, `KamadaKawaiSolver`, `FruchtermanReingoldSolver`).
 
 ---
 
@@ -391,13 +430,13 @@ Between `alpha.8` and `6.0.0-alpha.9` (`6.0.0a9`), all cross-target API inconsis
 ### 2. Iteration Argument & Constructor Unification
 
 - **Fixed-iteration solvers -> `iterations`** (`iterations` in Python/WASM):
-  - `SgdSolver` (all 17 modes and `reset_schedule` / `resetSchedule`; replaces `t_max`), `TFdpSolver` (replaces `total_iterations` / `totalIterations`), `IbUmapSolver` & `GuMapSolver` (replaces `n_epochs` / `nEpochs`), `SpatialIntruderRefiner` (replaces `rounds`), `ForceAtlas2Solver`, `FruchtermanReingoldSolver`, `LinLogSolver`, `SelLayoutSolver`, `BackboneSolver`, `ScreenedPoissonRefiner`, `TwinDeclutterer`.
+  - `SgdSolver` (all modes and `reset_schedule` / `resetSchedule`; replaces `t_max`), `TFdpSolver` (replaces `total_iterations` / `totalIterations`), `IbUmapSolver` & `GuMapSolver` (replaces `n_epochs` / `nEpochs`), `SpatialIntruderRefiner` (replaces `rounds`), `ForceAtlas2Solver`, `FruchtermanReingoldSolver`, `LinLogSolver`, `SelLayoutSolver`, `BackboneSolver`, `ScreenedPoissonRefiner`, `TwinDeclutterer`.
   - Read-only progress getter `total_iterations` / `totalIterations` and temperature parameter `GemSolver.t_max` / `GemOptions.tMax` & `coarse_t_max` / `coarseTMax` remain unchanged.
 - **Convergent solvers -> `max_iterations` / `maxIterations`**:
   - `StressMajorizationSolver`, `KamadaKawaiSolver`, `GemSolver` (replaces `max_rounds` / `maxRounds`), `ClusterRefineSolver` (replaces `max_rounds` / `maxRounds`), `PrismOverlapRemoval`, `GTreeOverlapRemoval`, `AmgPcgSolver`, `kmeans_plus_plus`, `label_propagation`, and `spectral_clustering` (`max_eigen_iterations`, `kmeans_max_iterations`).
 - **Multi-stage / hierarchical solvers (structured names)**:
   - `TsNetSolver`: `stage_iterations` / `stageIterations` (replaces `iterations_stage1..3`).
-  - `SgdSolver.pacmap_graph*`: `phase_iterations` / `phaseIterations` (replaces `phase1_iters`..`phase3_iters`).
+  - `PacmapGraphSolver`: `phase_iterations` / `phaseIterations` (replaces `phase1_iters`..`phase3_iters`).
   - `YifanHuSolver`: `max_iterations_per_level` / `maxIterationsPerLevel`.
   - `MaxentStressSolver`: `stages`, `steps_per_stage` / `stepsPerStage`.
   - `GripSolver`: `rounds_min`, `rounds_max`.
@@ -406,8 +445,8 @@ Between `alpha.8` and `6.0.0-alpha.9` (`6.0.0a9`), all cross-target API inconsis
   - `GroupInABoxSolver`: `intra_iterations`, `fd_iterations`.
   - `SpatialRefinerConfig`: `iterations`, `sgd_iterations`.
 - **Standard `__new__(graph, ...)` & `seed = 42`**: Every graph solver provides `__new__(graph, ...)` alongside `@staticmethod from_*`, and all stochastic functions/solvers default to `seed = 42`.
-- **Decoupled `FdebSolver(graph)`**: `FdebSolver` no longer takes `layout` in its constructor; pass `Layout2d` or `LayoutNd` into `fdeb.step(layout)` / `fdeb.run_steps(layout, k)` / `fdeb.run(layout)`.
-- **Polymorphic `IterativeSolver` & `runProgressive`**: `step(layout)`, `run_steps(layout, steps)`, `run(layout)`, and WASM `runProgressive(solver, layout, ...)` accept `Layout2d`, `LayoutNd` (11 N-D solvers), and `ManifoldLayout2d` (6 manifold solvers) directly, removing `SgdSolver.step_manifold` / `run_steps_manifold` / `run_manifold`.
+- **Decoupled `FdebSolver` & `EdgePolylines`**: Pass `EdgePolylines` into `FdebSolver(polylines)` and run `step(polylines)` / `run_steps(polylines, steps)` / `run(polylines)`.
+- **Polymorphic `IterativeSolver` & `runProgressive`**: `step(layout)`, `run_steps(layout, steps)`, `run(layout)`, and WASM `runProgressive(solver, layout, ...)` accept `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d` directly, removing `SgdSolver.step_manifold` / `run_steps_manifold` / `run_manifold`.
 
 ### 3. `labels` Unification & 5 Zero-Copy Cluster Result Classes
 
@@ -418,33 +457,23 @@ Between `alpha.8` and `6.0.0-alpha.9` (`6.0.0a9`), all cross-target API inconsis
 
 ### 4. Unified `MetricReport` & Canonical Keys
 
-- `evaluate_metrics` / `evaluateMetrics` now accepts `Layout2d | LayoutNd | ManifoldLayout2d`, `labels`, `original_layout` / `originalLayout`, `sprawlter_half_widths` / `sprawlterHalfWidths`, and `sprawlter_half_heights` / `sprawlterHalfHeights`, returning a typed **`MetricReport`** across Rust, Python, and WASM (`to_dict(include_none=False)` + mapping access in Python; `toRecord()` omitting unrequested keys in WASM).
+- `evaluate_metrics` / `evaluateMetrics` accepts `Layout2d | Layout3d | LayoutNd | ManifoldLayout2d`, `labels`, `original_layout` / `originalLayout`, `sprawlter_half_widths` / `sprawlterHalfWidths`, and `sprawlter_half_heights` / `sprawlterHalfHeights`, returning a typed **`MetricReport`** across Rust, Python, and WASM (`to_dict(include_none=False)` + mapping access in Python; `toRecord()` omitting unrequested keys in WASM).
 - **Canonical Keys**: `distance_consistency`/`distanceConsistency`, `distribution_consistency`/`distributionConsistency`, `class_density_measure`/`classDensityMeasure`, `histogram_density_measure`/`histogramDensityMeasure`, `silhouette_score`/`silhouetteScore`, `calinski_harabasz_score`/`calinskiHarabaszScore`, `davies_bouldin_score`/`daviesBouldinScore`, `geodesic_distortion`/`geodesicDistortion`, `crossing_edges`/`crossingEdges`, `torus_crossing_number`/`torusCrossingNumber`, `crossing_edges_torus`/`crossingEdgesTorus`, `prism_sigma_dist`/`prismSigmaDist`, `prism_sigma_disp`/`prismSigmaDisp`, and `nor_oo_nni`/`nor_sp_ch_a`/`nor_gs_bb_iar`/`nor_nm_dm_imse`/`nor_el_rsd` (camelCase in WASM).
 - **`LayoutDegeneracy`**: Includes `excess_duplicate_ratio` / `excessDuplicateRatio` and `near_collision_ratio` / `nearCollisionRatio`.
-- **`landmark_stratified_rta_from_landmarks`**: Accepts `float64`/`float32`/`uint32` landmark distance arrays and maps `+inf` / `Infinity` safely across 2D, N-D, and manifold layouts.
-- **Additional Standalone Metrics**: `adjusted_patch_nig_detail`, `histogram_density_measure`, `sprawlter_nn_radii`, `geodesic_distortion`, `scale_normalized_stress*_detail`, `scale_normalized_stress_from_pairs`, `ideal_edge_lengths_from_distances`, `ideal_edge_lengths_scaled`, `crosslessness_from_count`, and `max_crossing_pairs`.
 
 ### 5. Safety & Quality Defaults
 
-- **`ForbidOverlapRemoval`**: Default `variant` is now `"sparse_forbid"` (`O(N log N)` sparse active set).
+- **`ForbidOverlapRemoval`**: Default `variant` is `ForbidVariant.SparseForbid` ($O(N \log N)$ sparse active set).
 - **`GemSolver`**: Default `max_iterations` is `min(4 * N, 400)` (preventing quadratic runaway on large graphs).
 - **`TsNetSolver`**:
-  - Default `"fft"` backend uses `interpolation_order = 3` (cubic) and `learning_rate_divisor = 3.0`.
-  - New `backend="auto"` (`TsNetBackend::Auto`) automatically selects `"exact"` for `N <= 256` and `"linear_fft"` for `N > 256` (inspect via `.resolved_backend` / `.resolvedBackend`).
-  - New `TsNetSolver.from_graph_row_normalized` (`fromGraphRowNormalized`) supports both `"degree_ordered_hub_suppressed"` (`DegreeOrderedHubSuppressed`) and `"two_step_random_walk"` (`"twoStepRandomWalk"` / `TwoStepRandomWalk`), and `TsNetStage` + `from_probabilities_with_stages` enable custom multi-stage schedules. Per-target defaults differ intentionally: Python `from_graph_row_normalized` defaults to `w2=0.35`, `max_2hop_per_node=32`, `mode="degree_ordered_hub_suppressed"`, whereas WASM `fromGraphRowNormalized` (and Rust `from_graph_row_normalized*`) defaults to `w2=0.5`, `max2hopPerNode=None`, `mode="twoStepRandomWalk"` (pass explicit parameters for cross-target parity).
-- **`ScreenedPoissonField2d` & `ScreenedPoissonRefiner`**: Default `grid_size = 512` (`gridSize = 512`), `density_grid()` / `densityGrid()` accessor, and 4-scalar `evaluate_in_bounds(layout, min_x, min_y, max_x, max_y)` (`evaluateInBounds(layout, minX, minY, maxX, maxY)`).
+  - Default `FitFft` backend uses `InterpolationOrder.Cubic` (`3`) and `learning_rate_divisor = 3.0`.
+  - `TsNetBackend.Auto` automatically selects `Exact` for `N <= 256` and `LinearFft` for `N > 256` (inspect via `.resolved_backend` / `.resolvedBackend`).
+  - `TsNetSolver.from_graph_row_normalized` (`fromGraphRowNormalized`) supports both `TwoHopSamplingMode.DegreeOrderedHubSuppressed` and `TwoHopSamplingMode.TwoStepRandomWalk`, and `TsNetStage` + `from_probabilities_with_stages` enable custom multi-stage schedules.
+- **`ScreenedPoissonField2d` & `ScreenedPoissonRefiner`**: Default `grid_size = 512` (`gridSize = 512`), `density_grid()` / `densityGrid()` accessor, and 4-scalar `evaluate_in_bounds(layout, min_x, min_y, max_x, max_y)`.
 - **`compute_effective_resistances` & `resistance_curvature_flow`**: Safer default exact cutoff `exact_max_nodes = 256` and `jl_dim = 128`.
 - **`SgdSolver` Pair Constructors & `max_mu`**:
-  - `SgdSolver.from_pairs` and `SgdSolver.from_pairs_with_hinges` now enforce keyword-only optional arrays (`dji`, `wij`, `wji`, etc.) in Python and optional `springDji`/`springWij`/`springWji`/`hingeDji`/`hingeWij`/`hingeWji` in WASM; `SgdSolver.from_packed_symmetric` / `fromPackedSymmetric` adds packed symmetric pair input.
+  - `SgdSolver.from_pairs` and `SgdSolver.from_pairs_with_hinges` enforce keyword-only optional arrays (`dji`, `wij`, `wji`, etc.) in Python and optional `springDji`/`springWij`/`springWji`/`hingeDji`/`hingeWij`/`hingeWji` in WASM; `SgdSolver.from_packed_symmetric` / `fromPackedSymmetric` adds packed symmetric pair input.
   - Default `max_mu = None` (no hidden `mu <= 0.1` clamp).
-
-### 6. Core Data Buffers, 3D/N-D, Manifolds, Constraints & Ecosystem Helpers
-
-- **`CsrGraph` & Neighborhood CSR**: `KnnGraph.indptr` and `SparseProbabilities.indptr` now return `uint32` / `Uint32Array`, and `SparseProbabilities.from_csr` / `fromCsr` constructs sparse probability matrices directly. `CsrGraph` adds `__len__`, `edges()`, `has_edge()`, `edge_weight()`, `is_connected()`, and `weight_dtype` (`numNodes()`/`length`/`edges()`/`hasEdge()`/`edgeWeight()`/`isConnected()`/`weightDtype` in WASM).
-- **3D / N-D Engine**: `LayoutNd` renames `.dim` to `.dims` (adding `copy()`, `get()`, `set()`, `normalize_std()`), paired with `ArenaOctree3d`, `DynamicKdTree`, and 11 N-D-capable solvers.
-- **Non-Euclidean Manifolds**: `ManifoldLayout2d` removes `.manifold` and Python `.len()` (retaining `.kind` and `__len__` / `numNodes` / `len()`), adds `"hyperbolic_lorentz"` + `to_poincare_layout()`, `ManifoldMetric` (`scale`, `aspect`, `metric()`, `set_scale()`, `set_aspect()`, `set_torus_extents()`, `rescale_geodesic()`), `torus_spectral_phase_init`, `torus_auto_pan`, `torus_edge_segments`, `torus_layout_edge_segments`, geodesic crossings (`spherical_crossing_number`, `crossing_edges_spherical`, `hyperbolic_crossing_number`, `crossing_edges_hyperbolic`, `torus_crossing_number`, `crossing_edges_torus`), and `SgdSolver.reset_schedule` / `run_schedule_window`.
-- **Constraints & Decluttering**: `TwinDeclutterer` / `declutter_twins_2d`, `transitive_reduction` (removing legacy `remove_cycle`), and in-place `project_1d` returning `None` / `void`.
-- **Interop, Datasets & Linalg**: `egraph.interop` adds `to_igraph` and extends `to_networkx(graph, layout=...)` to `Layout2d | LayoutNd | ManifoldLayout2d`; `egraph` adds `list_datasets`, `dataset_catalog`, `dataset_info`, 7 synthetic graph generators, `DijkstraWorkspace` (`dijkstra_single_source`, `all_pairs_dijkstra`), `classical_mds` / `pivot_mds` (`rd_mds(..., degree_normalize=True)`), Laplacian builders, and `ChebyshevDogKernel`.
 
 ---
 
@@ -457,7 +486,7 @@ The v6 API Freeze hardens Rust traits, eliminates runtime layout/backend multipl
 - **Promoted Backend Type Parameter**: `TsNetSolver<L, B>`, `TFdpSolver<L, B>`, `ForceAtlas2Solver<L, B>`, `LinLogSolver<L, B>`, `YifanHuSolver<L, B>`, `FruchtermanReingoldSolver<L, B>`, `MaxentStressSolver<L, B>`, and `StressMajorizationSolver<L, S>` carry their repulsion/solver backend as a type parameter `B` (defaulted via `DefaultTsNetBackend`, `DefaultTFdpBackend`, `DefaultForceBackend`, `DefaultFrBackend`, `DefaultMaxentBackend`, `DefaultStressStrategy`).
 - **Backend Structs & Parameter Separation**: `use_barnes_hut: bool` and runtime backend enums are removed from `*Config`. Parameters live on the backend structs themselves (`BarnesHut::new(theta)`, `FitFft::new(...)`, `LinearFft::new(...)`, `IbFft::new(...)`, `Grid`, `Exact`, `Auto2d`, `Auto3d`, `EuclideanPcg`, `GeodesicGradient`), leaving `Exact` free of unused fields.
 - **Compile-Time Fail Fast**: Repulsion traits (`TsNetRepulsion<L>`, `TFdpRepulsion<L>`, `ForceRepulsion<L>`, `FrRepulsion<L>`, `MaxentRepulsion<L>`, `StressMajorizationStrategy<L>`, open `RepulsionBackend<L>`) are implemented only for valid `(L, B)` pairs—e.g. `ForceAtlas2Solver::<LayoutNd<f64>, BarnesHut>` and `TsNetSolver::<Layout3d<f64>, FitFft>` are compile errors, while `ForceAtlas2Solver::<LayoutNd<f64>>::new(&g, cfg)` resolves to `Exact` automatically.
-- **Open `SurfaceLayout` Extension & Disambiguation**: External crates (such as future `egraph-surface`) can implement `RiemannianLayout` and `RepulsionBackend<SurfaceLayout>` / solver repulsion traits without modifying `egraph`. Because `Exact` and `BarnesHut` exist per domain, access them via `egraph::layout::{neighbor,force,stress}::{Exact, BarnesHut}` (other backends and `Default*` traits are re-exported directly under `egraph::layout::*` and `egraph::prelude::*`).
+- **Open `SurfaceLayout` Extension & Disambiguation**: External crates can implement `RiemannianLayout` and `RepulsionBackend<SurfaceLayout>` / solver repulsion traits without modifying `egraph`. Because `Exact` and `BarnesHut` exist per domain, access them via `egraph::layout::{neighbor,force,stress}::{Exact, BarnesHut}` (other backends and `Default*` traits are re-exported directly under `egraph::layout::*` and `egraph::prelude::*`).
 
 ```rust
 use egraph::core::{CsrGraph, IterativeSolver, Layout3d, LayoutNd};
@@ -484,7 +513,7 @@ tsnet.run(&mut l_3d)?;
 
 - **4-Layer Geometry Hierarchy**: Open `LayoutStorage` -> `MetricSpace` -> `RiemannianLayout` (adds `exp_map_and_transport(&mut self, i, delta, vec)` so `parallel_transport_into` runs *before* `exp_map`) -> sealed `EuclideanLayout` (`Layout2d<S>`, `Layout3d<S>`, `LayoutNd<S>`).
 - **`Layout3d<S>`**: First-class 3D buffer (SoA in Rust, zero-copy `(N, 3)` in Python, interleaved `Float32Array` `coordsView()` in WASM).
-- **`EdgePolylines<L>` & `FdebSolver`**: `FdebSolver` now mutates `EdgePolylines<L>` (`IterativeSolver<Target = EdgePolylines<L>>`) rather than `CsrGraph` + `Layout*`. Construct polylines via `EdgePolylines::straight_line_from_graph(&graph, &layout)` (Python: `EdgePolylines.straight_line_from_graph(graph, layout)`; WASM: `EdgePolylines.straightLineFromGraph(graph, layout)`), then pass `polylines` into `FdebSolver`.
+- **`EdgePolylines<L>` & `FdebSolver`**: `FdebSolver` mutates `EdgePolylines<L>` (`IterativeSolver<Target = EdgePolylines<L>>`) rather than `CsrGraph` + `Layout*`. Construct polylines via `EdgePolylines::straight_line_from_graph(&graph, &layout)` (Python: `EdgePolylines.straight_line_from_graph(graph, layout)`; WASM: `EdgePolylines.straightLineFromGraph(graph, layout)`), then pass `polylines` into `FdebSolver`.
 - **Shared Extents & Pinning (`egraph-core`)**: `NodeExtents2d<'a, S>`, `NodeShape2d<S>`, and `PinMask` unify bounding-shape and fixed-node inputs.
 - **28-Crate Workspace & `petgraph` Removal**: `crates/petgraph`, `crates/spatial`, and `crates/layout` are deleted (`egraph::spatial` and `egraph::layout` live on the `egraph` facade); `crates/cluster` is renamed to `crates/clustering`; `crates/edge-routing`, `crates/layout-embedding`, `crates/layout-refine`, and `crates/layout-composite` are added; `egraph-{ffi,python,wasm,cli}` set `publish = false`. `CsrGraph<()>` removes `W: Scalar` bounds from unweighted topology functions, and `CsrGraphBuilder` replaces `petgraph::Graph` incremental construction:
 
@@ -498,26 +527,28 @@ builder.add_edge(u, v, 1.5)?;
 let graph: CsrGraph<f64> = builder.build(true)?;
 ```
 
-### 3. Policy 1A `target`, `ManifoldKind` Lock & Separated Classes
+### 3. Explicit `target`, `ManifoldKind` Lock & Separated Classes
 
-- **Explicit `target` in Python & WASM**: Multi-space solvers accept `target="layout2d" | "layout3d" | "layout_nd" | "manifold2d"` in Python (`"layoutNd"` in WASM), defaulting to `"layout2d"`. Incompatible `(target, backend)` pairs (e.g. `target="layout3d", backend="fit_fft"` or `target="layout_nd", backend="barnes_hut"`) fail fast at construction (`UnsupportedOperationError` / `Error.code === "UnsupportedOperation"`). `LayoutNd` no longer branches on `dims == 3` (use `Layout3d` + `target="layout3d"` for 3D Barnes-Hut). Manifold solvers lock `ManifoldKind` on first `validate_target`/`step`.
+- **Explicit `target` in Python & WASM**: Multi-space solvers accept `target=TargetKind.Layout2d | TargetKind.Layout3d | TargetKind.LayoutNd | TargetKind.Manifold2d` (WASM: `target: TargetKind.*`), defaulting to `TargetKind.Layout2d`. Incompatible `(target, backend)` pairs (e.g. `target=TargetKind.Layout3d, backend=TsNetBackend.FitFft` or `target=TargetKind.LayoutNd, backend=ForceBackend.BarnesHut`) fail fast at construction (`UnsupportedOperationError` / `Error.code === "UnsupportedOperation"`). `LayoutNd` no longer branches on `dims == 3` (use `Layout3d` + `TargetKind.Layout3d` for 3D Barnes–Hut). Manifold solvers lock `ManifoldKind` on first `validate_target`/`step`.
 - **Separated SGD Classes**: `SgdSolver` retains stress/barrier/pair-buffer engines (including `SgdSolver::from_pair_buffer` with `SgdPairBuffer<S>`). Six algorithms move to standalone classes across Rust, Python, and WASM: `Sgd2Solver`, `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, and `SnapTFdpSolver`. `FieldLayoutSolver` splits into `TFdpSolver` and `IbUmapSolver`, and `ContinuousFdp` is removed.
 - **`LayoutGenerator` & `LayoutTransform`**: `PivotMds`, `ClassicalMds`, `Hde`, `RdMds`, `KorenSpectral`, `CoarseBackbone`, and `SfcLayout` (replacing `SfcLayoutSolver`) implement `LayoutGenerator` (`.generate()` in Rust/Python; `.generate(graph)` in WASM for MDS/spectral generators). `PfsPrimeOverlapRemoval` and `TwinDeclutterer` implement `LayoutTransform` (`.apply(layout)` instead of `.run(layout)`).
 
 ### 4. Python & WASM/TS Freeze Contracts
 
-| Area | `alpha.9` | API Freeze |
+| Area | `alpha.9` | Current API |
 |---|---|---|
-| **Python errors** | Plain `ValueError` | `EgraphError(ValueError)` + 7 subclasses (`InvalidInputError`, `DimensionMismatchError`, `IndexOutOfBoundsError(EgraphError, IndexError)`, `InvalidCsrError`, `NonFiniteValueError`, `UnsupportedOperationError`, `NumericalBreakdownError`) |
-| **Python signatures** | Long positional arg lists | `*` keyword-only hyperparameters across 27 functions/constructors; `Protocol`/`TypedDict`/`Literal` in `.pyi` (`LayoutStorage`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`) |
-| **Python results** | Raw `tuple` / `dict[str, Any]` | Frozen Result classes (`KnnBuildResult` `.knn/.k2_deg/.stats`, `RhghLandmarksResult`, `AmgSolveResult`, `AmgBatchSolveResult`, `SpectralFilterProjection`, `MetricReport`, `PartitionAgreement`, `NorMetrics`, `ClusterAreaReport`, `LayoutDegeneracy`, `SpectralMomentStats`, `ScreenedPoissonOutput`, `SpatialRefinerStats`) |
-| **WASM options & tokens** | Positional args; mixed `snake_case` | Trailing `{ ...options }` across 34+ functions (`generateSbmGraph`, `pivotMds`, `pivotMdsInit`, `evaluateMetrics`, etc.); strict `camelCase` (`"barnesHut"`, `"fitFft"`, `"linearFft"`, `"ibFft"`, `"twoStepRandomWalk"`, `"degreeOrderedHubSuppressed"`, `"symmetricNormalized"`, `"adaptive2hop"`, `"hyperbolicPoincare"`, `"hyperbolicLorentz"`) |
-| **WASM errors, seeds & CSR** | `JsError`; `number` seeds; silent `f64` coerce | `Result<T, JsValue>` with `.code: EgraphErrorCode`; `seed?: number \| bigint` (`BigInt` 64-bit parity); strict `weightDtype: "float32"` validation |
+| **Python errors** | Plain `ValueError` | `EgraphError(ValueError)` + 9 subclasses (`InvalidInputError`, `DimensionMismatchError`, `IndexOutOfBoundsError(EgraphError, IndexError)`, `InvalidCsrError`, `NonFiniteValueError`, `UnsupportedOperationError`, `NumericalBreakdownError`, `BackendUnavailableError`, `DeviceLimitExceededError`) |
+| **Python signatures** | Long positional arg lists | `*` keyword-only hyperparameters across 27 functions/constructors; `Protocol`/`TypedDict` in `.pyi` (`LayoutStorage`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`); 34 native enum classes |
+| **Python results** | Raw `tuple` / `dict[str, Any]` | Frozen Result classes (`KnnBuildResult`, `RhghLandmarksResult`, `AmgSolveResult`, `AmgBatchSolveResult`, `SpectralFilterProjection`, `MetricReport`, `PartitionAgreement`, `NorMetrics`, `ClusterAreaReport`, `LayoutDegeneracy`, `SpectralMomentStats`, `ScreenedPoissonOutput`, `SpatialRefinerStats`) |
+| **WASM options & enums** | Positional args; string modes | Trailing `{ ...options }` across 34+ functions; 34 native `#[wasm_bindgen]` enums (`TargetKind`, `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.) |
+| **WASM errors, seeds & CSR** | `JsError`; `number` seeds; silent `f64` coerce | `Result<T, JsValue>` with `.code: EgraphErrorCode`; `seed?: number \| bigint` (`BigInt` 64-bit parity); strict `WeightDtype.Float32` validation |
 
 ---
 
 ## Further Reading
 
+- [Algorithm & Feature Paper Mapping](PAPER_MAPPING.md)
 - [Python README](../crates/python/README.md)
 - [WASM README](../crates/wasm/README.md)
-- [v6 Release Plan](archive/V6_RELEASE_PLAN.md)
+- [API Freeze Specification](V6_API_FREEZE_SPEC.md)
+- [Archived v6 Release Plan](archive/V6_RELEASE_PLAN.md)

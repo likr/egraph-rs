@@ -31,9 +31,9 @@ fn main() -> Result<(), CoreError> {
         PivotMdsConfig::new().with_num_pivots(6).with_seed(42),
     )
     .generate()?;
-    let mut solver = TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(
+    let mut solver = TFdpSolver::<Layout2d<f64>>::new(
         &graph,
-        TsNetConfig::pure_2hop(),
+        TFdpConfig::new().with_iterations(200).with_seed(42),
     )?;
     solver.run(&mut layout)?;
 
@@ -91,5 +91,6 @@ fn run_3d_and_polylines(graph: &CsrGraph<f64>) -> Result<(), CoreError> {
 - **Strictly Single-Threaded Pure Rust**: Zero `rayon`, `std::thread`, Web Workers, GPU, or C/Fortran FFI dependencies.
 - **Deterministic**: All stochastic initializers, solvers, and metrics accept explicit `u64` seeds (`DeterministicRng`).
 - **Cooperative Execution**: Iterative solvers implement `IterativeSolver` (`step()`, `run_steps(k)`, `run()`, `status()`).
+- **Paper Correspondence**: [Algorithm & Feature Paper Mapping](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md)
 - **Documentation**: [API docs on docs.rs](https://docs.rs/egraph-rs) | [Repository](https://github.com/likr/egraph-rs/tree/master/crates/egraph)
 - **License**: MIT ([LICENSE](https://github.com/likr/egraph-rs/blob/master/crates/egraph/LICENSE)).

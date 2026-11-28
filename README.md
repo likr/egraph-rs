@@ -4,14 +4,14 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 
 ## Highlights (v6)
 
-- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `float64`/`float32` edge weights, no host-object payloads), `Layout2d`, `Layout3d`, `LayoutNd` (`dims`), `ManifoldLayout2d`, and `EdgePolylines`.
-- **Track A (Near-Linear Adaptive tsNET)**: `TsNetSolver.pure_2hop` (exact CSR 1+2-hop + node-wise adaptive perplexity) and `TsNetSolver.from_graph_row_normalized` (`TwoStepRandomWalk` $A_1 + w_2 A_2$ affinity) with typed Option 1 backends (`"auto"`, `"auto2d"` for 2D, `"auto3d"` for 3D, `"fit_fft"`, `"linear_fft"`, `"barnes_hut"`, `"exact"`).
-- **Track B ($O(|E|)$ Chebyshev DoG, Sparse Barrier SGD & GuMap)**: Regularized Chebyshev DoG Varadhan landmarks (`ChebyshevDogKernel`, `DogVaradhanLandmarks`), 3-tier `SgdSolver.sparse_barrier_dog`, `GuMapSolver`, `IbUmapSolver`, separated embedding solvers (`PacmapGraphSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `Sgd2Solver`), `TFdpSolver`, and 2D `StaticKdTree` `SpatialIntruderRefiner`.
-- **3D & $N$-Dimensional Engine**: `Layout3d` (`target="layout3d"` with Barnes-Hut `ArenaOctree3d`), `LayoutNd` (`target="layout_nd"` / `"layoutNd"`, `DynamicKdTree`), and explicit `target`-selected solvers (`SgdSolver`, `Sgd2Solver`, `PacmapGraphSolver`, `TsNetSolver`, `GuMapSolver`, `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `FruchtermanReingoldSolver`, `LinLogSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `TFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver`, plus `FdebSolver` on `EdgePolylines`).
-- **Non-Euclidean Manifold Engine**: `ManifoldLayout2d` across `"hyperbolic"` / `"hyperbolicPoincare"` (Poincaré disk), `"hyperbolic_lorentz"` / `"hyperbolicLorentz"` (Lorentz hyperboloid + `to_poincare_layout`), `"spherical"` ($S^2$), and `"torus"` ($T^2$ with `torus_spectral_phase_init` and `torus_auto_pan`), physical `ManifoldMetric` (`scale`, `aspect`, `rescale_geodesic`), `target="manifold2d"` solvers (`SgdSolver`, `Sgd2Solver`, `PacmapGraphSolver`, `TsNetSolver`, `GuMapSolver`, `StressMajorizationSolver`, `KamadaKawaiSolver`, `FruchtermanReingoldSolver`), `geodesic_distortion`, and hyperbolic/spherical/torus geodesic crossings.
-- **Unified Force, Multilevel, Edge Routing & Constraints**: `ForceAtlas2Solver`, `YifanHuSolver`, `MaxentStressSolver`, `GripSolver`, `GemSolver`, `SelLayoutSolver`, `BackboneSolver`, `GroupInABoxSolver`, `ClusterRefineSolver`, `EdgePolylines` + `FdebSolver(polylines)`, `LayoutGenerator` initializers (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `CoarseBackbone`, `SfcLayout`), `PrismOverlapRemoval`, `GTreeOverlapRemoval`, `ForbidOverlapRemoval` (default `"sparse_forbid"`), `LayoutTransform` passes (`PfsPrimeOverlapRemoval`, `TwinDeclutterer` `.apply()`), `ScreenedPoissonField2d` / `ScreenedPoissonRefiner`, `transitive_reduction`, and `NodeExtents2d` / `PinMask` / `SeparationConstraint`.
-- **Community Detection (5 Zero-Copy Result Classes)**: `louvain_communities` (`LouvainResult`), `leiden_communities` (`LeidenResult`), `kmeans_plus_plus` (`KMeansResult`), `label_propagation` (`LabelPropagationResult`), and `spectral_clustering` (`SpectralClusteringResult`), plus `coarsen_graph` and `coarse_backbone_init`.
-- **Selective Quality Metrics (`MetricReport`)**: `evaluate_metrics` returning `MetricReport` across 2D, $N$-D, and manifold spaces—including Scale-Normalized Stress (`SNS` and pivot-sampled `SNS`), `geodesic_distortion`, Bentley-Ottmann sweep-line crossings, `NP1`/`NP2`, `S_RNG`/`S_GG`, `G-CAF`, `NOR`, `sprawlter_nn`, and cluster separation baselines.
+- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `f64`/`f32` edge weights, no host-object payloads), `Layout2d`, `Layout3d`, `LayoutNd` (`dims`), `ManifoldLayout2d`, and `EdgePolylines`.
+- **Published Layout Engines**: Full-stress, random-pair, Ortmann sparse stress, and Omega SGD (`SgdSolver`), `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `TsNetSolver` (with typed `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, and `Exact` backends), `TFdpSolver` (`IbFft`), `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, `BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`, and `ClusterRefineSolver`.
+- **3D & $N$-Dimensional Engine**: `Layout3d` (`TargetKind.Layout3d` with Barnes–Hut `ArenaOctree3d`), `LayoutNd` (`TargetKind.LayoutNd`, `DynamicKdTree`), and explicit `target`-selected solvers plus `FdebSolver` on `EdgePolylines`.
+- **Non-Euclidean Manifold Engine**: `ManifoldLayout2d` across `ManifoldKind.HyperbolicPoincare` (Poincaré disk), `ManifoldKind.HyperbolicLorentz` (Lorentz hyperboloid + `to_poincare_layout`), `ManifoldKind.Spherical` ($S^2$), and `ManifoldKind.Torus2d` ($T^2$ with `torus_auto_pan`), physical `ManifoldMetric` (`scale`, `aspect`, `rescale_geodesic`), `TargetKind.Manifold2d` solvers, `geodesic_distortion`, and hyperbolic/spherical/torus geodesic crossings.
+- **Initializers, Overlap Removal, Edge Routing & Constraints**: `LayoutGenerator` initializers (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `SfcLayout`), `EdgePolylines` + `FdebSolver(polylines)`, `PrismOverlapRemoval`, `GTreeOverlapRemoval`, `ForbidOverlapRemoval`, `PfsPrimeOverlapRemoval`, `transitive_reduction`, and `NodeExtents2d` / `PinMask` / `SeparationConstraint`.
+- **Advanced & Experimental Research Extensions**: Optional `egraph-rs` extensions including `TsNetSolver.pure_2hop`, `TsNetSolver.from_graph_row_normalized`, `ChebyshevDogKernel`, `DogVaradhanLandmarks`, `SgdSolver.sparse_barrier_dog`, `PacmapGraphSolver`, `SpatialIntruderRefiner`, `ScreenedPoissonRefiner`, `TwinDeclutterer`, `CoarseBackbone`, and `cluster_area_faithfulness` (`G-CAF`). See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the complete literature correspondence table.
+- **Community Detection (5 Zero-Copy Result Classes)**: `louvain_communities` (`LouvainResult`), `leiden_communities` (`LeidenResult`), `kmeans_plus_plus` (`KMeansResult`), `label_propagation` (`LabelPropagationResult`), and `spectral_clustering` (`SpectralClusteringResult`), plus `coarsen_graph`.
+- **Selective Quality Metrics (`MetricReport`)**: `evaluate_metrics` returning `MetricReport` across 2D, $N$-D, and manifold spaces—including Scale-Normalized Stress (`SNS`), `geodesic_distortion`, Bentley–Ottmann sweep-line crossings, `NP1`/`NP2`, `S_RNG`/`S_GG`, `NOR`, `sprawlter_nn`, and cluster separation baselines.
 - **Linear Algebra, Datasets & Interop**: `CsrMatrix`, `AmgPcgSolver`, `compute_effective_resistances`, `resistance_curvature_flow`, `DijkstraWorkspace`, `classical_mds` / `pivot_mds` / `hde` / `rd_mds`, `list_datasets` + 7 synthetic generators, and `egraph.interop` (`from_scipy_csr`/`to_scipy_csr`, `from_networkx`/`to_networkx`, `from_igraph`/`to_igraph`).
 - **Strictly Single-Threaded & Deterministic**: Pure CPU Rust with explicit `seed=42` defaults, zero `rayon` / `std::thread` / Web Workers / `SharedArrayBuffer`, and cooperative `step()` / `run_steps()` / `run()` execution.
 
@@ -40,7 +40,7 @@ fn main() -> Result<(), CoreError> {
     )
     .generate()?;
 
-    TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(&graph, TsNetConfig::pure_2hop())?
+    TFdpSolver::<Layout2d<f64>>::new(&graph, TFdpConfig::new().with_iterations(200).with_seed(42))?
         .run(&mut layout)?;
 
     let report = evaluate_metrics(
@@ -78,12 +78,12 @@ indptr = np.array([0, 2, 4, 6, 8, 10, 12], dtype=np.uint32)
 indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
 graph = eg.CsrGraph.from_csr(indptr, indices)
 
-# Initialize with normalized PivotMDS and run Track A Pure 1+2-Hop Adaptive tsNET
-layout = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
-solver = eg.TsNetSolver.pure_2hop(
+# Initialize with PivotMDS and optimize with bounded Student-t FDP (Zhong et al., 2023)
+layout = eg.PivotMds(graph, num_pivots=6, seed=42).generate()
+solver = eg.TFdpSolver(
     graph,
-    backend="auto",
-    stage_iterations=(30, 30, 40),
+    backend=eg.FieldRepulsionBackend.Auto,
+    iterations=200,
     seed=42,
 )
 solver.run(layout)
@@ -91,8 +91,16 @@ solver.run(layout)
 # Zero-copy NumPy view (shape: (6, 2))
 coords = layout.coords(copy=False)
 
-# Selective MetricReport evaluation
-report = eg.evaluate_metrics(graph, layout, ["sns", "np2", "crossing_number"])
+# Selective MetricReport evaluation using typed MetricTarget enums
+report = eg.evaluate_metrics(
+    graph,
+    layout,
+    [
+        eg.MetricTarget.ScaleNormalizedStress,
+        eg.MetricTarget.NeighborhoodPreservation2Hop,
+        eg.MetricTarget.CrossingNumber,
+    ],
+)
 print(report.scale_normalized_stress, report.neighborhood_preservation_2hop, report.crossing_number)
 
 # Convert to NetworkX or python-igraph with attached coordinates
@@ -100,21 +108,21 @@ nx_g = to_networkx(graph, layout=layout)
 ig_g = to_igraph(graph, layout=layout)
 ```
 
-For 3D, $N$-D, non-Euclidean manifolds, and edge bundling, specify `target=` (or `EdgePolylines` for `FdebSolver`):
+For 3D, $N$-D, non-Euclidean manifolds, and edge bundling, specify typed `TargetKind` / `ManifoldKind` enums (or `EdgePolylines` for `FdebSolver`):
 
 ```python
 layout_3d = eg.Layout3d.init(graph.num_nodes, seed=42)
-eg.ForceAtlas2Solver(graph, target="layout3d", iterations=100, seed=42).run(layout_3d)
+eg.ForceAtlas2Solver(graph, target=eg.TargetKind.Layout3d, iterations=100, seed=42).run(layout_3d)
 
-lorentz = eg.ManifoldLayout2d.init("hyperbolic_lorentz", graph.num_nodes, seed=42)
-eg.SgdSolver.full(graph, target="manifold2d", iterations=60, seed=42).run(lorentz)
+lorentz = eg.ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicLorentz, graph.num_nodes, seed=42)
+eg.SgdSolver.full(graph, target=eg.TargetKind.Manifold2d, iterations=60, seed=42).run(lorentz)
 poincare = lorentz.to_poincare_layout()
 
 polylines = eg.EdgePolylines.straight_line_from_graph(graph, layout)
 eg.FdebSolver(polylines, cycles=4, steps_per_cycle=20).run(polylines)
 ```
 
-See [crates/python/README.md](crates/python/README.md) and the [Python Sphinx Documentation](https://egraph-py-docs.netlify.app/) for full Python usage, and [notebooks/README.md](notebooks/README.md) for 9 interactive Google Colab tutorials.
+See [crates/python/README.md](crates/python/README.md) and the [Python Sphinx Documentation](https://egraph-py-docs.netlify.app/) for full Python usage, and [notebooks/README.md](notebooks/README.md) for interactive Google Colab tutorials.
 
 ## Quick Start (WebAssembly / TypeScript)
 
@@ -125,24 +133,34 @@ npm install egraph
 ```ts
 import init, {
   CsrGraph,
-  TsNetSolver,
+  FieldRepulsionBackend,
+  MetricTarget,
+  PivotMds,
+  TFdpSolver,
   evaluateMetrics,
-  pivotMdsInit,
   runProgressive,
 } from "egraph";
 
 await init();
 
 const graph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
-const layout = pivotMdsInit(graph, { numPivots: 4, seed: 42 });
-const solver = TsNetSolver.pure2Hop(graph, { backend: "auto2d", seed: 42 });
+const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
+const solver = new TFdpSolver(graph, {
+  backend: FieldRepulsionBackend.IbFft,
+  iterations: 200,
+  seed: 42,
+});
 
 await runProgressive(solver, layout, () => {
   const xy = layout.coordsView(); // Zero-copy Float32Array over WASM linear memory
   console.log(xy[0], xy[1]);
 }, { frameBudgetMs: 10 });
 
-const report = evaluateMetrics(graph, layout, ["sns", "np2", "crossingNumber"]);
+const report = evaluateMetrics(graph, layout, [
+  MetricTarget.ScaleNormalizedStress,
+  MetricTarget.NeighborhoodPreservation2Hop,
+  MetricTarget.CrossingNumber,
+]);
 console.log(report.toRecord());
 ```
 
@@ -153,16 +171,18 @@ See [crates/wasm/README.md](crates/wasm/README.md) for browser, bundler, and Nod
 Build and invoke the single-threaded CLI (`layout`, `metrics`, `cluster`, `bench`):
 
 ```bash
-cargo run --release -p egraph-cli -- layout --dataset karate --method tsnet-rn --output layout.json
-cargo run --release -p egraph-cli -- layout --dataset lesmis --method sgd-barrier-dog --overlap-removal twin-declutter
+cargo run --release -p egraph-cli -- layout --dataset karate --method t-fdp --output layout.json
+cargo run --release -p egraph-cli -- layout --dataset lesmis --method sgd-full --overlap-removal prism
 cargo run --release -p egraph-cli -- layout --dataset karate --method sgd-full --manifold hyperbolic-lorentz
 cargo run --release -p egraph-cli -- layout --dataset karate --method fa2 --dims 3
 cargo run --release -p egraph-cli -- metrics --dataset karate --layout layout.json --targets sns,np2,crossings
 cargo run --release -p egraph-cli -- cluster --dataset karate --method leiden-mod
-cargo run --release -p egraph-cli -- bench --dataset 1138_bus --method tsnet-pure2hop
+cargo run --release -p egraph-cli -- bench --dataset 1138_bus --method sgd-ortmann
 ```
 
 ## Workspace Structure (28 Crates)
+
+`egraph-rs` consists of **28 workspace crates**: **24 publishable library crates** (including the `egraph-rs` facade crate exposing `[lib] name = "egraph"`) and **4 non-publishable crates** (`egraph-ffi`, `egraph-cli`, `egraph-python`, `egraph-wasm`):
 
 ```text
 egraph-rs/
@@ -195,13 +215,13 @@ egraph-rs/
 │   ├── cli/                     # egraph-cli (publish=false): `layout`, `metrics`, `cluster`, `bench`
 │   ├── python/                  # egraph-python (publish=false): PyO3 `abi3-py310` bindings, `EgraphError` hierarchy, Sphinx docs
 │   └── wasm/                    # egraph-wasm (publish=false): `wasm-bindgen` pure ESM bindings, `.code` errors, TypeDoc
-├── docs/                        # API freeze spec (V6_API_FREEZE_SPEC.md), migration guide (MIGRATION_V6.md), archived plans
+├── docs/                        # Paper mapping (PAPER_MAPPING.md), API freeze spec, migration guide, archived plans
 ├── examples/web/                # Browser/Vite demos and datasets
-├── notebooks/                   # 9 Google Colab tutorial notebooks
+├── notebooks/                   # Interactive Colab tutorial notebooks
 └── scripts/                     # Unified verification, invariants, parity, and worktree tooling
 ```
 
-See [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) for detailed crate descriptions and [docs/MIGRATION_V6.md](docs/MIGRATION_V6.md) for upgrading from v5 or earlier v6 alphas.
+See [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) for detailed crate descriptions and [docs/MIGRATION_V6.md](docs/MIGRATION_V6.md) for upgrading from v5 or earlier v6 prereleases.
 
 ## Development & Verification
 
@@ -229,8 +249,9 @@ Equivalent `Makefile` shortcuts include `make verify-fast`, `make verify-all`, `
 
 ## Documentation & Resources
 
+- **Paper Correspondence Table**: [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md)
 - **Python Docs (Sphinx)**: https://egraph-py-docs.netlify.app/
-- **Migration Guide (v5 / alpha.9 -> API Freeze)**: [docs/MIGRATION_V6.md](docs/MIGRATION_V6.md)
+- **Migration Guide (v5 / alpha.9 -> API Freeze / Typed Enums)**: [docs/MIGRATION_V6.md](docs/MIGRATION_V6.md)
 - **Interactive Tutorials (Colab)**: [notebooks/README.md](notebooks/README.md)
 - **Python Package README**: [crates/python/README.md](crates/python/README.md)
 - **WebAssembly Package README**: [crates/wasm/README.md](crates/wasm/README.md)
