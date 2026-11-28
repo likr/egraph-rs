@@ -3,33 +3,26 @@
 
 use egraph::core::{CsrGraph, IterativeSolver};
 use egraph::layout::{
-    ClusterRefineConfig, ClusterRefineMethod, ClusterRefineSolver, GibBoxLayoutMode,
-    GibIntraLayoutMode, GroupInABoxConfig, GroupInABoxSolver, refine_cluster_layout,
-    squarified_treemap,
+    ClusterRefineConfig, ClusterRefineSolver, GroupInABoxConfig, GroupInABoxSolver,
+    refine_cluster_layout, squarified_treemap,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    ClusterRefineMethod as JsClusterRefineMethod, GibBoxLayoutMode as JsGibBoxLayoutMode,
+    GibIntraLayoutMode as JsGibIntraLayoutMode, SolverStatus,
+};
 use crate::js_convert::{
-    core_err_to_js, ffi_err_to_js, invalid_input_err, parse_f64_sequence,
-    parse_optional_f64_sequence, parse_u32_sequence, set_f64_prop,
+    core_err_to_js, ffi_err_to_js, parse_f64_sequence, parse_optional_f64_sequence,
+    parse_u32_sequence, set_f64_prop,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, normalize_enum_token, opt_bool_prop, opt_f64_prop, opt_seed_prop,
-    opt_string_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
-
-fn parse_cluster_refine_method(raw: &str) -> Result<ClusterRefineMethod, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "kmeans" | "clusterkmeans" => Ok(ClusterRefineMethod::Kmeans),
-        "hac" | "clusterhac" => Ok(ClusterRefineMethod::Hac),
-        _ => Err(invalid_input_err(format!(
-            "unknown ClusterRefineMethod {raw:?}; expected 'kmeans' or 'hac'"
-        ))),
-    }
-}
 
 fn parse_cluster_refine_config(
     options: &JsValue,
@@ -37,8 +30,8 @@ fn parse_cluster_refine_config(
 ) -> Result<ClusterRefineConfig, JsValue> {
     let mut cfg = ClusterRefineConfig::default();
     if check_options_arg(options, ctx)? {
-        if let Some(m_str) = opt_string_prop(options, "method")? {
-            cfg.method = parse_cluster_refine_method(&m_str)?;
+        if let Some(m) = opt_enum_prop::<JsClusterRefineMethod>(options, "method", ctx)? {
+            cfg.method = m.into();
         }
         cfg.max_iterations = opt_usize_prop(options, "maxIterations", cfg.max_iterations)?;
         cfg.kmeans_n_init = opt_usize_prop(options, "kmeansNInit", cfg.kmeans_n_init)?;
@@ -84,13 +77,17 @@ impl JsClusterRefineSolver {
     }
 
     /// Executes one refinement round on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` refinement rounds on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -101,7 +98,7 @@ impl JsClusterRefineSolver {
     }
 
     /// Runs cluster refinement to completion on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -122,10 +119,10 @@ impl JsClusterRefineSolver {
         self.inner.num_clusters()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of rounds executed so far.
@@ -194,27 +191,6 @@ pub fn js_squarified_treemap(weights: &JsValue, options: &JsValue) -> Result<Vec
     Ok(flat)
 }
 
-fn parse_gib_box_mode(raw: &str) -> Result<GibBoxLayoutMode, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "treemap" | "squarifiedtreemap" | "trgib" => Ok(GibBoxLayoutMode::SquarifiedTreemap),
-        "forcedirected" | "fd" | "fdgib" => Ok(GibBoxLayoutMode::ForceDirected),
-        _ => Err(invalid_input_err(format!(
-            "unknown GibBoxLayoutMode {raw:?}; expected 'treemap' or 'forceDirected'"
-        ))),
-    }
-}
-
-fn parse_gib_intra_mode(raw: &str) -> Result<GibIntraLayoutMode, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "fr" | "fruchtermanreingold" => Ok(GibIntraLayoutMode::Fr),
-        "sgdfull" | "sgd" => Ok(GibIntraLayoutMode::SgdFull),
-        "yifanhu" => Ok(GibIntraLayoutMode::YifanHu),
-        _ => Err(invalid_input_err(format!(
-            "unknown GibIntraLayoutMode {raw:?}; expected 'fr', 'sgdFull', or 'yifanHu'"
-        ))),
-    }
-}
-
 /// Cooperative Group-in-a-Box (`TR-GIB` / `FD-GIB`) clustered layout solver (`f32`).
 ///
 /// Note: Intentionally omits `Debug` and `Clone` because the inner solver wraps stateful
@@ -237,11 +213,15 @@ impl JsGroupInABoxSolver {
         let mut cfg = GroupInABoxConfig::default();
         let mut cluster_weights: Option<Vec<f64>> = None;
         if check_options_arg(options, "GroupInABoxSolver")? {
-            if let Some(bm) = opt_string_prop(options, "boxMode")? {
-                cfg.box_mode = parse_gib_box_mode(&bm)?;
+            if let Some(bm) =
+                opt_enum_prop::<JsGibBoxLayoutMode>(options, "boxMode", "GroupInABoxSolver")?
+            {
+                cfg.box_mode = bm.into();
             }
-            if let Some(im) = opt_string_prop(options, "intraMode")? {
-                cfg.intra_mode = parse_gib_intra_mode(&im)?;
+            if let Some(im) =
+                opt_enum_prop::<JsGibIntraLayoutMode>(options, "intraMode", "GroupInABoxSolver")?
+            {
+                cfg.intra_mode = im.into();
             }
             cfg.total_width = opt_f64_prop(options, "totalWidth", cfg.total_width)?;
             cfg.total_height = opt_f64_prop(options, "totalHeight", cfg.total_height)?;
@@ -287,13 +267,17 @@ impl JsGroupInABoxSolver {
     }
 
     /// Executes one intra-box layout iteration across active clusters on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` intra-box layout iterations on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -304,7 +288,7 @@ impl JsGroupInABoxSolver {
     }
 
     /// Runs Group-in-a-Box intra-cluster optimization to completion on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -313,10 +297,10 @@ impl JsGroupInABoxSolver {
         )
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of iterations executed so far.

@@ -1,11 +1,12 @@
 use crate::util;
 
+use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_cluster_rta::{
     js_cluster_area_faithfulness, js_cluster_area_faithfulness_detail,
 };
 use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
-use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, u32_typed_js};
+use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, targets_js, u32_typed_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -13,7 +14,7 @@ use wasm_bindgen_test::*;
 fn cluster_area_faithfulness_adversarial_label_and_param_errors() {
     let (imb_graph, imb_layout, imb_coords, imb_labels, imb_labels_js) =
         make_imbalanced_cluster_fixture();
-    let gcaf_only = js_sys::Array::of1(&"gcaf".into());
+    let gcaf_only = targets_js(&[MetricTarget::ClusterAreaFaithfulness]);
 
     // Adversarial error checks (must return Err, never panic).
     assert!(

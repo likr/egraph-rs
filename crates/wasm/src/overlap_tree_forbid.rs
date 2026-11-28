@@ -1,15 +1,14 @@
 //! WebAssembly bindings for GTree and FORBID node overlap removal solvers (`f32`).
 
 use egraph::core::{IterativeSolver, NodeExtents2d};
-use egraph::layout::{
-    ForbidConfig, ForbidOverlapRemoval, ForbidVariant, GTreeConfig, GTreeOverlapRemoval,
-};
+use egraph::layout::{ForbidConfig, ForbidOverlapRemoval, GTreeConfig, GTreeOverlapRemoval};
 use wasm_bindgen::prelude::*;
 
-use crate::js_convert::{core_err_to_js, invalid_input_err};
+use crate::enums::{ForbidVariant as JsForbidVariant, SolverStatus};
+use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    check_options_arg, normalize_enum_token, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
-    opt_string_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -62,13 +61,17 @@ impl JsGTreeOverlapRemoval {
     }
 
     /// Executes one GTree overlap removal pass on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` GTree overlap removal passes on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -79,7 +82,7 @@ impl JsGTreeOverlapRemoval {
     }
 
     /// Runs GTree overlap removal until `0` overlaps remain or `maxIterations` is reached.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -94,10 +97,10 @@ impl JsGTreeOverlapRemoval {
         self.inner.last_overlap_count()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of passes executed so far.
@@ -125,22 +128,11 @@ impl JsGTreeOverlapRemoval {
     }
 }
 
-fn parse_forbid_variant(raw: &str) -> Result<ForbidVariant, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "forbid" => Ok(ForbidVariant::Forbid),
-        "forbidprime" => Ok(ForbidVariant::ForbidPrime),
-        "sparseforbid" => Ok(ForbidVariant::SparseForbid),
-        _ => Err(invalid_input_err(format!(
-            "unknown ForbidVariant {raw:?}; expected 'forbid', 'forbidPrime', or 'sparseForbid'"
-        ))),
-    }
-}
-
 fn parse_forbid_config(options: &JsValue, ctx: &str) -> Result<ForbidConfig, JsValue> {
     let mut cfg = ForbidConfig::default();
     if check_options_arg(options, ctx)? {
-        if let Some(v_str) = opt_string_prop(options, "variant")? {
-            cfg.variant = parse_forbid_variant(&v_str)?;
+        if let Some(v) = opt_enum_prop::<JsForbidVariant>(options, "variant", ctx)? {
+            cfg.variant = v.into();
         }
         cfg.max_scale_iters = opt_usize_prop(options, "maxScaleIters", cfg.max_scale_iters)?;
         cfg.sgd_iterations = opt_usize_prop(options, "sgdIterations", cfg.sgd_iterations)?;
@@ -184,13 +176,17 @@ impl JsForbidOverlapRemoval {
     }
 
     /// Executes one FORBID scaling + SGD round on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` FORBID rounds on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -201,7 +197,7 @@ impl JsForbidOverlapRemoval {
     }
 
     /// Runs FORBID overlap removal until `0` overlaps remain or `maxScaleIters` is reached.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -216,10 +212,10 @@ impl JsForbidOverlapRemoval {
         self.inner.last_overlap_count()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of scaling rounds executed so far.

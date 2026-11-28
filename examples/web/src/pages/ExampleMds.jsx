@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ClassicalMds, normalizeLayout2d } from "egraph";
+import { ClassicalMds, TargetKind, normalizeLayout2d } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -22,7 +22,7 @@ export function ExampleMds() {
         }
         graph = loaded.graph;
         const t0 = performance.now();
-        const mds = new ClassicalMds({ target: "layout2d" });
+        const mds = new ClassicalMds({ target: TargetKind.Layout2d });
         layout = mds.generate(graph);
         mds.free();
         normalizeLayout2d(layout, 1.0, 42);

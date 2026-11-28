@@ -8,14 +8,12 @@ use wasm_bindgen::prelude::*;
 use crate::coarsen_backbone::{JsCoarseBackboneResult, parse_coarse_backbone_config};
 use crate::csr_graph::JsCsrGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
-use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_target_prop, parse_pacmap_graph_config, solver_status_str,
-};
+use crate::js_options::{check_options_arg, opt_target_kind, parse_pacmap_graph_config};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
-use crate::sgd::target_kind_str;
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
@@ -31,11 +29,11 @@ enum PacmapInner {
     Manifold(PacmapGraphSolver<ManifoldLayout2d<f32>>),
 }
 
-fn target_from_options(options: &JsValue, ctx: &str) -> Result<JsTargetKind, JsValue> {
+fn target_from_options(options: &JsValue, ctx: &str) -> Result<TargetKind, JsValue> {
     if check_options_arg(options, ctx)? {
-        opt_target_prop(options)
+        opt_target_kind(options, ctx)
     } else {
-        Ok(JsTargetKind::Layout2d)
+        Ok(TargetKind::Layout2d)
     }
 }
 
@@ -92,19 +90,19 @@ impl JsPacmapGraphSolver {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.fromGraph")?;
         let target = target_from_options(options, "PacmapGraphSolver.fromGraph")?;
         let inner = match target {
-            JsTargetKind::Layout2d => PacmapInner::Dim2(
+            TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => PacmapInner::Dim3(
+            TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => PacmapInner::DimN(
+            TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => PacmapInner::Manifold(
+            TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -125,7 +123,7 @@ impl JsPacmapGraphSolver {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.withLandmarks")?;
         let target = target_from_options(options, "PacmapGraphSolver.withLandmarks")?;
         let inner = match target {
-            JsTargetKind::Layout2d => PacmapInner::Dim2(
+            TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::with_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -133,7 +131,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => PacmapInner::Dim3(
+            TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::with_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -141,7 +139,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => PacmapInner::DimN(
+            TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::with_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -149,7 +147,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => PacmapInner::Manifold(
+            TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::with_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -176,7 +174,7 @@ impl JsPacmapGraphSolver {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.withLandmarkDistances")?;
         let target = target_from_options(options, "PacmapGraphSolver.withLandmarkDistances")?;
         let inner = match target {
-            JsTargetKind::Layout2d => PacmapInner::Dim2(
+            TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::with_landmark_distances(
                     graph.inner(),
                     landmark_dists,
@@ -185,7 +183,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => PacmapInner::Dim3(
+            TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::with_landmark_distances(
                     graph.inner(),
                     landmark_dists,
@@ -194,7 +192,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => PacmapInner::DimN(
+            TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::with_landmark_distances(
                     graph.inner(),
                     landmark_dists,
@@ -203,7 +201,7 @@ impl JsPacmapGraphSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => PacmapInner::Manifold(
+            TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::with_landmark_distances(
                     graph.inner(),
                     landmark_dists,
@@ -227,7 +225,7 @@ impl JsPacmapGraphSolver {
         options: &JsValue,
     ) -> Result<JsPacmapBackboneResult, JsValue> {
         let target = target_from_options(options, "PacmapGraphSolver.withBackbone")?;
-        if target != JsTargetKind::Layout2d {
+        if target != TargetKind::Layout2d {
             return Err(unsupported_err(
                 "PacmapGraphSolver.withBackbone only supports target 'layout2d'",
             ));
@@ -248,7 +246,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -258,7 +256,11 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -274,7 +276,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "PacmapGraphSolver::run")
@@ -286,7 +288,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -296,7 +298,11 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -312,7 +318,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "PacmapGraphSolver::run_3d")
@@ -324,7 +330,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -334,7 +340,11 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -350,7 +360,7 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "PacmapGraphSolver::run_nd")
@@ -362,7 +372,10 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -382,7 +395,7 @@ impl JsPacmapGraphSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -399,7 +412,10 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             PacmapInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -415,14 +431,13 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        let kind = match &self.inner {
-            PacmapInner::Dim2(_) => JsTargetKind::Layout2d,
-            PacmapInner::Dim3(_) => JsTargetKind::Layout3d,
-            PacmapInner::DimN(_) => JsTargetKind::LayoutNd,
-            PacmapInner::Manifold(_) => JsTargetKind::Manifold2d,
-        };
-        target_kind_str(kind).to_owned()
+    pub fn target(&self) -> TargetKind {
+        match &self.inner {
+            PacmapInner::Dim2(_) => TargetKind::Layout2d,
+            PacmapInner::Dim3(_) => TargetKind::Layout3d,
+            PacmapInner::DimN(_) => TargetKind::LayoutNd,
+            PacmapInner::Manifold(_) => TargetKind::Manifold2d,
+        }
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
@@ -456,14 +471,13 @@ impl JsPacmapGraphSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        let st = match &self.inner {
-            PacmapInner::Dim2(s) => s.status(),
-            PacmapInner::Dim3(s) => s.status(),
-            PacmapInner::DimN(s) => s.status(),
-            PacmapInner::Manifold(s) => s.status(),
-        };
-        solver_status_str(st).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        match &self.inner {
+            PacmapInner::Dim2(s) => s.status().into(),
+            PacmapInner::Dim3(s) => s.status().into(),
+            PacmapInner::DimN(s) => s.status().into(),
+            PacmapInner::Manifold(s) => s.status().into(),
+        }
     }
 
     #[wasm_bindgen(getter)]

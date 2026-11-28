@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ForceAtlas2Solver, PivotMds, runProgressive } from "egraph";
+import { ForceAtlas2Solver, ForceBackend, PivotMds, SolverStatus, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadEmbeddedGraph } from "../graphUtils";
 
@@ -28,7 +28,7 @@ export function ExampleForceAtlas2() {
         mds.free();
         solver = new ForceAtlas2Solver(graph, {
           iterations: 200,
-          backend: "barnesHut",
+          backend: ForceBackend.BarnesHut,
           linlogMode: false,
           seed: 42,
         });
@@ -48,7 +48,7 @@ export function ExampleForceAtlas2() {
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
             setStatus(
-              `ForceAtlas2 (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`,
+              `ForceAtlas2 (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
             );
             setTick((t) => t + 1);
           },

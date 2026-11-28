@@ -7,37 +7,22 @@ use egraph::linalg::{
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, invalid_input_err, set_js_prop};
-use crate::js_options::{check_options_arg, normalize_enum_token, opt_string_prop};
+use crate::enums::LaplacianKind as JsLaplacianKind;
+use crate::js_convert::{core_err_to_js, set_js_prop};
+use crate::js_options::{is_plain_js_object, opt_enum_prop, req_enum};
 use crate::linalg_matrix::JsCsrMatrix;
 
-fn parse_laplacian_kind(raw: &str) -> Result<LaplacianKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "combinatorial" | "unnormalized" | "standard" => Ok(LaplacianKind::Combinatorial),
-        "symmetricnormalized" | "symnorm" | "normalized" | "sym" => {
-            Ok(LaplacianKind::SymmetricNormalized)
-        }
-        "randomwalk" | "rw" => Ok(LaplacianKind::RandomWalk),
-        _ => Err(invalid_input_err(format!(
-            "unknown Laplacian kind {raw:?}; expected 'combinatorial', 'symmetricNormalized', or 'randomWalk'"
-        ))),
-    }
-}
-
-/// Builds a `CsrMatrix` graph Laplacian of the requested `kind` (default `"symmetricNormalized"`).
+/// Builds a `CsrMatrix` graph Laplacian of the requested `kind` (default `LaplacianKind.SymmetricNormalized`).
 #[wasm_bindgen(js_name = laplacian)]
 pub fn js_laplacian(graph: &JsCsrGraph, kind: &JsValue) -> Result<JsCsrMatrix, JsValue> {
-    let k = if kind.is_undefined() || kind.is_null() {
+    let k: LaplacianKind = if kind.is_undefined() || kind.is_null() {
         LaplacianKind::SymmetricNormalized
-    } else if let Some(raw) = kind.as_string() {
-        parse_laplacian_kind(&raw)?
-    } else if check_options_arg(kind, "laplacian")? {
-        match opt_string_prop(kind, "kind")? {
-            Some(raw) => parse_laplacian_kind(&raw)?,
-            None => LaplacianKind::SymmetricNormalized,
-        }
+    } else if is_plain_js_object(kind) {
+        opt_enum_prop::<JsLaplacianKind>(kind, "kind", "laplacian")?
+            .unwrap_or(JsLaplacianKind::SymmetricNormalized)
+            .into()
     } else {
-        LaplacianKind::SymmetricNormalized
+        req_enum::<JsLaplacianKind>(kind, "laplacian.kind")?.into()
     };
     Ok(JsCsrMatrix::from_inner(laplacian(graph.inner(), k)))
 }

@@ -3,19 +3,22 @@
 use egraph::layout::force::BarnesHut as ForceBarnesHut;
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact, IbFft};
 use egraph::layout::{
-    FrBackend, FruchtermanReingoldConfig, GemConfig, GemSolver, SelConfig, SelLayoutBackend,
-    SelLayoutSolver, SelWeightMapping, TFdpBackend2d, TFdpConfig,
+    FrBackend, FruchtermanReingoldConfig, GemConfig, GemSolver, SelConfig, SelLayoutSolver,
+    TFdpBackend2d, TFdpConfig,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    FieldRepulsionBackend, FrBackend as JsFrBackend, SelLayoutBackend as JsSelLayoutBackend,
+    SelWeightMapping as JsSelWeightMapping, SolverStatus, TargetKind,
+};
 use crate::force_classic::DEFAULT_BARNES_HUT_THETA;
 use crate::force_fr::parse_fr_config;
 use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, normalize_enum_token, opt_f64_prop,
-    opt_maybe_bool_prop, opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop, opt_string_prop,
-    opt_usize_prop, parse_target_kind, solver_status_str,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_bool_prop,
+    opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop, opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -58,13 +61,17 @@ impl JsGemSolver {
     }
 
     /// Executes one GEM round on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` GEM rounds on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -75,7 +82,7 @@ impl JsGemSolver {
     }
 
     /// Runs GEM layout optimization to completion on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -84,10 +91,10 @@ impl JsGemSolver {
         )
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of rounds executed so far.
@@ -115,35 +122,12 @@ impl JsGemSolver {
     }
 }
 
-fn parse_sel_weight_mapping(raw: &str) -> Result<SelWeightMapping, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "sigmoid" => Ok(SelWeightMapping::Sigmoid),
-        "linear" => Ok(SelWeightMapping::Linear),
-        "tanh" => Ok(SelWeightMapping::Tanh),
-        "customlogistic" => Ok(SelWeightMapping::CustomLogistic),
-        "binary" => Ok(SelWeightMapping::Binary),
-        _ => Err(invalid_input_err(format!(
-            "unknown SelWeightMapping {raw:?}; expected 'sigmoid', 'linear', 'tanh', 'customLogistic', or 'binary'"
-        ))),
-    }
-}
-
-fn parse_sel_layout_backend(raw: &str) -> Result<SelLayoutBackend, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "fr" | "fruchtermanreingold" => Ok(SelLayoutBackend::Fr),
-        "tfdp" => Ok(SelLayoutBackend::TFdp),
-        _ => Err(invalid_input_err(format!(
-            "unknown SelLayoutBackend {raw:?}; expected 'fr' or 'tFdp'"
-        ))),
-    }
-}
-
 fn ensure_sel_subconfig_target_2d(val: &JsValue, ctx: &str) -> Result<(), JsValue> {
-    if let Some(target_str) = opt_string_prop(val, "target")?
-        && parse_target_kind(&target_str)? != JsTargetKind::Layout2d
+    if let Some(target) = opt_enum_prop::<TargetKind>(val, "target", ctx)?
+        && target != TargetKind::Layout2d
     {
         return Err(unsupported_err(format!(
-            "{ctx} only supports target 'layout2d', got {target_str:?}"
+            "{ctx} only supports target TargetKind.Layout2d, got {target:?}"
         )));
     }
     Ok(())
@@ -158,41 +142,34 @@ fn parse_sel_fr_config(
     ForceBarnesHut::new(theta)
         .validate()
         .map_err(core_err_to_js)?;
-    let backend_opt = opt_string_prop(fr_val, "backend")?;
+    let backend_opt = opt_enum_prop::<JsFrBackend>(fr_val, "backend", "SelLayoutSolver.frConfig")?;
     let use_bh_opt = opt_maybe_bool_prop(fr_val, "useBarnesHut")?;
     let fr_backend = match backend_opt {
-        Some(ref b) => match normalize_enum_token(b)?.as_str() {
-            "exact" => {
-                if use_bh_opt == Some(true) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.frConfig options: backend='exact' cannot be combined with useBarnesHut=true",
-                    ));
-                }
-                FrBackend::exact()
+        Some(JsFrBackend::Exact) => {
+            if use_bh_opt == Some(true) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.frConfig options: backend=FrBackend.Exact cannot be combined with useBarnesHut=true",
+                ));
             }
-            "barneshut" | "bh" => {
-                if use_bh_opt == Some(false) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.frConfig options: backend='barnesHut' cannot be combined with useBarnesHut=false",
-                    ));
-                }
-                FrBackend::barnes_hut(theta)
+            FrBackend::exact()
+        }
+        Some(JsFrBackend::BarnesHut) => {
+            if use_bh_opt == Some(false) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.frConfig options: backend=FrBackend.BarnesHut cannot be combined with useBarnesHut=false",
+                ));
             }
-            "grid" => {
-                if use_bh_opt == Some(true) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.frConfig options: backend='grid' cannot be combined with useBarnesHut=true",
-                    ));
-                }
-                FrBackend::grid()
+            FrBackend::barnes_hut(theta)
+        }
+        Some(JsFrBackend::Grid) => {
+            if use_bh_opt == Some(true) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.frConfig options: backend=FrBackend.Grid cannot be combined with useBarnesHut=true",
+                ));
             }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown FrBackend {b:?}; expected 'exact', 'barnesHut', or 'grid'"
-                )));
-            }
-        },
-        None => {
+            FrBackend::grid()
+        }
+        None | Some(JsFrBackend::Auto) => {
             if use_bh_opt == Some(true) {
                 FrBackend::barnes_hut(theta)
             } else {
@@ -214,41 +191,35 @@ fn parse_sel_t_fdp_config(tfdp_val: &JsValue) -> Result<(TFdpConfig, TFdpBackend
         .map_err(core_err_to_js)?;
     let ibfft_cfg = parse_ibfft_from_options(tfdp_val)?;
     ibfft_cfg.validate().map_err(core_err_to_js)?;
-    let backend_opt = opt_string_prop(tfdp_val, "backend")?;
+    let backend_opt =
+        opt_enum_prop::<FieldRepulsionBackend>(tfdp_val, "backend", "SelLayoutSolver.tFdpConfig")?;
     let use_bh_opt = opt_maybe_bool_prop(tfdp_val, "useBarnesHut")?;
     let t_fdp_backend = match backend_opt {
-        Some(ref b) => match normalize_enum_token(b)?.as_str() {
-            "ibfft" | "fft" => {
-                if use_bh_opt == Some(true) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.tFdpConfig options: backend='ibFft' cannot be combined with useBarnesHut=true",
-                    ));
-                }
-                TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg))
+        Some(FieldRepulsionBackend::IbFft) => {
+            if use_bh_opt == Some(true) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.tFdpConfig options: backend=FieldRepulsionBackend.IbFft cannot be combined with useBarnesHut=true",
+                ));
             }
-            "barneshut" | "bh" => {
-                if use_bh_opt == Some(false) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.tFdpConfig options: backend='barnesHut' cannot be combined with useBarnesHut=false",
-                    ));
-                }
-                TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
+            TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg))
+        }
+        Some(FieldRepulsionBackend::BarnesHut) => {
+            if use_bh_opt == Some(false) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.tFdpConfig options: backend=FieldRepulsionBackend.BarnesHut cannot be combined with useBarnesHut=false",
+                ));
             }
-            "exact" => {
-                if use_bh_opt == Some(true) {
-                    return Err(invalid_input_err(
-                        "conflicting SelLayoutSolver.tFdpConfig options: backend='exact' cannot be combined with useBarnesHut=true",
-                    ));
-                }
-                TFdpBackend2d::Exact(NeighborExact::new())
+            TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
+        }
+        Some(FieldRepulsionBackend::Exact) => {
+            if use_bh_opt == Some(true) {
+                return Err(invalid_input_err(
+                    "conflicting SelLayoutSolver.tFdpConfig options: backend=FieldRepulsionBackend.Exact cannot be combined with useBarnesHut=true",
+                ));
             }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TFdpSolver backend {b:?}; expected 'ibFft', 'barnesHut', or 'exact'"
-                )));
-            }
-        },
-        None => {
+            TFdpBackend2d::Exact(NeighborExact::new())
+        }
+        None | Some(FieldRepulsionBackend::Auto) => {
             if use_bh_opt == Some(true) {
                 TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
             } else {
@@ -277,11 +248,15 @@ impl JsSelLayoutSolver {
         if check_options_arg(options, "SelLayoutSolver")? {
             cfg.tree_depth = opt_usize_prop(options, "treeDepth", cfg.tree_depth)?;
             cfg.pq_max_pops = opt_usize_prop(options, "pqMaxPops", cfg.pq_max_pops)?;
-            if let Some(m_str) = opt_string_prop(options, "mapping")? {
-                cfg.mapping = parse_sel_weight_mapping(&m_str)?;
+            if let Some(m) =
+                opt_enum_prop::<JsSelWeightMapping>(options, "mapping", "SelLayoutSolver")?
+            {
+                cfg.mapping = m.into();
             }
-            if let Some(b_str) = opt_string_prop(options, "layoutBackend")? {
-                cfg.layout_backend = parse_sel_layout_backend(&b_str)?;
+            if let Some(b) =
+                opt_enum_prop::<JsSelLayoutBackend>(options, "layoutBackend", "SelLayoutSolver")?
+            {
+                cfg.layout_backend = b.into();
             }
             cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
             cfg.seed = opt_seed_prop(options)?;
@@ -303,13 +278,17 @@ impl JsSelLayoutSolver {
     }
 
     /// Executes one SEL layout iteration on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` SEL layout iterations on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -320,7 +299,7 @@ impl JsSelLayoutSolver {
     }
 
     /// Runs SEL layout optimization to completion on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -341,10 +320,10 @@ impl JsSelLayoutSolver {
         self.inner.se_target()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of iterations executed so far.

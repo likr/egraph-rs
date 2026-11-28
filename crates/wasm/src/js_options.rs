@@ -1,85 +1,51 @@
-//! Shared JavaScript plain-object option parsers, enum token normalizers, and solver config builders.
+//! Shared JavaScript plain-object option parsers, strict enum extractors, and solver config builders.
 
+use crate::enums::TargetKind;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
 };
-use egraph::core::SolverStatus;
 use egraph::layout::PacmapGraphConfig;
-use egraph::linalg::{
-    AmgPcgConfig, EffectiveResistanceConfig, LaplacianKind, ResistanceCurvatureConfig,
-};
+use egraph::linalg::{AmgPcgConfig, EffectiveResistanceConfig, ResistanceCurvatureConfig};
 use egraph::neighborhood::DogVaradhanConfig;
-use egraph::spatial::InterpolationOrder;
 use wasm_bindgen::{JsCast, prelude::*};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(crate) enum JsTargetKind {
-    Layout2d,
-    Layout3d,
-    LayoutNd,
-    Manifold2d,
+pub(crate) fn parse_enum_value<T>(val: &JsValue, ctx: &str) -> Result<T, JsValue>
+where
+    T: TryFrom<usize>,
+{
+    let num = val
+        .as_f64()
+        .ok_or_else(|| invalid_input_err(format!("{ctx} must be an enum integer discriminant")))?;
+    let disc = parse_non_negative_usize(num, ctx)?;
+    T::try_from(disc)
+        .map_err(|_| invalid_input_err(format!("{ctx}: invalid enum discriminant {disc}")))
 }
 
-pub(crate) fn parse_target_kind(raw: &str) -> Result<JsTargetKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "layout2d" => Ok(JsTargetKind::Layout2d),
-        "layout3d" => Ok(JsTargetKind::Layout3d),
-        "layoutnd" => Ok(JsTargetKind::LayoutNd),
-        "manifold2d" => Ok(JsTargetKind::Manifold2d),
-        _ => Err(invalid_input_err(format!(
-            "unknown target {raw:?}; expected 'layout2d', 'layout3d', 'layoutNd', or 'manifold2d'"
-        ))),
+pub(crate) fn opt_enum_prop<T>(obj: &JsValue, key: &str, ctx: &str) -> Result<Option<T>, JsValue>
+where
+    T: TryFrom<usize>,
+{
+    let val = get_prop(obj, key)?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(None);
     }
+    parse_enum_value(&val, &format!("{ctx}.{key}")).map(Some)
 }
 
-pub(crate) fn opt_target_prop(obj: &JsValue) -> Result<JsTargetKind, JsValue> {
-    match opt_string_prop(obj, "target")? {
-        None => Ok(JsTargetKind::Layout2d),
-        Some(raw) => parse_target_kind(&raw),
-    }
-}
-
-pub(crate) fn normalize_enum_token(raw: &str) -> Result<String, JsValue> {
-    if raw.contains('_') {
+pub(crate) fn req_enum<T>(val: &JsValue, ctx: &str) -> Result<T, JsValue>
+where
+    T: TryFrom<usize>,
+{
+    if val.is_undefined() || val.is_null() {
         return Err(invalid_input_err(format!(
-            "snake_case enum token {raw:?} is not supported; use camelCase"
+            "{ctx} is required and must be an enum value"
         )));
     }
-    Ok(raw
-        .chars()
-        .filter(|ch| !matches!(ch, '-' | ' '))
-        .map(|ch| ch.to_ascii_lowercase())
-        .collect())
+    parse_enum_value(val, ctx)
 }
 
-pub(crate) fn solver_status_str(status: SolverStatus) -> &'static str {
-    match status {
-        SolverStatus::Initialized => "initialized",
-        SolverStatus::Running => "running",
-        SolverStatus::Converged => "converged",
-        SolverStatus::Completed => "completed",
-        SolverStatus::Failed => "failed",
-        _ => "failed",
-    }
-}
-
-pub(crate) fn parse_ibfft_order(val: &JsValue) -> Result<InterpolationOrder, JsValue> {
-    if let Some(num) = val.as_f64() {
-        let ord = parse_non_negative_usize(num, "interpolationOrder")?;
-        return InterpolationOrder::from_order(ord).map_err(core_err_to_js);
-    }
-    if let Some(raw) = val.as_string() {
-        return match normalize_enum_token(&raw)?.as_str() {
-            "bilinear" | "1" => Ok(InterpolationOrder::Bilinear),
-            "cubic" | "3" => Ok(InterpolationOrder::Cubic),
-            _ => Err(invalid_input_err(format!(
-                "unknown interpolationOrder {raw:?}; expected 'bilinear' (1) or 'cubic' (3)"
-            ))),
-        };
-    }
-    Err(invalid_input_err(
-        "interpolationOrder must be 'bilinear', 'cubic', 1, or 3",
-    ))
+pub(crate) fn opt_target_kind(obj: &JsValue, ctx: &str) -> Result<TargetKind, JsValue> {
+    Ok(opt_enum_prop::<TargetKind>(obj, "target", ctx)?.unwrap_or(TargetKind::Layout2d))
 }
 
 pub(crate) fn is_plain_js_object(val: &JsValue) -> bool {
@@ -154,16 +120,6 @@ pub(crate) fn opt_bool_prop(obj: &JsValue, key: &str, default: bool) -> Result<b
     }
     val.as_bool()
         .ok_or_else(|| invalid_input_err(format!("options.{key} must be a boolean")))
-}
-
-pub(crate) fn opt_string_prop(obj: &JsValue, key: &str) -> Result<Option<String>, JsValue> {
-    let val = get_prop(obj, key)?;
-    if val.is_undefined() || val.is_null() {
-        return Ok(None);
-    }
-    val.as_string()
-        .map(Some)
-        .ok_or_else(|| invalid_input_err(format!("options.{key} must be a string")))
 }
 
 pub(crate) fn opt_seed_prop(obj: &JsValue) -> Result<u64, JsValue> {
@@ -347,18 +303,6 @@ pub(crate) fn parse_amg_pcg_config(
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, near_nullspace))
-}
-
-pub(crate) fn parse_amg_laplacian_kind(raw: &str) -> Result<LaplacianKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "combinatorial" | "unnormalized" | "standard" => Ok(LaplacianKind::Combinatorial),
-        "symmetricnormalized" | "symnorm" | "normalized" | "sym" => {
-            Ok(LaplacianKind::SymmetricNormalized)
-        }
-        _ => Err(invalid_input_err(format!(
-            "unknown Laplacian kind {raw:?}; expected 'combinatorial' or 'symmetricNormalized'"
-        ))),
-    }
 }
 
 pub(crate) fn parse_effective_resistance_options(

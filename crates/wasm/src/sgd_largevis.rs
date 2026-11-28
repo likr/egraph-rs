@@ -6,15 +6,14 @@ use egraph::layout::{LargeVisConfig, LargeVisSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_prop, opt_usize_prop,
-    solver_status_str,
+    check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
-use crate::sgd::target_kind_str;
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
@@ -30,9 +29,9 @@ enum LargeVisInner {
     Manifold(LargeVisSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_largevis_options(options: &JsValue) -> Result<(LargeVisConfig, JsTargetKind), JsValue> {
+fn parse_largevis_options(options: &JsValue) -> Result<(LargeVisConfig, TargetKind), JsValue> {
     let mut cfg = LargeVisConfig::default();
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     if check_options_arg(options, "LargeVisSolver")? {
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.negative_samples = opt_usize_prop(options, "negativeSamples", cfg.negative_samples)?;
@@ -41,7 +40,7 @@ fn parse_largevis_options(options: &JsValue) -> Result<(LargeVisConfig, JsTarget
         cfg.min_lr = opt_f64_prop(options, "minLr", cfg.min_lr)?;
         cfg.degree_exponent = opt_f64_prop(options, "degreeExponent", cfg.degree_exponent)?;
         cfg.seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, "LargeVisSolver")?;
     }
     Ok((cfg, target))
 }
@@ -61,16 +60,16 @@ impl JsLargeVisSolver {
     pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLargeVisSolver, JsValue> {
         let (cfg, target) = parse_largevis_options(options)?;
         let inner = match target {
-            JsTargetKind::Layout2d => LargeVisInner::Dim2(
+            TargetKind::Layout2d => LargeVisInner::Dim2(
                 LargeVisSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => LargeVisInner::Dim3(
+            TargetKind::Layout3d => LargeVisInner::Dim3(
                 LargeVisSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => LargeVisInner::DimN(
+            TargetKind::LayoutNd => LargeVisInner::DimN(
                 LargeVisSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => LargeVisInner::Manifold(
+            TargetKind::Manifold2d => LargeVisInner::Manifold(
                 LargeVisSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -82,7 +81,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -92,7 +91,11 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -108,7 +111,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "LargeVisSolver::run")
@@ -120,7 +123,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -130,7 +133,11 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -146,7 +153,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "LargeVisSolver::run_3d")
@@ -158,7 +165,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -168,7 +175,11 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -184,7 +195,7 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "LargeVisSolver::run_nd")
@@ -196,7 +207,10 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -216,7 +230,7 @@ impl JsLargeVisSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -233,7 +247,10 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LargeVisInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -249,14 +266,13 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        let kind = match &self.inner {
-            LargeVisInner::Dim2(_) => JsTargetKind::Layout2d,
-            LargeVisInner::Dim3(_) => JsTargetKind::Layout3d,
-            LargeVisInner::DimN(_) => JsTargetKind::LayoutNd,
-            LargeVisInner::Manifold(_) => JsTargetKind::Manifold2d,
-        };
-        target_kind_str(kind).to_owned()
+    pub fn target(&self) -> TargetKind {
+        match &self.inner {
+            LargeVisInner::Dim2(_) => TargetKind::Layout2d,
+            LargeVisInner::Dim3(_) => TargetKind::Layout3d,
+            LargeVisInner::DimN(_) => TargetKind::LayoutNd,
+            LargeVisInner::Manifold(_) => TargetKind::Manifold2d,
+        }
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
@@ -290,14 +306,13 @@ impl JsLargeVisSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        let st = match &self.inner {
-            LargeVisInner::Dim2(s) => s.status(),
-            LargeVisInner::Dim3(s) => s.status(),
-            LargeVisInner::DimN(s) => s.status(),
-            LargeVisInner::Manifold(s) => s.status(),
-        };
-        solver_status_str(st).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        match &self.inner {
+            LargeVisInner::Dim2(s) => s.status().into(),
+            LargeVisInner::Dim3(s) => s.status().into(),
+            LargeVisInner::DimN(s) => s.status().into(),
+            LargeVisInner::Manifold(s) => s.status().into(),
+        }
     }
 
     #[wasm_bindgen(getter)]

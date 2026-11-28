@@ -1,37 +1,19 @@
 //! Screened Poisson unilateral upper-bound 2D density field bindings (`f32`).
 
 use egraph::spatial::{
-    DensityFieldKernel, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,
-    ScreenedPoissonStats,
+    ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats,
 };
 use wasm_bindgen::prelude::*;
 
-use crate::js_convert::{core_err_to_js, invalid_input_err};
+use crate::enums::DensityFieldKernel;
+use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    check_options_arg, normalize_enum_token, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_string_prop, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 
 const DEFAULT_GRID_SIZE: usize = 512;
-
-fn parse_density_field_kernel(raw: &str) -> Result<DensityFieldKernel, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "screenedpoisson" | "sp" => Ok(DensityFieldKernel::ScreenedPoisson),
-        "singlegaussian" | "gaussian" | "sg" => Ok(DensityFieldKernel::SingleGaussian),
-        _ => Err(invalid_input_err(format!(
-            "unknown density field kernel {raw:?}; expected 'screenedPoisson' or 'singleGaussian'"
-        ))),
-    }
-}
-
-fn density_field_kernel_js_str(kernel: DensityFieldKernel) -> &'static str {
-    match kernel {
-        DensityFieldKernel::ScreenedPoisson => "screenedPoisson",
-        DensityFieldKernel::SingleGaussian => "singleGaussian",
-        _ => "screenedPoisson",
-    }
-}
 
 pub(crate) fn parse_screened_poisson_config(
     options: &JsValue,
@@ -40,8 +22,8 @@ pub(crate) fn parse_screened_poisson_config(
     let mut cfg = ScreenedPoissonConfig::default();
     cfg.grid_size = DEFAULT_GRID_SIZE;
     if check_options_arg(options, ctx)? {
-        if let Some(k_str) = opt_string_prop(options, "kernel")? {
-            cfg.kernel = parse_density_field_kernel(&k_str)?;
+        if let Some(k) = opt_enum_prop::<DensityFieldKernel>(options, "kernel", ctx)? {
+            cfg.kernel = k.into();
         }
         cfg.grid_size = opt_usize_prop(options, "gridSize", cfg.grid_size)?;
         cfg.padding_factor = opt_usize_prop(options, "paddingFactor", cfg.padding_factor)?;
@@ -248,10 +230,10 @@ impl JsScreenedPoissonField2d {
         self.inner.config().padding_factor
     }
 
-    /// Returns the active kernel name (`"screenedPoisson"` or `"singleGaussian"`).
+    /// Returns the active kernel enum variant (`DensityFieldKernel`).
     #[wasm_bindgen(getter)]
-    pub fn kernel(&self) -> String {
-        density_field_kernel_js_str(self.inner.config().kernel).to_owned()
+    pub fn kernel(&self) -> DensityFieldKernel {
+        self.inner.config().kernel.into()
     }
 
     /// Returns whether exact variational adjoint masking is enabled.

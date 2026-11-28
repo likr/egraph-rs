@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { EdgePolylines, FdebSolver, Layout2d, SgdSolver, runProgressive } from "egraph";
+import { EdgePolylines, FdebSolver, Layout2d, SgdSolver, SolverStatus, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -49,7 +49,7 @@ export function ExampleEdgeBundling() {
               offsets: polylines.edgeOffsetsView(),
               points: polylines.pointsView(),
             };
-            setStatus(`FDEB: step ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`);
+            setStatus(`FDEB: step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },

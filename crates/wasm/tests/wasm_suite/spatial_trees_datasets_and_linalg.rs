@@ -8,6 +8,7 @@ use egraph_wasm::datasets_catalog::{
     js_generate_sbm_graph, js_generate_spherical_grid, js_generate_spherical_icosphere,
     js_generate_torus_grid, js_generate_weighted_graph, js_list_datasets,
 };
+use egraph_wasm::enums::{SolverStatus, TsNetBackend};
 use egraph_wasm::layout_buffers::{JsLayout2d, JsLayoutNd};
 use egraph_wasm::linalg_chebyshev_kernel::JsChebyshevDogKernel;
 use egraph_wasm::linalg_dijkstra::{
@@ -18,7 +19,7 @@ use egraph_wasm::sgd::JsSgdSolver;
 use egraph_wasm::spatial_trees::{JsArenaOctree3d, JsDynamicKdTree};
 use egraph_wasm::tsnet::JsTsNetSolver;
 use egraph_wasm::tsnet_stages::JsTsNetStage;
-use util::fixtures::{make_circle_layout, make_grid, make_opts};
+use util::fixtures::{enum_js, make_circle_layout, make_grid, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -216,25 +217,28 @@ fn dijkstra_chebyshev_kernel_declutter_rta_and_stages() {
     let mut l4 = make_circle_layout(4, 1.0);
     assert_eq!(
         sgd.run_schedule_window_2d(&mut l4, 0.0, 3.0).unwrap(),
-        "running"
+        SolverStatus::Running
     );
     sgd.reset_schedule(&make_opts(&[
         ("iterations", JsValue::from_f64(4.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]))
     .unwrap();
-    assert_eq!(sgd.run_2d(&mut l4).unwrap(), "completed");
+    assert_eq!(sgd.run_2d(&mut l4).unwrap(), SolverStatus::Completed);
 
-    // TsNetBackend::Auto + TsNetStage
+    // TsNetBackend::Auto2d + TsNetStage
     let ts_auto = JsTsNetSolver::pure_2hop(
         &grid,
         &make_opts(&[
-            ("backend", JsValue::from_str("auto2d")),
+            ("backend", enum_js(TsNetBackend::Auto2d as u32)),
             ("learningRateDivisor", JsValue::from_f64(2.0)),
         ]),
     )
     .unwrap();
-    assert!(!ts_auto.resolved_backend().is_empty());
+    assert!(!matches!(
+        ts_auto.resolved_backend(),
+        TsNetBackend::Auto | TsNetBackend::Auto2d | TsNetBackend::Auto3d
+    ));
     let stage = JsTsNetStage::new(
         &JsValue::from_f64(3.0),
         &make_opts(&[

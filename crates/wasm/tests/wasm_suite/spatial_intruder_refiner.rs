@@ -1,6 +1,7 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::SolverStatus;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::spatial_refiner::JsSpatialIntruderRefiner;
 use util::fixtures::{assert_layouts_bit_exact, make_grid, make_opts};
@@ -25,7 +26,10 @@ fn spatial_intruder_refiner_k_cap_separation_and_errors() {
         &make_opts(&[("iterations", JsValue::from_f64(4.0))]),
     )
     .unwrap();
-    assert_eq!(ref_clean.run(&mut clean_layout).unwrap(), "converged");
+    assert_eq!(
+        ref_clean.run(&mut clean_layout).unwrap(),
+        SolverStatus::Converged
+    );
     assert_eq!(ref_clean.stats().rounds_executed(), 0);
     assert!(ref_clean.stats().round_stats()[0].skipped());
     assert_layouts_bit_exact(&clean_orig, &clean_layout);

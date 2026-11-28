@@ -1,13 +1,17 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{
+    FieldRepulsionBackend, FrBackend, InterpolationOrder, SelLayoutBackend, SelWeightMapping,
+    SfcCurveKind, TargetKind,
+};
 use egraph_wasm::force_baselines::{JsGemSolver, JsSelLayoutSolver};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::overlap_pfs_sfc::{JsPfsPrimeOverlapRemoval, JsSfcLayout};
 use egraph_wasm::stress_multilevel_baselines::JsGripSolver;
 use util::fixtures::{
-    assert_layouts_bit_exact, count_rect_overlaps, make_circle_layout, make_disconnected_graph,
-    make_opts, make_overlapping_layout, make_two_cluster_graph,
+    assert_layouts_bit_exact, count_rect_overlaps, enum_js, make_circle_layout,
+    make_disconnected_graph, make_opts, make_overlapping_layout, make_two_cluster_graph,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -77,13 +81,19 @@ fn grip_gem_sel_pfs_prime_sfc_step_eq_run() {
     assert!(l_gem_run.is_all_finite());
 
     // SEL (all 5 mappings + both backends)
-    for mapping in ["sigmoid", "linear", "tanh", "customLogistic", "binary"] {
-        for backend in ["fr", "tFdp"] {
+    for mapping in [
+        SelWeightMapping::Sigmoid,
+        SelWeightMapping::Linear,
+        SelWeightMapping::Tanh,
+        SelWeightMapping::CustomLogistic,
+        SelWeightMapping::Binary,
+    ] {
+        for backend in [SelLayoutBackend::Fr, SelLayoutBackend::TFdp] {
             let sel_opts = make_opts(&[
                 ("treeDepth", JsValue::from_f64(4.0)),
                 ("pqMaxPops", JsValue::from_f64(8.0)),
-                ("mapping", JsValue::from_str(mapping)),
-                ("layoutBackend", JsValue::from_str(backend)),
+                ("mapping", enum_js(mapping as u32)),
+                ("layoutBackend", enum_js(backend as u32)),
                 ("iterations", JsValue::from_f64(8.0)),
                 ("seed", JsValue::from_f64(42.0)),
             ]);
@@ -127,9 +137,9 @@ fn grip_gem_sel_pfs_prime_sfc_step_eq_run() {
     assert_eq!(count_rect_overlaps(&l_pfs_rad, &hw, &hw), 0);
 
     // SFC (Hilbert & Morton LayoutGenerator)
-    for curve in ["hilbert", "morton"] {
+    for curve in [SfcCurveKind::Hilbert, SfcCurveKind::Morton] {
         let sfc_opts = make_opts(&[
-            ("curve", JsValue::from_str(curve)),
+            ("curve", enum_js(curve as u32)),
             ("scale", JsValue::from_f64(100.0)),
             ("resolutionOrder", JsValue::from_f64(3.0)),
             ("seed", JsValue::from_f64(42.0)),
@@ -250,24 +260,24 @@ fn sel_layout_solver_nested_configs_and_validation() {
             "InvalidInput",
         ),
         (
-            "backend=grid",
-            &[("backend", JsValue::from_str("grid"))],
+            "interpolationOrder=str",
+            &[("interpolationOrder", JsValue::from_str("cubic"))],
             "InvalidInput",
         ),
         (
-            "backend=auto",
-            &[("backend", JsValue::from_str("auto"))],
+            "backend=str",
+            &[("backend", JsValue::from_str("ibFft"))],
             "InvalidInput",
         ),
         (
-            "backend=ib_fft",
-            &[("backend", JsValue::from_str("ib_fft"))],
+            "backend=out_of_range",
+            &[("backend", JsValue::from_f64(99.0))],
             "InvalidInput",
         ),
     ];
     for (label, entries, expected_code) in tfdp_invalid_cases {
         let opts = make_opts(&[
-            ("layoutBackend", JsValue::from_str("tFdp")),
+            ("layoutBackend", enum_js(SelLayoutBackend::TFdp as u32)),
             ("tFdpConfig", make_opts(entries).into()),
         ]);
         let err = JsSelLayoutSolver::new(&graph, &opts)
@@ -280,7 +290,7 @@ fn sel_layout_solver_nested_configs_and_validation() {
         (
             "exact+useBarnesHut=true",
             &[
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(FieldRepulsionBackend::Exact as u32)),
                 ("useBarnesHut", JsValue::from_bool(true)),
             ][..],
             "InvalidInput",
@@ -288,7 +298,7 @@ fn sel_layout_solver_nested_configs_and_validation() {
         (
             "ibFft+useBarnesHut=true",
             &[
-                ("backend", JsValue::from_str("ibFft")),
+                ("backend", enum_js(FieldRepulsionBackend::IbFft as u32)),
                 ("useBarnesHut", JsValue::from_bool(true)),
             ][..],
             "InvalidInput",
@@ -296,19 +306,19 @@ fn sel_layout_solver_nested_configs_and_validation() {
         (
             "bh+useBarnesHut=false",
             &[
-                ("backend", JsValue::from_str("barnesHut")),
+                ("backend", enum_js(FieldRepulsionBackend::BarnesHut as u32)),
                 ("useBarnesHut", JsValue::from_bool(false)),
             ][..],
             "InvalidInput",
         ),
         (
-            "target=layout3d",
-            &[("target", JsValue::from_str("layout3d"))][..],
+            "target=Layout3d",
+            &[("target", enum_js(TargetKind::Layout3d as u32))][..],
             "UnsupportedOperation",
         ),
     ] {
         let opts = make_opts(&[
-            ("layoutBackend", JsValue::from_str("tFdp")),
+            ("layoutBackend", enum_js(SelLayoutBackend::TFdp as u32)),
             ("tFdpConfig", make_opts(entries).into()),
         ]);
         let err = JsSelLayoutSolver::new(&graph, &opts)
@@ -324,19 +334,19 @@ fn sel_layout_solver_nested_configs_and_validation() {
             "InvalidInput",
         ),
         (
-            "backend=bogus",
-            &[("backend", JsValue::from_str("bogus"))],
+            "backend=str_fr",
+            &[("backend", JsValue::from_str("exact"))],
             "InvalidInput",
         ),
         (
-            "backend=barnes_hut",
-            &[("backend", JsValue::from_str("barnes_hut"))],
+            "backend=out_of_range",
+            &[("backend", JsValue::from_f64(99.0))],
             "InvalidInput",
         ),
         (
             "exact+useBarnesHut=true",
             &[
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(FrBackend::Exact as u32)),
                 ("useBarnesHut", JsValue::from_bool(true)),
             ],
             "InvalidInput",
@@ -344,7 +354,7 @@ fn sel_layout_solver_nested_configs_and_validation() {
         (
             "grid+useBarnesHut=true",
             &[
-                ("backend", JsValue::from_str("grid")),
+                ("backend", enum_js(FrBackend::Grid as u32)),
                 ("useBarnesHut", JsValue::from_bool(true)),
             ],
             "InvalidInput",
@@ -352,20 +362,20 @@ fn sel_layout_solver_nested_configs_and_validation() {
         (
             "bh+useBarnesHut=false",
             &[
-                ("backend", JsValue::from_str("barnesHut")),
+                ("backend", enum_js(FrBackend::BarnesHut as u32)),
                 ("useBarnesHut", JsValue::from_bool(false)),
             ],
             "InvalidInput",
         ),
         (
-            "target=layout3d",
-            &[("target", JsValue::from_str("layout3d"))],
+            "target=Layout3d",
+            &[("target", enum_js(TargetKind::Layout3d as u32))],
             "UnsupportedOperation",
         ),
     ];
     for (label, entries, expected_code) in fr_invalid_cases {
         let opts = make_opts(&[
-            ("layoutBackend", JsValue::from_str("fr")),
+            ("layoutBackend", enum_js(SelLayoutBackend::Fr as u32)),
             ("frConfig", make_opts(entries).into()),
         ]);
         let err = JsSelLayoutSolver::new(&graph, &opts)
@@ -373,10 +383,10 @@ fn sel_layout_solver_nested_configs_and_validation() {
         assert_eq!(err_code(err).as_deref(), Some(expected_code), "{label}");
     }
 
-    // 3. tFdpConfig backend selection actually changes layout output (exact vs ibFft vs barnesHut)
+    // 3. tFdpConfig backend selection actually changes layout output (Exact vs IbFft vs BarnesHut)
     let run_sel_tfdp = |tfdp_entries: &[(&str, JsValue)]| -> Vec<f32> {
         let opts = make_opts(&[
-            ("layoutBackend", JsValue::from_str("tFdp")),
+            ("layoutBackend", enum_js(SelLayoutBackend::TFdp as u32)),
             ("tFdpConfig", make_opts(tfdp_entries).into()),
         ]);
         let mut solver = JsSelLayoutSolver::new(&graph, &opts).unwrap();
@@ -387,24 +397,27 @@ fn sel_layout_solver_nested_configs_and_validation() {
     };
 
     let coords_exact = run_sel_tfdp(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(FieldRepulsionBackend::Exact as u32)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let coords_ibfft = run_sel_tfdp(&[
-        ("backend", JsValue::from_str("ibFft")),
+        ("backend", enum_js(FieldRepulsionBackend::IbFft as u32)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let coords_bh = run_sel_tfdp(&[
-        ("backend", JsValue::from_str("barnesHut")),
+        ("backend", enum_js(FieldRepulsionBackend::BarnesHut as u32)),
         ("theta", JsValue::from_f64(0.8)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let coords_ibfft_cubic = run_sel_tfdp(&[
-        ("backend", JsValue::from_str("ibFft")),
-        ("interpolationOrder", JsValue::from_str("cubic")),
+        ("backend", enum_js(FieldRepulsionBackend::IbFft as u32)),
+        (
+            "interpolationOrder",
+            enum_js(InterpolationOrder::Cubic as u32),
+        ),
         ("intervals", JsValue::from_f64(16.0)),
         ("minGridDim", JsValue::from_f64(32.0)),
         ("maxGridDim", JsValue::from_f64(128.0)),
@@ -418,10 +431,10 @@ fn sel_layout_solver_nested_configs_and_validation() {
         "ibFft default vs cubic should diverge"
     );
 
-    // 4. frConfig backend selection actually changes layout output (exact vs grid vs barnesHut)
+    // 4. frConfig backend selection actually changes layout output (Exact vs Grid vs BarnesHut)
     let run_sel_fr = |fr_entries: &[(&str, JsValue)]| -> Vec<f32> {
         let opts = make_opts(&[
-            ("layoutBackend", JsValue::from_str("fr")),
+            ("layoutBackend", enum_js(SelLayoutBackend::Fr as u32)),
             ("frConfig", make_opts(fr_entries).into()),
         ]);
         let mut solver = JsSelLayoutSolver::new(&graph, &opts).unwrap();
@@ -432,18 +445,18 @@ fn sel_layout_solver_nested_configs_and_validation() {
     };
 
     let fr_exact = run_sel_fr(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(FrBackend::Exact as u32)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let fr_bh = run_sel_fr(&[
-        ("backend", JsValue::from_str("barnesHut")),
+        ("backend", enum_js(FrBackend::BarnesHut as u32)),
         ("theta", JsValue::from_f64(0.8)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let fr_grid = run_sel_fr(&[
-        ("backend", JsValue::from_str("grid")),
+        ("backend", enum_js(FrBackend::Grid as u32)),
         ("iterations", JsValue::from_f64(20.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);

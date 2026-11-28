@@ -2,9 +2,9 @@
 
 use wasm_bindgen::prelude::*;
 
+use crate::enums::{SolverStatus, TargetKind};
 use crate::gumap::{GuMapInner, JsGuMapSolver};
 use crate::js_convert::unsupported_err;
-use crate::js_options::solver_status_str;
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
@@ -18,7 +18,7 @@ use crate::solver_runner::{
 #[wasm_bindgen(js_class = GuMapSolver)]
 impl JsGuMapSolver {
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -28,7 +28,11 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim2(s) => {
                 run_steps_layout_in_place(s.num_nodes(), s, layout, steps, "GuMapSolver::run_steps")
@@ -40,7 +44,7 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "GuMapSolver::run")
@@ -52,7 +56,7 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -62,7 +66,11 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -78,7 +86,7 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "GuMapSolver::run_3d")
@@ -90,7 +98,7 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -100,7 +108,11 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::DimN(s) => {
                 run_steps_nd_in_place(s.num_nodes(), s, layout, steps, "GuMapSolver::run_steps_nd")
@@ -112,7 +124,7 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             GuMapInner::DimN(s) => run_nd_in_place(s.num_nodes(), s, layout, "GuMapSolver::run_nd"),
             _ => Err(unsupported_err(
@@ -122,7 +134,10 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             GuMapInner::Manifold(s) => {
@@ -142,7 +157,7 @@ impl JsGuMapSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             GuMapInner::Manifold(s) => run_steps_manifold_in_place(
@@ -162,7 +177,10 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             GuMapInner::Manifold(s) => run_manifold_in_place(
@@ -181,14 +199,13 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match self.inner() {
-            GuMapInner::Dim2(_) => "layout2d",
-            GuMapInner::Dim3(_) => "layout3d",
-            GuMapInner::DimN(_) => "layoutNd",
-            GuMapInner::Manifold(_) => "manifold2d",
+            GuMapInner::Dim2(_) => TargetKind::Layout2d,
+            GuMapInner::Dim3(_) => TargetKind::Layout3d,
+            GuMapInner::DimN(_) => TargetKind::LayoutNd,
+            GuMapInner::Manifold(_) => TargetKind::Manifold2d,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter, js_name = numEdges)]
@@ -233,14 +250,14 @@ impl JsGuMapSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match self.inner() {
             GuMapInner::Dim2(s) => s.status(),
             GuMapInner::Dim3(s) => s.status(),
             GuMapInner::DimN(s) => s.status(),
             GuMapInner::Manifold(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

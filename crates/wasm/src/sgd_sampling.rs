@@ -5,10 +5,9 @@ use egraph::layout::{SgdSolver, StreamingNegativeConfig};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::TargetKind;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
-use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_bool_prop, opt_f64_prop, opt_usize_prop,
-};
+use crate::js_options::{check_options_arg, opt_bool_prop, opt_f64_prop, opt_usize_prop};
 use crate::sgd::{JsSgdSolver, SgdInner, parse_sgd_schedule_options};
 
 const DEFAULT_RANDOM_PAIRS_PER_NODE: usize = 30;
@@ -28,7 +27,7 @@ impl JsSgdSolver {
             DEFAULT_RANDOM_PAIRS_PER_NODE
         };
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::random_pair(
                     graph.inner(),
                     pairs_per_node,
@@ -37,7 +36,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::random_pair(
                     graph.inner(),
                     pairs_per_node,
@@ -46,7 +45,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::random_pair(
                     graph.inner(),
                     pairs_per_node,
@@ -55,7 +54,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::random_pair(
                     graph.inner(),
                     pairs_per_node,
@@ -87,7 +86,7 @@ impl JsSgdSolver {
             (DEFAULT_RANDOM_PAIRS_PER_NODE, DEFAULT_OMEGA_MIN_DIST)
         };
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::omega(
                     graph.inner(),
                     embedding,
@@ -99,7 +98,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::omega(
                     graph.inner(),
                     embedding,
@@ -111,7 +110,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::omega(
                     graph.inner(),
                     embedding,
@@ -123,7 +122,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::omega(
                     graph.inner(),
                     embedding,
@@ -158,7 +157,7 @@ impl JsSgdSolver {
             neg_cfg.hinge_only = opt_bool_prop(options, "hingeOnly", neg_cfg.hinge_only)?;
         }
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::streaming_negatives(
                     graph.inner(),
                     neg_cfg,
@@ -167,7 +166,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::streaming_negatives(
                     graph.inner(),
                     neg_cfg,
@@ -176,7 +175,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::streaming_negatives(
                     graph.inner(),
                     neg_cfg,
@@ -185,7 +184,7 @@ impl JsSgdSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::streaming_negatives(
                     graph.inner(),
                     neg_cfg,

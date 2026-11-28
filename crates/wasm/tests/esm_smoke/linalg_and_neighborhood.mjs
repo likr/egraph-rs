@@ -265,12 +265,17 @@ export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
   assertJsError(() => chebyshevHeatSpmv(grid, new Float64Array([Number.NaN]), 1, 1.0), "linalg NaN vec", "NonFiniteValue");
   assertJsError(() => KnnGraph.fromCsr(2, new Uint32Array([0, 1, 1]), new Uint32Array([1]), new Float64Array([-1.0])), "linalg neg dist", "InvalidInput");
   assertJsError(() => lm.altDistances(new Uint32Array([0]), new Uint32Array([99])), "linalg alt OOB", "IndexOutOfBounds");
-  const lapObj = laplacian(grid, { kind: "combinatorial" });
+  const lapObj = laplacian(grid, { kind: eg.LaplacianKind.Combinatorial });
   assert.equal(lapObj.numNodes, 16);
   lapObj.free();
-  assertJsError(() => laplacian(grid, { kind: "symmetric_normalized" }), "laplacian snake_case", "InvalidInput");
+  const lapPos = laplacian(grid, eg.LaplacianKind.SymmetricNormalized);
+  assert.equal(lapPos.numNodes, 16);
+  lapPos.free();
+  assertJsError(() => laplacian(grid, "combinatorial"), "laplacian string rejected", "InvalidInput");
+  assertJsError(() => laplacian(grid, { kind: "combinatorial" }), "laplacian prop string rejected", "InvalidInput");
   assertJsError(() => laplacian(grid, 123), "laplacian numeric", "InvalidInput");
-  assertJsError(() => AmgPcgSolver.fromGraphLaplacian(grid, { kind: "combinatorial" }), "amg obj kind", "InvalidInput");
+  assertJsError(() => AmgPcgSolver.fromGraphLaplacian(grid, { kind: eg.AmgLaplacianKind.Combinatorial }), "amg obj kind", "InvalidInput");
+  assertJsError(() => AmgPcgSolver.fromGraphLaplacian(grid, "combinatorial"), "amg string kind rejected", "InvalidInput");
 
   lm.free();
   fuzzy.free();

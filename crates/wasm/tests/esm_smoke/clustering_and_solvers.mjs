@@ -77,7 +77,10 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(dtsText.includes("wAnchor2?: number | null;"));
   assert(dtsText.includes("static fromGraphRowNormalized("));
   assert(dtsText.includes("static fromLandmarks("));
-  assert(dtsText.includes('"sampledNp1"'));
+  assert(dtsText.includes("export enum MetricTarget {"));
+  assert(dtsText.includes("SampledNp1 ="));
+  assert(dtsText.includes("export enum TargetKind {"));
+  assert(dtsText.includes("export enum SolverStatus {"));
   assert(dtsText.includes("export type EgraphErrorCode ="));
   assert(dtsText.includes('"BackendUnavailable"'));
   assert(dtsText.includes('"DeviceLimitExceeded"'));
@@ -169,7 +172,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
 
   // TsNetSolver.pure2Hop (also verifying totalFft2dCalls on linearFft)
   const tsOpts = {
-    backend: "linearFft",
+    backend: eg.TsNetBackend.LinearFft,
     stageIterations: [4, 4, 4],
     theta: 0.5,
     seed: 11,
@@ -180,11 +183,11 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const tsStepLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
   const ptrBefore = tsStepLayout.coordsPtr();
   const lenBefore = tsStepLayout.coordsLen();
-  assert.equal(tsRunSolver.run(tsRunLayout), "completed");
+  assert.equal(tsRunSolver.run(tsRunLayout), eg.SolverStatus.Completed);
   while (!tsStepSolver.isFinished) {
     tsStepSolver.step(tsStepLayout);
   }
-  assert.equal(tsStepSolver.status, "completed");
+  assert.equal(tsStepSolver.status, eg.SolverStatus.Completed);
   assert.equal(tsStepLayout.coordsPtr(), ptrBefore);
   assert.equal(tsStepLayout.coordsLen(), lenBefore);
   assert.equal(typeof tsRunSolver.totalFft2dCalls, "number");
@@ -193,13 +196,13 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const tsRnSolver = TsNetSolver.fromGraphRowNormalized(grid, {
     w2: 0.5,
     max2hopPerNode: 8,
-    backend: "fft",
+    backend: eg.TsNetBackend.FitFft,
     stageIterations: [2, 2, 2],
     seed: 11,
   });
-  assert.equal(tsRnSolver.samplingMode, "twoStepRandomWalk");
+  assert.equal(tsRnSolver.samplingMode, eg.TwoHopSamplingMode.TwoStepRandomWalk);
   const tsRnLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
-  assert.equal(tsRnSolver.run(tsRnLayout), "completed");
+  assert.equal(tsRnSolver.run(tsRnLayout), eg.SolverStatus.Completed);
   assert(tsRnLayout.isAllFinite());
   tsRnSolver.free();
   tsRnLayout.free();
@@ -214,15 +217,15 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   starInit[0] = 1.0;
   starInit[1] = 0.0;
   for (const [label, mk] of [
-    ["pure2Hop", (jp) => TsNetSolver.pure2Hop(starGraph, { backend: "exact", stageIterations: [4, 2, 2], jacobiPrecondition: jp, seed: 42 })],
-    ["fromGraphRowNormalized", (jp) => TsNetSolver.fromGraphRowNormalized(starGraph, { w2: 0.0, backend: "exact", stageIterations: [4, 2, 2], jacobiPrecondition: jp, seed: 42 })],
+    ["pure2Hop", (jp) => TsNetSolver.pure2Hop(starGraph, { backend: eg.TsNetBackend.Exact, stageIterations: [4, 2, 2], jacobiPrecondition: jp, seed: 42 })],
+    ["fromGraphRowNormalized", (jp) => TsNetSolver.fromGraphRowNormalized(starGraph, { w2: 0.0, backend: eg.TsNetBackend.Exact, stageIterations: [4, 2, 2], jacobiPrecondition: jp, seed: 42 })],
   ]) {
     const sOn = mk(true);
     const sOff = mk(false);
     const lOn = eg.Layout2d.fromCoords(starInit);
     const lOff = eg.Layout2d.fromCoords(starInit);
-    assert.equal(sOn.run(lOn), "completed", label);
-    assert.equal(sOff.run(lOff), "completed", label);
+    assert.equal(sOn.run(lOn), eg.SolverStatus.Completed, label);
+    assert.equal(sOff.run(lOff), eg.SolverStatus.Completed, label);
     assert(lOn.isAllFinite(), label);
     assert(lOff.isAllFinite(), label);
     const vOn = Array.from(lOn.coordsView());
@@ -238,7 +241,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
     lOff.free();
   }
   assert.throws(
-    () => TsNetSolver.pure2Hop(starGraph, { backend: "exact", jacobiPrecondition: 1 }),
+    () => TsNetSolver.pure2Hop(starGraph, { backend: eg.TsNetBackend.Exact, jacobiPrecondition: 1 }),
     (err) => !(err instanceof WebAssembly.RuntimeError),
   );
   starGraph.free();
@@ -262,7 +265,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const sgdLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.5));
   const sgdViewBefore = sgdLayout.coordsView();
   const sgdPtrBefore = sgdLayout.coordsPtr();
-  assert.equal(sgdSolver.run(sgdLayout), "completed");
+  assert.equal(sgdSolver.run(sgdLayout), eg.SolverStatus.Completed);
   assert.equal(sgdLayout.coordsPtr(), sgdPtrBefore);
   assert(sgdLayout.isAllFinite());
   assert.equal(sgdViewBefore.length, 32);
@@ -270,16 +273,16 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   sgdSolver.free();
   sgdLayout.free();
 
-  // ManifoldLayout2d across all 3 manifolds + Policy 1A target: "manifold2d" & coordsView()
-  for (const kind of ["hyperbolicPoincare", "spherical", "torus"]) {
+  // ManifoldLayout2d across all 3 manifolds + target: TargetKind.Manifold2d & coordsView()
+  for (const kind of [eg.ManifoldKind.HyperbolicPoincare, eg.ManifoldKind.Spherical, eg.ManifoldKind.Torus2d]) {
     const ml = ManifoldLayout2d.fromCoords(kind, makeCircleCoords(16, 0.35));
     assert.equal(ml.kind, kind);
     assert.equal(ml.len(), 16);
     assert(ml.isAllFinite());
-    const manifoldSgd = SgdSolver.full(grid, { target: "manifold2d", iterations: 4, seed: 23 });
+    const manifoldSgd = SgdSolver.full(grid, { target: eg.TargetKind.Manifold2d, iterations: 4, seed: 23 });
     assert.equal(manifoldSgd.stats(), undefined);
-    assert.equal(manifoldSgd.target, "manifold2d");
-    assert.equal(manifoldSgd.run(ml), "completed");
+    assert.equal(manifoldSgd.target, eg.TargetKind.Manifold2d);
+    assert.equal(manifoldSgd.run(ml), eg.SolverStatus.Completed);
     assert(ml.isAllFinite());
     assert(ml.coordsView() instanceof Float32Array);
     assert(ml.geodesicDistance(0, 15) >= 0);
@@ -296,7 +299,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
     seed: 31,
   });
   const gumapLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
-  assert.equal(gumap.run(gumapLayout), "completed");
+  assert.equal(gumap.run(gumapLayout), eg.SolverStatus.Completed);
   assert(gumap.numEdges > 0);
   assert(gumap.a > 0 && gumap.b > 0);
   assert(gumapLayout.isAllFinite());
@@ -313,7 +316,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
     seed: 37,
   });
   assert.equal(refiner.currentKCap, 8);
-  assert.equal(refiner.run(gumapLayout), "completed");
+  assert.equal(refiner.run(gumapLayout), eg.SolverStatus.Completed);
   refiner.setKCap(6);
   assert.equal(refiner.currentKCap, 6);
   const refStats = refiner.stats();
@@ -332,7 +335,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const smLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 2.0));
   const stressBefore = sm.computeStress(smLayout);
   const smStatus = sm.run(smLayout);
-  assert(smStatus === "converged" || smStatus === "completed");
+  assert(smStatus === eg.SolverStatus.Converged || smStatus === eg.SolverStatus.Completed);
   assert(sm.lastStress <= stressBefore + 1e-6);
   assert(smLayout.isAllFinite());
   sm.free();
@@ -342,7 +345,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const kk = KamadaKawaiSolver.fromGraph(grid, { eps: 1e-3, maxInnerIters: 40, maxOuterIters: 4 });
   const kkLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 2.0));
   const kkStatus = kk.run(kkLayout);
-  assert(kkStatus === "converged" || kkStatus === "completed");
+  assert(kkStatus === eg.SolverStatus.Converged || kkStatus === eg.SolverStatus.Completed);
   assert(kkLayout.isAllFinite());
   kk.free();
   kkLayout.free();
@@ -350,11 +353,16 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   // Adversarial error checks raise recoverable JS Errors with .code (no WASM traps)
   const dirGraph = eg.CsrGraph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]), null, { directed: true, sanitize: true });
   assertJsError(() => louvainCommunities(dirGraph), "louvain on directed graph", "InvalidInput");
-  assertJsError(() => ManifoldLayout2d.zeros("hyperbolic_invalid", 4), "invalid manifold kind", "InvalidInput");
+  assertJsError(() => ManifoldLayout2d.zeros("hyperbolicPoincare", 4), "string manifold kind rejected", "InvalidInput");
   assertJsError(
-    () => TsNetSolver.pure2Hop(grid, { target: "layoutNd", backend: "fitFft" }),
-    "illegal (layoutNd, fitFft) pair",
+    () => TsNetSolver.pure2Hop(grid, { target: eg.TargetKind.LayoutNd, backend: eg.TsNetBackend.FitFft }),
+    "illegal (LayoutNd, FitFft) pair",
     "UnsupportedOperation",
+  );
+  assertJsError(
+    () => TsNetSolver.pure2Hop(grid, { target: "layout2d", backend: "fitFft" }),
+    "string target/backend rejected",
+    "InvalidInput",
   );
   dirGraph.free();
   grid.free();

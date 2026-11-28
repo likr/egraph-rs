@@ -1,5 +1,5 @@
 export const polyMetricsAndSolverDeclarations = `
-export function evaluateMetrics(graph: CsrGraph, layout: AnyLayout, targets: readonly (MetricTarget | string)[], options?: MetricConfigOptions | null): MetricReport;
+export function evaluateMetrics(graph: CsrGraph, layout: AnyLayout, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;
 
 export function scaleNormalizedStress(graph: CsrGraph, layout: AnyLayout): number;
 export function scaleNormalizedStressDetail(graph: CsrGraph, layout: AnyLayout): StressEvaluation;

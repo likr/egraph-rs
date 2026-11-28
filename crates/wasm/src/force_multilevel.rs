@@ -7,12 +7,13 @@ use egraph::layout::{ForceAtlas2Config, ForceAtlas2Solver, ForceBackend};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 pub use crate::force_yifan_hu::JsYifanHuSolver;
 use crate::js_convert::{core_err_to_js, parse_optional_f64_sequence, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -45,9 +46,9 @@ impl JsForceAtlas2Solver {
         let mut node_radii: Option<Vec<f64>> = None;
         let has_opts = check_options_arg(options, "ForceAtlas2Solver")?;
         let target = if has_opts {
-            opt_target_prop(options)?
+            opt_target_kind(options, "ForceAtlas2Solver")?
         } else {
-            JsTargetKind::Layout2d
+            TargetKind::Layout2d
         };
         let (use_bh, theta) =
             parse_force_backend_for_target(target, options, has_opts, "ForceAtlas2Solver")?;
@@ -74,7 +75,7 @@ impl JsForceAtlas2Solver {
             cfg.seed = opt_seed_prop(options)?;
         }
         let inner = match target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let b = build_force_backend(use_bh, theta);
                 let s = match node_radii.as_deref() {
                     Some(radii) => ForceAtlas2Solver::<Layout2d<f32>, ForceBackend>::with_node_radii_and_backend(graph.inner(), cfg, radii, b),
@@ -82,7 +83,7 @@ impl JsForceAtlas2Solver {
                 }.map_err(core_err_to_js)?;
                 Fa2Inner::Dim2(s)
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let b = build_force_backend(use_bh, theta);
                 let s = match node_radii.as_deref() {
                     Some(radii) => ForceAtlas2Solver::<Layout3d<f32>, ForceBackend>::with_node_radii_and_backend(graph.inner(), cfg, radii, b),
@@ -90,7 +91,7 @@ impl JsForceAtlas2Solver {
                 }.map_err(core_err_to_js)?;
                 Fa2Inner::Dim3(s)
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let s = match node_radii.as_deref() {
                     Some(radii) => {
                         ForceAtlas2Solver::<LayoutNd<f32>, Exact>::with_node_radii_and_backend(
@@ -109,13 +110,13 @@ impl JsForceAtlas2Solver {
                 .map_err(core_err_to_js)?;
                 Fa2Inner::DimN(s)
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         };
         Ok(Self { inner })
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -125,7 +126,11 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -141,7 +146,7 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "ForceAtlas2Solver::run")
@@ -153,7 +158,7 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -163,7 +168,11 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -179,7 +188,7 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "ForceAtlas2Solver::run_3d")
@@ -191,7 +200,7 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -201,7 +210,11 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -217,7 +230,7 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             Fa2Inner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "ForceAtlas2Solver::run_nd")
@@ -229,39 +242,37 @@ impl JsForceAtlas2Solver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            Fa2Inner::Dim2(_) => "layout2d",
-            Fa2Inner::Dim3(_) => "layout3d",
-            Fa2Inner::DimN(_) => "layoutNd",
+            Fa2Inner::Dim2(_) => TargetKind::Layout2d,
+            Fa2Inner::Dim3(_) => TargetKind::Layout3d,
+            Fa2Inner::DimN(_) => TargetKind::LayoutNd,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> JsForceBackend {
         match &self.inner {
             Fa2Inner::Dim2(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
             Fa2Inner::Dim3(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
-            Fa2Inner::DimN(_) => "exact",
+            Fa2Inner::DimN(_) => JsForceBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             Fa2Inner::Dim2(s) => s.status(),
             Fa2Inner::Dim3(s) => s.status(),
             Fa2Inner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

@@ -4,10 +4,9 @@ use egraph::core::{IterativeSolver, NodeExtents2d};
 use egraph::layout::{PrismConfig, PrismOverlapRemoval};
 use wasm_bindgen::prelude::*;
 
+use crate::enums::SolverStatus;
 use crate::js_convert::core_err_to_js;
-use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop, solver_status_str,
-};
+use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
 
@@ -56,13 +55,17 @@ impl JsPrismOverlapRemoval {
     }
 
     /// Executes one PRISM proximity-stress round on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` PRISM rounds on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -73,7 +76,7 @@ impl JsPrismOverlapRemoval {
     }
 
     /// Runs PRISM overlap removal until `0` overlaps remain or `maxIterations` is reached.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -88,10 +91,10 @@ impl JsPrismOverlapRemoval {
         self.inner.last_overlap_count()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of PRISM rounds executed so far.

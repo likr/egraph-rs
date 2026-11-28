@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { GuMapSolver, PivotMds, evaluateMetrics, runProgressive } from "egraph";
+import {
+  GuMapSolver,
+  MetricTarget,
+  PivotMds,
+  SolverStatus,
+  evaluateMetrics,
+  runProgressive,
+} from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadEmbeddedGraph } from "../graphUtils";
 
@@ -47,14 +54,18 @@ export function ExampleGuMap() {
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
             setStatus(
-              `GuMap (${dataset}): epoch ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`,
+              `GuMap (${dataset}): epoch ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
             );
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },
         );
         const dt = (performance.now() - t0).toFixed(1);
-        const report = evaluateMetrics(graph, layout, ["np2", "sns"], {
+        const report = evaluateMetrics(
+          graph,
+          layout,
+          [MetricTarget.NeighborhoodPreservation2Hop, MetricTarget.ScaleNormalizedStress],
+          {
           numPivots: 16,
           numSamples: 128,
           seed: 42,

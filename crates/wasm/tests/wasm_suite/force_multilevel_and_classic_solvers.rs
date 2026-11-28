@@ -1,12 +1,13 @@
 use crate::util;
 
+use egraph_wasm::enums::{ForceBackend, FrBackend, LinLogRepulsion, SolverStatus};
 use egraph_wasm::force_classic::JsLinLogSolver;
 use egraph_wasm::force_fr::JsFruchtermanReingoldSolver;
 use egraph_wasm::force_multilevel::{JsForceAtlas2Solver, JsYifanHuSolver};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use util::fixtures::{
-    assert_layouts_bit_exact, f64_js, make_barbell, make_circle_layout, make_grid, make_opts,
-    make_two_cluster_graph,
+    assert_layouts_bit_exact, enum_js, f64_js, make_barbell, make_circle_layout, make_grid,
+    make_opts, make_two_cluster_graph,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -32,9 +33,12 @@ fn force_atlas2_and_yifan_hu_solvers() {
         let mut l_step = init_b.clone();
         let ptr_before = l_step.coords_ptr();
 
-        assert_eq!(fa2_run.run_2d(&mut l_run).unwrap(), "completed");
+        assert_eq!(fa2_run.run_2d(&mut l_run).unwrap(), SolverStatus::Completed);
         assert!(l_run.is_all_finite());
-        assert_eq!(fa2_step.run_steps_2d(&mut l_step, 5.0).unwrap(), "running");
+        assert_eq!(
+            fa2_step.run_steps_2d(&mut l_step, 5.0).unwrap(),
+            SolverStatus::Running
+        );
         while !fa2_step.is_finished() {
             fa2_step.step_2d(&mut l_step).unwrap();
         }
@@ -64,8 +68,14 @@ fn force_atlas2_and_yifan_hu_solvers() {
     let mut l_fa_def = wide_init.clone();
     let mut l_fa_cap_r = wide_init.clone();
     let mut l_fa_cap_s = wide_init;
-    assert_eq!(fa2_def.run_2d(&mut l_fa_def).unwrap(), "completed");
-    assert_eq!(fa2_cap_r.run_2d(&mut l_fa_cap_r).unwrap(), "completed");
+    assert_eq!(
+        fa2_def.run_2d(&mut l_fa_def).unwrap(),
+        SolverStatus::Completed
+    );
+    assert_eq!(
+        fa2_cap_r.run_2d(&mut l_fa_cap_r).unwrap(),
+        SolverStatus::Completed
+    );
     while !fa2_cap_s.is_finished() {
         fa2_cap_s.step_2d(&mut l_fa_cap_s).unwrap();
     }
@@ -100,7 +110,7 @@ fn force_atlas2_and_yifan_hu_solvers() {
     let ptr_before = l_yh_step.coords_ptr();
 
     let st = yh_run.run_2d(&mut l_yh_run).unwrap();
-    assert!(st == "completed" || st == "converged");
+    assert!(st == SolverStatus::Completed || st == SolverStatus::Converged);
     assert_eq!(yh_run.current_level(), 0);
     assert!(l_yh_run.is_all_finite());
 
@@ -148,11 +158,14 @@ fn linlog_fr_and_fa2_overlap_step_eq_run() {
     let (graph, _) = make_two_cluster_graph();
     let init = make_circle_layout(8, 2.0);
 
-    // LinLogSolver (edgeRepulsion & nodeRepulsion)
-    for rep in ["edgeRepulsion", "nodeRepulsion"] {
+    // LinLogSolver (EdgeRepulsion & NodeRepulsion)
+    for rep in [
+        LinLogRepulsion::EdgeRepulsion,
+        LinLogRepulsion::NodeRepulsion,
+    ] {
         let opts = make_opts(&[
             ("iterations", JsValue::from_f64(10.0)),
-            ("repulsionModel", JsValue::from_str(rep)),
+            ("repulsionModel", enum_js(rep as u32)),
             ("useBarnesHut", JsValue::from_bool(true)),
             ("seed", JsValue::from_f64(42.0)),
         ]);
@@ -169,7 +182,10 @@ fn linlog_fr_and_fa2_overlap_step_eq_run() {
             s_step.step_2d(&mut l_step).unwrap();
         }
         let status = s_run.run_2d(&mut l_run).unwrap();
-        assert!(matches!(status.as_str(), "completed" | "converged"));
+        assert!(matches!(
+            status,
+            SolverStatus::Completed | SolverStatus::Converged
+        ));
         assert_layouts_bit_exact(&l_step, &l_run);
         assert!(s_run.energy_2d(&l_run).unwrap().is_finite());
     }
@@ -179,11 +195,11 @@ fn linlog_fr_and_fa2_overlap_step_eq_run() {
     ]);
     assert!(JsLinLogSolver::new(&graph, &bad_ll).is_err());
 
-    // FruchtermanReingoldSolver (exact, barnesHut, grid)
-    for backend in ["exact", "barnesHut", "grid"] {
+    // FruchtermanReingoldSolver (Exact, BarnesHut, Grid)
+    for backend in [FrBackend::Exact, FrBackend::BarnesHut, FrBackend::Grid] {
         let opts = make_opts(&[
             ("iterations", JsValue::from_f64(10.0)),
-            ("backend", JsValue::from_str(backend)),
+            ("backend", enum_js(backend as u32)),
             ("gravity", JsValue::from_f64(0.1)),
             ("seed", JsValue::from_f64(42.0)),
         ]);
@@ -230,11 +246,11 @@ fn linlog_fr_and_fa2_overlap_step_eq_run() {
 
     // Conflicting backend + useBarnesHut must fail fast with InvalidInput
     let conflict_exact = make_opts(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(ForceBackend::Exact as u32)),
         ("useBarnesHut", JsValue::from_bool(true)),
     ]);
     let conflict_bh = make_opts(&[
-        ("backend", JsValue::from_str("barnesHut")),
+        ("backend", enum_js(ForceBackend::BarnesHut as u32)),
         ("useBarnesHut", JsValue::from_bool(false)),
     ]);
     for err in [

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { KamadaKawaiSolver, Layout2d, runProgressive } from "egraph";
+import { KamadaKawaiSolver, Layout2d, SolverStatus, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -42,7 +42,7 @@ export function ExampleKamadaKawai() {
           layout,
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
-            setStatus(`Kamada-Kawai: iteration ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`);
+            setStatus(`Kamada-Kawai: iteration ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },

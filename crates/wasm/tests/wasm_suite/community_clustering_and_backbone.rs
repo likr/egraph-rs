@@ -10,9 +10,12 @@ use egraph_wasm::community::{
 use egraph_wasm::community_leiden::js_leiden_communities;
 use egraph_wasm::community_spectral::{js_label_propagation, js_spectral_clustering};
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{
+    BackboneLayoutMode, ClusterRefineMethod, GibBoxLayoutMode, GibIntraLayoutMode, LeidenObjective,
+};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use util::fixtures::{
-    assert_layouts_bit_exact, f64_js, make_barbell, make_circle_layout, make_opts,
+    assert_layouts_bit_exact, enum_js, f64_js, make_barbell, make_circle_layout, make_opts,
     make_two_cluster_graph, u32_array_js,
 };
 use wasm_bindgen::JsValue;
@@ -166,7 +169,7 @@ fn leiden_modularity_cpm_and_invalid_inputs() {
     );
 
     let cpm_opts = make_opts(&[
-        ("objective", JsValue::from_str("cpm")),
+        ("objective", enum_js(LeidenObjective::Cpm as u32)),
         ("resolution", JsValue::from_f64(0.2)),
         ("randomness", JsValue::from_f64(0.01)),
         ("maxPasses", JsValue::from_f64(20.0)),
@@ -186,7 +189,7 @@ fn leiden_modularity_cpm_and_invalid_inputs() {
         JsCsrGraph::from_edge_list(2.0, &[0, 1], None, &JsValue::from_bool(true), None).unwrap();
     assert!(js_leiden_communities(&directed, &JsValue::UNDEFINED).is_err());
 
-    let bad_obj = make_opts(&[("objective", JsValue::from_str("bogus"))]);
+    let bad_obj = make_opts(&[("objective", JsValue::from_str("cpm"))]);
     assert!(js_leiden_communities(&graph, &bad_obj).is_err());
 }
 
@@ -197,7 +200,7 @@ fn backbone_extraction_and_solver_step_eq_run() {
         ("retainRatio", JsValue::from_f64(0.5)),
         ("umstWeightScale", JsValue::from_f64(1.0)),
         ("nonBackboneWeightScale", JsValue::from_f64(0.1)),
-        ("layoutMode", JsValue::from_str("sgd")),
+        ("layoutMode", enum_js(BackboneLayoutMode::Sgd as u32)),
         ("iterations", JsValue::from_f64(12.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
@@ -254,7 +257,7 @@ fn cluster_refine_treemap_and_group_in_a_box() {
     .unwrap();
 
     let cr_opts = make_opts(&[
-        ("method", JsValue::from_str("kmeans")),
+        ("method", enum_js(ClusterRefineMethod::Kmeans as u32)),
         ("maxIterations", JsValue::from_f64(5.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
@@ -297,10 +300,13 @@ fn cluster_refine_treemap_and_group_in_a_box() {
     assert!(js_squarified_treemap(&f64_js(&[0.0, 1.0]), &JsValue::UNDEFINED).is_err());
 
     // GroupInABoxSolver with clusterWeights
-    for box_mode in ["treemap", "forceDirected"] {
+    for box_mode in [
+        GibBoxLayoutMode::SquarifiedTreemap,
+        GibBoxLayoutMode::ForceDirected,
+    ] {
         let gib_opts = make_opts(&[
-            ("boxMode", JsValue::from_str(box_mode)),
-            ("intraMode", JsValue::from_str("fr")),
+            ("boxMode", enum_js(box_mode as u32)),
+            ("intraMode", enum_js(GibIntraLayoutMode::Fr as u32)),
             ("intraIterations", JsValue::from_f64(10.0)),
             ("fdIterations", JsValue::from_f64(10.0)),
             ("clusterWeights", f64_js(&[3.0, 1.0])),

@@ -2,14 +2,13 @@
 //! community-ordered Space-Filling Curve (`SFC`) layout generator (`LayoutGenerator`, `f32`).
 
 use egraph::core::{CsrGraph, LayoutGenerator, LayoutTransform, NodeExtents2d};
-use egraph::layout::{PfsPrimeConfig, PfsPrimeOverlapRemoval, SfcConfig, SfcCurveKind, SfcLayout};
+use egraph::layout::{PfsPrimeConfig, PfsPrimeOverlapRemoval, SfcConfig, SfcLayout};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::SfcCurveKind as JsSfcCurveKind;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
-use crate::js_options::{
-    check_options_arg, get_prop, normalize_enum_token, opt_f64_prop, opt_seed_prop, opt_string_prop,
-};
+use crate::js_options::{check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop};
 use crate::layout_buffers::JsLayout2d;
 
 fn opt_maybe_u32_prop(obj: &JsValue, key: &str) -> Result<Option<u32>, JsValue> {
@@ -90,16 +89,6 @@ impl JsPfsPrimeOverlapRemoval {
     }
 }
 
-fn parse_sfc_curve_kind(raw: &str) -> Result<SfcCurveKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "hilbert" => Ok(SfcCurveKind::Hilbert),
-        "morton" | "zorder" => Ok(SfcCurveKind::Morton),
-        _ => Err(invalid_input_err(format!(
-            "unknown SfcCurveKind {raw:?}; expected 'hilbert' or 'morton'"
-        ))),
-    }
-}
-
 /// Canonical community-ordered Space-Filling Curve (`SFC`) layout generator (`f32`).
 #[wasm_bindgen(js_name = SfcLayout)]
 #[derive(Debug, Clone)]
@@ -116,8 +105,8 @@ impl JsSfcLayout {
     pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSfcLayout, JsValue> {
         let mut cfg = SfcConfig::default();
         if check_options_arg(options, "SfcLayout")? {
-            if let Some(c_str) = opt_string_prop(options, "curve")? {
-                cfg.curve = parse_sfc_curve_kind(&c_str)?;
+            if let Some(c) = opt_enum_prop::<JsSfcCurveKind>(options, "curve", "SfcLayout")? {
+                cfg.curve = c.into();
             }
             cfg.scale = opt_f64_prop(options, "scale", cfg.scale)?;
             cfg.resolution_order = opt_maybe_u32_prop(options, "resolutionOrder")?;

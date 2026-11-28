@@ -16,6 +16,7 @@ pub mod csr_graph;
 pub mod datasets_catalog;
 pub mod dog_varadhan;
 pub mod edge_polylines;
+pub mod enums;
 pub mod fdeb;
 pub mod force_baselines;
 pub mod force_classic;

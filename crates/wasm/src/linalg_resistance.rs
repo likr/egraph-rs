@@ -2,9 +2,9 @@
 //! resistance curvature flow.
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{ManifoldKind, SuggestedGeometry};
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{parse_effective_resistance_options, parse_resistance_curvature_options};
-use crate::manifold::manifold_kind_str;
 use egraph::linalg::{
     EffectiveResistanceResult, ResistanceCurvatureFlowResult, ResistanceCurvatureStep,
     compute_effective_resistances, resistance_curvature_flow,
@@ -315,18 +315,16 @@ impl JsResistanceCurvatureFlowResult {
         self.inner.amg_all_converged
     }
 
-    /// Returns the suggested 2D geometry (`"hyperbolic"`, `"spherical"`, `"torus"`, or `"euclidean"`).
+    /// Returns the suggested 2D geometry (`SuggestedGeometry`).
     #[wasm_bindgen(getter, js_name = suggestedGeometry)]
-    pub fn suggested_geometry(&self) -> String {
-        self.inner.suggested_geometry.as_str().to_owned()
+    pub fn suggested_geometry(&self) -> SuggestedGeometry {
+        self.inner.suggested_geometry.into()
     }
 
-    /// Returns the suggested `ManifoldKind` (`"hyperbolicPoincare"`, `"spherical"`, `"torus"`), or `undefined`.
+    /// Returns the suggested `ManifoldKind`, or `undefined`.
     #[wasm_bindgen(getter, js_name = suggestedManifold)]
-    pub fn suggested_manifold(&self) -> Option<String> {
-        self.inner
-            .suggested_manifold_kind()
-            .map(|kind| manifold_kind_str(kind).to_owned())
+    pub fn suggested_manifold(&self) -> Option<ManifoldKind> {
+        self.inner.suggested_manifold_kind().map(Into::into)
     }
 
     /// Returns canonical edge source endpoints `u < v` (`Uint32Array`).

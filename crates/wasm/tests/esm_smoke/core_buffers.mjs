@@ -207,8 +207,20 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     l3.free();
   }
 
-  // 4c. Strict weightDtype: "float32" rejection on "float64" + typed error .code
+  // 4c. Strict WeightDtype.Float32 acceptance and string rejection + typed error .code
   {
+    const gTyped = CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
+      weightDtype: eg.WeightDtype.Float32,
+    });
+    assert.equal(gTyped.weightDtype, eg.WeightDtype.Float32);
+    gTyped.free();
+    assert.throws(
+      () =>
+        CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
+          weightDtype: "float32",
+        }),
+      (err) => err instanceof Error && err.code === "InvalidInput",
+    );
     assert.throws(
       () =>
         CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {

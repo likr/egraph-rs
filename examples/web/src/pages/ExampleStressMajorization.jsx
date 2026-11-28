@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Layout2d, StressMajorizationSolver, runProgressive } from "egraph";
+import { Layout2d, SolverStatus, StressMajorizationSolver, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -43,7 +43,7 @@ export function ExampleStressMajorization() {
             sceneRef.current.coords = layout.coordsView();
             const stress = solver.lastStress;
             const stressStr = typeof stress === "number" ? `, stress=${stress.toFixed(2)}` : "";
-            setStatus(`Stress Majorization: step ${ctx.iteration}/${ctx.totalIterations} (${ctx.status}${stressStr})`);
+            setStatus(`Stress Majorization: step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]}${stressStr})`);
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },

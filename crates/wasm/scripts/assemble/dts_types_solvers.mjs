@@ -1,16 +1,4 @@
-export const solverEnumAndPrimaryTypeDecls = `export type SolverStatus = "initialized" | "running" | "converged" | "completed" | "failed";
-export type ManifoldKind = "euclidean" | "torus" | "spherical" | "hyperbolicPoincare" | "hyperbolicLorentz" | "hyperbolic";
-export type SuggestedGeometry = "hyperbolic" | "spherical" | "torus" | "euclidean";
-export type TsNetBackend = "auto2d" | "auto3d" | "exact" | "barnesHut" | "fitFft" | "linearFft";
-export type TwoHopSamplingMode = "degreeOrderedHubSuppressed" | "twoStepRandomWalk";
-export type SgdScheduleKind = "exponential" | "linear" | "quadratic" | "reciprocal" | "constant" | "squared";
-export type BarrierSymmetry = "symMax" | "symAvg";
-export type FieldRepulsionBackend = "ibFft" | "barnesHut" | "exact";
-export type AmgLaplacianKind = "combinatorial" | "symmetricNormalized";
-export type LayeringMethod = "longestPath" | "networkSimplex";
-export type LayoutAxis = 0 | 1 | "x" | "y";
-
-export interface AmgPcgOptions {
+export const solverEnumAndPrimaryTypeDecls = `export interface AmgPcgOptions {
   relTol?: number | null;
   absTol?: number | null;
   maxIterations?: number | null;
@@ -50,8 +38,8 @@ export interface ResistanceCurvatureFlowOptions extends EffectiveResistanceOptio
 }
 
 export interface TsNetOptions {
-  target?: TargetKind | string | null;
-  backend?: TsNetBackend | string | null;
+  target?: TargetKind | null;
+  backend?: TsNetBackend | null;
   stageIterations?: readonly [number, number, number] | Uint32Array | number[] | null;
   learningRate?: number | null;
   learningRateDivisor?: number | null;
@@ -72,7 +60,7 @@ export interface TsNetOptions {
   rowNormalize?: boolean | null;
   jacobiPrecondition?: boolean | null;
   intervals?: number | null;
-  interpolationOrder?: "bilinear" | "cubic" | 1 | 3 | null;
+  interpolationOrder?: InterpolationOrder | null;
   minGridDim?: number | null;
   maxGridDim?: number | null;
   seed?: number | bigint | null;
@@ -82,8 +70,8 @@ export interface TsNetRowNormalizedOptions extends TsNetOptions {
   w2?: number | null;
   max2hopPerNode?: number | null;
   degreeBeta?: number | null;
-  mode?: TwoHopSamplingMode | string | null;
-  samplingMode?: TwoHopSamplingMode | string | null;
+  mode?: TwoHopSamplingMode | null;
+  samplingMode?: TwoHopSamplingMode | null;
   twoStepRandomWalk?: boolean | null;
   maxBridgeDegree?: number | null;
 }
@@ -107,10 +95,10 @@ export interface TsNetStageOptions {
 }
 
 export interface SgdScheduleOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
   eps?: number | null;
-  kind?: SgdScheduleKind | string | null;
+  kind?: SgdScheduleKind | null;
   stepScale?: number | null;
   maxMu?: number | null;
   seed?: number | bigint | null;
@@ -157,7 +145,7 @@ export interface SparseBarrierOptions extends SgdScheduleOptions {
   max2hopPerNode?: number | null;
   hingeRepulsion?: boolean | null;
   deltaRel?: number | null;
-  barrierSym?: BarrierSymmetry | string | null;
+  barrierSym?: BarrierSymmetry | null;
   omega1?: number | null;
   omega2?: number | null;
   gammaNon2?: number | null;
@@ -186,7 +174,7 @@ export interface SparseBarrierDogOptions extends SparseBarrierOptions {
 }
 
 export interface GuMapOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
   negativeSampleRate?: number | null;
   learningRate?: number | null;
@@ -240,11 +228,9 @@ export interface SpatialRefinerOptions {
   seed?: number | bigint | null;
 }
 
-export type StressMajorizationBackend = "euclideanPcg" | "geodesicGradient";
-
 export interface StressMajorizationOptions {
-  target?: TargetKind | string | null;
-  backend?: StressMajorizationBackend | string | null;
+  target?: TargetKind | null;
+  backend?: StressMajorizationBackend | null;
   epsilon?: number | null;
   maxIterations?: number | null;
   pcgTolerance?: number | null;
@@ -253,15 +239,15 @@ export interface StressMajorizationOptions {
 }
 
 export interface KamadaKawaiOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   eps?: number | null;
   maxInnerIters?: number | null;
   maxIterations?: number | null;
 }
 
 export interface TFdpOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
-  backend?: FieldRepulsionBackend | string | null;
+  target?: TargetKind | null;
+  backend?: FieldRepulsionBackend | null;
   iterations?: number | null;
   learningRate?: number | null;
   momentum?: number | null;
@@ -271,7 +257,7 @@ export interface TFdpOptions {
   rhoStart?: number | null;
   rhoEnd?: number | null;
   rhoPower?: number | null;
-  interpolationOrder?: "bilinear" | "cubic" | 1 | 3 | null;
+  interpolationOrder?: InterpolationOrder | null;
   intervals?: number | null;
   minGridDim?: number | null;
   maxGridDim?: number | null;
@@ -279,9 +265,9 @@ export interface TFdpOptions {
 }
 
 export interface IbUmapOptions {
-  target?: "layout2d" | string | null;
+  target?: TargetKind | null;
   max2hopPerNode?: number | null;
-  backend?: FieldRepulsionBackend | string | null;
+  backend?: FieldRepulsionBackend | null;
   iterations?: number | null;
   learningRate?: number | null;
   minDist?: number | null;
@@ -295,7 +281,7 @@ export interface IbUmapOptions {
   sigmaIters?: number | null;
   sigmaTolerance?: number | null;
   degrees?: Uint32Array | number[] | null;
-  interpolationOrder?: "bilinear" | "cubic" | 1 | 3 | null;
+  interpolationOrder?: InterpolationOrder | null;
   intervals?: number | null;
   minGridDim?: number | null;
   maxGridDim?: number | null;
@@ -315,7 +301,7 @@ export interface IbUmapOptions {
 }
 
 export interface SnapTFdpOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
   negativesPerEdge?: number | null;
   learningRate?: number | null;
@@ -344,7 +330,7 @@ export interface ChebyshevDogKernelOptions {
 }
 
 export interface PacmapGraphOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   nNeighbors?: number | null;
   mnRatio?: number | null;
   fpRatio?: number | null;
@@ -358,7 +344,7 @@ export interface PacmapGraphOptions {
 }
 
 export interface ClassicalMdsOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
+  target?: TargetKind | null;
   dims?: number | null;
   eigEps?: number | null;
   tol?: number | null;
@@ -366,7 +352,7 @@ export interface ClassicalMdsOptions {
 }
 
 export interface PivotMdsGeneratorOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
+  target?: TargetKind | null;
   dims?: number | null;
   numPivots?: number | null;
   minDegree?: number | null;
@@ -376,7 +362,7 @@ export interface PivotMdsGeneratorOptions {
 }
 
 export interface RdMdsGeneratorOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
+  target?: TargetKind | null;
   dims?: number | null;
   eigEps?: number | null;
   tol?: number | null;
@@ -387,7 +373,7 @@ export interface RdMdsGeneratorOptions {
 }
 
 export interface KorenSpectralGeneratorOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
+  target?: TargetKind | null;
   dims?: number | null;
   targetStd?: number | null;
   tol?: number | null;
@@ -463,7 +449,7 @@ export interface SpectralEmbeddingOptions {
 
 export interface TwoHopModeOptions {
   max2hopPerNode?: number | null;
-  mode?: TwoHopSamplingMode | string | null;
+  mode?: TwoHopSamplingMode | null;
   maxBridgeDegree?: number | null;
   seed?: number | bigint | null;
 }

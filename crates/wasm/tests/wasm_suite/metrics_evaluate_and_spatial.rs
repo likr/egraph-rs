@@ -1,6 +1,7 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_crossings::{
     js_aspect_ratio, js_crossing_edges, js_crossing_summary, js_node_resolution,
@@ -20,20 +21,20 @@ use egraph_wasm::metrics_non_euclidean_crossings::js_crossing_edges_torus_2d;
 use egraph_wasm::spatial_dataset::{
     js_delaunay_to_csr, js_delaunay_triangulation, js_parse_csr_csv, js_rectangle_overlaps,
 };
-use util::fixtures::{make_grid, make_grid_4x4_with_layout, make_opts};
+use util::fixtures::{make_grid, make_grid_4x4_with_layout, make_opts, targets_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
 #[wasm_bindgen_test]
 fn selective_evaluate_metrics_and_adversarial_errors() {
     let (grid, layout) = make_grid_4x4_with_layout();
-    let targets = js_sys::Array::of5(
-        &"sns".into(),
-        &"np2".into(),
-        &"sampledNp1".into(),
-        &"sampledNp2".into(),
-        &"aspectRatio".into(),
-    );
+    let targets = targets_js(&[
+        MetricTarget::ScaleNormalizedStress,
+        MetricTarget::NeighborhoodPreservation2Hop,
+        MetricTarget::SampledNp1,
+        MetricTarget::SampledNp2,
+        MetricTarget::AspectRatio,
+    ]);
     let report = js_evaluate_metrics_2d(
         &grid,
         &layout,
@@ -258,7 +259,10 @@ fn dataset_spatial_crossings_and_bfs_metrics() {
     let iel_unit = js_ideal_edge_lengths_with_unit(&grid, &grid_layout, 1.0).unwrap();
     assert!(iel_unit.is_finite());
 
-    let targets = js_sys::Array::of2(&"sns".into(), &"idealEdgeLengths".into());
+    let targets = targets_js(&[
+        MetricTarget::ScaleNormalizedStress,
+        MetricTarget::IdealEdgeLengths,
+    ]);
     let report = js_evaluate_metrics_2d(
         &grid,
         &grid_layout,

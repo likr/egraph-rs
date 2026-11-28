@@ -7,6 +7,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
     ClusterAreaReport,
     CsrGraph,
     Layout2d,
+    MetricTarget,
     clusterAreaFaithfulness,
     clusterAreaFaithfulnessDetail,
     evaluateMetrics,
@@ -140,7 +141,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const gcafEval = evaluateMetrics(
     imbGraph,
     imbLayout,
-    ["clusterAreaFaithfulness", "sns"],
+    [MetricTarget.ClusterAreaFaithfulness, MetricTarget.ScaleNormalizedStress],
     {
       numPivots: 8,
       numSamples: 64,
@@ -169,7 +170,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const evalCw = evaluateMetrics(
     imbGraph,
     imbLayout,
-    ["gcaf"],
+    [MetricTarget.ClusterAreaFaithfulness],
     {
       labels: imbLabels,
       clusterWeights: imbCw,
@@ -233,14 +234,14 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   d0.free();
   l0.free();
 
-  // f64 vs f32 Layout2d parity, parse_u32_sequence coercions & rejections, G-CAF aliases, lazy config
-  const sepLayout64 = Layout2d.fromCoords(new Float64Array(sepCoordsArr), "float64");
+  // f64 vs f32 Layout2d parity, parse_u32_sequence coercions & rejections, lazy config
+  const sepLayout64 = Layout2d.fromCoords(new Float64Array(sepCoordsArr));
   const cafVal64 = clusterAreaFaithfulness(sepLayout64, sepLabelsU32);
   assert(Math.abs(cafVal64 - cafValU32) < 1e-12);
   sepLayout64.free();
 
-  const l4_64 = Layout2d.fromCoords(new Float64Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]), "float64");
-  const l4_32 = Layout2d.fromCoords(new Float32Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]), "float32");
+  const l4_64 = Layout2d.fromCoords(new Float64Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]));
+  const l4_32 = Layout2d.fromCoords(new Float32Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]));
   const g4 = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
   const baseL4Caf = clusterAreaFaithfulness(l4_64, [0, 0, 1, 1]);
   assert(Math.abs(baseL4Caf - clusterAreaFaithfulness(l4_32, [0, 0, 1, 1])) < 1e-6);
@@ -252,7 +253,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
     new Float64Array([0, 0, 1, 1]),
   ]) {
     if (validSeq instanceof Set) {
-      const l2 = Layout2d.fromCoords(new Float64Array([0, 0, 4, 0]), "float64");
+      const l2 = Layout2d.fromCoords(new Float64Array([0, 0, 4, 0]));
       assert.equal(clusterAreaFaithfulness(l2, validSeq), 0);
       l2.free();
     } else {
@@ -263,21 +264,22 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   assert.throws(() => clusterAreaFaithfulness(l4_64, new Float64Array([0, 0, 1.5, 1])), Error);
   assert.throws(() => clusterAreaFaithfulness(l4_64, new BigInt64Array([0n, 0n, 1n, 1n])), Error);
 
-  for (const alias of ["gcaf", "clusterArea", "clusterAreaFaithfulness"]) {
+  {
     const repAlias = evaluateMetrics(
       g4,
       l4_64,
-      [alias],
+      [MetricTarget.ClusterAreaFaithfulness],
       { labels: new Uint32Array([0, 0, 1, 1]) },
     );
     assert(Math.abs(repAlias.clusterAreaFaithfulness - baseL4Caf) < 1e-12);
     repAlias.free();
   }
+  assertJsError(() => evaluateMetrics(g4, l4_64, ["gcaf"], { labels: new Uint32Array([0, 0, 1, 1]) }), "string MetricTarget rejected", "InvalidInput");
 
   const lazyInvalidGcaf = evaluateMetrics(
     g4,
     l4_64,
-    ["sns"],
+    [MetricTarget.ScaleNormalizedStress],
     {
       gMax: 11,
       sigmaCells: -1.0,
@@ -303,7 +305,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const lazyOk = evaluateMetrics(
     imbGraph,
     imbLayout,
-    ["aspectRatio"],
+    [MetricTarget.AspectRatio],
     { gMax: 4 },
   );
   assert(Number.isFinite(lazyOk.aspectRatio));
@@ -313,13 +315,13 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   sepLayout.free();
 
   // Adversarial G-CAF input checks
-  assertJsError(() => evaluateMetrics(imbGraph, imbLayout, ["gcaf"]), "gcaf missing labels", "InvalidInput");
+  assertJsError(() => evaluateMetrics(imbGraph, imbLayout, [MetricTarget.ClusterAreaFaithfulness]), "gcaf missing labels", "InvalidInput");
   assertJsError(
     () =>
       evaluateMetrics(
         imbGraph,
         imbLayout,
-        ["clusterAreaFaithfulness"],
+        [MetricTarget.ClusterAreaFaithfulness],
         { labels: imbLabels, gMax: 4 },
       ),
     "gcaf lazy gMax=4",
@@ -345,7 +347,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
     assertJsError(() => clusterAreaFaithfulness(imbLayout, badLabels), `gcaf invalid labels (${tag})`, "InvalidInput");
     assertJsError(() => clusterAreaFaithfulnessDetail(imbLayout, badLabels), `gcafDetail invalid labels (${tag})`, "InvalidInput");
     assertJsError(
-      () => evaluateMetrics(imbGraph, imbLayout, ["gcaf"], { labels: badLabels }),
+      () => evaluateMetrics(imbGraph, imbLayout, [MetricTarget.ClusterAreaFaithfulness], { labels: badLabels }),
       `evaluateMetrics invalid labels (${tag})`,
       "InvalidInput",
     );
@@ -354,7 +356,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
     assertJsError(() => clusterAreaFaithfulness(imbLayout, nullish), `gcaf nullish labels (${tag})`, "InvalidInput");
     assertJsError(() => clusterAreaFaithfulnessDetail(imbLayout, nullish), `gcafDetail nullish labels (${tag})`, "InvalidInput");
     assertJsError(
-      () => evaluateMetrics(imbGraph, imbLayout, ["gcaf"], { labels: nullish }),
+      () => evaluateMetrics(imbGraph, imbLayout, [MetricTarget.ClusterAreaFaithfulness], { labels: nullish }),
       `evaluateMetrics nullish labels (${tag})`,
       "InvalidInput",
     );

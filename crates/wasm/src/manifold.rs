@@ -5,38 +5,17 @@ use egraph_ffi::InterleavedLayout2d;
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::ManifoldKind as JsManifoldKind;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
     parse_seed_u64,
 };
-use crate::js_options::{check_options_arg, normalize_enum_token, opt_f64_prop, opt_seed_prop};
+use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, req_enum};
 use crate::layout_buffers::JsLayout2d;
 
-pub(crate) fn parse_manifold_kind(raw: &str) -> Result<ManifoldKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "hyperbolic" | "hyperbolicpoincare" | "poincare" => Ok(ManifoldKind::HyperbolicPoincare),
-        "hyperboliclorentz" | "lorentz" | "hyperboloid" => Ok(ManifoldKind::HyperbolicLorentz),
-        "spherical" | "sphere" => Ok(ManifoldKind::Spherical),
-        "torus" | "torus2d" => Ok(ManifoldKind::Torus2d),
-        _ => Err(invalid_input_err(format!(
-            "unknown manifold kind {raw:?}; expected 'hyperbolicPoincare', 'hyperbolicLorentz', 'spherical', or 'torus'"
-        ))),
-    }
-}
-
-pub(crate) fn manifold_kind_str(kind: ManifoldKind) -> &'static str {
-    match kind {
-        ManifoldKind::HyperbolicPoincare => "hyperbolicPoincare",
-        ManifoldKind::HyperbolicLorentz => "hyperbolicLorentz",
-        ManifoldKind::Spherical => "spherical",
-        ManifoldKind::Torus2d => "torus",
-        _ => "unknown",
-    }
-}
-
-/// Non-Euclidean 2D node layout (`f32`) constrained to `"hyperbolicPoincare"`,
-/// `"hyperbolicLorentz"`, `"spherical"`, or `"torus"`, exposing zero-copy `coordsView()` via a
-/// synced interleaved mirror.
+/// Non-Euclidean 2D node layout (`f32`) constrained to `ManifoldKind`
+/// (`HyperbolicPoincare`, `HyperbolicLorentz`, `Spherical`, or `Torus2d`), exposing zero-copy
+/// `coordsView()` via a synced interleaved mirror.
 #[wasm_bindgen(js_name = ManifoldLayout2d)]
 #[derive(Debug, Clone)]
 pub struct JsManifoldLayout2d {
@@ -68,8 +47,9 @@ impl JsManifoldLayout2d {
 #[wasm_bindgen(js_class = ManifoldLayout2d)]
 impl JsManifoldLayout2d {
     /// Creates a zero-initialized `ManifoldLayout2d` for `n` vertices on geometry `kind`.
-    pub fn zeros(kind: &str, n: f64) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+    pub fn zeros(kind: &JsValue, n: f64) -> Result<JsManifoldLayout2d, JsValue> {
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.zeros.kind")?.into();
         let count = parse_non_negative_usize(n, "n")?;
         Ok(Self::from_inner(ManifoldLayout2d::<f32>::zeros(
             m_kind, count,
@@ -77,8 +57,9 @@ impl JsManifoldLayout2d {
     }
 
     /// Creates a deterministically seeded `ManifoldLayout2d` for `n` vertices on geometry `kind`.
-    pub fn init(kind: &str, n: f64, options: &JsValue) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+    pub fn init(kind: &JsValue, n: f64, options: &JsValue) -> Result<JsManifoldLayout2d, JsValue> {
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.init.kind")?.into();
         let count = parse_non_negative_usize(n, "n")?;
         let (seed_u64, scale_val) = if check_options_arg(options, "ManifoldLayout2d.init")? {
             (
@@ -146,8 +127,9 @@ impl JsManifoldLayout2d {
 
     /// Creates a `ManifoldLayout2d` from a Euclidean `Layout2d`, projecting points onto `kind`.
     #[wasm_bindgen(js_name = fromLayout)]
-    pub fn from_layout(kind: &str, layout: &JsLayout2d) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+    pub fn from_layout(kind: &JsValue, layout: &JsLayout2d) -> Result<JsManifoldLayout2d, JsValue> {
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.fromLayout.kind")?.into();
         let soa = layout.inner().to_layout2d();
         let inner = ManifoldLayout2d::<f32>::from_layout(m_kind, soa).map_err(core_err_to_js)?;
         Ok(Self::from_inner(inner))
@@ -155,8 +137,9 @@ impl JsManifoldLayout2d {
 
     /// Creates a `ManifoldLayout2d` from flat interleaved `[x0, y0, ...]` coordinates, projecting onto `kind`.
     #[wasm_bindgen(js_name = fromCoords)]
-    pub fn from_coords(kind: &str, coords: &[f32]) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+    pub fn from_coords(kind: &JsValue, coords: &[f32]) -> Result<JsManifoldLayout2d, JsValue> {
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.fromCoords.kind")?.into();
         let soa = Layout2d::<f32>::from_interleaved(coords).map_err(core_err_to_js)?;
         let inner = ManifoldLayout2d::<f32>::from_layout(m_kind, soa).map_err(core_err_to_js)?;
         Ok(Self::from_inner(inner))
@@ -165,11 +148,12 @@ impl JsManifoldLayout2d {
     /// Creates a deterministically seeded safe random initialization on `kind`.
     #[wasm_bindgen(js_name = randomInit)]
     pub fn random_init(
-        kind: &str,
+        kind: &JsValue,
         n: f64,
         options: &JsValue,
     ) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.randomInit.kind")?.into();
         let count = parse_non_negative_usize(n, "n")?;
         let (scale_val, seed_u64) = if check_options_arg(options, "ManifoldLayout2d.randomInit")? {
             (
@@ -187,11 +171,12 @@ impl JsManifoldLayout2d {
     /// Creates a `ManifoldLayout2d` from a Euclidean `Layout2d` scaled safely inside `maxRadius` (default `0.7`).
     #[wasm_bindgen(js_name = fromLayoutScaled)]
     pub fn from_layout_scaled(
-        kind: &str,
+        kind: &JsValue,
         layout: &JsLayout2d,
         max_radius: Option<f64>,
     ) -> Result<JsManifoldLayout2d, JsValue> {
-        let m_kind = parse_manifold_kind(kind)?;
+        let m_kind: ManifoldKind =
+            req_enum::<JsManifoldKind>(kind, "ManifoldLayout2d.fromLayoutScaled.kind")?.into();
         let mr = max_radius.unwrap_or(0.7);
         let soa = layout.inner().to_layout2d();
         let inner = ManifoldLayout2d::<f32>::from_layout_scaled(m_kind, &soa, mr)
@@ -204,10 +189,10 @@ impl JsManifoldLayout2d {
         self.clone()
     }
 
-    /// Returns the canonical manifold kind string: `"hyperbolicPoincare"`, `"hyperbolicLorentz"`, `"spherical"`, or `"torus"`.
+    /// Returns the canonical `ManifoldKind` enum variant.
     #[wasm_bindgen(getter)]
-    pub fn kind(&self) -> String {
-        manifold_kind_str(self.inner.kind()).to_owned()
+    pub fn kind(&self) -> JsManifoldKind {
+        self.inner.kind().into()
     }
 
     /// Returns the physical geodesic scale factor (`> 0`).

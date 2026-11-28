@@ -107,7 +107,7 @@ try {
     const l2 = eg.Layout2d.fromCoords(new Float32Array([1.5, -2.5, 3.25, 4.75]));
     const l3 = eg.Layout3d.fromCoords(new Float32Array([1, 2, 3, 4, 5, 6]));
     const lnd = eg.LayoutNd.fromCoords(2, 3, new Float32Array([1, 2, 3, 4, 5, 6]));
-    const lm = eg.ManifoldLayout2d.fromCoords("torus", new Float32Array([0.1, 0.2, 0.3, 0.4]));
+    const lm = eg.ManifoldLayout2d.fromCoords(eg.ManifoldKind.Torus2d, new Float32Array([0.1, 0.2, 0.3, 0.4]));
     const polyGraph = eg.CsrGraph.fromEdgeList(2, new Uint32Array([0, 1]));
     const poly = eg.EdgePolylines.straightLineFromGraph(polyGraph, l3);
     const v2Before = l2.coordsView();
@@ -289,6 +289,7 @@ try {
       maxMs,
       coordsFinite,
       finalStatus: finalCtx.status,
+      completedStatus: eg.SolverStatus.Completed,
     };
   }, `${baseUrl}/pkg/index.js`);
 
@@ -298,7 +299,7 @@ try {
   assert(browserBench.lmOk, "ManifoldLayout2d.coordsView() failed memory.grow detach recovery in Chromium");
   assert(browserBench.polyOk, "EdgePolylines views failed memory.grow detach recovery in Chromium");
   assert(browserBench.coordsFinite, "N=5,000 layout produced non-finite coordinates");
-  assert.equal(browserBench.finalStatus, "completed");
+  assert.equal(browserBench.finalStatus, browserBench.completedStatus);
   assert(
     browserBench.maxMs <= 10.0,
     `Expected N=5,000 runProgressive frame time <= 10 ms, got max=${browserBench.maxMs.toFixed(2)} ms`,

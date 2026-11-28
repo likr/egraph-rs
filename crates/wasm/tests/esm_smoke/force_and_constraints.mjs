@@ -76,7 +76,8 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   assert(dtsText.includes("wSep?: number | null;"));
   assert(dtsText.includes("withLandmarks("));
   assert(dtsText.includes("withLandmarkDistances("));
-  assert(dtsText.includes('"squared"'));
+  assert(dtsText.includes("export enum SgdScheduleKind {"));
+  assert(dtsText.includes("Squared = 5"));
   assert(!dtsText.includes("options: any"));
   assert(!dtsText.includes("constraints: any"));
 
@@ -97,21 +98,21 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   }
 
   // TFdpSolver (new + fromKnn)
-  const tfdpRun = new TFdpSolver(grid, { backend: "ibFft", totalIterations: 8, seed: 42 });
-  const tfdpStep = new TFdpSolver(grid, { backend: "ibFft", totalIterations: 8, seed: 42 });
+  const tfdpRun = new TFdpSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, totalIterations: 8, seed: 42 });
+  const tfdpStep = new TFdpSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, totalIterations: 8, seed: 42 });
   const lTfdpRun = Layout2d.fromCoords(initCoords);
   const lTfdpStep = Layout2d.fromCoords(initCoords);
-  assert.equal(tfdpRun.run(lTfdpRun), "completed");
+  assert.equal(tfdpRun.run(lTfdpRun), eg.SolverStatus.Completed);
   while (!tfdpStep.isFinished) tfdpStep.step(lTfdpStep);
   assert.deepEqual(Array.from(lTfdpRun.coordsView()), Array.from(lTfdpStep.coordsView()));
   const tfdpKnn = TFdpSolver.fromKnn(
     new Uint32Array([0, 1, 3, 4]),
     new Uint32Array([1, 0, 2, 1]),
     new Float64Array([0.5, 0.5, 1.0, 1.0]),
-    { backend: "exact", totalIterations: 4 },
+    { backend: eg.FieldRepulsionBackend.Exact, totalIterations: 4 },
   );
   const l3 = Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 2, 0]));
-  assert.equal(tfdpKnn.run(l3), "completed");
+  assert.equal(tfdpKnn.run(l3), eg.SolverStatus.Completed);
   tfdpRun.free();
   tfdpStep.free();
   lTfdpRun.free();
@@ -120,11 +121,11 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   l3.free();
 
   // IbUmapSolver
-  const ib = new IbUmapSolver(grid, { backend: "barnesHut", iterations: 6, degree: 6, numLandmarks: 8 });
+  const ib = new IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.BarnesHut, iterations: 6, degree: 6, numLandmarks: 8 });
   const lIb = Layout2d.fromCoords(initCoords);
-  assert.equal(ib.run(lIb), "completed");
+  assert.equal(ib.run(lIb), eg.SolverStatus.Completed);
   assert(ib.a > 0 && ib.b > 0);
-  assert.equal(ib.backend, "barnesHut");
+  assert.equal(ib.backend, eg.FieldRepulsionBackend.BarnesHut);
   ib.free();
   lIb.free();
 
@@ -139,13 +140,13 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   const lmSmoke = computeRegularizedDogVaradhanLandmarks(grid, { degree: 6, numLandmarks: 8, seed: 42 });
   const gmLm = GuMapSolver.fromLandmarks(grid, lmSmoke, { max2hopPerNode: 32, iterations: 4, seed: 42 });
   const lGmLm = Layout2d.fromCoords(initCoords);
-  assert.equal(gmLm.run(lGmLm), "completed");
+  assert.equal(gmLm.run(lGmLm), eg.SolverStatus.Completed);
   gmLm.free();
   lGmLm.free();
 
   const gmLmAsym = GuMapSolver.fromLandmarks(grid, lmSmoke, { max2hopPerNode: 32, iterations: 4, symmetricNegative: false, seed: 42 });
   const lGmLmAsym = Layout2d.fromCoords(initCoords);
-  assert.equal(gmLmAsym.run(lGmLmAsym), "completed");
+  assert.equal(gmLmAsym.run(lGmLmAsym), eg.SolverStatus.Completed);
   gmLmAsym.free();
   lGmLmAsym.free();
   assertJsError(
@@ -154,15 +155,15 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
     "InvalidInput",
   );
 
-  const ibLm = IbUmapSolver.fromLandmarks(grid, lmSmoke, { max2hopPerNode: 32, backend: "exact", iterations: 4, seed: 42 });
+  const ibLm = IbUmapSolver.fromLandmarks(grid, lmSmoke, { max2hopPerNode: 32, backend: eg.FieldRepulsionBackend.Exact, iterations: 4, seed: 42 });
   const lIbLm = Layout2d.fromCoords(initCoords);
-  assert.equal(ibLm.run(lIbLm), "completed");
+  assert.equal(ibLm.run(lIbLm), eg.SolverStatus.Completed);
   ibLm.free();
   lIbLm.free();
   lmSmoke.free();
 
   const lmPm = computeRegularizedDogVaradhanLandmarks(grid, { degree: 6, numLandmarks: 8, seed: 42 });
-  // SnapTFdpSolver, PacmapGraphSolver, Sgd2Solver, SgdSolver.full("squared")
+  // SnapTFdpSolver, PacmapGraphSolver, Sgd2Solver, SgdSolver.full(SgdScheduleKind.Squared)
   for (const solver of [
     new SnapTFdpSolver(grid, { iterations: 6, seed: 42 }),
     new SnapTFdpSolver(grid, { iterations: 6, degreeBeta: 0.5, boundedAttraction: false, seed: 42 }),
@@ -170,10 +171,10 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
     PacmapGraphSolver.withLandmarks(grid, lmPm, { nNeighbors: 5, phaseIterations: [3, 3, 3], seed: 42 }),
     PacmapGraphSolver.withLandmarkDistances(grid, lmPm.table(), lmPm.numLandmarks, { nNeighbors: 5, phaseIterations: [3, 3, 3], seed: 42 }),
     new Sgd2Solver(grid, { iterations: 6, batchSize: 16, seed: 42 }),
-    SgdSolver.full(grid, { iterations: 6, kind: "squared", seed: 42 }),
+    SgdSolver.full(grid, { iterations: 6, kind: eg.SgdScheduleKind.Squared, seed: 42 }),
   ]) {
     const l = Layout2d.fromCoords(initCoords);
-    assert.equal(solver.run(l), "completed");
+    assert.equal(solver.run(l), eg.SolverStatus.Completed);
     assert(l.isAllFinite());
     solver.free();
     l.free();
@@ -183,14 +184,14 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   // ForceAtlas2Solver & YifanHuSolver
   const fa2 = new ForceAtlas2Solver(grid, { iterations: 8, useBarnesHut: true, seed: 42 });
   const lFa2 = Layout2d.fromCoords(initCoords);
-  assert.equal(fa2.run(lFa2), "completed");
+  assert.equal(fa2.run(lFa2), eg.SolverStatus.Completed);
   assert(lFa2.isAllFinite());
   fa2.free();
   lFa2.free();
 
   const fa2Cap = new ForceAtlas2Solver(grid, { iterations: 8, maxDisplacement: 0.5, seed: 42 });
   const lFa2Cap = Layout2d.fromCoords(initCoords);
-  assert.equal(fa2Cap.run(lFa2Cap), "completed");
+  assert.equal(fa2Cap.run(lFa2Cap), eg.SolverStatus.Completed);
   assert(lFa2Cap.isAllFinite());
   fa2Cap.free();
   lFa2Cap.free();
@@ -209,7 +210,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   assert(yh.numLevels >= 1);
   const lYh = Layout2d.fromCoords(initCoords);
   const yhStatus = yh.run(lYh);
-  assert(yhStatus === "completed" || yhStatus === "converged");
+  assert(yhStatus === eg.SolverStatus.Completed || yhStatus === eg.SolverStatus.Converged);
   assert.equal(yh.currentLevel, 0);
   yh.free();
   lYh.free();
@@ -217,7 +218,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   // PrismOverlapRemoval
   const prism = PrismOverlapRemoval.fromRadii(new Float32Array([0.6, 0.6, 0.6, 0.6]), { maxIterations: 30 });
   const lPrism = Layout2d.fromCoords(new Float32Array([0, 0, 0.1, 0, 0, 0.1, 0.1, 0.1]));
-  assert.equal(prism.run(lPrism), "converged");
+  assert.equal(prism.run(lPrism), eg.SolverStatus.Converged);
   assert.equal(prism.lastOverlapCount, 0);
   prism.free();
   lPrism.free();
@@ -246,20 +247,22 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   assert.deepEqual(Array.from(cycleEdges(cycGraph)), [2, 0]);
   const dag = removeCycles(cycGraph);
   assert.equal(cycleEdges(dag).length, 0);
-  const layersNs = assignLayers(dag, "networkSimplex");
-  const layersNsObj = assignLayers(dag, { method: "networkSimplex" });
+  const layersNs = assignLayers(dag, eg.LayeringMethod.NetworkSimplex);
+  const layersNsObj = assignLayers(dag, { method: eg.LayeringMethod.NetworkSimplex });
   assert.deepEqual(Array.from(layersNsObj), Array.from(layersNs));
-  assertJsError(() => assignLayers(dag, { method: "longest_path" }), "assignLayers snake_case obj", "InvalidInput");
+  assertJsError(() => assignLayers(dag, "longestPath"), "assignLayers string rejected", "InvalidInput");
+  assertJsError(() => assignLayers(dag, { method: "longestPath" }), "assignLayers prop string rejected", "InvalidInput");
   assertJsError(() => assignLayers(dag, 123), "assignLayers number", "InvalidInput");
   assertJsError(
-    () => new ForceAtlas2Solver(grid, { backend: "exact", useBarnesHut: true }),
+    () => new ForceAtlas2Solver(grid, { backend: eg.ForceBackend.Exact, useBarnesHut: true }),
     "FA2 conflicting backend+useBarnesHut",
     "InvalidInput",
   );
   assert.equal(layersNs.length, 4);
   const layeredCs = generateLayeredConstraints(dag, layersNs, 2.5);
   const lDag = Layout2d.zeros(4);
-  projectLayoutAxis(lDag, 1, layeredCs);
+  projectLayoutAxis(lDag, eg.LayoutAxis.Y, layeredCs);
+  assertJsError(() => projectLayoutAxis(lDag, "x", layeredCs), "projectLayoutAxis string rejected", "InvalidInput");
   for (const c of layeredCs) c.free();
   lDag.free();
   dag.free();
@@ -272,7 +275,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   const fdeb1 = new FdebSolver(ep1, { cycles: 2, stepsPerCycle: 6 });
   const fdeb2 = new FdebSolver(ep2, { cycles: 2, stepsPerCycle: 6 });
   assert.equal(lFdeb.len(), 16);
-  assert.equal(fdeb1.run(ep1), "completed");
+  assert.equal(fdeb1.run(ep1), eg.SolverStatus.Completed);
   while (!fdeb2.isFinished) fdeb2.step(ep2);
   assert.deepEqual(Array.from(ep1.edgeOffsetsView()), Array.from(ep2.edgeOffsetsView()));
   assert.deepEqual(Array.from(ep1.pointsView()), Array.from(ep2.pointsView()));
@@ -282,6 +285,6 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   ep2.free();
   lFdeb.free();
 
-  assertJsError(() => assignLayers(grid, "longestPath"), "assignLayers undirected", "UnsupportedOperation");
+  assertJsError(() => assignLayers(grid, eg.LayeringMethod.LongestPath), "assignLayers undirected", "UnsupportedOperation");
   grid.free();
 }

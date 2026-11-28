@@ -9,11 +9,9 @@ use egraph::layout::{
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{
-    core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32,
-    parse_non_negative_usize,
-};
-use crate::js_options::{check_options_arg, get_prop, normalize_enum_token, opt_string_prop};
+use crate::enums::{LayeringMethod as JsLayeringMethod, LayoutAxis};
+use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
+use crate::js_options::{get_prop, is_plain_js_object, opt_enum_prop, req_enum};
 use crate::layout_buffers::JsLayout2d;
 
 const DEFAULT_MIN_LAYER_DISTANCE: f32 = 1.0;
@@ -110,19 +108,8 @@ fn parse_constraints(constraints: &JsValue) -> Result<Vec<SeparationConstraint<f
 }
 
 fn parse_axis(axis: &JsValue) -> Result<usize, JsValue> {
-    if let Some(num) = axis.as_f64() {
-        return parse_non_negative_usize(num, "axis");
-    }
-    if let Some(raw) = axis.as_string() {
-        return match normalize_enum_token(&raw)?.as_str() {
-            "x" | "0" => Ok(0),
-            "y" | "1" => Ok(1),
-            _ => Err(invalid_input_err(format!(
-                "layout axis must be 0 ('x') or 1 ('y'), got {raw:?}"
-            ))),
-        };
-    }
-    Err(invalid_input_err("layout axis must be 0 ('x') or 1 ('y')"))
+    let parsed = req_enum::<LayoutAxis>(axis, "projectLayoutAxis.axis")?;
+    Ok(parsed as usize)
 }
 
 /// Projects `coords` (`Float32Array`) in place onto the feasible region defined by `constraints`.
@@ -231,30 +218,18 @@ pub fn js_transitive_reduction(graph: &JsCsrGraph) -> Result<JsCsrGraph, JsValue
     Ok(JsCsrGraph::from_inner(csr_unit_to_f32(&reduced)?))
 }
 
-fn parse_layering_method_str(raw: &str) -> Result<LayeringMethod, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "longestpath" | "lp" => Ok(LayeringMethod::LongestPath),
-        "networksimplex" | "ns" => Ok(LayeringMethod::NetworkSimplex),
-        _ => Err(invalid_input_err(format!(
-            "unknown LayeringMethod {raw:?}; expected 'longestPath' or 'networkSimplex'"
-        ))),
-    }
-}
-
 fn parse_layering_method(method_or_options: &JsValue) -> Result<LayeringMethod, JsValue> {
     if method_or_options.is_undefined() || method_or_options.is_null() {
         return Ok(LayeringMethod::LongestPath);
     }
-    if let Some(raw) = method_or_options.as_string() {
-        return parse_layering_method_str(&raw);
+    if is_plain_js_object(method_or_options) {
+        return Ok(
+            opt_enum_prop::<JsLayeringMethod>(method_or_options, "method", "assignLayers")?
+                .unwrap_or(JsLayeringMethod::LongestPath)
+                .into(),
+        );
     }
-    if check_options_arg(method_or_options, "assignLayers")? {
-        return match opt_string_prop(method_or_options, "method")? {
-            Some(raw) => parse_layering_method_str(&raw),
-            None => Ok(LayeringMethod::LongestPath),
-        };
-    }
-    Ok(LayeringMethod::LongestPath)
+    req_enum::<JsLayeringMethod>(method_or_options, "assignLayers.method").map(Into::into)
 }
 
 /// Identifies back-edges `(u, v)` whose reversal eliminates all directed cycles in `graph`,

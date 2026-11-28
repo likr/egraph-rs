@@ -206,6 +206,36 @@ fn csr_graph_degrees_subgraph_and_lcc() {
 
 #[wasm_bindgen_test]
 fn csr_graph_strict_weight_dtype_and_error_codes() {
+    let opts_f32_enum = js_sys::Object::new();
+    js_sys::Reflect::set(
+        &opts_f32_enum,
+        &"weightDtype".into(),
+        &JsValue::from_f64((egraph_wasm::enums::WeightDtype::Float32 as u32) as f64),
+    )
+    .unwrap();
+    let g_ok = JsCsrGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_enum, None)
+        .expect("WeightDtype::Float32 must succeed");
+    assert_eq!(
+        g_ok.weight_dtype(),
+        egraph_wasm::enums::WeightDtype::Float32
+    );
+
+    let opts_f32_str = js_sys::Object::new();
+    js_sys::Reflect::set(
+        &opts_f32_str,
+        &"weightDtype".into(),
+        &JsValue::from_str("float32"),
+    )
+    .unwrap();
+    let err_str = JsCsrGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_str, None)
+        .expect_err("string float32 must fail fast");
+    assert_eq!(
+        js_sys::Reflect::get(&err_str, &"code".into())
+            .unwrap()
+            .as_string(),
+        Some("InvalidInput".to_owned())
+    );
+
     let opts_f64 = js_sys::Object::new();
     js_sys::Reflect::set(
         &opts_f64,

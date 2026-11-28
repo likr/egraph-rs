@@ -2,35 +2,25 @@
 //! supporting `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 
 use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
-use egraph::layout::{GraphCneConfig, GraphCneObjective, GraphCneSolver};
+use egraph::layout::{GraphCneConfig, GraphCneSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
+use crate::enums::{GraphCneObjective, SolverStatus, TargetKind};
+use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, normalize_enum_token, opt_bool_prop, opt_f64_prop,
-    opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop, opt_target_kind,
+    opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
-use crate::sgd::target_kind_str;
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
     run_steps_nd_in_place, step_layout_in_place, step_layout3d_in_place, step_manifold_in_place,
     step_nd_in_place,
 };
-
-fn parse_graph_cne_objective(raw: &str) -> Result<GraphCneObjective, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "infonce" => Ok(GraphCneObjective::InfoNce),
-        "negtsne" => Ok(GraphCneObjective::NegTSne),
-        _ => Err(invalid_input_err(format!(
-            "unknown GraphCneObjective {raw:?}; expected 'infoNce' or 'negTSne'"
-        ))),
-    }
-}
 
 #[derive(Debug, Clone)]
 enum GraphCneInner {
@@ -40,12 +30,14 @@ enum GraphCneInner {
     Manifold(GraphCneSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_graph_cne_options(options: &JsValue) -> Result<(GraphCneConfig, JsTargetKind), JsValue> {
+fn parse_graph_cne_options(options: &JsValue) -> Result<(GraphCneConfig, TargetKind), JsValue> {
     let mut cfg = GraphCneConfig::default();
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     if check_options_arg(options, "GraphCneSolver")? {
-        if let Some(obj_str) = opt_string_prop(options, "objective")? {
-            cfg.objective = parse_graph_cne_objective(&obj_str)?;
+        if let Some(obj) =
+            opt_enum_prop::<GraphCneObjective>(options, "objective", "GraphCneSolver")?
+        {
+            cfg.objective = obj.into();
         }
         cfg.negative_samples = opt_usize_prop(options, "negativeSamples", cfg.negative_samples)?;
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
@@ -54,7 +46,7 @@ fn parse_graph_cne_options(options: &JsValue) -> Result<(GraphCneConfig, JsTarge
         cfg.repulsion_weight = opt_f64_prop(options, "repulsionWeight", cfg.repulsion_weight)?;
         cfg.row_normalize = opt_bool_prop(options, "rowNormalize", cfg.row_normalize)?;
         cfg.seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, "GraphCneSolver")?;
     }
     Ok((cfg, target))
 }
@@ -74,16 +66,16 @@ impl JsGraphCneSolver {
     pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGraphCneSolver, JsValue> {
         let (cfg, target) = parse_graph_cne_options(options)?;
         let inner = match target {
-            JsTargetKind::Layout2d => GraphCneInner::Dim2(
+            TargetKind::Layout2d => GraphCneInner::Dim2(
                 GraphCneSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => GraphCneInner::Dim3(
+            TargetKind::Layout3d => GraphCneInner::Dim3(
                 GraphCneSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => GraphCneInner::DimN(
+            TargetKind::LayoutNd => GraphCneInner::DimN(
                 GraphCneSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => GraphCneInner::Manifold(
+            TargetKind::Manifold2d => GraphCneInner::Manifold(
                 GraphCneSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -95,7 +87,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -105,7 +97,11 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -121,7 +117,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "GraphCneSolver::run")
@@ -133,7 +129,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -143,7 +139,11 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -159,7 +159,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "GraphCneSolver::run_3d")
@@ -171,7 +171,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -181,7 +181,11 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -197,7 +201,7 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "GraphCneSolver::run_nd")
@@ -209,7 +213,10 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -229,7 +236,7 @@ impl JsGraphCneSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -246,7 +253,10 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             GraphCneInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -262,14 +272,13 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        let kind = match &self.inner {
-            GraphCneInner::Dim2(_) => JsTargetKind::Layout2d,
-            GraphCneInner::Dim3(_) => JsTargetKind::Layout3d,
-            GraphCneInner::DimN(_) => JsTargetKind::LayoutNd,
-            GraphCneInner::Manifold(_) => JsTargetKind::Manifold2d,
-        };
-        target_kind_str(kind).to_owned()
+    pub fn target(&self) -> TargetKind {
+        match &self.inner {
+            GraphCneInner::Dim2(_) => TargetKind::Layout2d,
+            GraphCneInner::Dim3(_) => TargetKind::Layout3d,
+            GraphCneInner::DimN(_) => TargetKind::LayoutNd,
+            GraphCneInner::Manifold(_) => TargetKind::Manifold2d,
+        }
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
@@ -303,14 +312,14 @@ impl JsGraphCneSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             GraphCneInner::Dim2(s) => s.status(),
             GraphCneInner::Dim3(s) => s.status(),
             GraphCneInner::DimN(s) => s.status(),
             GraphCneInner::Manifold(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

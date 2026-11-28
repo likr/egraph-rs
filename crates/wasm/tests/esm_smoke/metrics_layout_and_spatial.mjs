@@ -178,8 +178,13 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   torusGraph.free();
   torusLayout.free();
 
-  // Gabriel & Relative Neighborhood edges across ManifoldLayout2d variants (canonical camelCase)
-  for (const kind of ["hyperbolicPoincare", "hyperbolicLorentz", "spherical", "torus2d"]) {
+  // Gabriel & Relative Neighborhood edges across ManifoldLayout2d variants
+  for (const kind of [
+    eg.ManifoldKind.HyperbolicPoincare,
+    eg.ManifoldKind.HyperbolicLorentz,
+    eg.ManifoldKind.Spherical,
+    eg.ManifoldKind.Torus2d,
+  ]) {
     const ml = ManifoldLayout2d.init(kind, 8, { seed: 42, scale: 0.35 });
     const ggMani = gabrielGraphEdges(ml);
     const rngMani = relativeNeighborhoodEdges(ml);
@@ -217,7 +222,14 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   const report = evaluateMetrics(
     grid,
     gridLayout,
-    ["sns", "np2", "sampledNp1", "sampledNp2", "aspectRatio", "drng"],
+    [
+      eg.MetricTarget.ScaleNormalizedStress,
+      eg.MetricTarget.NeighborhoodPreservation2Hop,
+      eg.MetricTarget.SampledNp1,
+      eg.MetricTarget.SampledNp2,
+      eg.MetricTarget.AspectRatio,
+      eg.MetricTarget.RelativeNeighborhoodPreservation,
+    ],
     { numPivots: 8, numSamples: 64, seed: 42 },
   );
   assert(report instanceof MetricReport);
@@ -230,7 +242,10 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assert.equal(report.crossingNumber, undefined);
   assert.equal(report.idealEdgeLengths, undefined);
 
-  const report3d = evaluateMetrics(grid, gridLayout3d, ["sns", "np2"]);
+  const report3d = evaluateMetrics(grid, gridLayout3d, [
+    eg.MetricTarget.ScaleNormalizedStress,
+    eg.MetricTarget.NeighborhoodPreservation2Hop,
+  ]);
   assert(Math.abs(report3d.scaleNormalizedStress - sns3d) < 1e-12);
   assert(Math.abs(report3d.neighborhoodPreservation2Hop - 1.0) < 1e-6);
   report3d.free();
@@ -281,9 +296,9 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
     "InvalidInput",
   );
   assertJsError(() => sampledCrossingNumber(grid, gridLayout, { numSamples: 0, seed: 42 }), "numSamples=0", "InvalidInput");
-  assertJsError(() => evaluateMetrics(grid, gridLayout, "sns"), "non-array targets", "InvalidInput");
-  assertJsError(() => evaluateMetrics(grid, gridLayout, [123]), "non-string target element", "InvalidInput");
-  assertJsError(() => evaluateMetrics(grid, gridLayout, ["bogusMetric"]), "unknown target name", "InvalidInput");
+  assertJsError(() => evaluateMetrics(grid, gridLayout, eg.MetricTarget.ScaleNormalizedStress), "non-array targets", "InvalidInput");
+  assertJsError(() => evaluateMetrics(grid, gridLayout, ["sns"]), "string target element rejected", "InvalidInput");
+  assertJsError(() => evaluateMetrics(grid, gridLayout, [999]), "out-of-range enum target", "InvalidInput");
   assertJsError(() => eg.delaunayTriangulation(nanLayout), "delaunay non-finite", "NonFiniteValue");
   shortLayout.free();
   nanLayout.free();

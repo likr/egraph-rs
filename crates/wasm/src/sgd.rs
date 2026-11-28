@@ -2,15 +2,16 @@
 //! `LayoutNd`, and `ManifoldLayout2d`.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
-use egraph::layout::{SgdScheduleConfig, SgdScheduleKind, SgdSolver, SparseBarrierStats};
+use egraph::layout::{SgdScheduleConfig, SgdSolver, SparseBarrierStats};
 use egraph::neighborhood::DogVaradhanStats;
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
+use crate::enums::{SgdScheduleKind as JsSgdScheduleKind, SolverStatus, TargetKind};
+use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, normalize_enum_token, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -22,48 +23,25 @@ use crate::solver_runner::{
     step_nd_in_place,
 };
 
-pub(crate) fn parse_sgd_schedule_kind(raw: &str) -> Result<SgdScheduleKind, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "exponential" => Ok(SgdScheduleKind::Exponential),
-        "linear" => Ok(SgdScheduleKind::Linear),
-        "quadratic" => Ok(SgdScheduleKind::Quadratic),
-        "reciprocal" => Ok(SgdScheduleKind::Reciprocal),
-        "constant" => Ok(SgdScheduleKind::Constant),
-        "squared" => Ok(SgdScheduleKind::Squared),
-        _ => Err(invalid_input_err(format!(
-            "unknown SgdScheduleKind {raw:?}; expected 'exponential', 'linear', 'quadratic', 'reciprocal', 'constant', or 'squared'"
-        ))),
-    }
-}
-
 pub(crate) fn parse_sgd_schedule_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(SgdScheduleConfig, u64, JsTargetKind), JsValue> {
+) -> Result<(SgdScheduleConfig, u64, TargetKind), JsValue> {
     let mut cfg = SgdScheduleConfig::default();
     let mut seed = crate::js_convert::DEFAULT_SEED;
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     if check_options_arg(options, ctx)? {
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.eps = opt_f64_prop(options, "eps", cfg.eps)?;
-        if let Some(k_str) = opt_string_prop(options, "kind")? {
-            cfg.kind = parse_sgd_schedule_kind(&k_str)?;
+        if let Some(k) = opt_enum_prop::<JsSgdScheduleKind>(options, "kind", ctx)? {
+            cfg.kind = k.into();
         }
         cfg.step_scale = opt_f64_prop(options, "stepScale", cfg.step_scale)?;
         cfg.max_mu = opt_maybe_f64_prop(options, "maxMu")?;
         seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, ctx)?;
     }
     Ok((cfg, seed, target))
-}
-
-pub(crate) fn target_kind_str(target: JsTargetKind) -> &'static str {
-    match target {
-        JsTargetKind::Layout2d => "layout2d",
-        JsTargetKind::Layout3d => "layout3d",
-        JsTargetKind::LayoutNd => "layoutNd",
-        JsTargetKind::Manifold2d => "manifold2d",
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -75,12 +53,12 @@ pub(crate) enum SgdInner {
 }
 
 impl SgdInner {
-    pub(crate) fn target_kind(&self) -> JsTargetKind {
+    pub(crate) fn target_kind(&self) -> TargetKind {
         match self {
-            Self::Dim2(_) => JsTargetKind::Layout2d,
-            Self::Dim3(_) => JsTargetKind::Layout3d,
-            Self::DimN(_) => JsTargetKind::LayoutNd,
-            Self::Manifold(_) => JsTargetKind::Manifold2d,
+            Self::Dim2(_) => TargetKind::Layout2d,
+            Self::Dim3(_) => TargetKind::Layout3d,
+            Self::DimN(_) => TargetKind::LayoutNd,
+            Self::Manifold(_) => TargetKind::Manifold2d,
         }
     }
 
@@ -244,19 +222,19 @@ impl JsSgdSolver {
         let (sched, seed_u64, target) = parse_sgd_schedule_options(options, "SgdSolver.full")?;
         let max_mu = sched.max_mu;
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::full(graph.inner(), sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::full(graph.inner(), sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::full(graph.inner(), sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::full(graph.inner(), sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
@@ -266,7 +244,7 @@ impl JsSgdSolver {
 
     /// Executes one 2D Euclidean SGD iteration in place.
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -277,7 +255,11 @@ impl JsSgdSolver {
 
     /// Executes up to `steps` 2D Euclidean SGD iterations in place.
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim2(s) => {
                 run_steps_layout_in_place(s.num_nodes(), s, layout, steps, "SgdSolver::run_steps")
@@ -290,7 +272,7 @@ impl JsSgdSolver {
 
     /// Runs 2D Euclidean SGD optimization to completion in place.
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim2(s) => run_layout_in_place(s.num_nodes(), s, layout, "SgdSolver::run"),
             _ => Err(unsupported_err(
@@ -301,7 +283,7 @@ impl JsSgdSolver {
 
     /// Executes one 3D Euclidean SGD iteration in place.
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -312,7 +294,11 @@ impl JsSgdSolver {
 
     /// Executes up to `steps` 3D Euclidean SGD iterations in place.
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -329,7 +315,7 @@ impl JsSgdSolver {
 
     /// Runs 3D Euclidean SGD optimization to completion in place.
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "SgdSolver::run_3d")
@@ -342,7 +328,7 @@ impl JsSgdSolver {
 
     /// Executes one N-D Euclidean SGD iteration in place.
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -353,7 +339,11 @@ impl JsSgdSolver {
 
     /// Executes up to `steps` N-D Euclidean SGD iterations in place.
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::DimN(s) => {
                 run_steps_nd_in_place(s.num_nodes(), s, layout, steps, "SgdSolver::run_steps_nd")
@@ -366,7 +356,7 @@ impl JsSgdSolver {
 
     /// Runs N-D Euclidean SGD optimization to completion in place.
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::DimN(s) => run_nd_in_place(s.num_nodes(), s, layout, "SgdSolver::run_nd"),
             _ => Err(unsupported_err(
@@ -377,7 +367,10 @@ impl JsSgdSolver {
 
     /// Executes one non-Euclidean manifold SGD iteration in place.
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -398,7 +391,7 @@ impl JsSgdSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -416,7 +409,10 @@ impl JsSgdSolver {
 
     /// Runs non-Euclidean manifold SGD optimization to completion in place.
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SgdInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -431,10 +427,10 @@ impl JsSgdSolver {
         }
     }
 
-    /// Returns the configured layout target kind (`'layout2d' | 'layout3d' | 'layoutNd' | 'manifold2d'`).
+    /// Returns the configured layout `TargetKind`.
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        target_kind_str(self.inner.target_kind()).to_owned()
+    pub fn target(&self) -> TargetKind {
+        self.inner.target_kind()
     }
 
     /// Returns `true` when this solver targets `ManifoldLayout2d`.
@@ -467,10 +463,10 @@ impl JsSgdSolver {
         self.inner.current_eta()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of iterations executed so far.

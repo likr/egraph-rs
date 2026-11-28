@@ -7,47 +7,25 @@ use egraph::clustering::{
 use egraph::core::{CsrGraph, LayoutGenerator};
 use egraph::layout::{
     CoarseBackbone, CoarseBackboneConfig, CoarseBackboneResult, CoarseBackboneStats,
-    CoarseDistanceBackend, CoarseEdgeLengthMode,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    CoarseDistanceBackend as JsCoarseDistanceBackend,
+    CoarseEdgeLengthMode as JsCoarseEdgeLengthMode,
+};
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, ffi_err_to_js, invalid_input_err,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, normalize_enum_token, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_string_prop, opt_usize_prop,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 
 const DEFAULT_JITTER_SCALE: f64 = 0.5;
 const DEFAULT_GAMMA_TETHER: f64 = 0.5;
-
-fn parse_coarse_edge_length_mode(raw: &str) -> Result<CoarseEdgeLengthMode, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "conductanceinverse" | "conductance" | "inverseconductance" => {
-            Ok(CoarseEdgeLengthMode::ConductanceInverse)
-        }
-        "resistancecurvatureflow" | "resistancecurvature" | "rcf" => {
-            Ok(CoarseEdgeLengthMode::ResistanceCurvatureFlow)
-        }
-        _ => Err(invalid_input_err(format!(
-            "unknown edgeLengthMode {raw:?}; expected 'conductanceInverse' or 'resistanceCurvatureFlow'"
-        ))),
-    }
-}
-
-fn parse_coarse_distance_backend(raw: &str) -> Result<CoarseDistanceBackend, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "rhgh" => Ok(CoarseDistanceBackend::Rhgh),
-        "chebyshevdog" | "dog" => Ok(CoarseDistanceBackend::ChebyshevDog),
-        "shortestpath" | "sp" => Ok(CoarseDistanceBackend::ShortestPath),
-        _ => Err(invalid_input_err(format!(
-            "unknown distanceBackend {raw:?}; expected 'rhgh', 'chebyshevDog', or 'shortestPath'"
-        ))),
-    }
-}
 
 fn parse_coarse_louvain_config(
     options: &JsValue,
@@ -75,11 +53,12 @@ pub(crate) fn parse_coarse_backbone_config(
     let mut cfg = CoarseBackboneConfig::default();
     if check_options_arg(options, ctx)? {
         cfg.louvain = parse_coarse_louvain_config(options, ctx)?;
-        if let Some(m_str) = opt_string_prop(options, "edgeLengthMode")? {
-            cfg.edge_length_mode = parse_coarse_edge_length_mode(&m_str)?;
+        if let Some(m) = opt_enum_prop::<JsCoarseEdgeLengthMode>(options, "edgeLengthMode", ctx)? {
+            cfg.edge_length_mode = m.into();
         }
-        if let Some(b_str) = opt_string_prop(options, "distanceBackend")? {
-            cfg.distance_backend = parse_coarse_distance_backend(&b_str)?;
+        if let Some(b) = opt_enum_prop::<JsCoarseDistanceBackend>(options, "distanceBackend", ctx)?
+        {
+            cfg.distance_backend = b.into();
         }
         cfg.alpha = opt_f64_prop(options, "alpha", cfg.alpha)?;
         cfg.c0 = opt_f64_prop(options, "c0", cfg.c0)?;

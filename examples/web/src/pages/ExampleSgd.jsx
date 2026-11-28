@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Layout2d, SgdSolver, runProgressive } from "egraph";
+import { Layout2d, SgdSolver, SolverStatus, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -38,7 +38,7 @@ export function ExampleSgd() {
           layout,
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
-            setStatus(`SGD: iteration ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`);
+            setStatus(`SGD: iteration ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },

@@ -1,8 +1,10 @@
 //! WebAssembly bindings for zero-copy `CsrGraph` construction and graph queries.
 
+use crate::enums::WeightDtype;
 use crate::js_convert::{
     core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
 };
+use crate::js_options::opt_enum_prop;
 use egraph::core::CsrGraph;
 use egraph_ffi::{build_csr_f32, build_edges_f32};
 use wasm_bindgen::prelude::*;
@@ -51,25 +53,12 @@ fn parse_csr_options(
                 .ok_or_else(|| invalid_input_err("options.sanitize must be a boolean"))?
         };
 
-        let dtype_val =
-            js_sys::Reflect::get(directed_or_options, &JsValue::from_str("weightDtype")).map_err(
-                |err| invalid_input_err(format!("failed to read options.weightDtype: {err:?}")),
-            )?;
-        if !dtype_val.is_undefined() && !dtype_val.is_null() {
-            let dtype_str = dtype_val
-                .as_string()
-                .ok_or_else(|| invalid_input_err("options.weightDtype must be a string"))?;
-            if dtype_str != "float32" {
-                return Err(invalid_input_err(format!(
-                    "unsupported weightDtype {dtype_str:?}; WebAssembly CsrGraph only supports 'float32'"
-                )));
-            }
-        }
+        let _ = opt_enum_prop::<WeightDtype>(directed_or_options, "weightDtype", "CsrGraph")?;
 
         return Ok((directed, sanitize_flag));
     }
     Err(invalid_input_err(
-        "expected boolean `directed` or options object `{ directed?: boolean, sanitize?: boolean, weightDtype?: 'float32' }`",
+        "expected boolean `directed` or options object `{ directed?: boolean, sanitize?: boolean, weightDtype?: WeightDtype }`",
     ))
 }
 
@@ -204,10 +193,10 @@ impl JsCsrGraph {
         self.inner.is_weighted()
     }
 
-    /// Returns the scalar weight dtype stored in WebAssembly (`"float32"`).
+    /// Returns the scalar weight dtype stored in WebAssembly (`WeightDtype.Float32`).
     #[wasm_bindgen(getter, js_name = weightDtype)]
-    pub fn weight_dtype(&self) -> String {
-        "float32".to_owned()
+    pub fn weight_dtype(&self) -> WeightDtype {
+        WeightDtype::Float32
     }
 
     /// Returns `true` if the graph has <= 1 vertex or forms a single weakly connected component.

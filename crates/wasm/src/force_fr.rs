@@ -7,11 +7,12 @@ use egraph::layout::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSo
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{FrBackend as JsFrBackend, SolverStatus, TargetKind};
 use crate::force_classic::DEFAULT_BARNES_HUT_THETA;
-use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
+use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, normalize_enum_token, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -23,14 +24,11 @@ use crate::solver_runner::{
     step_nd_in_place,
 };
 
-fn parse_fr_backend_kind(raw: &str, theta: f64) -> Result<FrBackend, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "exact" => Ok(FrBackend::exact()),
-        "barneshut" | "bh" => Ok(FrBackend::barnes_hut(theta)),
-        "grid" => Ok(FrBackend::grid()),
-        _ => Err(invalid_input_err(format!(
-            "unknown FrBackend {raw:?}; expected 'exact', 'barnesHut', or 'grid'"
-        ))),
+fn resolve_fr_backend_kind(backend: JsFrBackend, theta: f64) -> FrBackend {
+    match backend {
+        JsFrBackend::Auto | JsFrBackend::Exact => FrBackend::exact(),
+        JsFrBackend::BarnesHut => FrBackend::barnes_hut(theta),
+        JsFrBackend::Grid => FrBackend::grid(),
     }
 }
 
@@ -77,9 +75,9 @@ impl JsFruchtermanReingoldSolver {
         let cfg = parse_fr_config(options, "FruchtermanReingoldSolver")?;
         let has_opts = check_options_arg(options, "FruchtermanReingoldSolver")?;
         let target = if has_opts {
-            opt_target_prop(options)?
+            opt_target_kind(options, "FruchtermanReingoldSolver")?
         } else {
-            JsTargetKind::Layout2d
+            TargetKind::Layout2d
         };
         let theta = if has_opts {
             opt_f64_prop(options, "theta", DEFAULT_BARNES_HUT_THETA)?
@@ -87,15 +85,15 @@ impl JsFruchtermanReingoldSolver {
             DEFAULT_BARNES_HUT_THETA
         };
         let backend_opt = if has_opts {
-            opt_string_prop(options, "backend")?
+            opt_enum_prop::<JsFrBackend>(options, "backend", "FruchtermanReingoldSolver")?
         } else {
             None
         };
 
         let inner = match target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let backend = match backend_opt {
-                    Some(ref b) => parse_fr_backend_kind(b, theta)?,
+                    Some(b) => resolve_fr_backend_kind(b, theta),
                     None => FrBackend::exact(),
                 };
                 FrInner::Dim2(
@@ -107,9 +105,9 @@ impl JsFruchtermanReingoldSolver {
                     .map_err(core_err_to_js)?,
                 )
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let backend = match backend_opt {
-                    Some(ref b) => parse_fr_backend_kind(b, theta)?,
+                    Some(b) => resolve_fr_backend_kind(b, theta),
                     None => FrBackend::exact(),
                 };
                 FrInner::Dim3(
@@ -121,12 +119,12 @@ impl JsFruchtermanReingoldSolver {
                     .map_err(core_err_to_js)?,
                 )
             }
-            JsTargetKind::LayoutNd => {
-                if let Some(ref b) = backend_opt
-                    && normalize_enum_token(b)?.as_str() != "exact"
+            TargetKind::LayoutNd => {
+                if let Some(b) = backend_opt
+                    && !matches!(b, JsFrBackend::Auto | JsFrBackend::Exact)
                 {
                     return Err(unsupported_err(format!(
-                        "FruchtermanReingoldSolver target 'layoutNd' only supports backend 'exact', got {b:?}"
+                        "FruchtermanReingoldSolver target LayoutNd only supports FrBackend.Exact, got {b:?}"
                     )));
                 }
                 FrInner::DimN(
@@ -138,12 +136,12 @@ impl JsFruchtermanReingoldSolver {
                     .map_err(core_err_to_js)?,
                 )
             }
-            JsTargetKind::Manifold2d => {
-                if let Some(ref b) = backend_opt
-                    && normalize_enum_token(b)?.as_str() != "exact"
+            TargetKind::Manifold2d => {
+                if let Some(b) = backend_opt
+                    && !matches!(b, JsFrBackend::Auto | JsFrBackend::Exact)
                 {
                     return Err(unsupported_err(format!(
-                        "FruchtermanReingoldSolver target 'manifold2d' only supports backend 'exact', got {b:?}"
+                        "FruchtermanReingoldSolver target Manifold2d only supports FrBackend.Exact, got {b:?}"
                     )));
                 }
                 FrInner::Manifold(
@@ -163,7 +161,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -173,7 +171,11 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -189,7 +191,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "FruchtermanReingoldSolver::run")
@@ -201,7 +203,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -211,7 +213,11 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -227,7 +233,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Dim3(s) => run_layout3d_in_place(
                 s.num_nodes(),
@@ -242,7 +248,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -252,7 +258,11 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -268,7 +278,7 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::DimN(s) => run_nd_in_place(
                 s.num_nodes(),
@@ -283,7 +293,10 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Manifold(s) => {
                 let n = s.num_nodes();
@@ -306,7 +319,7 @@ impl JsFruchtermanReingoldSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -323,7 +336,10 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             FrInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -359,45 +375,43 @@ impl JsFruchtermanReingoldSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            FrInner::Dim2(_) => "layout2d",
-            FrInner::Dim3(_) => "layout3d",
-            FrInner::DimN(_) => "layoutNd",
-            FrInner::Manifold(_) => "manifold2d",
+            FrInner::Dim2(_) => TargetKind::Layout2d,
+            FrInner::Dim3(_) => TargetKind::Layout3d,
+            FrInner::DimN(_) => TargetKind::LayoutNd,
+            FrInner::Manifold(_) => TargetKind::Manifold2d,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> JsFrBackend {
         match &self.inner {
             FrInner::Dim2(s) => match s.backend() {
-                FrBackend::Exact(_) => "exact",
-                FrBackend::BarnesHut(_) => "barnesHut",
-                FrBackend::Grid(_) => "grid",
-                _ => "exact",
+                FrBackend::Exact(_) => JsFrBackend::Exact,
+                FrBackend::BarnesHut(_) => JsFrBackend::BarnesHut,
+                FrBackend::Grid(_) => JsFrBackend::Grid,
+                _ => JsFrBackend::Exact,
             },
             FrInner::Dim3(s) => match s.backend() {
-                FrBackend::Exact(_) => "exact",
-                FrBackend::BarnesHut(_) => "barnesHut",
-                FrBackend::Grid(_) => "grid",
-                _ => "exact",
+                FrBackend::Exact(_) => JsFrBackend::Exact,
+                FrBackend::BarnesHut(_) => JsFrBackend::BarnesHut,
+                FrBackend::Grid(_) => JsFrBackend::Grid,
+                _ => JsFrBackend::Exact,
             },
-            FrInner::DimN(_) | FrInner::Manifold(_) => "exact",
+            FrInner::DimN(_) | FrInner::Manifold(_) => JsFrBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             FrInner::Dim2(s) => s.status(),
             FrInner::Dim3(s) => s.status(),
             FrInner::DimN(s) => s.status(),
             FrInner::Manifold(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

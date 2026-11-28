@@ -6,11 +6,12 @@ use egraph::layout::{GripConfig, GripSolver, MaxentStressConfig, MaxentStressSol
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{DEFAULT_BARNES_HUT_THETA, parse_force_backend_for_target};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
-    opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_target_kind,
+    opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -44,9 +45,9 @@ impl JsMaxentStressSolver {
         let mut cfg = MaxentStressConfig::default();
         let has_opts = check_options_arg(options, "MaxentStressSolver")?;
         let target = if has_opts {
-            opt_target_prop(options)?
+            opt_target_kind(options, "MaxentStressSolver")?
         } else {
-            JsTargetKind::Layout2d
+            TargetKind::Layout2d
         };
         let (use_bh, theta) =
             parse_force_backend_for_target(target, options, has_opts, "MaxentStressSolver")?;
@@ -66,7 +67,7 @@ impl JsMaxentStressSolver {
             let _ = DEFAULT_BARNES_HUT_THETA;
         }
         let inner = match (target, use_bh) {
-            (JsTargetKind::Layout2d, true) => MaxentInner::Dim2Bh(
+            (TargetKind::Layout2d, true) => MaxentInner::Dim2Bh(
                 MaxentStressSolver::<Layout2d<f32>, StressBarnesHut>::new_with_backend(
                     graph.inner(),
                     cfg,
@@ -74,7 +75,7 @@ impl JsMaxentStressSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            (JsTargetKind::Layout2d, false) => MaxentInner::Dim2Exact(
+            (TargetKind::Layout2d, false) => MaxentInner::Dim2Exact(
                 MaxentStressSolver::<Layout2d<f32>, StressExact>::new_with_backend(
                     graph.inner(),
                     cfg,
@@ -82,7 +83,7 @@ impl JsMaxentStressSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            (JsTargetKind::Layout3d, true) => MaxentInner::Dim3Bh(
+            (TargetKind::Layout3d, true) => MaxentInner::Dim3Bh(
                 MaxentStressSolver::<Layout3d<f32>, StressBarnesHut>::new_with_backend(
                     graph.inner(),
                     cfg,
@@ -90,7 +91,7 @@ impl JsMaxentStressSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            (JsTargetKind::Layout3d, false) => MaxentInner::Dim3Exact(
+            (TargetKind::Layout3d, false) => MaxentInner::Dim3Exact(
                 MaxentStressSolver::<Layout3d<f32>, StressExact>::new_with_backend(
                     graph.inner(),
                     cfg,
@@ -98,7 +99,7 @@ impl JsMaxentStressSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            (JsTargetKind::LayoutNd, _) => MaxentInner::DimN(
+            (TargetKind::LayoutNd, _) => MaxentInner::DimN(
                 MaxentStressSolver::<LayoutNd<f32>, StressExact>::new_with_backend(
                     graph.inner(),
                     cfg,
@@ -106,13 +107,13 @@ impl JsMaxentStressSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            (JsTargetKind::Manifold2d, _) => unreachable!(),
+            (TargetKind::Manifold2d, _) => unreachable!(),
         };
         Ok(Self { inner })
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim2Bh(s) => step_layout_in_place(s, layout),
             MaxentInner::Dim2Exact(s) => step_layout_in_place(s, layout),
@@ -123,7 +124,11 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim2Bh(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -146,7 +151,7 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim2Bh(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "MaxentStressSolver::run")
@@ -161,7 +166,7 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim3Bh(s) => step_layout3d_in_place(s, layout),
             MaxentInner::Dim3Exact(s) => step_layout3d_in_place(s, layout),
@@ -172,7 +177,11 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim3Bh(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -195,7 +204,7 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::Dim3Bh(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "MaxentStressSolver::run_3d")
@@ -210,7 +219,7 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -220,7 +229,11 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -236,7 +249,7 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             MaxentInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "MaxentStressSolver::run_nd")
@@ -248,26 +261,26 @@ impl JsMaxentStressSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            MaxentInner::Dim2Bh(_) | MaxentInner::Dim2Exact(_) => "layout2d",
-            MaxentInner::Dim3Bh(_) | MaxentInner::Dim3Exact(_) => "layout3d",
-            MaxentInner::DimN(_) => "layoutNd",
+            MaxentInner::Dim2Bh(_) | MaxentInner::Dim2Exact(_) => TargetKind::Layout2d,
+            MaxentInner::Dim3Bh(_) | MaxentInner::Dim3Exact(_) => TargetKind::Layout3d,
+            MaxentInner::DimN(_) => TargetKind::LayoutNd,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> JsForceBackend {
         match &self.inner {
-            MaxentInner::Dim2Bh(_) | MaxentInner::Dim3Bh(_) => "barnesHut",
-            MaxentInner::Dim2Exact(_) | MaxentInner::Dim3Exact(_) | MaxentInner::DimN(_) => "exact",
+            MaxentInner::Dim2Bh(_) | MaxentInner::Dim3Bh(_) => JsForceBackend::BarnesHut,
+            MaxentInner::Dim2Exact(_) | MaxentInner::Dim3Exact(_) | MaxentInner::DimN(_) => {
+                JsForceBackend::Exact
+            }
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             MaxentInner::Dim2Bh(s) => s.status(),
             MaxentInner::Dim2Exact(s) => s.status(),
@@ -275,7 +288,7 @@ impl JsMaxentStressSolver {
             MaxentInner::Dim3Exact(s) => s.status(),
             MaxentInner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]
@@ -376,12 +389,16 @@ impl JsGripSolver {
         Ok(Self { inner })
     }
 
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -391,7 +408,7 @@ impl JsGripSolver {
         )
     }
 
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -401,8 +418,8 @@ impl JsGripSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     #[wasm_bindgen(getter)]

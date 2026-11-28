@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
-import { ManifoldLayout2d, SgdSolver, runProgressive } from "egraph";
+import { ManifoldLayout2d, SgdSolver, SolverStatus, TargetKind, runProgressive } from "egraph";
 import { loadMiserablesGraph } from "../graphUtils";
 
 export function ExampleSphericalGeometry() {
@@ -39,7 +39,7 @@ export function ExampleSphericalGeometry() {
           manifold.setPoint(i, lon, colat);
         }
         solver = SgdSolver.full(graph, {
-          target: "manifold2d",
+          target: TargetKind.Manifold2d,
           iterations: 80,
           eps: 0.1,
           seed: 4,
@@ -53,7 +53,7 @@ export function ExampleSphericalGeometry() {
             lat: (180 * (Math.PI / 2 - raw[2 * i + 1])) / Math.PI,
           }));
           setScene({ nodes, links: loaded.links });
-          setStatus(`Spherical SGD: ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`);
+          setStatus(`Spherical SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
         };
 
         await runProgressive(solver, manifold, syncFrame, {

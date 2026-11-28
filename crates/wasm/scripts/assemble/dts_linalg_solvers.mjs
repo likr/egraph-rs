@@ -45,7 +45,7 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function laplacian\([^;]+\): CsrMatrix;/,
-    "export function laplacian(graph: CsrGraph, kindOrOptions?: \"combinatorial\" | \"symmetricNormalized\" | \"randomWalk\" | { kind?: \"combinatorial\" | \"symmetricNormalized\" | \"randomWalk\" | null } | null): CsrMatrix;",
+    "export function laplacian(graph: CsrGraph, kindOrOptions?: LaplacianKind | { kind?: LaplacianKind | null } | null): CsrMatrix;",
   ],
   [
     /static fromCsr\(num_nodes: number, indptr: Uint32Array \| number\[\], indices: Uint32Array \| number\[\], distances: Float64Array \| number\[\]\): KnnGraph;/,
@@ -229,7 +229,7 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /(export class AmgPcgSolver \{[\s\S]*?)static fromGraphLaplacian\([^;]+\): AmgPcgSolver;/,
-    "$1static fromGraphLaplacian(graph: CsrGraph, kind?: AmgLaplacianKind | string | null, shift?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
+    "$1static fromGraphLaplacian(graph: CsrGraph, kind?: AmgLaplacianKind | null, shift?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
   ],
   [
     /(export class AmgPcgSolver \{[\s\S]*?)solveBatch\([^;]+\): AmgPcgBatchResult;/,
@@ -247,8 +247,8 @@ export const linalgNeighborhoodDtsReplacements = [
 
 export const clusteringSolversDtsReplacements = [
   [
-    /(export class GuMapSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class GuMapSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class GuMapSolver \{[\s\S]*?)static fromFuzzySet\([^;]+\): GuMapSolver;/,
@@ -271,8 +271,8 @@ export const clusteringSolversDtsReplacements = [
     "$1constructor(graph: CsrGraph, options?: GuMapDogOptions | null);",
   ],
   [
-    /(export class KamadaKawaiSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class KamadaKawaiSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class KamadaKawaiSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
@@ -287,8 +287,8 @@ export const clusteringSolversDtsReplacements = [
     "$1static fromGraph(graph: CsrGraph, options?: KamadaKawaiOptions | null): KamadaKawaiSolver;",
   ],
   [
-    /(export class SgdSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    runScheduleWindow(layout: AnyLayout, startIter: number, count: number): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class SgdSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    runScheduleWindow(layout: AnyLayout, startIter: number, count: number): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static fromPairsWithHinges\([^;]+\): SgdSolver;/,
@@ -335,8 +335,8 @@ export const clusteringSolversDtsReplacements = [
     "setKCap(kCap: number): void;",
   ],
   [
-    /(export class StressMajorizationSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    computeStress(layout: AnyLayout): number;\n    _step2d(layout: Layout2d): string;",
+    /(export class StressMajorizationSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    computeStress(layout: AnyLayout): number;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class StressMajorizationSolver \{[\s\S]*?)static fromDistanceMatrix\([^;]+\): StressMajorizationSolver;/,
@@ -351,8 +351,8 @@ export const clusteringSolversDtsReplacements = [
     "$1constructor(graph: CsrGraph, options?: StressMajorizationOptions | null);",
   ],
   [
-    /(export class TsNetSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class TsNetSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromGraphRowNormalizedWithOptions\([^;]+\): TsNetSolver;/,
@@ -391,16 +391,28 @@ export const clusteringSolversDtsReplacements = [
     "$1constructor(iterationsOrOptions: number | TsNetStageOptions, options?: TsNetStageOptions | null);",
   ],
   [
+    /(export class ManifoldLayout2d \{[\s\S]*?)static zeros\([^;]+\): ManifoldLayout2d;/,
+    "$1static zeros(kind: ManifoldKind, n: number): ManifoldLayout2d;",
+  ],
+  [
     /(export class ManifoldLayout2d \{[\s\S]*?)static init\([^;]+\): ManifoldLayout2d;/,
-    "$1static init(kind: ManifoldKind | string, n: number, options?: LayoutInitOptions | null): ManifoldLayout2d;",
+    "$1static init(kind: ManifoldKind, n: number, options?: LayoutInitOptions | null): ManifoldLayout2d;",
+  ],
+  [
+    /(export class ManifoldLayout2d \{[\s\S]*?)static fromLayout\([^;]+\): ManifoldLayout2d;/,
+    "$1static fromLayout(kind: ManifoldKind, layout: Layout2d): ManifoldLayout2d;",
+  ],
+  [
+    /(export class ManifoldLayout2d \{[\s\S]*?)static fromCoords\([^;]+\): ManifoldLayout2d;/,
+    "$1static fromCoords(kind: ManifoldKind, coords: Float32Array | number[]): ManifoldLayout2d;",
   ],
   [
     /(export class ManifoldLayout2d \{[\s\S]*?)static fromLayoutScaled\([^;]+\): ManifoldLayout2d;/,
-    "$1static fromLayoutScaled(kind: ManifoldKind | string, layout: Layout2d, maxRadius?: number | null): ManifoldLayout2d;",
+    "$1static fromLayoutScaled(kind: ManifoldKind, layout: Layout2d, maxRadius?: number | null): ManifoldLayout2d;",
   ],
   [
     /(export class ManifoldLayout2d \{[\s\S]*?)static randomInit\([^;]+\): ManifoldLayout2d;/,
-    "$1static randomInit(kind: ManifoldKind | string, n: number, options?: LayoutInitOptions | null): ManifoldLayout2d;",
+    "$1static randomInit(kind: ManifoldKind, n: number, options?: LayoutInitOptions | null): ManifoldLayout2d;",
   ],
   [
     /(export class ManifoldLayout2d \{[\s\S]*?)metric\(\): any;/,

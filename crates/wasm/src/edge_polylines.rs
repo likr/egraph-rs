@@ -1,6 +1,7 @@
 //! WebAssembly linear-memory `EdgePolylines` bindings across 2D, 3D, and N-D layouts.
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::TargetKind;
 use crate::js_convert::{core_err_to_js, error_with_code, ffi_err_to_js};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -146,13 +147,13 @@ impl JsEdgePolylines {
         }
     }
 
-    /// Returns the backing layout target string (`"layout2d"`, `"layout3d"`, or `"layoutNd"`).
+    /// Returns the backing layout `TargetKind` (`Layout2d`, `Layout3d`, or `LayoutNd`).
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            EdgePolylinesInner::Dim2(_) => "layout2d".to_owned(),
-            EdgePolylinesInner::Dim3(_) => "layout3d".to_owned(),
-            EdgePolylinesInner::DimN(_) => "layoutNd".to_owned(),
+            EdgePolylinesInner::Dim2(_) => TargetKind::Layout2d,
+            EdgePolylinesInner::Dim3(_) => TargetKind::Layout3d,
+            EdgePolylinesInner::DimN(_) => TargetKind::LayoutNd,
         }
     }
 

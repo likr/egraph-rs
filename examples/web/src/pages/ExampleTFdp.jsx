@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { PivotMds, TFdpSolver, evaluateMetrics, runProgressive } from "egraph";
+import {
+  FieldRepulsionBackend,
+  MetricTarget,
+  PivotMds,
+  SolverStatus,
+  TFdpSolver,
+  evaluateMetrics,
+  runProgressive,
+} from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadEmbeddedGraph } from "../graphUtils";
 
@@ -27,7 +35,7 @@ export function ExampleTFdp() {
         layout = mds.generate(graph);
         mds.free();
         solver = new TFdpSolver(graph, {
-          backend: "ibFft",
+          backend: FieldRepulsionBackend.IbFft,
           iterations: 200,
           seed: 42,
         });
@@ -47,14 +55,18 @@ export function ExampleTFdp() {
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
             setStatus(
-              `t-FDP (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`,
+              `t-FDP (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
             );
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },
         );
         const dt = (performance.now() - t0).toFixed(1);
-        const report = evaluateMetrics(graph, layout, ["np2", "sns"], {
+        const report = evaluateMetrics(
+          graph,
+          layout,
+          [MetricTarget.NeighborhoodPreservation2Hop, MetricTarget.ScaleNormalizedStress],
+          {
           numPivots: 16,
           numSamples: 128,
           seed: 42,

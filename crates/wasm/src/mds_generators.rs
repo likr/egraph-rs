@@ -9,20 +9,21 @@ use egraph::linalg::{
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::TargetKind;
 use crate::hde::parse_hde_config;
 use crate::js_convert::{core_err_to_js, parse_u32_sequence, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop,
-    opt_seed_prop, opt_target_prop, opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::linalg_mds::parse_optional_target_std;
 
-fn reject_manifold_generator(cls: &str, target: JsTargetKind) -> Result<(), JsValue> {
-    if target == JsTargetKind::Manifold2d {
+fn reject_manifold_generator(cls: &str, target: TargetKind) -> Result<(), JsValue> {
+    if target == TargetKind::Manifold2d {
         return Err(unsupported_err(format!(
-            "{cls} only supports Euclidean targets ('layout2d', 'layout3d', 'layoutNd'), not 'manifold2d'"
+            "{cls} only supports Euclidean targets (Layout2d, Layout3d, LayoutNd), not Manifold2d"
         )));
     }
     Ok(())
@@ -32,7 +33,7 @@ fn reject_manifold_generator(cls: &str, target: JsTargetKind) -> Result<(), JsVa
 #[wasm_bindgen(js_name = ClassicalMds)]
 #[derive(Debug, Clone)]
 pub struct JsClassicalMds {
-    target: JsTargetKind,
+    target: TargetKind,
     config: ClassicalMdsConfig,
 }
 
@@ -40,10 +41,10 @@ pub struct JsClassicalMds {
 impl JsClassicalMds {
     #[wasm_bindgen(constructor)]
     pub fn new(options: &JsValue) -> Result<JsClassicalMds, JsValue> {
-        let mut target = JsTargetKind::Layout2d;
+        let mut target = TargetKind::Layout2d;
         let mut config = ClassicalMdsConfig::default();
         if check_options_arg(options, "ClassicalMds")? {
-            target = opt_target_prop(options)?;
+            target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("ClassicalMds", target)?;
             config.dims = opt_maybe_usize_prop(options, "dims")?;
             config.eig_eps = opt_f64_prop(options, "eigEps", config.eig_eps)?;
@@ -55,7 +56,7 @@ impl JsClassicalMds {
 
     pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
         match self.target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let l = ClassicalMds::<Layout2d<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -64,7 +65,7 @@ impl JsClassicalMds {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayout2d::from_layout2d(&l).into())
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let l = ClassicalMds::<Layout3d<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -73,7 +74,7 @@ impl JsClassicalMds {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayout3d::from_layout3d(&l).into())
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let l = ClassicalMds::<LayoutNd<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -82,7 +83,7 @@ impl JsClassicalMds {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayoutNd::from_inner(l).into())
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         }
     }
 }
@@ -91,7 +92,7 @@ impl JsClassicalMds {
 #[wasm_bindgen(js_name = PivotMds)]
 #[derive(Debug, Clone)]
 pub struct JsPivotMds {
-    target: JsTargetKind,
+    target: TargetKind,
     config: PivotMdsConfig,
     pivots: Option<Vec<u32>>,
 }
@@ -100,11 +101,11 @@ pub struct JsPivotMds {
 impl JsPivotMds {
     #[wasm_bindgen(constructor)]
     pub fn new(options: &JsValue) -> Result<JsPivotMds, JsValue> {
-        let mut target = JsTargetKind::Layout2d;
+        let mut target = TargetKind::Layout2d;
         let mut config = PivotMdsConfig::default();
         let mut pivots = None;
         if check_options_arg(options, "PivotMds")? {
-            target = opt_target_prop(options)?;
+            target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("PivotMds", target)?;
             config.dims = opt_maybe_usize_prop(options, "dims")?;
             config.num_pivots = opt_usize_prop(options, "numPivots", config.num_pivots)?;
@@ -128,7 +129,7 @@ impl JsPivotMds {
 
     pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
         match self.target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let mut generator =
                     PivotMds::<Layout2d<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -137,7 +138,7 @@ impl JsPivotMds {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayout2d::from_layout2d(&l).into())
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let mut generator =
                     PivotMds::<Layout3d<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -146,7 +147,7 @@ impl JsPivotMds {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayout3d::from_layout3d(&l).into())
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let mut generator =
                     PivotMds::<LayoutNd<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -155,7 +156,7 @@ impl JsPivotMds {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayoutNd::from_inner(l).into())
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         }
     }
 }
@@ -165,7 +166,7 @@ impl JsPivotMds {
 #[wasm_bindgen(js_name = Hde)]
 #[derive(Debug, Clone)]
 pub struct JsHde {
-    target: JsTargetKind,
+    target: TargetKind,
     config: HdeConfig,
     pivots: Option<Vec<u32>>,
 }
@@ -174,9 +175,9 @@ pub struct JsHde {
 impl JsHde {
     #[wasm_bindgen(constructor)]
     pub fn new(options: &JsValue) -> Result<JsHde, JsValue> {
-        let mut target = JsTargetKind::Layout2d;
+        let mut target = TargetKind::Layout2d;
         if check_options_arg(options, "Hde")? {
-            target = opt_target_prop(options)?;
+            target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("Hde", target)?;
         }
         let (config, pivots) = parse_hde_config(options, true, "Hde")?;
@@ -189,7 +190,7 @@ impl JsHde {
 
     pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
         match self.target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let mut generator =
                     Hde::<Layout2d<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -198,7 +199,7 @@ impl JsHde {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayout2d::from_layout2d(&l).into())
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let mut generator =
                     Hde::<Layout3d<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -207,7 +208,7 @@ impl JsHde {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayout3d::from_layout3d(&l).into())
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let mut generator =
                     Hde::<LayoutNd<f32>, f32>::from_config(graph.inner(), self.config.clone());
                 if let Some(ref p) = self.pivots {
@@ -216,7 +217,7 @@ impl JsHde {
                 let l = generator.generate().map_err(core_err_to_js)?;
                 Ok(JsLayoutNd::from_inner(l).into())
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         }
     }
 }
@@ -226,7 +227,7 @@ impl JsHde {
 #[wasm_bindgen(js_name = RdMds)]
 #[derive(Debug, Clone)]
 pub struct JsRdMds {
-    target: JsTargetKind,
+    target: TargetKind,
     config: RdMdsConfig,
 }
 
@@ -234,10 +235,10 @@ pub struct JsRdMds {
 impl JsRdMds {
     #[wasm_bindgen(constructor)]
     pub fn new(options: &JsValue) -> Result<JsRdMds, JsValue> {
-        let mut target = JsTargetKind::Layout2d;
+        let mut target = TargetKind::Layout2d;
         let mut config = RdMdsConfig::default();
         if check_options_arg(options, "RdMds")? {
-            target = opt_target_prop(options)?;
+            target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("RdMds", target)?;
             config.dims = opt_maybe_usize_prop(options, "dims")?;
             config.eig_eps = opt_f64_prop(options, "eigEps", config.eig_eps)?;
@@ -256,28 +257,28 @@ impl JsRdMds {
 
     pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
         match self.target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let l =
                     RdMds::<Layout2d<f32>, f32>::from_config(graph.inner(), self.config.clone())
                         .generate()
                         .map_err(core_err_to_js)?;
                 Ok(JsLayout2d::from_layout2d(&l).into())
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let l =
                     RdMds::<Layout3d<f32>, f32>::from_config(graph.inner(), self.config.clone())
                         .generate()
                         .map_err(core_err_to_js)?;
                 Ok(JsLayout3d::from_layout3d(&l).into())
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let l =
                     RdMds::<LayoutNd<f32>, f32>::from_config(graph.inner(), self.config.clone())
                         .generate()
                         .map_err(core_err_to_js)?;
                 Ok(JsLayoutNd::from_inner(l).into())
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         }
     }
 }
@@ -287,7 +288,7 @@ impl JsRdMds {
 #[wasm_bindgen(js_name = KorenSpectral)]
 #[derive(Debug, Clone)]
 pub struct JsKorenSpectral {
-    target: JsTargetKind,
+    target: TargetKind,
     config: KorenSpectralConfig,
 }
 
@@ -295,10 +296,10 @@ pub struct JsKorenSpectral {
 impl JsKorenSpectral {
     #[wasm_bindgen(constructor)]
     pub fn new(options: &JsValue) -> Result<JsKorenSpectral, JsValue> {
-        let mut target = JsTargetKind::Layout2d;
+        let mut target = TargetKind::Layout2d;
         let mut config = KorenSpectralConfig::default();
         if check_options_arg(options, "KorenSpectral")? {
-            target = opt_target_prop(options)?;
+            target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("KorenSpectral", target)?;
             config.dims = opt_maybe_usize_prop(options, "dims")?;
             let ts_val = get_prop(options, "targetStd")?;
@@ -314,7 +315,7 @@ impl JsKorenSpectral {
 
     pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
         match self.target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let l = KorenSpectral::<Layout2d<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -323,7 +324,7 @@ impl JsKorenSpectral {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayout2d::from_layout2d(&l).into())
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let l = KorenSpectral::<Layout3d<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -332,7 +333,7 @@ impl JsKorenSpectral {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayout3d::from_layout3d(&l).into())
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let l = KorenSpectral::<LayoutNd<f32>, f32>::from_config(
                     graph.inner(),
                     self.config.clone(),
@@ -341,7 +342,7 @@ impl JsKorenSpectral {
                 .map_err(core_err_to_js)?;
                 Ok(JsLayoutNd::from_inner(l).into())
             }
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         }
     }
 }

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { PivotMds, TsNetSolver, evaluateMetrics, runProgressive } from "egraph";
+import {
+  MetricTarget,
+  PivotMds,
+  SolverStatus,
+  TsNetBackend,
+  TsNetSolver,
+  evaluateMetrics,
+  runProgressive,
+} from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadEmbeddedGraph } from "../graphUtils";
 
@@ -27,7 +35,7 @@ export function ExampleTsNetTrackA() {
         layout = mds.generate(graph);
         mds.free();
         solver = TsNetSolver.pure2Hop(graph, {
-          backend: "fitFft",
+          backend: TsNetBackend.FitFft,
           stages: [
             { iterations: 120, exaggeration: 4.0, lambdaKl: 1.0, lambdaC: 0.1, lambdaR: 0.0 },
             { iterations: 80, exaggeration: 1.0, lambdaKl: 1.0, lambdaC: 0.01, lambdaR: 0.0 },
@@ -51,14 +59,18 @@ export function ExampleTsNetTrackA() {
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
             setStatus(
-              `Track A pure2Hop (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`,
+              `Track A pure2Hop (${dataset}): step ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
             );
             setTick((t) => t + 1);
           },
           { frameBudgetMs: 10, signal: ac.signal },
         );
         const dt = (performance.now() - t0).toFixed(1);
-        const report = evaluateMetrics(graph, layout, ["np2", "sns"], {
+        const report = evaluateMetrics(
+          graph,
+          layout,
+          [MetricTarget.NeighborhoodPreservation2Hop, MetricTarget.ScaleNormalizedStress],
+          {
           numPivots: 16,
           numSamples: 128,
           seed: 42,

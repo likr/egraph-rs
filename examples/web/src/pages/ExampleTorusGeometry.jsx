@@ -3,6 +3,8 @@ import * as d3 from "d3";
 import {
   ManifoldLayout2d,
   SgdSolver,
+  SolverStatus,
+  TargetKind,
   runProgressive,
   torusLayoutEdgeSegments,
   wrapTorusPoint,
@@ -68,7 +70,7 @@ export function ExampleTorusGeometry() {
           manifold.setPoint(i, wx, wy);
         }
         solver = SgdSolver.full(graph, {
-          target: "manifold2d",
+          target: TargetKind.Manifold2d,
           iterations: 40,
           eps: 0.1,
           seed: 1,
@@ -82,7 +84,7 @@ export function ExampleTorusGeometry() {
           });
           setScene({ nodes, links: loaded.links });
           const segSuffix = segCount !== null ? ` | ${segCount} wrapped segments` : "";
-          setStatus(`Torus 2D SGD: ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})${segSuffix}`);
+          setStatus(`Torus 2D SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})${segSuffix}`);
         };
 
         const finalCtx = await runProgressive(solver, manifold, (ctx) => syncFrame(ctx), {

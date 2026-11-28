@@ -1,6 +1,9 @@
 use crate::util;
 
 use egraph_wasm::edge_polylines::JsEdgePolylines;
+use egraph_wasm::enums::{
+    FrBackend, ManifoldKind, MetricTarget, SolverStatus, TargetKind, TsNetBackend,
+};
 use egraph_wasm::fdeb::JsFdebSolver;
 use egraph_wasm::force_classic::JsLinLogSolver;
 use egraph_wasm::force_fr::JsFruchtermanReingoldSolver;
@@ -32,7 +35,7 @@ use egraph_wasm::stress_kamada::JsStressMajorizationSolver;
 use egraph_wasm::stress_kamada_kawai::JsKamadaKawaiSolver;
 use egraph_wasm::stress_multilevel_baselines::JsMaxentStressSolver;
 use egraph_wasm::tsnet::JsTsNetSolver;
-use util::fixtures::{make_grid, make_opts};
+use util::fixtures::{enum_js, make_grid, make_opts, targets_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -50,19 +53,22 @@ fn nd_and_3d_solvers_generators_and_metrics() {
     assert_eq!(init_3d.num_nodes(), 16);
     assert_eq!(init_3d.coords_len(), 48);
     let opts_3d = make_opts(&[
-        ("target", JsValue::from_str("layout3d")),
+        ("target", enum_js(TargetKind::Layout3d as u32)),
         ("iterations", JsValue::from_f64(4.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let mut sgd_3d = JsSgdSolver::full(&grid, &opts_3d).unwrap();
     let mut l3d = init_3d.clone();
-    assert_eq!(sgd_3d.run_3d(&mut l3d).unwrap(), "completed");
+    assert_eq!(sgd_3d.run_3d(&mut l3d).unwrap(), SolverStatus::Completed);
     assert!(js_sns_3d(&grid, &l3d).unwrap().is_finite());
     assert!(js_np2_3d(&grid, &l3d).unwrap().is_finite());
     let rep_3d = js_evaluate_metrics_3d(
         &grid,
         &l3d,
-        &js_sys::Array::of2(&"sns".into(), &"np2".into()),
+        &targets_js(&[
+            MetricTarget::ScaleNormalizedStress,
+            MetricTarget::NeighborhoodPreservation2Hop,
+        ]),
         &JsValue::UNDEFINED,
     )
     .unwrap();
@@ -84,25 +90,25 @@ fn nd_and_3d_solvers_generators_and_metrics() {
         assert!(!g_val.is_undefined());
     }
 
-    // Exercise all 11 N-D cooperative solvers on LayoutNd with target="layoutNd"
+    // Exercise all 11 N-D cooperative solvers on LayoutNd with target=TargetKind::LayoutNd
     let mut sgd_nd = JsSgdSolver::full(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("iterations", JsValue::from_f64(6.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
     let mut l = init_nd.clone();
-    assert_eq!(sgd_nd.run_nd(&mut l).unwrap(), "completed");
+    assert_eq!(sgd_nd.run_nd(&mut l).unwrap(), SolverStatus::Completed);
     assert!(l.is_all_finite());
 
     let mut ts_nd = JsTsNetSolver::pure_2hop(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
-            ("backend", JsValue::from_str("exact")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
             (
                 "stageIterations",
                 js_sys::Array::of3(
@@ -117,61 +123,61 @@ fn nd_and_3d_solvers_generators_and_metrics() {
     )
     .unwrap();
     let mut l_ts = init_nd.clone();
-    assert_eq!(ts_nd.run_nd(&mut l_ts).unwrap(), "completed");
+    assert_eq!(ts_nd.run_nd(&mut l_ts).unwrap(), SolverStatus::Completed);
     assert!(l_ts.is_all_finite());
 
     let mut gm_nd = JsGuMapSolver::from_graph_dog(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("iterations", JsValue::from_f64(5.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
     let mut l_gm = init_nd.clone();
-    assert_eq!(gm_nd.run_nd(&mut l_gm).unwrap(), "completed");
+    assert_eq!(gm_nd.run_nd(&mut l_gm).unwrap(), SolverStatus::Completed);
 
     let mut sm_nd = JsStressMajorizationSolver::from_graph(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("maxIterations", JsValue::from_f64(4.0)),
         ]),
     )
     .unwrap();
     let mut l_sm = init_nd.clone();
     let sm_st = sm_nd.run_nd(&mut l_sm).unwrap();
-    assert!(sm_st == "completed" || sm_st == "converged");
+    assert!(sm_st == SolverStatus::Completed || sm_st == SolverStatus::Converged);
 
     let mut kk_nd = JsKamadaKawaiSolver::from_graph(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("maxIterations", JsValue::from_f64(4.0)),
         ]),
     )
     .unwrap();
     let mut l_kk = init_nd.clone();
     let kk_st = kk_nd.run_nd(&mut l_kk).unwrap();
-    assert!(kk_st == "completed" || kk_st == "converged");
+    assert!(kk_st == SolverStatus::Completed || kk_st == SolverStatus::Converged);
 
     let mut fa2_nd = JsForceAtlas2Solver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("iterations", JsValue::from_f64(5.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
     let mut l_fa2 = init_nd.clone();
-    assert_eq!(fa2_nd.run_nd(&mut l_fa2).unwrap(), "completed");
+    assert_eq!(fa2_nd.run_nd(&mut l_fa2).unwrap(), SolverStatus::Completed);
 
     let mut yh_nd = JsYifanHuSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("maxIterationsPerLevel", JsValue::from_f64(4.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
@@ -179,12 +185,12 @@ fn nd_and_3d_solvers_generators_and_metrics() {
     .unwrap();
     let mut l_yh = init_nd.clone();
     let yh_st = yh_nd.run_nd(&mut l_yh).unwrap();
-    assert!(yh_st == "completed" || yh_st == "converged");
+    assert!(yh_st == SolverStatus::Completed || yh_st == SolverStatus::Converged);
 
     let mut ll_nd = JsLinLogSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("iterations", JsValue::from_f64(5.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
@@ -192,31 +198,31 @@ fn nd_and_3d_solvers_generators_and_metrics() {
     .unwrap();
     let mut l_ll = init_nd.clone();
     let ll_st = ll_nd.run_nd(&mut l_ll).unwrap();
-    assert!(ll_st == "completed" || ll_st == "converged");
+    assert!(ll_st == SolverStatus::Completed || ll_st == SolverStatus::Converged);
 
     let mut fr_nd = JsFruchtermanReingoldSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("iterations", JsValue::from_f64(5.0)),
-            ("backend", JsValue::from_str("exact")),
+            ("backend", enum_js(FrBackend::Exact as u32)),
         ]),
     )
     .unwrap();
     let mut l_fr = init_nd.clone();
-    assert_eq!(fr_nd.run_nd(&mut l_fr).unwrap(), "completed");
+    assert_eq!(fr_nd.run_nd(&mut l_fr).unwrap(), SolverStatus::Completed);
 
     let mut mx_nd = JsMaxentStressSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
             ("stages", JsValue::from_f64(2.0)),
             ("stepsPerStage", JsValue::from_f64(3.0)),
         ]),
     )
     .unwrap();
     let mut l_mx = init_nd.clone();
-    assert_eq!(mx_nd.run_nd(&mut l_mx).unwrap(), "completed");
+    assert_eq!(mx_nd.run_nd(&mut l_mx).unwrap(), SolverStatus::Completed);
 
     let mut poly_nd = JsEdgePolylines::straight_line_from_graph_nd(&grid, &init_nd).unwrap();
     let mut fdeb_nd = JsFdebSolver::new(
@@ -227,7 +233,7 @@ fn nd_and_3d_solvers_generators_and_metrics() {
         ]),
     )
     .unwrap();
-    assert_eq!(fdeb_nd.run(&mut poly_nd).unwrap(), "completed");
+    assert_eq!(fdeb_nd.run(&mut poly_nd).unwrap(), SolverStatus::Completed);
     assert_eq!(poly_nd.copy_points().len() % 3, 0);
 
     // N-D metrics & evaluateMetricsNd
@@ -235,7 +241,10 @@ fn nd_and_3d_solvers_generators_and_metrics() {
     assert!(js_np2_nd(&grid, &l).unwrap().is_finite());
     let deg_nd = js_layout_degeneracy_nd(&grid, &l).unwrap();
     assert_eq!(deg_nd.num_nodes(), 16);
-    let targets = js_sys::Array::of2(&"sns".into(), &"np2".into());
+    let targets = targets_js(&[
+        MetricTarget::ScaleNormalizedStress,
+        MetricTarget::NeighborhoodPreservation2Hop,
+    ]);
     let rep_nd = js_evaluate_metrics_nd(&grid, &l, &targets, &JsValue::UNDEFINED).unwrap();
     assert!(rep_nd.scale_normalized_stress().is_some());
     assert!(rep_nd.neighborhood_preservation_2hop().is_some());
@@ -247,7 +256,7 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
 
     // 1. HyperbolicLorentz, shadow coords sync, geodesic helpers & toPoincareLayout
     let mut lorentz = JsManifoldLayout2d::hyperbolic_lorentz(16.0).unwrap();
-    assert_eq!(lorentz.kind(), "hyperbolicLorentz");
+    assert_eq!(lorentz.kind(), ManifoldKind::HyperbolicLorentz);
     assert_eq!(lorentz.coords_len(), 32);
     let ptr = lorentz.coords_ptr();
     lorentz.set_point(0.0, 0.25, -0.15).unwrap();
@@ -256,7 +265,7 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
     assert!((lorentz.scale() - 1.5).abs() < 1e-12);
     lorentz.rescale_geodesic(1.2).unwrap();
     let poincare = lorentz.to_poincare_layout().unwrap();
-    assert_eq!(poincare.kind(), "hyperbolicPoincare");
+    assert_eq!(poincare.kind(), ManifoldKind::HyperbolicPoincare);
     assert!(poincare.is_all_finite());
 
     assert!(js_lorentz_distance(0.0, 0.0, 0.3, 0.4) > 0.0);
@@ -270,7 +279,7 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
 
     // 2. Torus spectral phase init, auto pan, segments, crossings
     let mut torus = js_torus_spectral_phase_init(&grid, &JsValue::from_f64(42.0)).unwrap();
-    assert_eq!(torus.kind(), "torus");
+    assert_eq!(torus.kind(), ManifoldKind::Torus2d);
     torus.set_torus_extents(2.0, 1.0).unwrap();
     assert!((torus.aspect() - 2.0).abs() < 1e-12);
     let panned = torus.torus_auto_pan(&grid).unwrap();
@@ -287,29 +296,39 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
         ("seed", JsValue::from_f64(42.0)),
         ("scale", JsValue::from_f64(0.5)),
     ]);
-    let mut sph = JsManifoldLayout2d::init("spherical", 16.0, &sph_opts).unwrap();
+    let mut sph =
+        JsManifoldLayout2d::init(&enum_js(ManifoldKind::Spherical as u32), 16.0, &sph_opts)
+            .unwrap();
     let _sc = js_spherical_crossing_number(&grid, &sph).unwrap();
     let _se = js_crossing_edges_spherical(&grid, &sph).unwrap();
     let _hc = js_hyperbolic_crossing_number(&grid, &poincare).unwrap();
     let _he = js_crossing_edges_hyperbolic(&grid, &poincare).unwrap();
 
-    // 4. All 6 Manifold solvers with target="manifold2d"
+    // 4. All 6 Manifold solvers with target=TargetKind::Manifold2d
     let hyp_opts = make_opts(&[
         ("seed", JsValue::from_f64(42.0)),
         ("scale", JsValue::from_f64(0.3)),
     ]);
-    let base_m = JsManifoldLayout2d::init("hyperbolic", 16.0, &hyp_opts).unwrap();
+    let base_m = JsManifoldLayout2d::init(
+        &enum_js(ManifoldKind::HyperbolicPoincare as u32),
+        16.0,
+        &hyp_opts,
+    )
+    .unwrap();
     let mut m_sgd = base_m.copy();
     let mut sgd = JsSgdSolver::full(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
             ("iterations", JsValue::from_f64(4.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
-    assert_eq!(sgd.run_manifold(&mut m_sgd).unwrap(), "completed");
+    assert_eq!(
+        sgd.run_manifold(&mut m_sgd).unwrap(),
+        SolverStatus::Completed
+    );
 
     // ManifoldKind lock: passing Spherical layout after locking to HyperbolicPoincare fails with InvalidInput
     let lock_err = sgd.step_manifold(&mut sph).unwrap_err();
@@ -324,8 +343,8 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
     let mut ts = JsTsNetSolver::pure_2hop(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
-            ("backend", JsValue::from_str("exact")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
             (
                 "stageIterations",
                 js_sys::Array::of3(
@@ -339,25 +358,25 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
         ]),
     )
     .unwrap();
-    assert_eq!(ts.run_manifold(&mut m_ts).unwrap(), "completed");
+    assert_eq!(ts.run_manifold(&mut m_ts).unwrap(), SolverStatus::Completed);
 
     let mut m_gm = base_m.copy();
     let mut gm = JsGuMapSolver::from_graph_dog(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
             ("iterations", JsValue::from_f64(4.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
-    assert_eq!(gm.run_manifold(&mut m_gm).unwrap(), "completed");
+    assert_eq!(gm.run_manifold(&mut m_gm).unwrap(), SolverStatus::Completed);
 
     let mut m_sm = base_m.copy();
     let mut sm = JsStressMajorizationSolver::from_graph(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
             ("maxIterations", JsValue::from_f64(3.0)),
         ]),
     )
@@ -368,7 +387,7 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
     let mut kk = JsKamadaKawaiSolver::from_graph(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
             ("maxIterations", JsValue::from_f64(3.0)),
         ]),
     )
@@ -379,13 +398,13 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
     let mut fr = JsFruchtermanReingoldSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("manifold2d")),
+            ("target", enum_js(TargetKind::Manifold2d as u32)),
             ("iterations", JsValue::from_f64(3.0)),
-            ("backend", JsValue::from_str("exact")),
+            ("backend", enum_js(FrBackend::Exact as u32)),
         ]),
     )
     .unwrap();
-    assert_eq!(fr.run_manifold(&mut m_fr).unwrap(), "completed");
+    assert_eq!(fr.run_manifold(&mut m_fr).unwrap(), SolverStatus::Completed);
 
     assert!(js_sns_manifold(&grid, &m_sgd).unwrap().is_finite());
     assert!(js_np2_manifold(&grid, &m_sgd).unwrap().is_finite());
@@ -398,7 +417,10 @@ fn manifold_solvers_lorentz_crossings_and_kind_lock() {
     let rep_m = js_evaluate_metrics_manifold(
         &grid,
         &m_sgd,
-        &js_sys::Array::of2(&"sns".into(), &"geodesicDistortion".into()),
+        &targets_js(&[
+            MetricTarget::ScaleNormalizedStress,
+            MetricTarget::GeodesicDistortion,
+        ]),
         &JsValue::UNDEFINED,
     )
     .unwrap();

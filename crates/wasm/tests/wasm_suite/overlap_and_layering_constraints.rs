@@ -6,11 +6,13 @@ use egraph_wasm::constraints_layering::{
     js_project_rectangle_no_overlap_2d, js_remove_cycles,
 };
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{ForbidVariant, LayeringMethod, LayoutAxis, SolverStatus};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::overlap_prism::JsPrismOverlapRemoval;
 use egraph_wasm::overlap_tree_forbid::{JsForbidOverlapRemoval, JsGTreeOverlapRemoval};
 use util::fixtures::{
-    assert_layouts_bit_exact, count_rect_overlaps, make_grid, make_opts, make_overlapping_layout,
+    assert_layouts_bit_exact, count_rect_overlaps, enum_js, make_grid, make_opts,
+    make_overlapping_layout,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -38,7 +40,7 @@ fn prism_overlap_removal_zero_overlaps_and_step_eq_run() {
 
     let mut l_run = init.clone();
     let mut l_step = init;
-    assert_eq!(p_run.run(&mut l_run).unwrap(), "converged");
+    assert_eq!(p_run.run(&mut l_run).unwrap(), SolverStatus::Converged);
     assert_eq!(p_run.last_overlap_count(), 0);
     assert_eq!(count_rect_overlaps(&l_run, &hw, &hh), 0);
 
@@ -54,7 +56,7 @@ fn prism_overlap_removal_zero_overlaps_and_step_eq_run() {
     let mut sep_layout =
         JsLayout2d::from_coords(&[0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0]).unwrap();
     let mut p_rad = JsPrismOverlapRemoval::from_radii(&radii, &JsValue::UNDEFINED).unwrap();
-    assert_eq!(p_rad.run(&mut sep_layout).unwrap(), "converged");
+    assert_eq!(p_rad.run(&mut sep_layout).unwrap(), SolverStatus::Converged);
     assert_eq!(p_rad.last_overlap_count(), 0);
 
     // Adversarial checks
@@ -96,14 +98,14 @@ fn separation_constraints_and_rectangle_projection() {
         None,
     )
     .unwrap();
-    let layers = js_assign_layers(&dag, &JsValue::from_str("longestPath")).unwrap();
+    let layers = js_assign_layers(&dag, &enum_js(LayeringMethod::LongestPath as u32)).unwrap();
     let layered_cs = js_generate_layered_constraints(&dag, &layers, Some(3.0)).unwrap();
     let js_cs = js_sys::Array::new();
     for c in layered_cs {
         js_cs.push(&JsValue::from(c));
     }
     let mut layout = JsLayout2d::zeros(4.0).unwrap();
-    js_project_layout_axis(&mut layout, &JsValue::from_str("y"), &js_cs).unwrap();
+    js_project_layout_axis(&mut layout, &enum_js(LayoutAxis::Y as u32), &js_cs).unwrap();
     assert!(layout.y(1.0).unwrap() - layout.y(0.0).unwrap() >= 3.0 - 1e-5);
     assert!(layout.y(3.0).unwrap() - layout.y(1.0).unwrap() >= 3.0 - 1e-5);
 
@@ -138,6 +140,7 @@ fn separation_constraints_and_rectangle_projection() {
     let mut bad_c = [0.0f32, 0.0];
     assert!(js_project_1d(&mut bad_c, &cyc_cs).is_err());
     assert!(js_project_layout_axis(&mut layout, &JsValue::from_f64(2.0), &js_cs).is_err());
+    assert!(js_project_layout_axis(&mut layout, &JsValue::from_str("y"), &js_cs).is_err());
     assert!(JsSeparationConstraint::new(0.0, 1.0, f32::NAN).is_err());
 }
 
@@ -168,11 +171,11 @@ fn layering_cycle_edges_remove_cycles_and_assign_layers() {
         None,
     )
     .unwrap();
-    let lp = js_assign_layers(&span_dag, &JsValue::from_str("longestPath")).unwrap();
-    let ns = js_assign_layers(&span_dag, &JsValue::from_str("networkSimplex")).unwrap();
+    let lp = js_assign_layers(&span_dag, &enum_js(LayeringMethod::LongestPath as u32)).unwrap();
+    let ns = js_assign_layers(&span_dag, &enum_js(LayeringMethod::NetworkSimplex as u32)).unwrap();
     let ns_obj = js_assign_layers(
         &span_dag,
-        &make_opts(&[("method", JsValue::from_str("networkSimplex"))]),
+        &make_opts(&[("method", enum_js(LayeringMethod::NetworkSimplex as u32))]),
     )
     .unwrap();
     let lp_default_obj = js_assign_layers(&span_dag, &make_opts(&[])).unwrap();
@@ -184,7 +187,7 @@ fn layering_cycle_edges_remove_cycles_and_assign_layers() {
     assert_eq!(lp[4], 0);
     assert_eq!(ns[4], 2);
 
-    // Adversarial: undirected graph rejected, snake_case / bogus method / invalid arg type rejected cleanly
+    // Adversarial: undirected graph rejected, string / out-of-range / invalid arg type rejected cleanly
     let undir = make_grid(2, 2);
     assert!(js_cycle_edges(&undir).is_err());
     assert!(js_remove_cycles(&undir).is_err());
@@ -197,16 +200,22 @@ fn layering_cycle_edges_remove_cycles_and_assign_layers() {
             Some("InvalidInput".to_owned())
         );
     };
-    assert_invalid_input(js_assign_layers(&span_dag, &JsValue::from_str("badMethod")).unwrap_err());
+    assert_invalid_input(
+        js_assign_layers(&span_dag, &JsValue::from_str("longestPath")).unwrap_err(),
+    );
     assert_invalid_input(
         js_assign_layers(
             &span_dag,
-            &make_opts(&[("method", JsValue::from_str("longest_path"))]),
+            &make_opts(&[("method", JsValue::from_str("networkSimplex"))]),
         )
         .unwrap_err(),
     );
     assert_invalid_input(
-        js_assign_layers(&span_dag, &make_opts(&[("method", JsValue::from_f64(1.0))])).unwrap_err(),
+        js_assign_layers(
+            &span_dag,
+            &make_opts(&[("method", JsValue::from_f64(99.0))]),
+        )
+        .unwrap_err(),
     );
     assert_invalid_input(js_assign_layers(&span_dag, &JsValue::from_f64(42.0)).unwrap_err());
 }
@@ -240,9 +249,13 @@ fn gtree_and_forbid_overlap_removal_step_eq_run() {
     gt_radii.run(&mut l_gt_rad).unwrap();
     assert_eq!(count_rect_overlaps(&l_gt_rad, &radii, &radii), 0);
 
-    for variant in ["forbid", "forbidPrime", "sparseForbid"] {
+    for variant in [
+        ForbidVariant::Forbid,
+        ForbidVariant::ForbidPrime,
+        ForbidVariant::SparseForbid,
+    ] {
         let f_opts = make_opts(&[
-            ("variant", JsValue::from_str(variant)),
+            ("variant", enum_js(variant as u32)),
             ("maxScaleIters", JsValue::from_f64(20.0)),
             ("sgdIterations", JsValue::from_f64(15.0)),
             ("seed", JsValue::from_f64(42.0)),

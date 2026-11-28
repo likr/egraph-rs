@@ -316,23 +316,23 @@ export function applyCoreAndMetricsDts(wasmDts, wasmDtsPath) {
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics2d\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics2d(graph: CsrGraph, layout: Layout2d, targets: readonly (MetricTarget | string)[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetrics2d(graph: CsrGraph, layout: Layout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics2dWithOriginal\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics2dWithOriginal(graph: CsrGraph, layout: Layout2d, targets: readonly (MetricTarget | string)[], options: MetricConfigOptions | null | undefined, originalLayout: Layout2d): MetricReport;",
+    "export function _evaluateMetrics2dWithOriginal(graph: CsrGraph, layout: Layout2d, targets: readonly MetricTarget[], options: MetricConfigOptions | null | undefined, originalLayout: Layout2d): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics3d\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics3d(graph: CsrGraph, layout: Layout3d, targets: readonly (MetricTarget | string)[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetrics3d(graph: CsrGraph, layout: Layout3d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetricsManifold\([^;]+\): MetricReport;/,
-    "export function _evaluateMetricsManifold(graph: CsrGraph, layout: ManifoldLayout2d, targets: readonly (MetricTarget | string)[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetricsManifold(graph: CsrGraph, layout: ManifoldLayout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetricsNd\([^;]+\): MetricReport;/,
-    "export function _evaluateMetricsNd(graph: CsrGraph, layout: LayoutNd, targets: readonly (MetricTarget | string)[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetricsNd(graph: CsrGraph, layout: LayoutNd, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
 
   return indexDts;

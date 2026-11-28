@@ -1,9 +1,4 @@
 export const csrGraphOptionsDecl = `/**
- * Strictly single-precision 32-bit float edge weights ("float32").
- */
-export type WeightDtype = "float32";
-
-/**
  * Structured error codes attached to \`Error.code\` across WASM API failures.
  */
 export type EgraphErrorCode =
@@ -16,11 +11,6 @@ export type EgraphErrorCode =
     | "NumericalBreakdown"
     | "BackendUnavailable"
     | "DeviceLimitExceeded";
-
-/**
- * Canonical target coordinate storage kind accepted by solvers and generators.
- */
-export type TargetKind = "layout2d" | "layout3d" | "layoutNd" | "manifold2d";
 
 /**
  * Options controlling CSR / edge-list graph construction.
@@ -53,14 +43,14 @@ export interface LayoutStorage {
  * Cooperative iterative layout solver interface supporting step-by-step execution.
  */
 export interface IterativeSolver<TTarget = AnyLayout> {
-    readonly status: SolverStatus | string;
+    readonly status: SolverStatus;
     readonly iteration: number;
     readonly totalIterations: number | undefined;
     readonly isFinished: boolean;
     readonly numNodes: number;
-    step(target: TTarget): string;
-    runSteps(target: TTarget, steps: number): string;
-    run(target: TTarget): string;
+    step(target: TTarget): SolverStatus;
+    runSteps(target: TTarget, steps: number): SolverStatus;
+    run(target: TTarget): SolverStatus;
 }
 
 /**
@@ -120,83 +110,6 @@ export interface TorusCrossingRecord extends CrossingPairRecord {
     segA: Float64Array;
     segB: Float64Array;
 }
-
-/**
- * Canonical camelCase target identifiers accepted by \`evaluateMetrics\`.
- */
-export type MetricTarget =
-    | "scaleNormalizedStress"
-    | "sampledScaleNormalizedStress"
-    | "geodesicDistortion"
-    | "crossingNumber"
-    | "crossingEdges"
-    | "crossingAngle"
-    | "sampledCrossingNumber"
-    | "crosslessness"
-    | "sampledCrosslessness"
-    | "torusCrossingNumber"
-    | "crossingEdgesTorus"
-    | "neighborhoodPreservation1Hop"
-    | "neighborhoodPreservation2Hop"
-    | "sampledNp1"
-    | "sampledNp2"
-    | "sampledNeighborhoodPreservation1Hop"
-    | "sampledNeighborhoodPreservation2Hop"
-    | "gabrielGraphProperty"
-    | "nodeResolution"
-    | "relativeNeighborhoodPreservation"
-    | "gabrielGraphPreservation"
-    | "aspectRatio"
-    | "angularResolution"
-    | "minimumAngle"
-    | "minimumAngleA1"
-    | "layoutDegeneracy"
-    | "idealEdgeLengths"
-    | "prismDistortion"
-    | "adjustedPatchNig"
-    | "clusterAreaFaithfulness"
-    | "clusterArea"
-    | "gcaf"
-    | "landmarkStratifiedRta"
-    | "rta"
-    | "sns"
-    | "sampledSns"
-    | "np1"
-    | "np2"
-    | "drng"
-    | "dgg"
-    | "distanceConsistency"
-    | "dsc"
-    | "distributionConsistency"
-    | "dc"
-    | "classDensityMeasure"
-    | "cdm"
-    | "histogramDensityMeasure"
-    | "hdm"
-    | "sepmeKnng"
-    | "sepmeKnng2"
-    | "sepmeRng"
-    | "sepmeGab"
-    | "sepmeGong"
-    | "neighborhoodHit"
-    | "mnh"
-    | "silhouetteScore"
-    | "silhouette"
-    | "calinskiHarabaszScore"
-    | "calinskiHarabasz"
-    | "ch"
-    | "daviesBouldinScore"
-    | "daviesBouldin"
-    | "db"
-    | "cqKmeansAri"
-    | "cqKmeansAmi"
-    | "cqHacHom"
-    | "cqHacAmi"
-    | "pairwiseDistanceOverlapError"
-    | "pdoe"
-    | "sprawlterNn"
-    | "norMetrics"
-    | "nor";
 
 /**
  * Plain JavaScript record returned by \`MetricReport.toRecord()\`.

@@ -6,15 +6,14 @@ use egraph::layout::{SnapTFdpConfig, SnapTFdpSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_target_prop,
-    opt_usize_prop, solver_status_str,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
-use crate::sgd::target_kind_str;
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
@@ -30,9 +29,9 @@ enum SnapInner {
     Manifold(SnapTFdpSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_snap_options(options: &JsValue) -> Result<(SnapTFdpConfig, JsTargetKind), JsValue> {
+fn parse_snap_options(options: &JsValue) -> Result<(SnapTFdpConfig, TargetKind), JsValue> {
     let mut cfg = SnapTFdpConfig::default();
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     if check_options_arg(options, "SnapTFdpSolver")? {
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.negatives_per_edge =
@@ -47,7 +46,7 @@ fn parse_snap_options(options: &JsValue) -> Result<(SnapTFdpConfig, JsTargetKind
         cfg.bounded_attraction =
             opt_bool_prop(options, "boundedAttraction", cfg.bounded_attraction)?;
         cfg.seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, "SnapTFdpSolver")?;
     }
     Ok((cfg, target))
 }
@@ -67,16 +66,16 @@ impl JsSnapTFdpSolver {
     pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSnapTFdpSolver, JsValue> {
         let (cfg, target) = parse_snap_options(options)?;
         let inner = match target {
-            JsTargetKind::Layout2d => SnapInner::Dim2(
+            TargetKind::Layout2d => SnapInner::Dim2(
                 SnapTFdpSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SnapInner::Dim3(
+            TargetKind::Layout3d => SnapInner::Dim3(
                 SnapTFdpSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SnapInner::DimN(
+            TargetKind::LayoutNd => SnapInner::DimN(
                 SnapTFdpSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SnapInner::Manifold(
+            TargetKind::Manifold2d => SnapInner::Manifold(
                 SnapTFdpSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -88,7 +87,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -98,7 +97,11 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -114,7 +117,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "SnapTFdpSolver::run")
@@ -126,7 +129,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -136,7 +139,11 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -152,7 +159,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "SnapTFdpSolver::run_3d")
@@ -164,7 +171,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -174,7 +181,11 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -190,7 +201,7 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "SnapTFdpSolver::run_nd")
@@ -202,7 +213,10 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -222,7 +236,7 @@ impl JsSnapTFdpSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -239,7 +253,10 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             SnapInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -255,14 +272,13 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        let kind = match &self.inner {
-            SnapInner::Dim2(_) => JsTargetKind::Layout2d,
-            SnapInner::Dim3(_) => JsTargetKind::Layout3d,
-            SnapInner::DimN(_) => JsTargetKind::LayoutNd,
-            SnapInner::Manifold(_) => JsTargetKind::Manifold2d,
-        };
-        target_kind_str(kind).to_owned()
+    pub fn target(&self) -> TargetKind {
+        match &self.inner {
+            SnapInner::Dim2(_) => TargetKind::Layout2d,
+            SnapInner::Dim3(_) => TargetKind::Layout3d,
+            SnapInner::DimN(_) => TargetKind::LayoutNd,
+            SnapInner::Manifold(_) => TargetKind::Manifold2d,
+        }
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
@@ -286,14 +302,13 @@ impl JsSnapTFdpSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        let st = match &self.inner {
-            SnapInner::Dim2(s) => s.status(),
-            SnapInner::Dim3(s) => s.status(),
-            SnapInner::DimN(s) => s.status(),
-            SnapInner::Manifold(s) => s.status(),
-        };
-        solver_status_str(st).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        match &self.inner {
+            SnapInner::Dim2(s) => s.status().into(),
+            SnapInner::Dim3(s) => s.status().into(),
+            SnapInner::DimN(s) => s.status().into(),
+            SnapInner::Manifold(s) => s.status().into(),
+        }
     }
 
     #[wasm_bindgen(getter)]

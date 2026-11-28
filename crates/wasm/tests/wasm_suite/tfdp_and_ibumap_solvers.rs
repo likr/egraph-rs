@@ -1,11 +1,12 @@
 use crate::util;
 
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
+use egraph_wasm::enums::{FieldRepulsionBackend, SolverStatus};
 use egraph_wasm::ib_umap::JsIbUmapSolver;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::neighborhood_knn::{js_build_pure_2hop_knn, js_compute_fuzzy_simplicial_set};
 use egraph_wasm::t_fdp::JsTFdpSolver;
-use util::fixtures::{assert_layouts_bit_exact, make_circle_layout, make_grid, make_opts};
+use util::fixtures::{assert_layouts_bit_exact, enum_js, make_circle_layout, make_grid, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -14,9 +15,13 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
     let grid = make_grid(4, 4);
     let init = make_circle_layout(16, 1.0);
 
-    for backend in ["ibFft", "barnesHut", "exact"] {
+    for backend in [
+        FieldRepulsionBackend::IbFft,
+        FieldRepulsionBackend::BarnesHut,
+        FieldRepulsionBackend::Exact,
+    ] {
         let opts = make_opts(&[
-            ("backend", JsValue::from_str(backend)),
+            ("backend", enum_js(backend as u32)),
             ("iterations", JsValue::from_f64(12.0)),
             ("learningRate", JsValue::from_f64(0.5)),
             ("momentum", JsValue::from_f64(0.75)),
@@ -28,7 +33,7 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
 
         let mut s_run = JsTFdpSolver::new(&grid, &opts).expect("TFdpSolver::new");
         let mut s_step = JsTFdpSolver::new(&grid, &opts).expect("TFdpSolver::new step");
-        assert_eq!(s_run.status(), "initialized");
+        assert_eq!(s_run.status(), SolverStatus::Initialized);
         assert_eq!(s_run.num_nodes(), 16);
         assert_eq!(s_run.total_iterations(), Some(12));
         assert!(s_run.num_edges() > 0);
@@ -38,20 +43,23 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
         let mut l_step = init.clone();
         let ptr_before = l_step.coords_ptr();
 
-        assert_eq!(s_run.run_2d(&mut l_run).unwrap(), "completed");
+        assert_eq!(s_run.run_2d(&mut l_run).unwrap(), SolverStatus::Completed);
         assert!(s_run.is_finished());
         assert!((s_run.current_rho() - 0.2).abs() < 1e-12);
         assert!(l_run.is_all_finite());
 
-        assert_eq!(s_step.run_steps_2d(&mut l_step, 5.0).unwrap(), "running");
+        assert_eq!(
+            s_step.run_steps_2d(&mut l_step, 5.0).unwrap(),
+            SolverStatus::Running
+        );
         assert_eq!(s_step.iteration(), 5);
         while !s_step.is_finished() {
             s_step.step_2d(&mut l_step).unwrap();
         }
         assert_eq!(l_step.coords_ptr(), ptr_before);
-        assert_eq!(s_step.status(), "completed");
+        assert_eq!(s_step.status(), SolverStatus::Completed);
         assert_layouts_bit_exact(&l_run, &l_step);
-        if backend == "ibFft" {
+        if backend == FieldRepulsionBackend::IbFft {
             assert!(s_run.total_fft_2d_calls() > 0.0);
         } else {
             assert_eq!(s_run.total_fft_2d_calls(), 0.0);
@@ -62,7 +70,7 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
     let indptr = [0u32, 1, 3, 4];
     let indices = [1u32, 0, 2, 1];
     let knn_opts = make_opts(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(FieldRepulsionBackend::Exact as u32)),
         ("iterations", JsValue::from_f64(8.0)),
     ]);
     let indptr_js: JsValue = js_sys::Uint32Array::from(&indptr[..]).into();
@@ -77,17 +85,26 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
     let mut l3_a = JsLayout2d::from_coords(&[0.0, 0.0, 1.0, 0.0, 2.0, 0.0]).unwrap();
     let mut l3_b = l3_a.clone();
     let mut l3_c = l3_a.clone();
-    assert_eq!(k_default.run_2d(&mut l3_a).unwrap(), "completed");
-    assert_eq!(k_opts_short.run_2d(&mut l3_b).unwrap(), "completed");
+    assert_eq!(
+        k_default.run_2d(&mut l3_a).unwrap(),
+        SolverStatus::Completed
+    );
+    assert_eq!(
+        k_opts_short.run_2d(&mut l3_b).unwrap(),
+        SolverStatus::Completed
+    );
     assert_layouts_bit_exact(&l3_a, &l3_b);
-    assert_eq!(k_weighted.run_2d(&mut l3_c).unwrap(), "completed");
+    assert_eq!(
+        k_weighted.run_2d(&mut l3_c).unwrap(),
+        SolverStatus::Completed
+    );
     assert!(l3_c.is_all_finite());
 
-    // Adversarial checks
+    // Adversarial checks (including string backend rejection)
     assert!(
         JsTFdpSolver::new(
             &grid,
-            &make_opts(&[("backend", JsValue::from_str("unknown"))])
+            &make_opts(&[("backend", JsValue::from_str("ibFft"))])
         )
         .is_err()
     );
@@ -112,9 +129,13 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
     let grid = make_grid(4, 4);
     let init = make_circle_layout(16, 1.0);
 
-    for backend in ["ibFft", "barnesHut", "exact"] {
+    for backend in [
+        FieldRepulsionBackend::IbFft,
+        FieldRepulsionBackend::BarnesHut,
+        FieldRepulsionBackend::Exact,
+    ] {
         let opts = make_opts(&[
-            ("backend", JsValue::from_str(backend)),
+            ("backend", enum_js(backend as u32)),
             ("max2hopPerNode", JsValue::from_f64(16.0)),
             ("iterations", JsValue::from_f64(10.0)),
             ("cK", JsValue::from_f64(4.0)),
@@ -136,9 +157,12 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
         let mut l_step = init.clone();
         let ptr_before = l_step.coords_ptr();
 
-        assert_eq!(s_run.run(&mut l_run).unwrap(), "completed");
+        assert_eq!(s_run.run(&mut l_run).unwrap(), SolverStatus::Completed);
         assert!(l_run.is_all_finite());
-        assert_eq!(s_step.run_steps(&mut l_step, 4.0).unwrap(), "running");
+        assert_eq!(
+            s_step.run_steps(&mut l_step, 4.0).unwrap(),
+            SolverStatus::Running
+        );
         while !s_step.is_finished() {
             s_step.step(&mut l_step).unwrap();
         }
@@ -150,7 +174,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
     let knn = js_build_pure_2hop_knn(&grid).unwrap().knn();
     let fuzzy = js_compute_fuzzy_simplicial_set(&knn, None, None).unwrap();
     let opts = make_opts(&[
-        ("backend", JsValue::from_str("barnesHut")),
+        ("backend", enum_js(FieldRepulsionBackend::BarnesHut as u32)),
         ("iterations", JsValue::from_f64(6.0)),
     ]);
     let mut s_knn = JsIbUmapSolver::from_knn(&knn, &opts).unwrap();
@@ -161,9 +185,9 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
     let mut l_a = init.clone();
     let mut l_b = init.clone();
     let mut l_c = init.clone();
-    assert_eq!(s_knn.run(&mut l_a).unwrap(), "completed");
-    assert_eq!(s_fuz_a.run(&mut l_b).unwrap(), "completed");
-    assert_eq!(s_fuz_b.run(&mut l_c).unwrap(), "completed");
+    assert_eq!(s_knn.run(&mut l_a).unwrap(), SolverStatus::Completed);
+    assert_eq!(s_fuz_a.run(&mut l_b).unwrap(), SolverStatus::Completed);
+    assert_eq!(s_fuz_b.run(&mut l_c).unwrap(), SolverStatus::Completed);
     assert_layouts_bit_exact(&l_a, &l_b);
     assert!(l_c.is_all_finite());
 
@@ -176,7 +200,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
     let lm = js_compute_regularized_dog_varadhan_landmarks(&grid, &lm_opts).unwrap();
     let ib_lm_opts = make_opts(&[
         ("max2hopPerNode", JsValue::from_f64(32.0)),
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(FieldRepulsionBackend::Exact as u32)),
         ("iterations", JsValue::from_f64(6.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
@@ -187,7 +211,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
         &lm,
         &JsValue::from_f64(32.0),
         &make_opts(&[
-            ("backend", JsValue::from_str("exact")),
+            ("backend", enum_js(FieldRepulsionBackend::Exact as u32)),
             ("iterations", JsValue::from_f64(6.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
@@ -195,7 +219,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
     .unwrap();
     let mut l_lm_a = init.clone();
     let mut l_lm_b = init;
-    assert_eq!(s_lm_a.run(&mut l_lm_a).unwrap(), "completed");
+    assert_eq!(s_lm_a.run(&mut l_lm_a).unwrap(), SolverStatus::Completed);
     while !s_lm_b.is_finished() {
         s_lm_b.step(&mut l_lm_b).unwrap();
     }

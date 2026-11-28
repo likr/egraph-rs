@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use wasm_bindgen::JsValue;
 
@@ -194,6 +195,18 @@ pub fn make_opts(entries: &[(&str, JsValue)]) -> js_sys::Object {
         js_sys::Reflect::set(&obj, &JsValue::from_str(k), v).unwrap();
     }
     obj
+}
+
+pub fn enum_js(discriminant: u32) -> JsValue {
+    JsValue::from_f64(discriminant as f64)
+}
+
+pub fn targets_js(targets: &[MetricTarget]) -> JsValue {
+    let arr = js_sys::Array::new();
+    for &t in targets {
+        arr.push(&JsValue::from_f64((t as u32) as f64));
+    }
+    arr.into()
 }
 
 pub fn u32_array_js(vals: &[u32]) -> JsValue {

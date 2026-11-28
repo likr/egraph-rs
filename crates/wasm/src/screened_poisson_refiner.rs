@@ -5,10 +5,10 @@ use egraph::layout::{ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::SolverStatus;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
     check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop,
-    solver_status_str,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::screened_poisson::{JsScreenedPoissonResult, parse_screened_poisson_config};
@@ -80,13 +80,17 @@ impl JsScreenedPoissonRefiner {
     }
 
     /// Executes one density refinement step on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` density refinement steps on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -97,7 +101,7 @@ impl JsScreenedPoissonRefiner {
     }
 
     /// Runs density refinement to completion or early convergence on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -136,10 +140,10 @@ impl JsScreenedPoissonRefiner {
         self.inner.last_energy()
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of refinement iterations completed so far.

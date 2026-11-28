@@ -3,102 +3,33 @@
 use egraph::metrics::{ClusterAreaConfig, ClusterBaselineConfig, MetricConfig, MetricTarget};
 use wasm_bindgen::prelude::*;
 
+use crate::enums::MetricTarget as JsMetricTarget;
 use crate::js_convert::{
     DEFAULT_SEED, invalid_input_err, parse_optional_f32_sequence, parse_optional_f64_sequence,
     parse_u32_sequence,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, normalize_enum_token, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_usize_prop,
+    check_options_arg, get_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_usize_prop,
+    req_enum,
 };
-
-pub(crate) fn parse_metric_target(raw: &str) -> Result<MetricTarget, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "scalenormalizedstress" | "sns" => Ok(MetricTarget::ScaleNormalizedStress),
-        "sampledscalenormalizedstress" | "sampledsns" => {
-            Ok(MetricTarget::SampledScaleNormalizedStress)
-        }
-        "geodesicdistortion" => Ok(MetricTarget::GeodesicDistortion),
-        "crossingnumber" | "sweepcrossingnumber" | "crossings" => Ok(MetricTarget::CrossingNumber),
-        "crossingedges" => Ok(MetricTarget::CrossingEdges),
-        "crossingangle" | "sweepcrossingangle" => Ok(MetricTarget::CrossingAngle),
-        "sampledcrossingnumber" | "sampledcrossings" => Ok(MetricTarget::SampledCrossingNumber),
-        "crosslessness" => Ok(MetricTarget::Crosslessness),
-        "sampledcrosslessness" => Ok(MetricTarget::SampledCrosslessness),
-        "toruscrossingnumber" | "toruscrossings" => Ok(MetricTarget::TorusCrossingNumber),
-        "crossingedgestorus" => Ok(MetricTarget::CrossingEdgesTorus),
-        "neighborhoodpreservation1hop" | "np1" => Ok(MetricTarget::NeighborhoodPreservation1Hop),
-        "neighborhoodpreservation2hop" | "np2" => Ok(MetricTarget::NeighborhoodPreservation2Hop),
-        "sampledneighborhoodpreservation1hop"
-        | "sampledneighborhoodpreservation"
-        | "samplednp1" => Ok(MetricTarget::SampledNp1),
-        "sampledneighborhoodpreservation2hop" | "samplednp2" => Ok(MetricTarget::SampledNp2),
-        "gabrielgraphproperty" | "gabrielproperty" => Ok(MetricTarget::GabrielGraphProperty),
-        "noderesolution" => Ok(MetricTarget::NodeResolution),
-        "relativeneighborhoodpreservation" | "drngpreservation" | "drng" => {
-            Ok(MetricTarget::RelativeNeighborhoodPreservation)
-        }
-        "gabrielgraphpreservation" | "dggpreservation" | "dgg" => {
-            Ok(MetricTarget::GabrielGraphPreservation)
-        }
-        "aspectratio" => Ok(MetricTarget::AspectRatio),
-        "angularresolution" => Ok(MetricTarget::AngularResolution),
-        "minimumangle" | "minangle" | "minimumanglea2" | "minanglea2" => {
-            Ok(MetricTarget::MinimumAngle)
-        }
-        "minimumanglea1" | "minanglea1" => Ok(MetricTarget::MinimumAngleA1),
-        "layoutdegeneracy" => Ok(MetricTarget::LayoutDegeneracy),
-        "idealedgelengths" => Ok(MetricTarget::IdealEdgeLengths),
-        "prismdistortion" => Ok(MetricTarget::PrismDistortion),
-        "adjustedpatchnig" | "patchnig" => Ok(MetricTarget::AdjustedPatchNig),
-        "clusterareafaithfulness" | "clusterarea" | "gcaf" => {
-            Ok(MetricTarget::ClusterAreaFaithfulness)
-        }
-        "landmarkstratifiedrta" | "lstratifiedrta" | "rta" => {
-            Ok(MetricTarget::LandmarkStratifiedRta)
-        }
-        "dsc" | "distanceconsistency" => Ok(MetricTarget::DistanceConsistency),
-        "dc" | "distributionconsistency" => Ok(MetricTarget::DistributionConsistency),
-        "cdm" | "classdensitymeasure" => Ok(MetricTarget::ClassDensityMeasure),
-        "hdm" | "2dhdm" | "histogramdensitymeasure" => Ok(MetricTarget::HistogramDensityMeasure),
-        "sepmeknng" | "sepmeknng2" => Ok(MetricTarget::SepmeKnng),
-        "sepmerng" => Ok(MetricTarget::SepmeRng),
-        "sepmegab" => Ok(MetricTarget::SepmeGab),
-        "sepmegong" => Ok(MetricTarget::SepmeGong),
-        "neighborhoodhit" | "mnh" => Ok(MetricTarget::NeighborhoodHit),
-        "silhouette" | "silhouettescore" => Ok(MetricTarget::SilhouetteScore),
-        "calinskiharabasz" | "calinskiharabaszscore" | "ch" => {
-            Ok(MetricTarget::CalinskiHarabaszScore)
-        }
-        "daviesbouldin" | "daviesbouldinscore" | "db" => Ok(MetricTarget::DaviesBouldinScore),
-        "cqkmeansari" => Ok(MetricTarget::CqKmeansAri),
-        "cqkmeansami" => Ok(MetricTarget::CqKmeansAmi),
-        "cqhachom" | "cqhachomogeneity" => Ok(MetricTarget::CqHacHom),
-        "cqhacami" => Ok(MetricTarget::CqHacAmi),
-        "pairwisedistanceoverlaperror" | "pdoe" => Ok(MetricTarget::PairwiseDistanceOverlapError),
-        "sprawlternn" => Ok(MetricTarget::SprawlterNn),
-        "normetrics" | "nor" => Ok(MetricTarget::NorMetrics),
-        _ => Err(invalid_input_err(format!("unknown metric target: {raw:?}"))),
-    }
-}
 
 pub(crate) fn parse_metric_targets(targets: &JsValue) -> Result<Vec<MetricTarget>, JsValue> {
     if targets.is_null() || targets.is_undefined() || targets.is_string() || !targets.is_object() {
         return Err(invalid_input_err(
-            "targets must be an array or iterable of metric target strings",
+            "targets must be an array or iterable of MetricTarget values",
         ));
     }
     let iter = js_sys::try_iter(targets)
         .map_err(|err| invalid_input_err(format!("failed to iterate targets: {err:?}")))?
-        .ok_or_else(|| invalid_input_err("targets must be an array or iterable of strings"))?;
+        .ok_or_else(|| {
+            invalid_input_err("targets must be an array or iterable of MetricTarget values")
+        })?;
     let mut out = Vec::new();
     for item_res in iter {
         let item = item_res
             .map_err(|err| invalid_input_err(format!("failed to read target item: {err:?}")))?;
-        let name = item
-            .as_string()
-            .ok_or_else(|| invalid_input_err("each entry in targets must be a string"))?;
-        out.push(parse_metric_target(&name)?);
+        let target = req_enum::<JsMetricTarget>(&item, "evaluateMetrics.targets")?;
+        out.push(target.into());
     }
     Ok(out)
 }

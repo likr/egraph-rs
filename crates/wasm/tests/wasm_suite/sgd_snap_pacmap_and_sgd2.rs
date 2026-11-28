@@ -2,12 +2,13 @@ use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
+use egraph_wasm::enums::{SgdScheduleKind, SolverStatus};
 use egraph_wasm::linalg_spectral::js_pivot_mds_init;
 use egraph_wasm::sgd::JsSgdSolver;
 use egraph_wasm::sgd_pacmap::JsPacmapGraphSolver;
 use egraph_wasm::sgd_snap::JsSnapTFdpSolver;
 use egraph_wasm::sgd2::JsSgd2Solver;
-use util::fixtures::{assert_layouts_bit_exact, make_grid, make_opts};
+use util::fixtures::{assert_layouts_bit_exact, enum_js, make_grid, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -30,10 +31,13 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
 
     let mut l_snap_run = init.clone();
     let mut l_snap_step = init.clone();
-    assert_eq!(snap_run.run_2d(&mut l_snap_run).unwrap(), "completed");
+    assert_eq!(
+        snap_run.run_2d(&mut l_snap_run).unwrap(),
+        SolverStatus::Completed
+    );
     assert_eq!(
         snap_step.run_steps_2d(&mut l_snap_step, 5.0).unwrap(),
-        "running"
+        SolverStatus::Running
     );
     while !snap_step.is_finished() {
         snap_step.step_2d(&mut l_snap_step).unwrap();
@@ -55,7 +59,7 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
     let mut l_snap_mod_step = init.clone();
     assert_eq!(
         snap_mod_run.run_2d(&mut l_snap_mod_run).unwrap(),
-        "completed"
+        SolverStatus::Completed
     );
     while !snap_mod_step.is_finished() {
         snap_mod_step.step_2d(&mut l_snap_mod_step).unwrap();
@@ -94,10 +98,13 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
 
     let mut l_pm_run = init.clone();
     let mut l_pm_step = init.clone();
-    assert_eq!(pm_run.run_2d(&mut l_pm_run).unwrap(), "completed");
+    assert_eq!(
+        pm_run.run_2d(&mut l_pm_run).unwrap(),
+        SolverStatus::Completed
+    );
     assert_eq!(
         pm_step.run_steps_2d(&mut l_pm_step, 6.0).unwrap(),
-        "running"
+        SolverStatus::Running
     );
     while !pm_step.is_finished() {
         pm_step.step_2d(&mut l_pm_step).unwrap();
@@ -156,11 +163,14 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
     .unwrap();
     let mut l_pm_lm = init.clone();
     let mut l_pm_dist = init.clone();
-    assert_eq!(pm_lm.run_2d(&mut l_pm_lm).unwrap(), "completed");
-    assert_eq!(pm_dist.run_2d(&mut l_pm_dist).unwrap(), "completed");
+    assert_eq!(pm_lm.run_2d(&mut l_pm_lm).unwrap(), SolverStatus::Completed);
+    assert_eq!(
+        pm_dist.run_2d(&mut l_pm_dist).unwrap(),
+        SolverStatus::Completed
+    );
     assert_layouts_bit_exact(&l_pm_lm, &l_pm_dist);
 
-    // 3. Sgd2Solver + "squared" schedule kind on SgdSolver.full
+    // 3. Sgd2Solver + SgdScheduleKind::Squared on SgdSolver.full
     let sgd2_opts = make_opts(&[
         ("iterations", JsValue::from_f64(12.0)),
         ("batchSize", JsValue::from_f64(16.0)),
@@ -171,10 +181,13 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
     let mut s2_step = JsSgd2Solver::new(&grid, &sgd2_opts).unwrap();
     let mut l_s2_run = init.clone();
     let mut l_s2_step = init.clone();
-    assert_eq!(s2_run.run_2d(&mut l_s2_run).unwrap(), "completed");
+    assert_eq!(
+        s2_run.run_2d(&mut l_s2_run).unwrap(),
+        SolverStatus::Completed
+    );
     assert_eq!(
         s2_step.run_steps_2d(&mut l_s2_step, 4.0).unwrap(),
-        "running"
+        SolverStatus::Running
     );
     while !s2_step.is_finished() {
         s2_step.step_2d(&mut l_s2_step).unwrap();
@@ -183,14 +196,17 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
 
     let sq_opts = make_opts(&[
         ("iterations", JsValue::from_f64(10.0)),
-        ("kind", JsValue::from_str("squared")),
+        ("kind", enum_js(SgdScheduleKind::Squared as u32)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let mut sq_run = JsSgdSolver::full(&grid, &sq_opts).unwrap();
     let mut sq_step = JsSgdSolver::full(&grid, &sq_opts).unwrap();
     let mut l_sq_run = init.clone();
     let mut l_sq_step = init;
-    assert_eq!(sq_run.run_2d(&mut l_sq_run).unwrap(), "completed");
+    assert_eq!(
+        sq_run.run_2d(&mut l_sq_run).unwrap(),
+        SolverStatus::Completed
+    );
     sq_step.run_steps_2d(&mut l_sq_step, 3.0).unwrap();
     while !sq_step.is_finished() {
         sq_step.step_2d(&mut l_sq_step).unwrap();

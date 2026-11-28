@@ -1,6 +1,7 @@
 use crate::util;
 
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
+use egraph_wasm::enums::SolverStatus;
 use egraph_wasm::gumap::JsGuMapSolver;
 use egraph_wasm::neighborhood_knn::{js_build_pure_2hop_knn, js_compute_fuzzy_simplicial_set};
 use egraph_wasm::neighborhood_types::JsKnnGraph;
@@ -28,8 +29,11 @@ fn gumap_solver_constructors_symmetric_negative_and_errors() {
     let mut gl_run = init.clone();
     let mut gl_step = init.clone();
     let ptr_before = gl_step.coords_ptr();
-    assert_eq!(g_run.run_2d(&mut gl_run).unwrap(), "completed");
-    assert_eq!(g_step.run_steps_2d(&mut gl_step, 5.0).unwrap(), "running");
+    assert_eq!(g_run.run_2d(&mut gl_run).unwrap(), SolverStatus::Completed);
+    assert_eq!(
+        g_step.run_steps_2d(&mut gl_step, 5.0).unwrap(),
+        SolverStatus::Running
+    );
     while !g_step.is_finished() {
         g_step.step_2d(&mut gl_step).unwrap();
     }
@@ -64,7 +68,10 @@ fn gumap_solver_constructors_symmetric_negative_and_errors() {
         .expect("GuMap.fromLandmarks step");
     let mut glm_l1 = init.clone();
     let mut glm_l2 = init.clone();
-    assert_eq!(g_lm_run.run_2d(&mut glm_l1).unwrap(), "completed");
+    assert_eq!(
+        g_lm_run.run_2d(&mut glm_l1).unwrap(),
+        SolverStatus::Completed
+    );
     while !g_lm_step.is_finished() {
         g_lm_step.step_2d(&mut glm_l2).unwrap();
     }
@@ -81,7 +88,10 @@ fn gumap_solver_constructors_symmetric_negative_and_errors() {
     let mut g_asym_s = JsGuMapSolver::from_graph_dog(&grid, &gm_asym_opts).unwrap();
     let mut gl_asym_r = init.clone();
     let mut gl_asym_s = init.clone();
-    assert_eq!(g_asym_r.run_2d(&mut gl_asym_r).unwrap(), "completed");
+    assert_eq!(
+        g_asym_r.run_2d(&mut gl_asym_r).unwrap(),
+        SolverStatus::Completed
+    );
     while !g_asym_s.is_finished() {
         g_asym_s.step_2d(&mut gl_asym_s).unwrap();
     }
@@ -105,7 +115,10 @@ fn gumap_solver_constructors_symmetric_negative_and_errors() {
     ]);
     let mut g_lm_asym = JsGuMapSolver::from_landmarks(&grid, &lm_barbell, &g_lm_asym_opts).unwrap();
     let mut glm_asym_l = init;
-    assert_eq!(g_lm_asym.run_2d(&mut glm_asym_l).unwrap(), "completed");
+    assert_eq!(
+        g_lm_asym.run_2d(&mut glm_asym_l).unwrap(),
+        SolverStatus::Completed
+    );
     let max_lm_diff = glm_l1
         .copy_coords()
         .iter()

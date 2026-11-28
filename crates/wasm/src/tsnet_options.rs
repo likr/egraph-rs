@@ -10,10 +10,11 @@ use egraph::layout::{
 use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
 use wasm_bindgen::{JsCast, prelude::*};
 
+use crate::enums::{TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode};
 use crate::js_convert::{invalid_input_err, parse_non_negative_usize, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, normalize_enum_token, opt_bool_prop, opt_f64_prop,
-    opt_maybe_f64_prop, opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::t_fdp::parse_ibfft_from_options;
 
@@ -27,58 +28,38 @@ pub(crate) enum TsNetBackendChoice {
 pub(crate) fn tsnet_resolved_backend_2d(
     backend: &TsNetBackend2d,
     num_nodes: usize,
-) -> &'static str {
+) -> TsNetBackend {
     match backend {
-        TsNetBackend2d::Exact(_) => "exact",
-        TsNetBackend2d::BarnesHut(_) => "barnesHut",
-        TsNetBackend2d::FitFft(_) => "fitFft",
-        TsNetBackend2d::LinearFft(_) => "linearFft",
+        TsNetBackend2d::Exact(_) => TsNetBackend::Exact,
+        TsNetBackend2d::BarnesHut(_) => TsNetBackend::BarnesHut,
+        TsNetBackend2d::FitFft(_) => TsNetBackend::FitFft,
+        TsNetBackend2d::LinearFft(_) => TsNetBackend::LinearFft,
         TsNetBackend2d::Auto(a) => {
             if num_nodes <= a.exact_threshold() {
-                "exact"
+                TsNetBackend::Exact
             } else {
-                "linearFft"
+                TsNetBackend::LinearFft
             }
         }
-        _ => "auto2d",
+        _ => TsNetBackend::Auto2d,
     }
 }
 
 pub(crate) fn tsnet_resolved_backend_3d(
     backend: &TsNetBackend3d,
     num_nodes: usize,
-) -> &'static str {
+) -> TsNetBackend {
     match backend {
-        TsNetBackend3d::Exact(_) => "exact",
-        TsNetBackend3d::BarnesHut(_) => "barnesHut",
+        TsNetBackend3d::Exact(_) => TsNetBackend::Exact,
+        TsNetBackend3d::BarnesHut(_) => TsNetBackend::BarnesHut,
         TsNetBackend3d::Auto(a) => {
             if num_nodes <= a.exact_threshold() {
-                "exact"
+                TsNetBackend::Exact
             } else {
-                "barnesHut"
+                TsNetBackend::BarnesHut
             }
         }
-        _ => "auto3d",
-    }
-}
-
-pub(crate) fn parse_tsnet_sampling_mode(raw: &str) -> Result<TwoHopSamplingMode, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "degreeorderedhubsuppressed" | "degreeordered" | "hubsuppressed" => {
-            Ok(TwoHopSamplingMode::DegreeOrderedHubSuppressed)
-        }
-        "twosteprandomwalk" | "randomwalk" => Ok(TwoHopSamplingMode::TwoStepRandomWalk),
-        _ => Err(invalid_input_err(format!(
-            "unknown TwoHopSamplingMode {raw:?}; expected 'degreeOrderedHubSuppressed' or 'twoStepRandomWalk'"
-        ))),
-    }
-}
-
-pub(crate) fn tsnet_sampling_mode_str(mode: TwoHopSamplingMode) -> &'static str {
-    match mode {
-        TwoHopSamplingMode::DegreeOrderedHubSuppressed => "degreeOrderedHubSuppressed",
-        TwoHopSamplingMode::TwoStepRandomWalk => "twoStepRandomWalk",
-        _ => "degreeOrderedHubSuppressed",
+        _ => TsNetBackend::Auto3d,
     }
 }
 
@@ -168,11 +149,12 @@ pub(crate) fn parse_sampling_mode_from_options(
     options: &JsValue,
     default: TwoHopSamplingMode,
 ) -> Result<TwoHopSamplingMode, JsValue> {
-    if let Some(raw_mode) = opt_string_prop(options, "mode")? {
-        return parse_tsnet_sampling_mode(&raw_mode);
+    if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(options, "mode", "TsNetSolver")? {
+        return Ok(m.into());
     }
-    if let Some(raw_mode) = opt_string_prop(options, "samplingMode")? {
-        return parse_tsnet_sampling_mode(&raw_mode);
+    if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(options, "samplingMode", "TsNetSolver")?
+    {
+        return Ok(m.into());
     }
     let rw_val = get_prop(options, "twoStepRandomWalk")?;
     if !rw_val.is_undefined() && !rw_val.is_null() {
@@ -191,16 +173,16 @@ pub(crate) fn parse_sampling_mode_from_options(
 pub(crate) fn parse_tsnet_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(TsNetConfig, JsTargetKind, TsNetBackendChoice), JsValue> {
+) -> Result<(TsNetConfig, TargetKind, TsNetBackendChoice), JsValue> {
     let mut cfg = TsNetConfig::pure_2hop();
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
-        opt_target_prop(options)?
+        opt_target_kind(options, ctx)?
     } else {
-        JsTargetKind::Layout2d
+        TargetKind::Layout2d
     };
     let backend_opt = if has_opts {
-        opt_string_prop(options, "backend")?
+        opt_enum_prop::<TsNetBackend>(options, "backend", ctx)?
     } else {
         None
     };
@@ -221,92 +203,64 @@ pub(crate) fn parse_tsnet_options(
     };
 
     let backend_choice = match (target, backend_opt) {
-        (JsTargetKind::Layout2d, None) => TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(
-            Auto2d::new()
-                .with_exact_threshold(exact_threshold)
-                .with_ibfft(ibfft_cfg),
-        )),
-        (JsTargetKind::Layout2d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "auto" | "auto2d" => TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(
+        (TargetKind::Layout2d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto2d)) => {
+            TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(
                 Auto2d::new()
                     .with_exact_threshold(exact_threshold)
                     .with_ibfft(ibfft_cfg),
-            )),
-            "exact" => TsNetBackendChoice::Dim2(TsNetBackend2d::Exact(NeighborExact::new())),
-            "barneshut" | "bh" => {
-                TsNetBackendChoice::Dim2(TsNetBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
-            }
-            "fitfft" | "fft" => TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(
-                FitFft::new().with_ibfft(ibfft_cfg),
-            )),
-            "linearfft" => TsNetBackendChoice::Dim2(TsNetBackend2d::LinearFft(
-                LinearFft::new().with_ibfft(ibfft_cfg),
-            )),
-            "auto3d" => {
-                return Err(unsupported_err(
-                    "TsNetSolver target 'layout2d' does not support 'auto3d'; use 'auto2d'",
-                ));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TsNetSolver 2D backend {b:?}; expected 'auto2d', 'exact', 'barnesHut', 'fitFft', or 'linearFft'"
-                )));
-            }
-        },
-        (JsTargetKind::Layout3d, None) => TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(
-            Auto3d::new()
-                .with_exact_threshold(exact_threshold)
-                .with_theta(theta),
-        )),
-        (JsTargetKind::Layout3d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "auto" | "auto3d" => TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(
+            ))
+        }
+        (TargetKind::Layout2d, Some(TsNetBackend::Exact)) => {
+            TsNetBackendChoice::Dim2(TsNetBackend2d::Exact(NeighborExact::new()))
+        }
+        (TargetKind::Layout2d, Some(TsNetBackend::BarnesHut)) => {
+            TsNetBackendChoice::Dim2(TsNetBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
+        }
+        (TargetKind::Layout2d, Some(TsNetBackend::FitFft)) => {
+            TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(FitFft::new().with_ibfft(ibfft_cfg)))
+        }
+        (TargetKind::Layout2d, Some(TsNetBackend::LinearFft)) => TsNetBackendChoice::Dim2(
+            TsNetBackend2d::LinearFft(LinearFft::new().with_ibfft(ibfft_cfg)),
+        ),
+        (TargetKind::Layout2d, Some(TsNetBackend::Auto3d)) => {
+            return Err(unsupported_err(
+                "TsNetSolver target Layout2d does not support TsNetBackend.Auto3d; use Auto2d",
+            ));
+        }
+        (TargetKind::Layout3d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto3d)) => {
+            TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(
                 Auto3d::new()
                     .with_exact_threshold(exact_threshold)
                     .with_theta(theta),
-            )),
-            "exact" => TsNetBackendChoice::Dim3(TsNetBackend3d::Exact(NeighborExact::new())),
-            "barneshut" | "bh" => {
-                TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
-            }
-            "fitfft" | "fft" | "linearfft" | "auto2d" => {
-                return Err(unsupported_err(format!(
-                    "TsNetSolver target 'layout3d' does not support 2D FFT backend {b:?}"
-                )));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TsNetSolver 3D backend {b:?}; expected 'auto3d', 'exact', or 'barnesHut'"
-                )));
-            }
-        },
-        (JsTargetKind::LayoutNd, None) => TsNetBackendChoice::DimN(NeighborExact::new()),
-        (JsTargetKind::LayoutNd, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "exact" => TsNetBackendChoice::DimN(NeighborExact::new()),
-            "barneshut" | "bh" | "fitfft" | "fft" | "linearfft" | "auto" | "auto2d" | "auto3d" => {
-                return Err(unsupported_err(format!(
-                    "TsNetSolver target 'layoutNd' only supports backend 'exact', got {b:?}"
-                )));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TsNetSolver N-D backend {b:?}; expected 'exact'"
-                )));
-            }
-        },
-        (JsTargetKind::Manifold2d, None) => TsNetBackendChoice::Manifold(NeighborExact::new()),
-        (JsTargetKind::Manifold2d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "exact" => TsNetBackendChoice::Manifold(NeighborExact::new()),
-            "barneshut" | "bh" | "fitfft" | "fft" | "linearfft" | "auto" | "auto2d" | "auto3d" => {
-                return Err(unsupported_err(format!(
-                    "TsNetSolver target 'manifold2d' only supports backend 'exact', got {b:?}"
-                )));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TsNetSolver manifold backend {b:?}; expected 'exact'"
-                )));
-            }
-        },
+            ))
+        }
+        (TargetKind::Layout3d, Some(TsNetBackend::Exact)) => {
+            TsNetBackendChoice::Dim3(TsNetBackend3d::Exact(NeighborExact::new()))
+        }
+        (TargetKind::Layout3d, Some(TsNetBackend::BarnesHut)) => {
+            TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
+        }
+        (TargetKind::Layout3d, Some(b)) => {
+            return Err(unsupported_err(format!(
+                "TsNetSolver target Layout3d does not support 2D backend {b:?}"
+            )));
+        }
+        (TargetKind::LayoutNd, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
+            TsNetBackendChoice::DimN(NeighborExact::new())
+        }
+        (TargetKind::LayoutNd, Some(b)) => {
+            return Err(unsupported_err(format!(
+                "TsNetSolver target LayoutNd only supports TsNetBackend.Exact, got {b:?}"
+            )));
+        }
+        (TargetKind::Manifold2d, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
+            TsNetBackendChoice::Manifold(NeighborExact::new())
+        }
+        (TargetKind::Manifold2d, Some(b)) => {
+            return Err(unsupported_err(format!(
+                "TsNetSolver target Manifold2d only supports TsNetBackend.Exact, got {b:?}"
+            )));
+        }
     };
 
     if has_opts {

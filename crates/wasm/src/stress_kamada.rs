@@ -5,8 +5,8 @@ use egraph::core::ManifoldKind;
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{SolverStatus, StressMajorizationBackend, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
-use crate::js_options::solver_status_str;
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
@@ -78,7 +78,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim2Pcg(s) => step_layout_in_place(s, layout),
             StressMajInner::Dim2Geo(s) => step_layout_in_place(s, layout),
@@ -89,7 +89,11 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim2Pcg(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -112,7 +116,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim2Pcg(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "StressMajorizationSolver::run")
@@ -127,7 +131,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim3Pcg(s) => step_layout3d_in_place(s, layout),
             StressMajInner::Dim3Geo(s) => step_layout3d_in_place(s, layout),
@@ -138,7 +142,11 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim3Pcg(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -161,7 +169,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Dim3Pcg(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "StressMajorizationSolver::run_3d")
@@ -176,7 +184,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::DimNPcg(s) => step_nd_in_place(s, layout),
             StressMajInner::DimNGeo(s) => step_nd_in_place(s, layout),
@@ -187,7 +195,11 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::DimNPcg(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -210,7 +222,7 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::DimNPcg(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "StressMajorizationSolver::run_nd")
@@ -225,7 +237,10 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Manifold(s) => {
                 let n = s.num_nodes();
@@ -248,7 +263,7 @@ impl JsStressMajorizationSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -265,7 +280,10 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             StressMajInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -326,13 +344,13 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        self.inner.target_str().to_owned()
+    pub fn target(&self) -> TargetKind {
+        self.inner.target_kind()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
-        self.inner.backend_str().to_owned()
+    pub fn backend(&self) -> StressMajorizationBackend {
+        self.inner.backend_kind()
     }
 
     #[wasm_bindgen(getter, js_name = lastStress)]
@@ -341,8 +359,8 @@ impl JsStressMajorizationSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     #[wasm_bindgen(getter)]

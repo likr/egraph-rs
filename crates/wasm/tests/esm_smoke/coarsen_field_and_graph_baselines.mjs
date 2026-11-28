@@ -36,8 +36,8 @@ export function runCoarsenAndFieldSmoke({ eg, webPkg }) {
 
     const bb = webPkg.coarseBackboneInit(g16, {
       maxCoarseNodes: 4,
-      edgeLengthMode: "resistanceCurvatureFlow",
-      distanceBackend: "rhgh",
+      edgeLengthMode: eg.CoarseEdgeLengthMode.ResistanceCurvatureFlow,
+      distanceBackend: eg.CoarseDistanceBackend.Rhgh,
       coarseTMax: 20,
       seed: 42,
     });
@@ -77,14 +77,14 @@ export function runCoarsenAndFieldSmoke({ eg, webPkg }) {
   // ScreenedPoissonField2d & ScreenedPoissonRefiner
   {
     const spField = new webPkg.ScreenedPoissonField2d({
-      kernel: "screenedPoisson",
+      kernel: eg.DensityFieldKernel.ScreenedPoisson,
       gridSize: 64,
       paddingFactor: 2,
       rhoMax: 0.2,
     });
     assert(spField instanceof webPkg.ScreenedPoissonField2d);
     assert.equal(spField.gridSize, 64);
-    assert.equal(spField.kernel, "screenedPoisson");
+    assert.equal(spField.kernel, eg.DensityFieldKernel.ScreenedPoisson);
     assert.equal(spField.exactAdjoint, true);
     assert(spField.workspaceMemoryBytes() > 0);
 
@@ -146,10 +146,10 @@ export async function runGraphBaselinesSmoke({ eg, webPkg }) {
   // SgdSolver & split negative-sampling SGD baselines
   const lWork = Layout2d.init(8, 42);
   for (const sgd of [
-    SgdSolver.ortmannSparseStress(g8, { numPivots: 4, pivotStrategy: "kmeansSp", iterations: 8, seed: 42 }),
+    SgdSolver.ortmannSparseStress(g8, { numPivots: 4, pivotStrategy: eg.OrtmannPivotStrategy.KmeansSp, iterations: 8, seed: 42 }),
     new webPkg.LargeVisSolver(g8, { iterations: 8, negativeSamples: 3, seed: 42 }),
     new webPkg.DrGraphSolver(g8, { iterations: 8, negativeSamples: 3, seed: 42 }),
-    new webPkg.GraphCneSolver(g8, { objective: "infoNce", iterations: 8, negativeSamples: 3, seed: 42 }),
+    new webPkg.GraphCneSolver(g8, { objective: eg.GraphCneObjective.InfoNce, iterations: 8, negativeSamples: 3, seed: 42 }),
   ]) {
     sgd.run(lWork);
     assert.equal(sgd.isFinished, true);
@@ -179,7 +179,7 @@ export async function runGraphBaselinesSmoke({ eg, webPkg }) {
   assert.equal(gem.isFinished, true);
   gem.free();
 
-  const sel = new webPkg.SelLayoutSolver(g8, { mapping: "sigmoid", layoutBackend: "fr", iterations: 8, seed: 42 });
+  const sel = new webPkg.SelLayoutSolver(g8, { mapping: eg.SelWeightMapping.Sigmoid, layoutBackend: eg.SelLayoutBackend.Fr, iterations: 8, seed: 42 });
   assert(Number.isFinite(sel.seTarget));
   assert.equal(sel.modulatedWeights().length, 13);
   sel.run(lWork);
@@ -198,7 +198,7 @@ export async function runGraphBaselinesSmoke({ eg, webPkg }) {
   pfs.free();
   lOverlap.free();
 
-  const sfc = new webPkg.SfcLayout(g8, { curve: "hilbert", scale: 100.0, seed: 42 });
+  const sfc = new webPkg.SfcLayout(g8, { curve: eg.SfcCurveKind.Hilbert, scale: 100.0, seed: 42 });
   const lSfc = sfc.generate();
   assert.equal(sfc.vertexOrder().length, 8);
   assert.equal(lSfc.len(), 8);

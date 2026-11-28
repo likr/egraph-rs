@@ -11,15 +11,16 @@ use egraph::spatial::FitFieldStats;
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    SolverStatus, TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode,
+};
 use crate::js_convert::{core_err_to_js, parse_f64_sequence};
 use crate::js_options::{
     check_options_arg, get_prop, opt_f64_prop, opt_maybe_usize_prop, opt_usize_prop,
-    solver_status_str,
 };
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
 use crate::tsnet_options::{
     TsNetBackendChoice, parse_tsnet_options, tsnet_resolved_backend_2d, tsnet_resolved_backend_3d,
-    tsnet_sampling_mode_str,
 };
 
 const DEFAULT_UNIFORM_PERPLEXITY: f64 = 30.0;
@@ -298,9 +299,8 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(getter, js_name = samplingMode)]
-    pub fn sampling_mode(&self) -> Option<String> {
-        self.sampling_mode
-            .map(|mode| tsnet_sampling_mode_str(mode).to_owned())
+    pub fn sampling_mode(&self) -> Option<JsTwoHopSamplingMode> {
+        self.sampling_mode.map(Into::into)
     }
 
     #[wasm_bindgen(js_name = lastFftStats)]
@@ -315,57 +315,54 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            TsNetInner::Dim2(_) => "layout2d",
-            TsNetInner::Dim3(_) => "layout3d",
-            TsNetInner::DimN(_) => "layoutNd",
-            TsNetInner::Manifold(_) => "manifold2d",
+            TsNetInner::Dim2(_) => TargetKind::Layout2d,
+            TsNetInner::Dim3(_) => TargetKind::Layout3d,
+            TsNetInner::DimN(_) => TargetKind::LayoutNd,
+            TsNetInner::Manifold(_) => TargetKind::Manifold2d,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter, js_name = resolvedBackend)]
-    pub fn resolved_backend(&self) -> String {
+    pub fn resolved_backend(&self) -> TsNetBackend {
         match &self.inner {
             TsNetInner::Dim2(s) => tsnet_resolved_backend_2d(s.backend(), s.num_nodes()),
             TsNetInner::Dim3(s) => tsnet_resolved_backend_3d(s.backend(), s.num_nodes()),
-            TsNetInner::DimN(_) | TsNetInner::Manifold(_) => "exact",
+            TsNetInner::DimN(_) | TsNetInner::Manifold(_) => TsNetBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> TsNetBackend {
         match &self.inner {
             TsNetInner::Dim2(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => "exact",
-                TsNetBackend2d::BarnesHut(_) => "barnesHut",
-                TsNetBackend2d::FitFft(_) => "fitFft",
-                TsNetBackend2d::LinearFft(_) => "linearFft",
-                TsNetBackend2d::Auto(_) => "auto2d",
-                _ => "auto2d",
+                TsNetBackend2d::Exact(_) => TsNetBackend::Exact,
+                TsNetBackend2d::BarnesHut(_) => TsNetBackend::BarnesHut,
+                TsNetBackend2d::FitFft(_) => TsNetBackend::FitFft,
+                TsNetBackend2d::LinearFft(_) => TsNetBackend::LinearFft,
+                TsNetBackend2d::Auto(_) => TsNetBackend::Auto2d,
+                _ => TsNetBackend::Auto2d,
             },
             TsNetInner::Dim3(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => "exact",
-                TsNetBackend3d::BarnesHut(_) => "barnesHut",
-                TsNetBackend3d::Auto(_) => "auto3d",
-                _ => "auto3d",
+                TsNetBackend3d::Exact(_) => TsNetBackend::Exact,
+                TsNetBackend3d::BarnesHut(_) => TsNetBackend::BarnesHut,
+                TsNetBackend3d::Auto(_) => TsNetBackend::Auto3d,
+                _ => TsNetBackend::Auto3d,
             },
-            TsNetInner::DimN(_) | TsNetInner::Manifold(_) => "exact",
+            TsNetInner::DimN(_) | TsNetInner::Manifold(_) => TsNetBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             TsNetInner::Dim2(s) => s.status(),
             TsNetInner::Dim3(s) => s.status(),
             TsNetInner::DimN(s) => s.status(),
             TsNetInner::Manifold(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

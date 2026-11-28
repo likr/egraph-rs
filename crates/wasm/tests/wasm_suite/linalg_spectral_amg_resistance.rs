@@ -1,5 +1,6 @@
 use crate::util;
 
+use egraph_wasm::enums::{AmgLaplacianKind, LaplacianKind, ManifoldKind, SuggestedGeometry};
 use egraph_wasm::linalg_amg::JsAmgPcgSolver;
 use egraph_wasm::linalg_chebyshev::{
     js_chebyshev_dog_jl_embedding, js_chebyshev_dog_jl_embedding_matrix, js_chebyshev_heat_spmv,
@@ -14,7 +15,7 @@ use egraph_wasm::linalg_spectral::{
     js_koren_spectral_init, js_pivot_mds_init, js_select_maxmin_sp_pivots,
     js_smallest_laplacian_eigenpairs,
 };
-use util::fixtures::{layout_global_std, make_grid, make_hub_chain_graph, make_opts};
+use util::fixtures::{enum_js, layout_global_std, make_grid, make_hub_chain_graph, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -313,7 +314,7 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     let hub = make_hub_chain_graph();
     let mut hub_solver = JsAmgPcgSolver::from_graph_laplacian(
         &hub,
-        &JsValue::from_str("combinatorial"),
+        &enum_js(AmgLaplacianKind::Combinatorial as u32),
         Some(0.0),
         &JsValue::UNDEFINED,
     )
@@ -326,7 +327,7 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     assert!(
         JsAmgPcgSolver::from_graph_laplacian(
             &hub,
-            &JsValue::from_str("random_walk"),
+            &JsValue::from_str("combinatorial"),
             Some(0.0),
             &JsValue::UNDEFINED,
         )
@@ -335,7 +336,7 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     assert!(
         JsAmgPcgSolver::from_graph_laplacian(
             &hub,
-            &JsValue::from_str("rw"),
+            &JsValue::from_f64(2.0),
             Some(0.0),
             &JsValue::UNDEFINED,
         )
@@ -343,7 +344,7 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     );
     let obj_kind_err = JsAmgPcgSolver::from_graph_laplacian(
         &hub,
-        &make_opts(&[("kind", JsValue::from_str("combinatorial"))]),
+        &make_opts(&[("kind", enum_js(AmgLaplacianKind::Combinatorial as u32))]),
         Some(0.0),
         &JsValue::UNDEFINED,
     )
@@ -357,11 +358,12 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     assert!(
         js_laplacian(
             &hub,
-            &make_opts(&[("kind", JsValue::from_str("combinatorial"))])
+            &make_opts(&[("kind", enum_js(LaplacianKind::Combinatorial as u32))])
         )
         .is_ok()
     );
-    assert!(js_laplacian(&hub, &JsValue::from_f64(1.0)).is_err());
+    assert!(js_laplacian(&hub, &JsValue::from_str("combinatorial")).is_err());
+    assert!(js_laplacian(&hub, &JsValue::from_f64(99.0)).is_err());
 }
 
 #[wasm_bindgen_test]
@@ -386,10 +388,10 @@ fn effective_resistance_and_curvature_flow_wasm() {
     assert_eq!(flow.num_components(), 2);
     assert!((flow.expected_foster() - 11.0).abs() < 1e-12);
     assert!(flow.foster_rel_err() < 1e-11);
-    assert_eq!(flow.suggested_geometry(), "hyperbolic");
+    assert_eq!(flow.suggested_geometry(), SuggestedGeometry::Hyperbolic);
     assert_eq!(
-        flow.suggested_manifold().as_deref(),
-        Some("hyperbolicPoincare")
+        flow.suggested_manifold(),
+        Some(ManifoldKind::HyperbolicPoincare)
     );
     assert_eq!(flow.step_history().len(), 3);
     let lg = flow.length_graph().expect("lengthGraph");

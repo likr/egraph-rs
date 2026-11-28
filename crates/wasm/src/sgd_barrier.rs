@@ -1,29 +1,20 @@
 //! 3-tier Sparse Barrier SGD constructors.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
-use egraph::layout::{BarrierSymmetry, SgdSolver, SparseBarrierConfig};
+use egraph::layout::{SgdSolver, SparseBarrierConfig};
 use wasm_bindgen::{JsCast, prelude::*};
 
 use crate::csr_graph::JsCsrGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
+use crate::enums::{BarrierSymmetry, SgdScheduleKind, TargetKind};
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, normalize_enum_token, opt_bool_prop, opt_f64_prop,
-    opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop, opt_string_prop, opt_target_prop,
-    opt_usize_prop, parse_dog_config_from_options,
+    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_maybe_usize_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    parse_dog_config_from_options,
 };
-use crate::sgd::{JsSgdSolver, SgdInner, parse_sgd_schedule_kind};
+use crate::sgd::{JsSgdSolver, SgdInner};
 use crate::sgd_stats::{JsDogStats, JsSparseBarrierStats};
-
-fn parse_barrier_symmetry(raw: &str) -> Result<BarrierSymmetry, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "symmax" => Ok(BarrierSymmetry::SymMax),
-        "symavg" => Ok(BarrierSymmetry::SymAvg),
-        _ => Err(invalid_input_err(format!(
-            "unknown BarrierSymmetry {raw:?}; expected 'symMax' or 'symAvg'"
-        ))),
-    }
-}
 
 fn opt_u32_array_prop(obj: &JsValue, key: &str) -> Result<Option<Vec<u32>>, JsValue> {
     let val = get_prop(obj, key)?;
@@ -67,16 +58,16 @@ fn opt_u32_array_prop(obj: &JsValue, key: &str) -> Result<Option<Vec<u32>>, JsVa
 fn parse_sparse_barrier_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(SparseBarrierConfig, JsTargetKind, Option<Vec<u32>>), JsValue> {
+) -> Result<(SparseBarrierConfig, TargetKind, Option<Vec<u32>>), JsValue> {
     let mut cfg = SparseBarrierConfig::default();
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     let mut pivots = None;
     if check_options_arg(options, ctx)? {
         cfg.max_2hop_per_node = opt_usize_prop(options, "max2hopPerNode", cfg.max_2hop_per_node)?;
         cfg.hinge_repulsion = opt_bool_prop(options, "hingeRepulsion", cfg.hinge_repulsion)?;
         cfg.delta_rel = opt_f64_prop(options, "deltaRel", cfg.delta_rel)?;
-        if let Some(sym_str) = opt_string_prop(options, "barrierSym")? {
-            cfg.barrier_sym = parse_barrier_symmetry(&sym_str)?;
+        if let Some(sym) = opt_enum_prop::<BarrierSymmetry>(options, "barrierSym", ctx)? {
+            cfg.barrier_sym = sym.into();
         }
         cfg.omega_1 = opt_f64_prop(options, "omega1", cfg.omega_1)?;
         cfg.omega_2 = opt_f64_prop(options, "omega2", cfg.omega_2)?;
@@ -90,13 +81,13 @@ fn parse_sparse_barrier_options(
         cfg.degree_weight_beta = opt_f64_prop(options, "degreeWeightBeta", cfg.degree_weight_beta)?;
         cfg.schedule.iterations = opt_usize_prop(options, "iterations", cfg.schedule.iterations)?;
         cfg.schedule.eps = opt_f64_prop(options, "eps", cfg.schedule.eps)?;
-        if let Some(k_str) = opt_string_prop(options, "kind")? {
-            cfg.schedule.kind = parse_sgd_schedule_kind(&k_str)?;
+        if let Some(k) = opt_enum_prop::<SgdScheduleKind>(options, "kind", ctx)? {
+            cfg.schedule.kind = k.into();
         }
         cfg.schedule.step_scale = opt_f64_prop(options, "stepScale", cfg.schedule.step_scale)?;
         cfg.schedule.max_mu = opt_maybe_f64_prop(options, "maxMu")?;
         cfg.seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, ctx)?;
         pivots = opt_u32_array_prop(options, "pivots")?;
     }
     Ok((cfg, target, pivots))
@@ -114,7 +105,7 @@ impl JsSgdSolver {
         let (cfg, target, pivots) =
             parse_sparse_barrier_options(options, "SgdSolver.sparseBarrierFromLandmarks")?;
         let (inner, stats) = match target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let (s, st) = SgdSolver::<Layout2d<f32>>::sparse_barrier_from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -124,7 +115,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::Dim2(s), st)
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let (s, st) = SgdSolver::<Layout3d<f32>>::sparse_barrier_from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -134,7 +125,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::Dim3(s), st)
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let (s, st) = SgdSolver::<LayoutNd<f32>>::sparse_barrier_from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -144,7 +135,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::DimN(s), st)
             }
-            JsTargetKind::Manifold2d => {
+            TargetKind::Manifold2d => {
                 let (s, st) = SgdSolver::<ManifoldLayout2d<f32>>::sparse_barrier_from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -173,7 +164,7 @@ impl JsSgdSolver {
             parse_sparse_barrier_options(options, "SgdSolver.sparseBarrierDog")?;
         let dog_cfg = parse_dog_config_from_options(options, "SgdSolver.sparseBarrierDog")?;
         let (inner, stats, dog_stats) = match target {
-            JsTargetKind::Layout2d => {
+            TargetKind::Layout2d => {
                 let (s, st, ds) = SgdSolver::<Layout2d<f32>>::sparse_barrier_dog(
                     graph.inner(),
                     &dog_cfg,
@@ -182,7 +173,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::Dim2(s), st, ds)
             }
-            JsTargetKind::Layout3d => {
+            TargetKind::Layout3d => {
                 let (s, st, ds) = SgdSolver::<Layout3d<f32>>::sparse_barrier_dog(
                     graph.inner(),
                     &dog_cfg,
@@ -191,7 +182,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::Dim3(s), st, ds)
             }
-            JsTargetKind::LayoutNd => {
+            TargetKind::LayoutNd => {
                 let (s, st, ds) = SgdSolver::<LayoutNd<f32>>::sparse_barrier_dog(
                     graph.inner(),
                     &dog_cfg,
@@ -200,7 +191,7 @@ impl JsSgdSolver {
                 .map_err(core_err_to_js)?;
                 (SgdInner::DimN(s), st, ds)
             }
-            JsTargetKind::Manifold2d => {
+            TargetKind::Manifold2d => {
                 let (s, st, ds) = SgdSolver::<ManifoldLayout2d<f32>>::sparse_barrier_dog(
                     graph.inner(),
                     &dog_cfg,

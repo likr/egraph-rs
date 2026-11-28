@@ -1,11 +1,12 @@
 use crate::util;
 
+use egraph_wasm::enums::{SolverStatus, TsNetBackend, TwoHopSamplingMode};
 use egraph_wasm::neighborhood_knn::{
     js_build_pure_2hop_knn, js_compute_knn_probabilities, js_compute_nodewise_2hop_perplexities,
     js_graph_row_normalized_probabilities,
 };
 use egraph_wasm::tsnet::JsTsNetSolver;
-use util::fixtures::{assert_layouts_bit_exact, make_circle_layout, make_grid, make_opts};
+use util::fixtures::{assert_layouts_bit_exact, enum_js, make_circle_layout, make_grid, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -24,9 +25,14 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         &JsValue::from_f64(2.0),
     );
 
-    for backend in ["exact", "barnesHut", "fitFft", "linearFft"] {
+    for backend in [
+        TsNetBackend::Exact,
+        TsNetBackend::BarnesHut,
+        TsNetBackend::FitFft,
+        TsNetBackend::LinearFft,
+    ] {
         let opts = make_opts(&[
-            ("backend", JsValue::from_str(backend)),
+            ("backend", enum_js(backend as u32)),
             ("stageIterations", stages_4.clone().into()),
             ("lambdaRStage3", JsValue::from_f64(0.5)),
             ("learningRate", JsValue::from_f64(25.0)),
@@ -40,23 +46,26 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         let mut l_step = init.clone();
         let ptr_before = l_step.coords_ptr();
 
-        assert_eq!(s_run.status(), "initialized");
+        assert_eq!(s_run.status(), SolverStatus::Initialized);
         assert!(s_run.sampling_mode().is_none());
         assert_eq!(s_run.total_iterations(), Some(12));
-        assert_eq!(s_run.run_2d(&mut l_run).unwrap(), "completed");
+        assert_eq!(s_run.run_2d(&mut l_run).unwrap(), SolverStatus::Completed);
         assert!(s_run.is_finished());
 
-        assert_eq!(s_step.run_steps_2d(&mut l_step, 5.0).unwrap(), "running");
+        assert_eq!(
+            s_step.run_steps_2d(&mut l_step, 5.0).unwrap(),
+            SolverStatus::Running
+        );
         assert_eq!(s_step.iteration(), 5);
         assert_eq!(s_step.stage_index(), 1);
         while !s_step.is_finished() {
             s_step.step_2d(&mut l_step).unwrap();
         }
         assert_eq!(l_step.coords_ptr(), ptr_before);
-        assert_eq!(s_step.status(), "completed");
+        assert_eq!(s_step.status(), SolverStatus::Completed);
         assert_eq!(s_step.total_fft_2d_calls(), s_run.total_fft_2d_calls());
         assert_layouts_bit_exact(&l_run, &l_step);
-        if matches!(backend, "fitFft" | "linearFft") {
+        if matches!(backend, TsNetBackend::FitFft | TsNetBackend::LinearFft) {
             assert!(s_run.total_fft_2d_calls() > 0.0);
         } else {
             assert_eq!(s_run.total_fft_2d_calls(), 0.0);
@@ -73,7 +82,7 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         &knn,
         &make_opts(&[
             ("perplexities", perps.into()),
-            ("backend", JsValue::from_str("fitFft")),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
             ("stageIterations", stages_2.clone().into()),
             ("learningRate", JsValue::from_f64(20.0)),
             ("seed", JsValue::from_f64(42.0)),
@@ -83,7 +92,7 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
     let s_probs = JsTsNetSolver::from_probabilities(
         &probs,
         &make_opts(&[
-            ("backend", JsValue::from_str("fitFft")),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
             ("stageIterations", stages_2.clone().into()),
             ("learningRate", JsValue::from_f64(20.0)),
             ("seed", JsValue::from_f64(42.0)),
@@ -98,22 +107,28 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         ("w2", JsValue::from_f64(0.5)),
         ("max2hopPerNode", JsValue::from_f64(8.0)),
         ("degreeBeta", JsValue::from_f64(0.35)),
-        ("backend", JsValue::from_str("fitFft")),
+        ("backend", enum_js(TsNetBackend::FitFft as u32)),
         ("stageIterations", stages_2.clone().into()),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let mut rn_run =
         JsTsNetSolver::from_graph_row_normalized(&grid, &rn_opts).expect("fromGraphRowNormalized");
-    assert_eq!(rn_run.sampling_mode().as_deref(), Some("twoStepRandomWalk"));
+    assert_eq!(
+        rn_run.sampling_mode(),
+        Some(TwoHopSamplingMode::TwoStepRandomWalk)
+    );
     let mut rn_step = JsTsNetSolver::from_graph_row_normalized(&grid, &rn_opts)
         .expect("fromGraphRowNormalized step");
     assert_eq!(
-        rn_step.sampling_mode().as_deref(),
-        Some("twoStepRandomWalk")
+        rn_step.sampling_mode(),
+        Some(TwoHopSamplingMode::TwoStepRandomWalk)
     );
     let mut lrn_run = init.clone();
     let mut lrn_step = init.clone();
-    assert_eq!(rn_run.run_2d(&mut lrn_run).unwrap(), "completed");
+    assert_eq!(
+        rn_run.run_2d(&mut lrn_run).unwrap(),
+        SolverStatus::Completed
+    );
     while !rn_step.is_finished() {
         rn_step.step_2d(&mut lrn_step).unwrap();
     }
@@ -125,16 +140,16 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         ("w2", JsValue::from_f64(0.5)),
         (
             "samplingMode",
-            JsValue::from_str("degreeOrderedHubSuppressed"),
+            enum_js(TwoHopSamplingMode::DegreeOrderedHubSuppressed as u32),
         ),
         ("maxBridgeDegree", JsValue::from_f64(4.0)),
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(TsNetBackend::Exact as u32)),
         ("stageIterations", stages_2.clone().into()),
     ]);
     let rn_deg = JsTsNetSolver::from_graph_row_normalized(&grid, &rn_deg_opts).unwrap();
     assert_eq!(
-        rn_deg.sampling_mode().as_deref(),
-        Some("degreeOrderedHubSuppressed")
+        rn_deg.sampling_mode(),
+        Some(TwoHopSamplingMode::DegreeOrderedHubSuppressed)
     );
 
     // w2 = 0.0 parity with graphRowNormalizedProbabilities + fromProbabilities
@@ -143,7 +158,7 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         &grid,
         &make_opts(&[
             ("w2", JsValue::from_f64(0.0)),
-            ("backend", JsValue::from_str("fitFft")),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
             ("stageIterations", stages_2.clone().into()),
             ("seed", JsValue::from_f64(42.0)),
         ]),
@@ -152,7 +167,7 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
     let mut s_p0 = JsTsNetSolver::from_probabilities(
         &probs_1hop,
         &make_opts(&[
-            ("backend", JsValue::from_str("fitFft")),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
             ("stageIterations", stages_2.into()),
             ("seed", JsValue::from_f64(42.0)),
         ]),

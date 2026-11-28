@@ -1,11 +1,12 @@
 use crate::util;
 
+use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_cluster_rta::{
     js_cluster_area_faithfulness, js_cluster_area_faithfulness_detail,
 };
 use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
-use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, u32_typed_js};
+use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, targets_js, u32_typed_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -15,7 +16,7 @@ fn cluster_area_faithfulness_weights_and_degenerate_boundaries() {
         make_imbalanced_cluster_fixture();
 
     // Lazy gMax validation: gMax=4 succeeds when G-CAF is not requested, fails when requested.
-    let ar_only = js_sys::Array::of1(&"aspectRatio".into());
+    let ar_only = targets_js(&[MetricTarget::AspectRatio]);
     assert!(
         js_evaluate_metrics_2d(
             &imb_graph,
@@ -25,7 +26,7 @@ fn cluster_area_faithfulness_weights_and_degenerate_boundaries() {
         )
         .is_ok()
     );
-    let gcaf_only = js_sys::Array::of1(&"gcaf".into());
+    let gcaf_only = targets_js(&[MetricTarget::ClusterAreaFaithfulness]);
     assert!(
         js_evaluate_metrics_2d(
             &imb_graph,

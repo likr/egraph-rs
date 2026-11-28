@@ -5,14 +5,15 @@ use egraph_wasm::coarsen_backbone::{
     js_project_clustered_layout_with_radii,
 };
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{CoarseDistanceBackend, CoarseEdgeLengthMode};
 use egraph_wasm::hde::{js_hde, js_hde_nd};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::rhgh_landmarks::js_compute_pivoted_rhgh_landmarks;
 use egraph_wasm::sgd::JsSgdSolver;
 use egraph_wasm::sgd_pacmap::JsPacmapGraphSolver;
 use util::fixtures::{
-    assert_layouts_bit_exact, make_grid, make_opts, make_path_graph, make_two_cluster_graph,
-    u32_array_js,
+    assert_layouts_bit_exact, enum_js, make_grid, make_opts, make_path_graph,
+    make_two_cluster_graph, u32_array_js,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -95,9 +96,12 @@ fn coarsen_rhgh_and_coarse_backbone() {
             ("mGap", JsValue::from_f64(0.1)),
             (
                 "edgeLengthMode",
-                JsValue::from_str("resistanceCurvatureFlow"),
+                enum_js(CoarseEdgeLengthMode::ResistanceCurvatureFlow as u32),
             ),
-            ("distanceBackend", JsValue::from_str("rhgh")),
+            (
+                "distanceBackend",
+                enum_js(CoarseDistanceBackend::Rhgh as u32),
+            ),
             ("coarseTMax", JsValue::from_f64(30.0)),
             ("seed", JsValue::from_f64(42.0)),
         ]),

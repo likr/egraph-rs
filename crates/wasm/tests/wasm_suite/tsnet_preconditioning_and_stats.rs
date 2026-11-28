@@ -1,9 +1,10 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{SolverStatus, TargetKind, TsNetBackend};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::tsnet::JsTsNetSolver;
-use util::fixtures::{make_grid, make_opts};
+use util::fixtures::{enum_js, make_grid, make_opts};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -11,23 +12,27 @@ use wasm_bindgen_test::*;
 fn tsnet_jacobi_precondition_and_option_validation() {
     let grid = make_grid(4, 4);
 
-    // Invalid backend or snake_case rejected with structured error code
+    // String backend/target rejected with InvalidInput
     assert!(JsTsNetSolver::pure_2hop(&grid, &JsValue::from_str("bogus")).is_err());
-    assert!(
-        JsTsNetSolver::pure_2hop(
-            &grid,
-            &make_opts(&[("backend", JsValue::from_str("barnes_hut"))]),
-        )
-        .is_err()
+    let str_backend_err = JsTsNetSolver::pure_2hop(
+        &grid,
+        &make_opts(&[("backend", JsValue::from_str("barnesHut"))]),
+    )
+    .expect_err("string backend must fail fast");
+    assert_eq!(
+        js_sys::Reflect::get(&str_backend_err, &"code".into())
+            .unwrap()
+            .as_string(),
+        Some("InvalidInput".to_owned())
     );
     let illegal_pair = JsTsNetSolver::new(
         &grid,
         &make_opts(&[
-            ("target", JsValue::from_str("layoutNd")),
-            ("backend", JsValue::from_str("barnesHut")),
+            ("target", enum_js(TargetKind::LayoutNd as u32)),
+            ("backend", enum_js(TsNetBackend::BarnesHut as u32)),
         ]),
     )
-    .expect_err("illegal (layoutNd, barnesHut) pair");
+    .expect_err("illegal (LayoutNd, BarnesHut) pair");
     assert_eq!(
         js_sys::Reflect::get(&illegal_pair, &"code".into())
             .unwrap()
@@ -67,32 +72,32 @@ fn tsnet_jacobi_precondition_and_option_validation() {
         .into();
         if !ctor_is_rn {
             let opts_on = make_opts(&[
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(TsNetBackend::Exact as u32)),
                 ("stageIterations", stage_iters.clone()),
                 ("jacobiPrecondition", JsValue::from_bool(true)),
                 ("seed", JsValue::from_f64(42.0)),
             ]);
             let opts_off = make_opts(&[
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(TsNetBackend::Exact as u32)),
                 ("stageIterations", stage_iters),
                 ("jacobiPrecondition", JsValue::from_bool(false)),
                 ("seed", JsValue::from_f64(42.0)),
             ]);
             let mut s_on = JsTsNetSolver::pure_2hop(&star, &opts_on).expect(label);
             let mut s_off = JsTsNetSolver::pure_2hop(&star, &opts_off).expect(label);
-            assert_eq!(s_on.run_2d(&mut l_on).unwrap(), "completed");
-            assert_eq!(s_off.run_2d(&mut l_off).unwrap(), "completed");
+            assert_eq!(s_on.run_2d(&mut l_on).unwrap(), SolverStatus::Completed);
+            assert_eq!(s_off.run_2d(&mut l_off).unwrap(), SolverStatus::Completed);
         } else {
             let opts_on = make_opts(&[
                 ("w2", JsValue::from_f64(0.0)),
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(TsNetBackend::Exact as u32)),
                 ("stageIterations", stage_iters.clone()),
                 ("jacobiPrecondition", JsValue::from_bool(true)),
                 ("seed", JsValue::from_f64(42.0)),
             ]);
             let opts_off = make_opts(&[
                 ("w2", JsValue::from_f64(0.0)),
-                ("backend", JsValue::from_str("exact")),
+                ("backend", enum_js(TsNetBackend::Exact as u32)),
                 ("stageIterations", stage_iters),
                 ("jacobiPrecondition", JsValue::from_bool(false)),
                 ("seed", JsValue::from_f64(42.0)),
@@ -100,8 +105,8 @@ fn tsnet_jacobi_precondition_and_option_validation() {
             let mut s_on = JsTsNetSolver::from_graph_row_normalized(&star, &opts_on).expect(label);
             let mut s_off =
                 JsTsNetSolver::from_graph_row_normalized(&star, &opts_off).expect(label);
-            assert_eq!(s_on.run_2d(&mut l_on).unwrap(), "completed");
-            assert_eq!(s_off.run_2d(&mut l_off).unwrap(), "completed");
+            assert_eq!(s_on.run_2d(&mut l_on).unwrap(), SolverStatus::Completed);
+            assert_eq!(s_off.run_2d(&mut l_off).unwrap(), SolverStatus::Completed);
         }
         assert!(l_on.is_all_finite());
         assert!(l_off.is_all_finite());
@@ -119,7 +124,7 @@ fn tsnet_jacobi_precondition_and_option_validation() {
     }
 
     let bad_jacobi = make_opts(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(TsNetBackend::Exact as u32)),
         ("jacobiPrecondition", JsValue::from_str("nope")),
     ]);
     assert!(JsTsNetSolver::pure_2hop(&star, &bad_jacobi).is_err());

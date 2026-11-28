@@ -114,7 +114,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
 
   // ManifoldLayout2d constructors, coordsView(), tangentDelta, applyTangentStep & distance helpers
   const mHyp = ManifoldLayout2d.hyperbolicPoincare(2);
-  assert.equal(mHyp.kind, "hyperbolicPoincare");
+  assert.equal(mHyp.kind, eg.ManifoldKind.HyperbolicPoincare);
   assert.equal(mHyp.manifold, undefined);
   assert(mHyp.coordsView() instanceof Float32Array);
   mHyp.setPoint(0, 0.1, 0.1);
@@ -129,7 +129,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   assert(Math.abs(wrapped[0] - 0.25) < 1e-9 && Math.abs(wrapped[1] - 0.75) < 1e-9);
   const mAdd = poincareMobiusAdd(-0.3, 0.4, 0.3, -0.4);
   assert(Math.hypot(mAdd[0], mAdd[1]) < 1e-12);
-  const mRand = ManifoldLayout2d.randomInit("hyperbolicPoincare", 4, { scale: 0.25, seed: 42 });
+  const mRand = ManifoldLayout2d.randomInit(eg.ManifoldKind.HyperbolicPoincare, 4, { scale: 0.25, seed: 42 });
   mRand.centerPoincareCentroid();
   const mc = mRand.poincareCentroid();
   assert(Math.hypot(mc[0], mc[1]) < 1e-4);
@@ -219,12 +219,17 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   const pd = prismDistortionWithEdges(cmds, cmds, gg);
   assert.equal(pd.sigmaDist, 0);
   pd.free();
-  const karateMetricsReport = evaluateMetrics(karate, cmds, ["sns", "idealEdgeLengths"], {
-    numPivots: 8,
-    numSamples: 64,
-    seed: 42,
-    unitEdgeLength: 1.0,
-  });
+  const karateMetricsReport = evaluateMetrics(
+    karate,
+    cmds,
+    [eg.MetricTarget.ScaleNormalizedStress, eg.MetricTarget.IdealEdgeLengths],
+    {
+      numPivots: 8,
+      numSamples: 64,
+      seed: 42,
+      unitEdgeLength: 1.0,
+    },
+  );
   assert(Number.isFinite(karateMetricsReport.idealEdgeLengths));
   karateMetricsReport.free();
 
@@ -232,10 +237,10 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   const tsPartial = TsNetSolver.fromGraphPartialBfs(karate, {
     k: 8,
     uniformPerplexity: 6.0,
-    backend: "fitFft",
+    backend: eg.TsNetBackend.FitFft,
     stageIterations: [2, 2, 2],
     intervals: 1,
-    interpolationOrder: 1,
+    interpolationOrder: eg.InterpolationOrder.Bilinear,
     minGridDim: 16,
     maxGridDim: 64,
     seed: 42,
@@ -248,7 +253,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
     (ctx) => frames.push(ctx.iteration),
     { frameBudgetMs: 10, stepsPerYield: 1 },
   );
-  assert.equal(finalCtx.status, "completed");
+  assert.equal(finalCtx.status, eg.SolverStatus.Completed);
   assert(frames.length >= 1);
   const fftStats = tsPartial.lastFftStats();
   assert(fftStats && fftStats.totalFft2dCalls > 0);
@@ -259,7 +264,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   // AbortSignal test on runProgressive
   const ac = new AbortController();
   const tsAbort = TsNetSolver.pure2Hop(karate, {
-    backend: "exact",
+    backend: eg.TsNetBackend.Exact,
     stageIterations: [10, 10, 10],
     seed: 42,
   });
@@ -275,9 +280,9 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   lAbort.free();
 
   // TFdpSolver.fromKnn(KnnGraph) + SgdSolver.dogStats() + SgdSolver.fromPairs optional + GuMapSolver
-  const tfdpFromKnn = TFdpSolver.fromKnn(rerank, { backend: "exact", iterations: 4, seed: 42 });
+  const tfdpFromKnn = TFdpSolver.fromKnn(rerank, { backend: eg.FieldRepulsionBackend.Exact, iterations: 4, seed: 42 });
   const lTfdp = Layout2d.fromCoords(cmds.copyCoords());
-  assert.equal(tfdpFromKnn.run(lTfdp), "completed");
+  assert.equal(tfdpFromKnn.run(lTfdp), eg.SolverStatus.Completed);
   tfdpFromKnn.free();
   lTfdp.free();
   rerank.free();
@@ -290,7 +295,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
 
   const sgdPairs = SgdSolver.fromPairs(2, [0], [1], [1.0], { iterations: 3 });
   const lPair = Layout2d.fromCoords([0, 0, 2, 0]);
-  assert.equal(sgdPairs.run(lPair), "completed");
+  assert.equal(sgdPairs.run(lPair), eg.SolverStatus.Completed);
   sgdPairs.free();
   lPair.free();
 
@@ -311,7 +316,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   assert.equal(amgX.length, 34);
 
   const stInit = amg.startSolve(bKarate);
-  assert(["initialized", "converged"].includes(stInit));
+  assert([eg.SolverStatus.Initialized, eg.SolverStatus.Converged].includes(stInit));
   if (!amg.isFinished) {
     amg.step();
     amg.run();
@@ -382,8 +387,8 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
 
   const rcfKarate = resistanceCurvatureFlow(karate, { steps: 2, eta: 0.2, seed: 42 });
   assert(rcfKarate instanceof ResistanceCurvatureFlowResult);
-  assert.equal(rcfKarate.suggestedGeometry, "hyperbolic");
-  assert.equal(rcfKarate.suggestedManifold, "hyperbolicPoincare");
+  assert.equal(rcfKarate.suggestedGeometry, eg.SuggestedGeometry.Hyperbolic);
+  assert.equal(rcfKarate.suggestedManifold, eg.ManifoldKind.HyperbolicPoincare);
   const rcfSteps = rcfKarate.stepHistory();
   assert.equal(rcfSteps.length, 3);
   assert(rcfSteps[0] instanceof ResistanceCurvatureStep);

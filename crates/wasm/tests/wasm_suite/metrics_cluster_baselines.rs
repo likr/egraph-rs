@@ -1,5 +1,6 @@
 use crate::util;
 
+use egraph_wasm::enums::{MetricTarget, SolverStatus};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_cluster_baselines::{
     js_calinski_harabasz_score, js_class_density_measure, js_cq_hac, js_cq_kmeans,
@@ -12,7 +13,7 @@ use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
 use egraph_wasm::overlap_tree_forbid::JsGTreeOverlapRemoval;
 use util::fixtures::{
     make_opts, make_overlapping_layout, make_separated_cluster_layout, make_two_cluster_graph,
-    u32_array_js,
+    targets_js, u32_array_js,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -141,30 +142,27 @@ fn cluster_baseline_metrics_and_evaluate_targets() {
         Some(nor.oo_nni())
     );
 
-    // evaluateMetrics with all 18 cluster & overlap baseline targets in canonical camelCase
-    let targets = js_sys::Array::new();
-    for t in [
-        "dsc",
-        "dc",
-        "cdm",
-        "hdm",
-        "sepmeKnng2",
-        "sepmeRng",
-        "sepmeGab",
-        "sepmeGong",
-        "neighborhoodHit",
-        "silhouette",
-        "calinskiHarabasz",
-        "daviesBouldin",
-        "cqKmeansAri",
-        "cqKmeansAmi",
-        "cqHacHom",
-        "cqHacAmi",
-        "pairwiseDistanceOverlapError",
-        "sprawlterNn",
-    ] {
-        targets.push(&JsValue::from_str(t));
-    }
+    // evaluateMetrics with all 18 cluster & overlap baseline targets via MetricTarget
+    let targets = targets_js(&[
+        MetricTarget::DistanceConsistency,
+        MetricTarget::DistributionConsistency,
+        MetricTarget::ClassDensityMeasure,
+        MetricTarget::HistogramDensityMeasure,
+        MetricTarget::SepmeKnng,
+        MetricTarget::SepmeRng,
+        MetricTarget::SepmeGab,
+        MetricTarget::SepmeGong,
+        MetricTarget::NeighborhoodHit,
+        MetricTarget::SilhouetteScore,
+        MetricTarget::CalinskiHarabaszScore,
+        MetricTarget::DaviesBouldinScore,
+        MetricTarget::CqKmeansAri,
+        MetricTarget::CqKmeansAmi,
+        MetricTarget::CqHacHom,
+        MetricTarget::CqHacAmi,
+        MetricTarget::PairwiseDistanceOverlapError,
+        MetricTarget::SprawlterNn,
+    ]);
     let eval_opts = make_opts(&[
         ("labels", labels_js.clone()),
         ("sepmeKnngK", JsValue::from_f64(2.0)),
@@ -208,7 +206,7 @@ fn cluster_baseline_metrics_and_evaluate_targets() {
 
     // Nested clusterBaselines options support check
     let cb_opts = make_opts(&[("sepmeKnngK", JsValue::from_f64(3.0))]);
-    let knng_target = js_sys::Array::of1(&JsValue::from_str("sepmeKnng2"));
+    let knng_target = targets_js(&[MetricTarget::SepmeKnng]);
     let rep_nested = js_evaluate_metrics_2d(
         &graph,
         &sep,
@@ -232,12 +230,12 @@ fn cluster_baseline_metrics_and_evaluate_targets() {
             < 1e-12
     );
 
-    // Lazy validation & error path: `sns` without `labels` succeeds; `dsc` without `labels` fails.
-    let sns_only = js_sys::Array::of1(&JsValue::from_str("sns"));
+    // Lazy validation & error path: `ScaleNormalizedStress` without `labels` succeeds; `DistanceConsistency` without `labels` fails.
+    let sns_only = targets_js(&[MetricTarget::ScaleNormalizedStress]);
     let sns_rep = js_evaluate_metrics_2d(&graph, &sep, &sns_only, &JsValue::UNDEFINED).unwrap();
     assert!(sns_rep.scale_normalized_stress().is_some());
 
-    let dsc_only = js_sys::Array::of1(&JsValue::from_str("dsc"));
+    let dsc_only = targets_js(&[MetricTarget::DistanceConsistency]);
     assert!(js_evaluate_metrics_2d(&graph, &sep, &dsc_only, &JsValue::UNDEFINED).is_err());
 
     // Degenerate N=0 / N=1 non-panic checks
@@ -247,5 +245,8 @@ fn cluster_baseline_metrics_and_evaluate_targets() {
     assert_eq!(js_silhouette_score(&l0, &empty_labels).unwrap(), 0.0);
     let mut gt0 = JsGTreeOverlapRemoval::new(&[], &[], &JsValue::UNDEFINED).unwrap();
     let st0 = gt0.run(&mut l0.clone()).unwrap();
-    assert!(matches!(st0.as_str(), "converged" | "completed"));
+    assert!(matches!(
+        st0,
+        SolverStatus::Converged | SolverStatus::Completed
+    ));
 }

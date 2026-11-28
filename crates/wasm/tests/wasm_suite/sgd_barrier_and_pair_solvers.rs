@@ -1,6 +1,9 @@
 use crate::util;
 
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
+use egraph_wasm::enums::{
+    BarrierSymmetry, GraphCneObjective, OrtmannPivotStrategy, SgdScheduleKind, SolverStatus,
+};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::linalg_chebyshev::js_chebyshev_dog_jl_embedding;
 use egraph_wasm::linalg_spectral::js_pivot_mds_init;
@@ -9,7 +12,7 @@ use egraph_wasm::sgd_cne::JsGraphCneSolver;
 use egraph_wasm::sgd_drgraph::JsDrGraphSolver;
 use egraph_wasm::sgd_largevis::JsLargeVisSolver;
 use util::fixtures::{
-    assert_layouts_bit_exact, f64_js, make_circle_layout, make_grid, make_opts,
+    assert_layouts_bit_exact, enum_js, f64_js, make_circle_layout, make_grid, make_opts,
     make_two_cluster_graph, u32_array_js,
 };
 use wasm_bindgen::JsValue;
@@ -24,8 +27,8 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
     let dog_opts = make_opts(&[
         ("iterations", JsValue::from_f64(25.0)),
         ("hingeRepulsion", JsValue::from_bool(true)),
-        ("barrierSym", JsValue::from_str("symAvg")),
-        ("kind", JsValue::from_str("exponential")),
+        ("barrierSym", enum_js(BarrierSymmetry::SymAvg as u32)),
+        ("kind", enum_js(SgdScheduleKind::Exponential as u32)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
     let mut s_run = JsSgdSolver::sparse_barrier_dog(&grid, &dog_opts).expect("sparseBarrierDog");
@@ -43,9 +46,12 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
     let mut l_run = init.clone();
     let mut l_step = init.clone();
     let ptr_before = l_step.coords_ptr();
-    assert_eq!(s_run.run_2d(&mut l_run).unwrap(), "completed");
+    assert_eq!(s_run.run_2d(&mut l_run).unwrap(), SolverStatus::Completed);
     assert_eq!(s_run.current_eta(), 0.0);
-    assert_eq!(s_step.run_steps_2d(&mut l_step, 7.0).unwrap(), "running");
+    assert_eq!(
+        s_step.run_steps_2d(&mut l_step, 7.0).unwrap(),
+        SolverStatus::Running
+    );
     while !s_step.is_finished() {
         s_step.step_2d(&mut l_step).unwrap();
     }
@@ -60,10 +66,10 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
         &make_opts(&[
             ("pivots", u32_array_js(&[0, 5, 10, 15])),
             ("max2hopPerNode", JsValue::from_f64(16.0)),
-            ("barrierSym", JsValue::from_str("symMax")),
+            ("barrierSym", enum_js(BarrierSymmetry::SymMax as u32)),
             ("negPerNode", JsValue::from_f64(4.0)),
             ("iterations", JsValue::from_f64(10.0)),
-            ("kind", JsValue::from_str("linear")),
+            ("kind", enum_js(SgdScheduleKind::Linear as u32)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
@@ -77,7 +83,7 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
         &make_opts(&[
             ("pairsPerNode", JsValue::from_f64(6.0)),
             ("iterations", JsValue::from_f64(10.0)),
-            ("kind", JsValue::from_str("quadratic")),
+            ("kind", enum_js(SgdScheduleKind::Quadratic as u32)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
@@ -94,13 +100,13 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
         &make_opts(&[
             ("k", JsValue::from_f64(5.0)),
             ("iterations", JsValue::from_f64(10.0)),
-            ("kind", JsValue::from_str("reciprocal")),
+            ("kind", enum_js(SgdScheduleKind::Reciprocal as u32)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
     let mut l_om = init.clone();
-    assert_eq!(s_om.run_2d(&mut l_om).unwrap(), "completed");
+    assert_eq!(s_om.run_2d(&mut l_om).unwrap(), SolverStatus::Completed);
 
     let mut s_sn = JsSgdSolver::streaming_negatives(
         &grid,
@@ -110,14 +116,14 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
             ("weight", JsValue::from_f64(0.25)),
             ("hingeOnly", JsValue::from_bool(true)),
             ("iterations", JsValue::from_f64(10.0)),
-            ("kind", JsValue::from_str("constant")),
+            ("kind", enum_js(SgdScheduleKind::Constant as u32)),
             ("stepScale", JsValue::from_f64(0.5)),
             ("seed", JsValue::from_f64(42.0)),
         ]),
     )
     .unwrap();
     let mut l_sn = init.clone();
-    assert_eq!(s_sn.run_2d(&mut l_sn).unwrap(), "completed");
+    assert_eq!(s_sn.run_2d(&mut l_sn).unwrap(), SolverStatus::Completed);
 
     let mut s_pairs = JsSgdSolver::from_pairs(
         2.0,
@@ -133,7 +139,7 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
     )
     .unwrap();
     let mut l2 = JsLayout2d::from_coords(&[0.0, 0.0, 3.0, 0.0]).unwrap();
-    assert_eq!(s_pairs.run_2d(&mut l2).unwrap(), "completed");
+    assert_eq!(s_pairs.run_2d(&mut l2).unwrap(), SolverStatus::Completed);
 
     let mut s_hinges = JsSgdSolver::from_pairs_with_hinges(
         2.0,
@@ -148,7 +154,7 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
             ("hingeWij", f64_js(&[1.0])),
             ("hingeWji", f64_js(&[1.0])),
             ("iterations", JsValue::from_f64(5.0)),
-            ("kind", JsValue::from_str("constant")),
+            ("kind", enum_js(SgdScheduleKind::Constant as u32)),
             ("stepScale", JsValue::from_f64(0.5)),
         ]),
     )
@@ -157,13 +163,13 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
     s_hinges.step_2d(&mut l_hinge).unwrap();
     assert!((l_hinge.x(1.0).unwrap() - l_hinge.x(0.0).unwrap()) > 0.5);
 
-    // Invalid schedule / snake_case / dimensions errors
+    // Invalid schedule / string / dimensions errors
     assert!(
         JsSgdSolver::full(
             &grid,
             &make_opts(&[
                 ("iterations", JsValue::from_f64(10.0)),
-                ("kind", JsValue::from_str("bad_kind")),
+                ("kind", JsValue::from_str("exponential")),
             ]),
         )
         .is_err()
@@ -178,10 +184,14 @@ fn ortmann_sparse_stress_step_eq_run() {
     let (graph, _) = make_two_cluster_graph();
     let init = make_circle_layout(8, 1.5);
 
-    for strategy in ["kmeansSp", "maxminRandomSp", "maxminSp"] {
+    for strategy in [
+        OrtmannPivotStrategy::KmeansSp,
+        OrtmannPivotStrategy::MaxminRandomSp,
+        OrtmannPivotStrategy::MaxminSp,
+    ] {
         let opts = make_opts(&[
             ("numPivots", JsValue::from_f64(4.0)),
-            ("pivotStrategy", JsValue::from_str(strategy)),
+            ("pivotStrategy", enum_js(strategy as u32)),
             ("iterations", JsValue::from_f64(12.0)),
             ("eps", JsValue::from_f64(0.1)),
             ("seed", JsValue::from_f64(42.0)),
@@ -198,7 +208,10 @@ fn ortmann_sparse_stress_step_eq_run() {
             s_step.step_2d(&mut l_step).unwrap();
         }
         let status = s_run.run_2d(&mut l_run).unwrap();
-        assert!(matches!(status.as_str(), "completed" | "converged"));
+        assert!(matches!(
+            status,
+            SolverStatus::Completed | SolverStatus::Converged
+        ));
         assert_layouts_bit_exact(&l_step, &l_run);
         assert!(l_run.is_all_finite());
     }
@@ -274,10 +287,10 @@ fn largevis_drgraph_graph_cne_step_eq_run() {
     assert_layouts_bit_exact(&l_dr_step, &l_dr_run);
     assert!(l_dr_run.is_all_finite());
 
-    // GraphCneSolver ("infoNce" and "negTSne")
-    for obj in ["infoNce", "negTSne"] {
+    // GraphCneSolver (InfoNce and NegTSne)
+    for obj in [GraphCneObjective::InfoNce, GraphCneObjective::NegTSne] {
         let cne_opts = make_opts(&[
-            ("objective", JsValue::from_str(obj)),
+            ("objective", enum_js(obj as u32)),
             ("negativeSamples", JsValue::from_f64(3.0)),
             ("iterations", JsValue::from_f64(10.0)),
             ("initialLr", JsValue::from_f64(1.0)),

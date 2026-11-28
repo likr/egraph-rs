@@ -6,10 +6,10 @@ use egraph::layout::{KamadaKawaiConfig, KamadaKawaiSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_f64_prop, opt_maybe_usize_prop, opt_target_prop,
-    opt_usize_prop, solver_status_str,
+    check_options_arg, opt_f64_prop, opt_maybe_usize_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -24,13 +24,13 @@ use crate::solver_runner::{
 fn parse_kk_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(KamadaKawaiConfig, JsTargetKind), JsValue> {
+) -> Result<(KamadaKawaiConfig, TargetKind), JsValue> {
     let mut cfg = KamadaKawaiConfig::default();
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
-        opt_target_prop(options)?
+        opt_target_kind(options, ctx)?
     } else {
-        JsTargetKind::Layout2d
+        TargetKind::Layout2d
     };
     if has_opts {
         cfg.eps = opt_f64_prop(options, "eps", cfg.eps)?;
@@ -60,19 +60,19 @@ impl JsKamadaKawaiSolver {
     fn from_graph_inner(graph: &JsCsrGraph, options: &JsValue, ctx: &str) -> Result<Self, JsValue> {
         let (cfg, target) = parse_kk_options(options, ctx)?;
         let inner = match target {
-            JsTargetKind::Layout2d => KamadaKawaiInner::Dim2(
+            TargetKind::Layout2d => KamadaKawaiInner::Dim2(
                 KamadaKawaiSolver::<Layout2d<f32>>::from_graph(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => KamadaKawaiInner::Dim3(
+            TargetKind::Layout3d => KamadaKawaiInner::Dim3(
                 KamadaKawaiSolver::<Layout3d<f32>>::from_graph(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => KamadaKawaiInner::DimN(
+            TargetKind::LayoutNd => KamadaKawaiInner::DimN(
                 KamadaKawaiSolver::<LayoutNd<f32>>::from_graph(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => KamadaKawaiInner::Manifold(
+            TargetKind::Manifold2d => KamadaKawaiInner::Manifold(
                 KamadaKawaiSolver::<ManifoldLayout2d<f32>>::from_graph(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -111,19 +111,19 @@ impl JsKamadaKawaiSolver {
         let n = parse_non_negative_usize(num_nodes, "numNodes")?;
         let (cfg, target) = parse_kk_options(options, "KamadaKawaiSolver.fromDistanceMatrix")?;
         let inner = match target {
-            JsTargetKind::Layout2d => KamadaKawaiInner::Dim2(
+            TargetKind::Layout2d => KamadaKawaiInner::Dim2(
                 KamadaKawaiSolver::<Layout2d<f32>>::from_distance_matrix(n, dists_flat, cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => KamadaKawaiInner::Dim3(
+            TargetKind::Layout3d => KamadaKawaiInner::Dim3(
                 KamadaKawaiSolver::<Layout3d<f32>>::from_distance_matrix(n, dists_flat, cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => KamadaKawaiInner::DimN(
+            TargetKind::LayoutNd => KamadaKawaiInner::DimN(
                 KamadaKawaiSolver::<LayoutNd<f32>>::from_distance_matrix(n, dists_flat, cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => KamadaKawaiInner::Manifold(
+            TargetKind::Manifold2d => KamadaKawaiInner::Manifold(
                 KamadaKawaiSolver::<ManifoldLayout2d<f32>>::from_distance_matrix(
                     n, dists_flat, cfg,
                 )
@@ -137,7 +137,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -147,7 +147,11 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -163,7 +167,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "KamadaKawaiSolver::run")
@@ -175,7 +179,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -185,7 +189,11 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -201,7 +209,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "KamadaKawaiSolver::run_3d")
@@ -213,7 +221,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -223,7 +231,11 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -239,7 +251,7 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "KamadaKawaiSolver::run_nd")
@@ -251,7 +263,10 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Manifold(s) => {
                 let n = s.num_nodes();
@@ -274,7 +289,7 @@ impl JsKamadaKawaiSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -291,7 +306,10 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             KamadaKawaiInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -307,25 +325,24 @@ impl JsKamadaKawaiSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            KamadaKawaiInner::Dim2(_) => "layout2d",
-            KamadaKawaiInner::Dim3(_) => "layout3d",
-            KamadaKawaiInner::DimN(_) => "layoutNd",
-            KamadaKawaiInner::Manifold(_) => "manifold2d",
+            KamadaKawaiInner::Dim2(_) => TargetKind::Layout2d,
+            KamadaKawaiInner::Dim3(_) => TargetKind::Layout3d,
+            KamadaKawaiInner::DimN(_) => TargetKind::LayoutNd,
+            KamadaKawaiInner::Manifold(_) => TargetKind::Manifold2d,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             KamadaKawaiInner::Dim2(s) => s.status(),
             KamadaKawaiInner::Dim3(s) => s.status(),
             KamadaKawaiInner::DimN(s) => s.status(),
             KamadaKawaiInner::Manifold(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

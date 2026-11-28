@@ -1,7 +1,7 @@
 export const forceOverlapDtsReplacements = [
   [
-    /(export class TFdpSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: Layout2d | Layout3d | LayoutNd): string;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): string;\n    run(layout: Layout2d | Layout3d | LayoutNd): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class TFdpSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class TFdpSolver \{[\s\S]*?)static fromKnn\([^;]+\): TFdpSolver;/,
@@ -28,8 +28,8 @@ export const forceOverlapDtsReplacements = [
     "$1constructor(graph: CsrGraph, options?: IbUmapOptions | null);",
   ],
   [
-    /(export class Sgd2Solver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    runScheduleWindow(layout: AnyLayout, startIter: number, count: number): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class Sgd2Solver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    runScheduleWindow(layout: AnyLayout, startIter: number, count: number): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class Sgd2Solver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
@@ -40,8 +40,8 @@ export const forceOverlapDtsReplacements = [
     "$1resetSchedule(options?: SgdScheduleOptions | null): void;",
   ],
   [
-    /(export class PacmapGraphSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class PacmapGraphSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class PacmapGraphSolver \{[\s\S]*?)static fromGraph\(graph: CsrGraph, options: any\): PacmapGraphSolver;/,
@@ -64,8 +64,8 @@ export const forceOverlapDtsReplacements = [
     "$1static withLandmarks(graph: CsrGraph, landmarks: DogVaradhanLandmarks, options?: PacmapGraphOptions | null): PacmapGraphSolver;",
   ],
   [
-    /(export class SnapTFdpSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class SnapTFdpSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class SnapTFdpSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
@@ -80,16 +80,16 @@ export const forceOverlapDtsReplacements = [
     "$1resetSchedule(options?: SgdScheduleOptions | null): void;",
   ],
   [
-    /(export class ForceAtlas2Solver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: Layout2d | Layout3d | LayoutNd): string;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): string;\n    run(layout: Layout2d | Layout3d | LayoutNd): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class ForceAtlas2Solver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class ForceAtlas2Solver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
     "$1constructor(graph: CsrGraph, options?: ForceAtlas2Options | null);",
   ],
   [
-    /(export class YifanHuSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: Layout2d | Layout3d | LayoutNd): string;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): string;\n    run(layout: Layout2d | Layout3d | LayoutNd): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class YifanHuSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class YifanHuSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,

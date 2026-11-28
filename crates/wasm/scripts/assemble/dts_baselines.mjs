@@ -8,16 +8,16 @@ export const clusterBaselinesDtsReplacements = [
     "export function leidenCommunities(graph: CsrGraph, options?: LeidenOptions | null): LeidenResult;",
   ],
   [
-    /(export class LinLogSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: Layout2d | Layout3d | LayoutNd): string;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): string;\n    run(layout: Layout2d | Layout3d | LayoutNd): string;\n    energy(layout: Layout2d | Layout3d | LayoutNd): number;\n    _step2d(layout: Layout2d): string;",
+    /(export class LinLogSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    energy(layout: Layout2d | Layout3d | LayoutNd): number;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class LinLogSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
     "$1constructor(graph: CsrGraph, options?: LinLogOptions | null);",
   ],
   [
-    /(export class FruchtermanReingoldSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class FruchtermanReingoldSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class FruchtermanReingoldSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
@@ -131,32 +131,32 @@ export const multilevelStressBaselinesDtsReplacements = [
     "static ortmannSparseStress(graph: CsrGraph, options?: OrtmannSparseStressOptions | null): SgdSolver;",
   ],
   [
-    /(export class LargeVisSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class LargeVisSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class LargeVisSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
     "$1constructor(graph: CsrGraph, options?: LargeVisOptions | null);",
   ],
   [
-    /(export class DrGraphSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class DrGraphSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class DrGraphSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
     "$1constructor(graph: CsrGraph, options?: DrGraphOptions | null);",
   ],
   [
-    /(export class GraphCneSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: AnyLayout): string;\n    runSteps(layout: AnyLayout, steps: number): string;\n    run(layout: AnyLayout): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class GraphCneSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class GraphCneSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
     "$1constructor(graph: CsrGraph, options?: GraphCneOptions | null);",
   ],
   [
-    /(export class MaxentStressSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): string;/,
-    "$1step(layout: Layout2d | Layout3d | LayoutNd): string;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): string;\n    run(layout: Layout2d | Layout3d | LayoutNd): string;\n    _step2d(layout: Layout2d): string;",
+    /(export class MaxentStressSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
+    "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
     /(export class MaxentStressSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,

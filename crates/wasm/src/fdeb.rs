@@ -6,8 +6,9 @@ use egraph::edge_routing::{FdebConfig, FdebSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::edge_polylines::{EdgePolylinesInner, JsEdgePolylines};
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, parse_non_negative_usize, unsupported_err};
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_usize_prop, solver_status_str};
+use crate::js_options::{check_options_arg, opt_f64_prop, opt_usize_prop};
 
 #[derive(Debug, Clone)]
 enum FdebInner {
@@ -69,7 +70,7 @@ impl JsFdebSolver {
     }
 
     /// Executes one FDEB bundling iteration in place on `polylines`.
-    pub fn step(&mut self, polylines: &mut JsEdgePolylines) -> Result<String, JsValue> {
+    pub fn step(&mut self, polylines: &mut JsEdgePolylines) -> Result<SolverStatus, JsValue> {
         let status = match (&mut self.inner, polylines.inner_mut()) {
             (FdebInner::Dim2(solver), EdgePolylinesInner::Dim2(p2)) => {
                 let mut core = p2.to_core().map_err(ffi_err_to_js)?;
@@ -92,7 +93,7 @@ impl JsFdebSolver {
                 ));
             }
         };
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
     /// Executes up to `steps` FDEB bundling iterations in place on `polylines`.
@@ -101,7 +102,7 @@ impl JsFdebSolver {
         &mut self,
         polylines: &mut JsEdgePolylines,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let n_steps = parse_non_negative_usize(steps, "steps")?;
         let status = match (&mut self.inner, polylines.inner_mut()) {
             (FdebInner::Dim2(solver), EdgePolylinesInner::Dim2(p2)) => {
@@ -129,11 +130,11 @@ impl JsFdebSolver {
                 ));
             }
         };
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
     /// Runs FDEB bundling to completion in place on `polylines`.
-    pub fn run(&mut self, polylines: &mut JsEdgePolylines) -> Result<String, JsValue> {
+    pub fn run(&mut self, polylines: &mut JsEdgePolylines) -> Result<SolverStatus, JsValue> {
         let status = match (&mut self.inner, polylines.inner_mut()) {
             (FdebInner::Dim2(solver), EdgePolylinesInner::Dim2(p2)) => {
                 let mut core = p2.to_core().map_err(ffi_err_to_js)?;
@@ -156,18 +157,18 @@ impl JsFdebSolver {
                 ));
             }
         };
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             FdebInner::Dim2(s) => s.status(),
             FdebInner::Dim3(s) => s.status(),
             FdebInner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     /// Returns the number of iterations executed so far.
@@ -250,13 +251,13 @@ impl JsFdebSolver {
         }
     }
 
-    /// Returns the bound target storage kind (`"layout2d"`, `"layout3d"`, or `"layoutNd"`).
+    /// Returns the bound target storage kind (`TargetKind.Layout2d`, `Layout3d`, or `LayoutNd`).
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            FdebInner::Dim2(_) => "layout2d".to_owned(),
-            FdebInner::Dim3(_) => "layout3d".to_owned(),
-            FdebInner::DimN(_) => "layoutNd".to_owned(),
+            FdebInner::Dim2(_) => TargetKind::Layout2d,
+            FdebInner::Dim3(_) => TargetKind::Layout3d,
+            FdebInner::DimN(_) => TargetKind::LayoutNd,
         }
     }
 }

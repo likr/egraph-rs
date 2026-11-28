@@ -6,6 +6,7 @@ use egraph::neighborhood::TwoHopSamplingMode;
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::SolverStatus;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_non_negative_usize, unsupported_err,
 };
@@ -158,7 +159,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -168,7 +169,11 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim2(s) => {
                 run_steps_layout_in_place(s.num_nodes(), s, layout, steps, "TsNetSolver::run_steps")
@@ -180,7 +185,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "TsNetSolver::run")
@@ -192,7 +197,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -202,7 +207,11 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -218,7 +227,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "TsNetSolver::run_3d")
@@ -230,7 +239,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -240,7 +249,11 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::DimN(s) => {
                 run_steps_nd_in_place(s.num_nodes(), s, layout, steps, "TsNetSolver::run_steps_nd")
@@ -252,7 +265,7 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match self.inner_mut() {
             TsNetInner::DimN(s) => run_nd_in_place(s.num_nodes(), s, layout, "TsNetSolver::run_nd"),
             _ => Err(unsupported_err(
@@ -262,7 +275,10 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             TsNetInner::Manifold(s) => {
@@ -282,7 +298,7 @@ impl JsTsNetSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             TsNetInner::Manifold(s) => run_steps_manifold_in_place(
@@ -302,7 +318,10 @@ impl JsTsNetSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         let mut locked = *self.locked_manifold_mut();
         let res = match self.inner_mut() {
             TsNetInner::Manifold(s) => run_manifold_in_place(

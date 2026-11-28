@@ -1,24 +1,14 @@
 //! WebAssembly bindings for Leiden community detection (`Modularity` and `CPM`).
 
-use egraph::clustering::{LeidenConfig, LeidenObjective, LeidenResult, leiden};
+use egraph::clustering::{LeidenConfig, LeidenResult, leiden};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, invalid_input_err, set_f64_prop, set_js_prop};
+use crate::enums::LeidenObjective as JsLeidenObjective;
+use crate::js_convert::{core_err_to_js, set_f64_prop, set_js_prop};
 use crate::js_options::{
-    check_options_arg, normalize_enum_token, opt_f64_prop, opt_seed_prop, opt_string_prop,
-    opt_usize_prop,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop,
 };
-
-fn parse_leiden_objective(raw: &str) -> Result<LeidenObjective, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "modularity" | "mod" => Ok(LeidenObjective::Modularity),
-        "cpm" | "constantpottsmodel" => Ok(LeidenObjective::Cpm),
-        _ => Err(invalid_input_err(format!(
-            "unknown LeidenObjective {raw:?}; expected 'modularity' or 'cpm'"
-        ))),
-    }
-}
 
 /// Community detection output returned by `leidenCommunities`.
 #[wasm_bindgen(js_name = LeidenResult)]
@@ -95,8 +85,10 @@ pub fn js_leiden_communities(
 ) -> Result<JsLeidenResult, JsValue> {
     let mut cfg = LeidenConfig::default();
     if check_options_arg(options, "leidenCommunities")? {
-        if let Some(obj_str) = opt_string_prop(options, "objective")? {
-            cfg.objective = parse_leiden_objective(&obj_str)?;
+        if let Some(obj) =
+            opt_enum_prop::<JsLeidenObjective>(options, "objective", "leidenCommunities")?
+        {
+            cfg.objective = obj.into();
         }
         cfg.resolution = opt_f64_prop(options, "resolution", cfg.resolution)?;
         cfg.randomness = opt_f64_prop(options, "randomness", cfg.randomness)?;

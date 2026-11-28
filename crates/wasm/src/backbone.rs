@@ -2,16 +2,15 @@
 
 use egraph::core::CsrGraph;
 use egraph::layout::{
-    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver,
-    extract_quadrilateral_backbone,
+    BackboneConfig, BackboneResult, BackboneSolver, extract_quadrilateral_backbone,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, csr_f64_to_f32, invalid_input_err, set_js_prop};
+use crate::enums::{BackboneLayoutMode as JsBackboneLayoutMode, SolverStatus};
+use crate::js_convert::{core_err_to_js, csr_f64_to_f32, set_js_prop};
 use crate::js_options::{
-    check_options_arg, normalize_enum_token, opt_bool_prop, opt_f64_prop, opt_seed_prop,
-    opt_string_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -25,16 +24,6 @@ fn flatten_edge_pairs(edges: &[(u32, u32)]) -> Vec<u32> {
     flat
 }
 
-fn parse_backbone_layout_mode(raw: &str) -> Result<BackboneLayoutMode, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "stress" | "stressmajorization" => Ok(BackboneLayoutMode::StressMajorization),
-        "sgd" => Ok(BackboneLayoutMode::Sgd),
-        _ => Err(invalid_input_err(format!(
-            "unknown BackboneLayoutMode {raw:?}; expected 'stress' or 'sgd'"
-        ))),
-    }
-}
-
 fn parse_backbone_config(options: &JsValue, ctx: &str) -> Result<BackboneConfig, JsValue> {
     let mut cfg = BackboneConfig::default();
     if check_options_arg(options, ctx)? {
@@ -46,8 +35,8 @@ fn parse_backbone_config(options: &JsValue, ctx: &str) -> Result<BackboneConfig,
             cfg.non_backbone_weight_scale,
         )?;
         cfg.use_weights = opt_bool_prop(options, "useWeights", cfg.use_weights)?;
-        if let Some(m_str) = opt_string_prop(options, "layoutMode")? {
-            cfg.layout_mode = parse_backbone_layout_mode(&m_str)?;
+        if let Some(m) = opt_enum_prop::<JsBackboneLayoutMode>(options, "layoutMode", ctx)? {
+            cfg.layout_mode = m.into();
         }
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.seed = opt_seed_prop(options)?;
@@ -174,13 +163,17 @@ impl JsBackboneSolver {
     }
 
     /// Executes one backbone layout iteration on `layout` in place.
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     /// Executes up to `steps` backbone layout iterations on `layout` in place.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -191,7 +184,7 @@ impl JsBackboneSolver {
     }
 
     /// Runs backbone layout optimization to completion on `layout` in place.
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -200,10 +193,10 @@ impl JsBackboneSolver {
         )
     }
 
-    /// Returns the solver lifecycle status string.
+    /// Returns the solver lifecycle status (`SolverStatus`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     /// Returns the number of iterations executed so far.

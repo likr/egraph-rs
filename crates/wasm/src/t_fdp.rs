@@ -13,14 +13,16 @@ use egraph::spatial::IbFftConfig;
 use wasm_bindgen::{JsCast, prelude::*};
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    FieldRepulsionBackend, InterpolationOrder as JsInterpolationOrder, SolverStatus, TargetKind,
+};
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
     parse_u32_sequence, unsupported_err,
 };
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, is_plain_js_object, normalize_enum_token,
-    opt_f64_prop, opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop,
-    parse_ibfft_order, solver_status_str,
+    check_options_arg, get_prop, is_plain_js_object, opt_enum_prop, opt_f64_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -32,9 +34,10 @@ use crate::solver_runner::{
 
 pub(crate) fn parse_ibfft_from_options(options: &JsValue) -> Result<IbFftConfig, JsValue> {
     let mut cfg = IbFftConfig::default();
-    let ord_val = get_prop(options, "interpolationOrder")?;
-    if !ord_val.is_undefined() && !ord_val.is_null() {
-        cfg.order = parse_ibfft_order(&ord_val)?;
+    if let Some(ord) =
+        opt_enum_prop::<JsInterpolationOrder>(options, "interpolationOrder", "ibfft")?
+    {
+        cfg.order = ord.into();
     }
     cfg.intervals = opt_usize_prop(options, "intervals", cfg.intervals)?;
     cfg.min_grid_dim = opt_usize_prop(options, "minGridDim", cfg.min_grid_dim)?;
@@ -76,15 +79,15 @@ enum TFdpBackendChoice {
 
 fn parse_t_fdp_target_backend(
     options: &JsValue,
-) -> Result<(JsTargetKind, TFdpBackendChoice), JsValue> {
+) -> Result<(TargetKind, TFdpBackendChoice), JsValue> {
     let has_opts = check_options_arg(options, "TFdpSolver")?;
     let target = if has_opts {
-        opt_target_prop(options)?
+        opt_target_kind(options, "TFdpSolver")?
     } else {
-        JsTargetKind::Layout2d
+        TargetKind::Layout2d
     };
     let backend_opt = if has_opts {
-        opt_string_prop(options, "backend")?
+        opt_enum_prop::<FieldRepulsionBackend>(options, "backend", "TFdpSolver")?
     } else {
         None
     };
@@ -100,61 +103,42 @@ fn parse_t_fdp_target_backend(
     };
 
     let choice = match (target, backend_opt) {
-        (JsTargetKind::Manifold2d, _) => {
+        (TargetKind::Manifold2d, _) => {
             return Err(unsupported_err(
-                "TFdpSolver does not support target 'manifold2d'",
+                "TFdpSolver does not support target Manifold2d",
             ));
         }
-        (JsTargetKind::Layout2d, None) => {
-            TFdpBackendChoice::Dim2(TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg)))
+        (
+            TargetKind::Layout2d,
+            None | Some(FieldRepulsionBackend::Auto | FieldRepulsionBackend::IbFft),
+        ) => TFdpBackendChoice::Dim2(TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg))),
+        (TargetKind::Layout2d, Some(FieldRepulsionBackend::BarnesHut)) => {
+            TFdpBackendChoice::Dim2(TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
         }
-        (JsTargetKind::Layout2d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "ibfft" | "fft" => {
-                TFdpBackendChoice::Dim2(TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg)))
-            }
-            "barneshut" | "bh" => {
-                TFdpBackendChoice::Dim2(TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
-            }
-            "exact" => TFdpBackendChoice::Dim2(TFdpBackend2d::Exact(NeighborExact::new())),
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TFdpSolver backend {b:?}; expected 'ibFft', 'barnesHut', or 'exact'"
-                )));
-            }
-        },
-        (JsTargetKind::Layout3d, None) => {
-            TFdpBackendChoice::Dim3(TFdpBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
+        (TargetKind::Layout2d, Some(FieldRepulsionBackend::Exact)) => {
+            TFdpBackendChoice::Dim2(TFdpBackend2d::Exact(NeighborExact::new()))
         }
-        (JsTargetKind::Layout3d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "barneshut" | "bh" => {
-                TFdpBackendChoice::Dim3(TFdpBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
-            }
-            "exact" => TFdpBackendChoice::Dim3(TFdpBackend3d::Exact(NeighborExact::new())),
-            "ibfft" | "fft" => {
-                return Err(unsupported_err(
-                    "TFdpSolver target 'layout3d' does not support 2D FFT backend 'ibFft'",
-                ));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TFdpSolver backend {b:?}; expected 'barnesHut' or 'exact'"
-                )));
-            }
-        },
-        (JsTargetKind::LayoutNd, None) => TFdpBackendChoice::DimN(NeighborExact::new()),
-        (JsTargetKind::LayoutNd, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "exact" => TFdpBackendChoice::DimN(NeighborExact::new()),
-            "ibfft" | "fft" | "barneshut" | "bh" => {
-                return Err(unsupported_err(format!(
-                    "TFdpSolver target 'layoutNd' only supports backend 'exact', got {b:?}"
-                )));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown TFdpSolver backend {b:?}; expected 'exact'"
-                )));
-            }
-        },
+        (
+            TargetKind::Layout3d,
+            None | Some(FieldRepulsionBackend::Auto | FieldRepulsionBackend::BarnesHut),
+        ) => TFdpBackendChoice::Dim3(TFdpBackend3d::BarnesHut(NeighborBarnesHut::new(theta))),
+        (TargetKind::Layout3d, Some(FieldRepulsionBackend::Exact)) => {
+            TFdpBackendChoice::Dim3(TFdpBackend3d::Exact(NeighborExact::new()))
+        }
+        (TargetKind::Layout3d, Some(FieldRepulsionBackend::IbFft)) => {
+            return Err(unsupported_err(
+                "TFdpSolver target Layout3d does not support 2D FFT backend FieldRepulsionBackend.IbFft",
+            ));
+        }
+        (
+            TargetKind::LayoutNd,
+            None | Some(FieldRepulsionBackend::Auto | FieldRepulsionBackend::Exact),
+        ) => TFdpBackendChoice::DimN(NeighborExact::new()),
+        (TargetKind::LayoutNd, Some(b)) => {
+            return Err(unsupported_err(format!(
+                "TFdpSolver target LayoutNd only supports FieldRepulsionBackend.Exact, got {b:?}"
+            )));
+        }
     };
     Ok((target, choice))
 }
@@ -297,7 +281,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -307,7 +291,11 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim2(s) => {
                 run_steps_layout_in_place(s.num_nodes(), s, layout, steps, "TFdpSolver::run_steps")
@@ -319,7 +307,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim2(s) => run_layout_in_place(s.num_nodes(), s, layout, "TFdpSolver::run"),
             _ => Err(unsupported_err(
@@ -329,7 +317,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -339,7 +327,11 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -355,7 +347,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "TFdpSolver::run_3d")
@@ -367,7 +359,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -377,7 +369,11 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::DimN(s) => {
                 run_steps_nd_in_place(s.num_nodes(), s, layout, steps, "TFdpSolver::run_steps_nd")
@@ -389,7 +385,7 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             TFdpInner::DimN(s) => run_nd_in_place(s.num_nodes(), s, layout, "TFdpSolver::run_nd"),
             _ => Err(unsupported_err(
@@ -399,42 +395,40 @@ impl JsTFdpSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            TFdpInner::Dim2(_) => "layout2d",
-            TFdpInner::Dim3(_) => "layout3d",
-            TFdpInner::DimN(_) => "layoutNd",
+            TFdpInner::Dim2(_) => TargetKind::Layout2d,
+            TFdpInner::Dim3(_) => TargetKind::Layout3d,
+            TFdpInner::DimN(_) => TargetKind::LayoutNd,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> FieldRepulsionBackend {
         match &self.inner {
             TFdpInner::Dim2(s) => match s.backend() {
-                TFdpBackend2d::IbFft(_) => "ibFft",
-                TFdpBackend2d::BarnesHut(_) => "barnesHut",
-                TFdpBackend2d::Exact(_) => "exact",
-                _ => "ibFft",
+                TFdpBackend2d::IbFft(_) => FieldRepulsionBackend::IbFft,
+                TFdpBackend2d::BarnesHut(_) => FieldRepulsionBackend::BarnesHut,
+                TFdpBackend2d::Exact(_) => FieldRepulsionBackend::Exact,
+                _ => FieldRepulsionBackend::IbFft,
             },
             TFdpInner::Dim3(s) => match s.backend() {
-                TFdpBackend3d::BarnesHut(_) => "barnesHut",
-                TFdpBackend3d::Exact(_) => "exact",
-                _ => "barnesHut",
+                TFdpBackend3d::BarnesHut(_) => FieldRepulsionBackend::BarnesHut,
+                TFdpBackend3d::Exact(_) => FieldRepulsionBackend::Exact,
+                _ => FieldRepulsionBackend::BarnesHut,
             },
-            TFdpInner::DimN(_) => "exact",
+            TFdpInner::DimN(_) => FieldRepulsionBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             TFdpInner::Dim2(s) => s.status(),
             TFdpInner::Dim3(s) => s.status(),
             TFdpInner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

@@ -3,15 +3,17 @@
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd};
 use egraph::layout::force::{BarnesHut, Exact};
-use egraph::layout::{ForceBackend, LinLogConfig, LinLogRepulsion, LinLogSolver};
+use egraph::layout::{ForceBackend, LinLogConfig, LinLogSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{
+    ForceBackend as JsForceBackend, LinLogRepulsion as JsLinLogRepulsion, SolverStatus, TargetKind,
+};
 use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, normalize_enum_token, opt_f64_prop, opt_maybe_bool_prop,
-    opt_maybe_f64_prop, opt_seed_prop, opt_string_prop, opt_target_prop, opt_usize_prop,
-    solver_status_str,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_bool_prop, opt_maybe_f64_prop,
+    opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -24,7 +26,7 @@ use crate::solver_runner::{
 pub(crate) const DEFAULT_BARNES_HUT_THETA: f64 = 1.2;
 
 pub(crate) fn parse_force_backend_for_target(
-    target: JsTargetKind,
+    target: TargetKind,
     options: &JsValue,
     has_opts: bool,
     solver_name: &str,
@@ -34,8 +36,8 @@ pub(crate) fn parse_force_backend_for_target(
     } else {
         DEFAULT_BARNES_HUT_THETA
     };
-    let backend_str = if has_opts {
-        opt_string_prop(options, "backend")?
+    let backend_opt = if has_opts {
+        opt_enum_prop::<JsForceBackend>(options, "backend", solver_name)?
     } else {
         None
     };
@@ -45,49 +47,37 @@ pub(crate) fn parse_force_backend_for_target(
         None
     };
 
-    if target == JsTargetKind::Manifold2d {
+    if target == TargetKind::Manifold2d {
         return Err(unsupported_err(format!(
-            "{solver_name} does not support target 'manifold2d'"
+            "{solver_name} does not support target Manifold2d"
         )));
     }
 
-    let parsed_backend = match backend_str {
-        Some(ref b) => match normalize_enum_token(b)?.as_str() {
-            "barneshut" | "bh" => Some(true),
-            "exact" => Some(false),
-            _ => {
-                let expected = if target == JsTargetKind::LayoutNd {
-                    "'exact'"
-                } else {
-                    "'barnesHut' or 'exact'"
-                };
-                return Err(invalid_input_err(format!(
-                    "unknown {solver_name} backend {b:?}; expected {expected}"
-                )));
-            }
-        },
-        None => None,
+    let parsed_backend = match backend_opt {
+        Some(JsForceBackend::BarnesHut) => Some(true),
+        Some(JsForceBackend::Exact) => Some(false),
+        Some(JsForceBackend::Auto) | None => None,
     };
 
     let use_bh = match (parsed_backend, use_bh_opt) {
         (Some(false), Some(true)) => {
             return Err(invalid_input_err(format!(
-                "conflicting {solver_name} options: backend='exact' cannot be combined with useBarnesHut=true"
+                "conflicting {solver_name} options: backend=ForceBackend.Exact cannot be combined with useBarnesHut=true"
             )));
         }
         (Some(true), Some(false)) => {
             return Err(invalid_input_err(format!(
-                "conflicting {solver_name} options: backend='barnesHut' cannot be combined with useBarnesHut=false"
+                "conflicting {solver_name} options: backend=ForceBackend.BarnesHut cannot be combined with useBarnesHut=false"
             )));
         }
         (Some(b), _) => b,
         (None, Some(b)) => b,
-        (None, None) => matches!(target, JsTargetKind::Layout2d | JsTargetKind::Layout3d),
+        (None, None) => matches!(target, TargetKind::Layout2d | TargetKind::Layout3d),
     };
 
-    if target == JsTargetKind::LayoutNd && use_bh {
+    if target == TargetKind::LayoutNd && use_bh {
         return Err(unsupported_err(format!(
-            "{solver_name} target 'layoutNd' only supports backend 'exact'"
+            "{solver_name} target LayoutNd only supports ForceBackend.Exact"
         )));
     }
     Ok((use_bh, theta))
@@ -98,16 +88,6 @@ pub(crate) fn build_force_backend(use_bh: bool, theta: f64) -> ForceBackend {
         ForceBackend::BarnesHut(BarnesHut::new(theta))
     } else {
         ForceBackend::Exact(Exact::new())
-    }
-}
-
-fn parse_linlog_repulsion(raw: &str) -> Result<LinLogRepulsion, JsValue> {
-    match normalize_enum_token(raw)?.as_str() {
-        "edgerepulsion" | "edge" => Ok(LinLogRepulsion::EdgeRepulsion),
-        "noderepulsion" | "node" => Ok(LinLogRepulsion::NodeRepulsion),
-        _ => Err(invalid_input_err(format!(
-            "unknown LinLogRepulsion {raw:?}; expected 'edgeRepulsion' or 'nodeRepulsion'"
-        ))),
     }
 }
 
@@ -133,16 +113,18 @@ impl JsLinLogSolver {
         let mut cfg = LinLogConfig::default();
         let has_opts = check_options_arg(options, "LinLogSolver")?;
         let target = if has_opts {
-            opt_target_prop(options)?
+            opt_target_kind(options, "LinLogSolver")?
         } else {
-            JsTargetKind::Layout2d
+            TargetKind::Layout2d
         };
         let (use_bh, theta) =
             parse_force_backend_for_target(target, options, has_opts, "LinLogSolver")?;
         if has_opts {
             cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
-            if let Some(rep_str) = opt_string_prop(options, "repulsionModel")? {
-                cfg.repulsion_model = parse_linlog_repulsion(&rep_str)?;
+            if let Some(rep) =
+                opt_enum_prop::<JsLinLogRepulsion>(options, "repulsionModel", "LinLogSolver")?
+            {
+                cfg.repulsion_model = rep.into();
             }
             cfg.attraction_exponent =
                 opt_f64_prop(options, "attractionExponent", cfg.attraction_exponent)?;
@@ -155,7 +137,7 @@ impl JsLinLogSolver {
             cfg.seed = opt_seed_prop(options)?;
         }
         let inner = match target {
-            JsTargetKind::Layout2d => LinLogInner::Dim2(
+            TargetKind::Layout2d => LinLogInner::Dim2(
                 LinLogSolver::<Layout2d<f32>, ForceBackend>::with_backend(
                     graph.inner(),
                     cfg,
@@ -163,7 +145,7 @@ impl JsLinLogSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => LinLogInner::Dim3(
+            TargetKind::Layout3d => LinLogInner::Dim3(
                 LinLogSolver::<Layout3d<f32>, ForceBackend>::with_backend(
                     graph.inner(),
                     cfg,
@@ -171,7 +153,7 @@ impl JsLinLogSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => LinLogInner::DimN(
+            TargetKind::LayoutNd => LinLogInner::DimN(
                 LinLogSolver::<LayoutNd<f32>, Exact>::with_backend(
                     graph.inner(),
                     cfg,
@@ -179,13 +161,13 @@ impl JsLinLogSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         };
         Ok(Self { inner })
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -195,7 +177,11 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -211,7 +197,7 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "LinLogSolver::run")
@@ -223,7 +209,7 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -233,7 +219,11 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -249,7 +239,7 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "LinLogSolver::run_3d")
@@ -261,7 +251,7 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -271,7 +261,11 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -287,7 +281,7 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             LinLogInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "LinLogSolver::run_nd")
@@ -350,40 +344,37 @@ impl JsLinLogSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            LinLogInner::Dim2(_) => "layout2d".to_owned(),
-            LinLogInner::Dim3(_) => "layout3d".to_owned(),
-            LinLogInner::DimN(_) => "layoutNd".to_owned(),
+            LinLogInner::Dim2(_) => TargetKind::Layout2d,
+            LinLogInner::Dim3(_) => TargetKind::Layout3d,
+            LinLogInner::DimN(_) => TargetKind::LayoutNd,
         }
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> JsForceBackend {
         match &self.inner {
             LinLogInner::Dim2(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                ForceBackend::BarnesHut(_) => "barnesHut",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
             LinLogInner::Dim3(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                ForceBackend::BarnesHut(_) => "barnesHut",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
-            LinLogInner::DimN(_) => "exact",
+            LinLogInner::DimN(_) => JsForceBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             LinLogInner::Dim2(s) => s.status(),
             LinLogInner::Dim3(s) => s.status(),
             LinLogInner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

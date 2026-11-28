@@ -6,15 +6,14 @@ use egraph::layout::{DrGraphConfig, DrGraphSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_prop, opt_usize_prop,
-    solver_status_str,
+    check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
-use crate::sgd::target_kind_str;
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
@@ -30,9 +29,9 @@ enum DrGraphInner {
     Manifold(DrGraphSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, JsTargetKind), JsValue> {
+fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, TargetKind), JsValue> {
     let mut cfg = DrGraphConfig::default();
-    let mut target = JsTargetKind::Layout2d;
+    let mut target = TargetKind::Layout2d;
     if check_options_arg(options, "DrGraphSolver")? {
         cfg.k_order = opt_usize_prop(options, "kOrder", cfg.k_order)?;
         cfg.negative_samples = opt_usize_prop(options, "negativeSamples", cfg.negative_samples)?;
@@ -44,7 +43,7 @@ fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, JsTargetKi
         cfg.initial_lr = opt_f64_prop(options, "initialLr", cfg.initial_lr)?;
         cfg.min_lr = opt_f64_prop(options, "minLr", cfg.min_lr)?;
         cfg.seed = opt_seed_prop(options)?;
-        target = opt_target_prop(options)?;
+        target = opt_target_kind(options, "DrGraphSolver")?;
     }
     Ok((cfg, target))
 }
@@ -64,16 +63,16 @@ impl JsDrGraphSolver {
     pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsDrGraphSolver, JsValue> {
         let (cfg, target) = parse_drgraph_options(options)?;
         let inner = match target {
-            JsTargetKind::Layout2d => DrGraphInner::Dim2(
+            TargetKind::Layout2d => DrGraphInner::Dim2(
                 DrGraphSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => DrGraphInner::Dim3(
+            TargetKind::Layout3d => DrGraphInner::Dim3(
                 DrGraphSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => DrGraphInner::DimN(
+            TargetKind::LayoutNd => DrGraphInner::DimN(
                 DrGraphSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => DrGraphInner::Manifold(
+            TargetKind::Manifold2d => DrGraphInner::Manifold(
                 DrGraphSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -85,7 +84,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -95,7 +94,11 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -111,7 +114,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim2(s) => {
                 run_layout_in_place(s.num_nodes(), s, layout, "DrGraphSolver::run")
@@ -123,7 +126,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -133,7 +136,11 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -149,7 +156,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "DrGraphSolver::run_3d")
@@ -161,7 +168,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -171,7 +178,11 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -187,7 +198,7 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::DimN(s) => {
                 run_nd_in_place(s.num_nodes(), s, layout, "DrGraphSolver::run_nd")
@@ -199,7 +210,10 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _stepManifold)]
-    pub fn step_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn step_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Manifold(s) => step_manifold_in_place(
                 s,
@@ -219,7 +233,7 @@ impl JsDrGraphSolver {
         &mut self,
         layout: &mut JsManifoldLayout2d,
         steps: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Manifold(s) => run_steps_manifold_in_place(
                 s.num_nodes(),
@@ -236,7 +250,10 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(js_name = _runManifold)]
-    pub fn run_manifold(&mut self, layout: &mut JsManifoldLayout2d) -> Result<String, JsValue> {
+    pub fn run_manifold(
+        &mut self,
+        layout: &mut JsManifoldLayout2d,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             DrGraphInner::Manifold(s) => run_manifold_in_place(
                 s.num_nodes(),
@@ -252,14 +269,13 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        let kind = match &self.inner {
-            DrGraphInner::Dim2(_) => JsTargetKind::Layout2d,
-            DrGraphInner::Dim3(_) => JsTargetKind::Layout3d,
-            DrGraphInner::DimN(_) => JsTargetKind::LayoutNd,
-            DrGraphInner::Manifold(_) => JsTargetKind::Manifold2d,
-        };
-        target_kind_str(kind).to_owned()
+    pub fn target(&self) -> TargetKind {
+        match &self.inner {
+            DrGraphInner::Dim2(_) => TargetKind::Layout2d,
+            DrGraphInner::Dim3(_) => TargetKind::Layout3d,
+            DrGraphInner::DimN(_) => TargetKind::LayoutNd,
+            DrGraphInner::Manifold(_) => TargetKind::Manifold2d,
+        }
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
@@ -303,14 +319,13 @@ impl JsDrGraphSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        let st = match &self.inner {
-            DrGraphInner::Dim2(s) => s.status(),
-            DrGraphInner::Dim3(s) => s.status(),
-            DrGraphInner::DimN(s) => s.status(),
-            DrGraphInner::Manifold(s) => s.status(),
-        };
-        solver_status_str(st).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        match &self.inner {
+            DrGraphInner::Dim2(s) => s.status().into(),
+            DrGraphInner::Dim3(s) => s.status().into(),
+            DrGraphInner::DimN(s) => s.status().into(),
+            DrGraphInner::Manifold(s) => s.status().into(),
+        }
     }
 
     #[wasm_bindgen(getter)]

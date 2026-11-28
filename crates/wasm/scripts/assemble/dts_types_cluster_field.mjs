@@ -1,8 +1,4 @@
-export const clusterFieldTypeDecls = `export type CoarseEdgeLengthMode = "conductanceInverse" | "resistanceCurvatureFlow";
-
-export type CoarseDistanceBackend = "rhgh" | "chebyshevDog" | "shortestPath";
-
-export interface CoarseLouvainOptions {
+export const clusterFieldTypeDecls = `export interface CoarseLouvainOptions {
   maxCoarseNodes?: number | null;
   resolution?: number | null;
   resolutionDecay?: number | null;
@@ -25,8 +21,8 @@ export interface RhghLandmarkOptions {
 }
 
 export interface CoarseBackboneOptions extends CoarseLouvainOptions {
-  edgeLengthMode?: CoarseEdgeLengthMode | string | null;
-  distanceBackend?: CoarseDistanceBackend | string | null;
+  edgeLengthMode?: CoarseEdgeLengthMode | null;
+  distanceBackend?: CoarseDistanceBackend | null;
   alpha?: number | null;
   c0?: number | null;
   kappa?: number | null;
@@ -49,10 +45,8 @@ export interface CoarseBackboneOptions extends CoarseLouvainOptions {
 
 export interface PacmapBackboneOptions extends PacmapGraphOptions, CoarseBackboneOptions {}
 
-export type DensityFieldKernel = "screenedPoisson" | "singleGaussian";
-
 export interface ScreenedPoissonOptions {
-  kernel?: DensityFieldKernel | string | null;
+  kernel?: DensityFieldKernel | null;
   gridSize?: number | null;
   paddingFactor?: number | null;
   marginRatio?: number | null;
@@ -78,7 +72,7 @@ export interface ScreenedPoissonRefinerOptions extends ScreenedPoissonOptions {
 }
 
 export interface Sgd2Options {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
   eps?: number | null;
   stepScale?: number | null;
@@ -89,8 +83,8 @@ export interface Sgd2Options {
 }
 
 export interface ForceAtlas2Options {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
-  backend?: "exact" | "barnesHut" | string | null;
+  target?: TargetKind | null;
+  backend?: ForceBackend | null;
   iterations?: number | null;
   theta?: number | null;
   useBarnesHut?: boolean | null;
@@ -108,10 +102,8 @@ export interface ForceAtlas2Options {
   seed?: number | bigint | null;
 }
 
-export type LeidenObjective = "modularity" | "cpm";
-
 export interface LeidenOptions {
-  objective?: LeidenObjective | string | null;
+  objective?: LeidenObjective | null;
   resolution?: number | null;
   randomness?: number | null;
   maxPasses?: number | null;
@@ -127,13 +119,11 @@ export interface LeidenRecord {
   passes: number;
 }
 
-export type LinLogRepulsion = "edgeRepulsion" | "nodeRepulsion";
-
 export interface LinLogOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
-  backend?: "exact" | "barnesHut" | string | null;
+  target?: TargetKind | null;
+  backend?: ForceBackend | null;
   iterations?: number | null;
-  repulsionModel?: LinLogRepulsion | string | null;
+  repulsionModel?: LinLogRepulsion | null;
   attractionExponent?: number | null;
   repulsionExponent?: number | null;
   theta?: number | null;
@@ -144,12 +134,10 @@ export interface LinLogOptions {
   seed?: number | bigint | null;
 }
 
-export type FrBackend = "exact" | "barnesHut" | "grid";
-
 export interface FruchtermanReingoldOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
-  backend?: FrBackend | string | null;
+  backend?: FrBackend | null;
   k?: number | null;
   area?: number | null;
   initialTemperature?: number | null;
@@ -158,14 +146,12 @@ export interface FruchtermanReingoldOptions {
   seed?: number | bigint | null;
 }
 
-export type BackboneLayoutMode = "stressMajorization" | "stress" | "sgd";
-
 export interface BackboneOptions {
   retainRatio?: number | null;
   umstWeightScale?: number | null;
   nonBackboneWeightScale?: number | null;
   useWeights?: boolean | null;
-  layoutMode?: BackboneLayoutMode | string | null;
+  layoutMode?: BackboneLayoutMode | null;
   iterations?: number | null;
   seed?: number | bigint | null;
 }
@@ -177,10 +163,8 @@ export interface BackboneRecord {
   edgeWeights: Float64Array;
 }
 
-export type ClusterRefineMethod = "kmeans" | "hac";
-
 export interface ClusterRefineOptions {
-  method?: ClusterRefineMethod | string | null;
+  method?: ClusterRefineMethod | null;
   maxIterations?: number | null;
   kmeansNInit?: number | null;
   kmeansMaxIterations?: number | null;
@@ -189,12 +173,9 @@ export interface ClusterRefineOptions {
   seed?: number | bigint | null;
 }
 
-export type GibBoxLayoutMode = "squarifiedTreemap" | "treemap" | "forceDirected";
-export type GibIntraLayoutMode = "fr" | "sgdFull" | "yifanHu";
-
 export interface GroupInABoxOptions {
-  boxMode?: GibBoxLayoutMode | string | null;
-  intraMode?: GibIntraLayoutMode | string | null;
+  boxMode?: GibBoxLayoutMode | null;
+  intraMode?: GibIntraLayoutMode | null;
   totalWidth?: number | null;
   totalHeight?: number | null;
   boxPadding?: number | null;
@@ -222,10 +203,8 @@ export interface GTreeOptions {
   seed?: number | bigint | null;
 }
 
-export type ForbidVariant = "forbid" | "forbidPrime" | "sparseForbid";
-
 export interface ForbidOptions {
-  variant?: ForbidVariant | string | null;
+  variant?: ForbidVariant | null;
   maxScaleIters?: number | null;
   sgdIterations?: number | null;
   sparseK?: number | null;

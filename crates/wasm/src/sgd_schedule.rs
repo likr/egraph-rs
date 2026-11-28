@@ -5,10 +5,11 @@ use egraph::core::{CoreError, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d, Ri
 use egraph::layout::{SgdPairBuffer, SgdScheduleConfig, SgdSolver};
 use wasm_bindgen::{JsCast, prelude::*};
 
+use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{
     core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize, unsupported_err,
 };
-use crate::js_options::{JsTargetKind, check_options_arg, get_prop, solver_status_str};
+use crate::js_options::{check_options_arg, get_prop};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
@@ -220,16 +221,16 @@ impl JsSgdSolver {
             }
         });
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(build_from_pairs_for_target::<Layout2d<f32>>(
+            TargetKind::Layout2d => SgdInner::Dim2(build_from_pairs_for_target::<Layout2d<f32>>(
                 n, src, tgt, dij, &dji_vec, &wij_vec, &wji_vec, sched, seed_u64,
             )?),
-            JsTargetKind::Layout3d => SgdInner::Dim3(build_from_pairs_for_target::<Layout3d<f32>>(
+            TargetKind::Layout3d => SgdInner::Dim3(build_from_pairs_for_target::<Layout3d<f32>>(
                 n, src, tgt, dij, &dji_vec, &wij_vec, &wji_vec, sched, seed_u64,
             )?),
-            JsTargetKind::LayoutNd => SgdInner::DimN(build_from_pairs_for_target::<LayoutNd<f32>>(
+            TargetKind::LayoutNd => SgdInner::DimN(build_from_pairs_for_target::<LayoutNd<f32>>(
                 n, src, tgt, dij, &dji_vec, &wij_vec, &wji_vec, sched, seed_u64,
             )?),
-            JsTargetKind::Manifold2d => {
+            TargetKind::Manifold2d => {
                 SgdInner::Manifold(build_from_pairs_for_target::<ManifoldLayout2d<f32>>(
                     n, src, tgt, dij, &dji_vec, &wij_vec, &wji_vec, sched, seed_u64,
                 )?)
@@ -309,28 +310,28 @@ impl JsSgdSolver {
         });
 
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::from_pairs_with_hinges(
                     n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
                     hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::from_pairs_with_hinges(
                     n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
                     hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::from_pairs_with_hinges(
                     n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
                     hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::from_pairs_with_hinges(
                     n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
                     hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
@@ -368,19 +369,19 @@ impl JsSgdSolver {
         };
         let buf = build_packed_buffer(src, tgt, dists, weights.as_deref(), is_hinge.as_deref())?;
         let inner = match target {
-            JsTargetKind::Layout2d => SgdInner::Dim2(
+            TargetKind::Layout2d => SgdInner::Dim2(
                 SgdSolver::<Layout2d<f32>>::from_pair_buffer(n, buf, sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => SgdInner::Dim3(
+            TargetKind::Layout3d => SgdInner::Dim3(
                 SgdSolver::<Layout3d<f32>>::from_pair_buffer(n, buf, sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => SgdInner::DimN(
+            TargetKind::LayoutNd => SgdInner::DimN(
                 SgdSolver::<LayoutNd<f32>>::from_pair_buffer(n, buf, sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => SgdInner::Manifold(
+            TargetKind::Manifold2d => SgdInner::Manifold(
                 SgdSolver::<ManifoldLayout2d<f32>>::from_pair_buffer(n, buf, sched, seed_u64)
                     .map_err(core_err_to_js)?,
             ),
@@ -405,7 +406,7 @@ impl JsSgdSolver {
         layout: &mut JsLayout2d,
         start_iter: f64,
         count: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let start = parse_non_negative_usize(start_iter, "startIter")?;
         let cnt = parse_non_negative_usize(count, "count")?;
         match self.inner_mut() {
@@ -418,7 +419,7 @@ impl JsSgdSolver {
                     .inner_mut()
                     .copy_from_layout2d(&soa)
                     .map_err(ffi_err_to_js)?;
-                Ok(solver_status_str(status).to_owned())
+                Ok(status.into())
             }
             _ => Err(unsupported_err(
                 "SgdSolver was not configured for target 'layout2d'",
@@ -433,7 +434,7 @@ impl JsSgdSolver {
         layout: &mut JsLayout3d,
         start_iter: f64,
         count: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let start = parse_non_negative_usize(start_iter, "startIter")?;
         let cnt = parse_non_negative_usize(count, "count")?;
         match self.inner_mut() {
@@ -446,7 +447,7 @@ impl JsSgdSolver {
                     .inner_mut()
                     .copy_from_layout3d(&soa)
                     .map_err(ffi_err_to_js)?;
-                Ok(solver_status_str(status).to_owned())
+                Ok(status.into())
             }
             _ => Err(unsupported_err(
                 "SgdSolver was not configured for target 'layout3d'",
@@ -461,7 +462,7 @@ impl JsSgdSolver {
         layout: &mut JsLayoutNd,
         start_iter: f64,
         count: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let start = parse_non_negative_usize(start_iter, "startIter")?;
         let cnt = parse_non_negative_usize(count, "count")?;
         match self.inner_mut() {
@@ -469,7 +470,7 @@ impl JsSgdSolver {
                 let status = s
                     .run_schedule_window(layout.inner_mut(), start, cnt)
                     .map_err(core_err_to_js)?;
-                Ok(solver_status_str(status).to_owned())
+                Ok(status.into())
             }
             _ => Err(unsupported_err(
                 "SgdSolver was not configured for target 'layoutNd'",
@@ -484,7 +485,7 @@ impl JsSgdSolver {
         layout: &mut JsManifoldLayout2d,
         start_iter: f64,
         count: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<SolverStatus, JsValue> {
         let start = parse_non_negative_usize(start_iter, "startIter")?;
         let cnt = parse_non_negative_usize(count, "count")?;
         let expected_nodes = self.inner_mut().num_nodes();
@@ -505,7 +506,7 @@ impl JsSgdSolver {
                     .run_schedule_window(layout.inner_mut(), start, cnt)
                     .map_err(core_err_to_js)?;
                 layout.sync_shadow()?;
-                Ok(solver_status_str(status).to_owned())
+                Ok(status.into())
             }
             _ => unreachable!(),
         }

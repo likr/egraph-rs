@@ -1,9 +1,10 @@
 use crate::util;
 
+use egraph_wasm::enums::DensityFieldKernel;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::screened_poisson::JsScreenedPoissonField2d;
 use egraph_wasm::screened_poisson_refiner::JsScreenedPoissonRefiner;
-use util::fixtures::{make_opts, make_path_graph};
+use util::fixtures::{enum_js, make_opts, make_path_graph};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -37,7 +38,10 @@ fn screened_poisson_density_field_and_refiner() {
     let bounds = [-5.0_f64, 5.0, -5.0, 5.0];
     for (exact_adjoint, rho_max) in [(true, 0.05_f64), (false, 0.0_f64)] {
         let mut field = JsScreenedPoissonField2d::new(&make_opts(&[
-            ("kernel", JsValue::from_str("screenedPoisson")),
+            (
+                "kernel",
+                enum_js(DensityFieldKernel::ScreenedPoisson as u32),
+            ),
             ("gridSize", JsValue::from_f64(128.0)),
             ("paddingFactor", JsValue::from_f64(2.0)),
             ("sigma", JsValue::from_f64(0.35)),
@@ -172,8 +176,14 @@ fn screened_poisson_density_field_and_refiner() {
 
     // 4. Adversarial error checks.
     assert!(
-        JsScreenedPoissonField2d::new(&make_opts(&[("kernel", JsValue::from_str("badKernel"))]))
-            .is_err()
+        JsScreenedPoissonField2d::new(&make_opts(&[(
+            "kernel",
+            JsValue::from_str("screenedPoisson")
+        )]))
+        .is_err()
+    );
+    assert!(
+        JsScreenedPoissonField2d::new(&make_opts(&[("kernel", JsValue::from_f64(99.0))])).is_err()
     );
     assert!(
         JsScreenedPoissonField2d::new(&make_opts(&[("gridSize", JsValue::from_f64(100.0))]))

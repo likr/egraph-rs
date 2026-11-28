@@ -2,13 +2,13 @@
 //! and sparse probability symmetrization from `egraph-neighborhood`.
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::TwoHopSamplingMode as JsTwoHopSamplingMode;
 use crate::js_convert::{
-    core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_optional_usize,
-    parse_seed_u64,
+    core_err_to_js, parse_non_negative_usize, parse_optional_usize, parse_seed_u64,
 };
 use crate::js_options::{
-    check_options_arg, normalize_enum_token, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop,
-    opt_seed_prop, opt_string_prop, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_usize_prop,
+    opt_seed_prop, opt_usize_prop,
 };
 use crate::neighborhood_types::{
     JsHybridKnnResult, JsKnnGraph, JsSparse12HopPairs, JsSparseProbabilities, JsTwoHopCsr,
@@ -63,21 +63,6 @@ pub fn js_extract_1hop_2hop_csr(graph: &JsCsrGraph) -> Result<JsTwoHopCsr, JsVal
     Ok(JsTwoHopCsr::from_parts(hop1, hop2))
 }
 
-fn parse_two_hop_sampling_mode(raw: Option<String>) -> Result<TwoHopSamplingMode, JsValue> {
-    match raw {
-        None => Ok(TwoHopSamplingMode::DegreeOrderedHubSuppressed),
-        Some(s) => match normalize_enum_token(&s)?.as_str() {
-            "degreeorderedhubsuppressed" | "degreeordered" | "hubsuppressed" => {
-                Ok(TwoHopSamplingMode::DegreeOrderedHubSuppressed)
-            }
-            "twosteprandomwalk" | "randomwalk" => Ok(TwoHopSamplingMode::TwoStepRandomWalk),
-            _ => Err(invalid_input_err(format!(
-                "unknown TwoHopSamplingMode {s:?}; expected 'degreeOrderedHubSuppressed' or 'twoStepRandomWalk'"
-            ))),
-        },
-    }
-}
-
 /// Extracts canonical undirected 1-hop and hub-safe capped 2-hop vertex pair arrays `Sparse12HopPairs`.
 #[wasm_bindgen(js_name = extractSparse1hop2hopPairs)]
 pub fn js_extract_sparse_1hop_2hop_pairs(
@@ -99,18 +84,24 @@ pub fn js_extract_sparse_1hop_2hop_pairs_with_mode(
     options: &JsValue,
 ) -> Result<JsSparse12HopPairs, JsValue> {
     let mut cap = DEFAULT_SPARSE_MAX_2HOP;
-    let mut mode_raw = None;
+    let mut mode = TwoHopSamplingMode::DegreeOrderedHubSuppressed;
     let mut bridge = None;
     let mut seed_u64 = crate::js_convert::DEFAULT_SEED;
     if check_options_arg(options, "extractSparse1hop2hopPairsWithMode")? {
         cap = opt_usize_prop(options, "max2hopPerNode", cap)?;
-        mode_raw = opt_string_prop(options, "mode")?;
+        if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(
+            options,
+            "mode",
+            "extractSparse1hop2hopPairsWithMode",
+        )? {
+            mode = m.into();
+        }
         bridge = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
         seed_u64 = opt_seed_prop(options)?;
     }
-    let m = parse_two_hop_sampling_mode(mode_raw)?;
-    let inner = extract_sparse_1hop_2hop_pairs_with_mode(graph.inner(), cap, m, bridge, seed_u64)
-        .map_err(core_err_to_js)?;
+    let inner =
+        extract_sparse_1hop_2hop_pairs_with_mode(graph.inner(), cap, mode, bridge, seed_u64)
+            .map_err(core_err_to_js)?;
     Ok(JsSparse12HopPairs::from_inner(inner))
 }
 
@@ -352,24 +343,29 @@ pub fn js_graph_12hop_row_normalized_probabilities_with_options(
     let mut w2_val = 0.5;
     let mut cap_opt = None;
     let mut beta_val = 0.0;
-    let mut mode_raw = None;
+    let mut mode = TwoHopSamplingMode::DegreeOrderedHubSuppressed;
     let mut bridge = None;
     let mut seed_u64 = crate::js_convert::DEFAULT_SEED;
     if check_options_arg(options, "graph12hopRowNormalizedProbabilitiesWithOptions")? {
         w2_val = opt_f64_prop(options, "w2", w2_val)?;
         cap_opt = opt_maybe_usize_prop(options, "max2hopPerNode")?;
         beta_val = opt_f64_prop(options, "degreeBeta", beta_val)?;
-        mode_raw = opt_string_prop(options, "mode")?;
+        if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(
+            options,
+            "mode",
+            "graph12hopRowNormalizedProbabilitiesWithOptions",
+        )? {
+            mode = m.into();
+        }
         bridge = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
         seed_u64 = opt_seed_prop(options)?;
     }
-    let m = parse_two_hop_sampling_mode(mode_raw)?;
     let inner = graph_12hop_row_normalized_probabilities_with_options(
         graph.inner(),
         w2_val,
         cap_opt,
         beta_val,
-        m,
+        mode,
         bridge,
         seed_u64,
     )

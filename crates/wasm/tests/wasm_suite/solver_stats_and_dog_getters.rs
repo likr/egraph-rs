@@ -1,6 +1,7 @@
 use crate::util;
 
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
+use egraph_wasm::enums::{ForceBackend, InterpolationOrder, TsNetBackend};
 use egraph_wasm::gumap::JsGuMapSolver;
 use egraph_wasm::ib_umap::JsIbUmapSolver;
 use egraph_wasm::layout_buffers::JsLayout2d;
@@ -9,7 +10,7 @@ use egraph_wasm::neighborhood_knn::js_build_pure_2hop_knn;
 use egraph_wasm::sgd::JsSgdSolver;
 use egraph_wasm::t_fdp::JsTFdpSolver;
 use egraph_wasm::tsnet::JsTsNetSolver;
-use util::fixtures::{make_grid, make_opts, make_path_graph};
+use util::fixtures::{enum_js, make_grid, make_opts, make_path_graph};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -22,7 +23,7 @@ fn solvers_fft_stats_dog_and_ab_getters() {
     let ts_opts = make_opts(&[
         ("k", JsValue::from_f64(8.0)),
         ("uniformPerplexity", JsValue::from_f64(6.0)),
-        ("backend", JsValue::from_str("fitFft")),
+        ("backend", enum_js(TsNetBackend::FitFft as u32)),
         (
             "stageIterations",
             js_sys::Array::of3(
@@ -33,7 +34,10 @@ fn solvers_fft_stats_dog_and_ab_getters() {
             .into(),
         ),
         ("intervals", JsValue::from_f64(1.0)),
-        ("interpolationOrder", JsValue::from_f64(1.0)),
+        (
+            "interpolationOrder",
+            enum_js(InterpolationOrder::Bilinear as u32),
+        ),
         ("minGridDim", JsValue::from_f64(16.0)),
         ("maxGridDim", JsValue::from_f64(64.0)),
         ("seed", JsValue::from_f64(42.0)),
@@ -49,7 +53,7 @@ fn solvers_fft_stats_dog_and_ab_getters() {
     // TFdpSolver.fromKnn accepting a KnnGraph instance directly
     let knn = js_build_pure_2hop_knn(&grid).unwrap().knn();
     let tfdp_opts = make_opts(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(ForceBackend::Exact as u32)),
         ("iterations", JsValue::from_f64(4.0)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
@@ -112,7 +116,7 @@ fn solvers_fft_stats_dog_and_ab_getters() {
     let ib = JsIbUmapSolver::new(
         &grid,
         &make_opts(&[
-            ("backend", JsValue::from_str("exact")),
+            ("backend", enum_js(ForceBackend::Exact as u32)),
             ("iterations", JsValue::from_f64(3.0)),
             ("minDegree", JsValue::from_f64(1.0)),
             ("jlDim", JsValue::from_f64(8.0)),

@@ -1,5 +1,5 @@
 export const layoutBaselineAndProgressiveTypeDecls = `export interface HdeOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
+  target?: TargetKind | null;
   dims?: number | null;
   dimensions?: number | null;
   seed?: number | bigint | null;
@@ -13,12 +13,10 @@ export interface HdeNdOptions extends HdeOptions {
   outputDims?: number | null;
 }
 
-export type OrtmannPivotStrategy = "kmeansSp" | "maxminRandomSp" | "maxminSp";
-
 export interface OrtmannSparseStressOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   numPivots?: number | null;
-  pivotStrategy?: OrtmannPivotStrategy | string | null;
+  pivotStrategy?: OrtmannPivotStrategy | null;
   iterations?: number | null;
   etaMax?: number | null;
   etaMin?: number | null;
@@ -27,7 +25,7 @@ export interface OrtmannSparseStressOptions {
 }
 
 export interface LargeVisOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   iterations?: number | null;
   negativeSamples?: number | null;
   gamma?: number | null;
@@ -38,7 +36,7 @@ export interface LargeVisOptions {
 }
 
 export interface DrGraphOptions {
-  target?: TargetKind | string | null;
+  target?: TargetKind | null;
   kOrder?: number | null;
   negativeSamples?: number | null;
   b?: number | null;
@@ -51,11 +49,9 @@ export interface DrGraphOptions {
   seed?: number | bigint | null;
 }
 
-export type GraphCneObjective = "infoNce" | "negTSne";
-
 export interface GraphCneOptions {
-  target?: TargetKind | string | null;
-  objective?: GraphCneObjective | string | null;
+  target?: TargetKind | null;
+  objective?: GraphCneObjective | null;
   negativeSamples?: number | null;
   iterations?: number | null;
   initialLr?: number | null;
@@ -66,8 +62,8 @@ export interface GraphCneOptions {
 }
 
 export interface MaxentStressOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
-  backend?: "exact" | "barnesHut" | string | null;
+  target?: TargetKind | null;
+  backend?: ForceBackend | null;
   q?: number | null;
   alphaInit?: number | null;
   alphaDecay?: number | null;
@@ -109,14 +105,11 @@ export interface GemOptions {
   seed?: number | bigint | null;
 }
 
-export type SelWeightMapping = "sigmoid" | "linear" | "tanh" | "customLogistic" | "binary";
-export type SelLayoutBackend = "fr" | "tFdp";
-
 export interface SelOptions {
   treeDepth?: number | null;
   pqMaxPops?: number | null;
-  mapping?: SelWeightMapping | string | null;
-  layoutBackend?: SelLayoutBackend | string | null;
+  mapping?: SelWeightMapping | null;
+  layoutBackend?: SelLayoutBackend | null;
   iterations?: number | null;
   seed?: number | bigint | null;
   frConfig?: FruchtermanReingoldOptions | null;
@@ -128,18 +121,16 @@ export interface PfsPrimeOptions {
   seed?: number | bigint | null;
 }
 
-export type SfcCurveKind = "hilbert" | "morton";
-
 export interface SfcOptions {
-  curve?: SfcCurveKind | string | null;
+  curve?: SfcCurveKind | null;
   scale?: number | null;
   resolutionOrder?: number | null;
   seed?: number | bigint | null;
 }
 
 export interface YifanHuOptions {
-  target?: "layout2d" | "layout3d" | "layoutNd" | string | null;
-  backend?: "exact" | "barnesHut" | string | null;
+  target?: TargetKind | null;
+  backend?: ForceBackend | null;
   maxIterationsPerLevel?: number | null;
   stepSize?: number | null;
   stepRatio?: number | null;
@@ -191,15 +182,15 @@ export interface ProgressiveSolverLike<TLayout = AnyLayout | EdgePolylines> {
   readonly isFinished: boolean;
   readonly iteration: number;
   readonly totalIterations: number | undefined;
-  readonly status: SolverStatus | string;
-  step(layout: TLayout): SolverStatus | string;
-  runSteps?(layout: TLayout, steps: number): SolverStatus | string;
+  readonly status: SolverStatus;
+  step(layout: TLayout): SolverStatus;
+  runSteps?(layout: TLayout, steps: number): SolverStatus;
 }
 
 export interface ProgressiveFrameContext<TLayout = AnyLayout | EdgePolylines> {
   iteration: number;
   totalIterations: number | undefined;
-  status: SolverStatus | string;
+  status: SolverStatus;
   layout: TLayout;
 }
 

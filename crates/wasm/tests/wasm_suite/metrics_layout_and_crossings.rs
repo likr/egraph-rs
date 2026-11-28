@@ -1,6 +1,7 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{ManifoldKind, MetricTarget};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::manifold::JsManifoldLayout2d;
 use egraph_wasm::metrics_crossings::{
@@ -26,7 +27,7 @@ use egraph_wasm::metrics_rta::{
     js_rta_2d as js_landmark_stratified_rta, js_rta_detail_2d as js_landmark_stratified_rta_detail,
     js_rta_from_landmarks_2d as js_landmark_stratified_rta_from_landmarks,
 };
-use util::fixtures::{make_grid_4x4_with_layout, make_opts, u32_typed_js};
+use util::fixtures::{enum_js, make_grid_4x4_with_layout, make_opts, targets_js, u32_typed_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -244,18 +245,15 @@ fn crosslessness_minimum_angle_degeneracy_nig_and_rta() {
     .unwrap();
     assert!(rta_tbl.is_exact());
 
-    let targets = js_sys::Array::new();
-    for t in [
-        "crosslessness",
-        "sampledCrosslessness",
-        "minimumAngle",
-        "minimumAngleA1",
-        "layoutDegeneracy",
-        "adjustedPatchNig",
-        "landmarkStratifiedRta",
-    ] {
-        targets.push(&t.into());
-    }
+    let targets = targets_js(&[
+        MetricTarget::Crosslessness,
+        MetricTarget::SampledCrosslessness,
+        MetricTarget::MinimumAngle,
+        MetricTarget::MinimumAngleA1,
+        MetricTarget::LayoutDegeneracy,
+        MetricTarget::AdjustedPatchNig,
+        MetricTarget::LandmarkStratifiedRta,
+    ]);
     let k4_labels_js = u32_typed_js(&[0, 0, 1, 1]);
     let rep = js_evaluate_metrics_2d(
         &k4,
@@ -281,7 +279,7 @@ fn crosslessness_minimum_angle_degeneracy_nig_and_rta() {
     assert!(rep.landmark_stratified_rta().is_some());
     assert!(rep.cluster_area_faithfulness().is_none());
 
-    let need_labels = js_sys::Array::of1(&"adjustedPatchNig".into());
+    let need_labels = targets_js(&[MetricTarget::AdjustedPatchNig]);
     assert!(js_evaluate_metrics_2d(&k4, &sq, &need_labels, &JsValue::UNDEFINED).is_err());
 }
 
@@ -368,12 +366,12 @@ fn gabriel_and_relative_neighborhood_edges_manifold() {
         ("scale", JsValue::from_f64(0.35)),
     ]);
     for kind in [
-        "hyperbolicPoincare",
-        "hyperbolicLorentz",
-        "spherical",
-        "torus2d",
+        ManifoldKind::HyperbolicPoincare,
+        ManifoldKind::HyperbolicLorentz,
+        ManifoldKind::Spherical,
+        ManifoldKind::Torus2d,
     ] {
-        let ml = JsManifoldLayout2d::init(kind, 8.0, &init_opts).unwrap();
+        let ml = JsManifoldLayout2d::init(&enum_js(kind as u32), 8.0, &init_opts).unwrap();
         let gg = js_gabriel_graph_edges_manifold(&ml).unwrap();
         let rng = js_relative_neighborhood_edges_manifold(&ml).unwrap();
         assert!(!gg.is_empty() && gg.len().is_multiple_of(2));

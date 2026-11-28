@@ -1,11 +1,12 @@
 use crate::util;
 
+use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_cluster_rta::{
     JsClusterAreaReport, js_cluster_area_faithfulness, js_cluster_area_faithfulness_detail,
 };
 use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
-use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, u32_typed_js};
+use util::fixtures::{make_imbalanced_cluster_fixture, make_opts, targets_js, u32_typed_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -192,8 +193,8 @@ fn cluster_area_faithfulness_stevens_gamma_and_eval_integration() {
     ]);
     let expected_custom =
         js_cluster_area_faithfulness(&imb_layout, &imb_labels_js, &custom_opts).unwrap();
-    for alias in ["clusterAreaFaithfulness", "clusterArea", "gcaf"] {
-        let t_arr = js_sys::Array::of1(&alias.into());
+    {
+        let t_arr = targets_js(&[MetricTarget::ClusterAreaFaithfulness]);
         let rep = js_evaluate_metrics_2d(&imb_graph, &imb_layout, &t_arr, &custom_opts).unwrap();
         let val = rep.cluster_area_faithfulness().unwrap();
         assert!((val - expected_custom).abs() < 1e-12);
@@ -204,4 +205,6 @@ fn cluster_area_faithfulness_stevens_gamma_and_eval_integration() {
             .unwrap();
         assert!((rec_val - expected_custom).abs() < 1e-12);
     }
+    let bad_str_t = js_sys::Array::of1(&"gcaf".into());
+    assert!(js_evaluate_metrics_2d(&imb_graph, &imb_layout, &bad_str_t, &custom_opts).is_err());
 }

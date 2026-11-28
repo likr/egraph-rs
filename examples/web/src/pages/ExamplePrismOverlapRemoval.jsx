@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Layout2d, PrismOverlapRemoval, SgdSolver, runProgressive } from "egraph";
+import { Layout2d, PrismOverlapRemoval, SgdSolver, SolverStatus, runProgressive } from "egraph";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { loadMiserablesGraph } from "../graphUtils";
 
@@ -55,7 +55,7 @@ export function ExamplePrismOverlapRemoval() {
           (ctx) => {
             sceneRef.current.coords = layout.coordsView();
             setStatus(
-              `Phase 2 (PRISM): step ${ctx.iteration}/${ctx.totalIterations}, overlaps=${prism.lastOverlapCount} (${ctx.status})`,
+              `Phase 2 (PRISM): step ${ctx.iteration}/${ctx.totalIterations}, overlaps=${prism.lastOverlapCount} (${SolverStatus[ctx.status]})`,
             );
             setTick((t) => t + 1);
           },

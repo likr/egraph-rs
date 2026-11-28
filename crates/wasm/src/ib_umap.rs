@@ -14,14 +14,15 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
+use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
     unsupported_err,
 };
 use crate::js_options::{
-    JsTargetKind, check_options_arg, get_prop, is_plain_js_object, normalize_enum_token,
-    opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_string_prop,
-    opt_target_prop, opt_usize_prop, parse_dog_config_from_options, solver_status_str,
+    check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
+    opt_maybe_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    parse_dog_config_from_options,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
@@ -41,16 +42,16 @@ fn parse_ib_umap_config(
     let mut cfg = IbUmapConfig::default();
     let mut theta = NeighborBarnesHut::default().theta;
     let mut ibfft_cfg = IbFftConfig::default();
-    let mut backend_opt: Option<String> = None;
+    let mut backend_opt: Option<FieldRepulsionBackend> = None;
 
     if check_options_arg(options, ctx)? {
-        let target = opt_target_prop(options)?;
-        if target != JsTargetKind::Layout2d {
+        let target = opt_target_kind(options, ctx)?;
+        if target != TargetKind::Layout2d {
             return Err(unsupported_err(
-                "IbUmapSolver only supports target 'layout2d'",
+                "IbUmapSolver only supports target TargetKind.Layout2d",
             ));
         }
-        backend_opt = opt_string_prop(options, "backend")?;
+        backend_opt = opt_enum_prop::<FieldRepulsionBackend>(options, "backend", ctx)?;
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.learning_rate = opt_f64_prop(options, "learningRate", cfg.learning_rate)?;
         cfg.min_dist = opt_f64_prop(options, "minDist", cfg.min_dist)?;
@@ -71,17 +72,13 @@ fn parse_ib_umap_config(
     ibfft_cfg.validate().map_err(core_err_to_js)?;
 
     let backend = match backend_opt {
-        None => IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg)),
-        Some(ref b) => match normalize_enum_token(b)?.as_str() {
-            "ibfft" | "fft" => IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg)),
-            "barneshut" | "bh" => IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta)),
-            "exact" => IbUmapBackend2d::Exact(NeighborExact::new()),
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown IbUmapSolver backend {b:?}; expected 'ibFft', 'barnesHut', or 'exact'"
-                )));
-            }
-        },
+        None | Some(FieldRepulsionBackend::Auto | FieldRepulsionBackend::IbFft) => {
+            IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg))
+        }
+        Some(FieldRepulsionBackend::BarnesHut) => {
+            IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
+        }
+        Some(FieldRepulsionBackend::Exact) => IbUmapBackend2d::Exact(NeighborExact::new()),
     };
     cfg.validate().map_err(core_err_to_js)?;
     backend.validate().map_err(core_err_to_js)?;
@@ -244,12 +241,16 @@ impl JsIbUmapSolver {
         Ok(Self { inner })
     }
 
-    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         step_layout_in_place(&mut self.inner, layout)
     }
 
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         run_steps_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -259,7 +260,7 @@ impl JsIbUmapSolver {
         )
     }
 
-    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         run_layout_in_place(
             self.inner.num_nodes(),
             &mut self.inner,
@@ -269,24 +270,23 @@ impl JsIbUmapSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
-        "layout2d".to_owned()
+    pub fn target(&self) -> TargetKind {
+        TargetKind::Layout2d
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> FieldRepulsionBackend {
         match self.inner.backend() {
-            IbUmapBackend2d::IbFft(_) => "ibFft",
-            IbUmapBackend2d::BarnesHut(_) => "barnesHut",
-            IbUmapBackend2d::Exact(_) => "exact",
-            _ => "ibFft",
+            IbUmapBackend2d::IbFft(_) => FieldRepulsionBackend::IbFft,
+            IbUmapBackend2d::BarnesHut(_) => FieldRepulsionBackend::BarnesHut,
+            IbUmapBackend2d::Exact(_) => FieldRepulsionBackend::Exact,
+            _ => FieldRepulsionBackend::IbFft,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.inner.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.inner.status().into()
     }
 
     #[wasm_bindgen(getter)]

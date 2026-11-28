@@ -8,10 +8,11 @@ use egraph::layout::{
 use wasm_bindgen::JsValue;
 
 use crate::csr_graph::JsCsrGraph;
-use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
+use crate::enums::{StressMajorizationBackend, TargetKind};
+use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, normalize_enum_token, opt_f64_prop, opt_maybe_usize_prop,
-    opt_string_prop, opt_target_prop, opt_usize_prop,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_usize_prop, opt_target_kind,
+    opt_usize_prop,
 };
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -23,44 +24,37 @@ pub(crate) enum StressBackendKind {
 pub(crate) fn parse_stress_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(StressMajorizationConfig, JsTargetKind, StressBackendKind), JsValue> {
+) -> Result<(StressMajorizationConfig, TargetKind, StressBackendKind), JsValue> {
     let mut cfg = StressMajorizationConfig::default();
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
-        opt_target_prop(options)?
+        opt_target_kind(options, ctx)?
     } else {
-        JsTargetKind::Layout2d
+        TargetKind::Layout2d
     };
     let backend_opt = if has_opts {
-        opt_string_prop(options, "backend")?
+        opt_enum_prop::<StressMajorizationBackend>(options, "backend", ctx)?
     } else {
         None
     };
     let backend = match (target, backend_opt) {
-        (JsTargetKind::Manifold2d, None) => StressBackendKind::GeodesicGradient,
-        (JsTargetKind::Manifold2d, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "geodesicgradient" | "geodesic" => StressBackendKind::GeodesicGradient,
-            "euclideanpcg" | "pcg" => {
-                return Err(unsupported_err(
-                    "StressMajorizationSolver target 'manifold2d' does not support backend 'euclideanPcg'",
-                ));
-            }
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown StressMajorizationSolver backend {b:?}; expected 'geodesicGradient'"
-                )));
-            }
-        },
-        (_, None) => StressBackendKind::EuclideanPcg,
-        (_, Some(ref b)) => match normalize_enum_token(b)?.as_str() {
-            "euclideanpcg" | "pcg" => StressBackendKind::EuclideanPcg,
-            "geodesicgradient" | "geodesic" => StressBackendKind::GeodesicGradient,
-            _ => {
-                return Err(invalid_input_err(format!(
-                    "unknown StressMajorizationSolver backend {b:?}; expected 'euclideanPcg' or 'geodesicGradient'"
-                )));
-            }
-        },
+        (
+            TargetKind::Manifold2d,
+            None
+            | Some(StressMajorizationBackend::Auto | StressMajorizationBackend::GeodesicGradient),
+        ) => StressBackendKind::GeodesicGradient,
+        (TargetKind::Manifold2d, Some(StressMajorizationBackend::EuclideanPcg)) => {
+            return Err(unsupported_err(
+                "StressMajorizationSolver target Manifold2d does not support backend StressMajorizationBackend.EuclideanPcg",
+            ));
+        }
+        (
+            _,
+            None | Some(StressMajorizationBackend::Auto | StressMajorizationBackend::EuclideanPcg),
+        ) => StressBackendKind::EuclideanPcg,
+        (_, Some(StressMajorizationBackend::GeodesicGradient)) => {
+            StressBackendKind::GeodesicGradient
+        }
     };
     if has_opts {
         cfg.epsilon = opt_f64_prop(options, "epsilon", cfg.epsilon)?;
@@ -86,36 +80,36 @@ pub(crate) enum StressMajInner {
 pub(crate) fn build_stress_from_graph(
     graph: &JsCsrGraph,
     cfg: StressMajorizationConfig,
-    target: JsTargetKind,
+    target: TargetKind,
     backend: StressBackendKind,
 ) -> Result<StressMajInner, JsValue> {
     let g = graph.inner();
     let inner = match (target, backend) {
-        (JsTargetKind::Layout2d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim2Pcg(
+        (TargetKind::Layout2d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim2Pcg(
             StressMajorizationSolver::<Layout2d<f32>, EuclideanPcg>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout2d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim2Geo(
+        (TargetKind::Layout2d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim2Geo(
             StressMajorizationSolver::<Layout2d<f32>, GeodesicGradient>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout3d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim3Pcg(
+        (TargetKind::Layout3d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim3Pcg(
             StressMajorizationSolver::<Layout3d<f32>, EuclideanPcg>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout3d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim3Geo(
+        (TargetKind::Layout3d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim3Geo(
             StressMajorizationSolver::<Layout3d<f32>, GeodesicGradient>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::LayoutNd, StressBackendKind::EuclideanPcg) => StressMajInner::DimNPcg(
+        (TargetKind::LayoutNd, StressBackendKind::EuclideanPcg) => StressMajInner::DimNPcg(
             StressMajorizationSolver::<LayoutNd<f32>, EuclideanPcg>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::LayoutNd, StressBackendKind::GeodesicGradient) => StressMajInner::DimNGeo(
+        (TargetKind::LayoutNd, StressBackendKind::GeodesicGradient) => StressMajInner::DimNGeo(
             StressMajorizationSolver::<LayoutNd<f32>, GeodesicGradient>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Manifold2d, _) => StressMajInner::Manifold(
+        (TargetKind::Manifold2d, _) => StressMajInner::Manifold(
             StressMajorizationSolver::<ManifoldLayout2d<f32>, GeodesicGradient>::from_graph(g, cfg)
                 .map_err(core_err_to_js)?,
         ),
@@ -127,47 +121,47 @@ pub(crate) fn build_stress_from_distances(
     n: usize,
     dists_flat: &[f64],
     cfg: StressMajorizationConfig,
-    target: JsTargetKind,
+    target: TargetKind,
     backend: StressBackendKind,
 ) -> Result<StressMajInner, JsValue> {
     let inner = match (target, backend) {
-        (JsTargetKind::Layout2d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim2Pcg(
+        (TargetKind::Layout2d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim2Pcg(
             StressMajorizationSolver::<Layout2d<f32>, EuclideanPcg>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout2d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim2Geo(
+        (TargetKind::Layout2d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim2Geo(
             StressMajorizationSolver::<Layout2d<f32>, GeodesicGradient>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout3d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim3Pcg(
+        (TargetKind::Layout3d, StressBackendKind::EuclideanPcg) => StressMajInner::Dim3Pcg(
             StressMajorizationSolver::<Layout3d<f32>, EuclideanPcg>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Layout3d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim3Geo(
+        (TargetKind::Layout3d, StressBackendKind::GeodesicGradient) => StressMajInner::Dim3Geo(
             StressMajorizationSolver::<Layout3d<f32>, GeodesicGradient>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::LayoutNd, StressBackendKind::EuclideanPcg) => StressMajInner::DimNPcg(
+        (TargetKind::LayoutNd, StressBackendKind::EuclideanPcg) => StressMajInner::DimNPcg(
             StressMajorizationSolver::<LayoutNd<f32>, EuclideanPcg>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::LayoutNd, StressBackendKind::GeodesicGradient) => StressMajInner::DimNGeo(
+        (TargetKind::LayoutNd, StressBackendKind::GeodesicGradient) => StressMajInner::DimNGeo(
             StressMajorizationSolver::<LayoutNd<f32>, GeodesicGradient>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
             .map_err(core_err_to_js)?,
         ),
-        (JsTargetKind::Manifold2d, _) => StressMajInner::Manifold(
+        (TargetKind::Manifold2d, _) => StressMajInner::Manifold(
             StressMajorizationSolver::<ManifoldLayout2d<f32>, GeodesicGradient>::from_distance_matrix(
                 n, dists_flat, cfg,
             )
@@ -178,20 +172,22 @@ pub(crate) fn build_stress_from_distances(
 }
 
 impl StressMajInner {
-    pub(crate) fn target_str(&self) -> &'static str {
+    pub(crate) fn target_kind(&self) -> TargetKind {
         match self {
-            Self::Dim2Pcg(_) | Self::Dim2Geo(_) => "layout2d",
-            Self::Dim3Pcg(_) | Self::Dim3Geo(_) => "layout3d",
-            Self::DimNPcg(_) | Self::DimNGeo(_) => "layoutNd",
-            Self::Manifold(_) => "manifold2d",
+            Self::Dim2Pcg(_) | Self::Dim2Geo(_) => TargetKind::Layout2d,
+            Self::Dim3Pcg(_) | Self::Dim3Geo(_) => TargetKind::Layout3d,
+            Self::DimNPcg(_) | Self::DimNGeo(_) => TargetKind::LayoutNd,
+            Self::Manifold(_) => TargetKind::Manifold2d,
         }
     }
 
-    pub(crate) fn backend_str(&self) -> &'static str {
+    pub(crate) fn backend_kind(&self) -> StressMajorizationBackend {
         match self {
-            Self::Dim2Pcg(_) | Self::Dim3Pcg(_) | Self::DimNPcg(_) => "euclideanPcg",
+            Self::Dim2Pcg(_) | Self::Dim3Pcg(_) | Self::DimNPcg(_) => {
+                StressMajorizationBackend::EuclideanPcg
+            }
             Self::Dim2Geo(_) | Self::Dim3Geo(_) | Self::DimNGeo(_) | Self::Manifold(_) => {
-                "geodesicGradient"
+                StressMajorizationBackend::GeodesicGradient
             }
         }
     }

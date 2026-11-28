@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
-import { ManifoldLayout2d, SgdSolver, runProgressive } from "egraph";
+import { ManifoldLayout2d, SgdSolver, SolverStatus, TargetKind, runProgressive } from "egraph";
 import { loadMiserablesGraph } from "../graphUtils";
 
 function recenter(cx, cy, x, y) {
@@ -79,7 +79,7 @@ export function ExampleHyperbolicGeometry() {
           manifold.setPoint(i, r * Math.cos(ang), r * Math.sin(ang));
         }
         solver = SgdSolver.full(graph, {
-          target: "manifold2d",
+          target: TargetKind.Manifold2d,
           iterations: 80,
           eps: 0.1,
           seed: 4,
@@ -95,7 +95,7 @@ export function ExampleHyperbolicGeometry() {
           const links = loaded.links.map((l) => ({ ...l }));
           projectLinks(nodes, links, displayR);
           setScene({ nodes, links });
-          setStatus(`Hyperbolic Poincaré SGD: ${ctx.iteration}/${ctx.totalIterations} (${ctx.status})`);
+          setStatus(`Hyperbolic Poincaré SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`);
         };
 
         await runProgressive(solver, manifold, syncFrame, {

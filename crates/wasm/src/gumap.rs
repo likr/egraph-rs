@@ -7,10 +7,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
+use crate::enums::TargetKind;
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_target_prop, opt_usize_prop, parse_dog_config_from_options,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    opt_target_kind, opt_usize_prop, parse_dog_config_from_options,
 };
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
 
@@ -27,14 +28,14 @@ pub(crate) enum GuMapInner {
 fn parse_gumap_options(
     options: &JsValue,
     ctx: &str,
-) -> Result<(GuMapConfig, usize, JsTargetKind), JsValue> {
+) -> Result<(GuMapConfig, usize, TargetKind), JsValue> {
     let mut cfg = GuMapConfig::default();
     let mut max_2hop = DEFAULT_GUMAP_MAX_2HOP;
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
-        opt_target_prop(options)?
+        opt_target_kind(options, ctx)?
     } else {
-        JsTargetKind::Layout2d
+        TargetKind::Layout2d
     };
     if has_opts {
         max_2hop = opt_usize_prop(options, "max2hopPerNode", max_2hop)?;
@@ -93,19 +94,19 @@ impl JsGuMapSolver {
     ) -> Result<JsGuMapSolver, JsValue> {
         let (cfg, _, target) = parse_gumap_options(options, "GuMapSolver.fromFuzzySet")?;
         let inner = match target {
-            JsTargetKind::Layout2d => GuMapInner::Dim2(
+            TargetKind::Layout2d => GuMapInner::Dim2(
                 GuMapSolver::<Layout2d<f32>>::from_fuzzy_set_ref(probs.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => GuMapInner::Dim3(
+            TargetKind::Layout3d => GuMapInner::Dim3(
                 GuMapSolver::<Layout3d<f32>>::from_fuzzy_set_ref(probs.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => GuMapInner::DimN(
+            TargetKind::LayoutNd => GuMapInner::DimN(
                 GuMapSolver::<LayoutNd<f32>>::from_fuzzy_set_ref(probs.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => GuMapInner::Manifold(
+            TargetKind::Manifold2d => GuMapInner::Manifold(
                 GuMapSolver::<ManifoldLayout2d<f32>>::from_fuzzy_set_ref(probs.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -121,16 +122,16 @@ impl JsGuMapSolver {
     pub fn from_knn(knn: &JsKnnGraph, options: &JsValue) -> Result<JsGuMapSolver, JsValue> {
         let (cfg, _, target) = parse_gumap_options(options, "GuMapSolver.fromKnn")?;
         let inner = match target {
-            JsTargetKind::Layout2d => GuMapInner::Dim2(
+            TargetKind::Layout2d => GuMapInner::Dim2(
                 GuMapSolver::<Layout2d<f32>>::from_knn(knn.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => GuMapInner::Dim3(
+            TargetKind::Layout3d => GuMapInner::Dim3(
                 GuMapSolver::<Layout3d<f32>>::from_knn(knn.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => GuMapInner::DimN(
+            TargetKind::LayoutNd => GuMapInner::DimN(
                 GuMapSolver::<LayoutNd<f32>>::from_knn(knn.inner(), cfg).map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => GuMapInner::Manifold(
+            TargetKind::Manifold2d => GuMapInner::Manifold(
                 GuMapSolver::<ManifoldLayout2d<f32>>::from_knn(knn.inner(), cfg)
                     .map_err(core_err_to_js)?,
             ),
@@ -148,7 +149,7 @@ impl JsGuMapSolver {
         let mut dog_cfg = parse_dog_config_from_options(options, "GuMapSolver.fromGraphDog")?;
         dog_cfg.seed = cfg.seed;
         let inner = match target {
-            JsTargetKind::Layout2d => GuMapInner::Dim2(
+            TargetKind::Layout2d => GuMapInner::Dim2(
                 GuMapSolver::<Layout2d<f32>>::from_graph_dog(
                     graph.inner(),
                     max_2hop,
@@ -157,7 +158,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => GuMapInner::Dim3(
+            TargetKind::Layout3d => GuMapInner::Dim3(
                 GuMapSolver::<Layout3d<f32>>::from_graph_dog(
                     graph.inner(),
                     max_2hop,
@@ -166,7 +167,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => GuMapInner::DimN(
+            TargetKind::LayoutNd => GuMapInner::DimN(
                 GuMapSolver::<LayoutNd<f32>>::from_graph_dog(
                     graph.inner(),
                     max_2hop,
@@ -175,7 +176,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => GuMapInner::Manifold(
+            TargetKind::Manifold2d => GuMapInner::Manifold(
                 GuMapSolver::<ManifoldLayout2d<f32>>::from_graph_dog(
                     graph.inner(),
                     max_2hop,
@@ -200,7 +201,7 @@ impl JsGuMapSolver {
     ) -> Result<JsGuMapSolver, JsValue> {
         let (cfg, max_2hop, target) = parse_gumap_options(options, "GuMapSolver.fromLandmarks")?;
         let inner = match target {
-            JsTargetKind::Layout2d => GuMapInner::Dim2(
+            TargetKind::Layout2d => GuMapInner::Dim2(
                 GuMapSolver::<Layout2d<f32>>::from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -209,7 +210,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => GuMapInner::Dim3(
+            TargetKind::Layout3d => GuMapInner::Dim3(
                 GuMapSolver::<Layout3d<f32>>::from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -218,7 +219,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => GuMapInner::DimN(
+            TargetKind::LayoutNd => GuMapInner::DimN(
                 GuMapSolver::<LayoutNd<f32>>::from_landmarks(
                     graph.inner(),
                     landmarks.inner(),
@@ -227,7 +228,7 @@ impl JsGuMapSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => GuMapInner::Manifold(
+            TargetKind::Manifold2d => GuMapInner::Manifold(
                 GuMapSolver::<ManifoldLayout2d<f32>>::from_landmarks(
                     graph.inner(),
                     landmarks.inner(),

@@ -2,8 +2,9 @@
 //! Gradient (`AmgPcgSolver`) linear solver.
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{AmgLaplacianKind, SolverStatus};
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
-use crate::js_options::{parse_amg_laplacian_kind, parse_amg_pcg_config, solver_status_str};
+use crate::js_options::{parse_amg_pcg_config, req_enum};
 use crate::linalg_matrix::JsCsrMatrix;
 use egraph::core::CoreError;
 use egraph::linalg::{
@@ -50,10 +51,10 @@ impl JsAmgPcgSolveResult {
         self.res.converged
     }
 
-    /// Final solver lifecycle status string.
+    /// Final solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.res.status).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.res.status.into()
     }
 }
 
@@ -214,7 +215,7 @@ impl JsAmgPcgSolver {
         Ok(Self { inner, ws })
     }
 
-    /// Constructs an `AmgPcgSolver` for a shifted graph Laplacian (`"combinatorial"` or `"symmetricNormalized"`).
+    /// Constructs an `AmgPcgSolver` for a shifted graph Laplacian (`AmgLaplacianKind.Combinatorial` or `SymmetricNormalized`).
     #[wasm_bindgen(js_name = fromGraphLaplacian)]
     pub fn from_graph_laplacian(
         graph: &JsCsrGraph,
@@ -222,14 +223,10 @@ impl JsAmgPcgSolver {
         shift: Option<f64>,
         options: &JsValue,
     ) -> Result<JsAmgPcgSolver, JsValue> {
-        let lap_kind = if kind.is_undefined() || kind.is_null() {
+        let lap_kind: LaplacianKind = if kind.is_undefined() || kind.is_null() {
             LaplacianKind::Combinatorial
-        } else if let Some(k) = kind.as_string() {
-            parse_amg_laplacian_kind(&k)?
         } else {
-            return Err(invalid_input_err(
-                "AmgPcgSolver.fromGraphLaplacian: kind must be 'combinatorial' or 'symmetricNormalized' (pass options as the 4th argument)",
-            ));
+            req_enum::<AmgLaplacianKind>(kind, "AmgPcgSolver.fromGraphLaplacian.kind")?.into()
         };
         let (cfg, _) = parse_amg_pcg_config(options)?;
         let inner =
@@ -295,35 +292,39 @@ impl JsAmgPcgSolver {
 
     /// Initializes a cooperative PCG solve for `b` and optional initial guess `x0`.
     #[wasm_bindgen(js_name = startSolve)]
-    pub fn start_solve(&mut self, b: &[f64], x0: Option<Vec<f64>>) -> Result<String, JsValue> {
+    pub fn start_solve(
+        &mut self,
+        b: &[f64],
+        x0: Option<Vec<f64>>,
+    ) -> Result<SolverStatus, JsValue> {
         let status = self
             .inner
             .init_solve(b, x0.as_deref(), &mut self.ws)
             .map_err(core_err_to_js)?;
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
-    /// Executes a single cooperative PCG iteration and returns the updated status string.
-    pub fn step(&mut self) -> Result<String, JsValue> {
+    /// Executes a single cooperative PCG iteration and returns the updated status.
+    pub fn step(&mut self) -> Result<SolverStatus, JsValue> {
         let status = self.inner.step(&mut self.ws).map_err(core_err_to_js)?;
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
-    /// Executes up to `steps` cooperative PCG iterations and returns the updated status string.
+    /// Executes up to `steps` cooperative PCG iterations and returns the updated status.
     #[wasm_bindgen(js_name = runSteps)]
-    pub fn run_steps(&mut self, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps(&mut self, steps: f64) -> Result<SolverStatus, JsValue> {
         let n_steps = parse_non_negative_usize(steps, "steps")?;
         let status = self
             .inner
             .run_steps(&mut self.ws, n_steps)
             .map_err(core_err_to_js)?;
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
-    /// Runs the active cooperative solve to completion and returns the final status string.
-    pub fn run(&mut self) -> Result<String, JsValue> {
+    /// Runs the active cooperative solve to completion and returns the final status.
+    pub fn run(&mut self) -> Result<SolverStatus, JsValue> {
         let status = self.inner.run(&mut self.ws).map_err(core_err_to_js)?;
-        Ok(solver_status_str(status).to_owned())
+        Ok(status.into())
     }
 
     /// Returns a copy of the current solution vector (`Float64Array`).
@@ -361,10 +362,10 @@ impl JsAmgPcgSolver {
         self.inner.max_level_nnz()
     }
 
-    /// Returns the current solver lifecycle status string.
+    /// Returns the current solver lifecycle status.
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
-        solver_status_str(self.ws.status()).to_owned()
+    pub fn status(&self) -> SolverStatus {
+        self.ws.status().into()
     }
 
     /// Returns the number of PCG iterations executed in the active solve.

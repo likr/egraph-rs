@@ -17,7 +17,7 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
   const labels = new Uint32Array([0, 0, 0, 0, 1, 1, 1, 1]);
 
   // Leiden
-  const leidenRes = webPkg.leidenCommunities(g8, { objective: "modularity", resolution: 1.0, seed: 42 });
+  const leidenRes = webPkg.leidenCommunities(g8, { objective: eg.LeidenObjective.Modularity, resolution: 1.0, seed: 42 });
   assert(leidenRes instanceof webPkg.LeidenResult);
   assert.equal(leidenRes.numCommunities, 2);
   assert.equal(leidenRes.labels().length, 8);
@@ -33,7 +33,7 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
       2, 0, 2.5, 0.5, 1.5, 0.5, 2, 1,
     ]),
   );
-  const llSolver = new webPkg.LinLogSolver(g8, { iterations: 8, repulsionModel: "edgeRepulsion", seed: 42 });
+  const llSolver = new webPkg.LinLogSolver(g8, { iterations: 8, repulsionModel: eg.LinLogRepulsion.EdgeRepulsion, seed: 42 });
   assert(llSolver instanceof webPkg.LinLogSolver);
   assert.equal(llSolver.masses().length, 8);
   await webPkg.runProgressive(llSolver, lInit, null, { maxStepsPerFrame: 4 });
@@ -41,7 +41,7 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
   assert(Number.isFinite(llSolver.energy(lInit)));
   llSolver.free();
 
-  const frSolver = new webPkg.FruchtermanReingoldSolver(g8, { iterations: 8, backend: "barnesHut", seed: 42 });
+  const frSolver = new webPkg.FruchtermanReingoldSolver(g8, { iterations: 8, backend: eg.FrBackend.BarnesHut, seed: 42 });
   assert(frSolver instanceof webPkg.FruchtermanReingoldSolver);
   assert(frSolver.optimalDistance > 0);
   frSolver.run(lInit);
@@ -75,7 +75,7 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
   bbCsr.free();
   bbRes.free();
 
-  const bbSolver = new webPkg.BackboneSolver(g8, { layoutMode: "sgd", iterations: 6, seed: 42 });
+  const bbSolver = new webPkg.BackboneSolver(g8, { layoutMode: eg.BackboneLayoutMode.Sgd, iterations: 6, seed: 42 });
   assert(bbSolver instanceof webPkg.BackboneSolver);
   const bbInner = bbSolver.backboneResult();
   assert(bbInner instanceof webPkg.BackboneResult);
@@ -91,22 +91,22 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
       5, 0, 5.5, 0.5, 4.5, 0.5, -5.2, 0.2,
     ]),
   );
-  const crSolver = webPkg.ClusterRefineSolver.fromGraph(g8, labels, { method: "kmeans", maxIterations: 5, seed: 42 });
+  const crSolver = webPkg.ClusterRefineSolver.fromGraph(g8, labels, { method: eg.ClusterRefineMethod.Kmeans, maxIterations: 5, seed: 42 });
   assert(crSolver instanceof webPkg.ClusterRefineSolver);
   assert.equal(crSolver.numClusters, 2);
   crSolver.run(lSwapped);
   assert(crSolver.lastMovedCount >= 0);
   crSolver.free();
 
-  const movedFn = webPkg.refineClusterLayout(lSwapped, labels, { method: "hac", maxIterations: 3, seed: 42 });
+  const movedFn = webPkg.refineClusterLayout(lSwapped, labels, { method: eg.ClusterRefineMethod.Hac, maxIterations: 3, seed: 42 });
   assert.equal(typeof movedFn, "number");
 
   const treemapRects = webPkg.squarifiedTreemap([3, 2, 1], { width: 100, height: 50, x: 0, y: 0 });
   assert.equal(treemapRects.length, 12);
 
   const gibSolver = new webPkg.GroupInABoxSolver(g8, labels, {
-    boxMode: "treemap",
-    intraMode: "fr",
+    boxMode: eg.GibBoxLayoutMode.SquarifiedTreemap,
+    intraMode: eg.GibIntraLayoutMode.Fr,
     intraIterations: 6,
     clusterWeights: [2, 1],
     seed: 42,
@@ -136,7 +136,7 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
   gtSolver.free();
 
   const lFb = Layout2d.fromCoords(new Float32Array(lOverlap.coordsView()));
-  const fbSolver = webPkg.ForbidOverlapRemoval.fromRadii(hw, { variant: "sparseForbid", maxScaleIters: 20, sgdIterations: 15, seed: 42 });
+  const fbSolver = webPkg.ForbidOverlapRemoval.fromRadii(hw, { variant: eg.ForbidVariant.SparseForbid, maxScaleIters: 20, sgdIterations: 15, seed: 42 });
   assert(fbSolver instanceof webPkg.ForbidOverlapRemoval);
   fbSolver.run(lFb);
   assert.equal(fbSolver.lastOverlapCount, 0);
@@ -197,24 +197,24 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
     g8,
     lSep,
     [
-      "distanceConsistency",
-      "distributionConsistency",
-      "classDensityMeasure",
-      "histogramDensityMeasure",
-      "sepmeKnng2",
-      "sepmeRng",
-      "sepmeGab",
-      "sepmeGong",
-      "neighborhoodHit",
-      "silhouetteScore",
-      "calinskiHarabaszScore",
-      "daviesBouldinScore",
-      "cqKmeansAri",
-      "cqKmeansAmi",
-      "cqHacHom",
-      "cqHacAmi",
-      "pairwiseDistanceOverlapError",
-      "sprawlterNn",
+      eg.MetricTarget.DistanceConsistency,
+      eg.MetricTarget.DistributionConsistency,
+      eg.MetricTarget.ClassDensityMeasure,
+      eg.MetricTarget.HistogramDensityMeasure,
+      eg.MetricTarget.SepmeKnng,
+      eg.MetricTarget.SepmeRng,
+      eg.MetricTarget.SepmeGab,
+      eg.MetricTarget.SepmeGong,
+      eg.MetricTarget.NeighborhoodHit,
+      eg.MetricTarget.SilhouetteScore,
+      eg.MetricTarget.CalinskiHarabaszScore,
+      eg.MetricTarget.DaviesBouldinScore,
+      eg.MetricTarget.CqKmeansAri,
+      eg.MetricTarget.CqKmeansAmi,
+      eg.MetricTarget.CqHacHom,
+      eg.MetricTarget.CqHacAmi,
+      eg.MetricTarget.PairwiseDistanceOverlapError,
+      eg.MetricTarget.SprawlterNn,
     ],
     {
       labels,

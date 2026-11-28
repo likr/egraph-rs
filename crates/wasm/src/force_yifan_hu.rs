@@ -7,11 +7,12 @@ use egraph::layout::{ForceBackend, YifanHuConfig, YifanHuSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsCsrGraph;
+use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    JsTargetKind, check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
-    opt_target_prop, opt_usize_prop, solver_status_str,
+    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_target_kind,
+    opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -43,9 +44,9 @@ impl JsYifanHuSolver {
         let mut cfg = YifanHuConfig::default();
         let has_opts = check_options_arg(options, "YifanHuSolver")?;
         let target = if has_opts {
-            opt_target_prop(options)?
+            opt_target_kind(options, "YifanHuSolver")?
         } else {
-            JsTargetKind::Layout2d
+            TargetKind::Layout2d
         };
         let (use_bh, theta) =
             parse_force_backend_for_target(target, options, has_opts, "YifanHuSolver")?;
@@ -68,7 +69,7 @@ impl JsYifanHuSolver {
             cfg.seed = opt_seed_prop(options)?;
         }
         let inner = match target {
-            JsTargetKind::Layout2d => YhInner::Dim2(
+            TargetKind::Layout2d => YhInner::Dim2(
                 YifanHuSolver::<Layout2d<f32>, ForceBackend>::with_backend(
                     graph.inner(),
                     cfg,
@@ -76,7 +77,7 @@ impl JsYifanHuSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Layout3d => YhInner::Dim3(
+            TargetKind::Layout3d => YhInner::Dim3(
                 YifanHuSolver::<Layout3d<f32>, ForceBackend>::with_backend(
                     graph.inner(),
                     cfg,
@@ -84,7 +85,7 @@ impl JsYifanHuSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::LayoutNd => YhInner::DimN(
+            TargetKind::LayoutNd => YhInner::DimN(
                 YifanHuSolver::<LayoutNd<f32>, Exact>::with_backend(
                     graph.inner(),
                     cfg,
@@ -92,13 +93,13 @@ impl JsYifanHuSolver {
                 )
                 .map_err(core_err_to_js)?,
             ),
-            JsTargetKind::Manifold2d => unreachable!(),
+            TargetKind::Manifold2d => unreachable!(),
         };
         Ok(Self { inner })
     }
 
     #[wasm_bindgen(js_name = _step2d)]
-    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn step_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim2(s) => step_layout_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -108,7 +109,11 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps2d)]
-    pub fn run_steps_2d(&mut self, layout: &mut JsLayout2d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_2d(
+        &mut self,
+        layout: &mut JsLayout2d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim2(s) => run_steps_layout_in_place(
                 s.num_nodes(),
@@ -124,7 +129,7 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _run2d)]
-    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<String, JsValue> {
+    pub fn run_2d(&mut self, layout: &mut JsLayout2d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim2(s) => run_layout_in_place(s.num_nodes(), s, layout, "YifanHuSolver::run"),
             _ => Err(unsupported_err(
@@ -134,7 +139,7 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _step3d)]
-    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn step_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim3(s) => step_layout3d_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -144,7 +149,11 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _runSteps3d)]
-    pub fn run_steps_3d(&mut self, layout: &mut JsLayout3d, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_3d(
+        &mut self,
+        layout: &mut JsLayout3d,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim3(s) => run_steps_layout3d_in_place(
                 s.num_nodes(),
@@ -160,7 +169,7 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _run3d)]
-    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<String, JsValue> {
+    pub fn run_3d(&mut self, layout: &mut JsLayout3d) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::Dim3(s) => {
                 run_layout3d_in_place(s.num_nodes(), s, layout, "YifanHuSolver::run_3d")
@@ -172,7 +181,7 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _stepNd)]
-    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn step_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::DimN(s) => step_nd_in_place(s, layout),
             _ => Err(unsupported_err(
@@ -182,7 +191,11 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _runStepsNd)]
-    pub fn run_steps_nd(&mut self, layout: &mut JsLayoutNd, steps: f64) -> Result<String, JsValue> {
+    pub fn run_steps_nd(
+        &mut self,
+        layout: &mut JsLayoutNd,
+        steps: f64,
+    ) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::DimN(s) => run_steps_nd_in_place(
                 s.num_nodes(),
@@ -198,7 +211,7 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(js_name = _runNd)]
-    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<String, JsValue> {
+    pub fn run_nd(&mut self, layout: &mut JsLayoutNd) -> Result<SolverStatus, JsValue> {
         match &mut self.inner {
             YhInner::DimN(s) => run_nd_in_place(s.num_nodes(), s, layout, "YifanHuSolver::run_nd"),
             _ => Err(unsupported_err(
@@ -226,39 +239,37 @@ impl JsYifanHuSolver {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn target(&self) -> String {
+    pub fn target(&self) -> TargetKind {
         match &self.inner {
-            YhInner::Dim2(_) => "layout2d",
-            YhInner::Dim3(_) => "layout3d",
-            YhInner::DimN(_) => "layoutNd",
+            YhInner::Dim2(_) => TargetKind::Layout2d,
+            YhInner::Dim3(_) => TargetKind::Layout3d,
+            YhInner::DimN(_) => TargetKind::LayoutNd,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn backend(&self) -> String {
+    pub fn backend(&self) -> JsForceBackend {
         match &self.inner {
             YhInner::Dim2(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
             YhInner::Dim3(s) => match s.backend() {
-                ForceBackend::Exact(_) => "exact",
-                _ => "barnesHut",
+                ForceBackend::Exact(_) => JsForceBackend::Exact,
+                _ => JsForceBackend::BarnesHut,
             },
-            YhInner::DimN(_) => "exact",
+            YhInner::DimN(_) => JsForceBackend::Exact,
         }
-        .to_owned()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> String {
+    pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {
             YhInner::Dim2(s) => s.status(),
             YhInner::Dim3(s) => s.status(),
             YhInner::DimN(s) => s.status(),
         };
-        solver_status_str(st).to_owned()
+        st.into()
     }
 
     #[wasm_bindgen(getter)]

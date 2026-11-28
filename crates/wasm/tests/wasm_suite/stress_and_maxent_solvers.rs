@@ -1,13 +1,14 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::enums::{ForceBackend, SolverStatus};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::stress_kamada::JsStressMajorizationSolver;
 use egraph_wasm::stress_kamada_kawai::JsKamadaKawaiSolver;
 use egraph_wasm::stress_multilevel_baselines::JsMaxentStressSolver;
 use util::fixtures::{
-    assert_layouts_bit_exact, make_circle_layout, make_disconnected_graph, make_grid, make_opts,
-    make_star_graph, make_two_cluster_graph,
+    assert_layouts_bit_exact, enum_js, make_circle_layout, make_disconnected_graph, make_grid,
+    make_opts, make_star_graph, make_two_cluster_graph,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -146,7 +147,10 @@ fn maxent_stress_step_eq_run_and_getters() {
             s_step.step_2d(&mut l_step).unwrap();
         }
         let status = s_run.run_2d(&mut l_run).unwrap();
-        assert!(matches!(status.as_str(), "completed" | "converged"));
+        assert!(matches!(
+            status,
+            SolverStatus::Completed | SolverStatus::Converged
+        ));
         assert_layouts_bit_exact(&l_step, &l_run);
         assert!(s_run.current_alpha() <= alpha_0);
         assert!(l_run.is_all_finite());
@@ -168,7 +172,7 @@ fn maxent_stress_step_eq_run_and_getters() {
     assert!(JsMaxentStressSolver::new(&graph, &bad_q).is_err());
 
     let conflict_opts = make_opts(&[
-        ("backend", JsValue::from_str("exact")),
+        ("backend", enum_js(ForceBackend::Exact as u32)),
         ("useBarnesHut", JsValue::from_bool(true)),
     ]);
     let conflict_err = JsMaxentStressSolver::new(&graph, &conflict_opts).unwrap_err();

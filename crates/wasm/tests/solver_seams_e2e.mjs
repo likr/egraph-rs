@@ -64,11 +64,15 @@ function makeCircleCoords(n, radius = 1.0) {
   const probs = webPkg.computeFuzzySimplicialSet(pureKnn, 64, 1e-5);
   const lmRes = webPkg.computeRegularizedDogVaradhanLandmarks(grid, { numLandmarks: 6, seed: 42 });
 
-  for (const backend of ["ibFft", "barnesHut", "exact"]) {
+  for (const backend of [
+    eg.FieldRepulsionBackend.IbFft,
+    eg.FieldRepulsionBackend.BarnesHut,
+    eg.FieldRepulsionBackend.Exact,
+  ]) {
     const opts = { backend, iterations: 8, numLandmarks: 6, seed: 42 };
     const sRun = new eg.IbUmapSolver(grid, opts);
     const sStep = new eg.IbUmapSolver(grid, opts);
-    assert.equal(sRun.target, "layout2d");
+    assert.equal(sRun.target, eg.TargetKind.Layout2d);
     assert.equal(sRun.backend, backend);
     assert.equal(sRun.numNodes, 16);
     assert(sRun.numEdges > 0);
@@ -78,14 +82,14 @@ function makeCircleCoords(n, radius = 1.0) {
     const lRun = eg.Layout2d.fromCoords(initCoords);
     const lStep = eg.Layout2d.fromCoords(initCoords);
     const ptrBefore = lStep.coordsPtr();
-    assert.equal(sRun.run(lRun), "completed");
+    assert.equal(sRun.run(lRun), eg.SolverStatus.Completed);
     sStep.step(lStep);
     sStep.runSteps(lStep, 3);
     sStep.run(lStep);
     assert.equal(lStep.coordsPtr(), ptrBefore);
     assert.deepEqual(Array.from(lRun.coordsView()), Array.from(lStep.coordsView()));
     assert.equal(lRun.isAllFinite(), true);
-    if (backend === "ibFft") {
+    if (backend === eg.FieldRepulsionBackend.IbFft) {
       assert(sRun.totalFft2dCalls > 0);
     }
 
@@ -96,17 +100,17 @@ function makeCircleCoords(n, radius = 1.0) {
   }
 
   for (const [label, mk] of [
-    ["fromLandmarks", () => eg.IbUmapSolver.fromLandmarks(grid, lmRes, 32, { backend: "exact", iterations: 6, seed: 42 })],
-    ["fromKnn", () => eg.IbUmapSolver.fromKnn(pureKnn, { backend: "exact", iterations: 6, seed: 42 })],
-    ["fromFuzzySet", () => eg.IbUmapSolver.fromFuzzySet(probs, { backend: "exact", iterations: 6, seed: 42 })],
+    ["fromLandmarks", () => eg.IbUmapSolver.fromLandmarks(grid, lmRes, 32, { backend: eg.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 })],
+    ["fromKnn", () => eg.IbUmapSolver.fromKnn(pureKnn, { backend: eg.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 })],
+    ["fromFuzzySet", () => eg.IbUmapSolver.fromFuzzySet(probs, { backend: eg.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 })],
     [
       "fromFuzzySetWithDegrees",
-      () => eg.IbUmapSolver.fromFuzzySet(probs, new Uint32Array(16).fill(4), { backend: "exact", iterations: 6, seed: 42 }),
+      () => eg.IbUmapSolver.fromFuzzySet(probs, new Uint32Array(16).fill(4), { backend: eg.FieldRepulsionBackend.Exact, iterations: 6, seed: 42 }),
     ],
   ]) {
     const solver = mk();
     const layout = eg.Layout2d.fromCoords(initCoords);
-    assert.equal(solver.run(layout), "completed", label);
+    assert.equal(solver.run(layout), eg.SolverStatus.Completed, label);
     assert.equal(layout.isAllFinite(), true, label);
     solver.free();
     layout.free();
@@ -127,7 +131,7 @@ function makeCircleCoords(n, radius = 1.0) {
   const probs = webPkg.computeFuzzySimplicialSet(pureKnn, 64, 1e-5);
   const lmRes = webPkg.computeRegularizedDogVaradhanLandmarks(grid, { numLandmarks: 4, seed: 42 });
 
-  for (const badTarget of ["layout3d", "layoutNd", "manifold2d"]) {
+  for (const badTarget of [eg.TargetKind.Layout3d, eg.TargetKind.LayoutNd, eg.TargetKind.Manifold2d]) {
     assertErrorWithCode(
       () => new eg.IbUmapSolver(grid, { target: badTarget }),
       `IbUmapSolver target=${badTarget}`,
@@ -151,22 +155,22 @@ function makeCircleCoords(n, radius = 1.0) {
   }
 
   assertErrorWithCode(
-    () => new eg.IbUmapSolver(grid, { target: "unknown" }),
-    "IbUmapSolver unknown target",
+    () => new eg.IbUmapSolver(grid, { target: "layout2d" }),
+    "IbUmapSolver string target rejected",
     "InvalidInput",
   );
   assertErrorWithCode(
-    () => new eg.IbUmapSolver(grid, { backend: "unknownBackend" }),
-    "IbUmapSolver unknown backend",
+    () => new eg.IbUmapSolver(grid, { backend: "exact" }),
+    "IbUmapSolver string backend rejected",
     "InvalidInput",
   );
   assertErrorWithCode(
-    () => new eg.IbUmapSolver(grid, { backend: "barnesHut", theta: -0.1 }),
+    () => new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.BarnesHut, theta: -0.1 }),
     "IbUmapSolver negative theta",
     "InvalidInput",
   );
   assertErrorWithCode(
-    () => new eg.IbUmapSolver(grid, { backend: "barnesHut", theta: Number.NaN }),
+    () => new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.BarnesHut, theta: Number.NaN }),
     "IbUmapSolver NaN theta",
     "InvalidInput",
   );
@@ -191,12 +195,12 @@ function makeCircleCoords(n, radius = 1.0) {
     "InvalidInput",
   );
   assertErrorWithCode(
-    () => new eg.IbUmapSolver(grid, { backend: "ibFft", intervals: 0 }),
+    () => new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, intervals: 0 }),
     "IbUmapSolver zero intervals",
     "InvalidInput",
   );
   assertErrorWithCode(
-    () => eg.IbUmapSolver.fromFuzzySet(probs, [4, 4], { backend: "exact" }),
+    () => eg.IbUmapSolver.fromFuzzySet(probs, [4, 4], { backend: eg.FieldRepulsionBackend.Exact }),
     "IbUmapSolver.fromFuzzySet mismatched degrees",
     "DimensionMismatch",
   );
@@ -206,7 +210,7 @@ function makeCircleCoords(n, radius = 1.0) {
     "InvalidInput",
   );
 
-  const solver = new eg.IbUmapSolver(grid, { backend: "exact", iterations: 4 });
+  const solver = new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.Exact, iterations: 4 });
   const badLen = eg.Layout2d.zeros(4);
   assertErrorWithCode(() => solver.runSteps(badLen, 0), "IbUmapSolver length mismatch", "DimensionMismatch");
   badLen.free();
@@ -235,11 +239,15 @@ function makeCircleCoords(n, radius = 1.0) {
 {
   for (const n of [0, 1]) {
     const emptyGraph = eg.CsrGraph.fromEdgeList(n, new Uint32Array([]), null, { directed: false, sanitize: false });
-    for (const backend of ["ibFft", "barnesHut", "exact"]) {
+    for (const backend of [
+      eg.FieldRepulsionBackend.IbFft,
+      eg.FieldRepulsionBackend.BarnesHut,
+      eg.FieldRepulsionBackend.Exact,
+    ]) {
       const s = new eg.IbUmapSolver(emptyGraph, { backend, iterations: 4 });
       const l = eg.Layout2d.zeros(n);
       const status = s.run(l);
-      assert(status === "converged" || status === "completed");
+      assert(status === eg.SolverStatus.Converged || status === eg.SolverStatus.Completed);
       assert.equal(l.isAllFinite(), true);
       s.free();
       l.free();
@@ -248,20 +256,23 @@ function makeCircleCoords(n, radius = 1.0) {
   }
 
   const grid = makeGridGraph(4, 4);
-  const sZeroIter = new eg.IbUmapSolver(grid, { backend: "exact", iterations: 0 });
+  const sZeroIter = new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.Exact, iterations: 0 });
   assert.equal(sZeroIter.isFinished, true);
   const lZeroIter = eg.Layout2d.init(16, 17, 1.0);
   const snapZeroIter = Array.from(lZeroIter.coordsView());
-  assert.equal(sZeroIter.step(lZeroIter), "completed");
+  assert.equal(sZeroIter.step(lZeroIter), eg.SolverStatus.Completed);
   assert.deepEqual(Array.from(lZeroIter.coordsView()), snapZeroIter);
   lZeroIter.free();
   sZeroIter.free();
 
   const lZero = eg.Layout2d.zeros(16);
-  const sGrid = new eg.IbUmapSolver(grid, { backend: "ibFft", iterations: 15, numLandmarks: 8, seed: 42 });
-  assert.equal(sGrid.run(lZero), "completed");
+  const sGrid = new eg.IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, iterations: 15, numLandmarks: 8, seed: 42 });
+  assert.equal(sGrid.run(lZero), eg.SolverStatus.Completed);
   assert.equal(lZero.isAllFinite(), true);
-  const report = webPkg.evaluateMetrics(grid, lZero, ["neighborhoodPreservation2Hop", "scaleNormalizedStress"]);
+  const report = webPkg.evaluateMetrics(grid, lZero, [
+    eg.MetricTarget.NeighborhoodPreservation2Hop,
+    eg.MetricTarget.ScaleNormalizedStress,
+  ]);
   assert(report.neighborhoodPreservation2Hop > 0.25);
   assert(Number.isFinite(report.scaleNormalizedStress));
   report.free();
@@ -284,7 +295,7 @@ function makeCircleCoords(n, radius = 1.0) {
     "NonFiniteValue",
   );
   assertErrorWithCode(
-    () => new eg.LinLogSolver(gOverflow, { edgeWeightInfluence: 20.0, repulsionModel: "edgeRepulsion" }),
+    () => new eg.LinLogSolver(gOverflow, { edgeWeightInfluence: 20.0, repulsionModel: eg.LinLogRepulsion.EdgeRepulsion }),
     "LinLogSolver edgeWeightInfluence overflow",
     "NonFiniteValue",
   );
