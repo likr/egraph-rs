@@ -155,6 +155,6 @@ Best Practices
 Next Steps
 ----------
 
-* :doc:`02_layout_algorithms` - Learn about different layout algorithms
-* :doc:`03_drawing_and_visualization` - Explore coordinate buffers and visualization
-* :doc:`../examples/index` - See more complex examples
+* :doc:`02_initialization_and_stress_layouts` - Initialize coordinates and run stress/SGD layout solvers
+* :doc:`03_force_and_neighborhood_layouts` - Explore force-directed and neighborhood-preserving solvers
+* :doc:`../examples/index` - See complete v6 examples and interactive notebooks

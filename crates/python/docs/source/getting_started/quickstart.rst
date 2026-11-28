@@ -1,12 +1,12 @@
 Quick Start
 ===========
 
-This guide shows how to build a ``CsrGraph``, run v6 layout solvers, inspect zero-copy NumPy coordinates, and evaluate layout quality metrics.
+This guide shows how to build a ``CsrGraph``, run v6 layout solvers with typed enums, inspect zero-copy NumPy coordinates, and evaluate layout quality metrics.
 
-Your First v6 Graph Layout (``CsrGraph`` + ``TsNetSolver.pure_2hop``)
-----------------------------------------------------------------------
+Your First v6 Graph Layout (``CsrGraph`` + ``TsNetSolver.from_graph_partial_bfs``)
+----------------------------------------------------------------------------------
 
-Here is a minimal example creating a cycle graph directly from CSR arrays, initializing with normalized PivotMDS, optimizing with Track A ``TsNetSolver.pure_2hop``, and evaluating quality metrics:
+Here is a minimal example creating a cycle graph directly from CSR arrays, initializing with PivotMDS, optimizing with ``TsNetSolver.from_graph_partial_bfs``, and evaluating quality metrics:
 
 .. testcode:: python
 
@@ -18,13 +18,15 @@ Here is a minimal example creating a cycle graph directly from CSR arrays, initi
     indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
     graph = eg.CsrGraph.from_csr(indptr, indices)
 
-    # Initialize 2D layout using normalized PivotMDS
+    # Initialize 2D layout using PivotMDS
     layout = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
 
-    # Optimize with Track A Pure 1+2-Hop Adaptive tsNET
-    solver = eg.TsNetSolver.pure_2hop(
+    # Optimize with tsNET via partial BFS k-NN graph construction
+    solver = eg.TsNetSolver.from_graph_partial_bfs(
         graph,
-        backend="auto",
+        k=5,
+        uniform_perplexity=3.0,
+        backend=eg.TsNetBackend.Auto,
         stage_iterations=(30, 30, 40),
         seed=42,
     )
@@ -36,17 +38,25 @@ Here is a minimal example creating a cycle graph directly from CSR arrays, initi
     assert layout.is_all_finite()
 
     # Selectively evaluate SNS, NP2, and crossing number
-    report = eg.evaluate_metrics(graph, layout, ["sns", "np2", "crossing_number"])
+    report = eg.evaluate_metrics(
+        graph,
+        layout,
+        [
+            eg.MetricTarget.ScaleNormalizedStress,
+            eg.MetricTarget.NeighborhoodPreservation2Hop,
+            eg.MetricTarget.CrossingNumber,
+        ],
+    )
     print("Metric keys:", sorted(report.keys()))
 
 .. testoutput:: python
 
     Metric keys: ['crossing_number', 'neighborhood_preservation_2hop', 'scale_normalized_stress']
 
-Using Track B (``SgdSolver.sparse_barrier_dog``) and ``TFdpSolver``
--------------------------------------------------------------------
+Using ``SgdSolver.ortmann_sparse_stress`` and ``TFdpSolver``
+------------------------------------------------------------
 
-You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, including ``dtype="float32"`` for large-scale memory efficiency:
+You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, including ``Dtype.Float32`` for large-scale memory efficiency:
 
 .. testcode:: python
 
@@ -55,23 +65,34 @@ You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, includi
     edges = [(i, (i + 1) % 10) for i in range(10)] + [(0, 5), (2, 7)]
     graph = eg.CsrGraph.from_edges(10, edges, directed=False, sanitize=True)
 
-    # Track B: Regularized Chebyshev DoG + 3-tier Sparse Barrier SGD
-    layout_b = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
-    barrier = eg.SgdSolver.sparse_barrier_dog(graph, seed=42)
-    barrier.run(layout_b)
-    stats = barrier.dog_stats()
-    assert stats is not None and layout_b.is_all_finite()
+    # Ortmann Sparse Stress SGD
+    layout_sgd = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
+    sgd = eg.SgdSolver.ortmann_sparse_stress(
+        graph,
+        num_pivots=8,
+        pivot_strategy=eg.OrtmannPivotStrategy.MaxminSp,
+        iterations=60,
+        seed=42,
+    )
+    sgd.run(layout_sgd)
+    assert layout_sgd.is_all_finite()
 
     # Bounded Student-t FDP with ibFFT repulsion (float32)
-    layout_f32 = eg.pivot_mds_init(graph, num_pivots=6, seed=42, dtype="float32")
-    tfdp = eg.TFdpSolver(graph, backend="ibfft", iterations=50, seed=42, dtype="float32")
+    layout_f32 = eg.pivot_mds_init(graph, num_pivots=6, seed=42, dtype=eg.Dtype.Float32)
+    tfdp = eg.TFdpSolver(
+        graph,
+        backend=eg.FieldRepulsionBackend.IbFft,
+        iterations=50,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
     tfdp.run(layout_f32)
-    assert layout_f32.dtype == "float32" and layout_f32.is_all_finite()
-    print("Track B & t-FDP complete")
+    assert layout_f32.dtype == eg.Dtype.Float32 and layout_f32.is_all_finite()
+    print("Ortmann SGD & t-FDP complete")
 
 .. testoutput:: python
 
-    Track B & t-FDP complete
+    Ortmann SGD & t-FDP complete
 
 Working with NetworkX and SciPy CSR (``egraph.interop``)
 --------------------------------------------------------
@@ -96,15 +117,25 @@ In v6, use ``egraph.interop`` to convert NetworkX graphs, SciPy CSR matrices, or
     assert graph.num_edges == graph_sp.num_edges
 
     layout = eg.pivot_mds_init(graph, num_pivots=16, seed=42)
-    eg.TsNetSolver.pure_2hop(
+    eg.TsNetSolver.from_graph_partial_bfs(
         graph,
+        k=15,
+        uniform_perplexity=10.0,
+        backend=eg.TsNetBackend.Auto,
         stage_iterations=(30, 30, 40),
         seed=42,
     ).run(layout)
 
     coords = layout.coords(copy=False)
     pos = {node: (float(coords[i, 0]), float(coords[i, 1])) for i, node in enumerate(nodes)}
-    report = eg.evaluate_metrics(graph, layout, ["sns", "np2"])
+    report = eg.evaluate_metrics(
+        graph,
+        layout,
+        [
+            eg.MetricTarget.ScaleNormalizedStress,
+            eg.MetricTarget.NeighborhoodPreservation2Hop,
+        ],
+    )
     print("Interop nodes:", len(pos), "keys:", sorted(report.keys()))
 
 .. testoutput:: python
@@ -126,8 +157,8 @@ Every v6 solver exposes ``step(layout)`` and ``run_steps(layout, steps)`` for pr
 
     fa2.run_steps(layout, 10)
     assert fa2.iteration == 10 and not fa2.is_finished
-    fa2.run(layout)
-    assert fa2.is_finished
+    status = fa2.run(layout)
+    assert fa2.is_finished and status == eg.SolverStatus.Completed
     print("Finished iterations:", fa2.iteration)
 
 .. testoutput:: python
@@ -139,5 +170,6 @@ Next Steps
 
 * :doc:`overview` - Review v6 architecture and features
 * :doc:`migration_v6` - Migrate from v5 / legacy alpha APIs
-* :doc:`../examples/index` - Explore Track A, Track B, PRISM, FDEB, and manifold examples
+* :doc:`../tutorial/index` - Follow the 7-chapter published curriculum
+* :doc:`../examples/index` - Explore tsNET, t-FDP/ibUMAP/GUMAP, PRISM, FDEB, and manifold examples
 * :doc:`../api/index` - Full API reference
