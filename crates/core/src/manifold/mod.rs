@@ -2,11 +2,13 @@
 //! hyperboloid, Unit Sphere, and 2D Torus.
 
 mod layout;
+mod layout_ops;
 mod lorentz;
 mod lorentz_maps;
 mod lorentz_midpoint;
 mod lorentz_transport;
 mod metric;
+mod metric_ops;
 mod poincare;
 mod riemannian;
 mod spectral;
@@ -21,6 +23,8 @@ mod tests;
 mod tests_lorentz_and_metric;
 #[cfg(test)]
 mod tests_lorentz_extreme;
+#[cfg(test)]
+mod tests_metric_config;
 #[cfg(test)]
 mod tests_riemannian;
 #[cfg(test)]
@@ -46,8 +50,8 @@ pub use lorentz::{lorentz_distance, lorentz_exp_map, lorentz_log_map, lorentz_to
 pub use lorentz_midpoint::lorentz_einstein_midpoint;
 pub use metric::ManifoldMetric;
 pub use poincare::{
-    POINCARE_EPS_F32, POINCARE_EPS_F64, clamp_poincare_point, poincare_distance,
-    poincare_einstein_midpoint, poincare_exp_map, poincare_log_map, poincare_mobius_add,
+    clamp_poincare_point, poincare_distance, poincare_einstein_midpoint, poincare_exp_map,
+    poincare_log_map, poincare_mobius_add,
 };
 pub use spherical::{
     cartesian_to_spherical, project_spherical_coords, spherical_distance, spherical_exp_map,

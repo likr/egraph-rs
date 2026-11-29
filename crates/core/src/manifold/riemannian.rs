@@ -4,7 +4,9 @@ use crate::scalar::Scalar;
 
 use super::lorentz::{lorentz_distance_f64, lorentz_log_map};
 use super::lorentz_transport::lorentz_step_and_transport;
-use super::poincare::{clamp_poincare_point, poincare_distance, poincare_log_map};
+use super::poincare::{
+    clamp_poincare_point_with_eps, poincare_distance_with_eps, poincare_log_map_with_eps,
+};
 use super::spherical::{
     cartesian_to_spherical, project_spherical_coords, spherical_distance, spherical_log_map,
     unit_sphere_f64,
@@ -50,9 +52,10 @@ fn poincare_step_and_transport<S: Scalar>(
     y: S,
     d0: f64,
     d1: f64,
+    eps: f64,
     vec_opt: Option<&mut [f64]>,
 ) -> (S, S) {
-    let (cx, cy) = clamp_poincare_point(x, y);
+    let (cx, cy) = clamp_poincare_point_with_eps(x, y, eps);
     let theta = d0.hypot(d1);
     if theta <= 1e-15 {
         return (cx, cy);
@@ -79,13 +82,13 @@ fn poincare_step_and_transport<S: Scalar>(
     }
 
     if a_sq <= 1e-24 {
-        return clamp_poincare_point(S::from_f64(ux), S::from_f64(uy));
+        return clamp_poincare_point_with_eps(S::from_f64(ux), S::from_f64(uy), eps);
     }
     let num_x = xx + ux;
     let num_y = xy + uy;
     let rx = (num_x * a_r - num_y * a_i) / a_sq;
     let ry = (num_y * a_r + num_x * a_i) / a_sq;
-    clamp_poincare_point(S::from_f64(rx), S::from_f64(ry))
+    clamp_poincare_point_with_eps(S::from_f64(rx), S::from_f64(ry), eps)
 }
 
 fn spherical_step_and_transport<S: Scalar>(
@@ -157,9 +160,10 @@ fn step_point_f64<S: Scalar>(
 ) -> (S, S) {
     let m = layout.metric_ref();
     let s = m.scale;
+    let eps = layout.poincare_eps();
     match layout.kind() {
         ManifoldKind::HyperbolicPoincare => {
-            poincare_step_and_transport(x, y, delta0 / s, delta1 / s, vec_opt)
+            poincare_step_and_transport(x, y, delta0 / s, delta1 / s, eps, vec_opt)
         }
         ManifoldKind::HyperbolicLorentz => {
             lorentz_step_and_transport(x, y, delta0 / s, delta1 / s, vec_opt, true)
@@ -199,8 +203,11 @@ impl<S: Scalar> MetricSpace for ManifoldLayout2d<S> {
         let x2 = self.x()[j].to_f64();
         let y2 = self.y()[j].to_f64();
         let m = self.metric_ref();
+        let eps = self.poincare_eps();
         match self.kind() {
-            ManifoldKind::HyperbolicPoincare => m.scale * poincare_distance(x1, y1, x2, y2),
+            ManifoldKind::HyperbolicPoincare => {
+                m.scale * poincare_distance_with_eps(x1, y1, x2, y2, eps)
+            }
             ManifoldKind::HyperbolicLorentz => m.scale * lorentz_distance_f64(x1, y1, x2, y2),
             ManifoldKind::Spherical => m.scale * spherical_distance(x1, y1, x2, y2),
             ManifoldKind::Torus2d => {
@@ -315,9 +322,10 @@ impl<S: Scalar> RiemannianLayout for ManifoldLayout2d<S> {
         let x2 = x2s.to_f64();
         let y2 = y2s.to_f64();
         let m = self.metric_ref();
+        let eps = self.poincare_eps();
         match self.kind() {
             ManifoldKind::HyperbolicPoincare => {
-                let (vx, vy) = poincare_log_map(x1, y1, x2, y2);
+                let (vx, vy) = poincare_log_map_with_eps(x1, y1, x2, y2, eps);
                 out[0] = m.scale * vx;
                 out[1] = m.scale * vy;
             }
@@ -356,13 +364,15 @@ impl<S: Scalar> RiemannianLayout for ManifoldLayout2d<S> {
         let (x, y) =
             validate_index_and_point(self, i, "ManifoldLayout2d::parallel_transport_into")?;
         let s = self.metric_ref().scale;
+        let eps = self.poincare_eps();
         match self.kind() {
             ManifoldKind::Torus2d => {}
             ManifoldKind::Spherical => {
                 let _ = spherical_step_and_transport(x, y, delta[0] / s, delta[1] / s, Some(vec));
             }
             ManifoldKind::HyperbolicPoincare => {
-                let _ = poincare_step_and_transport(x, y, delta[0] / s, delta[1] / s, Some(vec));
+                let _ =
+                    poincare_step_and_transport(x, y, delta[0] / s, delta[1] / s, eps, Some(vec));
             }
             ManifoldKind::HyperbolicLorentz => {
                 let _ =

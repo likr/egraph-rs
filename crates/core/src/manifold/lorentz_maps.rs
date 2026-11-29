@@ -7,7 +7,8 @@ use super::lorentz::{
     lorentz_polar_scaled, lorentz_scaled_cross, lorentz_time_and_radius, lorentz_unit_and_log_r,
     scale_pow2,
 };
-use super::poincare::clamp_poincare_point;
+use super::metric::ManifoldMetric;
+use super::poincare::clamp_poincare_point_with_eps;
 
 /// Computes the Riemannian logarithmic map $\log_u(v)$ at $u = (x_1, y_1)$ pointing toward
 /// $v = (x_2, y_2)$ in the Lorentz boost orthonormal tangent frame `(e1, e2)`.
@@ -309,9 +310,9 @@ pub fn lorentz_exp_map<S: Scalar>(x: S, y: S, vx: S, vy: S) -> (S, S) {
 }
 
 /// Maps a spatial hyperboloid point `(x, y)` to Poincaré disk coordinates `(x/(1+t), y/(1+t))`,
-/// clamped strictly inside the open unit disk.
+/// clamped strictly inside `1 - eps`.
 #[inline]
-pub fn lorentz_to_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
+pub(super) fn lorentz_to_poincare_point_with_eps<S: Scalar>(x: S, y: S, eps: f64) -> (S, S) {
     let xf = x.to_f64();
     let yf = y.to_f64();
     if !xf.is_finite() || !yf.is_finite() {
@@ -324,9 +325,17 @@ pub fn lorentz_to_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
     let denom = 1.0 + t;
     if !denom.is_finite() {
         // When `r = hypot(x, y)` overflows `f64::MAX`, `x/(1+t)` equals the unit direction,
-        // which clamps strictly inside `1 - POINCARE_EPS`.
+        // which clamps strictly inside `1 - eps`.
         let (ux, uy, _, _) = lorentz_unit_and_log_r(xf, yf);
-        return clamp_poincare_point(S::from_f64(ux), S::from_f64(uy));
+        return clamp_poincare_point_with_eps(S::from_f64(ux), S::from_f64(uy), eps);
     }
-    clamp_poincare_point(S::from_f64(xf / denom), S::from_f64(yf / denom))
+    clamp_poincare_point_with_eps(S::from_f64(xf / denom), S::from_f64(yf / denom), eps)
+}
+
+/// Maps a spatial hyperboloid point `(x, y)` to Poincaré disk coordinates `(x/(1+t), y/(1+t))`,
+/// clamped strictly inside the open unit disk.
+#[inline]
+pub fn lorentz_to_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    lorentz_to_poincare_point_with_eps(x, y, eps)
 }

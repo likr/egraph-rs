@@ -102,12 +102,19 @@ fn test_lorentz_einstein_midpoint_and_to_poincare_layout() {
     let (mx_p, my_p) = poinc.poincare_centroid().unwrap();
     assert!((mx_lp - mx_p).abs() < 1e-11);
     assert!((my_lp - my_p).abs() < 1e-11);
+    let default_metric = ManifoldMetric::default();
     for (&px, &py) in poinc.x().iter().zip(poinc.y().iter()) {
-        assert!(px.hypot(py) <= 1.0 - POINCARE_EPS_F64 + 1e-12);
+        assert!(px.hypot(py) <= 1.0 - default_metric.poincare_eps_f64() + 1e-12);
     }
 
-    assert!((POINCARE_EPS_F64 - 1e-5).abs() < 1e-15);
-    assert!((POINCARE_EPS_F32 - 1e-4_f32).abs() < 1e-12);
+    assert_eq!(
+        default_metric.poincare_eps_f64().to_bits(),
+        1e-5_f64.to_bits()
+    );
+    assert_eq!(
+        default_metric.poincare_eps_f32().to_bits(),
+        1e-4_f32.to_bits()
+    );
 
     let sph = ManifoldLayout2d::<f64>::zeros(ManifoldKind::Spherical, 3);
     assert!(matches!(
@@ -293,10 +300,12 @@ fn test_lorentz_extreme_radius_distance_log_exp_and_poincare_projection() {
     assert!(rx.is_finite() && ry.is_finite() && lorentz_distance(rx, ry, 1.0, 0.0) > 100.0);
 
     // Extreme finite coordinates project to the Poincaré boundary disk, never `(0.0, 0.0)`.
+    let default_eps64 = ManifoldMetric::default().poincare_eps_f64();
+    let default_eps32 = ManifoldMetric::default().poincare_eps_f32();
     let (px, py) = lorentz_to_poincare_point(1.5e308_f64, 1.5e308);
     let p_norm = px.hypot(py);
     assert!(
-        px > 0.7 && py > 0.7 && (p_norm - (1.0 - POINCARE_EPS_F64)).abs() < 1e-12,
+        px > 0.7 && py > 0.7 && (p_norm - (1.0 - default_eps64)).abs() < 1e-12,
         "px={px}, py={py}, norm={p_norm}"
     );
     let lor_extreme = ManifoldLayout2d::<f64>::from_xy(
@@ -307,15 +316,15 @@ fn test_lorentz_extreme_radius_distance_log_exp_and_poincare_projection() {
     .unwrap();
     let poinc_extreme = lor_extreme.to_poincare_layout().unwrap();
     assert!(
-        (poinc_extreme.x()[0].hypot(poinc_extreme.y()[0]) - (1.0 - POINCARE_EPS_F64)).abs() < 1e-12
+        (poinc_extreme.x()[0].hypot(poinc_extreme.y()[0]) - (1.0 - default_eps64)).abs() < 1e-12
     );
-    assert!((poinc_extreme.x()[1] + (1.0 - POINCARE_EPS_F64)).abs() < 1e-12);
+    assert!((poinc_extreme.x()[1] + (1.0 - default_eps64)).abs() < 1e-12);
 
-    // f32 extreme finite coordinates stay finite and clamp strictly inside POINCARE_EPS_F32.
+    // f32 extreme finite coordinates stay finite and clamp strictly inside poincare_eps_f32.
     let d32 = lorentz_distance(1e38_f32, 0.0_f32, 1.0_f32, 0.0_f32);
     assert!(d32.is_finite() && d32 > 80.0);
     let (px32, py32) = lorentz_to_poincare_point(3.0e38_f32, 3.0e38_f32);
-    assert!(px32 > 0.7 && py32 > 0.7 && (px32.hypot(py32) - (1.0 - POINCARE_EPS_F32)).abs() < 1e-6);
+    assert!(px32 > 0.7 && py32 > 0.7 && (px32.hypot(py32) - (1.0 - default_eps32)).abs() < 1e-6);
 }
 
 #[test]

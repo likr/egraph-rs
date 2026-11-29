@@ -1,29 +1,22 @@
 use crate::error::{CoreError, CoreResult};
 use crate::scalar::Scalar;
 
-/// Maximum boundary margin enforced inside the open Poincaré unit disk (`f64`).
-pub const POINCARE_EPS_F64: f64 = 1e-5;
-/// Maximum boundary margin enforced inside the open Poincaré unit disk (`f32`).
-pub const POINCARE_EPS_F32: f32 = 1e-4;
+use super::metric::ManifoldMetric;
 
 #[inline]
-pub(super) fn poincare_max_radius<S: Scalar>() -> f64 {
-    if std::mem::size_of::<S>() == 4 {
-        1.0 - f64::from(POINCARE_EPS_F32)
-    } else {
-        1.0 - POINCARE_EPS_F64
-    }
+pub(super) fn poincare_max_radius_with_eps(eps: f64) -> f64 {
+    1.0 - eps
 }
 
 /// Clamps a point `(x, y)` strictly inside the open Poincaré unit disk (`||p|| <= 1 - eps`).
 #[inline]
-pub fn clamp_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
+pub(super) fn clamp_poincare_point_with_eps<S: Scalar>(x: S, y: S, eps: f64) -> (S, S) {
     let xf = x.to_f64();
     let yf = y.to_f64();
     if !xf.is_finite() || !yf.is_finite() {
         return (S::ZERO, S::ZERO);
     }
-    let max_r = poincare_max_radius::<S>();
+    let max_r = poincare_max_radius_with_eps(eps);
     let r = xf.hypot(yf);
     if r > max_r {
         (S::from_f64((xf / r) * max_r), S::from_f64((yf / r) * max_r))
@@ -32,11 +25,23 @@ pub fn clamp_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
     }
 }
 
-/// Computes the Poincaré disk Möbius (gyrovector) addition $a \oplus_M b = \frac{a + b}{1 + \bar{a} b}$
-/// in complex disk coordinates, clamping inputs and outputs inside the open unit disk.
-pub fn poincare_mobius_add<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
-    let (cx1, cy1) = clamp_poincare_point(x1, y1);
-    let (cx2, cy2) = clamp_poincare_point(x2, y2);
+/// Clamps a point `(x, y)` strictly inside the open Poincaré unit disk (`||p|| <= 1 - eps`).
+#[inline]
+pub fn clamp_poincare_point<S: Scalar>(x: S, y: S) -> (S, S) {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    clamp_poincare_point_with_eps(x, y, eps)
+}
+
+/// Computes the Poincaré disk Möbius addition using an explicit boundary margin `eps`.
+pub(super) fn poincare_mobius_add_with_eps<S: Scalar>(
+    x1: S,
+    y1: S,
+    x2: S,
+    y2: S,
+    eps: f64,
+) -> (S, S) {
+    let (cx1, cy1) = clamp_poincare_point_with_eps(x1, y1, eps);
+    let (cx2, cy2) = clamp_poincare_point_with_eps(x2, y2, eps);
     let ax = cx1.to_f64();
     let ay = cy1.to_f64();
     let bx = cx2.to_f64();
@@ -52,12 +57,22 @@ pub fn poincare_mobius_add<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
     }
     let rx = (num_x * den_r + num_y * den_i) / den_sq;
     let ry = (num_y * den_r - num_x * den_i) / den_sq;
-    clamp_poincare_point(S::from_f64(rx), S::from_f64(ry))
+    clamp_poincare_point_with_eps(S::from_f64(rx), S::from_f64(ry), eps)
 }
 
-/// Computes the closed-form Möbius-equivariant hyperbolic centroid (Einstein midpoint via the
-/// Lorentz hyperboloid lift) of Poincaré disk points `(xs, ys)`.
-pub fn poincare_einstein_midpoint<S: Scalar>(xs: &[S], ys: &[S]) -> CoreResult<(S, S)> {
+/// Computes the Poincaré disk Möbius (gyrovector) addition $a \oplus_M b = \frac{a + b}{1 + \bar{a} b}$
+/// in complex disk coordinates, clamping inputs and outputs inside the open unit disk.
+pub fn poincare_mobius_add<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    poincare_mobius_add_with_eps(x1, y1, x2, y2, eps)
+}
+
+/// Computes the Poincaré disk Einstein midpoint using an explicit boundary margin `eps`.
+pub(super) fn poincare_einstein_midpoint_with_eps<S: Scalar>(
+    xs: &[S],
+    ys: &[S],
+    eps: f64,
+) -> CoreResult<(S, S)> {
     if xs.len() != ys.len() {
         return Err(CoreError::dimension_mismatch(
             xs.len(),
@@ -76,7 +91,7 @@ pub fn poincare_einstein_midpoint<S: Scalar>(xs: &[S], ys: &[S]) -> CoreResult<(
         if !x.is_finite() || !y.is_finite() {
             return Err(CoreError::non_finite("poincare_einstein_midpoint"));
         }
-        let (cx, cy) = clamp_poincare_point(x, y);
+        let (cx, cy) = clamp_poincare_point_with_eps(x, y, eps);
         let px = cx.to_f64();
         let py = cy.to_f64();
         let r2 = px * px + py * py;
@@ -96,16 +111,24 @@ pub fn poincare_einstein_midpoint<S: Scalar>(xs: &[S], ys: &[S]) -> CoreResult<(
     if denom_back <= 0.0 || !denom_back.is_finite() {
         return Ok((S::ZERO, S::ZERO));
     }
-    Ok(clamp_poincare_point(
+    Ok(clamp_poincare_point_with_eps(
         S::from_f64(sx_avg / denom_back),
         S::from_f64(sy_avg / denom_back),
+        eps,
     ))
 }
 
-/// Computes the Poincaré disk hyperbolic geodesic distance between `(x1, y1)` and `(x2, y2)`.
-pub fn poincare_distance<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> S {
-    let (u0, u1) = clamp_poincare_point(x1, y1);
-    let (v0, v1) = clamp_poincare_point(x2, y2);
+/// Computes the closed-form Möbius-equivariant hyperbolic centroid (Einstein midpoint via the
+/// Lorentz hyperboloid lift) of Poincaré disk points `(xs, ys)`.
+pub fn poincare_einstein_midpoint<S: Scalar>(xs: &[S], ys: &[S]) -> CoreResult<(S, S)> {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    poincare_einstein_midpoint_with_eps(xs, ys, eps)
+}
+
+/// Computes the Poincaré disk hyperbolic geodesic distance using an explicit boundary margin `eps`.
+pub(super) fn poincare_distance_with_eps<S: Scalar>(x1: S, y1: S, x2: S, y2: S, eps: f64) -> S {
+    let (u0, u1) = clamp_poincare_point_with_eps(x1, y1, eps);
+    let (v0, v1) = clamp_poincare_point_with_eps(x2, y2, eps);
     let ux = u0.to_f64();
     let uy = u1.to_f64();
     let vx = v0.to_f64();
@@ -119,13 +142,16 @@ pub fn poincare_distance<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> S {
     S::from_f64(arg.acosh())
 }
 
-/// Computes the Poincaré disk logarithmic map $\log_x(y)$ in the tangent space at `x = (x1, y1)`.
-///
-/// The returned vector points toward `y = (x2, y2)` via the Möbius translation $-x \oplus y$
-/// and has Euclidean norm equal to [`poincare_distance`].
-pub fn poincare_log_map<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
-    let (cx1, cy1) = clamp_poincare_point(x1, y1);
-    let (cx2, cy2) = clamp_poincare_point(x2, y2);
+/// Computes the Poincaré disk hyperbolic geodesic distance between `(x1, y1)` and `(x2, y2)`.
+pub fn poincare_distance<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> S {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    poincare_distance_with_eps(x1, y1, x2, y2, eps)
+}
+
+/// Computes the Poincaré disk logarithmic map using an explicit boundary margin `eps`.
+pub(super) fn poincare_log_map_with_eps<S: Scalar>(x1: S, y1: S, x2: S, y2: S, eps: f64) -> (S, S) {
+    let (cx1, cy1) = clamp_poincare_point_with_eps(x1, y1, eps);
+    let (cx2, cy2) = clamp_poincare_point_with_eps(x2, y2, eps);
     let xx = cx1.to_f64();
     let xy = cy1.to_f64();
     let yx = cx2.to_f64();
@@ -151,10 +177,18 @@ pub fn poincare_log_map<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
     (S::from_f64(zx * scale), S::from_f64(zy * scale))
 }
 
-/// Computes the Poincaré disk exponential map $\exp_x(v)$ advancing `x = (x, y)` by tangent
-/// vector `v = (vx, vy)` and clamping the result inside the open unit disk.
-pub fn poincare_exp_map<S: Scalar>(x: S, y: S, vx: S, vy: S) -> (S, S) {
-    let (cx, cy) = clamp_poincare_point(x, y);
+/// Computes the Poincaré disk logarithmic map $\log_x(y)$ in the tangent space at `x = (x1, y1)`.
+///
+/// The returned vector points toward `y = (x2, y2)` via the Möbius translation $-x \oplus y$
+/// and has Euclidean norm equal to [`poincare_distance`].
+pub fn poincare_log_map<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> (S, S) {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    poincare_log_map_with_eps(x1, y1, x2, y2, eps)
+}
+
+/// Computes the Poincaré disk exponential map using an explicit boundary margin `eps`.
+pub(super) fn poincare_exp_map_with_eps<S: Scalar>(x: S, y: S, vx: S, vy: S, eps: f64) -> (S, S) {
+    let (cx, cy) = clamp_poincare_point_with_eps(x, y, eps);
     let xx = cx.to_f64();
     let xy = cy.to_f64();
     let vxf = vx.to_f64();
@@ -175,9 +209,16 @@ pub fn poincare_exp_map<S: Scalar>(x: S, y: S, vx: S, vy: S) -> (S, S) {
     let den_i = xx * uy - xy * ux;
     let den_sq = den_r * den_r + den_i * den_i;
     if den_sq <= 1e-24 {
-        return clamp_poincare_point(S::from_f64(ux), S::from_f64(uy));
+        return clamp_poincare_point_with_eps(S::from_f64(ux), S::from_f64(uy), eps);
     }
     let rx = (num_x * den_r + num_y * den_i) / den_sq;
     let ry = (num_y * den_r - num_x * den_i) / den_sq;
-    clamp_poincare_point(S::from_f64(rx), S::from_f64(ry))
+    clamp_poincare_point_with_eps(S::from_f64(rx), S::from_f64(ry), eps)
+}
+
+/// Computes the Poincaré disk exponential map $\exp_x(v)$ advancing `x = (x, y)` by tangent
+/// vector `v = (vx, vy)` and clamping the result inside the open unit disk.
+pub fn poincare_exp_map<S: Scalar>(x: S, y: S, vx: S, vy: S) -> (S, S) {
+    let eps = ManifoldMetric::default().poincare_eps::<S>();
+    poincare_exp_map_with_eps(x, y, vx, vy, eps)
 }
