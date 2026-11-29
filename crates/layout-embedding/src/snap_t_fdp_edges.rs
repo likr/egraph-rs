@@ -1,8 +1,10 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 
 pub(crate) type SnapEdgeBuffers = (Vec<u32>, Vec<u32>, Option<Vec<f32>>);
 
-pub(crate) fn extract_snap_edges<W: Scalar>(graph: &CsrGraph<W>) -> CoreResult<SnapEdgeBuffers> {
+pub(crate) fn extract_snap_edges<W: EdgeWeight>(
+    graph: &CsrGraph<W>,
+) -> CoreResult<SnapEdgeBuffers> {
     let n = graph.num_nodes();
     if n <= 1 || graph.nnz() == 0 {
         return Ok((Vec::new(), Vec::new(), None));
@@ -26,7 +28,7 @@ pub(crate) fn extract_snap_edges<W: Scalar>(graph: &CsrGraph<W>) -> CoreResult<S
                     eu.push(u_u32);
                     ev.push(v);
                     if let (Some(ws_out), Some(ws_in)) = (ew_mut.as_mut(), weights_opt) {
-                        ws_out.push(ws_in[pos].to_f32());
+                        ws_out.push(ws_in[pos].weight_to_f64() as f32);
                     }
                 }
             }
@@ -46,7 +48,7 @@ pub(crate) fn extract_snap_edges<W: Scalar>(graph: &CsrGraph<W>) -> CoreResult<S
                     continue;
                 }
                 let (a, b) = if u_u32 < v { (u_u32, v) } else { (v, u_u32) };
-                raw.push((a, b, w.to_f32()));
+                raw.push((a, b, w.weight_to_f64() as f32));
             }
         }
         raw.sort_unstable_by(|x, y| x.0.cmp(&y.0).then_with(|| x.1.cmp(&y.1)));

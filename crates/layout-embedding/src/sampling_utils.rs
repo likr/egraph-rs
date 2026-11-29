@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, RiemannianLayout, Scalar, VisitStamp,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, RiemannianLayout, VisitStamp,
 };
 
 pub(crate) const MAX_PACKED_NODES: usize = 1usize << 31;
@@ -85,16 +85,16 @@ impl AliasTable {
     }
 }
 
-pub(crate) fn validate_graph_weights<W: Scalar>(
+pub(crate) fn validate_graph_weights<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     ctx: &'static str,
 ) -> CoreResult<()> {
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            if !w.is_finite() {
+            if !w.weight_is_finite() {
                 return Err(CoreError::non_finite(ctx));
             }
-            if w.to_f64() < 0.0 {
+            if w.weight_to_f64() < 0.0 {
                 return Err(CoreError::invalid_input(format!(
                     "{ctx}: edge weights must be non-negative"
                 )));
@@ -224,7 +224,7 @@ pub(crate) fn build_symmetric_csr_from_sorted_pairs(
 }
 
 /// Extracts canonical deduplicated undirected 1-hop edges `(u, v, weight)` (`u < v`) from `graph`.
-pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
+pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> Vec<(u32, u32, f64)> {
     let n = graph.num_nodes();
@@ -249,7 +249,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
                 }
                 prev_v = Some(v);
                 if u32_u < v {
-                    let w = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+                    let w = weights_opt.map_or(1.0, |ws| ws[pos].weight_to_f64());
                     edges.push((u32_u, v, w));
                 }
             }
@@ -271,7 +271,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
                 continue;
             }
             let (a, b) = if u32_u < v { (u32_u, v) } else { (v, u32_u) };
-            let w = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+            let w = weights_opt.map_or(1.0, |ws| ws[pos].weight_to_f64());
             raw.push((a, b, w));
         }
     }
@@ -292,7 +292,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
 
 pub(crate) type CanonicalPositiveGraph = (CsrGraph<f64>, Vec<(u32, u32, f64)>);
 
-pub(crate) fn build_positive_canonical_csr<W: Scalar>(
+pub(crate) fn build_positive_canonical_csr<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<CanonicalPositiveGraph> {
     let n = graph.num_nodes();

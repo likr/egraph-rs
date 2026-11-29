@@ -23,7 +23,7 @@ mod umst;
 pub use umst::{extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted};
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_layout_sgd::{SgdPairBuffer, SgdScheduleConfig, SgdSolver};
 use egraph_layout_stress::{EuclideanPcg, StressMajorizationConfig, StressMajorizationSolver};
@@ -290,7 +290,7 @@ fn build_apsp_distance_matrix(backbone_csr: &CsrGraph<f64>) -> CoreResult<Vec<f6
 
 impl<S: Scalar> BackboneSolver<S> {
     /// Extracts the quadrilateral Simmelian backbone from `graph` and initializes the layout solver.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: BackboneConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: BackboneConfig) -> CoreResult<Self> {
         config.validate()?;
         let n = graph.num_nodes();
         let backbone = extract_quadrilateral_backbone(graph, &config)?;

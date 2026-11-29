@@ -15,7 +15,7 @@ pub use config::{SfcConfig, SfcCurveKind};
 use std::marker::PhantomData;
 
 use config::MAX_SFC_ORDER;
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, Layout2d, LayoutGenerator, Scalar};
 use ordering::{canonical_undirected_graph, compute_community_vertex_order};
 
 /// One-shot community-ordered Space-Filling Curve (`SFC`) layout generator implementing
@@ -44,7 +44,7 @@ impl<S: Scalar, W> Clone for SfcLayout<'_, S, W> {
     }
 }
 
-impl<'a, S: Scalar, W: Scalar> SfcLayout<'a, S, W> {
+impl<'a, S: Scalar, W: EdgeWeight> SfcLayout<'a, S, W> {
     /// Creates an [`SfcLayout`] generator with default [`SfcConfig`] on `graph`.
     pub fn new(graph: &'a CsrGraph<W>) -> Self {
         Self {
@@ -122,7 +122,7 @@ impl<S: Scalar, W> SfcLayout<'_, S, W> {
     }
 }
 
-impl<S: Scalar, W: Scalar> LayoutGenerator for SfcLayout<'_, S, W> {
+impl<S: Scalar, W: EdgeWeight> LayoutGenerator for SfcLayout<'_, S, W> {
     type Output = Layout2d<S>;
 
     fn generate(&mut self) -> CoreResult<Self::Output> {
@@ -135,7 +135,7 @@ impl<S: Scalar, W: Scalar> LayoutGenerator for SfcLayout<'_, S, W> {
         }
         if let Some(ws) = self.graph.weights() {
             for &w in ws {
-                let wf = w.to_f64();
+                let wf = w.weight_to_f64();
                 if !wf.is_finite() {
                     return Err(CoreError::non_finite("SfcLayout::graph::weights"));
                 }

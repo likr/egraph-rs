@@ -1,7 +1,7 @@
 //! Pure-Rust two-phase multi-level Louvain community detection using flat CSR and
 //! `VisitStamp` accumulators (zero `HashMap` in inner loops or aggregation).
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, Scalar};
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
 
@@ -168,7 +168,7 @@ impl Louvain {
     }
 
     /// Runs Louvain community detection and returns the specialized [`LouvainResult`].
-    pub fn run<W: Scalar>(&self, graph: &CsrGraph<W>) -> CoreResult<LouvainResult> {
+    pub fn run<W: EdgeWeight>(&self, graph: &CsrGraph<W>) -> CoreResult<LouvainResult> {
         louvain(graph, &self.config)
     }
 }

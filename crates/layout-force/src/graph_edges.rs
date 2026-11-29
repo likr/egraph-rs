@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 
 /// Extracts canonical sorted loopless undirected edges `(edges_u, edges_v, edges_w)` and
 /// per-vertex degrees from a weighted or unweighted [`CsrGraph<W>`].
 #[allow(clippy::type_complexity)]
-pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
+pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     context: &'static str,
 ) -> CoreResult<(usize, Vec<u32>, Vec<u32>, Vec<f64>, Vec<usize>)> {
@@ -13,7 +13,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
     }
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            let wf = w.to_f64();
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite(context));
             }
@@ -40,7 +40,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
                 if u32_u < v_u32 {
                     edges_u.push(u32_u);
                     edges_v.push(v_u32);
-                    edges_w.push(ws.map_or(1.0, |w| w[pos].to_f64()));
+                    edges_w.push(ws.map_or(1.0, |w| w[pos].weight_to_f64()));
                 }
             }
         }
@@ -59,7 +59,7 @@ pub(crate) fn extract_canonical_undirected_edges<W: Scalar>(
                 } else {
                     (v_u32, u32_u)
                 };
-                raw.push((a, b, ws.map_or(1.0, |w| w[pos].to_f64())));
+                raw.push((a, b, ws.map_or(1.0, |w| w[pos].weight_to_f64())));
             }
         }
         raw.sort_unstable_by_key(|x| (x.0, x.1));

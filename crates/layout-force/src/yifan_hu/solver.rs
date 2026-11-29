@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EuclideanLayout, EuclideanStorageRef,
-    IterativeSolver, Layout2d, Scalar, SolverStatus, VisitStamp,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, EuclideanLayout,
+    EuclideanStorageRef, IterativeSolver, Layout2d, SolverStatus, VisitStamp,
 };
 
 use crate::backend::DefaultForceBackend;
@@ -108,7 +108,7 @@ where
 {
     /// Constructs a [`YifanHuSolver`] with the default backend `B::default()` and builds its
     /// `EC + MIVS` coarsening hierarchy.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: YifanHuConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: YifanHuConfig) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
@@ -126,7 +126,7 @@ where
 {
     /// Constructs a [`YifanHuSolver`] with an explicit repulsion `backend` and builds its
     /// `EC + MIVS` coarsening hierarchy.
-    pub fn with_backend<W: Scalar>(
+    pub fn with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: YifanHuConfig,
         backend: B,

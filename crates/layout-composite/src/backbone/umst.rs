@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreResult, CsrGraph, EdgeWeight};
 
 use super::simmelian::{
     SimpleUndirectedGraph, WEIGHT_TIE_EPS, build_simple_undirected_graph,
@@ -53,7 +53,7 @@ impl DisjointSet {
 /// applies tie-invariant Simmelian prefix-Jaccard reweighting $w(u, v)$, computes the
 /// bucketed Union of Maximum Spanning Trees (`UMST`), and merges `E_UMST` with the top
 /// `config.retain_ratio` fraction of edges.
-pub fn extract_quadrilateral_backbone<W: Scalar>(
+pub fn extract_quadrilateral_backbone<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     config: &BackboneConfig,
 ) -> CoreResult<BackboneResult> {

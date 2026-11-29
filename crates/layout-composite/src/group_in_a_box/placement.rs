@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, IterativeSolver, Layout2d, Scalar};
+use egraph_core::{CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar};
 use egraph_layout_force::{
     ForceBackend, FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver, YifanHuConfig,
     YifanHuSolver,
@@ -141,7 +141,7 @@ pub(super) fn build_unweighted_induced_subgraph<W>(
     CsrGraph::<f64>::from_unweighted_edges(nodes.len(), &sub_edges, directed, true)
 }
 
-pub(super) fn build_intra_solver<W: Scalar>(
+pub(super) fn build_intra_solver<W: EdgeWeight>(
     sub_g: &CsrGraph<W>,
     m: usize,
     has_edges: bool,

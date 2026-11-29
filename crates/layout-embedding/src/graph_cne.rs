@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, RiemannianLayout,
-    Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    RiemannianLayout, SolverStatus,
 };
 use egraph_neighborhood::graph_row_normalized_probabilities;
 
@@ -39,7 +39,7 @@ pub struct GraphCneSolver<L: RiemannianLayout = Layout2d<f64>> {
 
 impl<L: RiemannianLayout> GraphCneSolver<L> {
     /// Constructs a `GraphCneSolver` from `graph` and `config`.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: GraphCneConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: GraphCneConfig) -> CoreResult<Self> {
         config.validate()?;
         validate_graph_weights(graph, "GraphCneSolver::new")?;
 

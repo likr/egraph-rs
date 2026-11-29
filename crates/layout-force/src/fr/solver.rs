@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, RiemannianLayout,
-    Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    RiemannianLayout, SolverStatus,
 };
 
 use crate::backend::DefaultFrBackend;
@@ -136,7 +136,7 @@ where
     B: FrRepulsion<L> + Default,
 {
     /// Constructs a [`FruchtermanReingoldSolver`] with the default backend `B::default()`.
-    pub fn new<W: Scalar>(
+    pub fn new<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: FruchtermanReingoldConfig,
     ) -> CoreResult<Self> {
@@ -160,7 +160,7 @@ where
 {
     /// Constructs a [`FruchtermanReingoldSolver`] from a [`CsrGraph`], [`FruchtermanReingoldConfig`],
     /// and explicit `backend`.
-    pub fn with_backend<W: Scalar>(
+    pub fn with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: FruchtermanReingoldConfig,
         backend: B,

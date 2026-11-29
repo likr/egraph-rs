@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 use egraph_neighborhood::DogVaradhanLandmarks;
 
@@ -119,7 +119,7 @@ fn validate_pacmap_external_landmarks(
     Ok(())
 }
 
-pub(crate) fn build_pacmap_data<W: Scalar>(
+pub(crate) fn build_pacmap_data<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     config: &PacmapGraphConfig,
     ext_landmarks: Option<PacmapExternalLandmarks<'_>>,

@@ -26,7 +26,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, RiemannianLayout, Scalar,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, RiemannianLayout,
     SolverStatus,
 };
 
@@ -137,7 +137,7 @@ where
     /// Constructs a [`StressMajorizationSolver`] using `B::default()` by computing all-pairs
     /// shortest paths via `BfsWorkspace` (unweighted) or `DijkstraWorkspace` (weighted).
     #[inline]
-    pub fn new<W: Scalar>(
+    pub fn new<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
@@ -147,7 +147,7 @@ where
     /// Constructs a [`StressMajorizationSolver`] using `B::default()` by computing all-pairs
     /// shortest paths via `BfsWorkspace` (unweighted) or `DijkstraWorkspace` (weighted).
     #[inline]
-    pub fn from_graph<W: Scalar>(
+    pub fn from_graph<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
@@ -187,7 +187,7 @@ where
     /// Constructs a [`StressMajorizationSolver`] with an explicit strategy `strategy` by computing
     /// all-pairs shortest paths via `BfsWorkspace` or `DijkstraWorkspace`.
     #[inline]
-    pub fn new_with_strategy<W: Scalar>(
+    pub fn new_with_strategy<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: StressMajorizationConfig,
         strategy: B,
@@ -197,7 +197,7 @@ where
 
     /// Constructs a [`StressMajorizationSolver`] with an explicit strategy `strategy` by computing
     /// all-pairs shortest paths via `BfsWorkspace` or `DijkstraWorkspace`.
-    pub fn from_graph_with_strategy<W: Scalar>(
+    pub fn from_graph_with_strategy<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: StressMajorizationConfig,
         strategy: B,
@@ -259,7 +259,7 @@ where
     /// Convenience alias for [`from_graph_with_strategy`](Self::from_graph_with_strategy) with
     /// [`GeodesicGradient`].
     #[inline]
-    pub fn from_graph_riemannian<W: Scalar>(
+    pub fn from_graph_riemannian<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {

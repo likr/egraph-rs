@@ -28,6 +28,8 @@ mod snap_t_fdp_edges;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
+mod tests_edge_weight;
+#[cfg(test)]
 mod tests_negative_sampling;
 #[cfg(test)]
 mod tests_pacmap_basic;

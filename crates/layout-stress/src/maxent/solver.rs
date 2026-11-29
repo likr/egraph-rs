@@ -3,7 +3,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, IterativeSolver, Layout2d, Scalar,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, IterativeSolver, Layout2d,
     SolverStatus,
 };
 use egraph_linalg::CsrMatrix;
@@ -133,13 +133,13 @@ where
     /// weights $w_{ij} = d_{ij}^{-2}$. Zero-weight edges and self-loops are skipped; directed
     /// reciprocal edges are canonicalized using the minimum positive edge length.
     #[inline]
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: MaxentStressConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: MaxentStressConfig) -> CoreResult<Self> {
         Self::from_graph_with_backend(graph, config, B::default())
     }
 
     /// Constructs a [`MaxentStressSolver`] for `graph` using `config` and `B::default()`.
     #[inline]
-    pub fn from_graph<W: Scalar>(
+    pub fn from_graph<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: MaxentStressConfig,
     ) -> CoreResult<Self> {
@@ -164,7 +164,7 @@ where
 {
     /// Constructs a [`MaxentStressSolver`] for `graph` with an explicit repulsion backend.
     #[inline]
-    pub fn new_with_backend<W: Scalar>(
+    pub fn new_with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: MaxentStressConfig,
         backend: B,
@@ -173,7 +173,7 @@ where
     }
 
     /// Constructs a [`MaxentStressSolver`] for `graph` with an explicit repulsion backend.
-    pub fn from_graph_with_backend<W: Scalar>(
+    pub fn from_graph_with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: MaxentStressConfig,
         backend: B,
@@ -189,7 +189,7 @@ where
 
         if let Some(ws) = graph.weights() {
             for &w in ws {
-                let wf = w.to_f64();
+                let wf = w.weight_to_f64();
                 if !wf.is_finite() {
                     return Err(CoreError::non_finite("MaxentStressSolver::graph::weights"));
                 }

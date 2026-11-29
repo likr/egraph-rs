@@ -21,7 +21,7 @@ mod tree_expand;
 
 use coding_tree::compute_sel_weights;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_layout_force::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use egraph_layout_neighbor::{TFdpBackend2d, TFdpConfig, TFdpSolver};
@@ -212,7 +212,7 @@ pub struct SelLayoutSolver<S: Scalar = f64> {
 
 impl<S: Scalar> SelLayoutSolver<S> {
     /// Constructs a [`SelLayoutSolver`] from a [`CsrGraph`] and [`SelConfig`].
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: SelConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: SelConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_uv, orig_weights) = extract_canonical_undirected_edges(graph)?;
         Self::from_canonical_edges(n, edges_uv, orig_weights, config)
@@ -404,7 +404,7 @@ pub(super) fn map_entropy_weight(entropy: f64, se_target: f64, mapping: SelWeigh
 }
 
 #[allow(clippy::type_complexity)]
-fn extract_canonical_undirected_edges<W: Scalar>(
+fn extract_canonical_undirected_edges<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<(usize, Vec<(u32, u32)>, Vec<f64>)> {
     let n = graph.num_nodes();
@@ -413,7 +413,7 @@ fn extract_canonical_undirected_edges<W: Scalar>(
     }
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            let wf = w.to_f64();
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite("SelLayoutSolver::graph_weights"));
             }
@@ -439,7 +439,7 @@ fn extract_canonical_undirected_edges<W: Scalar>(
             } else {
                 (v_u32, u32_u)
             };
-            raw.push((a, b, ws.map_or(1.0, |w| w[pos].to_f64())));
+            raw.push((a, b, ws.map_or(1.0, |w| w[pos].weight_to_f64())));
         }
     }
     raw.sort_unstable_by_key(|x| (x.0, x.1));

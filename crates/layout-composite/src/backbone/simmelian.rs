@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, VisitStamp};
 
 pub(super) const WEIGHT_TIE_EPS: f64 = 1e-12;
 
@@ -11,7 +11,7 @@ pub(super) struct SimpleUndirectedGraph {
     pub(super) adj_edge_id: Vec<u32>,
 }
 
-pub(super) fn build_simple_undirected_graph<W: Scalar>(
+pub(super) fn build_simple_undirected_graph<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<SimpleUndirectedGraph> {
     if graph.is_directed() {
@@ -25,7 +25,7 @@ pub(super) fn build_simple_undirected_graph<W: Scalar>(
     }
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            let wf = w.to_f64();
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite("backbone::graph_weights"));
             }
@@ -45,7 +45,7 @@ pub(super) fn build_simple_undirected_graph<W: Scalar>(
             let row_start = start_u32 as usize;
             for (offset, &v_u32) in graph.neighbors(u).iter().enumerate() {
                 if u32_u < v_u32 {
-                    weighted_edges.push((u32_u, v_u32, ws[row_start + offset].to_f64()));
+                    weighted_edges.push((u32_u, v_u32, ws[row_start + offset].weight_to_f64()));
                 }
             }
         }

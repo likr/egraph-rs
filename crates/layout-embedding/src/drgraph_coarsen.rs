@@ -1,6 +1,6 @@
 use egraph_clustering::coarsen_graph;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar, SolverStatus, VisitStamp,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, SolverStatus, VisitStamp,
 };
 use egraph_linalg::DijkstraWorkspace;
 use egraph_neighborhood::graph_row_normalized_probabilities;
@@ -77,7 +77,7 @@ pub(crate) fn compute_drgraph_similarities(
             for pos in start..end {
                 let j = sym_graph.indices()[pos];
                 if (j as usize) != i {
-                    let d = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+                    let d = weights_opt.map_or(1.0, |ws| ws[pos]);
                     if d.is_finite() && d > 0.0 {
                         nbr_dists.push((j, d));
                     }
@@ -192,7 +192,7 @@ fn build_level_reps(num_nodes: usize, levels: &[DrGraphLevel]) -> Vec<Vec<u32>> 
     reps_by_level
 }
 
-pub(crate) fn build_drgraph_hierarchy<W: Scalar>(
+pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     config: &DrGraphConfig,
 ) -> CoreResult<BuiltDrGraphHierarchy> {

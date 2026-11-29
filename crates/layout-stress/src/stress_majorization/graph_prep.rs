@@ -1,16 +1,16 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 
 use super::config::StressMajorizationConfig;
 
-pub(super) fn apsp_from_weighted_graph<W: Scalar>(
+pub(super) fn apsp_from_weighted_graph<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     config: &StressMajorizationConfig,
 ) -> CoreResult<(usize, Vec<f64>)> {
     config.validate()?;
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            let wf = w.to_f64();
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite(
                     "StressMajorizationSolver::from_graph::weights",

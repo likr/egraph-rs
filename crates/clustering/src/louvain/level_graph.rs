@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 
 /// Compact internal super-graph representation supporting weighted self-loops across passes.
 pub(super) struct WeightedLevelGraph {
@@ -12,7 +12,7 @@ pub(super) struct WeightedLevelGraph {
 }
 
 impl WeightedLevelGraph {
-    pub(super) fn from_csr<W: Scalar>(graph: &CsrGraph<W>) -> CoreResult<Self> {
+    pub(super) fn from_csr<W: EdgeWeight>(graph: &CsrGraph<W>) -> CoreResult<Self> {
         let n = graph.num_nodes();
         let mut degrees = vec![0.0_f64; n];
         let mut weights = Vec::with_capacity(graph.nnz());
@@ -24,7 +24,7 @@ impl WeightedLevelGraph {
                 let end = graph.indptr()[u + 1] as usize;
                 let mut sum = 0.0_f64;
                 for &w in &ws[start..end] {
-                    let wf = w.to_f64();
+                    let wf = w.weight_to_f64();
                     if !wf.is_finite() {
                         return Err(CoreError::non_finite("louvain::graph::weights"));
                     }

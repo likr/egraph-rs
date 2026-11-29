@@ -21,7 +21,7 @@ use box_layout::{
     build_treemap_boxes, compute_force_directed_boxes, compute_force_directed_boxes_unweighted,
 };
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use placement::{
     ClusterState, build_intra_solver, build_unweighted_induced_subgraph, canonical_cluster_groups,
@@ -47,7 +47,7 @@ pub struct GroupInABoxSolver<S: Scalar = f64> {
 impl<S: Scalar> GroupInABoxSolver<S> {
     /// Constructs a [`GroupInABoxSolver`] sizing each cluster box proportionally to its vertex
     /// count (`node_count`).
-    pub fn new<W: Scalar>(
+    pub fn new<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         labels: &[u32],
         config: GroupInABoxConfig,
@@ -62,7 +62,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     /// `cluster_weights` must have length equal to the number of distinct cluster labels in
     /// `labels` and is indexed by canonical first-appearance cluster order (matching the
     /// order of [`GroupInABoxSolver::boxes`]).
-    pub fn with_cluster_weights<W: Scalar>(
+    pub fn with_cluster_weights<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         labels: &[u32],
         cluster_weights: &[f64],
@@ -94,7 +94,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
         Self::build_unweighted(graph, labels, cluster_weights, config)
     }
 
-    fn build<W: Scalar>(
+    fn build<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         labels: &[u32],
         cluster_weights: &[f64],

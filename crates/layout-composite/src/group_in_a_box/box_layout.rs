@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, NodeExtents2d, Scalar,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, NodeExtents2d,
 };
 use egraph_layout_constraints::project_rectangle_no_overlap_2d;
 use egraph_layout_force::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
@@ -34,7 +34,7 @@ pub(super) fn build_treemap_boxes(
         .collect())
 }
 
-pub(super) fn compute_force_directed_boxes<W: Scalar>(
+pub(super) fn compute_force_directed_boxes<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     canon_of_node: &[u32],
     orig_cluster_ids: &[u32],
@@ -71,7 +71,7 @@ pub(super) fn compute_force_directed_boxes<W: Scalar>(
             if cu == cv {
                 continue;
             }
-            let w = ws.map_or(1.0, |slice| slice[pos].to_f64());
+            let w = ws.map_or(1.0, |slice| slice[pos].weight_to_f64());
             if !w.is_finite() {
                 return Err(CoreError::non_finite("GroupInABoxSolver::edge_weight"));
             }

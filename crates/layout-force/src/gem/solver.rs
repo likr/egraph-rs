@@ -1,6 +1,6 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Scalar,
-    SolverStatus,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    Scalar, SolverStatus,
 };
 
 use crate::graph_edges::{
@@ -41,7 +41,7 @@ pub struct GemSolver<S: Scalar = f64> {
 
 impl<S: Scalar> GemSolver<S> {
     /// Constructs a [`GemSolver`] from a [`CsrGraph`] and [`GemConfig`].
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: GemConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: GemConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_u, edges_v, edges_w, _) =
             extract_canonical_undirected_edges(graph, "GemSolver::graph_weights")?;

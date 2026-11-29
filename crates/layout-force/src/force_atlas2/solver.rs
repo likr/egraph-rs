@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, IterativeSolver,
-    Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, EuclideanStorageRef,
+    IterativeSolver, Layout2d, SolverStatus,
 };
 
 use crate::backend::DefaultForceBackend;
@@ -97,7 +97,7 @@ where
 {
     /// Constructs a [`ForceAtlas2Solver`] with the default backend `B::default()` using
     /// `config.default_node_radius`.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
@@ -108,7 +108,7 @@ where
     }
 
     /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and `B::default()`.
-    pub fn with_node_radii<W: Scalar>(
+    pub fn with_node_radii<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],
@@ -134,7 +134,7 @@ where
 {
     /// Constructs a [`ForceAtlas2Solver`] with an explicit repulsion `backend` using
     /// `config.default_node_radius`.
-    pub fn with_backend<W: Scalar>(
+    pub fn with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: ForceAtlas2Config,
         backend: B,
@@ -161,7 +161,7 @@ where
     }
 
     /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and an explicit `backend`.
-    pub fn with_node_radii_and_backend<W: Scalar>(
+    pub fn with_node_radii_and_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],

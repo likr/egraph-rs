@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, IterativeSolver,
-    Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, EuclideanStorageRef,
+    IterativeSolver, Layout2d, SolverStatus,
 };
 
 use crate::backend::DefaultForceBackend;
@@ -100,7 +100,7 @@ where
     B: LinLogRepulsionBackend<L> + Default,
 {
     /// Constructs a [`LinLogSolver`] with the default backend `B::default()`.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: LinLogConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: LinLogConfig) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
@@ -117,7 +117,7 @@ where
     B: LinLogRepulsionBackend<L>,
 {
     /// Constructs a [`LinLogSolver`] from a [`CsrGraph`], [`LinLogConfig`], and explicit `backend`.
-    pub fn with_backend<W: Scalar>(
+    pub fn with_backend<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: LinLogConfig,
         backend: B,

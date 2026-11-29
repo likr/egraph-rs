@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 
 use super::config::CoarsenedGraph;
 
@@ -73,7 +73,10 @@ fn compact_cluster_labels(labels: &[u32]) -> (Vec<u32>, Vec<u32>, usize) {
 /// Arbitrary `labels` values are canonically compacted to `0..num_clusters` in ascending
 /// order of first appearance. Parallel inter-cluster edges are summed into a single
 /// weighted undirected edge in `CoarsenedGraph::graph`, and intra-cluster edges are omitted.
-pub fn coarsen_graph<W: Scalar>(graph: &CsrGraph<W>, labels: &[u32]) -> CoreResult<CoarsenedGraph> {
+pub fn coarsen_graph<W: EdgeWeight>(
+    graph: &CsrGraph<W>,
+    labels: &[u32],
+) -> CoreResult<CoarsenedGraph> {
     if graph.is_directed() {
         return Err(CoreError::invalid_input(
             "coarsen_graph requires an undirected graph",
@@ -100,7 +103,7 @@ pub fn coarsen_graph<W: Scalar>(graph: &CsrGraph<W>, labels: &[u32]) -> CoreResu
     let weights_opt = graph.weights();
     if let Some(ws) = weights_opt {
         for &w in ws {
-            let wf = w.to_f64();
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite("coarsen_graph::graph::weights"));
             }
@@ -130,7 +133,7 @@ pub fn coarsen_graph<W: Scalar>(graph: &CsrGraph<W>, labels: &[u32]) -> CoreResu
                 continue;
             }
             let w = match weights_opt {
-                Some(ws) => ws[pos].to_f64(),
+                Some(ws) => ws[pos].weight_to_f64(),
                 None => 1.0,
             };
             let (a, b) = if cu < cv { (cu, cv) } else { (cv, cu) };

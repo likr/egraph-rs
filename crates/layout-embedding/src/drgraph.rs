@@ -2,8 +2,8 @@ use std::f64::consts::TAU;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, RiemannianLayout, Scalar,
-    SolverStatus,
+    CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    RiemannianLayout, SolverStatus,
 };
 
 use crate::config_negative::DrGraphConfig;
@@ -41,7 +41,7 @@ pub struct DrGraphSolver<L: RiemannianLayout = Layout2d<f64>> {
 impl<L: RiemannianLayout> DrGraphSolver<L> {
     /// Constructs a multilevel negative-sampling `DRGraph` solver with random-merge coarsening,
     /// $b$-parameterized Cauchy proximity, and cooperative coarse-to-fine stepping.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: DrGraphConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: DrGraphConfig) -> CoreResult<Self> {
         let built = build_drgraph_hierarchy(graph, &config)?;
         Ok(Self {
             config,

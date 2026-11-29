@@ -12,7 +12,7 @@ mod tests_nd;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, RiemannianLayout, Scalar,
+    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, RiemannianLayout,
     SolverStatus,
 };
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
@@ -101,20 +101,20 @@ impl<L: RiemannianLayout> KamadaKawaiSolver<L> {
     /// Constructs a [`KamadaKawaiSolver`] from a [`CsrGraph`] using [`BfsWorkspace`]
     /// (unweighted) or [`DijkstraWorkspace`] (weighted).
     #[inline]
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: KamadaKawaiConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: KamadaKawaiConfig) -> CoreResult<Self> {
         Self::from_graph(graph, config)
     }
 
     /// Constructs a [`KamadaKawaiSolver`] from a [`CsrGraph`] using [`BfsWorkspace`]
     /// (unweighted) or [`DijkstraWorkspace`] (weighted).
-    pub fn from_graph<W: Scalar>(
+    pub fn from_graph<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         config: KamadaKawaiConfig,
     ) -> CoreResult<Self> {
         config.validate()?;
         if let Some(ws) = graph.weights() {
             for &w in ws {
-                let wf = w.to_f64();
+                let wf = w.weight_to_f64();
                 if !wf.is_finite() {
                     return Err(CoreError::non_finite(
                         "KamadaKawaiSolver::from_graph::weights",

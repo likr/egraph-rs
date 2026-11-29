@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, Scalar};
+use egraph_core::{CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Scalar};
 
 const COLLAPSED_SPAN_EPS: f64 = 1e-12;
 
@@ -63,7 +63,7 @@ pub(super) fn is_layout_collapsed_euclidean<L: EuclideanLayout>(layout: &L) -> b
     }
 }
 
-pub(super) fn extract_canonical_positive_edges<W: Scalar>(
+pub(super) fn extract_canonical_positive_edges<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<Vec<(u32, u32, f64)>> {
     let n = graph.num_nodes();
@@ -88,7 +88,7 @@ pub(super) fn extract_canonical_positive_edges<W: Scalar>(
                 }
                 prev_v = Some(v);
                 if u32_u < v {
-                    let w = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+                    let w = weights_opt.map_or(1.0, |ws| ws[pos].weight_to_f64());
                     if w > 0.0 {
                         edges.push((u32_u, v, w));
                     }
@@ -111,7 +111,7 @@ pub(super) fn extract_canonical_positive_edges<W: Scalar>(
             if u32_u == v {
                 continue;
             }
-            let w = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+            let w = weights_opt.map_or(1.0, |ws| ws[pos].weight_to_f64());
             if w <= 0.0 {
                 continue;
             }

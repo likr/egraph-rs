@@ -22,7 +22,7 @@ pub use config::{
 use std::marker::PhantomData;
 
 use egraph_clustering::{CoarsenedHierarchy, louvain_coarsen, project_clustered_layout_with_radii};
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, Layout2d, LayoutGenerator, Scalar};
 use egraph_linalg_mds::robust_normalize_layout_2d;
 
 use geodesics::{build_coarse_meta_edges, solve_coarse_mds_layout};
@@ -278,7 +278,7 @@ impl<S: Scalar, W> Clone for CoarseBackbone<'_, S, W> {
     }
 }
 
-impl<'a, S: Scalar, W: Scalar> CoarseBackbone<'a, S, W> {
+impl<'a, S: Scalar, W: EdgeWeight> CoarseBackbone<'a, S, W> {
     /// Creates a [`CoarseBackbone`] generator with default [`CoarseBackboneConfig`] on `graph`.
     pub fn new(graph: &'a CsrGraph<W>) -> Self {
         Self {
@@ -323,7 +323,7 @@ impl<S: Scalar, W> CoarseBackbone<'_, S, W> {
     }
 }
 
-impl<S: Scalar, W: Scalar> LayoutGenerator for CoarseBackbone<'_, S, W> {
+impl<S: Scalar, W: EdgeWeight> LayoutGenerator for CoarseBackbone<'_, S, W> {
     type Output = CoarseBackboneResult<S>;
 
     fn generate(&mut self) -> CoreResult<Self::Output> {

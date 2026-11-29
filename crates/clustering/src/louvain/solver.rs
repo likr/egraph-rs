@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, VisitStamp};
 
 use super::level_graph::{WeightedLevelGraph, canonicalize_labels};
 use super::{LouvainConfig, LouvainResult};
@@ -9,7 +9,7 @@ use super::{LouvainConfig, LouvainResult};
 /// accumulates neighbor community weights using a `VisitStamp` epoch array and flat `Vec`
 /// scratch buffers. Phase 2 contracts communities into a super-graph without hash maps.
 /// `LouvainResult::modularity` reports $Q_\gamma$ evaluated with `config.resolution`.
-pub fn louvain<W: Scalar>(
+pub fn louvain<W: EdgeWeight>(
     graph: &CsrGraph<W>,
     config: &LouvainConfig,
 ) -> CoreResult<LouvainResult> {

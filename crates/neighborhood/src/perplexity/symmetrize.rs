@@ -1,6 +1,6 @@
 //! Symmetric pair scatter and row-normalized CSR probability symmetrization.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, VisitStamp};
 
 use super::config::SparseProbabilities;
 
@@ -193,7 +193,7 @@ pub fn symmetrize_row_normalized(
 /// Computes row-normalized symmetrized graph probabilities
 /// $P = (D_{\mathrm{row}}^{-1} A + A^T D_{\mathrm{row}}^{-1}) / (2 N)$ directly from a
 /// [`CsrGraph<W>`] (Böhm et al. 2025 `graph t-SNE` normalization).
-pub fn graph_row_normalized_probabilities<W: Scalar>(
+pub fn graph_row_normalized_probabilities<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<SparseProbabilities> {
     let n = graph.num_nodes();
@@ -201,7 +201,7 @@ pub fn graph_row_normalized_probabilities<W: Scalar>(
         return Ok(SparseProbabilities::empty(n));
     }
     let weights: Vec<f64> = match graph.weights() {
-        Some(ws) => ws.iter().map(|w| w.to_f64()).collect(),
+        Some(ws) => ws.iter().map(|w| w.weight_to_f64()).collect(),
         None => vec![1.0; graph.nnz()],
     };
     symmetrize_row_normalized(n, graph.indptr(), graph.indices(), &weights)

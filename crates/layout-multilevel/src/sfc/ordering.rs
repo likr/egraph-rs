@@ -2,9 +2,9 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 
 use egraph_clustering::{CoarseLouvainConfig, louvain_coarsen};
-use egraph_core::{CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreResult, CsrGraph, EdgeWeight};
 
-pub(super) fn canonical_undirected_graph<W: Scalar>(
+pub(super) fn canonical_undirected_graph<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> CoreResult<CsrGraph<f64>> {
     let n = graph.num_nodes();
@@ -23,7 +23,7 @@ pub(super) fn canonical_undirected_graph<W: Scalar>(
             if !graph.is_directed() && u32_u > v {
                 continue;
             }
-            let w = weights_opt.map_or(1.0, |ws| ws[pos].to_f64());
+            let w = weights_opt.map_or(1.0, |ws| ws[pos].weight_to_f64());
             if w <= 0.0 {
                 continue;
             }
