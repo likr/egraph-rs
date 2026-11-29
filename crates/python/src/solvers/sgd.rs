@@ -26,8 +26,10 @@ use super::sgd_dispatch::{
 };
 use super::sgd_stats::{PyDogVaradhanStats, PySparseBarrierStats};
 
-/// Cooperative SoA Stochastic Gradient Descent (SGD) layout solver supporting 3-tier Sparse Barrier
-/// SGD, streaming non-edge negative sampling, Ortmann sparse stress, and Riemannian stepping.
+/// Cooperative SoA Stochastic Gradient Descent (SGD) layout solver supporting full stress
+/// (Zheng et al., 2019), random-pair and Omega resistance-distance stress (Onoue, 2026),
+/// Ortmann sparse stress (Ortmann et al., 2016), 3-tier Sparse Barrier SGD, streaming non-edge
+/// negative sampling, and Riemannian manifold stepping.
 #[pyclass(name = "SgdSolver", module = "egraph._core")]
 pub struct PySgdSolver {
     inner: SgdInner,
@@ -62,7 +64,7 @@ impl PySgdSolver {
 
 #[pymethods]
 impl PySgdSolver {
-    /// Construct a full-APSP stress `SgdSolver` directly from a `CsrGraph`.
+    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``CsrGraph``.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -240,7 +242,7 @@ impl PySgdSolver {
         )
     }
 
-    /// Construct a full-APSP stress `SgdSolver` directly from a `CsrGraph`.
+    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``CsrGraph``.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -423,7 +425,9 @@ impl PySgdSolver {
         )
     }
 
-    /// Construct a random-pair sparse stress `SgdSolver` directly from a `CsrGraph`.
+    /// Construct an Onoue (2026) random-pair sparse stress ``SgdSolver`` combining all 1-hop edges
+    /// with ``pairs_per_node`` uniformly sampled partner pairs per vertex using exact shortest-path
+    /// distances.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -458,7 +462,9 @@ impl PySgdSolver {
         )
     }
 
-    /// Construct an `omega` sparse stress `SgdSolver` combining graph edges with k-NN pairs in `embedding`.
+    /// Construct an Onoue (2026) Omega resistance-distance sparse stress ``SgdSolver`` combining
+    /// all 1-hop graph edges with ``k`` randomly sampled partner pairs per node using Euclidean
+    /// distances in ``embedding``.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(

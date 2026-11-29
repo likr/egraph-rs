@@ -9,6 +9,9 @@ use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 ///
 /// Returns `(coords_row_major, lambdas_kept)` where `coords_row_major` has shape
 /// `(graph.num_nodes(), lambdas_kept.len())`.
+///
+/// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
+/// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
 pub fn compute_resistance_embedding<W: Scalar>(
     graph: &CsrGraph<W>,
     dim: usize,

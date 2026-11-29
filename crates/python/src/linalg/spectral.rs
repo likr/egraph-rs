@@ -142,7 +142,7 @@ fn smallest_laplacian_eigenpairs<'py>(
     ))
 }
 
-/// Compute a `dims`-dimensional `LayoutNd` via zero-guarded Resistance-distance MDS (`RdMds`).
+/// Compute a ``dims``-dimensional ``LayoutNd`` via zero-guarded Resistance-Distance MDS (``RdMds``, Onoue, 2026).
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
@@ -250,7 +250,7 @@ fn robust_normalize_layout_2d(
 type ResistanceEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>);
 type DiffusionEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>, f64);
 
-/// Compute effective-resistance spectral embedding `(coords, lambdas_kept)`.
+/// Compute an Onoue (2026) effective-resistance spectral embedding ``(coords, lambdas_kept)``.
 #[pyfunction]
 #[pyo3(
     signature = (graph, dim = StrictUsize(16), *, tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42), eig_eps = StrictF64(1e-10)),

@@ -15,7 +15,8 @@ const DEFAULT_OMEGA_MIN_DIST: f64 = 1e-3;
 
 #[wasm_bindgen(js_class = SgdSolver)]
 impl JsSgdSolver {
-    /// Constructs a random-pair sparse SGD solver combining 1-hop edges with sampled random pairs.
+    /// Constructs an Onoue (2026) random-pair sparse stress SGD solver combining 1-hop edges with
+    /// sampled random pairs using exact shortest-path distances.
     #[wasm_bindgen(js_name = randomPair)]
     pub fn random_pair(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         let (sched, seed_u64, target) =
@@ -67,7 +68,9 @@ impl JsSgdSolver {
         Ok(Self::from_schedule_and_inner(max_mu, inner))
     }
 
-    /// Constructs an Omega SGD solver from a flat row-major `(numNodes, dims)` spectral embedding.
+    /// Constructs an Onoue (2026) Omega resistance-distance SGD solver combining 1-hop edges with
+    /// `k` randomly sampled partner pairs per node using Euclidean distances in a flat row-major
+    /// `(numNodes, dims)` spectral embedding.
     pub fn omega(
         graph: &JsCsrGraph,
         embedding: &[f64],

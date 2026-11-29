@@ -222,8 +222,8 @@ impl JsHde {
     }
 }
 
-/// Resistance-distance MDS (`RdMds`) `LayoutGenerator` supporting
-/// `"layout2d"`, `"layout3d"`, and `"layoutNd"`.
+/// Resistance-Distance MDS (`RdMds`, Onoue 2026) `LayoutGenerator` supporting
+/// `TargetKind.Layout2d`, `TargetKind.Layout3d`, and `TargetKind.LayoutNd`.
 #[wasm_bindgen(js_name = RdMds)]
 #[derive(Debug, Clone)]
 pub struct JsRdMds {

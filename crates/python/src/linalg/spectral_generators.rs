@@ -47,7 +47,8 @@ fn resolve_dims(
     }
 }
 
-/// Cooperative Resistance-Distance Multidimensional Scaling (`RdMds`) layout generator.
+/// Cooperative Resistance-Distance Multidimensional Scaling (``RdMds``, Onoue, 2026) layout
+/// generator.
 #[pyclass(name = "RdMds", module = "egraph._core")]
 pub struct PyRdMds {
     graph: CsrGraph<f64>,

@@ -8,7 +8,7 @@ Single-threaded stochastic gradient descent stress and sparse barrier layout sol
 
 Provides cooperative `IterativeSolver` SGD layout optimizers across 2D, 3D, $N$-D, and non-Euclidean manifolds:
 
-- `SgdSolver` (Full SGD, Ortmann sparse pivot stress, 3-tier Sparse Barrier Chebyshev DoG SGD)
+- `SgdSolver` (Full SGD, Random-Pair SGD, Ortmann sparse pivot stress, Omega resistance-distance SGD, and 3-tier Sparse Barrier Chebyshev DoG SGD)
 - `Sgd2Solver` and `SgdPairBuffer`
 - `SgdScheduleConfig` and streaming negative sampling helpers
 

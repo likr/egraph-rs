@@ -210,7 +210,7 @@ pub fn js_classical_mds_2d(graph: &JsCsrGraph) -> Result<JsLayout2d, JsValue> {
     Ok(JsLayout2d::from_layout2d(&layout))
 }
 
-/// Computes a `LayoutNd` (`f32`) zero-guarded resistance-distance spectral embedding (`RdMds`).
+/// Computes a `LayoutNd` (`f32`) zero-guarded Resistance-Distance MDS spectral embedding (`RdMds`, Onoue 2026).
 #[wasm_bindgen(js_name = rdMds)]
 pub fn js_rd_mds(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayoutNd, JsValue> {
     let mut cfg = RdMdsConfig::default();
@@ -296,7 +296,7 @@ pub fn js_representative_mds(
     Ok(JsLayoutNd::from_inner(layout))
 }
 
-/// Computes effective-resistance spectral embedding $D^{-1/2} U \Lambda^{-1/2}$.
+/// Computes an Onoue (2026) effective-resistance spectral embedding $D^{-1/2} U \Lambda^{-1/2}$.
 #[wasm_bindgen(js_name = computeResistanceEmbedding)]
 pub fn js_compute_resistance_embedding(
     graph: &JsCsrGraph,
