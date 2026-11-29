@@ -15,24 +15,13 @@ fn test_2hop_adaptive_perplexity_nodewise_and_median() {
     assert_eq!(sizes[18], 0);
     assert_eq!(sizes[19], 0);
 
-    let nodewise = compute_nodewise_2hop_perplexities(
-        &g,
-        DEFAULT_NODEWISE_PERPLEXITY_C,
-        DEFAULT_NODEWISE_MIN_PERPLEXITY,
-        DEFAULT_MAX_PERPLEXITY,
-    )
-    .unwrap();
+    let cfg = PerplexityConfig::default();
+    let nodewise = cfg.compute_nodewise_2hop_perplexities(&g).unwrap();
     let upper = 19.0 / 3.0;
     assert!((nodewise[0] - upper).abs() < 1e-12); // 0.9*16=14.4 clamped to 19/3
     assert!((nodewise[18] - 5.0).abs() < 1e-12); // isolated clamped to lower=5.0
 
-    let med = compute_median_2hop_perplexity(
-        &g,
-        DEFAULT_MEDIAN_PERPLEXITY_C,
-        DEFAULT_MEDIAN_MIN_PERPLEXITY,
-        DEFAULT_MAX_PERPLEXITY,
-    )
-    .unwrap();
+    let med = cfg.compute_median_2hop_perplexity(&g).unwrap();
     assert!((med - upper).abs() < 1e-12);
 
     // Small N=0..=3 safety

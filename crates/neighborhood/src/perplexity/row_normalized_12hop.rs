@@ -8,7 +8,7 @@ use crate::knn::{
     extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
 };
 
-use super::config::SparseProbabilities;
+use super::probabilities::SparseProbabilities;
 use super::symmetrize::scatter_symmetric_pairs;
 
 /// Computes directly row-normalized 1+2-hop joint probabilities

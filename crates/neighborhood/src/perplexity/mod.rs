@@ -2,7 +2,9 @@
 //! probabilities, row-normalized symmetrization, and `VisitStamp`-backed Partial BFS.
 
 mod config;
+mod config_accessors;
 mod knn_prob;
+mod probabilities;
 mod row_normalized_12hop;
 mod symmetrize;
 mod two_hop;
@@ -10,12 +12,9 @@ mod two_hop;
 #[cfg(test)]
 mod tests;
 
-pub use config::{
-    DEFAULT_MAX_PERPLEXITY, DEFAULT_MEDIAN_MIN_PERPLEXITY, DEFAULT_MEDIAN_PERPLEXITY_C,
-    DEFAULT_NODEWISE_MIN_PERPLEXITY, DEFAULT_NODEWISE_PERPLEXITY_C, PerplexityConfig,
-    SparseProbabilities, SymmetrizationMode,
-};
+pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use knn_prob::{compute_knn_probabilities, partial_bfs_knn};
+pub use probabilities::SparseProbabilities;
 pub use row_normalized_12hop::{
     graph_12hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities_with_degree_decay,

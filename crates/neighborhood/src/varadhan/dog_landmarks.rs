@@ -3,14 +3,13 @@
 
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::{
-    ChebyshevWorkspace, CsrMatrix, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
-    DEFAULT_SPECTRUM_LANCZOS_STEPS, SpectralMomentStats, adaptive_chebyshev_degree_scaled,
+    ChebyshevWorkspace, CsrMatrix, SpectralMomentStats, adaptive_chebyshev_degree_scaled,
     build_dog_terms, compute_chebyshev_bandpass_coefficients, project_psd_spectral_filter,
     select_maxmin_sp_pivots, spectral_moment_stats, symmetric_normalized_laplacian,
 };
 
 use super::DogVaradhanLandmarks;
-use super::config::{DogVaradhanConfig, DogVaradhanStats, validate_dog_varadhan_config};
+use super::config::{DogVaradhanConfig, DogVaradhanStats};
 
 fn build_varadhan_table(
     k_lm_mat: &[f64],
@@ -54,12 +53,7 @@ pub fn compute_regularized_dog_varadhan_landmarks<W: EdgeWeight>(
     graph: &Graph<W>,
     config: &DogVaradhanConfig,
 ) -> CoreResult<(DogVaradhanLandmarks, DogVaradhanStats)> {
-    validate_dog_varadhan_config(config)?;
-    if !config.lambda_max.is_finite() || config.lambda_max <= 0.0 {
-        return Err(CoreError::invalid_input(
-            "lambda_max must be finite and > 0",
-        ));
-    }
+    config.validate()?;
 
     let moment_stats = spectral_moment_stats(graph);
     let (l_sym, _) = symmetric_normalized_laplacian(graph);
@@ -87,7 +81,7 @@ pub fn compute_regularized_dog_varadhan_landmarks_from_matrix<W: EdgeWeight>(
     lambda_max: Option<f64>,
     config: &DogVaradhanConfig,
 ) -> CoreResult<(DogVaradhanLandmarks, DogVaradhanStats)> {
-    validate_dog_varadhan_config(config)?;
+    config.validate()?;
     let n = graph.num_nodes();
     if matrix.num_nodes() != n {
         return Err(CoreError::dimension_mismatch(
@@ -137,11 +131,7 @@ pub fn compute_regularized_dog_varadhan_landmarks_from_matrix<W: EdgeWeight>(
             }
             lm
         }
-        None => matrix.estimate_lambda_max_lanczos(
-            DEFAULT_SPECTRUM_LANCZOS_STEPS,
-            DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
-            config.seed,
-        )?,
+        None => matrix.estimate_lambda_max_lanczos_with_config(&config.spectrum_config)?,
     };
 
     compute_dog_varadhan_landmarks_impl(

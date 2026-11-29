@@ -19,16 +19,17 @@ mod perplexity;
 mod rerank;
 mod varadhan;
 
-pub use fuzzy::{compute_fuzzy_simplicial_set, find_ab_params};
+pub use fuzzy::{
+    compute_fuzzy_simplicial_set, compute_fuzzy_simplicial_set_with_config, find_ab_params,
+    find_ab_params_with_config,
+};
 pub use knn::{
     KnnGraph, KnnStats, Sparse12HopPairs, TwoHopSamplingMode, build_capped_12hop_knn,
     build_gumap_12hop_priority_csr, build_pure_2hop_knn, extract_1hop_2hop_csr,
     extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
 };
 pub use perplexity::{
-    DEFAULT_MAX_PERPLEXITY, DEFAULT_MEDIAN_MIN_PERPLEXITY, DEFAULT_MEDIAN_PERPLEXITY_C,
-    DEFAULT_NODEWISE_MIN_PERPLEXITY, DEFAULT_NODEWISE_PERPLEXITY_C, PerplexityConfig,
-    SparseProbabilities, SymmetrizationMode, compute_2hop_neighborhood_sizes,
+    PerplexityConfig, SparseProbabilities, SymmetrizationMode, compute_2hop_neighborhood_sizes,
     compute_knn_probabilities, compute_median_2hop_perplexity, compute_nodewise_2hop_perplexities,
     graph_12hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities_with_degree_decay,

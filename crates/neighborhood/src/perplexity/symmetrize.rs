@@ -2,7 +2,7 @@
 
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
 
-use super::config::SparseProbabilities;
+use super::probabilities::SparseProbabilities;
 
 /// Symmetrizes undirected pairs `(u, v, p_val)` with `u < v` into canonical sorted symmetric CSR
 /// [`SparseProbabilities`] without per-row `HashMap`s.

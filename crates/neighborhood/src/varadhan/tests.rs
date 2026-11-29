@@ -268,3 +268,75 @@ fn test_dog_varadhan_landmarks_unit_weighted_csr_graph() {
     assert_eq!(lm_mat_unit, lm_mat_f64);
     assert_eq!(st_mat_unit, st_mat_f64);
 }
+
+#[test]
+fn test_varadhan_configs_accessors_validation_and_spectrum_config() {
+    let mut dog = DogVaradhanConfig::default();
+    let dog_orig = dog.clone();
+    assert_eq!(dog.n_landmarks(), 64);
+    assert_eq!(dog.min_degree(), 2);
+    assert_eq!(dog.jl_dim(), 64);
+    assert_eq!(dog.eps_psd().to_bits(), 1e-4_f64.to_bits());
+    assert_eq!(dog.lambda_max().to_bits(), 2.0_f64.to_bits());
+    assert!(dog.degree_normalize());
+    assert_eq!(dog.p_exp().to_bits(), 0.5_f64.to_bits());
+    assert_eq!(dog.eps_sim().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(dog.t_coarse().to_bits(), 48.0_f64.to_bits());
+    assert_eq!(dog.seed(), 42);
+    assert_eq!(
+        *dog.spectrum_config(),
+        egraph_linalg::SpectrumEstimateConfig::default()
+    );
+    assert!(dog.validate().is_ok());
+
+    assert!(dog.set_t1(Some(0.0)).is_err());
+    assert!(dog.set_t2(Some(f64::NAN)).is_err());
+    assert!(dog.set_alpha(Some(-1.0)).is_err());
+    assert!(dog.set_beta_floor(Some(1.0)).is_err());
+    assert!(dog.set_degree(Some(0)).is_err());
+    assert!(dog.set_n_landmarks(0).is_err());
+    assert!(dog.set_jl_dim(0).is_err());
+    assert!(dog.set_eps_psd(-1e-3).is_err());
+    assert!(dog.set_lambda_max(0.0).is_err());
+    assert!(dog.set_p_exp(0.0).is_err());
+    assert!(dog.set_eps_sim(0.0).is_err());
+    assert!(dog.set_t_coarse(-1.0).is_err());
+    let mut bad_spec = egraph_linalg::SpectrumEstimateConfig::default();
+    bad_spec.lanczos_steps = 0;
+    assert!(dog.set_spectrum_config(bad_spec).is_err());
+    assert_eq!(dog, dog_orig);
+
+    let custom_spec = egraph_linalg::SpectrumEstimateConfig::new()
+        .with_lanczos_steps(8)
+        .with_lanczos_safety_factor(1.10)
+        .with_seed(99);
+    dog.set_spectrum_config(custom_spec.clone()).unwrap();
+    assert_eq!(*dog.spectrum_config(), custom_spec);
+
+    let edges: Vec<(u32, u32)> = (0..10).map(|i| (i, (i + 1) % 10)).collect();
+    let g = Graph::<()>::from_unweighted_edges(10, &edges, false, false).unwrap();
+    let l_comb = egraph_linalg::combinatorial_laplacian(&g);
+    let (lm, _st) =
+        compute_regularized_dog_varadhan_landmarks_from_matrix(&g, &l_comb, None, &dog).unwrap();
+    assert!(lm.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
+
+    let mut rhgh = RhghLandmarkConfig::default();
+    let rhgh_orig = rhgh.clone();
+    assert_eq!(rhgh.n_landmarks(), 64);
+    assert_eq!(rhgh.min_degree(), 2);
+    assert_eq!(rhgh.num_probes(), 64);
+    assert_eq!(rhgh.rel_tol().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(rhgh.max_iterations(), 500);
+    assert!(rhgh.normalize_1hop());
+    assert_eq!(rhgh.seed(), 42);
+    assert!(rhgh.set_gamma(Some(0.0)).is_err());
+    assert!(rhgh.set_p_exp(Some(-1.0)).is_err());
+    assert!(rhgh.set_n_landmarks(0).is_err());
+    assert!(rhgh.set_num_probes(0).is_err());
+    assert!(rhgh.set_rel_tol(-1e-3).is_err());
+    assert!(rhgh.set_max_iterations(0).is_err());
+    assert_eq!(rhgh, rhgh_orig);
+    rhgh.set_normalize_1hop(false).unwrap().set_seed(7).unwrap();
+    assert!(!rhgh.normalize_1hop());
+    assert_eq!(rhgh.seed(), 7);
+}

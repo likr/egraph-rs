@@ -5,7 +5,8 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, VisitStamp};
 
 use crate::knn::KnnGraph;
 
-use super::config::{PerplexityConfig, SparseProbabilities, SymmetrizationMode};
+use super::config::{PerplexityConfig, SymmetrizationMode};
+use super::probabilities::SparseProbabilities;
 use super::symmetrize::{scatter_symmetric_pairs, symmetrize_row_normalized};
 
 /// Computes sparse symmetric high-dimensional joint probabilities from a validated [`KnnGraph`]
@@ -16,6 +17,7 @@ pub fn compute_knn_probabilities(
     perplexities: &[f64],
     config: &PerplexityConfig,
 ) -> CoreResult<SparseProbabilities> {
+    config.validate()?;
     let n = knn.num_nodes();
     if perplexities.len() != n {
         return Err(CoreError::dimension_mismatch(
@@ -36,34 +38,13 @@ pub fn compute_knn_probabilities(
             )));
         }
     }
-    if !config.power.is_finite() {
-        return Err(CoreError::non_finite("PerplexityConfig::power"));
-    }
-    if config.power <= 0.0 {
-        return Err(CoreError::invalid_input(format!(
-            "power must be > 0, got {}",
-            config.power
-        )));
-    }
-    if config.sigma_iters == 0 {
-        return Err(CoreError::invalid_input("sigma_iters must be >= 1"));
-    }
-    if !config.sigma_tolerance.is_finite() {
-        return Err(CoreError::non_finite("PerplexityConfig::sigma_tolerance"));
-    }
-    if config.sigma_tolerance <= 0.0 {
-        return Err(CoreError::invalid_input(format!(
-            "sigma_tolerance must be > 0, got {}",
-            config.sigma_tolerance
-        )));
-    }
 
     if n < 2 {
         return Ok(SparseProbabilities::empty(n));
     }
 
-    const MIN_SUM: f64 = 1e-12;
-    const PERP_MARGIN: f64 = 0.01;
+    let min_prob_sum = config.min_prob_sum;
+    let perplexity_margin = config.perplexity_margin;
 
     let mut seen = VisitStamp::new(n);
     let mut seen_pos = vec![0usize; n];
@@ -159,7 +140,7 @@ pub fn compute_knn_probabilities(
             *dp = (*dp - min_dp) / range;
         }
 
-        let max_perp = ((m as f64) - PERP_MARGIN).max(1.0);
+        let max_perp = ((m as f64) - perplexity_margin).max(1.0);
         let perplexity_clamped = target_perp.min(max_perp).max(1.0);
         let target_entropy = perplexity_clamped.ln();
 
@@ -175,7 +156,7 @@ pub fn compute_knn_probabilities(
                 weights[idx] = w;
                 sum_w += w;
             }
-            sum_w = sum_w.max(MIN_SUM);
+            sum_w = sum_w.max(min_prob_sum);
 
             let mut sum_dp_p = 0.0_f64;
             for (idx, &dp) in dp_values.iter().enumerate() {
@@ -214,7 +195,7 @@ pub fn compute_knn_probabilities(
             weights[idx] = w;
             sum_w += w;
         }
-        sum_w = sum_w.max(MIN_SUM);
+        sum_w = sum_w.max(min_prob_sum);
 
         for (idx, &(j, _)) in collected.iter().enumerate() {
             dir_indices.push(j);

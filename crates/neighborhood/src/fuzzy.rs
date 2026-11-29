@@ -4,7 +4,7 @@
 use egraph_core::{CoreError, CoreResult, VisitStamp};
 
 use crate::knn::KnnGraph;
-use crate::perplexity::SparseProbabilities;
+use crate::perplexity::{PerplexityConfig, SparseProbabilities};
 
 /// Computes the UMAP / GuMap fuzzy simplicial set probabilities from a [`KnnGraph`].
 ///
@@ -17,26 +17,27 @@ pub fn compute_fuzzy_simplicial_set(
     sigma_iters: usize,
     sigma_tolerance: f64,
 ) -> CoreResult<SparseProbabilities> {
-    if sigma_iters == 0 {
-        return Err(CoreError::invalid_input("sigma_iters must be >= 1"));
-    }
-    if !sigma_tolerance.is_finite() {
-        return Err(CoreError::non_finite(
-            "compute_fuzzy_simplicial_set::sigma_tolerance",
-        ));
-    }
-    if sigma_tolerance <= 0.0 {
-        return Err(CoreError::invalid_input(format!(
-            "sigma_tolerance must be > 0, got {sigma_tolerance}"
-        )));
-    }
+    let config = PerplexityConfig::default()
+        .with_sigma_iters(sigma_iters)
+        .with_sigma_tolerance(sigma_tolerance);
+    compute_fuzzy_simplicial_set_with_config(knn, &config)
+}
+
+/// Computes the UMAP / GuMap fuzzy simplicial set probabilities from a [`KnnGraph`] using
+/// [`PerplexityConfig`] (`sigma_iters`, `sigma_tolerance`, `fuzzy_threshold`).
+pub fn compute_fuzzy_simplicial_set_with_config(
+    knn: &KnnGraph,
+    config: &PerplexityConfig,
+) -> CoreResult<SparseProbabilities> {
+    config.validate()?;
+    let sigma_iters = config.sigma_iters;
+    let sigma_tolerance = config.sigma_tolerance;
+    let threshold = config.fuzzy_threshold;
 
     let n = knn.num_nodes();
     if n < 2 {
         return Ok(SparseProbabilities::empty(n));
     }
-
-    const THRESHOLD: f64 = 1e-7;
 
     let mut seen = VisitStamp::new(n);
     let mut seen_pos = vec![0usize; n];
@@ -155,7 +156,7 @@ pub fn compute_fuzzy_simplicial_set(
             w = w + p - w * p;
             pos += 1;
         }
-        if w > THRESHOLD {
+        if w > threshold {
             directed_pairs[write_idx] = (u, v, w);
             write_idx += 1;
             deg[u as usize] += 1;
@@ -202,6 +203,17 @@ pub fn compute_fuzzy_simplicial_set(
 /// Fits low-dimensional UMAP parameters `(a, b)` from `min_dist` and `spread` strictly in `f64`
 /// via Levenberg-Marquardt non-linear least squares.
 pub fn find_ab_params(min_dist: f64, spread: f64) -> CoreResult<(f64, f64)> {
+    find_ab_params_with_config(min_dist, spread, &PerplexityConfig::default())
+}
+
+/// Fits low-dimensional UMAP parameters `(a, b)` from `min_dist` and `spread` strictly in `f64`
+/// via Levenberg-Marquardt non-linear least squares using `config.ab_fit_num_samples`.
+pub fn find_ab_params_with_config(
+    min_dist: f64,
+    spread: f64,
+    config: &PerplexityConfig,
+) -> CoreResult<(f64, f64)> {
+    config.validate()?;
     if !min_dist.is_finite() {
         return Err(CoreError::non_finite("find_ab_params::min_dist"));
     }
@@ -219,13 +231,13 @@ pub fn find_ab_params(min_dist: f64, spread: f64) -> CoreResult<(f64, f64)> {
         )));
     }
 
-    const NUM_SAMPLES: usize = 300;
+    let num_samples = config.ab_fit_num_samples;
     let max_dist = spread * 3.0;
-    let step = max_dist / (NUM_SAMPLES as f64);
+    let step = max_dist / (num_samples as f64);
 
-    let mut d_vals = Vec::with_capacity(NUM_SAMPLES);
-    let mut target_vals = Vec::with_capacity(NUM_SAMPLES);
-    for i in 1..=NUM_SAMPLES {
+    let mut d_vals = Vec::with_capacity(num_samples);
+    let mut target_vals = Vec::with_capacity(num_samples);
+    for i in 1..=num_samples {
         let d = (i as f64) * step;
         let target = if d <= min_dist {
             1.0
@@ -248,7 +260,7 @@ pub fn find_ab_params(min_dist: f64, spread: f64) -> CoreResult<(f64, f64)> {
         let mut g1 = 0.0_f64;
         let mut total_error = 0.0_f64;
 
-        for i in 0..NUM_SAMPLES {
+        for i in 0..num_samples {
             let d = d_vals[i];
             let target = target_vals[i];
 
@@ -287,7 +299,7 @@ pub fn find_ab_params(min_dist: f64, spread: f64) -> CoreResult<(f64, f64)> {
         let new_b = (b + delta_b).max(1e-4);
 
         let mut new_error = 0.0_f64;
-        for i in 0..NUM_SAMPLES {
+        for i in 0..num_samples {
             let d = d_vals[i];
             let target = target_vals[i];
             let d_2b = d.powf(2.0 * new_b);

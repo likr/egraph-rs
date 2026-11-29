@@ -168,3 +168,44 @@ fn test_rerank_and_hybrid_empty_singleton_and_nan_rejection() {
         .is_err()
     );
 }
+
+#[test]
+fn test_hybrid_knn_config_accessors_validation_and_rollback() {
+    let mut cfg = HybridKnnConfig::default();
+    let orig = cfg.clone();
+    assert_eq!(cfg.k_factor().to_bits(), 3.0_f64.to_bits());
+    assert_eq!(cfg.k_override(), None);
+    assert_eq!(cfg.margin_gap().to_bits(), 0.1_f64.to_bits());
+    assert_eq!(cfg.coarse_dim(), 10);
+    assert_eq!(cfg.rerank_factor(), 16);
+    assert_eq!(cfg.max_row_k(), None);
+    assert!(cfg.validate().is_ok());
+
+    assert!(cfg.set_k_factor(0.0).is_err());
+    assert!(cfg.set_k_factor(f64::NAN).is_err());
+    assert!(cfg.set_k_override(Some(0)).is_err());
+    assert!(cfg.set_margin_gap(-0.1).is_err());
+    assert!(cfg.set_coarse_dim(0).is_err());
+    assert!(cfg.set_rerank_factor(0).is_err());
+    assert!(cfg.set_max_row_k(Some(0)).is_err());
+    assert_eq!(cfg, orig);
+
+    cfg.set_k_factor(2.5)
+        .unwrap()
+        .set_k_override(Some(8))
+        .unwrap()
+        .set_margin_gap(0.2)
+        .unwrap()
+        .set_coarse_dim(6)
+        .unwrap()
+        .set_rerank_factor(4)
+        .unwrap()
+        .set_max_row_k(Some(12))
+        .unwrap();
+    assert_eq!(cfg.k_factor(), 2.5);
+    assert_eq!(cfg.k_override(), Some(8));
+    assert_eq!(cfg.margin_gap(), 0.2);
+    assert_eq!(cfg.coarse_dim(), 6);
+    assert_eq!(cfg.rerank_factor(), 4);
+    assert_eq!(cfg.max_row_k(), Some(12));
+}
