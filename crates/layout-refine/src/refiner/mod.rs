@@ -7,16 +7,21 @@
 //! already clean layouts.
 
 mod config;
+mod config_accessors;
 mod helpers;
+mod stats;
 mod step;
 #[cfg(test)]
 mod tests_basic;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_hubs;
 #[cfg(test)]
 mod tests_options;
 
-pub use config::{SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerStats};
+pub use config::SpatialRefinerConfig;
+pub use stats::{SpatialRefinerRoundStats, SpatialRefinerStats};
 
 #[cfg(doc)]
 use egraph_core::IterativeSolver;
@@ -29,9 +34,6 @@ use helpers::{
     build_canonical_undirected_1hop, build_nonhub_2hop_csr_and_k_arr, compute_capped_2hop_sizes,
     compute_coords_std, compute_layout_scale, non_hub_degree_threshold,
 };
-
-const EXACT_2HOP_FLOOR_WORK: u128 = 100_000;
-const EXACT_2HOP_LINEAR_FACTOR: u128 = 64;
 
 /// Cooperative $O(N \log N)$ `StaticKdTree` active-set spatial intruder refiner implementing
 /// [`IterativeSolver`].
@@ -91,7 +93,9 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
                 du * du
             })
             .sum();
-        let threshold = EXACT_2HOP_FLOOR_WORK.max(EXACT_2HOP_LINEAR_FACTOR * (n as u128));
+        let threshold = config
+            .exact_2hop_floor_work
+            .max(config.exact_2hop_linear_factor.saturating_mul(n as u128));
         let use_exact_2hop = two_hop_work <= threshold;
 
         let k_eff = if n > 1 { config.k_cap.min(n - 1) } else { 0 };

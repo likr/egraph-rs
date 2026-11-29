@@ -1,4 +1,3 @@
-use super::helpers::MAX_WEIGHT_RATIO;
 use super::tests_basic::grid_graph;
 use super::*;
 use egraph_core::IterativeSolver;
@@ -186,7 +185,8 @@ fn test_refiner_sgd_pair_buffer_zero_alloc_path() {
     assert_eq!(buf.num_springs(), 4);
     assert_eq!(buf.num_hinges(), 1);
 
-    buf.condition_weights(MAX_WEIGHT_RATIO).unwrap();
+    buf.condition_weights(SpatialRefinerConfig::default().max_weight_ratio)
+        .unwrap();
     assert_eq!(buf.len(), 5);
 
     let sched = SgdScheduleConfig::new(10)

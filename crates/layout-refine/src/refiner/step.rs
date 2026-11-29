@@ -5,11 +5,11 @@ use egraph_layout_sgd::{SgdPairBuffer, SgdScheduleConfig, SgdScheduleKind, SgdSo
 use egraph_spatial_trees::StaticKdTree;
 
 use super::SpatialIntruderRefiner;
-use super::config::SpatialRefinerRoundStats;
 use super::helpers::{
-    MAX_WEIGHT_RATIO, compute_coords_std, compute_layout_scale, fast_hypot_f64,
-    has_common_non_hub_neighbor, push_pair_buffer, sample_normal_pair,
+    compute_coords_std, compute_layout_scale, fast_hypot_f64, has_common_non_hub_neighbor,
+    push_pair_buffer, sample_normal_pair,
 };
+use super::stats::SpatialRefinerRoundStats;
 
 impl<S: Scalar> SpatialIntruderRefiner<S> {
     fn step_round(&mut self, layout: &mut Layout2d<S>) -> CoreResult<SolverStatus> {
@@ -330,7 +330,7 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
             return Ok(self.status);
         }
 
-        pair_buf.condition_weights(MAX_WEIGHT_RATIO)?;
+        pair_buf.condition_weights(self.config.max_weight_ratio)?;
 
         let scale_r = self.config.round_decay.powi(r as i32);
         let sched = SgdScheduleConfig::new(self.config.sgd_iterations)

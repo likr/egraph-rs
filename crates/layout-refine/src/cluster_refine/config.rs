@@ -30,6 +30,8 @@ pub struct ClusterRefineConfig {
     pub margin: f64,
     /// Deterministic explicit RNG seed (`default: 42`).
     pub seed: u64,
+    /// Geometric degeneracy epsilon for Voronoi exit and HAC step direction checks (`>= 0.0`, `default: 1e-12`).
+    pub geom_eps: f64,
 }
 
 impl Default for ClusterRefineConfig {
@@ -42,6 +44,7 @@ impl Default for ClusterRefineConfig {
             shift_step: 1.0,
             margin: 0.1,
             seed: 42,
+            geom_eps: 1e-12,
         }
     }
 }
@@ -51,6 +54,54 @@ impl ClusterRefineConfig {
     #[inline]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns the geometric clustering backend `method`.
+    #[inline]
+    pub fn method(&self) -> ClusterRefineMethod {
+        self.method
+    }
+
+    /// Returns the maximum outer refinement `max_iterations`.
+    #[inline]
+    pub fn max_iterations(&self) -> usize {
+        self.max_iterations
+    }
+
+    /// Returns the number of K-Means++ initializations `kmeans_n_init` per round.
+    #[inline]
+    pub fn kmeans_n_init(&self) -> usize {
+        self.kmeans_n_init
+    }
+
+    /// Returns the maximum Lloyd iterations `kmeans_max_iters` per initialization.
+    #[inline]
+    pub fn kmeans_max_iters(&self) -> usize {
+        self.kmeans_max_iters
+    }
+
+    /// Returns the interpolation factor `shift_step`.
+    #[inline]
+    pub fn shift_step(&self) -> f64 {
+        self.shift_step
+    }
+
+    /// Returns the fractional Voronoi boundary clearance `margin`.
+    #[inline]
+    pub fn margin(&self) -> f64 {
+        self.margin
+    }
+
+    /// Returns the deterministic explicit PRNG `seed`.
+    #[inline]
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    /// Returns the geometric degeneracy epsilon `geom_eps`.
+    #[inline]
+    pub fn geom_eps(&self) -> f64 {
+        self.geom_eps
     }
 
     /// Sets the geometric clustering backend `method`.
@@ -102,6 +153,101 @@ impl ClusterRefineConfig {
         self
     }
 
+    /// Sets the geometric degeneracy epsilon `geom_eps >= 0.0`.
+    #[inline]
+    pub fn with_geom_eps(mut self, geom_eps: f64) -> Self {
+        self.geom_eps = geom_eps;
+        self
+    }
+
+    /// Validates and sets `method`, rolling back on error.
+    pub fn set_method(&mut self, method: ClusterRefineMethod) -> CoreResult<&mut Self> {
+        let prev = self.method;
+        self.method = method;
+        if let Err(err) = self.validate() {
+            self.method = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `max_iterations`, rolling back on error.
+    pub fn set_max_iterations(&mut self, max_iterations: usize) -> CoreResult<&mut Self> {
+        let prev = self.max_iterations;
+        self.max_iterations = max_iterations;
+        if let Err(err) = self.validate() {
+            self.max_iterations = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `kmeans_n_init`, rolling back on error.
+    pub fn set_kmeans_n_init(&mut self, kmeans_n_init: usize) -> CoreResult<&mut Self> {
+        let prev = self.kmeans_n_init;
+        self.kmeans_n_init = kmeans_n_init;
+        if let Err(err) = self.validate() {
+            self.kmeans_n_init = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `kmeans_max_iters`, rolling back on error.
+    pub fn set_kmeans_max_iters(&mut self, kmeans_max_iters: usize) -> CoreResult<&mut Self> {
+        let prev = self.kmeans_max_iters;
+        self.kmeans_max_iters = kmeans_max_iters;
+        if let Err(err) = self.validate() {
+            self.kmeans_max_iters = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `shift_step`, rolling back on error.
+    pub fn set_shift_step(&mut self, shift_step: f64) -> CoreResult<&mut Self> {
+        let prev = self.shift_step;
+        self.shift_step = shift_step;
+        if let Err(err) = self.validate() {
+            self.shift_step = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `margin`, rolling back on error.
+    pub fn set_margin(&mut self, margin: f64) -> CoreResult<&mut Self> {
+        let prev = self.margin;
+        self.margin = margin;
+        if let Err(err) = self.validate() {
+            self.margin = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `seed`, rolling back on error.
+    pub fn set_seed(&mut self, seed: u64) -> CoreResult<&mut Self> {
+        let prev = self.seed;
+        self.seed = seed;
+        if let Err(err) = self.validate() {
+            self.seed = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `geom_eps`, rolling back on error.
+    pub fn set_geom_eps(&mut self, geom_eps: f64) -> CoreResult<&mut Self> {
+        let prev = self.geom_eps;
+        self.geom_eps = geom_eps;
+        if let Err(err) = self.validate() {
+            self.geom_eps = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates all cluster refinement hyperparameters.
     pub fn validate(&self) -> CoreResult<()> {
         if self.kmeans_n_init == 0 {
@@ -126,6 +272,15 @@ impl ClusterRefineConfig {
             return Err(CoreError::invalid_input(format!(
                 "margin must be >= 0.0, got {}",
                 self.margin
+            )));
+        }
+        if !self.geom_eps.is_finite() {
+            return Err(CoreError::non_finite("ClusterRefineConfig::geom_eps"));
+        }
+        if self.geom_eps < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "geom_eps must be >= 0.0, got {}",
+                self.geom_eps
             )));
         }
         Ok(())

@@ -20,13 +20,15 @@ mod geometry;
 mod hac;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 
 pub use config::{ClusterRefineConfig, ClusterRefineMethod};
 
 use egraph_clustering::{KMeansConfig, kmeans_plus_plus};
 use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus};
 use geometry::{
-    GEOM_EPS, canonicalize_labels, compute_cluster_centroids, compute_hac_step_scale,
+    canonicalize_labels, compute_cluster_centroids, compute_hac_step_scale,
     deterministic_unit_vector, extract_unique_undirected_edges, voronoi_cell_exit,
 };
 use hac::{match_clusters_hungarian, upgma_hac_2d};
@@ -202,10 +204,11 @@ impl<S: Scalar> ClusterRefineSolver<S> {
                 let centroids = compute_cluster_centroids(&pts_x, &pts_y, &geom_labels, k);
                 let step_alpha = self.config.shift_step;
                 let margin = self.config.margin;
+                let geom_eps = self.config.geom_eps;
 
                 for &(u, cur_g, tgt_g) in &misplaced {
                     let mu_j = centroids[tgt_g];
-                    let p_mj = voronoi_cell_exit(&centroids, cur_g, tgt_g);
+                    let p_mj = voronoi_cell_exit(&centroids, cur_g, tgt_g, geom_eps);
                     let target_x = p_mj.0 + margin * (mu_j.0 - p_mj.0);
                     let target_y = p_mj.1 + margin * (mu_j.1 - p_mj.1);
                     next_x[u] = pts_x[u] + step_alpha * (target_x - pts_x[u]);
@@ -213,7 +216,8 @@ impl<S: Scalar> ClusterRefineSolver<S> {
                 }
             }
             ClusterRefineMethod::Hac => {
-                let ell = compute_hac_step_scale(&pts_x, &pts_y, &self.edges)?;
+                let geom_eps = self.config.geom_eps;
+                let ell = compute_hac_step_scale(&pts_x, &pts_y, &self.edges, geom_eps)?;
                 let mut members_by_geom: Vec<Vec<usize>> = vec![Vec::new(); k];
                 for (u, &g) in geom_labels.iter().enumerate() {
                     members_by_geom[g as usize].push(u);
@@ -245,13 +249,13 @@ impl<S: Scalar> ClusterRefineSolver<S> {
                     let dx = wx - ux;
                     let dy = wy - uy;
                     let dist = dx.hypot(dy);
-                    let (dir_x, dir_y) = if dist > GEOM_EPS {
+                    let (dir_x, dir_y) = if dist > geom_eps {
                         (dx / dist, dy / dist)
                     } else {
                         let cx = centroids[tgt_g].0 - wx;
                         let cy = centroids[tgt_g].1 - wy;
                         let cd = cx.hypot(cy);
-                        if cd > GEOM_EPS {
+                        if cd > geom_eps {
                             (cx / cd, cy / cd)
                         } else {
                             deterministic_unit_vector(self.config.seed, self.iter, u, best_w)

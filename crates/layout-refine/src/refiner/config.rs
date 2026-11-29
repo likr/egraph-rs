@@ -38,6 +38,12 @@ pub struct SpatialRefinerConfig {
     pub w_sep: f64,
     /// Explicit deterministic seed for jittering and SGD shuffling (`default: 42`).
     pub seed: u64,
+    /// Maximum conditioned pair weight ratio passed to `SgdPairBuffer::condition_weights` (`>= 1.0`, `default: 8100.0`).
+    pub max_weight_ratio: f64,
+    /// Minimum 2-hop work budget threshold below which exact 2-hop CSR construction is always used (`default: 100_000`).
+    pub exact_2hop_floor_work: u128,
+    /// Linear per-node 2-hop work budget multiplier compared against `sum_u deg(u)^2` (`default: 64`).
+    pub exact_2hop_linear_factor: u128,
 }
 
 impl Default for SpatialRefinerConfig {
@@ -60,6 +66,9 @@ impl Default for SpatialRefinerConfig {
             min_sep_ratio: 0.0,
             w_sep: 0.0,
             seed: 42,
+            max_weight_ratio: 8100.0,
+            exact_2hop_floor_work: 100_000,
+            exact_2hop_linear_factor: 64,
         }
     }
 }
@@ -190,6 +199,27 @@ impl SpatialRefinerConfig {
         self
     }
 
+    /// Sets the maximum conditioned pair weight ratio `max_weight_ratio >= 1.0`.
+    #[inline]
+    pub fn with_max_weight_ratio(mut self, max_weight_ratio: f64) -> Self {
+        self.max_weight_ratio = max_weight_ratio;
+        self
+    }
+
+    /// Sets the minimum 2-hop work budget threshold `exact_2hop_floor_work`.
+    #[inline]
+    pub fn with_exact_2hop_floor_work(mut self, exact_2hop_floor_work: u128) -> Self {
+        self.exact_2hop_floor_work = exact_2hop_floor_work;
+        self
+    }
+
+    /// Sets the linear per-node 2-hop work budget multiplier `exact_2hop_linear_factor`.
+    #[inline]
+    pub fn with_exact_2hop_linear_factor(mut self, exact_2hop_linear_factor: u128) -> Self {
+        self.exact_2hop_linear_factor = exact_2hop_linear_factor;
+        self
+    }
+
     /// Validates all refinement hyperparameters.
     pub fn validate(&self) -> CoreResult<()> {
         if self.k_cap == 0 {
@@ -229,32 +259,31 @@ impl SpatialRefinerConfig {
                 )));
             }
         }
-        if !self.fn_shrink.is_finite() {
-            return Err(CoreError::non_finite("SpatialRefinerConfig::fn_shrink"));
-        }
-        if self.fn_shrink <= 0.0 || self.fn_shrink > 1.0 {
-            return Err(CoreError::invalid_input(format!(
-                "fn_shrink must be in (0.0, 1.0], got {}",
-                self.fn_shrink
-            )));
-        }
-        if !self.round_decay.is_finite() {
-            return Err(CoreError::non_finite("SpatialRefinerConfig::round_decay"));
-        }
-        if self.round_decay <= 0.0 || self.round_decay > 1.0 {
-            return Err(CoreError::invalid_input(format!(
-                "round_decay must be in (0.0, 1.0], got {}",
-                self.round_decay
-            )));
-        }
-        if !self.k_cap_decay.is_finite() {
-            return Err(CoreError::non_finite("SpatialRefinerConfig::k_cap_decay"));
-        }
-        if self.k_cap_decay <= 0.0 || self.k_cap_decay > 1.0 {
-            return Err(CoreError::invalid_input(format!(
-                "k_cap_decay must be in (0.0, 1.0], got {}",
-                self.k_cap_decay
-            )));
+        for (name, ctx, val) in [
+            (
+                "fn_shrink",
+                "SpatialRefinerConfig::fn_shrink",
+                self.fn_shrink,
+            ),
+            (
+                "round_decay",
+                "SpatialRefinerConfig::round_decay",
+                self.round_decay,
+            ),
+            (
+                "k_cap_decay",
+                "SpatialRefinerConfig::k_cap_decay",
+                self.k_cap_decay,
+            ),
+        ] {
+            if !val.is_finite() {
+                return Err(CoreError::non_finite(ctx));
+            }
+            if val <= 0.0 || val > 1.0 {
+                return Err(CoreError::invalid_input(format!(
+                    "{name} must be in (0.0, 1.0], got {val}"
+                )));
+            }
         }
         if self.k_cap_min == 0 {
             return Err(CoreError::invalid_input("k_cap_min must be >= 1"));
@@ -268,58 +297,17 @@ impl SpatialRefinerConfig {
                 self.eps
             )));
         }
+        if !self.max_weight_ratio.is_finite() {
+            return Err(CoreError::non_finite(
+                "SpatialRefinerConfig::max_weight_ratio",
+            ));
+        }
+        if self.max_weight_ratio < 1.0 {
+            return Err(CoreError::invalid_input(format!(
+                "max_weight_ratio must be >= 1.0, got {}",
+                self.max_weight_ratio
+            )));
+        }
         Ok(())
     }
-}
-
-/// Per-round diagnostic counters emitted by [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SpatialRefinerRoundStats {
-    /// 1-indexed refinement round number.
-    pub round: usize,
-    /// Number of active Tier 1 1-hop anchor pairs.
-    pub n_anchors: usize,
-    /// Number of active Tier 2 false-negative pairs (including missing 1-hop boosts).
-    pub n_fn: usize,
-    /// Number of active Tier 3 spatial false-positive intruder pairs.
-    pub n_fp: usize,
-    /// Number of active short-range separation hinge pairs.
-    pub n_sep: usize,
-    /// Total active pairs supplied to the inner `SgdSolver`.
-    pub n_pairs_total: usize,
-    /// `true` when zero active intruders/stragglers were found and SGD was skipped.
-    pub skipped: bool,
-}
-
-/// Cumulative diagnostic summary across rounds of [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct SpatialRefinerStats {
-    /// Number of active SGD refinement rounds executed.
-    pub rounds_executed: usize,
-    /// Cumulative number of active Tier 1/2 anchor pairs across rounds.
-    pub n_anchors_total: usize,
-    /// Cumulative number of active Tier 2 false-negative pairs across rounds.
-    pub n_fn_total: usize,
-    /// Cumulative number of active Tier 3 spatial false-positive intruder pairs across rounds.
-    pub n_fp_total: usize,
-    /// Cumulative number of active short-range separation hinge pairs across rounds.
-    pub n_sep_total: usize,
-    /// Cumulative total active pairs supplied to inner `SgdSolver` instances across rounds.
-    pub n_pairs_total: usize,
-    /// Initial layout scale (median 1-hop edge length, or coordinate std fallback).
-    pub initial_scale: f64,
-    /// Final layout scale after executed refinement rounds.
-    pub final_scale: f64,
-    /// Minimum positive target distance floor derived from `initial_scale`.
-    pub d_floor: f64,
-    /// Ratio of final coordinate standard deviation to initial coordinate standard deviation.
-    pub scale_ratio: f64,
-    /// `true` when high-degree hub fallback avoided materializing the full 2-hop CSR graph.
-    pub used_hub_fallback: bool,
-    /// Whether Tier 3 FPs were configured as one-sided hinges.
-    pub hinge_fp: bool,
-    /// Per-round diagnostic records in execution order.
-    pub round_stats: Vec<SpatialRefinerRoundStats>,
 }

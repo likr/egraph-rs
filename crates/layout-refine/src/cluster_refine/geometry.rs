@@ -1,8 +1,6 @@
 use egraph_core::{CoreResult, Graph};
 use egraph_spatial_trees::StaticKdTree;
 
-pub(super) const GEOM_EPS: f64 = 1e-12;
-
 pub(super) fn extract_unique_undirected_edges<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     let mut edges = Vec::new();
@@ -116,13 +114,18 @@ pub(super) fn compute_cluster_centroids(
 
 /// Computes the exact point where segment $[\mu_m, \mu_j]$ exits the Voronoi cell of $\mu_m$,
 /// falling back to the midpoint $\frac{1}{2}(\mu_m + \mu_j)$ if degenerate.
-pub(super) fn voronoi_cell_exit(centroids: &[(f64, f64)], m: usize, j: usize) -> (f64, f64) {
+pub(super) fn voronoi_cell_exit(
+    centroids: &[(f64, f64)],
+    m: usize,
+    j: usize,
+    geom_eps: f64,
+) -> (f64, f64) {
     let mu_m = centroids[m];
     let mu_j = centroids[j];
     let vx = mu_j.0 - mu_m.0;
     let vy = mu_j.1 - mu_m.1;
     let v_sq = vx * vx + vy * vy;
-    if v_sq <= GEOM_EPS * GEOM_EPS {
+    if v_sq <= geom_eps * geom_eps {
         return (0.5 * (mu_m.0 + mu_j.0), 0.5 * (mu_m.1 + mu_j.1));
     }
 
@@ -137,7 +140,7 @@ pub(super) fn voronoi_cell_exit(centroids: &[(f64, f64)], m: usize, j: usize) ->
         let dky = mu_k.1 - mu_m.1;
         let dk_sq = dkx * dkx + dky * dky;
         let dot = vx * dkx + vy * dky;
-        if dot > GEOM_EPS && dk_sq > 0.0 {
+        if dot > geom_eps && dk_sq > 0.0 {
             let t_k = (0.5 * dk_sq) / dot;
             if t_k >= 0.0 && t_k < t_exit {
                 t_exit = t_k;
@@ -157,6 +160,7 @@ pub(super) fn compute_hac_step_scale(
     xs: &[f64],
     ys: &[f64],
     edges: &[(u32, u32)],
+    geom_eps: f64,
 ) -> CoreResult<f64> {
     if !edges.is_empty() {
         let mut sum = 0.0_f64;
@@ -166,7 +170,7 @@ pub(super) fn compute_hac_step_scale(
             sum += (xs[ui] - xs[vi]).hypot(ys[ui] - ys[vi]);
         }
         let mean_edge = sum / (edges.len() as f64);
-        if mean_edge > GEOM_EPS && mean_edge.is_finite() {
+        if mean_edge > geom_eps && mean_edge.is_finite() {
             return Ok(mean_edge);
         }
     }
@@ -188,7 +192,7 @@ pub(super) fn compute_hac_step_scale(
         }
         if nn_cnt > 0 {
             let mean_nn = nn_sum / (nn_cnt as f64);
-            if mean_nn > GEOM_EPS && mean_nn.is_finite() {
+            if mean_nn > geom_eps && mean_nn.is_finite() {
                 return Ok(mean_nn);
             }
         }
@@ -205,7 +209,7 @@ pub(super) fn compute_hac_step_scale(
         max_y = max_y.max(ys[i]);
     }
     let diag = (max_x - min_x).hypot(max_y - min_y);
-    Ok(if diag > GEOM_EPS { diag * 0.1 } else { 1.0 })
+    Ok(if diag > geom_eps { diag * 0.1 } else { 1.0 })
 }
 
 #[inline]

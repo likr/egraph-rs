@@ -1,8 +1,6 @@
 use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar, VisitStamp};
 use egraph_layout_sgd::SgdPairBuffer;
 
-pub(super) const MAX_WEIGHT_RATIO: f64 = 8100.0;
-
 pub(super) fn build_canonical_undirected_1hop<W>(
     graph: &Graph<W>,
 ) -> CoreResult<(Graph<()>, Vec<u32>, Vec<u32>)> {

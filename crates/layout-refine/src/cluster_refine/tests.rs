@@ -207,7 +207,7 @@ fn test_voronoi_exit_uses_intermediate_cell_when_non_adjacent() {
     // 3 centroids along x-axis: c0=(0,0), c1=(4,0), c2=(10,0).
     // Segment [c0, c2] exits c0's Voronoi cell at bisector(c0, c1) = (2, 0), NOT midpoint (5, 0).
     let centroids = [(0.0, 0.0), (4.0, 0.0), (10.0, 0.0)];
-    let exit = voronoi_cell_exit(&centroids, 0, 2);
+    let exit = voronoi_cell_exit(&centroids, 0, 2, ClusterRefineConfig::default().geom_eps);
     assert!((exit.0 - 2.0).abs() < 1e-12);
     assert!(exit.1.abs() < 1e-12);
 }
