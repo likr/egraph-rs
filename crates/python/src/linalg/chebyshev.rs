@@ -2,10 +2,10 @@
 
 use egraph::core::{CoreError, CoreResult};
 use egraph::linalg::{
-    ChebyshevWorkspace, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR, DEFAULT_SPECTRUM_LANCZOS_STEPS,
-    SpectralMomentStats, adaptive_chebyshev_degree_scaled, build_dog_terms,
-    compute_chebyshev_bandpass_coefficients, project_psd_spectral_filter,
-    spectral_moment_stats as linalg_spectral_moment_stats, symmetric_normalized_laplacian,
+    ChebyshevWorkspace, SpectralMomentStats, SpectrumEstimateConfig,
+    adaptive_chebyshev_degree_scaled, build_dog_terms, compute_chebyshev_bandpass_coefficients,
+    project_psd_spectral_filter, spectral_moment_stats as linalg_spectral_moment_stats,
+    symmetric_normalized_laplacian,
 };
 use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
@@ -227,7 +227,7 @@ fn chebyshev_heat_spmv<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(DEFAULT_SPECTRUM_LANCZOS_STEPS), safety_factor = StrictF64(DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR), seed = StrictU64(42)),
+    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(42)),
     text_signature = "(matrix, vectors, t, *, degree=None, lambda_max=None, lanczos_steps=16, safety_factor=1.05, seed=42)"
 )]
 fn chebyshev_heat_spmv_matrix<'py>(
@@ -283,7 +283,7 @@ fn chebyshev_heat_spmv_matrix<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (matrix, *, t1 = None, t2 = None, alpha = None, degree = None, jl_dim = StrictUsize(64), seed = StrictU64(42), eps_psd = StrictF64(1e-4), lambda_max = None, lanczos_steps = StrictUsize(DEFAULT_SPECTRUM_LANCZOS_STEPS), safety_factor = StrictF64(DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR), scale_vec = None),
+    signature = (matrix, *, t1 = None, t2 = None, alpha = None, degree = None, jl_dim = StrictUsize(64), seed = StrictU64(42), eps_psd = StrictF64(1e-4), lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), scale_vec = None),
     text_signature = "(matrix, *, t1=None, t2=None, alpha=None, degree=None, jl_dim=64, seed=42, eps_psd=1e-4, lambda_max=None, lanczos_steps=16, safety_factor=1.05, scale_vec=None)"
 )]
 fn chebyshev_dog_jl_embedding_matrix<'py>(

@@ -225,14 +225,14 @@ impl PyArenaOctree3d {
         text_signature = "($self, *, theta=0.5, eps_sq=1e-6)"
     )]
     fn compute_coulomb_repulsion<'py>(
-        &self,
+        &mut self,
         py: Python<'py>,
         theta: StrictF64,
         eps_sq: StrictF64,
     ) -> PyResult<Bound<'py, PyAny>> {
         let n = self.point_count();
         let (flat, dtype) = py
-            .detach(|| match &self.inner {
+            .detach(|| match &mut self.inner {
                 OctreeInner::F64(t) => {
                     let mut out = vec![0.0_f64; n * 3];
                     t.compute_coulomb_repulsion_flat(theta.0, eps_sq.0, &mut out)?;
@@ -254,7 +254,7 @@ impl PyArenaOctree3d {
         text_signature = "($self, q, *, theta=0.5, eps_sq=1e-6)"
     )]
     fn compute_maxent_repulsion<'py>(
-        &self,
+        &mut self,
         py: Python<'py>,
         q: StrictF64,
         theta: StrictF64,
@@ -262,7 +262,7 @@ impl PyArenaOctree3d {
     ) -> PyResult<Bound<'py, PyAny>> {
         let n = self.point_count();
         let (flat, dtype) = py
-            .detach(|| match &self.inner {
+            .detach(|| match &mut self.inner {
                 OctreeInner::F64(t) => {
                     let mut out = vec![0.0_f64; n * 3];
                     t.compute_maxent_repulsion_flat(theta.0, q.0, eps_sq.0, &mut out)?;
@@ -286,13 +286,13 @@ impl PyArenaOctree3d {
     /// Compute normalized Barnes-Hut KL repulsive forces `(forces (N, 3), total_z)`.
     #[pyo3(signature = (*, theta = StrictF64(0.5)), text_signature = "($self, *, theta=0.5)")]
     fn compute_kl_repulsion<'py>(
-        &self,
+        &mut self,
         py: Python<'py>,
         theta: StrictF64,
     ) -> PyResult<(Bound<'py, PyAny>, f64)> {
         let n = self.point_count();
         let (flat, total_z, dtype) = py
-            .detach(|| match &self.inner {
+            .detach(|| match &mut self.inner {
                 OctreeInner::F64(t) => {
                     let mut out = vec![0.0_f64; n * 3];
                     let z = t.compute_kl_repulsion_flat(theta.0, &mut out)?;
@@ -319,14 +319,14 @@ impl PyArenaOctree3d {
         text_signature = "($self, *, theta=0.5, epsilon_r=0.05)"
     )]
     fn compute_entropy_repulsion<'py>(
-        &self,
+        &mut self,
         py: Python<'py>,
         theta: StrictF64,
         epsilon_r: StrictF64,
     ) -> PyResult<Bound<'py, PyAny>> {
         let n = self.point_count();
         let (flat, dtype) = py
-            .detach(|| match &self.inner {
+            .detach(|| match &mut self.inner {
                 OctreeInner::F64(t) => {
                     let mut out = vec![0.0_f64; n * 3];
                     t.compute_entropy_repulsion_flat(theta.0, epsilon_r.0, &mut out)?;

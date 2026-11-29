@@ -1,7 +1,7 @@
 //! Thin Python binding facade for `IbUmapSolver` (`Layout2d` only).
 
 use egraph::core::IterativeSolver;
-use egraph::layout::DEFAULT_IB_UMAP_REPULSIVE_EPS;
+use egraph::layout::IbUmapConfig;
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
@@ -69,7 +69,7 @@ impl PyIbUmapSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = None, max_2hop_per_node = StrictUsize(30), degree = None, num_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(DEFAULT_IB_UMAP_REPULSIVE_EPS), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        signature = (graph, *, target = None, max_2hop_per_node = StrictUsize(30), degree = None, num_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(IbUmapConfig::default().repulsive_eps), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
         text_signature = "(graph, *, target=None, max_2hop_per_node=30, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, repulsive_eps=0.05, tau_scale=4.0, hub_damping=True, hub_damping_mode=None, hub_eta=None, normalize_attraction_by_median_row_sum=False, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn new(
@@ -161,7 +161,7 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(DEFAULT_IB_UMAP_REPULSIVE_EPS), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        signature = (graph, landmarks, max_2hop_per_node = StrictUsize(32), *, target = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(IbUmapConfig::default().repulsive_eps), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
         text_signature = "(graph, landmarks, max_2hop_per_node=32, *, target=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, repulsive_eps=0.05, tau_scale=4.0, hub_damping=True, hub_damping_mode=None, hub_eta=None, normalize_attraction_by_median_row_sum=False, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_landmarks(
@@ -230,7 +230,7 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (knn, *, target = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(DEFAULT_IB_UMAP_REPULSIVE_EPS), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        signature = (knn, *, target = None, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5), backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(IbUmapConfig::default().repulsive_eps), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
         text_signature = "(knn, *, target=None, sigma_iters=64, sigma_tolerance=1e-5, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, repulsive_eps=0.05, tau_scale=4.0, hub_damping=True, hub_damping_mode=None, hub_eta=None, normalize_attraction_by_median_row_sum=False, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_knn(
@@ -299,7 +299,7 @@ impl PyIbUmapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, *, target = None, degrees = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(DEFAULT_IB_UMAP_REPULSIVE_EPS), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        signature = (probs, *, target = None, degrees = None, backend = None, iterations = StrictUsize(200), learning_rate = StrictF64(1.0), min_dist = StrictF64(0.1), spread = StrictF64(1.0), a = None, b = None, c_k = StrictF64(4.0), repulsive_eps = StrictF64(IbUmapConfig::default().repulsive_eps), tau_scale = StrictF64(4.0), hub_damping = true, hub_damping_mode = None, hub_eta = None, normalize_attraction_by_median_row_sum = false, theta = StrictF64(0.5), interpolation_order = None, intervals = StrictUsize(25), min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
         text_signature = "(probs, *, target=None, degrees=None, backend=None, iterations=200, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, c_k=4.0, repulsive_eps=0.05, tau_scale=4.0, hub_damping=True, hub_damping_mode=None, hub_eta=None, normalize_attraction_by_median_row_sum=False, theta=0.5, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_fuzzy_set(
