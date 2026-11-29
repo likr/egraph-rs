@@ -28,6 +28,7 @@ const WRAPPED_CLASSES = new Set([
   "ForceAtlas2Solver",
   "YifanHuSolver",
   "MaxentStressSolver",
+  "PivotMds",
   "ArenaOctree3d",
   "DynamicKdTree",
 ]);

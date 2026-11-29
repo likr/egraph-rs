@@ -17,6 +17,7 @@ use crate::js_options::{
     opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::t_fdp::parse_ibfft_from_options;
+use crate::tsnet_conformal::parse_field_repulsion_kernel;
 
 pub(crate) enum TsNetBackendChoice {
     Dim2(TsNetBackend2d),
@@ -131,12 +132,20 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
         let lambda_kl = opt_f64_prop(&item, "lambdaKl", 1.0)?;
         let lambda_c = opt_f64_prop(&item, "lambdaC", 0.0)?;
         let lambda_r = opt_f64_prop(&item, "lambdaR", 0.0)?;
+        let lambda_metric = opt_f64_prop(&item, "lambdaMetric", 0.0)?;
+        let coercive_1hop = opt_f64_prop(&item, "coercive1hop", 0.0)?;
+        let spring_1hop = opt_f64_prop(&item, "spring1hop", 0.0)?;
+        let spring_deadzone = opt_f64_prop(&item, "springDeadzone", 0.0)?;
         let stage = TsNetStage::new()
             .with_iterations(iters)
             .with_exaggeration(exagg)
             .with_lambda_kl(lambda_kl)
             .with_lambda_c(lambda_c)
-            .with_lambda_r(lambda_r);
+            .with_lambda_r(lambda_r)
+            .with_lambda_metric(lambda_metric)
+            .with_coercive_1hop(coercive_1hop)
+            .with_spring_1hop(spring_1hop)
+            .with_spring_deadzone(spring_deadzone);
         stage
             .validate()
             .map_err(crate::js_convert::core_err_to_js)?;
@@ -313,6 +322,13 @@ pub(crate) fn parse_tsnet_options(
             opt_f64_prop(options, "learningRateDivisor", cfg.learning_rate_divisor)?;
         cfg.momentum = opt_f64_prop(options, "momentum", cfg.momentum)?;
         cfg.epsilon_r = opt_f64_prop(options, "epsilonR", cfg.epsilon_r)?;
+        let rk_val = get_prop(options, "repulsionKernel")?;
+        if !rk_val.is_undefined() && !rk_val.is_null() {
+            cfg.repulsion_kernel = parse_field_repulsion_kernel(&rk_val)?;
+        }
+        cfg.final_lr_floor = opt_f64_prop(options, "finalLrFloor", cfg.final_lr_floor)?;
+        cfg.alpha_update_interval =
+            opt_usize_prop(options, "alphaUpdateInterval", cfg.alpha_update_interval)?;
         cfg.seed = opt_seed_prop(options)?;
     }
 

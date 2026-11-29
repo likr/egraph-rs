@@ -5,7 +5,7 @@
 
 use egraph::core::Layout2d;
 use egraph::layout::{
-    IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapSolver,
+    IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapSolver,
     neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact},
 };
 use egraph::neighborhood::DogVaradhanConfig;
@@ -15,9 +15,10 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsCsrGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
+use crate::ib_umap_damping::parse_ib_umap_hub_damping;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
-    unsupported_err,
+    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
+    parse_u32_sequence, unsupported_err,
 };
 use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
@@ -59,8 +60,41 @@ fn parse_ib_umap_config(
         cfg.a = opt_maybe_f64_prop(options, "a")?;
         cfg.b = opt_maybe_f64_prop(options, "b")?;
         cfg.c_k = opt_f64_prop(options, "cK", cfg.c_k)?;
+        cfg.repulsive_eps = opt_f64_prop(options, "repulsiveEps", cfg.repulsive_eps)?;
         cfg.tau_scale = opt_f64_prop(options, "tauScale", cfg.tau_scale)?;
-        cfg.hub_damping = opt_bool_prop(options, "hubDamping", cfg.hub_damping)?;
+        let hub_damping = opt_bool_prop(options, "hubDamping", cfg.hub_damping)?;
+        let mode_val = get_prop(options, "hubDampingMode")?;
+        let has_mode = !mode_val.is_undefined() && !mode_val.is_null();
+        let eta_val = get_prop(options, "hubEta")?;
+        let has_eta = !eta_val.is_undefined() && !eta_val.is_null();
+        if has_mode && has_eta {
+            return Err(invalid_input_err(
+                "IbUmapSolver: cannot specify both hubDampingMode and hubEta",
+            ));
+        }
+        if has_eta {
+            if !hub_damping {
+                return Err(invalid_input_err(
+                    "IbUmapSolver: hubDamping=false conflicts with explicit hubEta",
+                ));
+            }
+            cfg = cfg.with_hub_eta(parse_f64_sequence(&eta_val, "hubEta")?);
+        } else if has_mode {
+            let parsed_mode = parse_ib_umap_hub_damping(&mode_val)?;
+            if !hub_damping && !matches!(parsed_mode, IbUmapHubDamping::None) {
+                return Err(invalid_input_err(
+                    "IbUmapSolver: hubDamping=false conflicts with explicit hubDampingMode",
+                ));
+            }
+            cfg = cfg.with_hub_damping_mode(parsed_mode);
+        } else {
+            cfg = cfg.with_hub_damping(hub_damping);
+        }
+        cfg.normalize_attraction_by_median_row_sum = opt_bool_prop(
+            options,
+            "normalizeAttractionByMedianRowSum",
+            cfg.normalize_attraction_by_median_row_sum,
+        )?;
         theta = opt_f64_prop(options, "theta", theta)?;
         ibfft_cfg = parse_ibfft_from_options(options)?;
         cfg.seed = opt_seed_prop(options)?;
@@ -81,6 +115,7 @@ fn parse_ib_umap_config(
         Some(FieldRepulsionBackend::Exact) => IbUmapBackend2d::Exact(NeighborExact::new()),
     };
     cfg.validate().map_err(core_err_to_js)?;
+    cfg.effective_hub_damping_mode().map_err(core_err_to_js)?;
     backend.validate().map_err(core_err_to_js)?;
     Ok((cfg, backend))
 }
@@ -333,5 +368,11 @@ impl JsIbUmapSolver {
     pub fn ab(&self) -> Vec<f64> {
         let (a, b) = self.inner.ab();
         vec![a, b]
+    }
+
+    /// Returns the effective per-vertex hub damping factors $\eta_i$ (`Float64Array`).
+    #[wasm_bindgen(js_name = hubEta)]
+    pub fn hub_eta(&self) -> Vec<f64> {
+        self.inner.hub_eta().to_vec()
     }
 }

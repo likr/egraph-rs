@@ -9,6 +9,7 @@ import {
   runGraphBaselinesSmoke,
 } from "./esm_smoke/coarsen_field_and_graph_baselines.mjs";
 import { runCommunityOverlapAndClusterMetricsSmoke } from "./esm_smoke/community_overlap_and_cluster_metrics.mjs";
+import { runConformalAndSpectralSmoke } from "./esm_smoke/conformal_and_spectral.mjs";
 import { runCoreBuffersSmoke, runLegacyAbsenceSmoke } from "./esm_smoke/core_buffers.mjs";
 import { runDatasetAndProgressiveSmoke } from "./esm_smoke/dataset_and_progressive.mjs";
 import { runEnumValidationSmoke } from "./esm_smoke/enum_rejection.mjs";
@@ -36,6 +37,7 @@ runCoarsenAndFieldSmoke(ctx);
 await runCommunityOverlapAndClusterMetricsSmoke(ctx);
 await runGraphBaselinesSmoke(ctx);
 await runSpatialTreesDatasetsAndNdSmoke(ctx);
+runConformalAndSpectralSmoke(ctx);
 runEnumValidationSmoke(ctx);
 
 // Run TypeScript declaration typechecking (requires local `tsc` binary)

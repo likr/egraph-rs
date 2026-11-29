@@ -63,6 +63,9 @@ export interface TsNetOptions {
   interpolationOrder?: InterpolationOrder | null;
   minGridDim?: number | null;
   maxGridDim?: number | null;
+  repulsionKernel?: FieldRepulsionKernel | FieldRepulsionKernelLike | null;
+  finalLrFloor?: number | null;
+  alphaUpdateInterval?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -92,6 +95,10 @@ export interface TsNetStageOptions {
   lambdaKl?: number | null;
   lambdaC?: number | null;
   lambdaR?: number | null;
+  lambdaMetric?: number | null;
+  coercive1hop?: number | null;
+  spring1hop?: number | null;
+  springDeadzone?: number | null;
 }
 
 export interface SgdScheduleOptions {
@@ -275,8 +282,12 @@ export interface IbUmapOptions {
   a?: number | null;
   b?: number | null;
   cK?: number | null;
+  repulsiveEps?: number | null;
   tauScale?: number | null;
   hubDamping?: boolean | null;
+  hubDampingMode?: IbUmapHubDamping | IbUmapHubDampingLike | null;
+  hubEta?: Float64Array | number[] | null;
+  normalizeAttractionByMedianRowSum?: boolean | null;
   theta?: number | null;
   sigmaIters?: number | null;
   sigmaTolerance?: number | null;

@@ -192,8 +192,12 @@ export const linalgNeighborhoodDtsReplacements = [
     "$1constructor(options?: ClassicalMdsOptions | null);",
   ],
   [
-    /(export class PivotMds \{[\s\S]*?)generate\(graph: CsrGraph\): any;/,
-    "$1generate(graph: CsrGraph): Layout2d | Layout3d | LayoutNd;",
+    /(export class PivotMds \{[\s\S]*?)_generateDist\(\): any;\n\s*_generateGraph\(graph: CsrGraph\): any;\n\s*_generateWithReportDist\(\): PivotMdsReportResult;\n\s*_generateWithReportGraph\(graph: CsrGraph\): PivotMdsReportResult;/,
+    "$1generate(graph?: CsrGraph | null): Layout2d | Layout3d | LayoutNd;\n    generateWithReport(graph?: CsrGraph | null): PivotMdsReportResult;",
+  ],
+  [
+    /(export class PivotMds \{[\s\S]*?)static fromPivotDistances\([^;]+\): PivotMds;/,
+    "$1static fromPivotDistances(pivotDistancesKn: PivotDistanceArrayLike, numNodes: number, numPivots: number, options?: PivotMdsFromDistancesOptions | null): PivotMds;",
   ],
   [
     /(export class PivotMds \{[\s\S]*?)constructor\(options: any\);/,

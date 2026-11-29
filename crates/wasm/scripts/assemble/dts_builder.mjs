@@ -1,5 +1,9 @@
 import { applyCheckedReplacements, applyCoreAndMetricsDts } from "./dts_core_metrics.mjs";
 import {
+  conformalAndSpectralDtsReplacements,
+  conformalAndSpectralTypeDecls,
+} from "./dts_conformal_spectral.mjs";
+import {
   clusterBaselinesDtsReplacements,
   multilevelStressBaselinesDtsReplacements,
 } from "./dts_baselines.mjs";
@@ -29,7 +33,7 @@ export function buildIndexDts(wasmDts, wasmDtsPath) {
   if (!indexDts.includes("export class CoarsenedGraphResult {")) {
     throw new Error(`Missing CoarsenedGraphResult declaration in ${wasmDtsPath}`);
   }
-  const combinedTypeDecls = `${solverEnumAndPrimaryTypeDecls}\n${clusterFieldTypeDecls}\n${layoutBaselineAndProgressiveTypeDecls}`;
+  const combinedTypeDecls = `${solverEnumAndPrimaryTypeDecls}\n${clusterFieldTypeDecls}\n${layoutBaselineAndProgressiveTypeDecls}\n${conformalAndSpectralTypeDecls}`;
   indexDts = indexDts.replace(
     "export class CoarsenedGraphResult {",
     `${combinedTypeDecls}export class CoarsenedGraphResult {`,
@@ -63,6 +67,12 @@ export function buildIndexDts(wasmDts, wasmDtsPath) {
     indexDts,
     multilevelStressBaselinesDtsReplacements,
     "multilevel/stress baseline",
+    wasmDtsPath,
+  );
+  indexDts = applyCheckedReplacements(
+    indexDts,
+    conformalAndSpectralDtsReplacements,
+    "conformal/spectral",
     wasmDtsPath,
   );
 

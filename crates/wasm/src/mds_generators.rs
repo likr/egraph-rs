@@ -3,7 +3,7 @@
 
 use egraph::core::{Layout2d, Layout3d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{
-    ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig, PivotMds,
+    ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig,
     PivotMdsConfig, RdMds, RdMdsConfig,
 };
 use wasm_bindgen::prelude::*;
@@ -11,7 +11,10 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsCsrGraph;
 use crate::enums::TargetKind;
 use crate::hde::parse_hde_config;
-use crate::js_convert::{core_err_to_js, parse_u32_sequence, unsupported_err};
+use crate::js_convert::{
+    core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
+    unsupported_err,
+};
 use crate::js_options::{
     check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
     opt_target_kind, opt_usize_prop,
@@ -19,6 +22,10 @@ use crate::js_options::{
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::linalg_mds::parse_optional_target_std;
+use crate::mds_pivot_report::{
+    JsPivotMdsReportResult, PivotDistSource, run_pivot_mds_dist, run_pivot_mds_graph,
+};
+use crate::pivot_dist_parse::parse_pivot_distances;
 
 fn reject_manifold_generator(cls: &str, target: TargetKind) -> Result<(), JsValue> {
     if target == TargetKind::Manifold2d {
@@ -95,6 +102,7 @@ pub struct JsPivotMds {
     target: TargetKind,
     config: PivotMdsConfig,
     pivots: Option<Vec<u32>>,
+    dist_source: Option<PivotDistSource>,
 }
 
 #[wasm_bindgen(js_class = PivotMds)]
@@ -124,39 +132,114 @@ impl JsPivotMds {
             target,
             config,
             pivots,
+            dist_source: None,
         })
     }
 
-    pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
-        match self.target {
-            TargetKind::Layout2d => {
-                let mut generator =
-                    PivotMds::<Layout2d<f32>, f32>::from_config(graph.inner(), self.config.clone());
-                if let Some(ref p) = self.pivots {
-                    generator = generator.with_pivots(p);
-                }
-                let l = generator.generate().map_err(core_err_to_js)?;
-                Ok(JsLayout2d::from_layout2d(&l).into())
+    /// Constructs a `PivotMds` generator from a flat pivot-major `(numPivots * numNodes)`
+    /// distance buffer (`Float64Array`, `Uint32Array`, `Uint16Array`, `Uint8Array`, or `number[]`).
+    #[wasm_bindgen(js_name = fromPivotDistances)]
+    pub fn from_pivot_distances(
+        pivot_distances_kn: &JsValue,
+        num_nodes: f64,
+        num_pivots: f64,
+        options: &JsValue,
+    ) -> Result<JsPivotMds, JsValue> {
+        let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+        let k = parse_non_negative_usize(num_pivots, "numPivots")?;
+        let buf = parse_pivot_distances(pivot_distances_kn, "pivotDistancesKn")?;
+        let mut target = TargetKind::Layout2d;
+        let mut config = PivotMdsConfig::default().with_num_pivots(k);
+        if check_options_arg(options, "PivotMds.fromPivotDistances")? {
+            target = opt_target_kind(options, "MdsGenerator")?;
+            reject_manifold_generator("PivotMds", target)?;
+            config.dims = opt_maybe_usize_prop(options, "dims")?;
+            config.seed = opt_seed_prop(options)?;
+            let ts_val = get_prop(options, "targetStd")?;
+            if !ts_val.is_undefined() {
+                config.target_std = parse_optional_target_std(&ts_val)?;
             }
-            TargetKind::Layout3d => {
-                let mut generator =
-                    PivotMds::<Layout3d<f32>, f32>::from_config(graph.inner(), self.config.clone());
-                if let Some(ref p) = self.pivots {
-                    generator = generator.with_pivots(p);
-                }
-                let l = generator.generate().map_err(core_err_to_js)?;
-                Ok(JsLayout3d::from_layout3d(&l).into())
-            }
-            TargetKind::LayoutNd => {
-                let mut generator =
-                    PivotMds::<LayoutNd<f32>, f32>::from_config(graph.inner(), self.config.clone());
-                if let Some(ref p) = self.pivots {
-                    generator = generator.with_pivots(p);
-                }
-                let l = generator.generate().map_err(core_err_to_js)?;
-                Ok(JsLayoutNd::from_inner(l).into())
-            }
-            TargetKind::Manifold2d => unreachable!(),
+        }
+        Ok(Self {
+            target,
+            config,
+            pivots: None,
+            dist_source: Some(PivotDistSource {
+                buf,
+                num_nodes: n,
+                num_pivots: k,
+            }),
+        })
+    }
+
+    #[wasm_bindgen(js_name = _generateGraph)]
+    pub fn generate_graph(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+        let (layout, _) = self.generate_inner(Some(graph))?;
+        Ok(layout.into_js())
+    }
+
+    #[wasm_bindgen(js_name = _generateDist)]
+    pub fn generate_dist(&self) -> Result<JsValue, JsValue> {
+        let (layout, _) = self.generate_inner(None)?;
+        Ok(layout.into_js())
+    }
+
+    #[wasm_bindgen(js_name = _generateWithReportGraph)]
+    pub fn generate_with_report_graph(
+        &self,
+        graph: &JsCsrGraph,
+    ) -> Result<JsPivotMdsReportResult, JsValue> {
+        let (layout, report) = self.generate_inner(Some(graph))?;
+        Ok(JsPivotMdsReportResult::new(layout, report))
+    }
+
+    #[wasm_bindgen(js_name = _generateWithReportDist)]
+    pub fn generate_with_report_dist(&self) -> Result<JsPivotMdsReportResult, JsValue> {
+        let (layout, report) = self.generate_inner(None)?;
+        Ok(JsPivotMdsReportResult::new(layout, report))
+    }
+}
+
+impl JsPivotMds {
+    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsCsrGraph`.
+    pub fn generate(&self, graph: Option<&JsCsrGraph>) -> Result<JsValue, JsValue> {
+        let (layout, _) = self.generate_inner(graph)?;
+        Ok(layout.into_js())
+    }
+
+    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsCsrGraph`.
+    pub fn generate_with_report(
+        &self,
+        graph: Option<&JsCsrGraph>,
+    ) -> Result<JsPivotMdsReportResult, JsValue> {
+        let (layout, report) = self.generate_inner(graph)?;
+        Ok(JsPivotMdsReportResult::new(layout, report))
+    }
+
+    fn generate_inner(
+        &self,
+        graph: Option<&JsCsrGraph>,
+    ) -> Result<
+        (
+            crate::mds_pivot_report::PivotMdsLayoutOut,
+            egraph::linalg::PivotMdsReport,
+        ),
+        JsValue,
+    > {
+        match (&self.dist_source, graph) {
+            (Some(src), None) => run_pivot_mds_dist(self.target, src, self.config.clone()),
+            (Some(_), Some(_)) => Err(invalid_input_err(
+                "PivotMds.fromPivotDistances().generate() does not accept a graph argument",
+            )),
+            (None, Some(g)) => run_pivot_mds_graph(
+                self.target,
+                g.inner(),
+                self.pivots.as_deref(),
+                self.config.clone(),
+            ),
+            (None, None) => Err(invalid_input_err(
+                "PivotMds.generate(graph) requires a CsrGraph argument unless constructed via PivotMds.fromPivotDistances",
+            )),
         }
     }
 }

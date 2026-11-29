@@ -8,7 +8,8 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsCsrGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{
-    core_err_to_js, invalid_input_err, parse_non_negative_usize, unsupported_err,
+    core_err_to_js, invalid_input_err, parse_f32_sequence, parse_non_negative_usize,
+    unsupported_err,
 };
 use crate::js_options::{
     check_options_arg, is_plain_js_object, opt_f64_prop, opt_maybe_usize_prop, opt_usize_prop,
@@ -24,6 +25,7 @@ use crate::solver_runner::{
     step_nd_in_place,
 };
 use crate::tsnet::{JsTsNetSolver, TsNetInner};
+use crate::tsnet_conformal::JsUnifiedMetricAnchor;
 use crate::tsnet_options::{
     parse_sampling_mode_from_options, parse_stages_array, parse_tsnet_options,
 };
@@ -54,12 +56,20 @@ impl JsTsNetStage {
             let l_kl = opt_f64_prop(iterations_or_options, "lambdaKl", 1.0)?;
             let l_c = opt_f64_prop(iterations_or_options, "lambdaC", 0.0)?;
             let l_r = opt_f64_prop(iterations_or_options, "lambdaR", 0.0)?;
+            let l_m = opt_f64_prop(iterations_or_options, "lambdaMetric", 0.0)?;
+            let c_1h = opt_f64_prop(iterations_or_options, "coercive1hop", 0.0)?;
+            let s_1h = opt_f64_prop(iterations_or_options, "spring1hop", 0.0)?;
+            let s_dz = opt_f64_prop(iterations_or_options, "springDeadzone", 0.0)?;
             TsNetStage::new()
                 .with_iterations(iters)
                 .with_exaggeration(exagg)
                 .with_lambda_kl(l_kl)
                 .with_lambda_c(l_c)
                 .with_lambda_r(l_r)
+                .with_lambda_metric(l_m)
+                .with_coercive_1hop(c_1h)
+                .with_spring_1hop(s_1h)
+                .with_spring_deadzone(s_dz)
         } else {
             let iters_f = iterations_or_options.as_f64().ok_or_else(|| {
                 invalid_input_err(
@@ -73,7 +83,11 @@ impl JsTsNetStage {
                     .with_exaggeration(opt_f64_prop(options, "exaggeration", 1.0)?)
                     .with_lambda_kl(opt_f64_prop(options, "lambdaKl", 1.0)?)
                     .with_lambda_c(opt_f64_prop(options, "lambdaC", 0.0)?)
-                    .with_lambda_r(opt_f64_prop(options, "lambdaR", 0.0)?);
+                    .with_lambda_r(opt_f64_prop(options, "lambdaR", 0.0)?)
+                    .with_lambda_metric(opt_f64_prop(options, "lambdaMetric", 0.0)?)
+                    .with_coercive_1hop(opt_f64_prop(options, "coercive1hop", 0.0)?)
+                    .with_spring_1hop(opt_f64_prop(options, "spring1hop", 0.0)?)
+                    .with_spring_deadzone(opt_f64_prop(options, "springDeadzone", 0.0)?);
             }
             st
         };
@@ -105,6 +119,26 @@ impl JsTsNetStage {
     pub fn lambda_r(&self) -> f64 {
         self.inner.lambda_r
     }
+
+    #[wasm_bindgen(getter, js_name = lambdaMetric)]
+    pub fn lambda_metric(&self) -> f64 {
+        self.inner.lambda_metric
+    }
+
+    #[wasm_bindgen(getter, js_name = coercive1hop)]
+    pub fn coercive_1hop(&self) -> f64 {
+        self.inner.coercive_1hop
+    }
+
+    #[wasm_bindgen(getter, js_name = spring1hop)]
+    pub fn spring_1hop(&self) -> f64 {
+        self.inner.spring_1hop
+    }
+
+    #[wasm_bindgen(getter, js_name = springDeadzone)]
+    pub fn spring_deadzone(&self) -> f64 {
+        self.inner.spring_deadzone
+    }
 }
 
 #[wasm_bindgen(js_class = TsNetSolver)]
@@ -124,6 +158,62 @@ impl JsTsNetSolver {
         Ok(Self::from_parts(inner, None))
     }
 
+    #[wasm_bindgen(js_name = _fromProbabilitiesWithConformalNoAnchor)]
+    pub fn from_probabilities_with_conformal_no_anchor(
+        probs: &JsSparseProbabilities,
+        stages: &JsValue,
+        edge_tether: &JsValue,
+        options: &JsValue,
+    ) -> Result<JsTsNetSolver, JsValue> {
+        Self::from_probabilities_with_conformal(probs, stages, edge_tether, None, options)
+    }
+
+    #[wasm_bindgen(js_name = _fromProbabilitiesWithConformalWithAnchor)]
+    pub fn from_probabilities_with_conformal_with_anchor(
+        probs: &JsSparseProbabilities,
+        stages: &JsValue,
+        edge_tether: &JsValue,
+        metric_anchor: &JsUnifiedMetricAnchor,
+        options: &JsValue,
+    ) -> Result<JsTsNetSolver, JsValue> {
+        Self::from_probabilities_with_conformal(
+            probs,
+            stages,
+            edge_tether,
+            Some(metric_anchor),
+            options,
+        )
+    }
+}
+
+impl JsTsNetSolver {
+    /// Constructs a conformal `TsNetSolver` from precomputed `probs`, explicit `stages`,
+    /// optional per-edge 1-hop `edgeTether` weights, optional persistent `metricAnchor`, and `options`.
+    pub fn from_probabilities_with_conformal(
+        probs: &JsSparseProbabilities,
+        stages: &JsValue,
+        edge_tether: &JsValue,
+        metric_anchor: Option<&JsUnifiedMetricAnchor>,
+        options: &JsValue,
+    ) -> Result<JsTsNetSolver, JsValue> {
+        let parsed_stages = parse_stages_array(stages)?;
+        let tether_vec = if edge_tether.is_undefined() || edge_tether.is_null() {
+            None
+        } else {
+            Some(parse_f32_sequence(edge_tether, "edgeTether")?)
+        };
+        let anchor_opt = metric_anchor.map(|a| a.inner().clone());
+        let (mut cfg, _, backend) =
+            parse_tsnet_options(options, "TsNetSolver.fromProbabilitiesWithConformal")?;
+        cfg = cfg.with_stages(parsed_stages);
+        let inner =
+            Self::build_probabilities_with_conformal(probs, tether_vec, anchor_opt, cfg, backend)?;
+        Ok(Self::from_parts(inner, None))
+    }
+}
+
+#[wasm_bindgen(js_class = TsNetSolver)]
+impl JsTsNetSolver {
     /// Constructs a `TsNetSolver` from `graph` using direct row-normalized `A1 + w2 * A2`
     /// affinity with configurable 2-hop sampling `mode` and optional `maxBridgeDegree`.
     #[wasm_bindgen(js_name = fromGraphRowNormalizedWithOptions)]

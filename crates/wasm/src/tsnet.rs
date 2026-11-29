@@ -3,7 +3,7 @@
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
 use egraph::layout::{
-    TsNetConfig, TsNetSolver, TsNetStage,
+    TsNetConfig, TsNetSolver, TsNetStage, UnifiedMetricAnchor,
     neighbor::{Exact as NeighborExact, TsNetBackend2d, TsNetBackend3d},
 };
 use egraph::neighborhood::TwoHopSamplingMode;
@@ -95,12 +95,34 @@ impl JsTsNetSolver {
         cfg: TsNetConfig,
         backend: TsNetBackendChoice,
     ) -> Result<TsNetInner, JsValue> {
+        Self::build_probabilities_with_conformal(probs, None, None, cfg, backend)
+    }
+
+    pub(crate) fn build_probabilities_with_conformal(
+        probs: &JsSparseProbabilities,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<UnifiedMetricAnchor>,
+        cfg: TsNetConfig,
+        backend: TsNetBackendChoice,
+    ) -> Result<TsNetInner, JsValue> {
         let p = probs.inner().clone();
         match backend {
-            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_probabilities_with_backend(p, cfg, b).map(TsNetInner::Dim2),
-            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_probabilities_with_backend(p, cfg, b).map(TsNetInner::Dim3),
-            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_probabilities_with_backend(p, cfg, b).map(TsNetInner::DimN),
-            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_probabilities_with_backend(p, cfg, b).map(TsNetInner::Manifold),
+            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_probabilities_with_conformal_and_backend(
+                p, edge_tether, metric_anchor, cfg, b,
+            )
+            .map(TsNetInner::Dim2),
+            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_probabilities_with_conformal_and_backend(
+                p, edge_tether, metric_anchor, cfg, b,
+            )
+            .map(TsNetInner::Dim3),
+            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_probabilities_with_conformal_and_backend(
+                p, edge_tether, metric_anchor, cfg, b,
+            )
+            .map(TsNetInner::DimN),
+            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_probabilities_with_conformal_and_backend(
+                p, edge_tether, metric_anchor, cfg, b,
+            )
+            .map(TsNetInner::Manifold),
         }
         .map_err(core_err_to_js)
     }

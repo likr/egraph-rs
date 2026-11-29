@@ -170,6 +170,41 @@ export const GraphCneSolver = attachSolverDispatch(_GraphCneSolver, allTargetFla
 export const SnapTFdpSolver = attachSolverDispatch(_SnapTFdpSolver, allTargetFlags);
 
 export const TsNetSolver = attachSolverDispatch(_TsNetSolver, allTargetFlags);
+TsNetSolver.fromProbabilitiesWithConformal = function fromProbabilitiesWithConformal(
+  probs,
+  stages,
+  edgeTether = null,
+  metricAnchor = null,
+  options = undefined,
+) {
+  if (metricAnchor != null) {
+    if (!(metricAnchor instanceof UnifiedMetricAnchor)) {
+      throw makeDispatchError("InvalidInput", "metricAnchor must be a UnifiedMetricAnchor instance or null");
+    }
+    return _TsNetSolver._fromProbabilitiesWithConformalWithAnchor(probs, stages, edgeTether, metricAnchor, options);
+  }
+  return _TsNetSolver._fromProbabilitiesWithConformalNoAnchor(probs, stages, edgeTether, options);
+};
+
+export const PivotMds = _PivotMds;
+PivotMds.prototype.generate = function generate(graph) {
+  if (graph != null) {
+    if (!(graph instanceof CsrGraph)) {
+      throw makeDispatchError("InvalidInput", "PivotMds.generate(graph): expected a CsrGraph instance");
+    }
+    return this._generateGraph(graph);
+  }
+  return this._generateDist();
+};
+PivotMds.prototype.generateWithReport = function generateWithReport(graph) {
+  if (graph != null) {
+    if (!(graph instanceof CsrGraph)) {
+      throw makeDispatchError("InvalidInput", "PivotMds.generateWithReport(graph): expected a CsrGraph instance");
+    }
+    return this._generateWithReportGraph(graph);
+  }
+  return this._generateWithReportDist();
+};
 export const GuMapSolver = attachSolverDispatch(_GuMapSolver, allTargetFlags);
 export const FruchtermanReingoldSolver = attachSolverDispatch(_FruchtermanReingoldSolver, allTargetFlags);
 export const KamadaKawaiSolver = attachSolverDispatch(_KamadaKawaiSolver, allTargetFlags);
