@@ -274,6 +274,12 @@ impl<'a, L: EuclideanLayout, W> PivotMds<'a, L, W> {
         self
     }
 
+    /// Sets the L1-streaming vertex tile size `tile_nodes` (`>= 1`).
+    pub fn with_tile_nodes(mut self, tile_nodes: usize) -> Self {
+        self.config.tile_nodes = tile_nodes;
+        self
+    }
+
     /// Returns a reference to the current [`PivotMdsConfig`].
     pub fn config(&self) -> &PivotMdsConfig {
         &self.config

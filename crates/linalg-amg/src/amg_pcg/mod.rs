@@ -25,10 +25,12 @@
 //! 6. **PCG stopping, breakdown guards, drift, and determinism**: Enforces relative + absolute
 //!    Euclidean residual stopping $\|r\|_2 \le \max(\mathrm{abs\_tol}, \mathrm{rel\_tol}\cdot \|b\|_2)$,
 //!    $b = 0$ fast-path, `rz <= 0` Jacobi fallback, `pq <= 0` breakdown guard, periodic exact
-//!    residual recomputation every 50 iterations, and zero-per-solve-allocation [`AmgPcgWorkspace`].
+//!    residual recomputation, and zero-per-solve-allocation [`AmgPcgWorkspace`].
 
 mod builder;
 mod config;
+mod config_accessors;
+mod config_validation;
 mod hierarchy;
 mod inverse_operator;
 mod operator;
@@ -42,13 +44,9 @@ pub use config::{AmgPcgBatchResult, AmgPcgConfig, AmgPcgSolveResult};
 pub use inverse_operator::{AmgPcgInverseOperator, smallest_sym_laplacian_eigenpairs_amg};
 pub use workspace::AmgPcgWorkspace;
 
-pub(super) const RESIDUAL_RECOMPUTE_INTERVAL: usize = 50;
-pub(super) const STALLED_COARSEST_SGS_SWEEPS: usize = 10;
-pub(super) const SMOOTHER_DIAG_EPS: f64 = 1e-30;
-pub(super) const JACOBI_COARSEST_MAX_SWEEPS: usize = 120;
-pub(super) const JACOBI_COARSEST_TOL: f64 = 1e-12;
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_inverse_eigen;

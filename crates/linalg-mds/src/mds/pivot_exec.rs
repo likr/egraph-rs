@@ -70,6 +70,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
         layout: &mut L,
         dims: usize,
     ) -> CoreResult<PivotMdsReport> {
+        self.config.validate()?;
         self.validate_target_std()?;
         let report = match self.source {
             PivotMdsSource::Distances {
@@ -136,6 +137,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         num_nodes,
                         num_pivots,
                         dims,
+                        self.config.tile_nodes,
                         distances_kn,
                         |d| d,
                         |i, vals| set_storage_row(&mut storage, i, vals),
@@ -163,6 +165,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         num_nodes,
                         num_pivots,
                         dims,
+                        self.config.tile_nodes,
                         distances_kn,
                         |d| {
                             if d == u32::MAX {
@@ -196,6 +199,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         num_nodes,
                         num_pivots,
                         dims,
+                        self.config.tile_nodes,
                         distances_kn,
                         |d| {
                             if d == u16::MAX {
@@ -229,6 +233,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         num_nodes,
                         num_pivots,
                         dims,
+                        self.config.tile_nodes,
                         distances_kn,
                         |d| {
                             if d == u8::MAX {
@@ -325,6 +330,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 n,
                 k,
                 dims,
+                self.config.tile_nodes,
                 &distances_kn,
                 |d| d,
                 |i, vals| set_storage_row(&mut storage, i, vals),
@@ -348,6 +354,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 n,
                 k,
                 dims,
+                self.config.tile_nodes,
                 &distances_kn,
                 |d| {
                     if d == u16::MAX {
@@ -368,6 +375,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 n,
                 k,
                 dims,
+                self.config.tile_nodes,
                 &distances_kn,
                 |d| {
                     if d == u32::MAX {

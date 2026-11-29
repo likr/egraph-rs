@@ -124,7 +124,12 @@ impl AmgPcgSolver {
             }
         }
 
-        let inv_diag0 = compute_safe_inv_diag(diag0, max_diag0, Some(&zero_row_mask));
+        let inv_diag0 = compute_safe_inv_diag(
+            diag0,
+            max_diag0,
+            Some(&zero_row_mask),
+            config.smoother_diag_eps,
+        );
         let input_nnz = a0.nnz();
 
         let mut current_a = a0;
@@ -159,7 +164,7 @@ impl AmgPcgSolver {
             } else {
                 let d = current_a.diagonal();
                 let m = d.iter().copied().fold(0.0_f64, f64::max);
-                compute_safe_inv_diag(d, m, None)
+                compute_safe_inv_diag(d, m, None, config.smoother_diag_eps)
             };
 
             levels.push(AmgLevel {

@@ -2,9 +2,6 @@ use egraph_core::CoreResult;
 use egraph_linalg::{CsrMatrix, symmetric_eigen_jacobi};
 
 use super::config::AmgPcgConfig;
-use super::{
-    JACOBI_COARSEST_MAX_SWEEPS, JACOBI_COARSEST_TOL, SMOOTHER_DIAG_EPS, STALLED_COARSEST_SGS_SWEEPS,
-};
 
 #[derive(Debug, Clone)]
 pub(super) enum CoarsestSolver {
@@ -82,8 +79,9 @@ pub(super) fn compute_safe_inv_diag(
     diag: &[f64],
     max_diag: f64,
     zero_mask: Option<&[bool]>,
+    smoother_diag_eps: f64,
 ) -> Vec<f64> {
-    let thresh = SMOOTHER_DIAG_EPS * max_diag;
+    let thresh = smoother_diag_eps * max_diag;
     let mut inv_diag = Vec::with_capacity(diag.len());
     for (i, &d) in diag.iter().enumerate() {
         let masked = zero_mask.is_some_and(|m| m[i]);
@@ -168,8 +166,12 @@ pub(super) fn build_coarsest_solver(
             });
         }
         let dense = coarsest_a.to_dense()?;
-        let (lambdas, vectors) =
-            symmetric_eigen_jacobi(&dense, nc, JACOBI_COARSEST_MAX_SWEEPS, JACOBI_COARSEST_TOL)?;
+        let (lambdas, vectors) = symmetric_eigen_jacobi(
+            &dense,
+            nc,
+            config.jacobi_coarsest_max_sweeps,
+            config.jacobi_coarsest_tol,
+        )?;
         let lambda_max = lambdas.iter().copied().fold(0.0_f64, f64::max);
         let cutoff = if lambda_max > 0.0 {
             config.eig_eps * lambda_max
@@ -207,9 +209,9 @@ pub(super) fn build_coarsest_solver(
 
     let diag = coarsest_a.diagonal();
     let max_diag = diag.iter().copied().fold(0.0_f64, f64::max);
-    let inv_diag = compute_safe_inv_diag(diag, max_diag, None);
+    let inv_diag = compute_safe_inv_diag(diag, max_diag, None, config.smoother_diag_eps);
     Ok(CoarsestSolver::BoundedSgs {
-        sweeps: STALLED_COARSEST_SGS_SWEEPS,
+        sweeps: config.stalled_coarsest_sgs_sweeps,
         inv_diag,
     })
 }

@@ -1,7 +1,6 @@
 use egraph_core::{CoreError, CoreResult, SolverStatus};
 use egraph_linalg::LinearOperator;
 
-use super::RESIDUAL_RECOMPUTE_INTERVAL;
 use super::builder::AmgPcgSolver;
 use super::smoother::{dot_slice, norm2, scaled_dot};
 use super::workspace::AmgPcgWorkspace;
@@ -201,7 +200,10 @@ impl AmgPcgSolver {
         }
         ws.iter += 1;
 
-        if ws.iter.is_multiple_of(RESIDUAL_RECOMPUTE_INTERVAL) {
+        if ws
+            .iter
+            .is_multiple_of(self.config.residual_recompute_interval)
+        {
             op.apply(&ws.x, &mut ws.q)?;
             for i in 0..n {
                 ws.r[i] = ws.b[i] - ws.q[i];

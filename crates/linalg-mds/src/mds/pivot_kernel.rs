@@ -1,8 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_linalg::symmetric_eigen_jacobi;
 
-const PIVOT_TILE_V: usize = 256;
-
 /// Spectral summary produced alongside a [`PivotMds`](super::PivotMds) projection.
 ///
 /// The 2D spectral embeddability ratio $\rho_{2\mathrm{D}} \in [0, 1]$ measures the fraction of
@@ -228,12 +226,13 @@ where
 }
 
 /// L1-tiled streaming MDS for pivot-major `(num_reps, num_nodes)` distance slices
-/// (`distances_kn[k * num_nodes + i]`), reading source rows sequentially in 256-vertex tiles
-/// without allocating a full transposed `(num_nodes, num_reps)` `f64` buffer.
+/// (`distances_kn[k * num_nodes + i]`), reading source rows sequentially in `tile_nodes`-vertex
+/// tiles without allocating a full transposed `(num_nodes, num_reps)` `f64` buffer.
 pub(super) fn mds_from_pivot_major_distances<D, C, W>(
     num_nodes: usize,
     num_reps: usize,
     dims: usize,
+    tile_nodes: usize,
     distances_kn: &[D],
     to_f64: C,
     mut write_row: W,
@@ -243,6 +242,9 @@ where
     C: Fn(D) -> f64,
     W: FnMut(usize, &[f64]),
 {
+    if tile_nodes == 0 {
+        return Err(CoreError::invalid_input("tile_nodes must be >= 1"));
+    }
     if num_nodes <= 1 || num_reps == 0 {
         return Ok(PivotMdsReport::trivial());
     }
@@ -321,11 +323,11 @@ where
 
     // Pass 2: L1-tiled transpose accumulating C^T C in (num_reps x num_reps).
     let mut ct_c = vec![0.0_f64; num_reps * num_reps];
-    let tile_cap = num_nodes.min(PIVOT_TILE_V);
+    let tile_cap = num_nodes.min(tile_nodes);
     let mut tile = vec![0.0_f64; tile_cap * num_reps];
     let mut v_base = 0usize;
     while v_base < num_nodes {
-        let tile_len = (num_nodes - v_base).min(PIVOT_TILE_V);
+        let tile_len = (num_nodes - v_base).min(tile_nodes);
         for k in 0..num_reps {
             let src = &distances_kn[k * num_nodes + v_base..k * num_nodes + v_base + tile_len];
             let cm = col_means[k];
@@ -382,7 +384,7 @@ where
     let mut out_acc = vec![0.0_f64; used_dims];
     v_base = 0;
     while v_base < num_nodes {
-        let tile_len = (num_nodes - v_base).min(PIVOT_TILE_V);
+        let tile_len = (num_nodes - v_base).min(tile_nodes);
         for k in 0..num_reps {
             let src = &distances_kn[k * num_nodes + v_base..k * num_nodes + v_base + tile_len];
             let cm = col_means[k];

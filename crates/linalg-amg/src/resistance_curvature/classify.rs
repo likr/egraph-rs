@@ -1,5 +1,5 @@
-use super::TORUS_DEG_CV_THRESHOLD;
-use super::config::SuggestedGeometry;
+use super::curvature_config::ResistanceCurvatureConfig;
+use super::results::SuggestedGeometry;
 
 /// Classifies a target 2D geometry from link resistance curvature and vertex degree regularity.
 #[allow(clippy::too_many_arguments)]
@@ -50,6 +50,37 @@ pub fn classify_geometry_from_curvature_with_sampling(
     jl_dim: usize,
     is_closed_spherical_surface: bool,
 ) -> SuggestedGeometry {
+    classify_geometry_with_deg_cv(
+        num_edges,
+        mean_link_curvature,
+        std_link_curvature,
+        leaf_fraction,
+        deg_cv,
+        hyperbolic_threshold,
+        spherical_threshold,
+        torus_std_threshold,
+        ResistanceCurvatureConfig::default().torus_deg_cv_threshold,
+        used_exact,
+        jl_dim,
+        is_closed_spherical_surface,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn classify_geometry_with_deg_cv(
+    num_edges: usize,
+    mean_link_curvature: f64,
+    std_link_curvature: f64,
+    leaf_fraction: f64,
+    deg_cv: f64,
+    hyperbolic_threshold: f64,
+    spherical_threshold: f64,
+    torus_std_threshold: f64,
+    torus_deg_cv_threshold: f64,
+    used_exact: bool,
+    jl_dim: usize,
+    is_closed_spherical_surface: bool,
+) -> SuggestedGeometry {
     if num_edges == 0 {
         return SuggestedGeometry::Euclidean;
     }
@@ -61,7 +92,7 @@ pub fn classify_geometry_from_curvature_with_sampling(
     } else {
         (64.0 / (jl_dim.max(1) as f64)).sqrt()
     };
-    let is_regular_closed = leaf_fraction == 0.0 && deg_cv < TORUS_DEG_CV_THRESHOLD;
+    let is_regular_closed = leaf_fraction == 0.0 && deg_cv < torus_deg_cv_threshold;
     let effective_torus_std_threshold = if used_exact {
         torus_std_threshold
     } else {

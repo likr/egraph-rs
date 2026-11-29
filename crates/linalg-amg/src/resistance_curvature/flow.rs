@@ -1,9 +1,7 @@
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
-use super::classify::classify_geometry_from_curvature_with_sampling;
-use super::config::{
-    ResistanceCurvatureConfig, ResistanceCurvatureFlowResult, ResistanceCurvatureStep,
-};
+use super::classify::classify_geometry_with_deg_cv;
+use super::curvature_config::ResistanceCurvatureConfig;
 use super::evaluation::{
     compute_curvatures, evaluate_effective_resistances, foster_normalize_per_component,
     resolve_exact_flag,
@@ -12,6 +10,7 @@ use super::graph_ops::{
     compute_components, degree_regularity_stats, extract_canonical_edges,
     is_closed_spherical_surface,
 };
+use super::results::{ResistanceCurvatureFlowResult, ResistanceCurvatureStep};
 
 /// Runs Devriendt-Lambiotte resistance curvature flow on `graph` and classifies geometry.
 pub fn resistance_curvature_flow<W: EdgeWeight>(
@@ -64,6 +63,7 @@ pub fn resistance_curvature_flow<W: EdgeWeight>(
             &canonical.edge_v,
             &conductances,
             &eval.effective_resistances,
+            config.resistance.link_resistance_eps,
         );
         step_history.push(ResistanceCurvatureStep {
             step: step_idx,
@@ -142,6 +142,7 @@ pub fn resistance_curvature_flow<W: EdgeWeight>(
         &canonical.edge_v,
         &conductances,
         &final_eval.effective_resistances,
+        config.resistance.link_resistance_eps,
     );
     step_history.push(ResistanceCurvatureStep {
         step: config.steps,
@@ -160,7 +161,7 @@ pub fn resistance_curvature_flow<W: EdgeWeight>(
         amg_max_relative_residual: final_eval.amg_max_relative_residual,
     });
 
-    let suggested_geometry = classify_geometry_from_curvature_with_sampling(
+    let suggested_geometry = classify_geometry_with_deg_cv(
         m,
         final_curv.mean_link,
         final_curv.std_link,
@@ -169,6 +170,7 @@ pub fn resistance_curvature_flow<W: EdgeWeight>(
         config.hyperbolic_threshold,
         config.spherical_threshold,
         config.torus_std_threshold,
+        config.torus_deg_cv_threshold,
         final_eval.used_exact,
         config.resistance.jl_dim,
         closed_spherical,

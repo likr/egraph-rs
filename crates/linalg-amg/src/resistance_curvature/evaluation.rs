@@ -3,12 +3,12 @@ use egraph_linalg::symmetric_eigen_jacobi;
 
 use crate::amg_pcg::AmgPcgSolver;
 
-use super::config::{EffectiveResistanceConfig, EffectiveResistanceResult};
 use super::graph_ops::{
     build_combinatorial_laplacian_from_edges, count_components, extract_canonical_edges,
 };
 use super::operator_eval::{apply_jacobi_control_variate, build_jl_rhs};
-use super::{EXACT_JACOBI_MAX_SWEEPS, EXACT_JACOBI_TOL, LINK_RESISTANCE_EPS, MAX_EXACT_NODES};
+use super::resistance_config::EffectiveResistanceConfig;
+use super::results::EffectiveResistanceResult;
 
 pub(super) struct ResistanceEval {
     pub(super) effective_resistances: Vec<f64>,
@@ -80,9 +80,10 @@ pub(super) fn resolve_exact_flag(
 ) -> CoreResult<bool> {
     match config.exact {
         Some(true) => {
-            if num_nodes > MAX_EXACT_NODES {
+            if num_nodes > config.max_exact_nodes {
                 return Err(CoreError::invalid_input(format!(
-                    "exact=true is capped at {MAX_EXACT_NODES} nodes, got {num_nodes}"
+                    "exact=true is capped at {} nodes, got {num_nodes}",
+                    config.max_exact_nodes
                 )));
             }
             Ok(true)
@@ -131,8 +132,12 @@ pub(super) fn evaluate_effective_resistances(
 
     if use_exact {
         let dense = l_mat.to_dense()?;
-        let (lambdas, vectors) =
-            symmetric_eigen_jacobi(&dense, num_nodes, EXACT_JACOBI_MAX_SWEEPS, EXACT_JACOBI_TOL)?;
+        let (lambdas, vectors) = symmetric_eigen_jacobi(
+            &dense,
+            num_nodes,
+            config.exact_jacobi_max_sweeps,
+            config.exact_jacobi_tol,
+        )?;
         let lambda_max = lambdas.iter().copied().fold(0.0_f64, f64::max);
         let cutoff = if lambda_max > 0.0 {
             config.eig_eps * lambda_max
@@ -264,6 +269,7 @@ pub(super) fn compute_curvatures(
     edge_v: &[u32],
     conductances: &[f64],
     effective_resistances: &[f64],
+    link_resistance_eps: f64,
 ) -> CurvatureEval {
     let mut vertex_curvatures = vec![1.0_f64; num_nodes];
     let m = edge_u.len();
@@ -278,7 +284,7 @@ pub(super) fn compute_curvatures(
     let mut link_curvatures = Vec::with_capacity(m);
     for e in 0..m {
         let r_uv = effective_resistances[e];
-        if r_uv > LINK_RESISTANCE_EPS {
+        if r_uv > link_resistance_eps {
             let u = edge_u[e] as usize;
             let v = edge_v[e] as usize;
             link_curvatures.push(2.0 * (vertex_curvatures[u] + vertex_curvatures[v]) / r_uv);

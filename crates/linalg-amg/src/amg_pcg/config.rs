@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, SolverStatus};
+use egraph_core::SolverStatus;
 
 /// Configuration hyperparameters for [`AmgPcgSolver`](super::AmgPcgSolver).
 #[non_exhaustive]
@@ -32,6 +32,16 @@ pub struct AmgPcgConfig {
     pub seed: u64,
     /// Whether to break equal-degree ties deterministically via `DeterministicRng(seed)` (`default: false`).
     pub randomize_ties: bool,
+    /// Exact residual recomputation interval in PCG steps (`>= 1`, default `50`).
+    pub residual_recompute_interval: usize,
+    /// Number of symmetric Gauss-Seidel sweeps when coarsest-grid coarsening stalls (`>= 1`, default `10`).
+    pub stalled_coarsest_sgs_sweeps: usize,
+    /// Relative diagonal threshold below which smoother reciprocal diagonals are zeroed (`>= 0.0`, default `1e-30`).
+    pub smoother_diag_eps: f64,
+    /// Maximum Jacobi rotation sweeps for dense coarsest-grid eigendecomposition (`>= 1`, default `120`).
+    pub jacobi_coarsest_max_sweeps: usize,
+    /// Convergence tolerance for dense coarsest-grid Jacobi eigendecomposition (`> 0.0`, default `1e-12`).
+    pub jacobi_coarsest_tol: f64,
 }
 
 impl Default for AmgPcgConfig {
@@ -51,163 +61,12 @@ impl Default for AmgPcgConfig {
             sym_tol: 1e-10,
             seed: 42,
             randomize_ties: false,
+            residual_recompute_interval: 50,
+            stalled_coarsest_sgs_sweeps: 10,
+            smoother_diag_eps: 1e-30,
+            jacobi_coarsest_max_sweeps: 120,
+            jacobi_coarsest_tol: 1e-12,
         }
-    }
-}
-
-impl AmgPcgConfig {
-    /// Creates a new [`AmgPcgConfig`] initialized with default hyperparameters.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Sets the relative Euclidean residual stopping tolerance `rel_tol`.
-    pub fn with_rel_tol(mut self, rel_tol: f64) -> Self {
-        self.rel_tol = rel_tol;
-        self
-    }
-
-    /// Sets the absolute Euclidean residual stopping tolerance `abs_tol`.
-    pub fn with_abs_tol(mut self, abs_tol: f64) -> Self {
-        self.abs_tol = abs_tol;
-        self
-    }
-
-    /// Sets the maximum PCG iterations `max_iterations`.
-    pub fn with_max_iterations(mut self, max_iterations: usize) -> Self {
-        self.max_iterations = max_iterations;
-        self
-    }
-
-    /// Sets the strength-of-connection threshold `theta`.
-    pub fn with_theta(mut self, theta: f64) -> Self {
-        self.theta = theta;
-        self
-    }
-
-    /// Sets the maximum number of AMG hierarchy levels `max_levels`.
-    pub fn with_max_levels(mut self, max_levels: usize) -> Self {
-        self.max_levels = max_levels;
-        self
-    }
-
-    /// Sets the maximum dimension for the coarsest-grid solver `max_coarse_size`.
-    pub fn with_max_coarse_size(mut self, max_coarse_size: usize) -> Self {
-        self.max_coarse_size = max_coarse_size;
-        self
-    }
-
-    /// Sets the number of forward Gauss-Seidel pre-smoothing sweeps `pre_sweeps`.
-    pub fn with_pre_sweeps(mut self, pre_sweeps: usize) -> Self {
-        self.pre_sweeps = pre_sweeps;
-        self
-    }
-
-    /// Sets the number of backward Gauss-Seidel post-smoothing sweeps `post_sweeps`.
-    pub fn with_post_sweeps(mut self, post_sweeps: usize) -> Self {
-        self.post_sweeps = post_sweeps;
-        self
-    }
-
-    /// Sets the maximum aggregate size cap per coarsening level `max_agg_size`.
-    pub fn with_max_agg_size(mut self, max_agg_size: usize) -> Self {
-        self.max_agg_size = max_agg_size;
-        self
-    }
-
-    /// Sets the relative diagonal negativity tolerance `diag_eps`.
-    pub fn with_diag_eps(mut self, diag_eps: f64) -> Self {
-        self.diag_eps = diag_eps;
-        self
-    }
-
-    /// Sets the relative eigenvalue threshold for the coarsest pseudoinverse `eig_eps`.
-    pub fn with_eig_eps(mut self, eig_eps: f64) -> Self {
-        self.eig_eps = eig_eps;
-        self
-    }
-
-    /// Sets the input matrix symmetry validation tolerance `sym_tol`.
-    pub fn with_sym_tol(mut self, sym_tol: f64) -> Self {
-        self.sym_tol = sym_tol;
-        self
-    }
-
-    /// Sets the deterministic PRNG seed `seed`.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
-    }
-
-    /// Sets whether equal-degree ties are broken deterministically via the seeded PRNG.
-    pub fn with_randomize_ties(mut self, randomize_ties: bool) -> Self {
-        self.randomize_ties = randomize_ties;
-        self
-    }
-
-    /// Validates all AMG-PCG configuration hyperparameters.
-    pub fn validate(&self) -> CoreResult<()> {
-        if !self.rel_tol.is_finite() {
-            return Err(CoreError::non_finite("AmgPcgConfig::rel_tol"));
-        }
-        if self.rel_tol < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "rel_tol must be >= 0.0, got {}",
-                self.rel_tol
-            )));
-        }
-        if !self.abs_tol.is_finite() {
-            return Err(CoreError::non_finite("AmgPcgConfig::abs_tol"));
-        }
-        if self.abs_tol < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "abs_tol must be >= 0.0, got {}",
-                self.abs_tol
-            )));
-        }
-        if self.max_iterations == 0 {
-            return Err(CoreError::invalid_input("max_iterations must be >= 1"));
-        }
-        if !self.theta.is_finite() {
-            return Err(CoreError::non_finite("AmgPcgConfig::theta"));
-        }
-        if !(0.0..1.0).contains(&self.theta) {
-            return Err(CoreError::invalid_input(format!(
-                "theta must be in [0.0, 1.0), got {}",
-                self.theta
-            )));
-        }
-        if self.max_levels == 0 {
-            return Err(CoreError::invalid_input("max_levels must be >= 1"));
-        }
-        if self.max_coarse_size == 0 {
-            return Err(CoreError::invalid_input("max_coarse_size must be >= 1"));
-        }
-        if self.max_agg_size < 2 {
-            return Err(CoreError::invalid_input(format!(
-                "max_agg_size must be >= 2, got {}",
-                self.max_agg_size
-            )));
-        }
-        if !self.diag_eps.is_finite() || self.diag_eps < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "diag_eps must be finite and >= 0.0, got {}",
-                self.diag_eps
-            )));
-        }
-        if !self.eig_eps.is_finite() || self.eig_eps < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "eig_eps must be finite and >= 0.0, got {}",
-                self.eig_eps
-            )));
-        }
-        if !self.sym_tol.is_finite() || self.sym_tol < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "sym_tol must be finite and >= 0.0, got {}",
-                self.sym_tol
-            )));
-        }
-        Ok(())
     }
 }
 

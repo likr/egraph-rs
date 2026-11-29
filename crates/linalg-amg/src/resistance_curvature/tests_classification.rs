@@ -74,7 +74,12 @@ fn test_default_config_and_degree_cv_threshold() {
     let eff_cfg = EffectiveResistanceConfig::default();
     assert_eq!(eff_cfg.exact_max_nodes, 256);
     assert_eq!(eff_cfg.jl_dim, 128);
-    assert!((TORUS_DEG_CV_THRESHOLD - 0.02).abs() < 1e-12);
+    assert_eq!(
+        ResistanceCurvatureConfig::default()
+            .torus_deg_cv_threshold()
+            .to_bits(),
+        0.02_f64.to_bits()
+    );
 
     // deg_cv = 0.03 is rejected under tightened 0.02 threshold even when std_link_curvature == 0.
     assert_eq!(

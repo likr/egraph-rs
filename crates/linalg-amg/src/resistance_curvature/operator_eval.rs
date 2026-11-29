@@ -3,9 +3,10 @@ use egraph_linalg::LinearOperator;
 
 use crate::amg_pcg::AmgPcgSolver;
 
-use super::config::{EffectiveResistanceConfig, EffectiveResistanceResult};
 use super::evaluation::ResistanceEval;
 use super::graph_ops::{count_components, extract_canonical_edges};
+use super::resistance_config::EffectiveResistanceConfig;
+use super::results::EffectiveResistanceResult;
 
 /// Computes effective edge resistances $R_e$ and Foster's theorem diagnostics for `graph`
 /// via the Spielman-Srivastava JL projection backed by a pre-built [`AmgPcgSolver`] and

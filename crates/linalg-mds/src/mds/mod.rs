@@ -35,4 +35,6 @@ mod tests_hde_scale;
 #[cfg(test)]
 mod tests_mds;
 #[cfg(test)]
+mod tests_pivot_config;
+#[cfg(test)]
 mod tests_pivot_embeddability;
