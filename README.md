@@ -17,7 +17,7 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 
 ## Core Architecture (v6)
 
-- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `f64`/`f32` edge weights), `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
+- **Zero-Copy CSR & SoA Buffers**: `Graph` (`u32` topology + optional `f64`/`f32` edge weights), `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
 - **Strictly Single-Threaded & Deterministic**: Pure CPU Rust with explicit `seed=42` defaults, zero `rayon` / `std::thread` / Web Workers / `SharedArrayBuffer`, and cooperative `step()` / `run_steps()` / `run()` execution.
 - **Typed Enums & Ecosystem Interop**: Native typed enum selectors across Rust, Python, and TypeScript, structured error hierarchies, and `egraph.interop` conversions for SciPy CSR, NetworkX, and python-igraph.
 - **Complete Literature Attribution**: See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the one-implementation, one-paper correspondence table and [docs/UNIMPLEMENTED_PAPERS.md](docs/UNIMPLEMENTED_PAPERS.md) for major graph-drawing literature not yet implemented.
@@ -34,7 +34,7 @@ cargo add egraph-rs@6.0.0-beta.4
 use egraph::prelude::*;
 
 fn main() -> Result<(), CoreError> {
-    let graph = CsrGraph::<f64>::from_unweighted_edges(
+    let graph = Graph::<f64>::from_unweighted_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)],
         false,
@@ -83,10 +83,10 @@ import numpy as np
 import egraph as eg
 from egraph.interop import to_igraph, to_networkx
 
-# Build a CsrGraph from CSR arrays (or from_edges / load_dataset / egraph.interop)
+# Build a Graph from CSR arrays (or from_edges / load_dataset / egraph.interop)
 indptr = np.array([0, 2, 4, 6, 8, 10, 12], dtype=np.uint32)
 indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
-graph = eg.CsrGraph.from_csr(indptr, indices)
+graph = eg.Graph.from_csr(indptr, indices)
 
 # Initialize with PivotMDS and optimize with bounded Student-t FDP (Zhong et al., 2024)
 layout = eg.PivotMds(graph, num_pivots=6, seed=42).generate()
@@ -143,7 +143,7 @@ npm install egraph
 
 ```ts
 import init, {
-  CsrGraph,
+  Graph,
   FieldRepulsionBackend,
   MetricTarget,
   PivotMds,
@@ -154,7 +154,7 @@ import init, {
 
 await init();
 
-const graph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
+const graph = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
 const solver = new TFdpSolver(graph, {
   alpha: 0.1,
@@ -199,7 +199,7 @@ cargo run --release -p egraph-cli -- bench --dataset 1138_bus --method sgd-ortma
 ```text
 egraph-rs/
 ├── crates/
-│   ├── core/                    # egraph-core: CsrGraph, CsrGraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng
+│   ├── core/                    # egraph-core: Graph, GraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng
 │   ├── dataset/                 # egraph-dataset: 35 embedded literature benchmark graphs (opt-in `embedded` feature) & synthetic generators
 │   ├── spatial-trees/           # egraph-spatial-trees: NearestNeighborIndex/SpatialIndex, StaticKdTree, DynamicKdTree, ArenaOctree3d, Delaunay2d
 │   ├── spatial-fft/             # egraph-spatial-fft: FFT & ibFFT frequency-domain spatial kernels

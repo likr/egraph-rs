@@ -27,14 +27,14 @@ The 24 finalized architectural decisions are summarized below:
 | **D6** | **Solver Granularity** | Enforce **1 algorithm = 1 solver type**. Split `FieldLayoutSolver` into `TFdpSolver` + `IbUmapSolver`, remove `ContinuousFdp`, and separate the 6 non-stress/barrier variants out of `SgdSolver` into dedicated solver types (`Sgd2Solver`, `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver`). |
 | **D7** | **`IterativeSolver` Lifecycle Contract** | Establish a minimal strict contract: `total_iterations() -> Option<usize>`, `#[non_exhaustive]` `SolverStatus` with `Failed`, transition to `Failed` on fatal numerical breakdown while leaving `target` and `status` untouched on pre-validation errors, validate target compatibility even on `run_steps(target, 0)`, and provide `&mut T` / `Box<T>` blanket impls. |
 | **D8** | **Metrics Evaluation & Auxiliary Traits** | Unify metrics directly on `MetricSpace`/`EuclideanLayout`, removing `MetricLayout`, `evaluate_metrics_nd*`, and 90+ `*_nd`/`*_manifold` duplicates. Mark `MetricReport`/`MetricConfig` `#[non_exhaustive]` and expose `eval-baselines` via a sub-report method to guarantee Cargo feature additivity; separate `np_num_samples`/`np_seed` from `crossing_*`; generalize `MetricInputs<'a, L>`; remove `SgdScheduleWindowLayout`; seal `TorusLayoutView`, exclude it from `prelude`, and remove unconditional `Layout2d` impls. |
-| **D9** | **`CsrGraph` / `Scalar` / `indptr`** | Standardize on `&CsrGraph<W>` without a `GraphView` trait. Remove unnecessary `W: Scalar` bounds from unweighted constructors and 116 unweighted functions so `CsrGraph<()>` works seamlessly; retain `indptr: &[u32]`; remove `Scalar` from `egraph::prelude`. |
+| **D9** | **`Graph` / `Scalar` / `indptr`** | Standardize on `&Graph<W>` without a `GraphView` trait. Remove unnecessary `W: Scalar` bounds from unweighted constructors and 116 unweighted functions so `Graph<()>` works seamlessly; retain `indptr: &[u32]`; remove `Scalar` from `egraph::prelude`. |
 | **D10** | **Additional Auxiliary Traits & Abstractions (5 Items)** | Include (1) `SpatialIndex` / `NearestNeighborIndex` (replacing `NdSpatialIndex`), (2) node shape/constraint/pin-mask abstractions (`NodeExtents2d`, `NodeShape2d`, `PinMask`), (3) matrix-free `LinearOperator<S>`, (4) unified clustering traits (`CommunityDetector` / `Clusterer`), and (5) an opt-in `serde` feature. |
 | **D11** | **crates.io Publishing Boundaries, Visibility & MSRV** | Lock down internal `pub mod` items to `pub(crate)` with flat crate-root re-exports, curate `egraph::prelude` to core types/traits, mark `egraph-python`/`egraph-wasm`/`egraph-ffi`/`egraph-cli` as `publish = false`, and declare workspace `rust-version = "1.88"`. |
 | **D12** | **SemVer Hardening, Encapsulation & API Symmetry** | Apply `#[non_exhaustive]` + `with_*` builders across all 31 enums and 122 public-field structs; remove `Copy` from 74 evolvable Config/Report/Stats/Inputs/Result/Stage structs; make `TsNetConfig` variable-stage; encapsulate `SparseProbabilities`/`Sparse12HopPairs`/`PackedSymPair`; symmetrize `Layout2d`/`Layout3d`/`LayoutNd`/`InterleavedLayout2d`; unify slice `&[T]` inputs and `u32` layer/cluster IDs. |
-| **D13** | **External Dependency & Feature Cleanup (`rand`/`petgraph`/`delaunay`)** | (a) Remove `as_rng_core_mut()` and `impl RngCore` from `DeterministicRng` and exclude it from `prelude` to hide `ChaCha8Rng`; (b) remove all `petgraph` dependencies across the workspace (`crates/petgraph` deleted, `dataset` pure CSR, `CsrGraphBuilder` added); (c) remove the `delaunay` feature and silent fallbacks, making `spade` unconditional. |
+| **D13** | **External Dependency & Feature Cleanup (`rand`/`petgraph`/`delaunay`)** | (a) Remove `as_rng_core_mut()` and `impl RngCore` from `DeterministicRng` and exclude it from `prelude` to hide `ChaCha8Rng`; (b) remove all `petgraph` dependencies across the workspace (`crates/petgraph` deleted, `dataset` pure CSR, `GraphBuilder` added); (c) remove the `delaunay` feature and silent fallbacks, making `spade` unconditional. |
 | **D14** | **Python Bindings** | Convert 27 long positional parameter lists to `*` keyword-only arguments; adopt `Protocol`/`TypedDict` in `.pyi`; replace extensible `tuple`/untyped `dict` returns with frozen Result classes/`TypedDict`; introduce the `EgraphError(ValueError)` exception hierarchy; align with `Layout3d`/`EdgePolylines` and separated solver/generator classes. |
 | **D15** | **WASM / TypeScript Bindings** | Convert 34 multi-arg functions to `{ ...options }` objects; standardize option tokens to `camelCase`; support `seed: number | bigint`; attach `.code` (`EgraphErrorCode`) to structured errors; export TS `IterativeSolver`/`LayoutStorage`/`LayoutGenerator`/`LayoutTransform` interfaces, `Layout3d`, `EdgePolylines`, and separated classes. |
-| **D16** | **WASM `CsrGraph` `weightDtype` Contract** | Enforce `f32`-only `CsrGraph` storage in WASM, rejecting unsupported dtypes explicitly instead of silently ignoring `"float64"` to prevent `.wasm` bloat. |
+| **D16** | **WASM `Graph` `weightDtype` Contract** | Enforce `f32`-only `Graph` storage in WASM, rejecting unsupported dtypes explicitly instead of silently ignoring `"float64"` to prevent `.wasm` bloat. |
 | **D17** | **Scope & Verification Gates** | Self-contained within `egraph-rs` (golden fixture updates, `docs/MIGRATION_V6.md` revision, `cargo semver-checks` in CI). Downstream consumers update independently against released Python wheels. |
 | **D18** | **Execution Strategy** | Save and review this specification first, then execute in 5 Rust-core-first waves (`egraph-core` → foundations → solvers → metrics/dataset/facade → bindings/CLI/CI). |
 | **D19** | **Top-Level Workspace Layout** | Keep all crates under `crates/`, preserving external integration paths (`crates/python/netlify.toml`, `crates/wasm/package.json` `"directory"`, `notebooks/`). |
@@ -189,7 +189,7 @@ pub trait RepulsionBackend<L: LayoutStorage + ?Sized> {
 
 - Provides 2D (`ArenaQuadtree2d`, `FitField2d`, `IbFft2d`, `Exact`), 3D (`ArenaOctree3d`, `Exact`), and $N$-D (`Exact`) backends while remaining open for external crates (e.g., future surface Barnes–Hut implementations).
 
-### 2.3 New Data Types (`Layout3d<S>`, `EdgePolylines<L>`) & `CsrGraph<W>` Cleanup
+### 2.3 New Data Types (`Layout3d<S>`, `EdgePolylines<L>`) & `Graph<W>` Cleanup
 
 #### (1) `Layout3d<S: Scalar = f64>`
 
@@ -215,11 +215,11 @@ pub struct EdgePolylines<L: LayoutStorage> {
 - Validates invariants at construction (`edge_offsets.first() == 0`, monotonically non-decreasing, `edge_offsets.last() == points.len()`) with private fields and slice getters.
 - Exposes `EdgePolylines::straight_line_from_graph(graph, layout)` and `with_subdivisions(...)` for `FdebSolver` and future polyline routing/quality metrics.
 
-#### (3) `CsrGraph<W = f64>` & `Scalar` Separation (D9)
+#### (3) `Graph<W = f64>` & `Scalar` Separation (D9)
 
-- Retains `CsrGraph<W = f64>` and `indptr(&self) -> &[u32]`.
-- Removes `W: Scalar` bounds from unweighted constructors (`from_unweighted_csr`, `from_unweighted_edges`) and 116 topology-only public functions so `CsrGraph<()>` works directly.
-- Adds `CsrGraphBuilder<W>` (`add_node`, `add_edge`, `build(sanitize)`) in `egraph-core` for incremental construction after `petgraph` removal.
+- Retains `Graph<W = f64>` and `indptr(&self) -> &[u32]`.
+- Removes `W: Scalar` bounds from unweighted constructors (`from_unweighted_csr`, `from_unweighted_edges`) and 116 topology-only public functions so `Graph<()>` works directly.
+- Adds `GraphBuilder<W>` (`add_node`, `add_edge`, `build(sanitize)`) in `egraph-core` for incremental construction after `petgraph` removal.
 - Removes `Scalar` from `egraph::prelude` (import via `egraph::core::Scalar` when needed) to prevent method-name collisions (`abs`, `sqrt`, `clamp`) in user code.
 
 ### 2.4 Three Algorithm Traits & Strict Lifecycle Contracts
@@ -428,7 +428,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 | Target Dependency / Feature | Issue | Remediation |
 |---|---|---|
 | **`rand_chacha` / `rand_core`** | `DeterministicRng::as_rng_core_mut()` and `impl RngCore` leaked `ChaCha8Rng` in public API | Removed both methods, hid `ChaCha8Rng` completely, excluded `DeterministicRng` from `prelude` |
-| **`petgraph` (`0.8`)** | `crates/petgraph` and `dataset` `default = ["petgraph"]` coupled core to `petgraph::Graph` | Deleted `crates/petgraph` and all `petgraph` dependencies; unified `dataset` on `CsrGraph` and added `CsrGraphBuilder` |
+| **`petgraph` (`0.8`)** | `crates/petgraph` and `dataset` `default = ["petgraph"]` coupled core to `petgraph::Graph` | Deleted `crates/petgraph` and all `petgraph` dependencies; unified `dataset` on `Graph` and added `GraphBuilder` |
 | **`delaunay` (`spade`)** | Inconsistent defaults and silent `StaticKdTree` fallbacks when disabled | Removed `delaunay` feature and all silent fallbacks; made `spade` unconditional |
 
 ---
@@ -448,7 +448,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 1. **Options Objects**: Convert 34 functions with 5+ positional arguments to trailing `{ ...options }` objects.
 2. **Consistent `camelCase` Naming & Typed Enums**: Eliminate mixed `snake_case` option tokens, validate `(target, backend)` at construction, and expose native `#[wasm_bindgen]` enums.
 3. **64-Bit Seed Parity (`seed?: number | bigint`)**: Support both safe `number` and `bigint` seeds for bit-exact 64-bit parity with Rust and Python.
-4. **Strict `f32` `CsrGraph` Contract (D16)**: Reject non-`f32` weight dtypes explicitly rather than silently ignoring `"float64"`.
+4. **Strict `f32` `Graph` Contract (D16)**: Reject non-`f32` weight dtypes explicitly rather than silently ignoring `"float64"`.
 5. **Structured Errors & TS Interfaces**: Attach `.code: EgraphErrorCode` to thrown JS errors; define `LayoutStorage`, `IterativeSolver<TTarget>`, `LayoutGenerator<TOutput>`, `LayoutTransform<TTarget>`; add `memory.grow`-safe `coordsView()` / `edgeOffsetsView()` / `pointsView()` across `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
 
 ### 5.3 `egraph-ffi` Cleanup
@@ -465,7 +465,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 ```text
 egraph-rs/
 ├── crates/                       # Flat 1:1 crate layout (crates/<name> == egraph-<name>)
-│   ├── core/                     # egraph-core (Tier 0: CsrGraph, 4-layer geometry, Layout2d/3d/Nd, Manifold, EdgePolylines, 3 core traits)
+│   ├── core/                     # egraph-core (Tier 0: Graph, 4-layer geometry, Layout2d/3d/Nd, Manifold, EdgePolylines, 3 core traits)
 │   ├── dataset/                  # egraph-dataset (Tier 1: Pure-CSR benchmarks & synthetic generators)
 │   ├── spatial-trees/            # egraph-spatial-trees (Tier 1: NearestNeighborIndex, Quadtree2d, Octree3d, KdTree, Delaunay2d)
 │   ├── spatial-fft/              # egraph-spatial-fft (Tier 1: IbFft2d, FitField2d, ScreenedPoissonField2d)
@@ -607,7 +607,7 @@ flowchart TD
 
 | Directory (`crates/`) | Crate Name | Action / `publish` | Summary of Changes |
 |---|---|---|---|
-| `core` | `egraph-core` | Updated (`true`) | 4-layer geometry traits, `RepulsionBackend<L>`, `Layout3d`, `EdgePolylines`, `IterativeSolver`/`LayoutGenerator`/`LayoutTransform`, `CsrGraph` `W: Scalar` removal + `CsrGraphBuilder`, `DeterministicRng` encapsulation, `#[non_exhaustive]`, opt-in `serde`, private submodules |
+| `core` | `egraph-core` | Updated (`true`) | 4-layer geometry traits, `RepulsionBackend<L>`, `Layout3d`, `EdgePolylines`, `IterativeSolver`/`LayoutGenerator`/`LayoutTransform`, `Graph` `W: Scalar` removal + `GraphBuilder`, `DeterministicRng` encapsulation, `#[non_exhaustive]`, opt-in `serde`, private submodules |
 | `spatial-trees` | `egraph-spatial-trees` | Updated (`true`) | `NearestNeighborIndex`/`SpatialIndex`, unconditional `spade`, `EuclideanStorageRef/Mut`, `#[non_exhaustive]`, private submodules |
 | `spatial-fft` | `egraph-spatial-fft` | Updated (`true`) | `Layout2d`/`EuclideanStorageRef`, `#[non_exhaustive]` + `Copy` removal, private submodules |
 | `spatial-crossings` | `egraph-spatial-crossings` | Updated (`true`) | Sealed `TorusLayoutView`, `#[non_exhaustive]` crossing types, private submodules |
@@ -631,12 +631,12 @@ flowchart TD
 | `metrics-geometry` | `egraph-metrics-geometry` | Updated (`true`) | Removed `NdSpatialIndex`, unified metrics over `MetricSpace`/`EuclideanLayout` |
 | `metrics-cluster` | `egraph-metrics-cluster` | Updated (`true`) | Integrated `MetricSpace`/`EuclideanLayout`, `eval-baselines` hardening, `#[non_exhaustive]` |
 | `metrics` | `egraph-metrics` | Updated (`true`) | Removed `MetricLayout`/`evaluate_metrics_nd*`, feature-additive `MetricReport`/`MetricConfig`, separated `np_num_samples`/`np_seed` |
-| `dataset` | `egraph-dataset` | Updated (`true`) | Removed `petgraph` dependency/feature; pure `CsrGraph` loaders |
+| `dataset` | `egraph-dataset` | Updated (`true`) | Removed `petgraph` dependency/feature; pure `Graph` loaders |
 | `petgraph` | `egraph-petgraph` | **Removed** | Removed crate and workspace member |
 | `egraph` | `egraph-rs` | Updated (`true`) | Renamed Cargo package to `egraph-rs` (`[lib] name = "egraph"`), added `serde`, curated `prelude`, re-exported `spatial`/`layout`/`edge_routing` |
 | `ffi` | `egraph-ffi` | Updated (`false`) | `#[non_exhaustive]` `ErrorKind`/`FfiError`, `Layout3d`/`EdgePolylines` ABI helpers |
 | `python` | `egraph-python` | Updated (`false`) | `*` keyword-only kwargs, `Protocol`/`TypedDict` `.pyi`, `EgraphError` hierarchy, `Layout3d`/`EdgePolylines`, typed enums |
-| `wasm` | `egraph-wasm` | Updated (`false`) | `{ ...options }`, `camelCase` conventions, `BigInt` seeds, strict `f32` `CsrGraph`, `.code` errors, `Layout3d`/`EdgePolylines`, typed enums |
+| `wasm` | `egraph-wasm` | Updated (`false`) | `{ ...options }`, `camelCase` conventions, `BigInt` seeds, strict `f32` `Graph`, `.code` errors, `Layout3d`/`EdgePolylines`, typed enums |
 | `cli` | `egraph-cli` | Updated (`false`) | Reduced library exposure, updated for `Layout3d`/`EdgePolylines` and separated solvers/generators |
 
 ### 6.4 Non-Crate Directories & Root Configuration (D24)
@@ -670,7 +670,7 @@ flowchart LR
 
 | Wave | Scope | Exit Gate |
 |---|---|---|
-| **Wave 1** | `egraph-core`, root `Cargo.toml` | `rust-version = "1.88"`, 4-layer geometry traits, `RepulsionBackend<L>`, `Layout3d`, `EdgePolylines<L>`, 3 core traits, `CsrGraph` `W: Scalar` removal + `CsrGraphBuilder`, `DeterministicRng` encapsulation, opt-in `serde`. `./scripts/verify.sh --fast --crate egraph-core --invariants` green. |
+| **Wave 1** | `egraph-core`, root `Cargo.toml` | `rust-version = "1.88"`, 4-layer geometry traits, `RepulsionBackend<L>`, `Layout3d`, `EdgePolylines<L>`, 3 core traits, `Graph` `W: Scalar` removal + `GraphBuilder`, `DeterministicRng` encapsulation, opt-in `serde`. `./scripts/verify.sh --fast --crate egraph-core --invariants` green. |
 | **Wave 2** | `spatial-*`, `linalg-*`, `neighborhood`, `clustering` | `crates/cluster` → `crates/clustering`, `crates/spatial` removed, `NearestNeighborIndex`, `LinearOperator`, clustering traits, generator structs, unconditional `spade`, encapsulated `SparseProbabilities`/`Sparse12HopPairs`, sealed `TorusLayoutView`, private submodules. Crate tests + `--invariants` green. |
 | **Wave 3** | `layout-*`, `edge-routing` | `edge-routing`, `layout-embedding`, `layout-refine`, `layout-composite` created; `coarse_backbone` moved; `crates/layout` removed; 27 solvers reorganized; 6 2D/ND aliasing bugs fixed; 4 manifold solver geometry fixes; `NodeExtents2d`/`PinMask`; `#[non_exhaustive]` + `Copy` removal. `./scripts/verify.sh --rust --invariants` green. |
 | **Wave 4** | `metrics-*`, `dataset`, `egraph` | Unified generic metrics, feature-additive `MetricReport`/`MetricConfig`, pure-CSR `egraph-dataset`, `crates/petgraph` deleted, `egraph` facade updated, curated `egraph::prelude`, 28-crate `publish` boundaries. Full Rust tests + `--mode strict` + WASM compile green. |

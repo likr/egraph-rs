@@ -10,13 +10,13 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 | Area | Legacy (`v5` / `v6-alpha.0..3`) | `egraph` v6 |
 |---|---|---|
-| **Graph representation** | `Graph` / `DiGraph` storing `Py<PyAny>` or `JsValue` payloads | `CsrGraph` (`u32` CSR indices + numeric weights) + host-side metadata arrays + `egraph.interop` |
+| **Graph representation** | Legacy `Graph` / `DiGraph` storing `Py<PyAny>` or `JsValue` payloads | `Graph` (`u32` CSR indices + numeric weights) + host-side metadata arrays + `egraph.interop` |
 | **Coordinate buffers** | `DrawingEuclidean2d` / `DrawingHyperbolic2d` / `DrawingSpherical2d` / `DrawingTorus2d` | `Layout2d`, `Layout3d`, `LayoutNd` (zero-copy `coords(copy=False)` / `coordsView()`), `ManifoldLayout2d`, `EdgePolylines` |
 | **Mode, target, dtype & metric selectors** | String literals (`"layout2d"`, `"fit_fft"`, `"sns"`, `"float32"`) | Native typed enums across Rust, Python, and WASM (`TargetKind`, `Dtype` / `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `FieldRepulsionBackend`, `ForceBackend`, `MetricTarget`, etc.) |
 | **Overlap removal** | `OverwrapRemoval` ($O(N^2)$) | `PrismOverlapRemoval` ($O(N \log N)$ Delaunay + bounded CG), `PfsPrimeOverlapRemoval` / `TwinDeclutterer` (`LayoutTransform.apply()`) |
 | **tsNET family** | `TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet` | Unified `TsNetSolver` (`from_knn`, `from_probabilities`, `from_graph_partial_bfs`, `pure_2hop`, `from_graph_row_normalized`) with typed `TsNetBackend` (`Auto`, `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, `Exact`) |
 | **Stress metric** | Unscaled `stress(drawing, dm)` (`NS`) | Scale-Normalized Stress (`scale_normalized_stress` / `scaleNormalizedStress`, `evaluate_metrics` / `evaluateMetrics`) |
-| **WASM packaging** | `egraph/dist/web/egraph_wasm`, UMD/Rollup, $2N$ `x(u)`/`y(u)` FFI loops | Pure ESM (`"type": "module"`), `await init()`, `CsrGraph.fromCsr`, `coordsView()`, `runProgressive()` |
+| **WASM packaging** | `egraph/dist/web/egraph_wasm`, UMD/Rollup, $2N$ `x(u)`/`y(u)` FFI loops | Pure ESM (`"type": "module"`), `await init()`, `Graph.fromCsr`, `coordsView()`, `runProgressive()` |
 | **Community detection** | `Louvain`, `LabelPropagation`, `SpectralClustering`, `InfoMap` | `louvain_communities`, `label_propagation`, `spectral_clustering`, `kmeans_plus_plus`, `coarsen_graph` (`InfoMap` removed) |
 | **Python runtime** | Python `>= 3.6`, optional NumPy | Python `>= 3.10` (`abi3-py310`), required `numpy >= 1.26` |
 
@@ -43,11 +43,11 @@ In Python, passing a `str` where an enum is expected raises `TypeError` immediat
 
 ---
 
-## 1. `Graph` Host Object Weights Removed -> Host-Side Arrays + `CsrGraph` + `egraph.interop`
+## 1. Legacy `Graph` Host Object Weights Removed -> Host-Side Arrays + CSR `Graph` + `egraph.interop`
 
 Legacy `Graph` and `DiGraph` stored arbitrary Python (`Py<PyAny>`) or JavaScript (`JsValue`) objects on every node and edge, causing per-element FFI allocations, GC pinning, and `petgraph` lookup overhead inside layout loops.
 
-In v6, **`CsrGraph` stores topology (`u32` CSR indices) and optional numeric edge weights only**. Application metadata (labels, colors, node dictionaries, edge attributes) stays in host-side arrays/lists indexed by vertex ID `0..N-1`.
+In v6, **`Graph` stores topology (`u32` CSR indices) and optional numeric edge weights only**. Application metadata (labels, colors, node dictionaries, edge attributes) stays in host-side arrays/lists indexed by vertex ID `0..N-1`.
 
 ### Python: Before & After
 
@@ -88,7 +88,7 @@ graph_from_scipy = from_scipy_csr(adj_csr)
 indptr = np.array([0, 2, 4, 6], dtype=np.uint32)
 indices = np.array([1, 2, 0, 2, 0, 1], dtype=np.uint32)
 weights = np.array([1.0, 2.0, 1.0, 1.5, 2.0, 1.5], dtype=np.float64)
-tri = eg.CsrGraph.from_csr(indptr, indices, weights, weight_dtype=eg.Dtype.Float64)
+tri = eg.Graph.from_csr(indptr, indices, weights, weight_dtype=eg.Dtype.Float64)
 ```
 
 ### WASM / TypeScript: Before & After
@@ -111,7 +111,7 @@ for (const edge of data.links) {
 **After (v6):**
 
 ```ts
-import init, { CsrGraph, WeightDtype } from "egraph";
+import init, { Graph, WeightDtype } from "egraph";
 
 await init();
 
@@ -127,7 +127,7 @@ data.links.forEach((link, e) => {
   weights[e] = link.weight ?? 1.0;
 });
 
-const graph = CsrGraph.fromEdgeList(nodeMetadata.length, edges, weights, {
+const graph = Graph.fromEdgeList(nodeMetadata.length, edges, weights, {
   weightDtype: WeightDtype.Float32,
 });
 ```
@@ -376,7 +376,7 @@ for (const u of graph.nodeIndices()) {
 
 ```ts
 import init, {
-  CsrGraph,
+  Graph,
   FieldRepulsionBackend,
   PivotMds,
   TFdpSolver,
@@ -387,7 +387,7 @@ import init, {
 await init();
 
 // 2. Construct CSR graph in bulk (no per-node/per-edge FFI calls)
-const graph = CsrGraph.fromCsr(indptr, indices, weights, { directed: false, sanitize: true });
+const graph = Graph.fromCsr(indptr, indices, weights, { directed: false, sanitize: true });
 const layout = new PivotMds({ numPivots: 50, seed: 42 }).generate(graph);
 const solver = new TFdpSolver(graph, {
   backend: FieldRepulsionBackend.IbFft,
@@ -489,13 +489,13 @@ The v6 API Freeze hardens Rust traits, eliminates runtime layout/backend multipl
 - **Open `SurfaceLayout` Extension & Disambiguation**: External crates can implement `RiemannianLayout` and `RepulsionBackend<SurfaceLayout>` / solver repulsion traits without modifying `egraph`. Because `Exact` and `BarnesHut` exist per domain, access them via `egraph::layout::{neighbor,force,stress}::{Exact, BarnesHut}` (other backends and `Default*` traits are re-exported directly under `egraph::layout::*` and `egraph::prelude::*`).
 
 ```rust
-use egraph::core::{CsrGraph, IterativeSolver, Layout3d, LayoutNd};
+use egraph::core::{Graph, IterativeSolver, Layout3d, LayoutNd};
 use egraph::layout::{
     ForceAtlas2Config, ForceAtlas2Solver, TsNetConfig, TsNetSolver,
     neighbor::BarnesHut as NeighborBarnesHut,
 };
 
-let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false)?;
+let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false)?;
 // Resolves DefaultForceBackend -> Exact automatically for LayoutNd
 let mut fa2 = ForceAtlas2Solver::<LayoutNd<f64>>::new_unweighted(&g, ForceAtlas2Config::new())?;
 let mut l_nd = LayoutNd::<f64>::init(3, 4, 42, 1.0)?;
@@ -513,18 +513,18 @@ tsnet.run(&mut l_3d)?;
 
 - **4-Layer Geometry Hierarchy**: Open `LayoutStorage` -> `MetricSpace` -> `RiemannianLayout` (adds `exp_map_and_transport(&mut self, i, delta, vec)` so `parallel_transport_into` runs *before* `exp_map`) -> sealed `EuclideanLayout` (`Layout2d<S>`, `Layout3d<S>`, `LayoutNd<S>`).
 - **`Layout3d<S>`**: First-class 3D buffer (SoA in Rust, zero-copy `(N, 3)` in Python, interleaved `Float32Array` `coordsView()` in WASM).
-- **`EdgePolylines<L>` & `FdebSolver`**: `FdebSolver` mutates `EdgePolylines<L>` (`IterativeSolver<Target = EdgePolylines<L>>`) rather than `CsrGraph` + `Layout*`. Construct polylines via `EdgePolylines::straight_line_from_graph(&graph, &layout)` (Python: `EdgePolylines.straight_line_from_graph(graph, layout)`; WASM: `EdgePolylines.straightLineFromGraph(graph, layout)`), then pass `polylines` into `FdebSolver`.
+- **`EdgePolylines<L>` & `FdebSolver`**: `FdebSolver` mutates `EdgePolylines<L>` (`IterativeSolver<Target = EdgePolylines<L>>`) rather than `Graph` + `Layout*`. Construct polylines via `EdgePolylines::straight_line_from_graph(&graph, &layout)` (Python: `EdgePolylines.straight_line_from_graph(graph, layout)`; WASM: `EdgePolylines.straightLineFromGraph(graph, layout)`), then pass `polylines` into `FdebSolver`.
 - **Shared Extents & Pinning (`egraph-core`)**: `NodeExtents2d<'a, S>`, `NodeShape2d<S>`, and `PinMask` unify bounding-shape and fixed-node inputs.
-- **28-Crate Workspace & `petgraph` Removal**: `crates/petgraph`, `crates/spatial`, and `crates/layout` are deleted (`egraph::spatial` and `egraph::layout` live on the `egraph` facade); `crates/cluster` is renamed to `crates/clustering`; `crates/edge-routing`, `crates/layout-embedding`, `crates/layout-refine`, and `crates/layout-composite` are added; `egraph-{ffi,python,wasm,cli}` set `publish = false`. `CsrGraph<()>` removes `W: Scalar` bounds from unweighted topology functions, and `CsrGraphBuilder` replaces `petgraph::Graph` incremental construction:
+- **28-Crate Workspace & `petgraph` Removal**: `crates/petgraph`, `crates/spatial`, and `crates/layout` are deleted (`egraph::spatial` and `egraph::layout` live on the `egraph` facade); `crates/cluster` is renamed to `crates/clustering`; `crates/edge-routing`, `crates/layout-embedding`, `crates/layout-refine`, and `crates/layout-composite` are added; `egraph-{ffi,python,wasm,cli}` set `publish = false`. `Graph<()>` removes `W: Scalar` bounds from unweighted topology functions, and `GraphBuilder` replaces `petgraph::Graph` incremental construction:
 
 ```rust
-use egraph::core::{CsrGraph, CsrGraphBuilder};
+use egraph::core::{Graph, GraphBuilder};
 
-let mut builder = CsrGraphBuilder::<f64>::new(false);
+let mut builder = GraphBuilder::<f64>::new(false);
 let u = builder.add_node()?;
 let v = builder.add_node()?;
 builder.add_weighted_edge(u, v, 1.5)?;
-let graph: CsrGraph<f64> = builder.build(true)?;
+let graph: Graph<f64> = builder.build(true)?;
 ```
 
 ### 3. Explicit `target`, `ManifoldKind` Lock & Separated Classes

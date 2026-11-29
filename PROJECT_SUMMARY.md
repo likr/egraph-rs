@@ -9,7 +9,7 @@ This document provides an overview of the `egraph-rs` v6 workspace architecture 
 ```text
 egraph-rs/
 ├── crates/
-│   ├── core/                    # egraph-core: CsrGraph, CsrGraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng, 3 algorithm traits
+│   ├── core/                    # egraph-core: Graph, GraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng, 3 algorithm traits
 │   ├── dataset/                 # egraph-dataset: Pure-CSR benchmark graphs (opt-in `embedded` feature), catalog metadata, and synthetic generators
 │   ├── spatial-trees/           # egraph-spatial-trees: NearestNeighborIndex/SpatialIndex, StaticKdTree, DynamicKdTree, Quadtree2d, ArenaOctree3d, Delaunay2d (spade)
 │   ├── spatial-fft/             # egraph-spatial-fft: R2C/C2C FFT and ibFFT / FitField / Screened Poisson 2D density fields
@@ -47,7 +47,7 @@ egraph-rs/
 
 ### Core Graph & Coordinate Buffers (`egraph-core`)
 
-- **`CsrGraph` & `CsrGraphBuilder`**: Compact `u32`-indexed Compressed Sparse Row topology supporting unweighted `CsrGraph<()>` and weighted `f64` / `f32` edge weights with zero host object payloads.
+- **`Graph` & `GraphBuilder`**: Compact `u32`-indexed Compressed Sparse Row topology supporting unweighted `Graph<()>` and weighted `f64` / `f32` edge weights with zero host object payloads.
 - **`Layout2d`, `Layout3d` & `LayoutNd`**: Sealed `EuclideanLayout` Structure-of-Arrays (SoA) coordinate containers for 2D, 3D, and arbitrary $N$-D Euclidean embeddings (`f64` and `f32` in Rust/Python; `f32` linear-memory views in WASM), implementing `LayoutStorage`, `MetricSpace`, and `RiemannianLayout`.
 - **`ManifoldLayout2d`**: Open `RiemannianLayout` non-Euclidean coordinate container supporting Poincaré hyperbolic disk (`ManifoldKind::HyperbolicPoincare`), Lorentz hyperboloid (`ManifoldKind::HyperbolicLorentz`), unit sphere $S^2$ (`ManifoldKind::Spherical`), and periodic flat 2D torus $T^2$ (`ManifoldKind::Torus2d`), with Levi-Civita `parallel_transport_into` / `exp_map_and_transport`, physical `ManifoldMetric`, `torus_spectral_phase_init`, and `torus_auto_pan`.
 - **`EdgePolylines<L>` & `NodeExtents2d` / `PinMask`**: Validated polyline storage (`edge_offsets` + `points: L`) for edge-routing solvers (`FdebSolver<L>`), plus shared 2D node bounding-shape views and fixed-node masks.
@@ -69,4 +69,4 @@ egraph-rs/
 - **Native Rust (`egraph-rs` / `use egraph::*`)**: Direct access to all 24 publishable crates via Cargo package `egraph-rs` (`[lib] name = "egraph"`) and curated `egraph::prelude::*` (`MSRV 1.88`, `edition = "2024"`, opt-in `serde` and `baselines` / `eval-baselines`).
 - **Command-Line Interface (`egraph-cli`)**: `layout`, `metrics`, `cluster`, and `bench` subcommands with 2D, 3D (`Layout3d`), `--dims`, and `--manifold` JSON I/O.
 - **Python (`crates/python`)**: PyO3 `abi3-py310` wheels with zero-copy NumPy buffers (`Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`), UAF-safe `EdgePolylines`, `EgraphError` hierarchy, native Rust-backed enum classes (`TargetKind`, `TsNetBackend`, `MetricTarget`, etc.), keyword-only `*` hyperparameters, `Protocol`/`TypedDict` `.pyi` stubs, `egraph.interop` (`scipy.sparse`, `networkx`, `igraph`), `mypy --strict`, `stubtest`, and Sphinx documentation.
-- **WebAssembly (`crates/wasm`)**: Pure ESM single-`.wasm` package with zero-copy `coordsView()` / `edgeOffsetsView()` / `pointsView()` / `labelsView()`, polymorphic `runProgressive()`, `camelCase` options, `number | bigint` 64-bit seeds, typed `#[wasm_bindgen]` enums (`WeightDtype.Float32` on `CsrGraph`, `TargetKind`, `MetricTarget`, etc.), `.code` structured errors, TypeScript `LayoutStorage` / `IterativeSolver` / `LayoutGenerator` / `LayoutTransform` interfaces, TypeDoc, and `examples/web/` Vite demos.
+- **WebAssembly (`crates/wasm`)**: Pure ESM single-`.wasm` package with zero-copy `coordsView()` / `edgeOffsetsView()` / `pointsView()` / `labelsView()`, polymorphic `runProgressive()`, `camelCase` options, `number | bigint` 64-bit seeds, typed `#[wasm_bindgen]` enums (`WeightDtype.Float32` on `Graph`, `TargetKind`, `MetricTarget`, etc.), `.code` structured errors, TypeScript `LayoutStorage` / `IterativeSolver` / `LayoutGenerator` / `LayoutTransform` interfaces, TypeDoc, and `examples/web/` Vite demos.
