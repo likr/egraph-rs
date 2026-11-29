@@ -26,6 +26,7 @@ use super::variant_config::Sgd2Config;
 /// [`SgdScheduleKind::Squared`]) is distinct from Ahmed et al. (2022) multi-criteria `(SGD)^2`.
 #[derive(Debug, Clone)]
 pub struct Sgd2Solver<L: RiemannianLayout = Layout2d<f64>> {
+    config: Sgd2Config,
     num_nodes: usize,
     pairs: PairStorage<L::Scalar>,
     num_springs: usize,
@@ -83,15 +84,18 @@ impl<L: RiemannianLayout + 'static> Sgd2Solver<L> {
         } else {
             SolverStatus::Initialized
         };
-        let touched_cap = (config.batch_size.saturating_mul(2)).min(n);
+        let batch_size = config.batch_size;
+        let damping = config.damping;
+        let touched_cap = (batch_size.saturating_mul(2)).min(n);
 
         Ok(Self {
+            config,
             num_nodes: n,
             pairs,
             num_springs,
             block_order,
-            batch_size: config.batch_size,
-            damping: config.damping,
+            batch_size,
+            damping,
             schedule_cfg,
             eta_min,
             eta_max,
@@ -109,6 +113,12 @@ impl<L: RiemannianLayout + 'static> Sgd2Solver<L> {
             touched_nodes: Vec::with_capacity(touched_cap),
             _layout: PhantomData,
         })
+    }
+
+    /// Returns the configuration used to construct and drive this solver.
+    #[inline]
+    pub fn config(&self) -> &Sgd2Config {
+        &self.config
     }
 
     /// Returns the expected number of vertices in the layout.
@@ -159,6 +169,10 @@ impl<L: RiemannianLayout + 'static> Sgd2Solver<L> {
         self.eta_min = eta_min;
         self.eta_max = eta_max;
         self.schedule_cfg = schedule_cfg;
+        self.config.iterations = self.schedule_cfg.iterations;
+        self.config.eps = self.schedule_cfg.eps;
+        self.config.step_scale = self.schedule_cfg.step_scale;
+        self.config.seed = seed;
         self.rng = DeterministicRng::from_seed_u64(seed);
         self.iter = 0;
         self.locked_dim = None;
