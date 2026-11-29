@@ -44,6 +44,7 @@ mod linalg;
 mod manifold;
 mod metrics;
 mod neighborhood;
+mod pivot_distance_extract;
 mod solver_common;
 mod solvers;
 mod spatial_dataset;

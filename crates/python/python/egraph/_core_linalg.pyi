@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import final
+from typing import Any, final
 
 import numpy as np
 import numpy.typing as npt
@@ -24,6 +24,7 @@ __all__ = [
     "KorenSpectral",
     "LaplacianKind",
     "PivotMds",
+    "PivotMdsReport",
     "RdMds",
     "SpectralMomentStats",
     "TargetKind",
@@ -104,6 +105,16 @@ class ClassicalMds:
     def __repr__(self) -> str: ...
 
 @final
+class PivotMdsReport:
+    @property
+    def eigenvalues(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def embeddability_2d(self) -> float: ...
+    def explained_variance_ratio(self, dims: int) -> float: ...
+    def to_dict(self) -> dict[str, Any]: ...
+    def __repr__(self) -> str: ...
+
+@final
 class PivotMds:
     def __new__(
         cls,
@@ -128,11 +139,24 @@ class PivotMds:
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> PivotMds: ...
+    @staticmethod
+    def from_pivot_distances(
+        pivot_distances_kn: _MatrixArrayLike,
+        *,
+        target: TargetKind | None = None,
+        dims: int | None = None,
+        target_std: float | None = 1.0,
+        seed: int = 42,
+        dtype: _DtypeLike | None = None,
+    ) -> PivotMds: ...
     @property
     def target(self) -> TargetKind: ...
     @property
     def dtype(self) -> Dtype: ...
     def generate(self) -> Layout2d | Layout3d | LayoutNd: ...
+    def generate_with_report(
+        self,
+    ) -> tuple[Layout2d | Layout3d | LayoutNd, PivotMdsReport]: ...
     def __repr__(self) -> str: ...
 
 @final

@@ -12,6 +12,7 @@ from egraph._core import (
     SuggestedGeometry as SuggestedGeometry,
     compute_effective_resistances as compute_effective_resistances,
     resistance_curvature_flow as resistance_curvature_flow,
+    smallest_sym_laplacian_eigenpairs_amg as smallest_sym_laplacian_eigenpairs_amg,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "SuggestedGeometry",
     "compute_effective_resistances",
     "resistance_curvature_flow",
+    "smallest_sym_laplacian_eigenpairs_amg",
 ]

@@ -19,6 +19,7 @@ use super::tsnet_builders::{
     build_from_probabilities, build_from_probabilities_with_stages, build_pure_2hop,
 };
 use super::tsnet_config::{TsNetInner, TsNetStageOpts};
+use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
 
 macro_rules! tsnet_stage_opts {
     ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $seed:expr) => {
@@ -342,13 +343,72 @@ impl PyTsNetSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (probs, stages, *, target = None, backend = None, learning_rate = None, learning_rate_divisor = StrictF64(3.0), jacobi_precondition = true, momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
-        text_signature = "(probs, stages, *, target=None, backend=None, learning_rate=None, learning_rate_divisor=3.0, jacobi_precondition=True, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
+        signature = (probs, stages, *, target = None, backend = None, repulsion_kernel = None, final_lr_floor = StrictF64(1.0), alpha_update_interval = StrictUsize(10), learning_rate = None, learning_rate_divisor = StrictF64(3.0), jacobi_precondition = true, momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, stages, *, target=None, backend=None, repulsion_kernel=None, final_lr_floor=1.0, alpha_update_interval=10, learning_rate=None, learning_rate_divisor=3.0, jacobi_precondition=True, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_probabilities_with_stages(
         py: Python<'_>,
         probs: &PySparseProbabilities,
         stages: &Bound<'_, PyAny>,
+        target: Option<PyTargetKind>,
+        backend: Option<PyTsNetBackend>,
+        repulsion_kernel: Option<&PyFieldRepulsionKernel>,
+        final_lr_floor: StrictF64,
+        alpha_update_interval: StrictUsize,
+        learning_rate: Option<StrictF64>,
+        learning_rate_divisor: StrictF64,
+        jacobi_precondition: bool,
+        momentum: StrictF64,
+        epsilon_r: StrictF64,
+        theta: StrictF64,
+        intervals: StrictUsize,
+        interpolation_order: Option<InterpolationOrderArg>,
+        min_grid_dim: StrictUsize,
+        max_grid_dim: StrictUsize,
+        seed: StrictU64,
+        dtype: Option<ScalarDtype>,
+    ) -> PyResult<Self> {
+        build_from_probabilities_with_stages(
+            py,
+            probs,
+            stages,
+            None,
+            None,
+            repulsion_kernel,
+            final_lr_floor,
+            alpha_update_interval,
+            target.unwrap_or(PyTargetKind::Layout2d),
+            backend.unwrap_or(PyTsNetBackend::Auto),
+            learning_rate,
+            learning_rate_divisor,
+            jacobi_precondition,
+            momentum,
+            epsilon_r,
+            theta,
+            intervals,
+            interpolation_order.unwrap_or(InterpolationOrderArg(3)).0,
+            min_grid_dim,
+            max_grid_dim,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
+        )
+    }
+
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(
+        signature = (probs, stages, *, edge_tether = None, metric_anchor = None, repulsion_kernel = None, final_lr_floor = StrictF64(1.0), alpha_update_interval = StrictUsize(10), target = None, backend = None, learning_rate = None, learning_rate_divisor = StrictF64(3.0), jacobi_precondition = true, momentum = StrictF64(0.8), epsilon_r = StrictF64(0.05), theta = StrictF64(0.5), intervals = StrictUsize(25), interpolation_order = None, min_grid_dim = StrictUsize(64), max_grid_dim = StrictUsize(512), seed = StrictU64(42), dtype = None),
+        text_signature = "(probs, stages, *, edge_tether=None, metric_anchor=None, repulsion_kernel=None, final_lr_floor=1.0, alpha_update_interval=10, target=None, backend=None, learning_rate=None, learning_rate_divisor=3.0, jacobi_precondition=True, momentum=0.8, epsilon_r=0.05, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
+    )]
+    fn from_probabilities_with_conformal(
+        py: Python<'_>,
+        probs: &PySparseProbabilities,
+        stages: &Bound<'_, PyAny>,
+        edge_tether: Option<&Bound<'_, PyAny>>,
+        metric_anchor: Option<&PyUnifiedMetricAnchor>,
+        repulsion_kernel: Option<&PyFieldRepulsionKernel>,
+        final_lr_floor: StrictF64,
+        alpha_update_interval: StrictUsize,
         target: Option<PyTargetKind>,
         backend: Option<PyTsNetBackend>,
         learning_rate: Option<StrictF64>,
@@ -368,6 +428,11 @@ impl PyTsNetSolver {
             py,
             probs,
             stages,
+            edge_tether,
+            metric_anchor,
+            repulsion_kernel,
+            final_lr_floor,
+            alpha_update_interval,
             target.unwrap_or(PyTargetKind::Layout2d),
             backend.unwrap_or(PyTsNetBackend::Auto),
             learning_rate,

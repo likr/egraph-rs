@@ -10,6 +10,7 @@ from ._core_manifold import *
 from ._core_metrics_cluster import *
 from ._core_metrics_geometry import *
 from ._core_neighborhood import *
+from ._core_solvers_conformal import *
 from ._core_solvers_fdp import *
 from ._core_solvers_force import *
 from ._core_solvers_multilevel import *
@@ -97,6 +98,7 @@ __all__ = [
     "FdebSolver",
     "FieldFftStats",
     "FieldRepulsionBackend",
+    "FieldRepulsionKernel",
     "FitFieldStats",
     "ForbidOverlapRemoval",
     "ForbidVariant",
@@ -115,6 +117,7 @@ __all__ = [
     "GroupInABoxSolver",
     "GuMapSolver",
     "Hde",
+    "IbUmapHubDamping",
     "IbUmapSolver",
     "IndexOutOfBoundsError",
     "InterpolationOrder",
@@ -144,6 +147,7 @@ __all__ = [
     "ManifoldKind",
     "ManifoldLayout2d",
     "MaxentStressSolver",
+    "MetricAnchorWeighting",
     "MetricReport",
     "MetricTarget",
     "MinimumAngleSummary",
@@ -155,6 +159,7 @@ __all__ = [
     "PartitionAgreement",
     "PfsPrimeOverlapRemoval",
     "PivotMds",
+    "PivotMdsReport",
     "PrismOverlapRemoval",
     "RdMds",
     "ResistanceCurvatureFlowResult",
@@ -197,6 +202,7 @@ __all__ = [
     "TsNetStage",
     "TwinDeclutterer",
     "TwoHopSamplingMode",
+    "UnifiedMetricAnchor",
     "UnsupportedOperationError",
     "YifanHuSolver",
     "RhghLandmarkStats",
@@ -307,6 +313,7 @@ __all__ = [
     "edge_angle",
     "evaluate_metrics",
     "extract_1hop_2hop_csr",
+    "extract_1hop_tether_weights",
     "extract_quadrilateral_backbone",
     "extract_sparse_1hop_2hop_pairs",
     "find_ab_params",
@@ -406,6 +413,7 @@ __all__ = [
     "shifted_normalized_laplacian",
     "silhouette_score",
     "smallest_laplacian_eigenpairs",
+    "smallest_sym_laplacian_eigenpairs_amg",
     "spectral_clustering",
     "spectral_moment_stats",
     "spherical_crossing_number",

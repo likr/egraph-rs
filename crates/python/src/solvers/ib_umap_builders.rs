@@ -1,21 +1,17 @@
 //! Constructor builders for `IbUmapSolver`.
 
 use egraph::core::{CoreError, CoreResult, IterativeSolver, Layout2d, SolverStatus};
-use egraph::layout::{
-    IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapSolver,
-    neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact},
-};
+use egraph::layout::{IbUmapBackend2d, IbUmapSolver};
 use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyCsrGraph;
-use crate::enums::{PyFieldRepulsionBackend, PyTargetKind};
-use crate::errors::{core_error_to_py, unsupported_operation_err};
+use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 use crate::solver_common::{DualIterativeSolver, SolverLayout};
 
-use super::fit_field_stats::build_ibfft_config;
+use super::ib_umap_damping::{IbUmapCommonOpts, build_ib_umap_config};
 
 pub(super) enum IbUmapInner {
     F64(IbUmapSolver<Layout2d<f64>, IbUmapBackend2d>),
@@ -87,67 +83,9 @@ impl DualIterativeSolver for IbUmapInner {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_ib_umap_config(
-    target: PyTargetKind,
-    backend: PyFieldRepulsionBackend,
-    iterations: usize,
-    learning_rate: f64,
-    min_dist: f64,
-    spread: f64,
-    a: Option<f64>,
-    b: Option<f64>,
-    c_k: f64,
-    tau_scale: f64,
-    hub_damping: bool,
-    theta: f64,
-    interpolation_order: usize,
-    intervals: usize,
-    min_grid_dim: usize,
-    max_grid_dim: usize,
-    seed: u64,
-) -> PyResult<(IbUmapConfig, IbUmapBackend2d)> {
-    if target != PyTargetKind::Layout2d {
-        return Err(unsupported_operation_err(format!(
-            "IbUmapSolver only supports TargetKind.Layout2d, got {}",
-            target.repr_str()
-        )));
-    }
-    NeighborBarnesHut::new(theta)
-        .validate()
-        .map_err(core_error_to_py)?;
-    let ibfft = build_ibfft_config(interpolation_order, intervals, min_grid_dim, max_grid_dim)?;
-    ibfft.validate().map_err(core_error_to_py)?;
-    let backend_2d = match backend {
-        PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
-            IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft))
-        }
-        PyFieldRepulsionBackend::BarnesHut => {
-            IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
-        }
-        PyFieldRepulsionBackend::Exact => IbUmapBackend2d::Exact(NeighborExact::new()),
-    };
-    backend_2d.validate().map_err(core_error_to_py)?;
-
-    let cfg = IbUmapConfig::new()
-        .with_iterations(iterations)
-        .with_learning_rate(learning_rate)
-        .with_min_dist(min_dist)
-        .with_spread(spread)
-        .with_a(a)
-        .with_b(b)
-        .with_c_k(c_k)
-        .with_tau_scale(tau_scale)
-        .with_hub_damping(hub_damping)
-        .with_seed(seed);
-    cfg.validate().map_err(core_error_to_py)?;
-    Ok((cfg, backend_2d))
-}
-
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_ib_umap_new(
     py: Python<'_>,
     graph: &PyCsrGraph,
-    target: PyTargetKind,
     max_2hop_per_node: StrictUsize,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
@@ -161,43 +99,11 @@ pub(super) fn build_ib_umap_new(
     t2: Option<StrictF64>,
     alpha: Option<StrictF64>,
     beta_floor: Option<StrictF64>,
-    backend: PyFieldRepulsionBackend,
-    iterations: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    c_k: StrictF64,
-    tau_scale: StrictF64,
-    hub_damping: bool,
-    theta: StrictF64,
-    interpolation_order: usize,
-    intervals: StrictUsize,
-    min_grid_dim: StrictUsize,
-    max_grid_dim: StrictUsize,
     seed: StrictU64,
+    opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
-    let (cfg, backend_2d) = build_ib_umap_config(
-        target,
-        backend,
-        iterations.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        c_k.0,
-        tau_scale.0,
-        hub_damping,
-        theta.0,
-        interpolation_order,
-        intervals.0,
-        min_grid_dim.0,
-        max_grid_dim.0,
-        seed.0,
-    )?;
+    let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let dog_cfg = DogVaradhanConfig::new()
         .with_t1(t1.map(|v| v.0))
         .with_t2(t2.map(|v| v.0))
@@ -238,50 +144,15 @@ pub(super) fn build_ib_umap_new(
     .map_err(core_error_to_py)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_ib_umap_from_landmarks(
     py: Python<'_>,
     graph: &PyCsrGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
-    target: PyTargetKind,
-    backend: PyFieldRepulsionBackend,
-    iterations: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    c_k: StrictF64,
-    tau_scale: StrictF64,
-    hub_damping: bool,
-    theta: StrictF64,
-    interpolation_order: usize,
-    intervals: StrictUsize,
-    min_grid_dim: StrictUsize,
-    max_grid_dim: StrictUsize,
-    seed: StrictU64,
+    opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
-    let (cfg, backend_2d) = build_ib_umap_config(
-        target,
-        backend,
-        iterations.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        c_k.0,
-        tau_scale.0,
-        hub_damping,
-        theta.0,
-        interpolation_order,
-        intervals.0,
-        min_grid_dim.0,
-        max_grid_dim.0,
-        seed.0,
-    )?;
+    let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let g = graph.inner();
     let lm = landmarks.inner();
     py.detach(|| match dtype {
@@ -309,50 +180,15 @@ pub(super) fn build_ib_umap_from_landmarks(
     .map_err(core_error_to_py)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_ib_umap_from_knn(
     py: Python<'_>,
     knn: &PyKnnGraph,
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
-    target: PyTargetKind,
-    backend: PyFieldRepulsionBackend,
-    iterations: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    c_k: StrictF64,
-    tau_scale: StrictF64,
-    hub_damping: bool,
-    theta: StrictF64,
-    interpolation_order: usize,
-    intervals: StrictUsize,
-    min_grid_dim: StrictUsize,
-    max_grid_dim: StrictUsize,
-    seed: StrictU64,
+    opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
-    let (cfg, backend_2d) = build_ib_umap_config(
-        target,
-        backend,
-        iterations.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        c_k.0,
-        tau_scale.0,
-        hub_damping,
-        theta.0,
-        interpolation_order,
-        intervals.0,
-        min_grid_dim.0,
-        max_grid_dim.0,
-        seed.0,
-    )?;
+    let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let knn_ref = knn.inner();
     py.detach(|| match dtype {
         ScalarDtype::F64 => IbUmapSolver::<Layout2d<f64>, IbUmapBackend2d>::from_knn_with_backend(
@@ -375,49 +211,14 @@ pub(super) fn build_ib_umap_from_knn(
     .map_err(core_error_to_py)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_ib_umap_from_fuzzy_set(
     py: Python<'_>,
     probs: &PySparseProbabilities,
     degrees: Option<&Bound<'_, PyAny>>,
-    target: PyTargetKind,
-    backend: PyFieldRepulsionBackend,
-    iterations: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    c_k: StrictF64,
-    tau_scale: StrictF64,
-    hub_damping: bool,
-    theta: StrictF64,
-    interpolation_order: usize,
-    intervals: StrictUsize,
-    min_grid_dim: StrictUsize,
-    max_grid_dim: StrictUsize,
-    seed: StrictU64,
+    opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
-    let (cfg, backend_2d) = build_ib_umap_config(
-        target,
-        backend,
-        iterations.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        c_k.0,
-        tau_scale.0,
-        hub_damping,
-        theta.0,
-        interpolation_order,
-        intervals.0,
-        min_grid_dim.0,
-        max_grid_dim.0,
-        seed.0,
-    )?;
+    let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let degs_opt = match degrees {
         Some(obj) if !obj.is_none() => Some(extract_u32_1d(obj, "degrees")?),
         _ => None,

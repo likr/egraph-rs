@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import final
 
+import numpy as np
+import numpy.typing as npt
+
 from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
 from ._core_solvers_neighbor import FieldFftStats
@@ -21,12 +24,34 @@ _EuclidLayout = Layout2d | Layout3d | LayoutNd
 __all__ = [
     "Dtype",
     "FieldRepulsionBackend",
+    "IbUmapHubDamping",
     "IbUmapSolver",
     "InterpolationOrder",
     "SolverStatus",
     "TFdpSolver",
     "TargetKind",
 ]
+
+@final
+class IbUmapHubDamping:
+    @staticmethod
+    def none() -> IbUmapHubDamping: ...
+    @staticmethod
+    def inverse_degree() -> IbUmapHubDamping: ...
+    @staticmethod
+    def median_row_sum() -> IbUmapHubDamping: ...
+    @staticmethod
+    def inverse_degree_power(exponent: float) -> IbUmapHubDamping: ...
+    @staticmethod
+    def explicit(hub_eta: _WeightArrayLike) -> IbUmapHubDamping: ...
+    @property
+    def kind(self) -> str: ...
+    @property
+    def exponent(self) -> float | None: ...
+    @property
+    def hub_eta(self) -> npt.NDArray[np.float64] | None: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
 
 @final
 class IbUmapSolver:
@@ -56,8 +81,12 @@ class IbUmapSolver:
         a: float | None = None,
         b: float | None = None,
         c_k: float = 4.0,
+        repulsive_eps: float = 0.05,
         tau_scale: float = 4.0,
         hub_damping: bool = True,
+        hub_damping_mode: IbUmapHubDamping | None = None,
+        hub_eta: _WeightArrayLike | None = None,
+        normalize_attraction_by_median_row_sum: bool = False,
         theta: float = 0.5,
         interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
@@ -81,8 +110,12 @@ class IbUmapSolver:
         a: float | None = None,
         b: float | None = None,
         c_k: float = 4.0,
+        repulsive_eps: float = 0.05,
         tau_scale: float = 4.0,
         hub_damping: bool = True,
+        hub_damping_mode: IbUmapHubDamping | None = None,
+        hub_eta: _WeightArrayLike | None = None,
+        normalize_attraction_by_median_row_sum: bool = False,
         theta: float = 0.5,
         interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
@@ -105,8 +138,12 @@ class IbUmapSolver:
         a: float | None = None,
         b: float | None = None,
         c_k: float = 4.0,
+        repulsive_eps: float = 0.05,
         tau_scale: float = 4.0,
         hub_damping: bool = True,
+        hub_damping_mode: IbUmapHubDamping | None = None,
+        hub_eta: _WeightArrayLike | None = None,
+        normalize_attraction_by_median_row_sum: bool = False,
         theta: float = 0.5,
         interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
@@ -130,8 +167,12 @@ class IbUmapSolver:
         a: float | None = None,
         b: float | None = None,
         c_k: float = 4.0,
+        repulsive_eps: float = 0.05,
         tau_scale: float = 4.0,
         hub_damping: bool = True,
+        hub_damping_mode: IbUmapHubDamping | None = None,
+        hub_eta: _WeightArrayLike | None = None,
+        normalize_attraction_by_median_row_sum: bool = False,
         theta: float = 0.5,
         interpolation_order: InterpolationOrder | int | None = None,
         intervals: int = 25,
@@ -144,6 +185,8 @@ class IbUmapSolver:
     def step(self, layout: Layout2d) -> SolverStatus: ...
     def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
     def run(self, layout: Layout2d) -> SolverStatus: ...
+    @property
+    def hub_eta(self) -> npt.NDArray[np.float64]: ...
     @property
     def target(self) -> TargetKind: ...
     @property

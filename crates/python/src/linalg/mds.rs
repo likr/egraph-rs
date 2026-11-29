@@ -50,11 +50,7 @@ pub(super) fn validate_euclidean_target_dims(
 
 pub(super) enum MdsSource {
     Graph(CsrGraph<f64>),
-    Distances {
-        flat: Vec<f64>,
-        num_nodes: usize,
-        num_cols: usize,
-    },
+    Distances { flat: Vec<f64>, num_nodes: usize },
 }
 
 /// Cooperative Classical Multidimensional Scaling (`ClassicalMds`) layout generator.
@@ -134,7 +130,6 @@ impl PyClassicalMds {
             source: MdsSource::Distances {
                 flat,
                 num_nodes: nrows,
-                num_cols: ncols,
             },
             target: target_kind,
             dtype,

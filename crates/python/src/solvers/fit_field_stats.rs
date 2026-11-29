@@ -114,9 +114,10 @@ pub struct PyTsNetStage {
 #[pymethods]
 impl PyTsNetStage {
     #[new]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0)),
-        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0)"
+        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0), lambda_metric = StrictF64(0.0), coercive_1hop = StrictF64(0.0), spring_1hop = StrictF64(0.0), spring_deadzone = StrictF64(0.0)),
+        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, lambda_metric=0.0, coercive_1hop=0.0, spring_1hop=0.0, spring_deadzone=0.0)"
     )]
     fn new(
         iterations: StrictUsize,
@@ -124,13 +125,21 @@ impl PyTsNetStage {
         lambda_kl: StrictF64,
         lambda_c: StrictF64,
         lambda_r: StrictF64,
+        lambda_metric: StrictF64,
+        coercive_1hop: StrictF64,
+        spring_1hop: StrictF64,
+        spring_deadzone: StrictF64,
     ) -> PyResult<Self> {
         let inner = TsNetStage::new()
             .with_iterations(iterations.0)
             .with_exaggeration(exaggeration.0)
             .with_lambda_kl(lambda_kl.0)
             .with_lambda_c(lambda_c.0)
-            .with_lambda_r(lambda_r.0);
+            .with_lambda_r(lambda_r.0)
+            .with_lambda_metric(lambda_metric.0)
+            .with_coercive_1hop(coercive_1hop.0)
+            .with_spring_1hop(spring_1hop.0)
+            .with_spring_deadzone(spring_deadzone.0);
         inner.validate().map_err(core_error_to_py)?;
         Ok(Self { inner })
     }
@@ -160,14 +169,38 @@ impl PyTsNetStage {
         self.inner.lambda_r
     }
 
+    #[getter]
+    fn lambda_metric(&self) -> f64 {
+        self.inner.lambda_metric
+    }
+
+    #[getter]
+    fn coercive_1hop(&self) -> f64 {
+        self.inner.coercive_1hop
+    }
+
+    #[getter]
+    fn spring_1hop(&self) -> f64 {
+        self.inner.spring_1hop
+    }
+
+    #[getter]
+    fn spring_deadzone(&self) -> f64 {
+        self.inner.spring_deadzone
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "TsNetStage(iterations={}, exaggeration={}, lambda_kl={}, lambda_c={}, lambda_r={})",
+            "TsNetStage(iterations={}, exaggeration={}, lambda_kl={}, lambda_c={}, lambda_r={}, lambda_metric={}, coercive_1hop={}, spring_1hop={}, spring_deadzone={})",
             self.inner.iterations,
             self.inner.exaggeration,
             self.inner.lambda_kl,
             self.inner.lambda_c,
-            self.inner.lambda_r
+            self.inner.lambda_r,
+            self.inner.lambda_metric,
+            self.inner.coercive_1hop,
+            self.inner.spring_1hop,
+            self.inner.spring_deadzone
         )
     }
 }

@@ -29,6 +29,7 @@ __all__ = [
     "SuggestedGeometry",
     "compute_effective_resistances",
     "resistance_curvature_flow",
+    "smallest_sym_laplacian_eigenpairs_amg",
 ]
 
 @final
@@ -352,3 +353,34 @@ def resistance_curvature_flow(
     spherical_threshold: float = 0.2,
     torus_std_threshold: float = 0.05,
 ) -> ResistanceCurvatureFlowResult: ...
+
+def smallest_sym_laplacian_eigenpairs_amg(
+    graph: CsrGraph,
+    n_modes: int = 16,
+    *,
+    shift: float = 1e-4,
+    tol: float = 1e-4,
+    max_iterations: int = 40,
+    subspace_dim: int | None = None,
+    block_size: int | None = None,
+    rel_scale_floor: float = 1e-6,
+    seed: int = 42,
+    amg_rel_tol: float = 1e-2,
+    amg_abs_tol: float = 0.0,
+    amg_max_iterations: int = 8,
+    theta: float = 0.25,
+    max_levels: int = 32,
+    max_coarse_size: int = 64,
+    pre_sweeps: int = 1,
+    post_sweeps: int = 1,
+    max_agg_size: int = 8,
+    diag_eps: float = 1e-14,
+    eig_eps: float = 1e-12,
+    sym_tol: float = 1e-10,
+    randomize_ties: bool = False,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    bool,
+]: ...

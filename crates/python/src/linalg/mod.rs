@@ -1,6 +1,7 @@
 //! Linear algebra, spectral initialization, Chebyshev diffusion, shortest-path, and AMG-PCG bindings.
 
 mod amg;
+mod amg_eigen;
 mod amg_helpers;
 mod amg_results;
 mod chebyshev;
@@ -11,6 +12,7 @@ mod hde;
 mod matrix;
 mod mds;
 mod pivot_mds;
+mod pivot_mds_report;
 mod resistance;
 mod shortest_path;
 mod spectral;
@@ -27,6 +29,7 @@ use pyo3::prelude::*;
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     matrix::register(m)?;
     amg::register(m)?;
+    amg_eigen::register(m)?;
     amg_results::register(m)?;
     resistance::register(m)?;
     curvature_flow::register(m)?;

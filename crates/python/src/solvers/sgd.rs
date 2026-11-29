@@ -16,7 +16,9 @@ use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{DualTargetSolver, SolverAction, execute_target_action};
 use super::sgd_barrier::{build_sparse_barrier_dog, build_sparse_barrier_from_landmarks};
-use super::sgd_baselines::build_ortmann_sparse_stress_solver;
+use super::sgd_baselines::{
+    build_ortmann_sparse_stress_from_pivots_solver, build_ortmann_sparse_stress_solver,
+};
 use super::sgd_core::{
     SgdInner, build_from_pairs, build_from_pairs_with_hinges, build_full, build_omega,
     build_random_pair, build_streaming_negatives,
@@ -570,6 +572,42 @@ impl PySgdSolver {
             target.unwrap_or(PyTargetKind::Layout2d),
             num_pivots,
             pivot_strategy.unwrap_or(PyOrtmannPivotStrategy::KmeansSp),
+            iterations,
+            eta_max,
+            eta_min,
+            eps,
+            seed,
+            dtype.unwrap_or(ScalarDtype::F64),
+        )
+    }
+
+    /// Construct an Ortmann et al. (2016) sparse stress `SgdSolver` from preselected pivots
+    /// and a precomputed pivot-major `(len(pivots), num_nodes)` distance array (`f64`/`u32`/`u16`/`u8`).
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(
+        signature = (graph, pivots, pivot_distances, *, target = None, iterations = StrictUsize(200), eta_max = None, eta_min = None, eps = StrictF64(0.1), seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, pivots, pivot_distances, *, target=None, iterations=200, eta_max=None, eta_min=None, eps=0.1, seed=42, dtype=None)"
+    )]
+    fn ortmann_sparse_stress_from_pivots(
+        py: Python<'_>,
+        graph: &PyCsrGraph,
+        pivots: &Bound<'_, PyAny>,
+        pivot_distances: &Bound<'_, PyAny>,
+        target: Option<PyTargetKind>,
+        iterations: StrictUsize,
+        eta_max: Option<StrictF64>,
+        eta_min: Option<StrictF64>,
+        eps: StrictF64,
+        seed: StrictU64,
+        dtype: Option<ScalarDtype>,
+    ) -> PyResult<Self> {
+        build_ortmann_sparse_stress_from_pivots_solver(
+            py,
+            graph,
+            pivots,
+            pivot_distances,
+            target.unwrap_or(PyTargetKind::Layout2d),
             iterations,
             eta_max,
             eta_min,

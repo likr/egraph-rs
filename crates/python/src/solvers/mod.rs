@@ -18,6 +18,7 @@ mod gumap;
 mod gumap_builders;
 mod ib_umap;
 mod ib_umap_builders;
+mod ib_umap_damping;
 mod largevis;
 pub(crate) mod layout_dispatch;
 mod overlap_prism_pfs;
@@ -48,6 +49,7 @@ mod target_layout;
 mod tsnet;
 mod tsnet_builders;
 mod tsnet_config;
+mod tsnet_conformal;
 mod yifan_hu;
 
 #[cfg(test)]
@@ -87,6 +89,7 @@ use yifan_hu::PyYifanHuSolver;
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTsNetSolver>()?;
     fit_field_stats::register(m)?;
+    tsnet_conformal::register(m)?;
     m.add_class::<PySgdSolver>()?;
     m.add_class::<PySgd2Solver>()?;
     m.add_class::<PyPacmapGraphSolver>()?;
@@ -101,6 +104,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyKamadaKawaiSolver>()?;
     m.add_class::<PyTFdpSolver>()?;
     m.add_class::<PyIbUmapSolver>()?;
+    ib_umap_damping::register(m)?;
     m.add_class::<PyForceAtlas2Solver>()?;
     m.add_class::<PyYifanHuSolver>()?;
     m.add_class::<PyPrismOverlapRemoval>()?;

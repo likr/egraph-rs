@@ -52,12 +52,14 @@ pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize;
 }
 use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopSamplingMode};
 use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
+use crate::pivot_distance_extract::extract_f32_1d;
 
 use super::fit_field_stats::PyTsNetStage;
 use super::tsnet::PyTsNetSolver;
 use super::tsnet_config::{
     ResolvedTsNetBackend, TsNetInner, TsNetStageOpts, build_tsnet_config_and_backend,
 };
+use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
 
 macro_rules! dispatch_tsnet_ctor {
     ($py:expr, $resolved:expr, $dtype:expr, |$b:ident, $solver_ty:ident| $call:expr) => {
@@ -198,6 +200,11 @@ pub(super) fn build_from_probabilities_with_stages(
     py: Python<'_>,
     probs: &PySparseProbabilities,
     stages: &Bound<'_, PyAny>,
+    edge_tether: Option<&Bound<'_, PyAny>>,
+    metric_anchor: Option<&PyUnifiedMetricAnchor>,
+    repulsion_kernel: Option<&PyFieldRepulsionKernel>,
+    final_lr_floor: StrictF64,
+    alpha_update_interval: StrictUsize,
     target: PyTargetKind,
     backend: PyTsNetBackend,
     learning_rate: Option<StrictF64>,
@@ -229,6 +236,11 @@ pub(super) fn build_from_probabilities_with_stages(
             .map_err(|_| PyTypeError::new_err("stages entries must be TsNetStage instances"))?;
         stage_vec.push(st.inner);
     }
+    let tether_vec = match edge_tether {
+        Some(obj) if !obj.is_none() => Some(extract_f32_1d(obj, "edge_tether")?),
+        _ => None,
+    };
+    let anchor_opt = metric_anchor.map(|a| a.inner.clone());
     let opts = TsNetStageOpts {
         stage_iterations: None,
         exaggeration: 1.0,
@@ -251,11 +263,23 @@ pub(super) fn build_from_probabilities_with_stages(
     let (cfg, resolved) = build_tsnet_config_and_backend(
         target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
     )?;
-    let cfg = cfg.with_stages(stage_vec);
+    let mut cfg = cfg
+        .with_stages(stage_vec)
+        .with_final_lr_floor(final_lr_floor.0)
+        .with_alpha_update_interval(alpha_update_interval.0);
+    if let Some(kernel) = repulsion_kernel {
+        cfg = cfg.with_repulsion_kernel(kernel.inner);
+    }
     cfg.validate().map_err(core_error_to_py)?;
     let probs_owned = probs.inner().clone();
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
-        S::from_probabilities_with_backend(probs_owned, cfg, b)
+        S::from_probabilities_with_conformal_and_backend(
+            probs_owned,
+            tether_vec,
+            anchor_opt,
+            cfg,
+            b,
+        )
     })?;
     Ok(PyTsNetSolver::from_inner(inner))
 }

@@ -1,23 +1,24 @@
 //! PivotMDS (`PivotMds`) and Representative MDS bindings.
 
-use egraph::core::{Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
+use egraph::core::{Layout2d, LayoutGenerator as _, LayoutNd};
 use egraph::linalg::{PivotMds, PivotMdsConfig};
 use pyo3::prelude::*;
 
-use super::mds::{MdsSource, validate_euclidean_target_dims};
+use super::mds::validate_euclidean_target_dims;
+use super::pivot_mds_report::{PivotSource, PyPivotMdsReport, run_pivot_mds_with_report};
 use crate::array_extract::extract_f64_2d_raw;
 use crate::csr_graph::PyCsrGraph;
 use crate::enums::{PyDtype, PyTargetKind};
-use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
+use crate::errors::{core_error_to_py, invalid_input_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
-use crate::layout3d::PyLayout3d;
+use crate::pivot_distance_extract::extract_pivot_distances_2d;
 
 /// Cooperative Pivot Multidimensional Scaling (`PivotMds`) layout generator.
 #[pyclass(name = "PivotMds", module = "egraph._core")]
 pub struct PyPivotMds {
-    source: MdsSource,
+    source: PivotSource,
     pivots: Option<Vec<u32>>,
     target: PyTargetKind,
     dtype: ScalarDtype,
@@ -59,7 +60,7 @@ impl PyPivotMds {
             .with_seed(seed.0)
             .with_target_std(target_std.map(|v| v.0));
         Ok(Self {
-            source: MdsSource::Graph(graph.inner().into_owned()),
+            source: PivotSource::Graph(graph.inner().into_owned()),
             pivots: pivots_vec,
             target: target_kind,
             dtype,
@@ -92,10 +93,49 @@ impl PyPivotMds {
             .with_seed(seed.0)
             .with_target_std(target_std.map(|v| v.0));
         Ok(Self {
-            source: MdsSource::Distances {
+            source: PivotSource::Distances {
                 flat,
                 num_nodes: n_nodes,
                 num_cols: n_pivots,
+            },
+            pivots: None,
+            target: target_kind,
+            dtype,
+            config,
+        })
+    }
+
+    /// Construct a `PivotMds` generator from a pivot-major `(K, N)` distance matrix
+    /// (`float64`, `uint32`, `uint16`, or `uint8`; integer `MAX` marks unreachable pairs).
+    #[staticmethod]
+    #[pyo3(
+        signature = (pivot_distances_kn, *, target = None, dims = None, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
+        text_signature = "(pivot_distances_kn, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None)"
+    )]
+    fn from_pivot_distances(
+        pivot_distances_kn: &Bound<'_, PyAny>,
+        target: Option<PyTargetKind>,
+        dims: Option<StrictUsize>,
+        target_std: Option<StrictF64>,
+        seed: StrictU64,
+        dtype: Option<ScalarDtype>,
+    ) -> PyResult<Self> {
+        let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
+        let dtype = dtype.unwrap_or(ScalarDtype::F64);
+        let resolved_dims =
+            validate_euclidean_target_dims(target_kind, dims.map(|d| d.0), "PivotMds")?;
+        let (matrix, n_pivots, n_nodes) =
+            extract_pivot_distances_2d(pivot_distances_kn, "pivot_distances_kn")?;
+        let config = PivotMdsConfig::new()
+            .with_dims(resolved_dims)
+            .with_num_pivots(n_pivots)
+            .with_seed(seed.0)
+            .with_target_std(target_std.map(|v| v.0));
+        Ok(Self {
+            source: PivotSource::PivotDistances {
+                matrix,
+                num_nodes: n_nodes,
+                num_pivots: n_pivots,
             },
             pivots: None,
             target: target_kind,
@@ -117,135 +157,24 @@ impl PyPivotMds {
     /// Generate the target layout (`Layout2d`, `Layout3d`, or `LayoutNd`).
     #[pyo3(signature = (), text_signature = "($self)")]
     fn generate<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let cfg = self.config.clone();
-        let piv = self.pivots.as_deref();
-        macro_rules! run_pivot_graph {
-            ($layout_ty:ty, $g:expr, $wrap:expr) => {{
-                let mut generator = PivotMds::<$layout_ty, _>::from_config($g, cfg);
-                if let Some(p) = piv {
-                    generator = generator.with_pivots(p);
-                }
-                let layout = py
-                    .detach(|| generator.generate())
-                    .map_err(core_error_to_py)?;
-                $wrap(layout)
-            }};
-        }
-        macro_rules! run_pivot_dist {
-            ($layout_ty:ty, $flat:expr, $n:expr, $k:expr, $wrap:expr) => {{
-                let mut generator =
-                    PivotMds::<$layout_ty, f64>::from_distances($flat, $n, $k).with_config(cfg);
-                let layout = py
-                    .detach(|| generator.generate())
-                    .map_err(core_error_to_py)?;
-                $wrap(layout)
-            }};
-        }
-        match (self.target, self.dtype, &self.source) {
-            (PyTargetKind::Layout2d, ScalarDtype::F64, MdsSource::Graph(g)) => {
-                run_pivot_graph!(Layout2d<f64>, g, |l| {
-                    Py::new(py, PyLayout2d::from_f64_layout(&l))
-                        .map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (PyTargetKind::Layout2d, ScalarDtype::F32, MdsSource::Graph(g)) => {
-                run_pivot_graph!(Layout2d<f32>, g, |l| {
-                    Py::new(py, PyLayout2d::from_f32_layout(&l))
-                        .map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (PyTargetKind::Layout3d, ScalarDtype::F64, MdsSource::Graph(g)) => {
-                run_pivot_graph!(Layout3d<f64>, g, |l| {
-                    Py::new(py, PyLayout3d::from_f64_layout(&l))
-                        .map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (PyTargetKind::Layout3d, ScalarDtype::F32, MdsSource::Graph(g)) => {
-                run_pivot_graph!(Layout3d<f32>, g, |l| {
-                    Py::new(py, PyLayout3d::from_f32_layout(&l))
-                        .map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (PyTargetKind::LayoutNd, ScalarDtype::F64, MdsSource::Graph(g)) => {
-                run_pivot_graph!(LayoutNd<f64>, g, |l| {
-                    Py::new(py, PyLayoutNd::from_f64_nd(l)).map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (PyTargetKind::LayoutNd, ScalarDtype::F32, MdsSource::Graph(g)) => {
-                run_pivot_graph!(LayoutNd<f32>, g, |l| {
-                    Py::new(py, PyLayoutNd::from_f32_nd(l)).map(|o| o.into_bound(py).into_any())
-                })
-            }
-            (
-                PyTargetKind::Layout2d,
-                ScalarDtype::F64,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(Layout2d<f64>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayout2d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (
-                PyTargetKind::Layout2d,
-                ScalarDtype::F32,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(Layout2d<f32>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayout2d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (
-                PyTargetKind::Layout3d,
-                ScalarDtype::F64,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(Layout3d<f64>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayout3d::from_f64_layout(&l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (
-                PyTargetKind::Layout3d,
-                ScalarDtype::F32,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(Layout3d<f32>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayout3d::from_f32_layout(&l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (
-                PyTargetKind::LayoutNd,
-                ScalarDtype::F64,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(LayoutNd<f64>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayoutNd::from_f64_nd(l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (
-                PyTargetKind::LayoutNd,
-                ScalarDtype::F32,
-                MdsSource::Distances {
-                    flat,
-                    num_nodes,
-                    num_cols,
-                },
-            ) => run_pivot_dist!(LayoutNd<f32>, flat, *num_nodes, *num_cols, |l| {
-                Py::new(py, PyLayoutNd::from_f32_nd(l)).map(|o| o.into_bound(py).into_any())
-            }),
-            (PyTargetKind::Manifold2d, _, _) => Err(unsupported_operation_err(
-                "PivotMds does not support TargetKind.Manifold2d",
-            )),
-        }
+        let (layout, _) = self.generate_with_report(py)?;
+        Ok(layout)
+    }
+
+    /// Generate the target layout alongside its spectral `PivotMdsReport` (eigenvalues and `embeddability_2d`).
+    #[pyo3(signature = (), text_signature = "($self)")]
+    fn generate_with_report<'py>(
+        &mut self,
+        py: Python<'py>,
+    ) -> PyResult<(Bound<'py, PyAny>, PyPivotMdsReport)> {
+        run_pivot_mds_with_report(
+            py,
+            &self.source,
+            self.pivots.as_deref(),
+            self.target,
+            self.dtype,
+            self.config.clone(),
+        )
     }
 }
 
@@ -386,6 +315,7 @@ fn representative_mds(
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPivotMds>()?;
+    m.add_class::<PyPivotMdsReport>()?;
     m.add_function(wrap_pyfunction!(pivot_mds, m)?)?;
     m.add_function(wrap_pyfunction!(pivot_mds_init, m)?)?;
     m.add_function(wrap_pyfunction!(pivot_mds_from_distances, m)?)?;

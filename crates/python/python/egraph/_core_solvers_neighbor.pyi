@@ -5,6 +5,11 @@ from typing import Sequence, final
 from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
+from ._core_solvers_conformal import (
+    FieldRepulsionKernel as FieldRepulsionKernel,
+    TsNetStage as TsNetStage,
+    UnifiedMetricAnchor as UnifiedMetricAnchor,
+)
 from ._core_types import (
     Dtype as Dtype,
     InterpolationOrder as InterpolationOrder,
@@ -66,29 +71,6 @@ class FieldFftStats:
     def keys(self) -> list[str]: ...
     def __getitem__(self, key: str, /) -> int: ...
     def __contains__(self, key: object, /) -> bool: ...
-    def __repr__(self) -> str: ...
-
-@final
-class TsNetStage:
-    def __new__(
-        cls,
-        iterations: int,
-        *,
-        exaggeration: float = 1.0,
-        lambda_kl: float = 1.0,
-        lambda_c: float = 0.0,
-        lambda_r: float = 0.0,
-    ) -> TsNetStage: ...
-    @property
-    def iterations(self) -> int: ...
-    @property
-    def exaggeration(self) -> float: ...
-    @property
-    def lambda_kl(self) -> float: ...
-    @property
-    def lambda_c(self) -> float: ...
-    @property
-    def lambda_r(self) -> float: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -302,6 +284,34 @@ class TsNetSolver:
         probs: SparseProbabilities,
         stages: Sequence[TsNetStage],
         *,
+        target: TargetKind | None = None,
+        backend: TsNetBackend | None = None,
+        repulsion_kernel: FieldRepulsionKernel | None = None,
+        final_lr_floor: float = 1.0,
+        alpha_update_interval: int = 10,
+        learning_rate: float | None = None,
+        learning_rate_divisor: float = 3.0,
+        jacobi_precondition: bool = True,
+        momentum: float = 0.8,
+        epsilon_r: float = 0.05,
+        theta: float = 0.5,
+        intervals: int = 25,
+        interpolation_order: InterpolationOrder | int | None = None,
+        min_grid_dim: int = 64,
+        max_grid_dim: int = 512,
+        seed: int = 42,
+        dtype: _DtypeLike | None = None,
+    ) -> TsNetSolver: ...
+    @staticmethod
+    def from_probabilities_with_conformal(
+        probs: SparseProbabilities,
+        stages: Sequence[TsNetStage],
+        *,
+        edge_tether: _WeightArrayLike | None = None,
+        metric_anchor: UnifiedMetricAnchor | None = None,
+        repulsion_kernel: FieldRepulsionKernel | None = None,
+        final_lr_floor: float = 1.0,
+        alpha_update_interval: int = 10,
         target: TargetKind | None = None,
         backend: TsNetBackend | None = None,
         learning_rate: float | None = None,

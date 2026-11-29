@@ -269,6 +269,20 @@ class SgdSolver:
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
+    @staticmethod
+    def ortmann_sparse_stress_from_pivots(
+        graph: CsrGraph,
+        pivots: _IndexArrayLike,
+        pivot_distances: _MatrixArrayLike | _WeightArrayLike,
+        *,
+        target: TargetKind | None = None,
+        iterations: int = 200,
+        eta_max: float | None = None,
+        eta_min: float | None = None,
+        eps: float = 0.1,
+        seed: int = 42,
+        dtype: _DtypeLike | None = None,
+    ) -> SgdSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _AnyLayout) -> SolverStatus: ...
