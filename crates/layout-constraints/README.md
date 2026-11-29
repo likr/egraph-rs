@@ -2,7 +2,7 @@
 
 Separation constraints, hierarchical layering, and 2D node overlap removal solvers for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-constraints` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.4`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::constraints::...;`).
+> **Recommended Entry Point**: `egraph-layout-constraints` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::constraints::...;`).
 
 ## Overview
 
@@ -16,7 +16,7 @@ Provides pure-Rust constrained layout and overlap removal primitives:
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-constraints@6.0.0-beta.4
+cargo add egraph-layout-constraints@6.0.0-beta.5
 ```
 
 ## Feature Flags

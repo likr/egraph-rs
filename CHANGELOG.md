@@ -5,6 +5,31 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-beta.5] - 2026-11-29
+
+### Added
+
+- **Conformal `TsNetSolver`, Spectral & AMG Extensions, Integer Pivot Distances, and Hub Damping (`egraph-linalg`, `egraph-linalg-amg`, `egraph-linalg-mds`, `egraph-layout-neighbor`, `egraph-layout-sgd`, `egraph-spatial-fft`, `egraph-python`, `egraph-wasm`)**:
+  - Added `v0`-deflated shift-invert eigensolving (`AmgPcgInverseOperator`, `smallest_eigenpairs_from_inverse_operator`) and preconditioned Generalized Davidson eigensolving (`GeneralizedDavidsonEigen`, `smallest_sym_laplacian_eigenpairs_preconditioned`, `smallest_sym_laplacian_eigenpairs_amg`) with `RdMds::from_eigenpairs` integration.
+  - Added integer pivot distance constructors and 2D embeddability reporting (`PivotMds::from_pivot_distances_u32`, `PivotMds::generate_with_report`, `PivotMdsReport`, `OrtmannSparseProblem::from_pivots_u32`), conformal `TsNetSolver` extensions (`TsNetSolver::from_probabilities_with_conformal_and_backend`, `FieldRepulsionKernel::GeneralizedCauchy`, `extract_1hop_tether_weights`, `UnifiedMetricAnchor`, `MetricAnchorWeighting`, `TsNetConfig::conformal_gamma_preset`), and `IbUmapHubDamping` across Rust, Python, WASM/TS, and parity tests.
+  - Added 26 embedded literature benchmark graphs and `load_dataset` helpers (`egraph-dataset`, `egraph-rs`, `egraph-cli`, `egraph-python`).
+- **Literature Citations & Single-Feature Web Demo Pages (`docs/PAPER_MAPPING.md`, `examples/web/`, Sphinx, `notebooks/`)**:
+  - Updated Random-Pair Stress SGD, $\Omega$ Resistance-Distance SGD, and `RdMds` citations to Onoue (2026) IEEE TVCG, documented major unimplemented literature in `docs/UNIMPLEMENTED_PAPERS.md`, and split `examples/web/` into 32 single-feature pages including `/sgd-random-pair`.
+
+### Changed
+
+- **Renamed `CsrGraph` / `CsrGraphBuilder` -> `Graph` / `GraphBuilder` Workspace-Wide**:
+  - Renamed `CsrGraph` and `CsrGraphBuilder` to `Graph` and `GraphBuilder` across all 28 crates, Python (`egraph.Graph`), `.pyi` stubs, WASM/TS (`Graph`, `GraphOptions`), CLI, parity tests, tutorials, and issue templates.
+- **Migrated Public & Internal Constants into Configurable Struct Fields**:
+  - Removed public solver/layout `pub const` items across core and domain crates, moving Poincaré tolerances (`ManifoldMetric`, `ManifoldLayout2d`), spectral estimation defaults (`SpectrumEstimateConfig`), perplexity parameters (`PerplexityConfig`), and solver/layout/tree/metric constants into config struct fields with getters, `set_*` setters, `with_*` builders, and `validate()` checks.
+  - Removed all 76 duplicated `DEFAULT_*` constants from `crates/wasm` so Python, WASM/TS, and CLI bindings derive defaults directly from Rust core `*Config::default()` structs, aligned `IbUmapConfig` defaults (`max_2hop_per_node = 32`), exposed `Sgd2Solver::config`, unified `EdgeWeight` (`Graph<()>`) across layout and coarsening crates, and added reusable quadtree/octree traversal stacks in `egraph-spatial-trees` and `egraph-layout-force`.
+
+### Fixed
+
+- **Constraint Scaling & Binding Input Validation (`egraph-layout-constraints`, `egraph-python`, `egraph-wasm`)**:
+  - Scaled non-overlapping `FORBID` target distances by `cur_scale` in `egraph-layout-constraints`.
+  - Hardened Python and WASM/TS container/pivot extractors to reject booleans, non-plain containers, unsigned integer hop arrays on `from_f64_pivots`, and invalid dimensions/NaNs eagerly at construction.
+
 ## [6.0.0-beta.4] - 2026-11-29
 
 ### Added

@@ -22,6 +22,17 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
+## Upgrading from `v6.0.0-beta.4` to `v6.0.0-beta.5`
+
+1. **CSR Graph Rename (`CsrGraph` -> `Graph`)**:
+   - **Rust**: Replace `CsrGraph` / `CsrGraphBuilder` with `Graph` / `GraphBuilder` (`use egraph::prelude::*;`).
+   - **Python**: Replace `eg.CsrGraph` with `eg.Graph` (`eg.Graph.from_csr(...)`, `eg.Graph.from_edges(...)`).
+   - **WebAssembly / TypeScript**: Replace `CsrGraph` / `CsrGraphOptions` with `Graph` / `GraphOptions` (`Graph.fromCsr(...)`).
+2. **Global Constants -> Struct Fields & Getters/Setters**:
+   - Public `pub const` algorithm/tolerance constants in core and domain crates—and the duplicated `DEFAULT_*` JavaScript constants in `crates/wasm`—have been removed in favor of config struct fields, `with_*` builders, getters, `set_*` setters, and `Default` configs (`ManifoldMetric`, `ManifoldLayout2d`, `SpectrumEstimateConfig`, `PerplexityConfig`, `TwinDeclutterOptions`, and solver `*Config` structs).
+
+---
+
 ## Upgrading from `<= beta.3` String Modes to `v6.0.0-beta.4` Typed Enums
 
 Earlier v6 prereleases (`<= beta.3`) accepted string literals for solver targets, backends, manifolds, schedules, dtypes, and metric names (e.g., `target="layout3d"`, `backend="fit_fft"`, `targets=["sns", "np2"]`, `weightDtype: "float32"`). **String-based mode selection is abolished** in favor of 34 native typed enums in both Python (`#[pyclass]` on `egraph._core`) and WebAssembly (`#[wasm_bindgen]` C-like enums):

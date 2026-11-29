@@ -2,7 +2,7 @@
 
 Single-threaded spatial indexing trees, rectangle overlap sweep, and 2D Delaunay triangulation for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-spatial-trees` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.4`) and import items via `use egraph::prelude::*;` (or `use egraph::spatial::...;`).
+> **Recommended Entry Point**: `egraph-spatial-trees` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::spatial::...;`).
 
 ## Overview
 
@@ -16,7 +16,7 @@ Provides pure-Rust spatial data structures and geometric utilities:
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-spatial-trees@6.0.0-beta.4
+cargo add egraph-spatial-trees@6.0.0-beta.5
 ```
 
 ## Links

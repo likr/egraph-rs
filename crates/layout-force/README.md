@@ -2,7 +2,7 @@
 
 Single-threaded force-directed graph layout solvers (`ForceAtlas2`, `Yifan Hu`, `Fruchterman-Reingold`, `LinLog`, `GEM`) for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-force` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.4`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::force::...;`).
+> **Recommended Entry Point**: `egraph-layout-force` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::force::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides cooperative `IterativeSolver` force-directed layout solvers with compil
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-force@6.0.0-beta.4
+cargo add egraph-layout-force@6.0.0-beta.5
 ```
 
 ## Feature Flags

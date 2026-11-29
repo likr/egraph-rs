@@ -26,8 +26,8 @@ body:
     id: version
     attributes:
       label: Version or Commit SHA
-      description: Package version or commit hash (e.g., `6.0.0-beta.4`, `6.0.0b4`, or `git rev-parse HEAD`).
-      placeholder: "6.0.0-beta.4"
+      description: Package version or commit hash (e.g., `6.0.0-beta.5`, `6.0.0b5`, or `git rev-parse HEAD`).
+      placeholder: "6.0.0-beta.5"
     validations:
       required: true
   - type: textarea

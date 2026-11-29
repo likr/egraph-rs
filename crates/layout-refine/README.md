@@ -2,7 +2,7 @@
 
 Single-threaded post-layout spatial and density-field refinement algorithms for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-refine` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.4`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::refine::...;`).
+> **Recommended Entry Point**: `egraph-layout-refine` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::refine::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides cooperative `IterativeSolver` post-layout refinement solvers:
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-refine@6.0.0-beta.4
+cargo add egraph-layout-refine@6.0.0-beta.5
 ```
 
 ## Feature Flags
