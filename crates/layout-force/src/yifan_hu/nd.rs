@@ -3,7 +3,7 @@ use egraph_core::{
 };
 
 use super::repulsion::{YifanHuLevelCoords, YifanHuRepulsion};
-use super::solver::{PROLONGATION_JITTER_FACTOR, YifanHuState};
+use super::solver::YifanHuState;
 
 #[derive(Debug, Clone)]
 pub(super) struct YifanHuNdScratch {
@@ -112,7 +112,9 @@ fn prolongate_to_finer_level_nd(state: &mut YifanHuState, scratch: &mut YifanHuN
                 norm_sq += comp * comp;
             }
             let norm = norm_sq.sqrt();
-            let radius = PROLONGATION_JITTER_FACTOR * k_fine * (0.25 + 0.75 * state.rng.next_f64());
+            let radius = state.config.prolongation_jitter_factor
+                * k_fine
+                * (0.25 + 0.75 * state.rng.next_f64());
             if norm > 1e-12 {
                 let scale = radius / norm;
                 for axis in 0..d {

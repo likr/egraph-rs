@@ -16,7 +16,9 @@ mod config;
 mod grid;
 mod helpers;
 mod repulsion;
+mod repulsion_backends;
 mod solver;
+mod solver_accessors;
 
 #[cfg(test)]
 mod tests;

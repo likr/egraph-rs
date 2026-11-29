@@ -3,7 +3,7 @@ use egraph_core::{
 };
 
 use super::repulsion::{YifanHuLevelCoords, YifanHuRepulsion};
-use super::solver::{PROLONGATION_JITTER_FACTOR, YifanHuState};
+use super::solver::YifanHuState;
 
 #[derive(Debug, Clone)]
 pub(super) struct YhBuf3d {
@@ -120,7 +120,9 @@ fn prolongate_to_finer_level_3d(state: &mut YifanHuState, buf: &mut YhBuf3d) {
             let dy = state.rng.next_f64() - 0.5;
             let dz = state.rng.next_f64() - 0.5;
             let norm = (dx * dx + dy * dy + dz * dz).sqrt();
-            let radius = PROLONGATION_JITTER_FACTOR * k_fine * (0.25 + 0.75 * state.rng.next_f64());
+            let radius = state.config.prolongation_jitter_factor
+                * k_fine
+                * (0.25 + 0.75 * state.rng.next_f64());
             if norm > 1e-12 {
                 let scale = radius / norm;
                 buf.tmp_x[u] = cx + scale * dx;

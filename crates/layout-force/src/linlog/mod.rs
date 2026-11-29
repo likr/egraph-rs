@@ -11,12 +11,15 @@
 //! and [`Layout3d`](egraph_core::Layout3d).
 
 mod config;
+mod config_accessors;
 mod dim3;
 mod energy;
 mod nd;
 mod quadtree;
 mod repulsion;
+mod repulsion_backends;
 mod solver;
+mod solver_accessors;
 mod step2d;
 
 #[cfg(test)]
@@ -27,5 +30,3 @@ mod tests_nd;
 pub use config::{LinLogConfig, LinLogRepulsion};
 pub use repulsion::LinLogRepulsionBackend;
 pub use solver::LinLogSolver;
-
-pub(super) const ISOLATED_NODE_MASS: f64 = 1e-3;

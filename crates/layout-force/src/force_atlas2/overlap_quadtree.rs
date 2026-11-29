@@ -1,22 +1,19 @@
-pub(super) const OVERLAP_DPRIME_MIN: f64 = 1e-6;
-pub(super) const OVERLAP_REPULSION_K: f64 = 100.0;
-const MAX_OVERLAP_QUAD_DEPTH: usize = 32;
-const OVERLAP_QUAD_COINCIDENT_SQ: f64 = 1e-12;
+use egraph_core::{CoreError, CoreResult};
 
 #[derive(Debug, Clone, Copy)]
-struct OverlapQuadNode {
-    center_x: f64,
-    center_y: f64,
-    width: f64,
-    height: f64,
-    count: usize,
-    total_mass: f64,
-    com_x: f64,
-    com_y: f64,
-    max_radius: f64,
-    avg_radius: f64,
-    leaf_head: u32,
-    first_child: u32,
+pub(super) struct OverlapQuadNode {
+    pub(super) center_x: f64,
+    pub(super) center_y: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+    pub(super) count: usize,
+    pub(super) total_mass: f64,
+    pub(super) com_x: f64,
+    pub(super) com_y: f64,
+    pub(super) max_radius: f64,
+    pub(super) avg_radius: f64,
+    pub(super) leaf_head: u32,
+    pub(super) first_child: u32,
 }
 
 impl OverlapQuadNode {
@@ -46,8 +43,8 @@ impl OverlapQuadNode {
     }
 
     #[inline]
-    fn is_unsplitable_at_depth(&self, depth: usize) -> bool {
-        if depth >= MAX_OVERLAP_QUAD_DEPTH {
+    fn is_unsplitable_at_depth(&self, depth: usize, max_depth: usize) -> bool {
+        if depth >= max_depth {
             return true;
         }
         let qw = self.width * 0.25;
@@ -67,14 +64,127 @@ impl OverlapQuadNode {
 /// `max_dim < theta * d` AND `d > 2 * (r_i + cell.max_radius)` (strictly well-separated,
 /// guaranteeing `d' > 0`), while descending to exact pairwise `d' = d - r_i - r_j` checks
 /// for all nearby or overlapping pairs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct OverlapQuadtree {
-    nodes: Vec<OverlapQuadNode>,
-    leaf_of_point: Vec<u32>,
-    next_in_leaf: Vec<u32>,
+    pub(super) max_depth: usize,
+    pub(super) coincident_dist_sq: f64,
+    pub(super) dprime_min: f64,
+    pub(super) repulsion_k: f64,
+    pub(super) nodes: Vec<OverlapQuadNode>,
+    pub(super) leaf_of_point: Vec<u32>,
+    pub(super) next_in_leaf: Vec<u32>,
+    pub(super) traversal_stack: Vec<u32>,
+}
+
+impl Default for OverlapQuadtree {
+    fn default() -> Self {
+        let max_depth = 32;
+        Self {
+            max_depth,
+            coincident_dist_sq: 1e-12,
+            dprime_min: 1e-6,
+            repulsion_k: 100.0,
+            nodes: Vec::new(),
+            leaf_of_point: Vec::new(),
+            next_in_leaf: Vec::new(),
+            traversal_stack: Vec::with_capacity(3 * max_depth + 1),
+        }
+    }
 }
 
 impl OverlapQuadtree {
+    #[inline]
+    fn fits_u32_vec_bytes(len: usize) -> bool {
+        len.checked_mul(std::mem::size_of::<u32>())
+            .is_some_and(|bytes| bytes <= isize::MAX as usize)
+    }
+
+    #[inline]
+    pub(super) fn checked_depth_stack_len(max_depth: usize) -> CoreResult<usize> {
+        if max_depth < 1 {
+            return Err(CoreError::invalid_input(
+                "overlap_quadtree_max_depth must be >= 1 and 3 * max_depth + 1 must fit in Vec<u32> capacity",
+            ));
+        }
+        max_depth
+            .checked_mul(3)
+            .and_then(|v| v.checked_add(1))
+            .filter(|&v| Self::fits_u32_vec_bytes(v))
+            .ok_or_else(|| {
+                CoreError::invalid_input(
+                    "overlap_quadtree_max_depth must be >= 1 and 3 * max_depth + 1 must fit in Vec<u32> capacity",
+                )
+            })
+    }
+
+    #[inline]
+    pub(super) fn try_reserve_traversal_stack(&mut self, needed: usize) -> CoreResult<()> {
+        if !Self::fits_u32_vec_bytes(needed) {
+            return Err(CoreError::invalid_input(
+                "traversal_stack capacity exceeds maximum Vec<u32> allocation size",
+            ));
+        }
+        if self.traversal_stack.capacity() < needed {
+            let additional = needed.saturating_sub(self.traversal_stack.len());
+            self.traversal_stack
+                .try_reserve(additional)
+                .map_err(|err| {
+                    CoreError::invalid_input(format!(
+                        "failed to reserve traversal_stack capacity ({needed} entries): {err}"
+                    ))
+                })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_max_depth(&mut self, max_depth: usize) -> CoreResult<()> {
+        let needed = Self::checked_depth_stack_len(max_depth)?;
+        self.try_reserve_traversal_stack(needed)?;
+        self.max_depth = max_depth;
+        Ok(())
+    }
+
+    pub(super) fn set_coincident_dist_sq(&mut self, coincident_dist_sq: f64) -> CoreResult<()> {
+        if !coincident_dist_sq.is_finite() {
+            return Err(CoreError::non_finite(
+                "OverlapQuadtree::set_coincident_dist_sq",
+            ));
+        }
+        if coincident_dist_sq < 0.0 {
+            return Err(CoreError::invalid_input(
+                "overlap_quadtree_coincident_sq must be finite and >= 0.0",
+            ));
+        }
+        self.coincident_dist_sq = coincident_dist_sq;
+        Ok(())
+    }
+
+    pub(super) fn set_dprime_min(&mut self, dprime_min: f64) -> CoreResult<()> {
+        if !dprime_min.is_finite() {
+            return Err(CoreError::non_finite("OverlapQuadtree::set_dprime_min"));
+        }
+        if dprime_min <= 0.0 {
+            return Err(CoreError::invalid_input(
+                "overlap_dprime_min must be finite and > 0.0",
+            ));
+        }
+        self.dprime_min = dprime_min;
+        Ok(())
+    }
+
+    pub(super) fn set_repulsion_k(&mut self, repulsion_k: f64) -> CoreResult<()> {
+        if !repulsion_k.is_finite() {
+            return Err(CoreError::non_finite("OverlapQuadtree::set_repulsion_k"));
+        }
+        if repulsion_k < 0.0 {
+            return Err(CoreError::invalid_input(
+                "overlap_repulsion_k must be finite and >= 0.0",
+            ));
+        }
+        self.repulsion_k = repulsion_k;
+        Ok(())
+    }
+
     pub(super) fn build(&mut self, xs: &[f64], ys: &[f64], masses: &[f64], radii: &[f64]) {
         self.nodes.clear();
         self.leaf_of_point.clear();
@@ -161,8 +271,8 @@ impl OverlapQuadtree {
                 let ry = ys[ref_idx];
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
                 if !dist_sq.is_finite()
-                    || dist_sq < OVERLAP_QUAD_COINCIDENT_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;
@@ -264,153 +374,4 @@ impl OverlapQuadtree {
         ));
         base
     }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn compute_repulsion(
-        &self,
-        xs: &[f64],
-        ys: &[f64],
-        masses: &[f64],
-        radii: &[f64],
-        theta: f64,
-        scaling_ratio: f64,
-        seed: u64,
-        iter: usize,
-        out_fx: &mut [f64],
-        out_fy: &mut [f64],
-    ) {
-        let n = xs.len();
-        if n < 2 || self.nodes.is_empty() {
-            out_fx.fill(0.0);
-            out_fy.fill(0.0);
-            return;
-        }
-        let theta_sq = theta * theta;
-        let mut stack = [0u32; 128];
-
-        for i in 0..n {
-            let x = xs[i];
-            let y = ys[i];
-            let mi = masses[i];
-            let ri = radii[i];
-            let mut sp = 1usize;
-            stack[0] = 0;
-            let mut fx = 0.0_f64;
-            let mut fy = 0.0_f64;
-
-            while sp > 0 {
-                sp -= 1;
-                let node_idx = stack[sp];
-                let node = &self.nodes[node_idx as usize];
-                if node.count == 0 || node.total_mass == 0.0 {
-                    continue;
-                }
-
-                if node.first_child == u32::MAX {
-                    let mut p = node.leaf_head;
-                    while p != u32::MAX {
-                        let other = p as usize;
-                        if other != i {
-                            let (px, py) = overlap_repulsion_pair(
-                                x - xs[other],
-                                y - ys[other],
-                                mi,
-                                masses[other],
-                                ri + radii[other],
-                                scaling_ratio,
-                                seed,
-                                iter,
-                                i,
-                                other,
-                            );
-                            fx += px;
-                            fy += py;
-                        }
-                        p = self.next_in_leaf[other];
-                    }
-                    continue;
-                }
-
-                let dx = x - node.com_x;
-                let dy = y - node.com_y;
-                let dist_sq = dx * dx + dy * dy;
-                let max_dim = node.width.max(node.height);
-                if theta > 0.0 && (max_dim * max_dim) < theta_sq * dist_sq {
-                    let d = dist_sq.sqrt();
-                    let min_sep = 2.0 * (ri + node.max_radius);
-                    if d > min_sep && d > 1e-12 {
-                        let d_prime = (d - ri - node.avg_radius).max(OVERLAP_DPRIME_MIN);
-                        let mult = (scaling_ratio * mi * node.total_mass) / (d * d_prime);
-                        fx += mult * dx;
-                        fy += mult * dy;
-                        continue;
-                    }
-                }
-                let base = node.first_child;
-                for c in 0..4 {
-                    let child = base + c;
-                    if self.nodes[child as usize].count > 0 {
-                        stack[sp] = child;
-                        sp += 1;
-                    }
-                }
-            }
-
-            out_fx[i] = fx;
-            out_fy[i] = fy;
-        }
-    }
-}
-
-#[inline]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn overlap_repulsion_pair(
-    dx: f64,
-    dy: f64,
-    mi: f64,
-    mj: f64,
-    r_sum: f64,
-    scaling_ratio: f64,
-    seed: u64,
-    iter: usize,
-    i: usize,
-    j: usize,
-) -> (f64, f64) {
-    let d = dx.hypot(dy);
-    let d_prime = d - r_sum;
-    if d_prime > 0.0 {
-        let d_prime_safe = d_prime.max(OVERLAP_DPRIME_MIN);
-        let mult = (scaling_ratio * mi * mj) / (d * d_prime_safe);
-        (mult * dx, mult * dy)
-    } else if d_prime < 0.0 {
-        let (ux, uy) = if d > 1e-12 {
-            (dx / d, dy / d)
-        } else {
-            deterministic_pair_unit_vector(seed, iter, i, j)
-        };
-        let mag = OVERLAP_REPULSION_K * mi * mj;
-        (mag * ux, mag * uy)
-    } else {
-        (0.0, 0.0)
-    }
-}
-
-#[inline]
-fn deterministic_pair_unit_vector(seed: u64, iter: usize, i: usize, j: usize) -> (f64, f64) {
-    let (a, b) = if i <= j {
-        (i as u64, j as u64)
-    } else {
-        (j as u64, i as u64)
-    };
-    let mut z = seed
-        .wrapping_add((iter as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
-        .wrapping_add(a.wrapping_mul(0xBF58_476D_1CE4_E5B9))
-        .wrapping_add(b.wrapping_mul(0x94D0_49BB_1331_11EB));
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    let u = ((z >> 11) as f64) * (1.0 / ((1u64 << 53) as f64));
-    let angle = u * std::f64::consts::TAU;
-    let sign = if i <= j { 1.0 } else { -1.0 };
-    (sign * angle.cos(), sign * angle.sin())
 }

@@ -10,18 +10,12 @@ use crate::graph_edges::{
     extract_canonical_undirected_edges, extract_canonical_undirected_unweighted_edges,
 };
 
-use super::ISOLATED_NODE_MASS;
 use super::config::{LinLogConfig, LinLogRepulsion};
 use super::dim3::{LinLogBuf3d, step_3d};
 use super::energy::compute_energy;
 use super::nd::{LinLogNdScratch, step_nd};
 use super::repulsion::LinLogRepulsionBackend;
 use super::step2d::{LinLogBuf2d, step_2d};
-
-const MAX_LINLOG_DISPLACEMENT: f64 = 50.0;
-pub(super) const COULOMB_EPS_SQ: f64 = 1e-6;
-pub(super) const MIN_LINLOG_SPEED: f64 = 1e-4;
-pub(super) const MAX_LINLOG_SPEED: f64 = 10.0;
 
 #[derive(Debug, Clone)]
 pub(super) struct LinLogState {
@@ -70,9 +64,9 @@ pub struct LinLogSolver<
     L: EuclideanLayout + DefaultForceBackend = Layout2d<f64>,
     B: LinLogRepulsionBackend<L> = <L as DefaultForceBackend>::Backend,
 > {
-    state: LinLogState,
+    pub(super) state: LinLogState,
     space: LinLogSpaceBuf,
-    backend: B,
+    pub(super) backend: B,
     repulsion_state: B::State,
     _layout: PhantomData<fn() -> L>,
 }
@@ -151,10 +145,15 @@ where
         config: LinLogConfig,
         backend: B,
     ) -> CoreResult<Self> {
-        let repulsion_state = backend.init_state(n)?;
-        let max_displacement = config
-            .max_displacement
-            .unwrap_or_else(|| MAX_LINLOG_DISPLACEMENT * ((n as f64) / 1000.0).sqrt().max(1.0));
+        let mut repulsion_state = backend.init_state(n)?;
+        backend.configure_quadtree(
+            &mut repulsion_state,
+            config.quadtree_max_depth,
+            config.quadtree_coincident_dist_sq,
+        )?;
+        let max_displacement = config.max_displacement.unwrap_or_else(|| {
+            config.default_max_displacement_base * ((n as f64) / 1000.0).sqrt().max(1.0)
+        });
         let influence = config.edge_weight_influence;
         let mut edges_w = Vec::with_capacity(edges_u.len());
         let mut weighted_deg = vec![0.0_f64; n];
@@ -193,7 +192,7 @@ where
                     if d > 0.0 {
                         d
                     } else {
-                        ISOLATED_NODE_MASS
+                        config.isolated_node_mass
                     }
                 }
             };
@@ -232,82 +231,6 @@ where
             repulsion_state,
             _layout: PhantomData,
         })
-    }
-
-    /// Returns the solver configuration.
-    #[inline]
-    pub fn config(&self) -> &LinLogConfig {
-        &self.state.config
-    }
-
-    /// Returns the configured repulsion backend.
-    #[inline]
-    pub fn backend(&self) -> &B {
-        &self.backend
-    }
-
-    /// Returns the expected number of vertices in the target layout.
-    #[inline]
-    pub fn num_nodes(&self) -> usize {
-        self.state.num_nodes
-    }
-
-    /// Returns the number of canonical undirected edges.
-    #[inline]
-    pub fn num_edges(&self) -> usize {
-        self.state.edges_u.len()
-    }
-
-    /// Returns the canonical undirected edges `(u, v, weights)` with effective weights applied.
-    #[inline]
-    pub fn edges(&self) -> (&[u32], &[u32], &[f64]) {
-        (
-            &self.state.edges_u,
-            &self.state.edges_v,
-            &self.state.edges_w,
-        )
-    }
-
-    /// Returns the sum of per-node repulsion masses $\sum_u m_u$.
-    #[inline]
-    pub fn total_mass(&self) -> f64 {
-        self.state.total_mass
-    }
-
-    /// Returns the current global adaptive speed scalar.
-    #[inline]
-    pub fn global_speed(&self) -> f64 {
-        self.state.global_speed
-    }
-
-    /// Returns the current lifecycle status.
-    #[inline]
-    pub fn status(&self) -> SolverStatus {
-        self.state.status
-    }
-
-    /// Returns the number of iterations executed so far.
-    #[inline]
-    pub fn iteration(&self) -> usize {
-        self.state.iter
-    }
-
-    /// Returns the scheduled maximum number of iterations.
-    #[inline]
-    pub fn total_iterations(&self) -> Option<usize> {
-        Some(self.state.config.iterations)
-    }
-
-    /// Returns the per-node repulsion masses ($1$ for node-repulsion, $\deg_w(u)$ for edge-repulsion).
-    #[inline]
-    pub fn masses(&self) -> &[f64] {
-        &self.state.masses
-    }
-
-    /// Returns the effective per-step vertex displacement cap.
-    #[inline]
-    pub fn max_displacement(&self) -> f64 {
-        self.state.max_displacement
     }
 
     /// Evaluates the exact Noack (2009) $(a, r)$-LinLog energy $U_{(a,r)}(p)$ of `layout`.

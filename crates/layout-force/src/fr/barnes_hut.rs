@@ -4,11 +4,11 @@ use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 use crate::backend::BarnesHut;
 
 use super::repulsion::FrRepulsion;
-use super::solver::BH_EPS_SQ;
 
 /// Scratch state for 2D [`BarnesHut`] repulsion in [`FruchtermanReingoldSolver`](super::FruchtermanReingoldSolver).
 #[derive(Debug, Clone)]
 pub struct FrBarnesHut2dState {
+    bh_eps_sq: f64,
     quadtree: ArenaQuadtree2d<f64>,
     x_buf: Vec<f64>,
     y_buf: Vec<f64>,
@@ -19,6 +19,7 @@ pub struct FrBarnesHut2dState {
 /// Scratch state for 3D [`BarnesHut`] repulsion in [`FruchtermanReingoldSolver`](super::FruchtermanReingoldSolver).
 #[derive(Debug, Clone)]
 pub struct FrBarnesHut3dState {
+    bh_eps_sq: f64,
     octree: ArenaOctree3d<f64>,
     x_buf: Vec<f64>,
     y_buf: Vec<f64>,
@@ -38,12 +39,24 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
 
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
         Ok(FrBarnesHut2dState {
+            bh_eps_sq: 1e-12,
             quadtree: ArenaQuadtree2d::new(),
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             rep_x: vec![0.0; num_nodes],
             rep_y: vec![0.0; num_nodes],
         })
+    }
+
+    fn configure_numerics(
+        &self,
+        state: &mut Self::State,
+        _coincident_dist_sq: f64,
+        _coincident_perturb_dist: f64,
+        bh_eps_sq: f64,
+    ) -> CoreResult<()> {
+        state.bh_eps_sq = bh_eps_sq;
+        Ok(())
     }
 
     fn accumulate_repulsion(
@@ -101,7 +114,7 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
         state.quadtree.build_xy(&state.x_buf, &state.y_buf)?;
         state.quadtree.compute_coulomb_repulsion(
             self.theta(),
-            BH_EPS_SQ,
+            state.bh_eps_sq,
             &mut state.rep_x,
             &mut state.rep_y,
         )?;
@@ -124,6 +137,7 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
 
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
         Ok(FrBarnesHut3dState {
+            bh_eps_sq: 1e-12,
             octree: ArenaOctree3d::new(),
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
@@ -132,6 +146,17 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
             rep_y: vec![0.0; num_nodes],
             rep_z: vec![0.0; num_nodes],
         })
+    }
+
+    fn configure_numerics(
+        &self,
+        state: &mut Self::State,
+        _coincident_dist_sq: f64,
+        _coincident_perturb_dist: f64,
+        bh_eps_sq: f64,
+    ) -> CoreResult<()> {
+        state.bh_eps_sq = bh_eps_sq;
+        Ok(())
     }
 
     fn accumulate_repulsion(
@@ -205,7 +230,7 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
             .build_xyz(&state.x_buf, &state.y_buf, &state.z_buf)?;
         state.octree.compute_coulomb_repulsion(
             self.theta(),
-            BH_EPS_SQ,
+            state.bh_eps_sq,
             &mut state.rep_x,
             &mut state.rep_y,
             &mut state.rep_z,

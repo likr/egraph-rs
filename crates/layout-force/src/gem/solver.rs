@@ -10,9 +10,6 @@ use crate::graph_edges::{
 
 use super::config::GemConfig;
 
-const MIN_DIST_SQ: f64 = 1e-12;
-const MIN_NORM: f64 = 1e-18;
-
 /// Cooperative GEM (Frick et al., 1995) layout solver implementing [`IterativeSolver`].
 #[derive(Debug, Clone)]
 pub struct GemSolver<S: Scalar = f64> {
@@ -191,6 +188,8 @@ impl<S: Scalar> GemSolver<S> {
         let perturbation = self.config.perturbation;
         let t_max = self.config.t_max;
         let osc_sens = self.config.oscillation_sensitivity;
+        let min_dist_sq = self.config.min_dist_sq;
+        let min_norm = self.config.min_norm;
 
         for ord_idx in 0..n {
             let v = self.order[ord_idx] as usize;
@@ -213,7 +212,7 @@ impl<S: Scalar> GemSolver<S> {
                 let dx = vx - self.x_buf[u];
                 let dy = vy - self.y_buf[u];
                 let d2 = dx * dx + dy * dy;
-                if d2 > MIN_DIST_SQ {
+                if d2 > min_dist_sq {
                     let scale = e_sq / d2;
                     px += dx * scale;
                     py += dy * scale;
@@ -239,7 +238,7 @@ impl<S: Scalar> GemSolver<S> {
 
             let p_norm = px.hypot(py);
             let tv = self.temp[v];
-            if p_norm > MIN_NORM && tv > 0.0 {
+            if p_norm > min_norm && tv > 0.0 {
                 let step_scale = tv / p_norm;
                 let sx = px * step_scale;
                 let sy = py * step_scale;
@@ -252,7 +251,7 @@ impl<S: Scalar> GemSolver<S> {
                 let old_px = self.imp_x[v];
                 let old_py = self.imp_y[v];
                 let old_norm = old_px.hypot(old_py);
-                if old_norm > MIN_NORM {
+                if old_norm > min_norm {
                     let denom = tv * old_norm;
                     let cos_b = ((sx * old_px + sy * old_py) / denom).clamp(-1.0, 1.0);
                     let sin_b = ((old_px * sy - old_py * sx) / denom).clamp(-1.0, 1.0);

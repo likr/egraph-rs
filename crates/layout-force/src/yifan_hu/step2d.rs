@@ -3,7 +3,7 @@ use egraph_core::{
 };
 
 use super::repulsion::{YifanHuLevelCoords, YifanHuRepulsion};
-use super::solver::{PROLONGATION_JITTER_FACTOR, YifanHuState};
+use super::solver::YifanHuState;
 
 #[derive(Debug, Clone)]
 pub(super) struct YhBuf2d {
@@ -100,7 +100,9 @@ fn prolongate_to_finer_level_2d(state: &mut YifanHuState, buf: &mut YhBuf2d) {
             buf.tmp_y[u] = cy;
         } else {
             let angle = std::f64::consts::TAU * state.rng.next_f64();
-            let radius = PROLONGATION_JITTER_FACTOR * k_fine * (0.25 + 0.75 * state.rng.next_f64());
+            let radius = state.config.prolongation_jitter_factor
+                * k_fine
+                * (0.25 + 0.75 * state.rng.next_f64());
             let (s, cs) = angle.sin_cos();
             buf.tmp_x[u] = cx + radius * cs;
             buf.tmp_y[u] = cy + radius * s;

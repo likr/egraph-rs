@@ -16,10 +16,6 @@ use super::nd::{ForceAtlas2NdScratch, step_nd};
 use super::repulsion::ForceRepulsion;
 use super::step2d::{Fa2Buf2d, step_2d};
 
-pub(crate) const MAX_FA2_DISPLACEMENT: f64 = 50.0;
-pub(super) const COULOMB_EPS_SQ: f64 = 1e-6;
-pub(super) const MIN_FA2_SPEED: f64 = 1e-4;
-
 #[derive(Debug, Clone)]
 pub(super) struct ForceAtlas2State {
     pub(super) config: ForceAtlas2Config,
@@ -66,9 +62,9 @@ pub struct ForceAtlas2Solver<
     L: EuclideanLayout + DefaultForceBackend = Layout2d<f64>,
     B: ForceRepulsion<L> = <L as DefaultForceBackend>::Backend,
 > {
-    state: ForceAtlas2State,
+    pub(super) state: ForceAtlas2State,
     space: Fa2SpaceBuf,
-    backend: B,
+    pub(super) backend: B,
     repulsion_state: B::State,
     _layout: PhantomData<fn() -> L>,
 }
@@ -221,9 +217,9 @@ where
         backend: B,
     ) -> CoreResult<Self> {
         let repulsion_state = backend.init_state(n)?;
-        let max_displacement = config
-            .max_displacement
-            .unwrap_or_else(|| MAX_FA2_DISPLACEMENT * ((n as f64) / 1000.0).sqrt().max(1.0));
+        let max_displacement = config.max_displacement.unwrap_or_else(|| {
+            config.default_max_displacement_base * ((n as f64) / 1000.0).sqrt().max(1.0)
+        });
 
         let mut masses = Vec::with_capacity(n);
         let mut total_mass = 0.0_f64;
@@ -295,94 +291,6 @@ where
             repulsion_state,
             _layout: PhantomData,
         })
-    }
-
-    /// Returns the solver configuration.
-    #[inline]
-    pub fn config(&self) -> &ForceAtlas2Config {
-        &self.state.config
-    }
-
-    /// Returns the configured repulsion backend.
-    #[inline]
-    pub fn backend(&self) -> &B {
-        &self.backend
-    }
-
-    /// Returns the expected number of vertices in the target layout.
-    #[inline]
-    pub fn num_nodes(&self) -> usize {
-        self.state.num_nodes
-    }
-
-    /// Returns the number of canonical undirected edges.
-    #[inline]
-    pub fn num_edges(&self) -> usize {
-        self.state.edges_u.len()
-    }
-
-    /// Returns the current global adaptive speed scalar.
-    #[inline]
-    pub fn global_speed(&self) -> f64 {
-        self.state.global_speed
-    }
-
-    /// Returns the current lifecycle status.
-    #[inline]
-    pub fn status(&self) -> SolverStatus {
-        self.state.status
-    }
-
-    /// Returns the number of iterations executed so far.
-    #[inline]
-    pub fn iteration(&self) -> usize {
-        self.state.iter
-    }
-
-    /// Returns the scheduled maximum number of iterations.
-    #[inline]
-    pub fn total_iterations(&self) -> Option<usize> {
-        Some(self.state.config.iterations)
-    }
-
-    /// Returns the canonical undirected edges `(u, v, weights)` with effective weights applied.
-    #[inline]
-    pub fn edges(&self) -> (&[u32], &[u32], &[f64]) {
-        (
-            &self.state.edges_u,
-            &self.state.edges_v,
-            &self.state.edges_w,
-        )
-    }
-
-    /// Returns the per-node ForceAtlas2 masses `deg + 1`.
-    #[inline]
-    pub fn masses(&self) -> &[f64] {
-        &self.state.masses
-    }
-
-    /// Returns the per-node collision radii.
-    #[inline]
-    pub fn node_radii(&self) -> &[f64] {
-        &self.state.node_radii
-    }
-
-    /// Returns the effective per-step vertex displacement cap.
-    #[inline]
-    pub fn max_displacement(&self) -> f64 {
-        self.state.max_displacement
-    }
-
-    /// Returns `true` if ForceAtlas2 logarithmic attraction mode is enabled.
-    #[inline]
-    pub fn linlog_mode(&self) -> bool {
-        self.state.config.linlog_mode
-    }
-
-    /// Returns `true` if strong gravity mode is enabled.
-    #[inline]
-    pub fn strong_gravity(&self) -> bool {
-        self.state.config.strong_gravity
     }
 }
 

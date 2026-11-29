@@ -59,9 +59,94 @@ fn test_yifan_hu_config_builders_and_validation() {
         yh.clone().with_min_coarsen_ratio(0.0),
         yh.clone().with_min_coarsen_ratio(1.1),
         yh.clone().with_convergence_tolerance(-1e-4),
+        yh.clone().with_max_coarsen_levels(0),
+        yh.clone().with_prolongation_jitter_factor(-0.01),
+        yh.clone().with_prolongation_jitter_factor(f64::NAN),
     ] {
         assert!(bad.validate().is_err());
     }
+}
+
+#[test]
+fn test_yifan_hu_config_r1_accessors_defaults_and_rollback() {
+    let def = YifanHuConfig::default();
+    assert_eq!(def.max_iterations_per_level(), 200);
+    assert_eq!(def.step_size().to_bits(), 1.0_f64.to_bits());
+    assert_eq!(def.step_ratio().to_bits(), 0.9_f64.to_bits());
+    assert_eq!(def.relative_strength().to_bits(), 0.2_f64.to_bits());
+    assert_eq!(def.optimal_distance(), None);
+    assert_eq!(def.min_coarsen_size(), 30);
+    assert_eq!(def.min_coarsen_ratio().to_bits(), 0.75_f64.to_bits());
+    assert_eq!(def.convergence_tolerance().to_bits(), 1e-4_f64.to_bits());
+    assert_eq!(def.max_coarsen_levels(), 64);
+    assert_eq!(
+        def.prolongation_jitter_factor().to_bits(),
+        0.05_f64.to_bits()
+    );
+    assert_eq!(def.seed(), 42);
+
+    let mut cfg = YifanHuConfig::new()
+        .with_max_coarsen_levels(2)
+        .with_prolongation_jitter_factor(0.1);
+    assert_eq!(cfg.max_coarsen_levels(), 2);
+    assert_eq!(cfg.prolongation_jitter_factor(), 0.1);
+
+    // Custom max_coarsen_levels bounds hierarchy depth.
+    let big_grid = grid_graph(12, 12);
+    let capped = YifanHuSolver::<Layout2d<f64>>::new(
+        &big_grid,
+        YifanHuConfig::new()
+            .with_min_coarsen_size(4)
+            .with_max_coarsen_levels(2),
+    )
+    .unwrap();
+    assert!(capped.num_levels() <= 2);
+    assert_eq!(capped.config().max_coarsen_levels(), 2);
+
+    cfg.set_max_iterations_per_level(100)
+        .unwrap()
+        .set_step_size(0.8)
+        .unwrap()
+        .set_step_ratio(0.85)
+        .unwrap()
+        .set_relative_strength(0.3)
+        .unwrap()
+        .set_optimal_distance(Some(2.0))
+        .unwrap()
+        .set_min_coarsen_size(15)
+        .unwrap()
+        .set_min_coarsen_ratio(0.8)
+        .unwrap()
+        .set_convergence_tolerance(1e-3)
+        .unwrap()
+        .set_max_coarsen_levels(8)
+        .unwrap()
+        .set_prolongation_jitter_factor(0.0)
+        .unwrap()
+        .set_seed(99)
+        .unwrap();
+
+    let snapshot = cfg.clone();
+    assert!(cfg.set_step_size(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_step_ratio(1.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_relative_strength(-1.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_optimal_distance(Some(-1.0)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_coarsen_size(0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_coarsen_ratio(1.5).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_convergence_tolerance(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_max_coarsen_levels(0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_prolongation_jitter_factor(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_prolongation_jitter_factor(f64::INFINITY).is_err());
+    assert_eq!(cfg, snapshot);
 }
 
 #[test]

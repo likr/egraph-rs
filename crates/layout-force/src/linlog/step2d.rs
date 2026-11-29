@@ -4,7 +4,7 @@ use egraph_core::{
 };
 
 use super::repulsion::LinLogRepulsionBackend;
-use super::solver::{COULOMB_EPS_SQ, LinLogState, MAX_LINLOG_SPEED, MIN_LINLOG_SPEED};
+use super::solver::LinLogState;
 
 #[derive(Debug, Clone)]
 pub(super) struct LinLogBuf2d {
@@ -74,7 +74,7 @@ pub(super) fn step_2d<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
         staged.as_ref().unwrap_or(layout),
         &state.masses,
         state.config.repulsion_exponent,
-        COULOMB_EPS_SQ,
+        state.config.coulomb_eps_sq,
         &mut buf.forces,
     )?;
 
@@ -188,10 +188,12 @@ pub(super) fn step_2d<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
         total_traction += m * tra;
     }
 
+    let min_speed = state.config.min_speed;
+    let max_speed = state.config.max_speed;
     let target_speed = if total_swing > 1e-12 {
-        (total_traction / total_swing).clamp(MIN_LINLOG_SPEED, MAX_LINLOG_SPEED)
+        (total_traction / total_swing).clamp(min_speed, max_speed)
     } else {
-        (state.global_speed * 1.5).min(MAX_LINLOG_SPEED)
+        (state.global_speed * 1.5).min(max_speed)
     };
     if state.iter > 0 {
         let max_rise = 0.5 * state.global_speed;
@@ -199,7 +201,7 @@ pub(super) fn step_2d<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
     } else {
         state.global_speed = target_speed;
     }
-    state.global_speed = state.global_speed.clamp(MIN_LINLOG_SPEED, MAX_LINLOG_SPEED);
+    state.global_speed = state.global_speed.clamp(min_speed, max_speed);
 
     let speed = state.global_speed;
     let max_disp = state.max_displacement;

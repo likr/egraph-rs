@@ -54,9 +54,86 @@ fn test_fr_config_defaults_builders_and_validation() {
         cfg.clone().with_initial_temperature(Some(-0.1)),
         cfg.clone().with_initial_temperature(Some(f64::NAN)),
         cfg.clone().with_gravity(-0.1),
+        cfg.clone().with_coincident_dist_sq(-1e-24),
+        cfg.clone().with_coincident_dist_sq(f64::NAN),
+        cfg.clone().with_coincident_perturb_dist(0.0),
+        cfg.clone().with_coincident_perturb_dist(f64::INFINITY),
+        cfg.clone().with_bh_eps_sq(0.0),
+        cfg.clone().with_bh_eps_sq(-1e-12),
+        cfg.clone().with_gravity_anchor_limit(0),
     ] {
         assert!(bad.validate().is_err());
     }
+}
+
+#[test]
+fn test_fr_config_r1_accessors_defaults_and_rollback() {
+    let def = FruchtermanReingoldConfig::default();
+    assert_eq!(def.iterations(), 200);
+    assert_eq!(def.k(), None);
+    assert_eq!(def.area(), None);
+    assert_eq!(def.initial_temperature(), None);
+    assert_eq!(def.gravity().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(def.coincident_dist_sq().to_bits(), 1e-24_f64.to_bits());
+    assert_eq!(def.coincident_perturb_dist().to_bits(), 1e-6_f64.to_bits());
+    assert_eq!(def.bh_eps_sq().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(def.gravity_anchor_limit(), 16);
+    assert_eq!(def.seed(), 42);
+
+    let mut cfg = FruchtermanReingoldConfig::new()
+        .with_coincident_dist_sq(1e-20)
+        .with_coincident_perturb_dist(1e-5)
+        .with_bh_eps_sq(1e-10)
+        .with_gravity_anchor_limit(8);
+    assert_eq!(cfg.coincident_dist_sq(), 1e-20);
+    assert_eq!(cfg.coincident_perturb_dist(), 1e-5);
+    assert_eq!(cfg.bh_eps_sq(), 1e-10);
+    assert_eq!(cfg.gravity_anchor_limit(), 8);
+
+    cfg.set_iterations(50)
+        .unwrap()
+        .set_k(Some(2.0))
+        .unwrap()
+        .set_area(Some(100.0))
+        .unwrap()
+        .set_initial_temperature(Some(5.0))
+        .unwrap()
+        .set_gravity(0.1)
+        .unwrap()
+        .set_coincident_dist_sq(0.0)
+        .unwrap()
+        .set_coincident_perturb_dist(1e-4)
+        .unwrap()
+        .set_bh_eps_sq(1e-8)
+        .unwrap()
+        .set_gravity_anchor_limit(4)
+        .unwrap()
+        .set_seed(11)
+        .unwrap();
+
+    let snapshot = cfg.clone();
+    assert!(cfg.set_k(Some(0.0)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_area(Some(-1.0)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_initial_temperature(Some(-0.1)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_gravity(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_coincident_dist_sq(-1e-24).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_coincident_perturb_dist(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_bh_eps_sq(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_bh_eps_sq(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_gravity_anchor_limit(0).is_err());
+    assert_eq!(cfg, snapshot);
+
+    let g = grid_graph(3, 3);
+    let solver = FruchtermanReingoldSolver::<Layout2d<f64>>::new(&g, cfg.clone()).unwrap();
+    assert_eq!(solver.config(), &cfg);
 }
 
 #[test]

@@ -13,11 +13,6 @@ use crate::graph_edges::{
 use super::config::FruchtermanReingoldConfig;
 use super::repulsion::FrRepulsion;
 
-pub(super) const COINCIDENT_DIST_SQ: f64 = 1e-24;
-pub(super) const COINCIDENT_PERTURB_DIST: f64 = 1e-6;
-pub(super) const BH_EPS_SQ: f64 = 1e-12;
-const GRAVITY_ANCHOR_LIMIT: usize = 16;
-
 #[derive(Debug, Clone)]
 struct FrScratch {
     dims: usize,
@@ -43,24 +38,24 @@ impl FrScratch {
 }
 
 #[derive(Debug, Clone)]
-struct FrState {
-    config: FruchtermanReingoldConfig,
-    num_nodes: usize,
-    edges_u: Vec<u32>,
-    edges_v: Vec<u32>,
-    edges_w: Vec<f64>,
-    k: f64,
-    initial_temperature: f64,
+pub(super) struct FrState {
+    pub(super) config: FruchtermanReingoldConfig,
+    pub(super) num_nodes: usize,
+    pub(super) edges_u: Vec<u32>,
+    pub(super) edges_v: Vec<u32>,
+    pub(super) edges_w: Vec<f64>,
+    pub(super) k: f64,
+    pub(super) initial_temperature: f64,
     locked_tangent_dim: Option<usize>,
     scratch: Option<FrScratch>,
     rng: DeterministicRng,
-    iter: usize,
-    status: SolverStatus,
+    pub(super) iter: usize,
+    pub(super) status: SolverStatus,
 }
 
 impl FrState {
     #[inline]
-    fn current_temperature(&self) -> f64 {
+    pub(super) fn current_temperature(&self) -> f64 {
         if self.config.iterations == 0 || self.iter >= self.config.iterations {
             return 0.0;
         }
@@ -108,8 +103,8 @@ pub struct FruchtermanReingoldSolver<
     L: RiemannianLayout + DefaultFrBackend = Layout2d<f64>,
     B: FrRepulsion<L> = <L as DefaultFrBackend>::Backend,
 > {
-    state: FrState,
-    backend: B,
+    pub(super) state: FrState,
+    pub(super) backend: B,
     repulsion_state: B::State,
     _layout: PhantomData<fn() -> L>,
 }
@@ -194,7 +189,13 @@ where
         config: FruchtermanReingoldConfig,
         backend: B,
     ) -> CoreResult<Self> {
-        let repulsion_state = backend.init_state(n)?;
+        let mut repulsion_state = backend.init_state(n)?;
+        backend.configure_numerics(
+            &mut repulsion_state,
+            config.coincident_dist_sq,
+            config.coincident_perturb_dist,
+            config.bh_eps_sq,
+        )?;
         let n_eff = n.max(1) as f64;
         let effective_area = config.area.unwrap_or(if let Some(kv) = config.k {
             kv * kv * n_eff
@@ -233,76 +234,6 @@ where
             repulsion_state,
             _layout: PhantomData,
         })
-    }
-
-    /// Returns the solver configuration.
-    #[inline]
-    pub fn config(&self) -> &FruchtermanReingoldConfig {
-        &self.state.config
-    }
-
-    /// Returns the configured repulsion backend.
-    #[inline]
-    pub fn backend(&self) -> &B {
-        &self.backend
-    }
-
-    /// Returns the expected number of vertices in the target layout.
-    #[inline]
-    pub fn num_nodes(&self) -> usize {
-        self.state.num_nodes
-    }
-
-    /// Returns the number of canonical undirected edges.
-    #[inline]
-    pub fn num_edges(&self) -> usize {
-        self.state.edges_u.len()
-    }
-
-    /// Returns the canonical undirected edges `(u, v, weights)`.
-    #[inline]
-    pub fn edges(&self) -> (&[u32], &[u32], &[f64]) {
-        (
-            &self.state.edges_u,
-            &self.state.edges_v,
-            &self.state.edges_w,
-        )
-    }
-
-    /// Returns the initial cooling temperature $T_0$.
-    #[inline]
-    pub fn initial_temperature(&self) -> f64 {
-        self.state.initial_temperature
-    }
-
-    /// Returns the current lifecycle status.
-    #[inline]
-    pub fn status(&self) -> SolverStatus {
-        self.state.status
-    }
-
-    /// Returns the number of iterations executed so far.
-    #[inline]
-    pub fn iteration(&self) -> usize {
-        self.state.iter
-    }
-
-    /// Returns the scheduled maximum number of iterations.
-    #[inline]
-    pub fn total_iterations(&self) -> Option<usize> {
-        Some(self.state.config.iterations)
-    }
-
-    /// Returns the effective optimal pairwise distance $k$.
-    #[inline]
-    pub fn optimal_distance(&self) -> f64 {
-        self.state.k
-    }
-
-    /// Returns the temperature used for the upcoming (or final) iteration.
-    #[inline]
-    pub fn current_temperature(&self) -> f64 {
-        self.state.current_temperature()
     }
 }
 
@@ -399,7 +330,7 @@ where
 
             // 3. O(N) intrinsic Riemannian barycentric gravity when gravity > 0.0.
             if self.state.config.gravity > 0.0 {
-                let anchors = n.min(GRAVITY_ANCHOR_LIMIT);
+                let anchors = n.min(self.state.config.gravity_anchor_limit);
                 let scale_g = self.state.config.gravity / (anchors as f64);
                 for i in 0..n {
                     let base_i = i * dims;

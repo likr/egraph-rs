@@ -12,6 +12,7 @@
 //!   (`1 - |v.d| >= 0`, `1 + sigma_o * cos_b >= 0`).
 
 mod config;
+mod config_accessors;
 mod solver;
 
 #[cfg(test)]

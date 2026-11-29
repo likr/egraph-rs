@@ -20,6 +20,10 @@ pub struct YifanHuConfig {
     pub min_coarsen_ratio: f64,
     /// Convergence displacement tolerance relative to $K_{\text{level}}$ (`default: 1e-4`).
     pub convergence_tolerance: f64,
+    /// Maximum number of multilevel coarsening hierarchy levels (`default: 64`).
+    pub max_coarsen_levels: usize,
+    /// Prolongation radial jitter factor relative to finer-level optimal distance (`default: 0.05`).
+    pub prolongation_jitter_factor: f64,
     /// Deterministic explicit RNG seed for prolongation jitter (`default: 42`).
     pub seed: u64,
 }
@@ -35,6 +39,8 @@ impl Default for YifanHuConfig {
             min_coarsen_size: 30,
             min_coarsen_ratio: 0.75,
             convergence_tolerance: 1e-4,
+            max_coarsen_levels: 64,
+            prolongation_jitter_factor: 0.05,
             seed: 42,
         }
     }
@@ -44,60 +50,6 @@ impl YifanHuConfig {
     /// Creates a new [`YifanHuConfig`] initialized with [`Self::default`].
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Sets the maximum iterations per multilevel scale.
-    pub fn with_max_iterations_per_level(mut self, max_iterations_per_level: usize) -> Self {
-        self.max_iterations_per_level = max_iterations_per_level;
-        self
-    }
-
-    /// Sets the initial step size multiplier relative to level optimal distance.
-    pub fn with_step_size(mut self, step_size: f64) -> Self {
-        self.step_size = step_size;
-        self
-    }
-
-    /// Sets the adaptive step cooling/expansion ratio in `(0.0, 1.0)`.
-    pub fn with_step_ratio(mut self, step_ratio: f64) -> Self {
-        self.step_ratio = step_ratio;
-        self
-    }
-
-    /// Sets the repulsion strength coefficient `relative_strength`.
-    pub fn with_relative_strength(mut self, relative_strength: f64) -> Self {
-        self.relative_strength = relative_strength;
-        self
-    }
-
-    /// Sets the optional explicit finest-level optimal distance $K_0$.
-    pub fn with_optimal_distance(mut self, optimal_distance: Option<f64>) -> Self {
-        self.optimal_distance = optimal_distance;
-        self
-    }
-
-    /// Sets the minimum graph size threshold at which coarsening stops.
-    pub fn with_min_coarsen_size(mut self, min_coarsen_size: usize) -> Self {
-        self.min_coarsen_size = min_coarsen_size;
-        self
-    }
-
-    /// Sets the coarsening reduction ratio threshold in `(0.0, 1.0]`.
-    pub fn with_min_coarsen_ratio(mut self, min_coarsen_ratio: f64) -> Self {
-        self.min_coarsen_ratio = min_coarsen_ratio;
-        self
-    }
-
-    /// Sets the convergence displacement tolerance relative to $K_{\text{level}}$.
-    pub fn with_convergence_tolerance(mut self, convergence_tolerance: f64) -> Self {
-        self.convergence_tolerance = convergence_tolerance;
-        self
-    }
-
-    /// Sets the deterministic explicit RNG seed for prolongation jitter.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
     }
 
     /// Validates all Yifan Hu hyperparameters.
@@ -143,6 +95,15 @@ impl YifanHuConfig {
             return Err(CoreError::invalid_input(format!(
                 "convergence_tolerance must be finite and >= 0.0, got {}",
                 self.convergence_tolerance
+            )));
+        }
+        if self.max_coarsen_levels == 0 {
+            return Err(CoreError::invalid_input("max_coarsen_levels must be >= 1"));
+        }
+        if !self.prolongation_jitter_factor.is_finite() || self.prolongation_jitter_factor < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "prolongation_jitter_factor must be finite and >= 0.0, got {}",
+                self.prolongation_jitter_factor
             )));
         }
         Ok(())

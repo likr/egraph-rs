@@ -1,8 +1,10 @@
 mod config;
+mod config_accessors;
 mod dim3;
 mod nd;
 mod repulsion;
 mod solver;
+mod solver_accessors;
 mod step2d;
 
 #[cfg(test)]

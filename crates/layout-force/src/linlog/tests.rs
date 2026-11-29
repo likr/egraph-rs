@@ -264,8 +264,8 @@ fn test_linlog_step_vs_run_bit_exact_unweighted_and_v6_contract() {
     let mut l_mixed = Layout2d::<f64>::zeros(5);
     let mut s_mixed =
         LinLogSolver::<Layout2d<f64>>::new_unweighted(&unit_mixed, cfg.clone()).unwrap();
-    assert_eq!(s_mixed.masses()[3], ISOLATED_NODE_MASS);
-    assert_eq!(s_mixed.masses()[4], ISOLATED_NODE_MASS);
+    assert_eq!(s_mixed.masses()[3], s_mixed.config().isolated_node_mass());
+    assert_eq!(s_mixed.masses()[4], s_mixed.config().isolated_node_mass());
     assert!(s_mixed.run(&mut l_mixed).unwrap().is_finished());
     assert!(l_mixed.is_all_finite());
 
@@ -283,4 +283,121 @@ fn test_linlog_step_vs_run_bit_exact_unweighted_and_v6_contract() {
         Err(CoreError::NonFiniteValue { .. })
     ));
     assert_eq!(s_err.status(), SolverStatus::Initialized);
+}
+
+#[test]
+fn test_linlog_config_r1_accessors_defaults_rollback_and_deep_quadtree() {
+    let def = LinLogConfig::default();
+    assert_eq!(def.iterations(), 200);
+    assert_eq!(def.repulsion_model(), LinLogRepulsion::EdgeRepulsion);
+    assert_eq!(def.attraction_exponent().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(def.repulsion_exponent().to_bits(), (-1.0_f64).to_bits());
+    assert_eq!(def.gravity().to_bits(), 0.01_f64.to_bits());
+    assert_eq!(def.edge_weight_influence().to_bits(), 1.0_f64.to_bits());
+    assert_eq!(def.max_displacement(), None);
+    assert_eq!(def.isolated_node_mass().to_bits(), 1e-3_f64.to_bits());
+    assert_eq!(
+        def.default_max_displacement_base().to_bits(),
+        50.0_f64.to_bits()
+    );
+    assert_eq!(def.coulomb_eps_sq().to_bits(), 1e-6_f64.to_bits());
+    assert_eq!(def.min_speed().to_bits(), 1e-4_f64.to_bits());
+    assert_eq!(def.max_speed().to_bits(), 10.0_f64.to_bits());
+    assert_eq!(def.quadtree_max_depth(), 32);
+    assert_eq!(
+        def.quadtree_coincident_dist_sq().to_bits(),
+        1e-12_f64.to_bits()
+    );
+    assert_eq!(def.seed(), 42);
+
+    let mut cfg = LinLogConfig::new()
+        .with_isolated_node_mass(0.05)
+        .with_default_max_displacement_base(25.0)
+        .with_coulomb_eps_sq(1e-5)
+        .with_min_speed(1e-3)
+        .with_max_speed(5.0)
+        .with_quadtree_max_depth(48)
+        .with_quadtree_coincident_dist_sq(1e-10);
+    cfg.validate().unwrap();
+
+    cfg.set_iterations(50)
+        .unwrap()
+        .set_repulsion_model(LinLogRepulsion::NodeRepulsion)
+        .unwrap()
+        .set_attraction_exponent(1.0)
+        .unwrap()
+        .set_repulsion_exponent(-1.5)
+        .unwrap()
+        .set_gravity(0.02)
+        .unwrap()
+        .set_edge_weight_influence(0.5)
+        .unwrap()
+        .set_max_displacement(Some(10.0))
+        .unwrap()
+        .set_isolated_node_mass(0.01)
+        .unwrap()
+        .set_default_max_displacement_base(30.0)
+        .unwrap()
+        .set_coulomb_eps_sq(1e-4)
+        .unwrap()
+        .set_min_speed(0.01)
+        .unwrap()
+        .set_max_speed(8.0)
+        .unwrap()
+        .set_quadtree_max_depth(64)
+        .unwrap()
+        .set_quadtree_coincident_dist_sq(0.0)
+        .unwrap()
+        .set_seed(7)
+        .unwrap();
+
+    let snapshot = cfg.clone();
+    assert!(cfg.set_attraction_exponent(-2.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_repulsion_exponent(2.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_gravity(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_edge_weight_influence(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_max_displacement(Some(0.0)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_isolated_node_mass(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_default_max_displacement_base(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_coulomb_eps_sq(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    // Clamp ordering: min_speed <= max_speed
+    assert!(cfg.set_min_speed(9.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_max_speed(0.001).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_quadtree_max_depth(0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_quadtree_max_depth(usize::MAX).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_quadtree_coincident_dist_sq(-1e-12).is_err());
+    assert_eq!(cfg, snapshot);
+
+    // Deep-depth zero-alloc/zero-panic test on GenRepulsionQuadtree (exceeding old [0u32; 128] stack).
+    let mut gq = super::quadtree::GenRepulsionQuadtree::default();
+    gq.set_max_depth(128).unwrap();
+    gq.set_coincident_dist_sq(0.0).unwrap();
+    let n = 80;
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    for i in 0..n {
+        let v = (0.5_f64).powi(i as i32);
+        xs.push(v);
+        ys.push(v);
+    }
+    let masses = vec![1.0; n];
+    let mut ox = vec![0.0; n];
+    let mut oy = vec![0.0; n];
+    gq.build(&xs, &ys, &masses);
+    gq.compute_general_repulsion(&xs, &ys, &masses, 0.5, -1.5, 1e-6, &mut ox, &mut oy)
+        .unwrap();
+    assert!(ox.iter().all(|v| v.is_finite()));
+    assert!(oy.iter().all(|v| v.is_finite()));
 }

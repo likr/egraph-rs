@@ -1,5 +1,4 @@
-const MAX_QUAD_DEPTH: usize = 32;
-const COINCIDENT_DIST_SQ: f64 = 1e-12;
+use egraph_core::{CoreError, CoreResult};
 
 #[derive(Debug, Clone, Copy)]
 struct GenQuadNode {
@@ -40,8 +39,8 @@ impl GenQuadNode {
     }
 
     #[inline]
-    fn is_unsplitable_at_depth(&self, depth: usize) -> bool {
-        if depth >= MAX_QUAD_DEPTH {
+    fn is_unsplitable_at_depth(&self, depth: usize, max_depth: usize) -> bool {
+        if depth >= max_depth {
             return true;
         }
         let qw = self.width * 0.25;
@@ -56,14 +55,97 @@ impl GenQuadNode {
 }
 
 /// Flat arena Barnes-Hut quadtree for generalized $d^r$ repulsion ($r \neq -1$).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct GenRepulsionQuadtree {
+    pub(super) max_depth: usize,
+    pub(super) coincident_dist_sq: f64,
     nodes: Vec<GenQuadNode>,
     leaf_of_point: Vec<u32>,
     next_in_leaf: Vec<u32>,
+    traversal_stack: Vec<u32>,
+}
+
+impl Default for GenRepulsionQuadtree {
+    fn default() -> Self {
+        let max_depth = 32;
+        Self {
+            max_depth,
+            coincident_dist_sq: 1e-12,
+            nodes: Vec::new(),
+            leaf_of_point: Vec::new(),
+            next_in_leaf: Vec::new(),
+            traversal_stack: Vec::with_capacity(3 * max_depth + 1),
+        }
+    }
 }
 
 impl GenRepulsionQuadtree {
+    #[inline]
+    fn fits_u32_vec_bytes(len: usize) -> bool {
+        len.checked_mul(std::mem::size_of::<u32>())
+            .is_some_and(|bytes| bytes <= isize::MAX as usize)
+    }
+
+    #[inline]
+    fn checked_depth_stack_len(max_depth: usize) -> CoreResult<usize> {
+        if max_depth < 1 {
+            return Err(CoreError::invalid_input(
+                "quadtree_max_depth must be >= 1 and 3 * max_depth + 1 must fit in Vec<u32> capacity",
+            ));
+        }
+        max_depth
+            .checked_mul(3)
+            .and_then(|v| v.checked_add(1))
+            .filter(|&v| Self::fits_u32_vec_bytes(v))
+            .ok_or_else(|| {
+                CoreError::invalid_input(
+                    "quadtree_max_depth must be >= 1 and 3 * max_depth + 1 must fit in Vec<u32> capacity",
+                )
+            })
+    }
+
+    #[inline]
+    fn try_reserve_traversal_stack(&mut self, needed: usize) -> CoreResult<()> {
+        if !Self::fits_u32_vec_bytes(needed) {
+            return Err(CoreError::invalid_input(
+                "traversal_stack capacity exceeds maximum Vec<u32> allocation size",
+            ));
+        }
+        if self.traversal_stack.capacity() < needed {
+            let additional = needed.saturating_sub(self.traversal_stack.len());
+            self.traversal_stack
+                .try_reserve(additional)
+                .map_err(|err| {
+                    CoreError::invalid_input(format!(
+                        "failed to reserve traversal_stack capacity ({needed} entries): {err}"
+                    ))
+                })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_max_depth(&mut self, max_depth: usize) -> CoreResult<()> {
+        let needed = Self::checked_depth_stack_len(max_depth)?;
+        self.try_reserve_traversal_stack(needed)?;
+        self.max_depth = max_depth;
+        Ok(())
+    }
+
+    pub(super) fn set_coincident_dist_sq(&mut self, coincident_dist_sq: f64) -> CoreResult<()> {
+        if !coincident_dist_sq.is_finite() {
+            return Err(CoreError::non_finite(
+                "GenRepulsionQuadtree::set_coincident_dist_sq",
+            ));
+        }
+        if coincident_dist_sq < 0.0 {
+            return Err(CoreError::invalid_input(
+                "coincident_dist_sq must be finite and >= 0.0",
+            ));
+        }
+        self.coincident_dist_sq = coincident_dist_sq;
+        Ok(())
+    }
+
     pub(super) fn build(&mut self, xs: &[f64], ys: &[f64], masses: &[f64]) {
         self.nodes.clear();
         self.leaf_of_point.clear();
@@ -144,8 +226,8 @@ impl GenRepulsionQuadtree {
                 let ry = ys[ref_idx];
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
                 if !dist_sq.is_finite()
-                    || dist_sq < COINCIDENT_DIST_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;
@@ -228,7 +310,7 @@ impl GenRepulsionQuadtree {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn compute_general_repulsion(
-        &self,
+        &mut self,
         xs: &[f64],
         ys: &[f64],
         masses: &[f64],
@@ -237,29 +319,28 @@ impl GenRepulsionQuadtree {
         eps_sq: f64,
         out_x: &mut [f64],
         out_y: &mut [f64],
-    ) {
+    ) -> CoreResult<()> {
         let n = xs.len();
         if n < 2 || self.nodes.is_empty() {
             out_x.fill(0.0);
             out_y.fill(0.0);
-            return;
+            return Ok(());
         }
+        let needed = Self::checked_depth_stack_len(self.max_depth)?;
+        self.try_reserve_traversal_stack(needed)?;
         let theta_sq = theta * theta;
         let pow_exp = 0.5 * (repulsion_exponent - 1.0);
-        let mut stack = [0u32; 128];
 
         for i in 0..n {
             let x = xs[i];
             let y = ys[i];
             let own_leaf = self.leaf_of_point[i];
-            let mut sp = 1usize;
-            stack[0] = 0;
+            self.traversal_stack.clear();
+            self.traversal_stack.push(0);
             let mut fx = 0.0_f64;
             let mut fy = 0.0_f64;
 
-            while sp > 0 {
-                sp -= 1;
-                let node_idx = stack[sp];
+            while let Some(node_idx) = self.traversal_stack.pop() {
                 let node = &self.nodes[node_idx as usize];
                 if node.count == 0 || node.total_mass == 0.0 {
                     continue;
@@ -304,8 +385,7 @@ impl GenRepulsionQuadtree {
                     for c in 0..4 {
                         let child = base + c;
                         if self.nodes[child as usize].count > 0 {
-                            stack[sp] = child;
-                            sp += 1;
+                            self.traversal_stack.push(child);
                         }
                     }
                 }
@@ -314,5 +394,6 @@ impl GenRepulsionQuadtree {
             out_x[i] = fx;
             out_y[i] = fy;
         }
+        Ok(())
     }
 }

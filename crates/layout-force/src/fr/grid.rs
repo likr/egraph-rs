@@ -1,10 +1,11 @@
 use egraph_core::DeterministicRng;
 
 use super::helpers::{Grid3Cell, Grid3Entry, GridCell, GridEntry, clamp_cell_coord};
-use super::solver::{COINCIDENT_DIST_SQ, COINCIDENT_PERTURB_DIST};
 
 #[derive(Debug, Clone)]
 pub struct FrGrid2dState {
+    pub(super) coincident_dist_sq: f64,
+    pub(super) coincident_perturb_dist: f64,
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
     entries: Vec<GridEntry>,
@@ -14,6 +15,8 @@ pub struct FrGrid2dState {
 impl FrGrid2dState {
     pub(super) fn new(num_nodes: usize) -> Self {
         Self {
+            coincident_dist_sq: 1e-24,
+            coincident_perturb_dist: 1e-6,
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             entries: Vec::new(),
@@ -24,6 +27,8 @@ impl FrGrid2dState {
 
 #[derive(Debug, Clone)]
 pub struct FrGrid3dState {
+    pub(super) coincident_dist_sq: f64,
+    pub(super) coincident_perturb_dist: f64,
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
     pub(super) z_buf: Vec<f64>,
@@ -34,6 +39,8 @@ pub struct FrGrid3dState {
 impl FrGrid3dState {
     pub(super) fn new(num_nodes: usize) -> Self {
         Self {
+            coincident_dist_sq: 1e-24,
+            coincident_perturb_dist: 1e-6,
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             z_buf: vec![0.0; num_nodes],
@@ -51,6 +58,8 @@ fn apply_grid_pair_2d(
     j: usize,
     k_sq: f64,
     cutoff_sq: f64,
+    coincident_dist_sq: f64,
+    coincident_perturb_dist: f64,
     rng: &mut DeterministicRng,
     disp: &mut [f64],
 ) {
@@ -60,12 +69,12 @@ fn apply_grid_pair_2d(
     if d_sq >= cutoff_sq {
         return;
     }
-    let (fx, fy) = if d_sq > COINCIDENT_DIST_SQ {
+    let (fx, fy) = if d_sq > coincident_dist_sq {
         let mult = k_sq / d_sq;
         (mult * dx, mult * dy)
     } else {
         let angle = rng.next_f64() * std::f64::consts::TAU;
-        let mag = k_sq / COINCIDENT_PERTURB_DIST;
+        let mag = k_sq / coincident_perturb_dist;
         (mag * angle.cos(), mag * angle.sin())
     };
     disp[2 * i] += fx;
@@ -87,6 +96,8 @@ pub(super) fn compute_grid_repulsion_2d(
     let inv_cell = 1.0 / cell_size;
     let cutoff_sq = cell_size * cell_size;
     let k_sq = k * k;
+    let coincident_dist_sq = state.coincident_dist_sq;
+    let coincident_perturb_dist = state.coincident_perturb_dist;
 
     state.entries.clear();
     state.entries.reserve(n);
@@ -123,7 +134,18 @@ pub(super) fn compute_grid_repulsion_2d(
             let u = state.entries[p].node;
             for q in (p + 1)..cell.end {
                 let v = state.entries[q].node;
-                apply_grid_pair_2d(&state.x_buf, &state.y_buf, u, v, k_sq, cutoff_sq, rng, disp);
+                apply_grid_pair_2d(
+                    &state.x_buf,
+                    &state.y_buf,
+                    u,
+                    v,
+                    k_sq,
+                    cutoff_sq,
+                    coincident_dist_sq,
+                    coincident_perturb_dist,
+                    rng,
+                    disp,
+                );
             }
         }
 
@@ -145,6 +167,8 @@ pub(super) fn compute_grid_repulsion_2d(
                             v,
                             k_sq,
                             cutoff_sq,
+                            coincident_dist_sq,
+                            coincident_perturb_dist,
                             rng,
                             disp,
                         );
@@ -180,6 +204,8 @@ fn apply_grid_pair_3d(
     j: usize,
     k_sq: f64,
     cutoff_sq: f64,
+    coincident_dist_sq: f64,
+    coincident_perturb_dist: f64,
     rng: &mut DeterministicRng,
     disp: &mut [f64],
 ) {
@@ -190,7 +216,7 @@ fn apply_grid_pair_3d(
     if d_sq >= cutoff_sq {
         return;
     }
-    let (fx, fy, fz) = if d_sq > COINCIDENT_DIST_SQ {
+    let (fx, fy, fz) = if d_sq > coincident_dist_sq {
         let mult = k_sq / d_sq;
         (mult * dx, mult * dy, mult * dz)
     } else {
@@ -198,7 +224,7 @@ fn apply_grid_pair_3d(
         let ry = rng.next_f64() - 0.5;
         let rz = rng.next_f64() - 0.5;
         let norm = (rx * rx + ry * ry + rz * rz).sqrt();
-        let mag = k_sq / COINCIDENT_PERTURB_DIST;
+        let mag = k_sq / coincident_perturb_dist;
         if norm > 1e-12 {
             let s = mag / norm;
             (s * rx, s * ry, s * rz)
@@ -228,6 +254,8 @@ pub(super) fn compute_grid_repulsion_3d(
     let inv_cell = 1.0 / cell_size;
     let cutoff_sq = cell_size * cell_size;
     let k_sq = k * k;
+    let coincident_dist_sq = state.coincident_dist_sq;
+    let coincident_perturb_dist = state.coincident_perturb_dist;
 
     state.entries.clear();
     state.entries.reserve(n);
@@ -285,6 +313,8 @@ pub(super) fn compute_grid_repulsion_3d(
                     v,
                     k_sq,
                     cutoff_sq,
+                    coincident_dist_sq,
+                    coincident_perturb_dist,
                     rng,
                     disp,
                 );
@@ -310,6 +340,8 @@ pub(super) fn compute_grid_repulsion_3d(
                             v,
                             k_sq,
                             cutoff_sq,
+                            coincident_dist_sq,
+                            coincident_perturb_dist,
                             rng,
                             disp,
                         );

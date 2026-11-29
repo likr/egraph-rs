@@ -4,7 +4,7 @@ use egraph_core::{
 };
 
 use super::repulsion::{ForceRepulsion, ForceRepulsionParams};
-use super::solver::{COULOMB_EPS_SQ, ForceAtlas2State, MIN_FA2_SPEED};
+use super::solver::ForceAtlas2State;
 
 #[derive(Debug, Clone)]
 pub(super) struct Fa2Buf2d {
@@ -71,11 +71,15 @@ pub(super) fn step_2d<L: EuclideanLayout, B: ForceRepulsion<L>>(
         &state.masses,
         &state.node_radii,
         state.config.scaling_ratio,
-        COULOMB_EPS_SQ,
+        state.config.coulomb_eps_sq,
         state.config.prevent_overlap,
         state.config.seed,
         state.iter,
-    );
+    )
+    .with_overlap_dprime_min(state.config.overlap_dprime_min)
+    .with_overlap_repulsion_k(state.config.overlap_repulsion_k)
+    .with_overlap_quadtree_max_depth(state.config.overlap_quadtree_max_depth)
+    .with_overlap_quadtree_coincident_sq(state.config.overlap_quadtree_coincident_sq);
     backend.accumulate_repulsion(
         rep_state,
         staged.as_ref().unwrap_or(layout),
@@ -188,9 +192,10 @@ pub(super) fn step_2d<L: EuclideanLayout, B: ForceRepulsion<L>>(
     }
 
     let jt = state.config.jitter_tolerance;
+    let min_speed = state.config.min_speed;
     let max_speed = 10.0 * jt.max(1.0);
     let target_speed = if total_swing > 1e-12 {
-        (jt * jt * total_traction / total_swing).clamp(MIN_FA2_SPEED, max_speed)
+        (jt * jt * total_traction / total_swing).clamp(min_speed, max_speed)
     } else {
         (state.global_speed * 1.5).min(max_speed)
     };
@@ -200,7 +205,7 @@ pub(super) fn step_2d<L: EuclideanLayout, B: ForceRepulsion<L>>(
     } else {
         state.global_speed = target_speed;
     }
-    state.global_speed = state.global_speed.clamp(MIN_FA2_SPEED, max_speed);
+    state.global_speed = state.global_speed.clamp(min_speed, max_speed);
 
     let speed = state.global_speed;
     let speed_scale = if prevent_overlap { 0.1 } else { 1.0 };

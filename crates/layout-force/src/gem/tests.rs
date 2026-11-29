@@ -38,6 +38,101 @@ fn test_gem_config_validation_and_builders() {
 }
 
 #[test]
+fn test_gem_config_r1_accessors_defaults_and_rollback() {
+    let def = GemConfig::default();
+    assert_eq!(def.edge_length().to_bits(), 128.0_f64.to_bits());
+    assert_eq!(def.gravity().to_bits(), (1.0_f64 / 16.0).to_bits());
+    assert_eq!(def.t_init().to_bits(), 128.0_f64.to_bits());
+    assert_eq!(def.t_max().to_bits(), 256.0_f64.to_bits());
+    assert_eq!(def.t_min().to_bits(), 3.0_f64.to_bits());
+    assert_eq!(def.max_iterations(), None);
+    assert_eq!(
+        def.oscillation_angle().to_bits(),
+        std::f64::consts::PI.to_bits()
+    );
+    assert_eq!(
+        def.rotation_angle().to_bits(),
+        (std::f64::consts::PI / 3.0).to_bits()
+    );
+    assert_eq!(
+        def.oscillation_sensitivity().to_bits(),
+        (1.0_f64 / 3.0).to_bits()
+    );
+    assert_eq!(def.rotation_sensitivity(), None);
+    assert_eq!(def.perturbation().to_bits(), 32.0_f64.to_bits());
+    assert_eq!(def.min_dist_sq().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(def.min_norm().to_bits(), 1e-18_f64.to_bits());
+    assert_eq!(def.seed(), 42);
+
+    let mut cfg = GemConfig::new().with_min_dist_sq(1e-9).with_min_norm(1e-15);
+    assert_eq!(cfg.min_dist_sq(), 1e-9);
+    assert_eq!(cfg.min_norm(), 1e-15);
+
+    cfg.set_edge_length(64.0)
+        .unwrap()
+        .set_gravity(0.1)
+        .unwrap()
+        .set_t_init(64.0)
+        .unwrap()
+        .set_t_max(128.0)
+        .unwrap()
+        .set_t_min(1.5)
+        .unwrap()
+        .set_max_iterations(Some(10))
+        .unwrap()
+        .set_oscillation_angle(2.0)
+        .unwrap()
+        .set_rotation_angle(1.0)
+        .unwrap()
+        .set_oscillation_sensitivity(0.25)
+        .unwrap()
+        .set_rotation_sensitivity(Some(0.2))
+        .unwrap()
+        .set_perturbation(16.0)
+        .unwrap()
+        .set_min_dist_sq(0.0)
+        .unwrap()
+        .set_min_norm(0.0)
+        .unwrap()
+        .set_seed(7)
+        .unwrap();
+
+    let snapshot = cfg.clone();
+    assert!(cfg.set_edge_length(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_gravity(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_t_init(-1.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_t_max(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_t_min(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_oscillation_angle(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_rotation_angle(4.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_oscillation_sensitivity(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_rotation_sensitivity(Some(-0.1)).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_perturbation(-1.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_dist_sq(-1e-12).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_dist_sq(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_norm(-1e-18).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_norm(f64::INFINITY).is_err());
+    assert_eq!(cfg, snapshot);
+
+    let g = cycle_graph(6);
+    let solver = GemSolver::<f64>::new(&g, cfg.clone()).unwrap();
+    assert_eq!(solver.config(), &cfg);
+}
+
+#[test]
 fn test_gem_step_run_bit_exact_f64_f32_and_unweighted() {
     let g = cycle_graph(12);
     let default_solver = GemSolver::<f64>::new(&g, GemConfig::new()).unwrap();

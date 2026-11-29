@@ -26,6 +26,10 @@ pub struct GemConfig {
     pub rotation_sensitivity: Option<f64>,
     /// Random impulse perturbation magnitude $\delta \in [-\text{perturbation}, \text{perturbation}]^2$ (`default: 32.0`).
     pub perturbation: f64,
+    /// Minimum squared pairwise distance threshold below which repulsion is skipped (`default: 1e-12`).
+    pub min_dist_sq: f64,
+    /// Minimum impulse norm threshold below which step/rotation/oscillation updates are skipped (`default: 1e-18`).
+    pub min_norm: f64,
     /// Explicit deterministic RNG seed (`default: 42`).
     pub seed: u64,
 }
@@ -44,6 +48,8 @@ impl Default for GemConfig {
             oscillation_sensitivity: 1.0 / 3.0,
             rotation_sensitivity: None,
             perturbation: 32.0,
+            min_dist_sq: 1e-12,
+            min_norm: 1e-18,
             seed: 42,
         }
     }
@@ -53,78 +59,6 @@ impl GemConfig {
     /// Creates a new [`GemConfig`] initialized with [`Self::default`].
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Sets the desired ideal edge length.
-    pub fn with_edge_length(mut self, edge_length: f64) -> Self {
-        self.edge_length = edge_length;
-        self
-    }
-
-    /// Sets the gravitational attraction coefficient toward the barycenter.
-    pub fn with_gravity(mut self, gravity: f64) -> Self {
-        self.gravity = gravity;
-        self
-    }
-
-    /// Sets the initial per-vertex local temperature `t_init`.
-    pub fn with_t_init(mut self, t_init: f64) -> Self {
-        self.t_init = t_init;
-        self
-    }
-
-    /// Sets the maximum per-vertex local temperature `t_max`.
-    pub fn with_t_max(mut self, t_max: f64) -> Self {
-        self.t_max = t_max;
-        self
-    }
-
-    /// Sets the global mean-temperature convergence threshold `t_min`.
-    pub fn with_t_min(mut self, t_min: f64) -> Self {
-        self.t_min = t_min;
-        self
-    }
-
-    /// Sets an optional maximum iteration cap.
-    pub fn with_max_iterations(mut self, max_iterations: Option<usize>) -> Self {
-        self.max_iterations = max_iterations;
-        self
-    }
-
-    /// Sets the oscillation detection opening angle in `(0, PI]`.
-    pub fn with_oscillation_angle(mut self, oscillation_angle: f64) -> Self {
-        self.oscillation_angle = oscillation_angle;
-        self
-    }
-
-    /// Sets the rotation detection opening angle in `(0, PI]`.
-    pub fn with_rotation_angle(mut self, rotation_angle: f64) -> Self {
-        self.rotation_angle = rotation_angle;
-        self
-    }
-
-    /// Sets the oscillation sensitivity `sigma_o >= 0`.
-    pub fn with_oscillation_sensitivity(mut self, oscillation_sensitivity: f64) -> Self {
-        self.oscillation_sensitivity = oscillation_sensitivity;
-        self
-    }
-
-    /// Sets the optional rotation sensitivity `sigma_r >= 0`.
-    pub fn with_rotation_sensitivity(mut self, rotation_sensitivity: Option<f64>) -> Self {
-        self.rotation_sensitivity = rotation_sensitivity;
-        self
-    }
-
-    /// Sets the random impulse perturbation magnitude.
-    pub fn with_perturbation(mut self, perturbation: f64) -> Self {
-        self.perturbation = perturbation;
-        self
-    }
-
-    /// Sets the explicit deterministic RNG seed.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
     }
 
     /// Validates all GEM hyperparameters.
@@ -218,6 +152,24 @@ impl GemConfig {
             return Err(CoreError::invalid_input(format!(
                 "perturbation must be >= 0.0, got {}",
                 self.perturbation
+            )));
+        }
+        if !self.min_dist_sq.is_finite() {
+            return Err(CoreError::non_finite("GemConfig::min_dist_sq"));
+        }
+        if self.min_dist_sq < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "min_dist_sq must be >= 0.0, got {}",
+                self.min_dist_sq
+            )));
+        }
+        if !self.min_norm.is_finite() {
+            return Err(CoreError::non_finite("GemConfig::min_norm"));
+        }
+        if self.min_norm < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "min_norm must be >= 0.0, got {}",
+                self.min_norm
             )));
         }
         Ok(())

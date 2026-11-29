@@ -1,6 +1,6 @@
 use egraph_core::Scalar;
 
-use super::overlap_quadtree::{OVERLAP_DPRIME_MIN, OVERLAP_REPULSION_K, overlap_repulsion_pair};
+use super::overlap_eval::overlap_repulsion_pair;
 use super::repulsion::ForceRepulsionParams;
 
 pub(super) fn exact_2d<S: Scalar>(
@@ -14,6 +14,8 @@ pub(super) fn exact_2d<S: Scalar>(
     if params.prevent_overlap {
         let seed = params.seed;
         let iter = params.iter;
+        let dprime_min = params.overlap_dprime_min;
+        let repulsion_k = params.overlap_repulsion_k;
         for i in 0..n {
             let xi = x[i].to_f64();
             let yi = y[i].to_f64();
@@ -29,6 +31,8 @@ pub(super) fn exact_2d<S: Scalar>(
                     params.masses[j],
                     ri + params.node_radii[j],
                     sr,
+                    dprime_min,
+                    repulsion_k,
                     seed,
                     iter,
                     i,
@@ -77,6 +81,8 @@ pub(super) fn exact_3d<S: Scalar>(
     let n = x.len();
     let sr = params.scaling_ratio;
     if params.prevent_overlap {
+        let dprime_min = params.overlap_dprime_min;
+        let repulsion_k = params.overlap_repulsion_k;
         for i in 0..n {
             let xi = x[i].to_f64();
             let yi = y[i].to_f64();
@@ -92,7 +98,7 @@ pub(super) fn exact_3d<S: Scalar>(
                 let dist = (dx * dx + dy * dy + dz * dz).sqrt();
                 let d_prime = dist - r_sum;
                 if d_prime > 0.0 {
-                    let d_prime_safe = d_prime.max(OVERLAP_DPRIME_MIN);
+                    let d_prime_safe = d_prime.max(dprime_min);
                     let mult = (sr * mi * mj) / (dist * d_prime_safe);
                     let fx = mult * dx;
                     let fy = mult * dy;
@@ -104,7 +110,7 @@ pub(super) fn exact_3d<S: Scalar>(
                     forces[3 * j + 1] -= fy;
                     forces[3 * j + 2] -= fz;
                 } else if d_prime < 0.0 {
-                    let mag = OVERLAP_REPULSION_K * mi * mj;
+                    let mag = repulsion_k * mi * mj;
                     if dist > 1e-12 {
                         let scale = mag / dist;
                         let fx = scale * dx;
@@ -164,6 +170,8 @@ pub(super) fn exact_nd<S: Scalar>(
 ) {
     let sr = params.scaling_ratio;
     if params.prevent_overlap {
+        let dprime_min = params.overlap_dprime_min;
+        let repulsion_k = params.overlap_repulsion_k;
         for i in 0..n {
             let base_i = i * dims;
             let mi = params.masses[i];
@@ -180,7 +188,7 @@ pub(super) fn exact_nd<S: Scalar>(
                 let dist = dist_sq.sqrt();
                 let d_prime = dist - r_sum;
                 if d_prime > 0.0 {
-                    let d_prime_safe = d_prime.max(OVERLAP_DPRIME_MIN);
+                    let d_prime_safe = d_prime.max(dprime_min);
                     let mult = (sr * mi * mj) / (dist * d_prime_safe);
                     for axis in 0..dims {
                         let f = mult
@@ -189,7 +197,7 @@ pub(super) fn exact_nd<S: Scalar>(
                         forces[base_j + axis] -= f;
                     }
                 } else if d_prime < 0.0 {
-                    let mag = OVERLAP_REPULSION_K * mi * mj;
+                    let mag = repulsion_k * mi * mj;
                     if dist > 1e-12 {
                         let scale = mag / dist;
                         for axis in 0..dims {

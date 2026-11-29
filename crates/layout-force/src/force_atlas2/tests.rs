@@ -5,7 +5,6 @@ use egraph_core::{
 
 use crate::backend::{BarnesHut, Exact, ForceBackend};
 
-use super::solver::MAX_FA2_DISPLACEMENT;
 use super::{ForceAtlas2Config, ForceAtlas2Solver};
 
 fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
@@ -257,7 +256,10 @@ fn test_force_atlas2_step_vs_run_overlap_and_v6_contract() {
 
     // Scale-adaptive max_displacement check.
     let small = ForceAtlas2Solver::<Layout2d<f64>>::new(&grid, ForceAtlas2Config::new()).unwrap();
-    assert_eq!(small.max_displacement(), MAX_FA2_DISPLACEMENT);
+    assert_eq!(
+        small.max_displacement(),
+        ForceAtlas2Config::default().default_max_displacement_base()
+    );
 
     // Zero-step target validation leaves solver state untouched.
     let mut solver =
