@@ -5,7 +5,7 @@ use egraph_core::{
     RiemannianLayout, SolverStatus,
 };
 
-use crate::config_negative::LargeVisConfig;
+use crate::config_largevis::LargeVisConfig;
 use crate::sampling_utils::{
     AliasTable, MAX_PACKED_NODES, extract_canonical_undirected_edges,
     scatter_collapsed_riemannian_if_needed, validate_graph_weights, validate_target_riemannian,

@@ -6,7 +6,7 @@ use egraph_core::{
     SolverStatus,
 };
 
-use crate::config_negative::DrGraphConfig;
+use crate::config_drgraph::DrGraphConfig;
 use crate::drgraph_coarsen::{DrGraphLevel, build_drgraph_hierarchy};
 use crate::sampling_utils::{AliasTable, is_collapsed_riemannian, validate_target_riemannian};
 

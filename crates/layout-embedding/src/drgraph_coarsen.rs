@@ -5,7 +5,7 @@ use egraph_core::{
 use egraph_linalg::DijkstraWorkspace;
 use egraph_neighborhood::graph_row_normalized_probabilities;
 
-use crate::config_negative::DrGraphConfig;
+use crate::config_drgraph::DrGraphConfig;
 use crate::sampling_utils::{
     AliasTable, MAX_PACKED_NODES, build_positive_canonical_csr,
     build_symmetric_csr_from_sorted_pairs, validate_graph_weights,

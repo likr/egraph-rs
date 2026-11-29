@@ -2,7 +2,7 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 use egraph_neighborhood::DogVaradhanLandmarks;
 
-use crate::config_pacmap_snap::PacmapGraphConfig;
+use crate::config_pacmap::PacmapGraphConfig;
 use crate::pacmap_pairs::{LandmarkTable, PacmapTierPairs, collect_pacmap_tier_pairs};
 use crate::sampling_utils::{
     MAX_PACKED_NODES, build_symmetric_csr_from_sorted_pairs, extract_canonical_undirected_edges,

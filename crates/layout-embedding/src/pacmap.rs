@@ -6,7 +6,7 @@ use egraph_core::{
 };
 use egraph_neighborhood::DogVaradhanLandmarks;
 
-use crate::config_pacmap_snap::PacmapGraphConfig;
+use crate::config_pacmap::PacmapGraphConfig;
 use crate::pacmap_build::{PacmapExternalLandmarks, build_pacmap_data};
 use crate::sampling_utils::validate_target_riemannian;
 
@@ -261,12 +261,12 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
 
         // Rotation-invariant Riemannian Adam: scalar second moment `v[u]` tracks squared
         // gradient norm, and first-moment vector `m_u` is parallel-transported atomically.
-        const BETA1: f64 = 0.9;
-        const BETA2: f64 = 0.999;
-        const ADAM_EPS: f64 = 1e-7;
+        let beta1 = self.config.adam_beta1;
+        let beta2 = self.config.adam_beta2;
+        let adam_eps = self.config.adam_eps;
         let t_step = (self.iter + 1) as i32;
-        let bc1 = (1.0 - BETA1.powi(t_step)).max(1e-12);
-        let bc2 = (1.0 - BETA2.powi(t_step)).max(1e-12);
+        let bc1 = (1.0 - beta1.powi(t_step)).max(1e-12);
+        let bc2 = (1.0 - beta2.powi(t_step)).max(1e-12);
         let lr_t = self.config.learning_rate * bc2.sqrt() / bc1;
 
         for u in 0..self.num_nodes {
@@ -274,7 +274,7 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
             let mut g_sq = 0.0_f64;
             for a in 0..dim {
                 let ga = self.grad[base + a];
-                self.m[base + a] = BETA1 * self.m[base + a] + (1.0 - BETA1) * ga;
+                self.m[base + a] = beta1 * self.m[base + a] + (1.0 - beta1) * ga;
                 g_sq += ga * ga;
             }
             if !g_sq.is_finite() {
@@ -282,8 +282,8 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
                     "PacmapGraphSolver gradient norm overflowed",
                 ));
             }
-            self.v[u] = BETA2 * self.v[u] + (1.0 - BETA2) * g_sq;
-            let denom = self.v[u].sqrt() + ADAM_EPS;
+            self.v[u] = beta2 * self.v[u] + (1.0 - beta2) * g_sq;
+            let denom = self.v[u].sqrt() + adam_eps;
             if !denom.is_finite() || denom <= 0.0 {
                 return Err(CoreError::numerical_breakdown(
                     "PacmapGraphSolver Adam denominator became non-finite",

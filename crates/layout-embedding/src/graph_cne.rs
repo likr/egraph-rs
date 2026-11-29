@@ -6,7 +6,7 @@ use egraph_core::{
 };
 use egraph_neighborhood::graph_row_normalized_probabilities;
 
-use crate::config_negative::{GraphCneConfig, GraphCneObjective};
+use crate::config_graph_cne::{GraphCneConfig, GraphCneObjective};
 use crate::sampling_utils::{
     AliasTable, MAX_PACKED_NODES, extract_canonical_undirected_edges,
     scatter_collapsed_riemannian_if_needed, validate_graph_weights, validate_target_riemannian,

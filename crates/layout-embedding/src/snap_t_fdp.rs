@@ -5,7 +5,7 @@ use egraph_core::{
     RiemannianLayout, SolverStatus,
 };
 
-use crate::config_pacmap_snap::SnapTFdpConfig;
+use crate::config_snap::SnapTFdpConfig;
 use crate::sampling_utils::{
     BLOCK_SHUFFLE_THRESHOLD, BLOCK_SIZE, MAX_PACKED_NODES, init_pair_blocking,
     validate_graph_weights, validate_target_riemannian,
@@ -188,14 +188,14 @@ impl<L: RiemannianLayout> SnapTFdpSolver<L> {
         negatives_per_edge: usize,
         base_attr: f64,
         base_rep: f64,
+        max_attr_step: f64,
+        max_rep_step: f64,
         rng: &mut DeterministicRng,
         log_uv: &mut [f64],
         log_vu: &mut [f64],
         delta_u: &mut [f64],
         delta_v: &mut [f64],
     ) -> CoreResult<()> {
-        const MAX_ATTR: f64 = 0.49;
-        const MAX_REP: f64 = 0.5;
         for (pos, &edge_idx) in order_slice.iter().enumerate() {
             let idx = edge_idx as usize;
             let u = edges_u[idx] as usize;
@@ -221,7 +221,7 @@ impl<L: RiemannianLayout> SnapTFdpSolver<L> {
                 };
                 let attr = base_attr * w_e * deg_factor * kernel;
                 if attr.is_finite() && attr > 0.0 {
-                    let coeff = attr.min(MAX_ATTR);
+                    let coeff = attr.min(max_attr_step);
                     layout.log_map_into(v, u, log_vu)?;
                     let mut ok = true;
                     for a in 0..dim {
@@ -256,7 +256,7 @@ impl<L: RiemannianLayout> SnapTFdpSolver<L> {
                     if rd2.is_finite() {
                         let denom = (1.0 + rd2) * (1.0 + rd2);
                         if denom.is_finite() && denom > 0.0 {
-                            let rep = (base_rep / denom).min(MAX_REP);
+                            let rep = (base_rep / denom).min(max_rep_step);
                             if rep.is_finite() && rep > 0.0 {
                                 layout.log_map_into(w, anchor, log_vu)?;
                                 let mut ok = true;
@@ -325,6 +325,8 @@ impl<L: RiemannianLayout> SnapTFdpSolver<L> {
                 self.config.negatives_per_edge,
                 base_attr,
                 base_rep,
+                self.config.max_attr_step,
+                self.config.max_rep_step,
                 &mut self.rng,
                 &mut self.log_uv,
                 &mut self.log_vu,
@@ -351,6 +353,8 @@ impl<L: RiemannianLayout> SnapTFdpSolver<L> {
                     self.config.negatives_per_edge,
                     base_attr,
                     base_rep,
+                    self.config.max_attr_step,
+                    self.config.max_rep_step,
                     &mut self.rng,
                     &mut self.log_uv,
                     &mut self.log_vu,

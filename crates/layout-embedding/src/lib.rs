@@ -12,8 +12,13 @@
 
 #![warn(missing_docs)]
 
-mod config_negative;
-mod config_pacmap_snap;
+mod config_drgraph;
+mod config_graph_cne;
+mod config_largevis;
+mod config_pacmap;
+mod config_pacmap_accessors;
+mod config_snap;
+mod config_snap_accessors;
 mod drgraph;
 mod drgraph_coarsen;
 mod graph_cne;
@@ -27,6 +32,8 @@ mod snap_t_fdp_edges;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_edge_weight;
 #[cfg(test)]
@@ -42,8 +49,11 @@ mod tests_pacmap_topology;
 #[cfg(test)]
 mod tests_snap_t_fdp;
 
-pub use config_negative::{DrGraphConfig, GraphCneConfig, GraphCneObjective, LargeVisConfig};
-pub use config_pacmap_snap::{PacmapGraphConfig, SnapTFdpConfig};
+pub use config_drgraph::DrGraphConfig;
+pub use config_graph_cne::{GraphCneConfig, GraphCneObjective};
+pub use config_largevis::LargeVisConfig;
+pub use config_pacmap::PacmapGraphConfig;
+pub use config_snap::SnapTFdpConfig;
 pub use drgraph::DrGraphSolver;
 pub use graph_cne::GraphCneSolver;
 pub use largevis::LargeVisSolver;
