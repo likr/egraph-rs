@@ -100,7 +100,7 @@ in the background (`WaitMsBeforeAsync: 500`) and wait for task completion notifi
 After `release.yml` completes `success` across all 12 jobs:
 
 ### crates.io (`cargo add egraph-rs`)
-- Create a fresh standalone crate (`cargo new /tmp/egraph_rs_smoke && cd /tmp/egraph_rs_smoke`), add `egraph-rs = "=<tag_version>"` (`[lib] name = "egraph"`), write a `main.rs` using `use egraph::prelude::*;` (`CsrGraph::<f64>::from_unweighted_edges`, `PivotMds`, `TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop`, `evaluate_metrics`), and run `cargo run --release`.
+- Create a fresh standalone crate (`cargo new /tmp/egraph_rs_smoke && cd /tmp/egraph_rs_smoke`), add `egraph-rs = "=<tag_version>"` (`[lib] name = "egraph"`), write a `main.rs` using `use egraph::prelude::*;` (`Graph::<f64>::from_unweighted_edges`, `PivotMds`, `TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop`, `evaluate_metrics`), and run `cargo run --release`.
 - Confirm `cargo info egraph-rs` (or crates.io API) shows `<tag_version>` and docs.rs builds cleanly.
 
 ### PyPI (`pip install --pre`)

@@ -10,14 +10,14 @@ This skill details the v6 architecture and algorithmic patterns used across `egr
 ## v6 Architecture Overview
 
 - **Target Parity**: Native Rust, Python (PyO3 `abi3-py310`), and WebAssembly (`wasm-bindgen` single-`.wasm` pure ESM) operate over shared, strictly single-threaded pure CPU Rust crates.
-- **Zero-Copy & Cooperative Design**: Flat `u32`-indexed `CsrGraph` and Structure-of-Arrays `Layout2d<S>` / `LayoutNd<S>` / `ManifoldLayout2d<S>` buffers avoid `HashMap` allocations in inner loops, exclude host objects (`Py<PyAny>`, `JsValue`) from Rust cores, and expose bit-exact `IterativeSolver<S>::step()` / `run_steps(k)` / `run()` loops alongside explicit `DeterministicRng::from_seed_u64(seed)`.
+- **Zero-Copy & Cooperative Design**: Flat `u32`-indexed `Graph` and Structure-of-Arrays `Layout2d<S>` / `LayoutNd<S>` / `ManifoldLayout2d<S>` buffers avoid `HashMap` allocations in inner loops, exclude host objects (`Py<PyAny>`, `JsValue`) from Rust cores, and expose bit-exact `IterativeSolver<S>::step()` / `run_steps(k)` / `run()` loops alongside explicit `DeterministicRng::from_seed_u64(seed)`.
 - **Crate Granularity, Module Size & Snapshot Naming**: The modern workspace splits core algorithms across **27 `egraph*` crates** (45 total crates including 18 legacy `petgraph-*` crates): foundation (`egraph-core`, `egraph-ffi`, `egraph-petgraph`, `egraph-dataset`), spatial (`egraph-spatial-trees`, `egraph-spatial-fft`, `egraph-spatial-crossings` + thin `egraph-spatial` umbrella), linalg (`egraph-linalg`, `egraph-linalg-mds`, `egraph-linalg-amg`), `egraph-neighborhood`, `egraph-clustering`, metrics (`egraph-metrics-geometry`, `egraph-metrics-cluster` + thin `egraph-metrics` umbrella), layout (`egraph-layout-constraints`, `egraph-layout-stress`, `egraph-layout-force`, `egraph-layout-neighbor`, `egraph-layout-sgd`, `egraph-layout-multilevel` + thin `egraph-layout` umbrella), unified `egraph` facade (merging `egraph-linalg*` into `egraph::linalg`), `egraph-cli`, `egraph-python`, and `egraph-wasm`. Keep each hand-written source file within roughly `500` lines using cohesive directory submodules (`mod.rs`, `config.rs`, `solver.rs`, `tests.rs`) and domain-scoped binding modules (`crates/python/src/<domain>/`, `crates/python/python/egraph/_core_<domain>.{py,pyi}`, `_core_types.{py,pyi}`, `crates/python/tests/test_<domain>.py`, `crates/wasm/src/<domain>.rs`, `crates/wasm/tests/<domain>.rs`, `crates/wasm/scripts/assemble/*.mjs`, `crates/wasm/tests/esm_smoke/*.mjs`); never name modules, files, or tests after workflow phases/milestones.
 - **Legacy Reference**: Historical `petgraph`-based v5 crate patterns (`Sgd`, `PivotMds`, `RdMds`, `Omega`, `TsNet`/`BhTsNet`/`FitTsNet`/`LTsNet`, `GuMap`, `DiffusionKernel`, `petgraph-clustering`, `petgraph-algorithm-layering`) are archived in [Legacy v5 Patterns](./references/legacy_v5_patterns.md).
 
 ## Community Detection
 
 - **V6 Pure-Rust Clustering (`egraph-clustering`, `crates/cluster/`)**:
-  - Operates directly on flat `CsrGraph` and `egraph-linalg` primitives without `HashMap` in inner loops or aggregation; excludes `InfoMap` per `V6_RELEASE_PLAN.md`.
+  - Operates directly on flat `Graph` and `egraph-linalg` primitives without `HashMap` in inner loops or aggregation; excludes `InfoMap` per `V6_RELEASE_PLAN.md`.
   - **`leiden` (`LeidenConfig`, `LeidenResult`, `crates/cluster/src/leiden/`)**: Deterministic CPM/modularity refinement with multi-level aggregation.
   - **`kmeans_plus_plus` (`KMeansConfig`, `KMeansResult`)**: Deterministic $D^2$ weighted centroid seeding via `DeterministicRng`, multi-start `n_init` keeping lowest inertia, and canonical `0..k` labels.
   - **`spectral_clustering` (`SpectralClusteringConfig`)**: Ng-Jordan-Weiss spectral clustering via `smallest_sym_laplacian_eigenpairs`, two-pass Modified Gram-Schmidt orthogonalization, row normalization, and `kmeans_plus_plus`.
@@ -27,7 +27,7 @@ This skill details the v6 architecture and algorithmic patterns used across `egr
 
 ## Layering Algorithms
 
-- **V6 `CsrGraph` Layering (`egraph-layout-constraints`, `crates/layout-constraints/src/layering/`, re-exported via `egraph-layout`)**:
+- **V6 `Graph` Layering (`egraph-layout-constraints`, `crates/layout-constraints/src/layering/`, re-exported via `egraph-layout`)**:
   - Uses iterative 3-color DFS (`cycle_edges`, `remove_cycles`) to detect and reverse back-edges in $O(V + E)$ time without recursion stack overflow on deep graphs, and `assign_layers(graph, method)` supporting `LayeringMethod::{LongestPath, NetworkSimplex}` without `petgraph` or `HashMap`.
 
 ## Triangulation
@@ -53,8 +53,8 @@ This skill details the v6 architecture and algorithmic patterns used across `egr
 - **Shifted $\tilde{L}$ Reuse & Single-Pass DoG-Varadhan (`egraph-linalg` / `egraph-neighborhood`)**:
   - `ChebyshevWorkspace::apply_batch_dual`, `compute_kernel_jl_embedding_shifted`, and `compute_dual_jl_squared_norms_shifted` operate directly on the zero-diagonal shifted Laplacian $\tilde{L} = \frac{2}{\lambda_{\max}} L_{\mathrm{sym}} - I$ and generate Rademacher probes per tile without allocating $(N, d_{\mathrm{JL}})$ matrices when only row squared norms are needed.
   - `compute_regularized_dog_varadhan_landmarks` (`crates/neighborhood/src/varadhan/`) constructs $L_{\mathrm{sym}}$, $\tilde{L}$, and MaxMin landmarks once and fuses fine DoG + coarse scaffold (`deg_c = max(d, 75)` for explicit `degree`, `max(deg_fine, adaptive(t_coarse))` otherwise) across shared degrees `0..=deg_fine`.
-- **Unweighted `CsrGraph<W>` Scalar Convention**:
-  - `egraph-linalg` functions require `W: Scalar` on `CsrGraph<W>`, whereas `egraph-neighborhood::extract_1hop_2hop_csr` (`crates/neighborhood/src/knn/`) emits canonical unweighted `CsrGraph<f64>` (`weights: None`) graphs compatible across both `egraph-linalg` and Python/WASM bindings.
+- **Unweighted `Graph<W>` Scalar Convention**:
+  - `egraph-linalg` functions require `W: Scalar` on `Graph<W>`, whereas `egraph-neighborhood::extract_1hop_2hop_csr` (`crates/neighborhood/src/knn/`) emits canonical unweighted `Graph<f64>` (`weights: None`) graphs compatible across both `egraph-linalg` and Python/WASM bindings.
 
 ## V6 Cooperative Layout Solvers (`egraph-layout` umbrella + 6 `egraph-layout-*` crates)
 
@@ -73,7 +73,7 @@ All v6 layout solvers implement `egraph_core::IterativeSolver<S>` with cooperati
     - `Sgd2Config` (`SgdSolver::sgd2`) & `SgdScheduleKind::Squared`: Doubly stochastic SGD with squared progress decay $\eta(t) = \max(\eta_{\max}(1 - t)^2, \eta_{\min})$.
   - **Non-Euclidean Manifolds (`ManifoldLayout2d`)**: `SgdSolver::step_manifold` / `run_manifold` perform exponential/geodesic updates across `ManifoldKind::{HyperbolicPoincare, Spherical, Torus2d}` with finite-norm and pole/boundary clamping.
 - **`FieldLayoutSolver<S>` (`egraph-layout-neighbor`, `crates/layout-neighbor/src/field_layout/`)**:
-  - Cooperative `t-FDP` (`TFdpConfig`, `RhoSchedule`) and `ibUMAP` (`IbUmapConfig` with $c_K = 4$, $\tau_t = 4\alpha_t$, hub damping $\eta_i$, and constructors from `CsrGraph`, `KnnGraph`, or `SparseProbabilities`) supporting `FieldRepulsionBackend::{IbFft, BarnesHut, Exact}` with zero per-step heap allocations.
+  - Cooperative `t-FDP` (`TFdpConfig`, `RhoSchedule`) and `ibUMAP` (`IbUmapConfig` with $c_K = 4$, $\tau_t = 4\alpha_t$, hub damping $\eta_i$, and constructors from `Graph`, `KnnGraph`, or `SparseProbabilities`) supporting `FieldRepulsionBackend::{IbFft, BarnesHut, Exact}` with zero per-step heap allocations.
 - **`ContinuousFdp<S>` (`egraph-layout-force`, `crates/layout-force/src/continuous_fdp/`)**:
   - `ForceAtlas2Solver<S>` (`ForceAtlas2Config`): Degree-weighted Barnes-Hut `ArenaQuadtree2d::build_weighted` / `compute_coulomb_repulsion` (or exact $O(N^2)$), LinLog attraction, strong gravity, outbound attraction distribution, and adaptive swing dampening.
   - `YifanHuSolver<S>` (`YifanHuConfig`): Multilevel `EC + MIVS` coarsening aggregating undirected coarse CSR edges once in canonical `c < cv` order and mirroring `(c, cv)` / `(cv, c)` for bit-identical `f64` symmetry without 1-ULP drift, paired with Barnes-Hut Coulomb repulsion and adaptive step cooling.

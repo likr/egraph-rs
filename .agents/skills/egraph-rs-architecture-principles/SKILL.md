@@ -28,7 +28,7 @@ and verify against the **Pre-Design Checklist**.
      per-step heap allocations) is non-negotiable.
    - Abstract statically (monomorphization + associated types) and never force indirect iterators or
      element-wise copies inside inner solver/metric hot loops.
-   - *Litmus Test*: Does the abstraction preserve zero-overhead access to contiguous slices (`&CsrGraph<W>`,
+   - *Litmus Test*: Does the abstraction preserve zero-overhead access to contiguous slices (`&Graph<W>`,
      SoA `&[S]` / simultaneous multi-axis `&mut [S]`) without tying public contracts to private SIMD/padding details?
 
 3. **Fail Fast**
@@ -60,7 +60,7 @@ When two designs compete, apply these exact resolution rules derived from Axioms
 | Recurring Trade-Off | Resolution Criteria | Governing Axioms |
 |---|---|---|
 | **Open vs. Sealed Trait** | Keep domain extension points **open** (`LayoutStorage`, `MetricSpace`, `RiemannianLayout`, `RepulsionBackend<L>`, `LinearOperator`, `NearestNeighborIndex`) with `f64` math and minimal required methods. **Seal** internal memory-layout contracts (`EuclideanLayout` restricted to `Layout2d`/`Layout3d`/`LayoutNd`) when stable Rust lacks specialization for simultaneous multi-axis `&mut` borrows and future SIMD layout tuning. | #2 Performance + #5 Evolvable Surface |
-| **Graph Abstraction Trait vs. Concrete `CsrGraph`** | Keep solvers directly on contiguous `&CsrGraph<W>` (`indptr: &[u32]`) because indirect iterator traits degrade inner-loop cache locality; instead, remove unnecessary `W: Scalar` bounds from unweighted topological APIs so `CsrGraph<()>` works cleanly. | #2 Performance + #1 Simple |
+| **Graph Abstraction Trait vs. Concrete `Graph`** | Keep solvers directly on contiguous `&Graph<W>` (`indptr: &[u32]`) because indirect iterator traits degrade inner-loop cache locality; instead, remove unnecessary `W: Scalar` bounds from unweighted topological APIs so `Graph<()>` works cleanly. | #2 Performance + #1 Simple |
 | **Unified Multi-Mode Type vs. Separate Types** | Enforce **1 algorithm = 1 type** and compile-time target binding (`IterativeSolver { type Target: ?Sized }`). Split whenever variants diverge in state, config, telemetry, or target geometry (`FieldLayoutSolver` -> `TFdpSolver`/`IbUmapSolver`, `SgdSolver` variants split, no `ActiveLayoutKind`). | #1 Simple + #3 Fail Fast + #4 No Ad-Hoc Branching |
 | **1 Trait vs. Role-Specific Traits** | Separate orthogonal behaviors cleanly: `EdgePolylines<L>` is data, not solver state; processes split into `LayoutGenerator { type Output }`, `IterativeSolver { type Target: ?Sized }`, and `LayoutTransform { type Target: ?Sized }`. | #1 Simple + #4 No Ad-Hoc Branching |
 | **Optional Dependency Fallback vs. Explicit Policy** | Never fall back silently between algorithms on a Cargo feature flag. Either make a lightweight pure-Rust WASM-safe dependency unconditional (`spade`) or feature-gate the entire dependent API cleanly; remove external graph libraries (`petgraph`) whose boundary can be handled cleanly in caller code/docs. | #4 No Fallbacks + #3 Fail Fast + #5 Minimal Surface |

@@ -47,7 +47,7 @@ body:
       description: Include graph size (`N`, `M`), solver/config parameters, `dtype`, and explicit `seed`.
       placeholder: |
         import egraph as eg
-        g = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0)], directed=False)
+        g = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0)], directed=False)
         ...
     validations:
       required: true
