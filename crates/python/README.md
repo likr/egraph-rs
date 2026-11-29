@@ -137,7 +137,7 @@ eg.SgdSolver.full(graph, iterations=60, seed=42).run(layout_2d)
 radii = np.full(graph.num_nodes, 0.15, dtype=np.float64)
 eg.PrismOverlapRemoval.from_radii(radii, max_iterations=50, seed=42).run(layout_2d)
 
-# 3D Layout3d optimization (explicit target=TargetKind.Layout3d + Barnes-Hut)
+# 3D Layout3d optimization (explicit target=TargetKind.Layout3d + Barnes–Hut)
 layout_3d = eg.Layout3d.init(graph.num_nodes, seed=42)
 eg.ForceAtlas2Solver(graph, target=eg.TargetKind.Layout3d, iterations=100, seed=42).run(layout_3d)
 

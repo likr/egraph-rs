@@ -95,7 +95,7 @@ All published metrics can also be called directly for fine-grained inspection:
 Visualization with ``to_networkx`` and ``matplotlib``
 -----------------------------------------------------
 
-Use :func:`egraph.to_networkx` with ``layout=`` to attach node coordinates as ``pos`` attributes and draw directly with NetworkX and ``matplotlib``:
+Use :func:`egraph.interop.to_networkx` with ``layout=`` to attach node coordinates as ``pos`` attributes and draw directly with NetworkX and ``matplotlib``:
 
 .. testcode:: python
 

@@ -8,7 +8,7 @@ For the full side-by-side Python and WebAssembly/TypeScript before/after guideâ€
 Summary of Key Changes
 ----------------------
 
-1. **Host Object Weights Removed -> ``CsrGraph`` + ``egraph.interop`` + Host-Side Arrays**
+1. **Host Object Weights Removed**: ``CsrGraph`` + ``egraph.interop`` + Host-Side Arrays
 
    Replace ``Graph()`` / ``DiGraph()`` node/edge Python object payloads with ``CsrGraph.from_csr(...)``, ``CsrGraph.from_edges(...)``, or ``egraph.interop`` helpers (``from_scipy_csr``, ``to_scipy_csr``, ``from_networkx``, ``to_networkx``, ``from_igraph``, ``to_igraph``) while keeping labels and metadata in host-side Python lists or NumPy arrays.
 
@@ -19,26 +19,26 @@ Summary of Key Changes
    * **Before (legacy string mode)**: ``target="layout3d"``, ``backend="fit_fft"``, ``dtype="float32"``, ``targets=["sns", "np2"]``
    * **After (typed enums)**: ``target=eg.TargetKind.Layout3d``, ``backend=eg.TsNetBackend.FitFft``, ``dtype=eg.Dtype.Float32`` (or ``np.float32``), ``[eg.MetricTarget.ScaleNormalizedStress, eg.MetricTarget.NeighborhoodPreservation2Hop]``
 
-3. **``OverwrapRemoval`` -> ``PrismOverlapRemoval``, ``GTreeOverlapRemoval``, ``ForbidOverlapRemoval`` & ``PfsPrimeOverlapRemoval``**
+3. **Overlap Removal**: ``OverwrapRemoval`` -> ``PrismOverlapRemoval``, ``GTreeOverlapRemoval``, ``ForbidOverlapRemoval`` & ``PfsPrimeOverlapRemoval``
 
    Replace legacy ``OverwrapRemoval`` with :class:`egraph.PrismOverlapRemoval` (``from_radii`` or rectangular ``half_widths`` / ``half_heights``), :class:`egraph.GTreeOverlapRemoval`, :class:`egraph.ForbidOverlapRemoval` (default ``variant=eg.ForbidVariant.SparseForbid``), and :class:`egraph.PfsPrimeOverlapRemoval` (``.apply(layout)``), and evaluate fidelity with :func:`egraph.prism_distortion` or :func:`egraph.nor_metrics`.
 
-4. **``TsNet`` / ``BhTsNet`` / ``FitTsNet`` / ``LTsNet`` -> ``TsNetSolver``**
+4. **Unified tsNET**: ``TsNet`` / ``BhTsNet`` / ``FitTsNet`` / ``LTsNet`` -> ``TsNetSolver``
 
    Replace the four legacy tsNET classes with the unified :class:`egraph.TsNetSolver` (``from_graph_partial_bfs``, ``from_knn``, ``from_probabilities``, ``from_probabilities_with_stages``), supporting ``backend=TsNetBackend.Auto | Auto2d | Auto3d | FitFft | LinearFft | BarnesHut | Exact`` and cooperative polymorphic ``step(layout)`` / ``run_steps(layout, k)`` / ``run(layout)``.
 
-5. **``stress`` (``NS``) -> Scale-Normalized Stress (``SNS``) / ``MetricReport``**
+5. **Stress & Selective Metrics**: ``stress`` (``NS``) -> Scale-Normalized Stress (``SNS``) / ``MetricReport``
 
    Replace scale-sensitive ``stress(drawing, dm)`` with :func:`egraph.scale_normalized_stress` or selective :func:`egraph.evaluate_metrics` returning :class:`egraph.MetricReport` from :class:`egraph.MetricTarget` selectors.
 
-6. **Iteration Arguments, ``labels`` & Typed Cluster Results**
+6. **Iteration Arguments, Labels & Typed Cluster Results**
 
    Fixed-iteration solvers standardize on ``iterations`` (replacing ``t_max``, ``total_iterations``, ``n_epochs``, ``rounds``), convergent solvers standardize on ``max_iterations`` (replacing ``max_rounds``), and multi-stage solvers use structured names (``stage_iterations``, ``steps_per_cycle``). Community detection functions accept/return unified ``labels`` via 5 typed zero-copy Result classes (:class:`egraph.LouvainResult`, :class:`egraph.LeidenResult`, :class:`egraph.KMeansResult`, :class:`egraph.LabelPropagationResult`, :class:`egraph.SpectralClusteringResult`). ``InfoMap`` is excluded from v6.
 
 7. **3D / N-D & Non-Euclidean Manifolds**
 
-   Replace ``DrawingEuclidean2d`` with :class:`egraph.Layout2d`, :class:`egraph.Layout3d`, or :class:`egraph.LayoutNd` (with ``.dims`` and :class:`egraph.ArenaOctree3d` for 3D Barnes-Hut repulsion), and replace ``DrawingHyperbolic2d`` / ``DrawingSpherical2d`` / ``DrawingTorus2d`` with :class:`egraph.ManifoldLayout2d` initialized with :class:`egraph.ManifoldKind` (``ManifoldKind.HyperbolicPoincare``, ``ManifoldKind.HyperbolicLorentz``, ``ManifoldKind.Spherical``, ``ManifoldKind.Torus2d``).
+   Replace ``DrawingEuclidean2d`` with :class:`egraph.Layout2d`, :class:`egraph.Layout3d`, or :class:`egraph.LayoutNd` (with ``.dims`` and :class:`egraph.ArenaOctree3d` for 3D Barnesâ€“Hut repulsion), and replace ``DrawingHyperbolic2d`` / ``DrawingSpherical2d`` / ``DrawingTorus2d`` with :class:`egraph.ManifoldLayout2d` initialized with :class:`egraph.ManifoldKind` (``ManifoldKind.HyperbolicPoincare``, ``ManifoldKind.HyperbolicLorentz``, ``ManifoldKind.Spherical``, ``ManifoldKind.Torus2d``).
 
-8. **API Freeze Contracts (``target=``, ``EdgePolylines``, Separated Classes, ``EgraphError``)**
+8. **API Freeze Contracts**: ``target=``, ``EdgePolylines``, Separated Classes & ``EgraphError``
 
    Pass explicit ``target=TargetKind.Layout2d | TargetKind.Layout3d | TargetKind.LayoutNd | TargetKind.Manifold2d`` when constructing solvers for non-2D spaces, construct :class:`egraph.EdgePolylines` for :class:`egraph.FdebSolver`, use separated embedding classes (:class:`egraph.TFdpSolver`, :class:`egraph.IbUmapSolver`, :class:`egraph.GuMapSolver`, :class:`egraph.SnapTFdpSolver`, :class:`egraph.LargeVisSolver`, :class:`egraph.DrGraphSolver`, :class:`egraph.GraphCneSolver`), ``LayoutGenerator.generate()`` (:class:`egraph.PivotMds`, :class:`egraph.ClassicalMds`, :class:`egraph.Hde`, :class:`egraph.RdMds`, :class:`egraph.KorenSpectral`), ``LayoutTransform.apply()`` (:class:`egraph.PfsPrimeOverlapRemoval`), keyword-only ``*`` parameters, frozen Result objects (:class:`egraph.MetricReport`, :class:`egraph.NorMetrics`, :class:`egraph.PartitionAgreement`), and the :class:`egraph.EgraphError` exception hierarchy.

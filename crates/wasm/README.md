@@ -124,7 +124,7 @@ const tfdp = new TFdpSolver(graph, {
 });
 tfdp.run(layout);
 
-// ForceAtlas2 with Barnes-Hut (Jacomy et al., 2014)
+// ForceAtlas2 with Barnes–Hut (Jacomy et al., 2014)
 const fa2 = new ForceAtlas2Solver(graph, {
   backend: ForceBackend.BarnesHut,
   iterations: 200,

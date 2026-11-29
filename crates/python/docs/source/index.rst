@@ -16,7 +16,7 @@ Welcome to egraph Documentation
 Where to Start
 --------------
 
-* **New to ``egraph``?** Install the package (:doc:`getting_started/installation`), read the 5-minute :doc:`getting_started/quickstart`, and understand the core buffer/solver separation in :doc:`getting_started/overview`.
+* **New to egraph?** Install the package (:doc:`getting_started/installation`), read the 5-minute :doc:`getting_started/quickstart`, and understand the core buffer/solver separation in :doc:`getting_started/overview`.
 * **Learning step by step?** Follow the 7-chapter :doc:`tutorial/index` or launch the 9 interactive Google Colab notebooks (`notebooks/README.md <https://github.com/likr/egraph-rs/blob/master/notebooks/README.md>`_).
 * **Want to explore interactively in your browser?** Try the single-feature WebAssembly demos (`examples/web <https://github.com/likr/egraph-rs/tree/master/examples/web>`_).
 * **Looking up a specific class, enum, or function?** Browse the structured :doc:`api/index`.

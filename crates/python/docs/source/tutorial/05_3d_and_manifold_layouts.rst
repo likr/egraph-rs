@@ -17,7 +17,7 @@ Pass explicit ``target=eg.TargetKind.Layout3d`` or ``target=eg.TargetKind.Layout
 
     karate = eg.load_dataset("karate")
 
-    # 3D Barnes-Hut ForceAtlas2 layout + direct ArenaOctree3d query
+    # 3D Barnes–Hut ForceAtlas2 layout + direct ArenaOctree3d query
     layout_3d = eg.Layout3d.init(karate.num_nodes, seed=42)
     eg.ForceAtlas2Solver(
         karate,

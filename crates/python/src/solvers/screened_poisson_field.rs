@@ -241,7 +241,7 @@ impl PyScreenedPoissonField2d {
         }
     }
 
-    /// Active interior grid dimension $G$.
+    /// Active interior grid dimension :math:`G`.
     #[getter]
     fn grid_size(&self) -> usize {
         match &self.inner {

@@ -8,11 +8,11 @@ Mental Model: Data vs. Computation
 
 ``egraph`` v6 separates **data containers** from **algorithms** so you can chain initializers, iterative solvers, post-processing passes, and quality metrics on the same zero-copy buffers without conversion overhead:
 
-1. **Graph (``CsrGraph``)**: Compact ``uint32`` Compressed Sparse Row topology with optional ``Dtype.Float64`` or ``Dtype.Float32`` edge weights. Import directly from edge lists, NumPy CSR arrays, built-in benchmark datasets, or ``egraph.interop`` (SciPy CSR, NetworkX, python-igraph).
-2. **Coordinate Buffer (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``)**: Contiguous Structure-of-Arrays coordinate memory exposing zero-copy NumPy views via ``coords(copy=False)``.
-3. **Layout Generator (``generate()``)**: Fast one-shot algebraic or spectral initializers (``PivotMds``, ``ClassicalMds``, ``Hde``, ``RdMds``, ``KorenSpectral``, ``SfcLayout``) producing a starting layout buffer.
-4. **Iterative Solver (``step()`` / ``run_steps(k)`` / ``run()``)**: Cooperative solvers that refine coordinates in place—spanning stress/SGD, force-directed, neighborhood-preserving, multilevel, community/backbone, overlap removal, and edge bundling algorithms.
-5. **Quality Evaluation (``evaluate_metrics`` -> ``MetricReport``)**: Selective computation of published stress, neighborhood, crossing, aesthetic, overlap, and cluster-validity metrics using typed ``MetricTarget`` selectors.
+1. **Graph** (``CsrGraph``): Compact ``uint32`` Compressed Sparse Row topology with optional ``Dtype.Float64`` or ``Dtype.Float32`` edge weights. Import directly from edge lists, NumPy CSR arrays, built-in benchmark datasets, or ``egraph.interop`` (SciPy CSR, NetworkX, python-igraph).
+2. **Coordinate Buffer** (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``): Contiguous Structure-of-Arrays coordinate memory exposing zero-copy NumPy views via ``coords(copy=False)``.
+3. **Layout Generator** (``generate()``): Fast one-shot algebraic or spectral initializers (``PivotMds``, ``ClassicalMds``, ``Hde``, ``RdMds``, ``KorenSpectral``, ``SfcLayout``) producing a starting layout buffer.
+4. **Iterative Solver** (``step()`` / ``run_steps(k)`` / ``run()``): Cooperative solvers that refine coordinates in place—spanning stress/SGD, force-directed, neighborhood-preserving, multilevel, community/backbone, overlap removal, and edge bundling algorithms.
+5. **Quality Evaluation** (``evaluate_metrics`` -> ``MetricReport``): Selective computation of published stress, neighborhood, crossing, aesthetic, overlap, and cluster-validity metrics using typed ``MetricTarget`` selectors.
 
 Key Design Principles
 ---------------------
@@ -20,7 +20,7 @@ Key Design Principles
 * **Zero-copy CSR / SoA buffers**: No per-node Python object allocations inside Rust inner loops; keep node labels and visual attributes in standard Python lists or NumPy arrays.
 * **Strictly single-threaded & deterministic**: Explicit ``seed`` parameters (``seed=42`` default) produce reproducible layouts across Native Rust, Python, WebAssembly, and ``egraph-cli``.
 * **Typed enums & fail-fast validation**: Every target space (``TargetKind``), scalar type (``Dtype``), manifold geometry (``ManifoldKind``), repulsion backend (``TsNetBackend``, ``FieldRepulsionBackend``, ``ForceBackend``, ``FrBackend``, ``StressMajorizationBackend``), schedule, and metric target uses a native Rust-backed enum class. Incompatible options raise structured ``EgraphError`` exceptions immediately.
-* **2D, 3D, :math:`N`-D & Non-Euclidean Support**: Pass ``target=TargetKind.Layout3d``, ``target=TargetKind.LayoutNd``, or ``target=TargetKind.Manifold2d`` to multi-space solvers to optimize on 3D Euclidean space (with ``ArenaOctree3d``), :math:`N`-D Euclidean space, or Riemannian manifolds (Poincaré disk, Lorentz hyperboloid, sphere :math:`S^2`, and periodic 2D torus).
+* **2D, 3D, N-D & Non-Euclidean Support**: Pass ``target=TargetKind.Layout3d``, ``target=TargetKind.LayoutNd``, or ``target=TargetKind.Manifold2d`` to multi-space solvers to optimize on 3D Euclidean space (with ``ArenaOctree3d``), :math:`N`-D Euclidean space, or Riemannian manifolds (Poincaré disk, Lorentz hyperboloid, sphere :math:`S^2`, and periodic 2D torus).
 
 Algorithm Families
 ------------------

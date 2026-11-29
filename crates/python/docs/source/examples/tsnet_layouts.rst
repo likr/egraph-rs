@@ -67,7 +67,7 @@ Custom :math:`k`-NN (``from_knn``) and Stage Schedules (``from_probabilities_wit
     ).run(layout_knn)
     assert layout_knn.is_all_finite()
 
-    # Precomputed conditional-entropy probabilities + custom TsNetStage list + Barnes-Hut
+    # Precomputed conditional-entropy probabilities + custom TsNetStage list + Barnes–Hut
     probs = eg.compute_knn_probabilities(knn, 15.0)
     stages = [
         eg.TsNetStage(20, exaggeration=4.0, lambda_kl=1.0, lambda_c=0.1, lambda_r=0.0),

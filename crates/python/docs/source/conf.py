@@ -80,4 +80,5 @@ napoleon_use_ivar = False
 napoleon_use_param = True
 napoleon_use_rtype = True
 napoleon_use_keyword = True
+napoleon_preprocess_types = True
 napoleon_custom_sections = None

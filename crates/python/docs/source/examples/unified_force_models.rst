@@ -57,7 +57,7 @@ This example demonstrates the published force-directed and neighborhood-preservi
     edges = [(i, (i + 1) % 12) for i in range(12)] + [(0, 6), (3, 9)]
     graph = eg.CsrGraph.from_edges(12, edges)
 
-    # ForceAtlas2 (Barnes-Hut)
+    # ForceAtlas2 (Barnes–Hut)
     l_fa2 = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
     eg.ForceAtlas2Solver(
         graph, backend=eg.ForceBackend.BarnesHut, iterations=30, seed=42

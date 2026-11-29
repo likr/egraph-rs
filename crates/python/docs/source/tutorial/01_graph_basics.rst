@@ -147,10 +147,10 @@ Built-in Datasets & CSV Parsing
 Best Practices
 --------------
 
-1. **Use ``CsrGraph.from_edges`` or ``CsrGraph.from_csr``** for zero-copy graph construction.
-2. **Use ``sanitize=True``** (the default) when loading raw edge lists that may contain duplicate edges or self-loops.
-3. **Use ``directed=True``** only when edge direction matters (for DAG layering or directed stress/crossings).
-4. **Leverage ``egraph.interop``** for NetworkX, igraph, and SciPy conversions.
+1. **Zero-copy construction**: Use ``CsrGraph.from_edges`` or ``CsrGraph.from_csr`` for compact graph storage.
+2. **Input sanitization**: Keep ``sanitize=True`` (the default) when loading raw edge lists that may contain duplicate edges or self-loops.
+3. **Directed mode**: Set ``directed=True`` only when edge direction matters (for DAG layering or directed stress/crossings).
+4. **Ecosystem interoperability**: Use ``egraph.interop`` for NetworkX, igraph, and SciPy conversions.
 
 Next Steps
 ----------

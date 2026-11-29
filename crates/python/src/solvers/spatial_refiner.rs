@@ -16,7 +16,7 @@ use crate::solver_common::{
 
 impl_dual_solver!(RefinerInner, SpatialIntruderRefiner);
 
-/// Cooperative $O(N \log N)$ `StaticKdTree` active-set spatial intruder refiner.
+/// Cooperative :math:`O(N \log N)` ``StaticKdTree`` active-set spatial intruder refiner.
 ///
 /// Detects strictly `> 2`-hop spatial false positives inside each vertex's local spatial neighborhood
 /// and resolves them while protecting 1-hop anchors. Releases the Python GIL during stepping.

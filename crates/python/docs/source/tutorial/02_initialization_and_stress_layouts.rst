@@ -1,7 +1,7 @@
 Initialization and Stress / Spectral Layouts
 =============================================
 
-This chapter covers deterministic coordinate initialization with :class:`egraph.LayoutGenerator` classes and distance-preserving optimization using stress majorization, Kamada–Kawai, Maxent-Stress, and Stochastic Gradient Descent (SGD).
+This chapter covers deterministic coordinate initialization with ``LayoutGenerator`` classes and distance-preserving optimization using stress majorization, Kamada–Kawai, Maxent-Stress, and Stochastic Gradient Descent (SGD).
 
 Coordinate Initialization (``LayoutGenerator``)
 -----------------------------------------------
