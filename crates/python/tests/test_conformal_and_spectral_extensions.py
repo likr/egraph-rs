@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -290,7 +291,134 @@ class TestConformalTsNet(unittest.TestCase):
                 backend=egraph.TsNetBackend.BarnesHut,
             )
         with self.assertRaises(TypeError):
-            egraph.UnifiedMetricAnchor.from_hop_pivots(g.num_nodes, pivots, d_f64)
+            bad_f64: Any = d_f64
+            egraph.UnifiedMetricAnchor.from_hop_pivots(g.num_nodes, pivots, bad_f64)
+
+
+class TestAdversarialInputsAndSentinels(unittest.TestCase):
+    def test_single_pass_generators_preserve_row_zero(self) -> None:
+        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        pivots = [0, 3]
+        rows_f64 = [[0.0, 1.0, 2.0, 3.0], [3.0, 2.0, 1.0, 0.0]]
+        rows_int = [[0, 1, 2, 3], [3, 2, 1, 0]]
+
+        # Ortmann from_pivots with single-pass generator must match list input exactly.
+        base = egraph.Layout2d.init(4, seed=7)
+        s_list = egraph.SgdSolver.ortmann_sparse_stress_from_pivots(
+            g, pivots, rows_f64, iterations=8, seed=11
+        )
+        gen_ort: Any = (r for r in rows_f64)
+        s_gen = egraph.SgdSolver.ortmann_sparse_stress_from_pivots(
+            g, pivots, gen_ort, iterations=8, seed=11
+        )
+        l_list, l_gen = base.copy(), base.copy()
+        s_list.run(l_list)
+        s_gen.run(l_gen)
+        np.testing.assert_allclose(l_gen.coords(), l_list.coords(), atol=0.0)
+
+        # UnifiedMetricAnchor from_f64_pivots with single-pass generator (and num_anchor_pivots=1)
+        # must bind row 0 (not row 1) to pivot 0.
+        a_list = egraph.UnifiedMetricAnchor.from_f64_pivots(
+            4, pivots, rows_f64, num_anchor_pivots=1
+        )
+        gen_f64: Any = (r for r in rows_f64)
+        a_gen = egraph.UnifiedMetricAnchor.from_f64_pivots(
+            4, pivots, gen_f64, num_anchor_pivots=1
+        )
+        np.testing.assert_allclose(a_gen.pivot_distances, a_list.pivot_distances, atol=0.0)
+        np.testing.assert_allclose(a_gen.weights, a_list.weights, atol=0.0)
+
+        # UnifiedMetricAnchor from_hop_pivots with single-pass generator matches list input.
+        ah_list = egraph.UnifiedMetricAnchor.from_hop_pivots(4, pivots, rows_int)
+        gen_int: Any = (r for r in rows_int)
+        ah_gen = egraph.UnifiedMetricAnchor.from_hop_pivots(4, pivots, gen_int)
+        np.testing.assert_allclose(ah_gen.weights, ah_list.weights, atol=0.0)
+
+    def test_numpy_bool_and_non_sequence_containers_rejected(self) -> None:
+        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        probs = egraph.graph_12hop_row_normalized_probabilities(g)
+        stage = egraph.TsNetStage(2)
+
+        # Reject np.bool_ arrays and lists across all new/updated extractors.
+        bool_arr: Any = np.ones(probs.nnz, dtype=bool)
+        bool_list: Any = [np.bool_(True)] * probs.nnz
+        bool_eta: Any = [np.bool_(True)] * 4
+        bool_flat: Any = [np.bool_(True)] * 8
+        bool_2d: Any = [[np.bool_(False), np.bool_(True), np.bool_(True), np.bool_(True)]]
+        with self.assertRaises(TypeError):
+            egraph.TsNetSolver.from_probabilities_with_conformal(
+                probs, [stage], edge_tether=bool_arr
+            )
+        with self.assertRaises(TypeError):
+            egraph.TsNetSolver.from_probabilities_with_conformal(
+                probs, [stage], edge_tether=bool_list
+            )
+        with self.assertRaises(TypeError):
+            egraph.IbUmapSolver.from_fuzzy_set(probs, hub_eta=bool_eta)
+        with self.assertRaises(TypeError):
+            egraph.SgdSolver.ortmann_sparse_stress_from_pivots(g, [0, 3], bool_flat)
+        with self.assertRaises(TypeError):
+            egraph.PivotMds.from_pivot_distances(bool_2d)
+        with self.assertRaises(TypeError):
+            egraph.UnifiedMetricAnchor.from_hop_pivots(4, [0, 3], bool_2d * 2)
+
+        # Reject dict, set, frozenset, and bytes rows in hop & f64 pivot distance extractors.
+        bad_rows_list: list[Any] = [
+            [{0: 9, 1: 9, 2: 9, 3: 9}, {3: 9, 2: 9, 1: 9, 0: 9}],
+            [{0, 1, 2, 3}, {3, 2, 1, 0}],
+            [frozenset({0, 1, 2, 3}), frozenset({3, 2, 1, 0})],
+            [b"\x00\x01\x02\x03", b"\x03\x02\x01\x00"],
+        ]
+        for bad_rows in bad_rows_list:
+            with self.assertRaises(TypeError):
+                egraph.UnifiedMetricAnchor.from_hop_pivots(4, [0, 3], bad_rows)
+            with self.assertRaises(TypeError):
+                egraph.UnifiedMetricAnchor.from_f64_pivots(4, [0, 3], bad_rows)
+
+    def test_from_f64_pivots_rejects_unsigned_hop_dtypes_and_u8_boundary(self) -> None:
+        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        pivots = [0, 3]
+        d_u8 = np.array([[0, 1, 254, 255], [255, 254, 1, 0]], dtype=np.uint8)
+        d_f64 = np.array([[0.0, 1.0, 254.0, np.inf], [np.inf, 254.0, 1.0, 0.0]], dtype=np.float64)
+
+        unsigned_arrays: list[Any] = [d_u8, d_u8.astype(np.uint16), d_u8.astype(np.uint32), d_u8.ravel()]
+        for arr in unsigned_arrays:
+            with self.assertRaises(TypeError):
+                egraph.UnifiedMetricAnchor.from_f64_pivots(4, pivots, arr)
+
+        # Exact equivalence at u8 254 (valid) vs 255 (u8::MAX unreachable) boundary.
+        a_u8 = egraph.UnifiedMetricAnchor.from_hop_pivots(4, pivots, d_u8)
+        a_f64 = egraph.UnifiedMetricAnchor.from_f64_pivots(4, pivots, d_f64)
+        np.testing.assert_allclose(a_u8.pivot_distances, a_f64.pivot_distances, atol=0.0)
+        np.testing.assert_allclose(a_u8.weights, a_f64.weights, atol=0.0)
+
+        l_u8, r_u8 = egraph.PivotMds.from_pivot_distances(d_u8, seed=42).generate_with_report()
+        l_f64, r_f64 = egraph.PivotMds.from_pivot_distances(d_f64, seed=42).generate_with_report()
+        np.testing.assert_allclose(l_u8.coords(), l_f64.coords(), atol=0.0)
+        np.testing.assert_allclose(r_u8.eigenvalues, r_f64.eigenvalues, atol=0.0)
+
+        # Fortran-order & sliced non-contiguous integer arrays (including int16).
+        d_f_order = np.asfortranarray(np.array([[0, 1, 2, 3], [3, 2, 1, 0]], dtype=np.int16))
+        a_i16 = egraph.UnifiedMetricAnchor.from_hop_pivots(4, pivots, d_f_order)
+        a_u32 = egraph.UnifiedMetricAnchor.from_hop_pivots(4, pivots, d_f_order.astype(np.uint32))
+        np.testing.assert_allclose(a_i16.weights, a_u32.weights, atol=0.0)
+
+        # Eager validation at PivotMds.from_pivot_distances construction time.
+        with self.assertRaises(egraph.InvalidInputError):
+            egraph.PivotMds.from_pivot_distances(np.zeros((0, 4), dtype=np.float64))
+        with self.assertRaises(egraph.NonFiniteValueError):
+            egraph.PivotMds.from_pivot_distances(np.array([[0.0, np.nan, 1.0, 2.0]]))
+        with self.assertRaises(egraph.InvalidInputError):
+            egraph.PivotMds.from_pivot_distances(np.array([[0.0, -1.0, 1.0, 2.0]]))
+
+        # Boundary graphs for AMG Davidson (n=0, n=1, edgeless).
+        for n_nodes in (0, 1, 5):
+            g_empty = egraph.CsrGraph.from_edges(n_nodes, [], directed=False)
+            lams, vecs, inv_d, _ = egraph.smallest_sym_laplacian_eigenpairs_amg(g_empty, 3, seed=42)
+            self.assertEqual(inv_d.shape, (n_nodes,))
+            self.assertEqual(vecs.shape[0], n_nodes)
+            self.assertTrue(np.all(np.isfinite(lams)))
+        self.assertEqual(g.num_nodes, 4)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ use egraph::layout::{
     extract_1hop_tether_weights as core_extract_1hop_tether_weights,
 };
 use numpy::PyArray1;
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
@@ -307,36 +308,13 @@ impl PyUnifiedMetricAnchor {
             extract_pivot_distances_1d_or_2d(pivot_distances, 0, num_nodes.0, "pivot_distances")?;
         let dist_f64: Vec<f64> = match dist_mat {
             PivotDistanceMatrix::F64(v) => v,
-            PivotDistanceMatrix::U32(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u32::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
-            PivotDistanceMatrix::U16(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u16::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
-            PivotDistanceMatrix::U8(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u8::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
+            PivotDistanceMatrix::U32(_)
+            | PivotDistanceMatrix::U16(_)
+            | PivotDistanceMatrix::U8(_) => {
+                return Err(PyTypeError::new_err(
+                    "pivot_distances with unsigned integer dtype (uint32/uint16/uint8) must use UnifiedMetricAnchor.from_hop_pivots",
+                ));
+            }
         };
         let h = num_anchor_pivots.map(|v| v.0).unwrap_or(piv_vec.len());
         let w = weighting.map(|x| x.inner).unwrap_or_default();

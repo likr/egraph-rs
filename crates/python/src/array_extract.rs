@@ -4,12 +4,12 @@ use numpy::ndarray::{ArrayView1, ArrayView2};
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use pyo3::types::PyBool;
 
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 
 use crate::ffi_convert::{
-    extract_non_negative_usize, extract_optional_weights_1d, is_non_sequence_container,
+    extract_non_negative_usize, extract_optional_weights_1d, is_bool_like,
+    is_non_sequence_container,
 };
 
 fn convert_int_slice_to_usize<T, F>(view: ArrayView1<'_, T>, mut convert: F) -> PyResult<Vec<usize>>
@@ -125,12 +125,7 @@ pub(crate) fn extract_f64_1d(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec
 }
 
 pub(crate) fn extract_perplexities(obj: &Bound<'_, PyAny>, num_nodes: usize) -> PyResult<Vec<f64>> {
-    let is_np_bool = obj
-        .getattr("dtype")
-        .and_then(|dt| dt.str())
-        .and_then(|s| s.to_str().map(|v| v == "bool"))
-        .unwrap_or(false);
-    if obj.is_instance_of::<PyBool>() || is_np_bool {
+    if is_bool_like(obj) {
         return Err(PyTypeError::new_err(
             "perplexities must be a 1D numeric array or scalar float, not bool",
         ));
@@ -138,7 +133,7 @@ pub(crate) fn extract_perplexities(obj: &Bound<'_, PyAny>, num_nodes: usize) -> 
     if let Ok(untyped) = obj.cast::<PyUntypedArray>() {
         if untyped.ndim() == 0 {
             let item = obj.call_method0("item")?;
-            if item.is_instance_of::<PyBool>() {
+            if is_bool_like(&item) {
                 return Err(PyTypeError::new_err(
                     "perplexities must be a 1D numeric array or scalar float, not bool",
                 ));
@@ -288,7 +283,7 @@ pub(crate) fn extract_f64_2d(
         let mut row_len = 0usize;
         for elem_res in inner {
             let elem = elem_res?;
-            if elem.is_instance_of::<PyBool>() {
+            if is_bool_like(&elem) {
                 return Err(PyTypeError::new_err(format!(
                     "{name} entries must be numeric, not bool"
                 )));
@@ -349,24 +344,23 @@ pub(crate) fn extract_f64_2d_raw(
                 untyped.ndim()
             )));
         }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f64>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), |v| v));
+        macro_rules! raw_2d {
+            ($ty:ty, $conv:expr) => {
+                if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, $ty>>() {
+                    return Ok(convert_numeric_view2_raw(arr.as_array(), $conv));
+                }
+            };
         }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f32>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), f64::from));
-        }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i64>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), |v| v as f64));
-        }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i32>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), f64::from));
-        }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, u64>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), |v| v as f64));
-        }
-        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, u32>>() {
-            return Ok(convert_numeric_view2_raw(arr.as_array(), f64::from));
-        }
+        raw_2d!(f64, |v| v);
+        raw_2d!(f32, f64::from);
+        raw_2d!(i64, |v| v as f64);
+        raw_2d!(i32, f64::from);
+        raw_2d!(u64, |v| v as f64);
+        raw_2d!(u32, f64::from);
+        raw_2d!(i16, f64::from);
+        raw_2d!(u16, f64::from);
+        raw_2d!(i8, f64::from);
+        raw_2d!(u8, f64::from);
         return Err(PyTypeError::new_err(format!(
             "{name} NumPy array must have a numeric dtype"
         )));
@@ -398,7 +392,7 @@ pub(crate) fn extract_f64_2d_raw(
         let mut row_len = 0usize;
         for elem_res in inner {
             let elem = elem_res?;
-            if elem.is_instance_of::<PyBool>() {
+            if is_bool_like(&elem) {
                 return Err(PyTypeError::new_err(format!(
                     "{name} entries must be numeric, not bool"
                 )));
@@ -476,7 +470,7 @@ pub(crate) fn extract_f64_1d_or_2d(
 
     let mut out = Vec::with_capacity(items.len());
     for (idx, item) in items.iter().enumerate() {
-        if item.is_instance_of::<PyBool>() {
+        if is_bool_like(item) {
             return Err(PyTypeError::new_err(format!(
                 "{name} entries must be numeric, not bool"
             )));

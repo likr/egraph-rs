@@ -7,7 +7,9 @@ use numpy::{
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyByteArray, PyBytes, PyDict, PyString, PyType};
+use pyo3::types::{
+    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PySet, PyString, PyType,
+};
 
 use crate::enums::PyDtype;
 pub(crate) use crate::errors::{
@@ -20,10 +22,26 @@ pub(crate) fn is_non_sequence_container(obj: &Bound<'_, PyAny>) -> bool {
         || obj.is_instance_of::<PyBytes>()
         || obj.is_instance_of::<PyByteArray>()
         || obj.is_instance_of::<PyDict>()
+        || obj.is_instance_of::<PySet>()
+        || obj.is_instance_of::<PyFrozenSet>()
+}
+
+/// Returns `true` for Python `bool` as well as NumPy boolean scalars/arrays (`dtype == "bool"`).
+pub(crate) fn is_bool_like(obj: &Bound<'_, PyAny>) -> bool {
+    if obj.is_instance_of::<PyBool>() {
+        return true;
+    }
+    if obj.is_instance_of::<PyFloat>() || obj.is_instance_of::<PyInt>() {
+        return false;
+    }
+    obj.getattr("dtype")
+        .and_then(|dt| dt.str())
+        .and_then(|s| s.to_str().map(|v| v == "bool"))
+        .unwrap_or(false)
 }
 
 pub(crate) fn extract_u32_item(item: &Bound<'_, PyAny>, name: &str) -> PyResult<u32> {
-    if item.is_instance_of::<PyBool>() {
+    if is_bool_like(item) {
         return Err(PyTypeError::new_err(format!(
             "{name} entries must be integers, not bool"
         )));
@@ -212,7 +230,7 @@ pub(crate) fn extract_optional_weights_1d(
     let mut out = Vec::new();
     for item_res in iter {
         let item = item_res?;
-        if item.is_instance_of::<PyBool>() {
+        if is_bool_like(&item) {
             return Err(PyTypeError::new_err(format!(
                 "{name} entries must be numeric, not bool"
             )));
@@ -226,7 +244,7 @@ pub(crate) fn extract_optional_weights_1d(
 }
 
 pub(crate) fn extract_non_negative_usize(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<usize> {
-    if obj.is_instance_of::<PyBool>() {
+    if is_bool_like(obj) {
         return Err(PyTypeError::new_err(format!(
             "{name} must be an integer, not bool"
         )));
@@ -261,7 +279,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for StrictU64 {
     type Error = PyErr;
 
     fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
-        if ob.is_instance_of::<PyBool>() {
+        if is_bool_like(&ob) {
             return Err(PyTypeError::new_err("seed must be an integer, not bool"));
         }
         let val = ob
@@ -285,7 +303,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for StrictF64 {
     type Error = PyErr;
 
     fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
-        if ob.is_instance_of::<PyBool>() {
+        if is_bool_like(&ob) {
             return Err(PyTypeError::new_err("coordinate must be float, not bool"));
         }
         ob.extract::<f64>()

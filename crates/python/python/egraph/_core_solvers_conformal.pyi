@@ -1,13 +1,23 @@
 from __future__ import annotations
 
-from typing import final
+from typing import Any, Sequence, final
 
 import numpy as np
 import numpy.typing as npt
 
 from ._core_core import CsrGraph
 from ._core_neighborhood import SparseProbabilities
-from ._core_types import _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
+from ._core_types import _IndexArrayLike, _MatrixArrayLike
+
+_HopMatrixOrFlatLike = (
+    npt.NDArray[np.integer[Any]] | Sequence[Sequence[int]] | Sequence[int]
+)
+_FloatPivotDistancesLike = (
+    npt.NDArray[np.floating[Any]]
+    | npt.NDArray[np.signedinteger[Any]]
+    | Sequence[Sequence[float]]
+    | Sequence[float]
+)
 
 __all__ = [
     "FieldRepulsionKernel",
@@ -67,7 +77,7 @@ class UnifiedMetricAnchor:
     def from_hop_pivots(
         num_nodes: int,
         pivots: _IndexArrayLike,
-        pivot_distances: _MatrixArrayLike | _IndexArrayLike,
+        pivot_distances: _HopMatrixOrFlatLike,
         *,
         num_anchor_pivots: int | None = None,
         weighting: MetricAnchorWeighting | None = None,
@@ -77,7 +87,7 @@ class UnifiedMetricAnchor:
     def from_f64_pivots(
         num_nodes: int,
         pivots: _IndexArrayLike,
-        pivot_distances: _MatrixArrayLike | _WeightArrayLike,
+        pivot_distances: _FloatPivotDistancesLike,
         *,
         num_anchor_pivots: int | None = None,
         weighting: MetricAnchorWeighting | None = None,

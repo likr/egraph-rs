@@ -9,11 +9,11 @@ use super::pivot_mds_report::{PivotSource, PyPivotMdsReport, run_pivot_mds_with_
 use crate::array_extract::extract_f64_2d_raw;
 use crate::csr_graph::PyCsrGraph;
 use crate::enums::{PyDtype, PyTargetKind};
-use crate::errors::{core_error_to_py, invalid_input_err};
+use crate::errors::{core_error_to_py, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
-use crate::pivot_distance_extract::extract_pivot_distances_2d;
+use crate::pivot_distance_extract::{PivotDistanceMatrix, extract_pivot_distances_2d};
 
 /// Cooperative Pivot Multidimensional Scaling (`PivotMds`) layout generator.
 #[pyclass(name = "PivotMds", module = "egraph._core")]
@@ -126,6 +126,23 @@ impl PyPivotMds {
             validate_euclidean_target_dims(target_kind, dims.map(|d| d.0), "PivotMds")?;
         let (matrix, n_pivots, n_nodes) =
             extract_pivot_distances_2d(pivot_distances_kn, "pivot_distances_kn")?;
+        if n_pivots == 0 {
+            return Err(invalid_input_err("num_pivots must be >= 1"));
+        }
+        if let PivotDistanceMatrix::F64(ref vals) = matrix {
+            for &d in vals {
+                if d.is_nan() {
+                    return Err(non_finite_value_err(
+                        "non-finite floating-point value in PivotMds::from_pivot_distances::pivot_distances_kn",
+                    ));
+                }
+                if d < 0.0 {
+                    return Err(invalid_input_err(
+                        "PivotMds::from_pivot_distances::pivot_distances_kn: distances must be >= 0",
+                    ));
+                }
+            }
+        }
         let config = PivotMdsConfig::new()
             .with_dims(resolved_dims)
             .with_num_pivots(n_pivots)
