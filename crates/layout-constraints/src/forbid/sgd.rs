@@ -76,7 +76,7 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
                     } else {
                         let dx = self.orig_x[ui] - self.orig_x[vi];
                         let dy = self.orig_y[ui] - self.orig_y[vi];
-                        let d_orig = dx.hypot(dy).max(MIN_EDGE_DIST);
+                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(MIN_EDGE_DIST);
                         let w_orig = 1.0 / (d_orig * d_orig);
                         (d_orig, w_orig)
                     };
@@ -117,7 +117,7 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
                     } else {
                         let dx = self.orig_x[ui] - self.orig_x[vi];
                         let dy = self.orig_y[ui] - self.orig_y[vi];
-                        let d_orig = dx.hypot(dy).max(MIN_EDGE_DIST);
+                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(MIN_EDGE_DIST);
                         let w_orig = 1.0 / (d_orig * d_orig);
                         (d_orig, w_orig)
                     };

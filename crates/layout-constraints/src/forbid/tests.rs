@@ -186,3 +186,74 @@ fn test_forbid_coincident_collinear_and_low_iter_fallback() {
     assert_eq!(s_tight.last_overlap_count(), 0);
     assert_no_overlaps(&tight, &hw, &hh);
 }
+
+#[test]
+fn test_forbid_binary_search_preserves_scaled_targets_and_beats_uniform_scaling() {
+    // Cluster of tightly overlapping nodes alongside distant non-overlapping anchors:
+    // uniform scaling must blow up the entire layout by >5x, whereas FORBID scaling
+    // non-overlapping targets by `cur_scale` resolves overlaps locally at much smaller spread.
+    let xs = vec![
+        0.0, 0.08, 0.04, -0.06, 0.10, -0.02, 0.05, -0.09, -4.0, 4.0, 0.0, 0.0,
+    ];
+    let ys = vec![
+        0.0, 0.02, 0.09, 0.04, -0.05, -0.08, -0.03, -0.02, 0.0, 0.0, -4.0, 4.0,
+    ];
+    let hw = vec![0.35; xs.len()];
+    let hh = vec![0.25; xs.len()];
+    let ext = NodeExtents2d::new(&hw, &hh).unwrap();
+
+    // Compute exact naive uniform scaling ratio needed to clear the closest pair.
+    let mut naive_scale = 1.0_f64;
+    for i in 0..xs.len() {
+        for j in (i + 1)..xs.len() {
+            let dx = (xs[i] - xs[j]).abs();
+            let dy = (ys[i] - ys[j]).abs();
+            let rx = hw[i] + hw[j];
+            let ry = hh[i] + hh[j];
+            if dx < rx && dy < ry {
+                let tx = if dx > 1e-15 { rx / dx } else { f64::INFINITY };
+                let ty = if dy > 1e-15 { ry / dy } else { f64::INFINITY };
+                naive_scale = naive_scale.max(tx.min(ty));
+            }
+        }
+    }
+    assert!(
+        naive_scale > 5.0,
+        "expected naive uniform scale > 5, got {naive_scale}"
+    );
+    let orig_span = 8.0_f64;
+
+    for variant in [
+        ForbidVariant::Forbid,
+        ForbidVariant::ForbidPrime,
+        ForbidVariant::SparseForbid,
+    ] {
+        let mut layout = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
+        let cfg = ForbidConfig::new()
+            .with_variant(variant)
+            .with_max_scale_iters(20)
+            .with_sgd_iterations(30)
+            .with_scale_step(0.1)
+            .with_seed(42);
+        let mut solver = ForbidOverlapRemoval::<f64>::new(ext, cfg).unwrap();
+        assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Converged);
+        assert_eq!(solver.last_overlap_count(), 0);
+        assert_no_overlaps(&layout, &hw, &hh);
+
+        let (min_x, max_x) = layout
+            .x()
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| {
+                (a.min(v), b.max(v))
+            });
+        let span_ratio = (max_x - min_x) / orig_span;
+        assert!(
+            span_ratio < naive_scale,
+            "{variant:?} failed to beat naive uniform scaling: span_ratio={span_ratio:.3}, naive_scale={naive_scale:.3}"
+        );
+        assert!(
+            solver.iteration() < 20,
+            "{variant:?} exhausted max_scale_iters without converging via binary search"
+        );
+    }
+}
