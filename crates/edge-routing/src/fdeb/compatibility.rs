@@ -1,5 +1,3 @@
-use super::MIN_EDGE_LEN;
-
 /// Computes the Euclidean norm $\|a - b\|_2$ with overflow-safe scaling.
 #[inline]
 pub(super) fn norm_diff(a: &[f64], b: &[f64]) -> f64 {
@@ -57,6 +55,7 @@ pub(super) fn edge_compatibility(
     q1: &[f64],
     q2: &[f64],
     q_norm: f64,
+    min_edge_len: f64,
 ) -> (f64, f64) {
     let dims = p1.len();
     let mut dot_unit = 0.0_f64;
@@ -108,14 +107,21 @@ pub(super) fn edge_compatibility(
         (l_avg / scale) / (l_avg / scale + mid_dist / scale)
     };
 
-    let vp = visibility_compatibility(p1, p2, p_norm, q1, q2);
-    let vq = visibility_compatibility(q1, q2, q_norm, p1, p2);
+    let vp = visibility_compatibility(p1, p2, p_norm, q1, q2, min_edge_len);
+    let vq = visibility_compatibility(q1, q2, q_norm, p1, p2, min_edge_len);
     let c_v = vp.min(vq);
 
     ((c_a * c_s * c_p * c_v).clamp(0.0, 1.0), cos_theta)
 }
 
-fn visibility_compatibility(p1: &[f64], p2: &[f64], p_norm: f64, q1: &[f64], q2: &[f64]) -> f64 {
+fn visibility_compatibility(
+    p1: &[f64],
+    p2: &[f64],
+    p_norm: f64,
+    q1: &[f64],
+    q2: &[f64],
+    min_edge_len: f64,
+) -> f64 {
     let mut s0 = 0.0_f64;
     let mut s1 = 0.0_f64;
     for d in 0..p1.len() {
@@ -124,7 +130,7 @@ fn visibility_compatibility(p1: &[f64], p2: &[f64], p_norm: f64, q1: &[f64], q2:
         s1 += (q2[d] - p1[d]) * up;
     }
     let i_dist = (s1 - s0).abs();
-    if !i_dist.is_finite() || i_dist <= MIN_EDGE_LEN {
+    if !i_dist.is_finite() || i_dist <= min_edge_len {
         return 0.0;
     }
     let m_dist = (0.5 * (s0 + s1) - 0.5 * p_norm).abs();

@@ -4,12 +4,8 @@ use egraph_core::{
     CoreError, CoreResult, EdgePolylines, EuclideanLayout, IterativeSolver, SolverStatus,
 };
 
-use super::MIN_EDGE_LEN;
 use super::compatibility::{norm_diff, norm_vec};
 use super::solver::{FdebSolver, validate_work_for_scalar, write_work_to_storage};
-
-pub(super) const MIN_SEG_DIST: f64 = 1e-12;
-pub(super) const MAX_SPRING_ALPHA_KP: f64 = 0.45;
 
 impl<L: EuclideanLayout> FdebSolver<L> {
     fn subdivide_work(&mut self) -> CoreResult<(usize, usize, Vec<u32>)> {
@@ -74,6 +70,10 @@ impl<L: EuclideanLayout> FdebSolver<L> {
 
         self.vel.fill(0.0);
 
+        let min_seg_dist = self.config.min_seg_dist;
+        let min_edge_len = self.config.min_edge_len;
+        let max_spring_alpha_kp = self.config.max_spring_alpha_kp;
+
         // 1. Electrostatic attraction between compatible edge pairs.
         for pair in &self.edge_pairs {
             let base_p = (pair.p as usize) * pts;
@@ -92,7 +92,7 @@ impl<L: EuclideanLayout> FdebSolver<L> {
                         "FDEB pairwise distance became non-finite",
                     ));
                 }
-                if dist > MIN_SEG_DIST {
+                if dist > min_seg_dist {
                     let w = c_e / dist;
                     for axis in 0..dims {
                         let f = (self.work[iq + axis] - self.work[ip + axis]) * w;
@@ -109,15 +109,15 @@ impl<L: EuclideanLayout> FdebSolver<L> {
             *v *= alpha;
         }
 
-        // 2. Clamped spring displacements along each subdivided edge: (alpha * kp).min(0.45).
+        // 2. Clamped spring displacements along each subdivided edge: (alpha * kp).min(max_spring_alpha_kp).
         let k = self.config.spring_k;
         let num_mid_f = num_mid as f64;
         for (e, ep) in self.edges.iter().enumerate() {
-            if ep.length <= MIN_EDGE_LEN {
+            if ep.length <= min_edge_len {
                 continue;
             }
             let kp = k / (num_mid_f * ep.length);
-            let alpha_kp = (alpha * kp).min(MAX_SPRING_ALPHA_KP);
+            let alpha_kp = (alpha * kp).min(max_spring_alpha_kp);
             let base = e * pts;
             for i in 1..=num_mid {
                 let p0 = (base + i - 1) * dims;
@@ -133,7 +133,7 @@ impl<L: EuclideanLayout> FdebSolver<L> {
 
         // 3. Per-point max displacement cap & explicit Euler update (endpoints remain fixed).
         for (e, ep) in self.edges.iter().enumerate() {
-            if ep.length <= MIN_EDGE_LEN {
+            if ep.length <= min_edge_len {
                 continue;
             }
             let max_disp = ep.length / (num_mid_f + 1.0);

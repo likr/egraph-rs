@@ -44,6 +44,91 @@ fn test_fdeb_config_builders_and_validation() {
 }
 
 #[test]
+fn test_fdeb_config_r1_accessors_defaults_and_rollback() {
+    let def = FdebConfig::default();
+    assert_eq!(def.cycles(), 6);
+    assert_eq!(def.s0().to_bits(), 0.1_f64.to_bits());
+    assert_eq!(def.steps_per_cycle(), 90);
+    assert_eq!(def.s_step().to_bits(), 0.5_f64.to_bits());
+    assert_eq!(def.i_step().to_bits(), (2.0_f64 / 3.0).to_bits());
+    assert_eq!(def.spring_k().to_bits(), 0.1_f64.to_bits());
+    assert_eq!(
+        def.minimum_edge_compatibility().to_bits(),
+        0.6_f64.to_bits()
+    );
+    assert_eq!(def.min_edge_len().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(def.min_seg_dist().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(def.max_spring_alpha_kp().to_bits(), 0.45_f64.to_bits());
+    def.validate().unwrap();
+
+    let mut cfg = FdebConfig::new()
+        .with_min_edge_len(1e-9)
+        .with_min_seg_dist(1e-8)
+        .with_max_spring_alpha_kp(0.25);
+    assert_eq!(cfg.min_edge_len(), 1e-9);
+    assert_eq!(cfg.min_seg_dist(), 1e-8);
+    assert_eq!(cfg.max_spring_alpha_kp(), 0.25);
+    cfg.validate().unwrap();
+
+    // Valid setter chain updates and returns &mut Self.
+    cfg.set_cycles(5)
+        .unwrap()
+        .set_s0(0.15)
+        .unwrap()
+        .set_steps_per_cycle(40)
+        .unwrap()
+        .set_s_step(0.4)
+        .unwrap()
+        .set_i_step(0.5)
+        .unwrap()
+        .set_spring_k(0.2)
+        .unwrap()
+        .set_minimum_edge_compatibility(0.7)
+        .unwrap()
+        .set_min_edge_len(1e-10)
+        .unwrap()
+        .set_min_seg_dist(1e-11)
+        .unwrap()
+        .set_max_spring_alpha_kp(0.35)
+        .unwrap();
+
+    let snapshot = cfg.clone();
+
+    // Invalid setters must fail and leave cfg unchanged (save-and-rollback).
+    assert!(cfg.set_cycles(30).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_s0(-1.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_s_step(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_i_step(f64::INFINITY).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_spring_k(-0.1).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_minimum_edge_compatibility(1.5).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_edge_len(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_edge_len(f64::NAN).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_seg_dist(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_min_seg_dist(-1e-12).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_max_spring_alpha_kp(0.0).is_err());
+    assert_eq!(cfg, snapshot);
+    assert!(cfg.set_max_spring_alpha_kp(f64::INFINITY).is_err());
+    assert_eq!(cfg, snapshot);
+
+    // Confirm solver exposes .config() matching provided configuration.
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let layout = Layout2d::from_xy(vec![0.0, 1.0, 0.0, 1.0], vec![0.0, 0.0, 0.1, 0.1]).unwrap();
+    let poly = EdgePolylines::straight_line_from_graph(&g, &layout).unwrap();
+    let solver = FdebSolver::new(&poly, cfg.clone()).unwrap();
+    assert_eq!(solver.config(), &cfg);
+}
+
+#[test]
 fn test_fdeb_short_edge_and_dense_bundle_stability_caps() {
     // 1. Short compatible edges where naive alpha * kp = 0.5 * 1.0 / (1 * 1e-3) = 500.0 >> 0.5.
     let g_short = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();

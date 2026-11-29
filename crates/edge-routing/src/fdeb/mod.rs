@@ -14,5 +14,3 @@ mod tests;
 
 pub use config::FdebConfig;
 pub use solver::FdebSolver;
-
-pub(super) const MIN_EDGE_LEN: f64 = 1e-12;

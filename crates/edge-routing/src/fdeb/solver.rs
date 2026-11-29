@@ -5,7 +5,6 @@ use egraph_core::{
     EuclideanStorageRef, Layout2d, Scalar, SolverStatus,
 };
 
-use super::MIN_EDGE_LEN;
 use super::compatibility::{edge_compatibility, norm_diff};
 use super::config::FdebConfig;
 
@@ -136,9 +135,10 @@ impl<L: EuclideanLayout> FdebSolver<L> {
 
         let mut edge_pairs = Vec::new();
         if total_iterations > 0 && num_edges > 1 {
+            let min_edge_len = config.min_edge_len;
             for p in 0..num_edges {
                 let ep = edges[p];
-                if ep.length <= MIN_EDGE_LEN {
+                if ep.length <= min_edge_len {
                     continue;
                 }
                 let p_start = offsets[p] as usize;
@@ -147,7 +147,7 @@ impl<L: EuclideanLayout> FdebSolver<L> {
                 let p2 = &work[(p_end - 1) * dims..p_end * dims];
 
                 for (q, &eq) in edges.iter().enumerate().skip(p + 1) {
-                    if eq.length <= MIN_EDGE_LEN {
+                    if eq.length <= min_edge_len {
                         continue;
                     }
                     let q_start = offsets[q] as usize;
@@ -155,7 +155,8 @@ impl<L: EuclideanLayout> FdebSolver<L> {
                     let q1 = &work[q_start * dims..(q_start + 1) * dims];
                     let q2 = &work[(q_end - 1) * dims..q_end * dims];
 
-                    let (c_e, cos_theta) = edge_compatibility(p1, p2, ep.length, q1, q2, eq.length);
+                    let (c_e, cos_theta) =
+                        edge_compatibility(p1, p2, ep.length, q1, q2, eq.length, min_edge_len);
                     if !c_e.is_finite() || !cos_theta.is_finite() {
                         return Err(CoreError::numerical_breakdown(
                             "FDEB edge compatibility became non-finite",
