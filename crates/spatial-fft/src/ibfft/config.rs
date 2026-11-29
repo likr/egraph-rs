@@ -228,24 +228,30 @@ pub(crate) fn cubic_weights(t: f64) -> [f64; 4] {
 }
 
 #[inline]
+pub(crate) fn cell_origin_axis(u_real: f64, dim: usize, order: InterpolationOrder) -> usize {
+    match order {
+        InterpolationOrder::Bilinear => {
+            (u_real.floor() as isize).clamp(0, (dim as isize) - 2) as usize
+        }
+        InterpolationOrder::Cubic => {
+            (u_real.floor() as isize).clamp(1, (dim as isize) - 3) as usize
+        }
+    }
+}
+
+#[inline]
 pub(crate) fn stencil_axis(
     u_real: f64,
     dim: usize,
     order: InterpolationOrder,
-) -> (usize, [usize; 4], [f64; 4], usize) {
-    match order {
-        InterpolationOrder::Bilinear => {
-            let u0 = (u_real.floor() as isize).clamp(0, (dim as isize) - 2) as usize;
-            let t = (u_real - u0 as f64).clamp(0.0, 1.0);
-            (u0, [u0, u0 + 1, 0, 0], [1.0 - t, t, 0.0, 0.0], 2)
-        }
-        InterpolationOrder::Cubic => {
-            let u0 = (u_real.floor() as isize).clamp(1, (dim as isize) - 3) as usize;
-            let t = (u_real - u0 as f64).clamp(0.0, 1.0);
-            let w = cubic_weights(t);
-            (u0, [u0 - 1, u0, u0 + 1, u0 + 2], w, 4)
-        }
-    }
+) -> (usize, [f64; 4]) {
+    let u0 = cell_origin_axis(u_real, dim, order);
+    let t = (u_real - u0 as f64).clamp(0.0, 1.0);
+    let w = match order {
+        InterpolationOrder::Bilinear => [1.0 - t, t, 0.0, 0.0],
+        InterpolationOrder::Cubic => cubic_weights(t),
+    };
+    (u0, w)
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -253,8 +259,8 @@ pub(crate) struct BinnedParticle {
     pub(crate) orig_idx: u32,
     pub(crate) qx: f64,
     pub(crate) qy: f64,
-    pub(crate) u_real: f64,
-    pub(crate) v_real: f64,
+    pub(crate) wu: [f64; 4],
+    pub(crate) wv: [f64; 4],
 }
 
 #[derive(Debug, Clone, Copy, Default)]

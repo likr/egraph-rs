@@ -22,14 +22,9 @@ pub struct FitField2d<S: Scalar = f64> {
     config: FitFieldConfig,
     ws: Fft2dWorkspace,
     ibfft: IbFft2d<S>,
-    // Per-particle intermediate potentials in `f64` to prevent cancellation before normalization.
-    phi_1_z: Vec<f64>,
+    // Per-particle intermediate potentials in `f64`, indexed sequentially by binned position.
     phi_1_k2: Vec<f64>,
-    phi_x_k2: Vec<f64>,
-    phi_y_k2: Vec<f64>,
     h1: Vec<f64>,
-    h2: Vec<f64>,
-    h3: Vec<f64>,
     scratch_x: Vec<S>,
     scratch_y: Vec<S>,
     last_stats: FitFieldStats,
@@ -50,13 +45,8 @@ impl<S: Scalar> FitField2d<S> {
             config,
             ws: Fft2dWorkspace::new(),
             ibfft,
-            phi_1_z: Vec::new(),
             phi_1_k2: Vec::new(),
-            phi_x_k2: Vec::new(),
-            phi_y_k2: Vec::new(),
             h1: Vec::new(),
-            h2: Vec::new(),
-            h3: Vec::new(),
             scratch_x: Vec::new(),
             scratch_y: Vec::new(),
             last_stats: FitFieldStats::default(),
@@ -197,9 +187,8 @@ impl<S: Scalar> FitField2d<S> {
 
         // --- C1: Student-t KL repulsion (1 kernel FFT + 2 inverse FFTs) ---
         self.build_kl_kernel_fft(&spec)?;
-        self.convolve_c1(&spec)?;
-        self.gather_c1_potentials(&spec);
-        self.assemble_kl_forces(n, &spec, out);
+        let total_z = self.convolve_c1(&spec)?;
+        self.gather_and_assemble_kl(n, &spec, total_z, out);
 
         let mut kernel_fwds = 1u64;
         let mut inv_ffts = 2u64;
@@ -208,8 +197,7 @@ impl<S: Scalar> FitField2d<S> {
         if self.config.compute_entropy {
             self.build_entropy_kernel_fft(&spec)?;
             self.convolve_c2(&spec)?;
-            self.gather_c2_potentials(&spec);
-            self.assemble_entropy_forces(out);
+            self.gather_and_assemble_entropy(&spec, out);
             kernel_fwds += 1;
             inv_ffts += 2;
         }
@@ -227,14 +215,9 @@ impl<S: Scalar> FitField2d<S> {
     }
 
     fn resize_potentials(&mut self, n: usize) {
-        self.phi_1_z.resize(n, 0.0);
         self.phi_1_k2.resize(n, 0.0);
-        self.phi_x_k2.resize(n, 0.0);
-        self.phi_y_k2.resize(n, 0.0);
         if self.config.compute_entropy {
             self.h1.resize(n, 0.0);
-            self.h2.resize(n, 0.0);
-            self.h3.resize(n, 0.0);
         }
     }
 }

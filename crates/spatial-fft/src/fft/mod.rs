@@ -1,12 +1,15 @@
-//! Reusable in-place Radix-2 Cooley-Tukey 1D/2D FFT workspace in `f64` with call telemetry.
+//! Reusable in-place Radix-4/2 Cooley-Tukey 1D/2D FFT workspace in `f64` with call telemetry.
 
 use std::f64::consts::TAU;
 use std::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign};
 
 use egraph_core::{CoreError, CoreResult};
 
+mod kernels;
 #[cfg(test)]
 mod tests;
+
+use kernels::{fft_1d_dispatched, transform_columns};
 
 /// Double-precision complex scalar for 1D and 2D Fast Fourier Transforms.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -112,7 +115,9 @@ impl MulAssign for Complex64 {
 #[derive(Debug, Clone, Default)]
 struct Plan1d {
     len: usize,
-    /// Precomputed forward unit roots `exp(-i * 2*pi * k / len)` for `k in 0..len/2`.
+    /// Precomputed bit-reversal swap pairs `(i, j)` with `i < j`.
+    swaps: Vec<(u32, u32)>,
+    /// Precomputed forward unit roots `exp(-i * 2*pi * k / len)` for `k in 0..(3 * len / 4)`.
     twiddles_fwd: Vec<Complex64>,
 }
 
@@ -122,22 +127,38 @@ impl Plan1d {
             return;
         }
         self.len = len;
-        let half = len / 2;
+        self.swaps.clear();
         self.twiddles_fwd.clear();
-        self.twiddles_fwd.reserve(half);
-        let step = -TAU / (len as f64);
-        for k in 0..half {
-            let (s, c) = ((k as f64) * step).sin_cos();
-            self.twiddles_fwd.push(Complex64::new(c, s));
+        if len <= 1 {
+            return;
+        }
+
+        let log2_n = len.trailing_zeros();
+        let shift = usize::BITS - log2_n;
+        for i in 0..len {
+            let j = i.reverse_bits() >> shift;
+            if i < j {
+                self.swaps.push((i as u32, j as u32));
+            }
+        }
+
+        if len >= 8 {
+            let tw_len = (3 * len) / 4;
+            self.twiddles_fwd.reserve(tw_len);
+            let step = -TAU / (len as f64);
+            for k in 0..tw_len {
+                let (s, c) = ((k as f64) * step).sin_cos();
+                self.twiddles_fwd.push(Complex64::new(c, s));
+            }
         }
     }
 }
 
-/// Reusable workspace for zero-allocation repeated 1D and 2D Radix-2 FFTs in `f64`.
+/// Reusable workspace for zero-allocation repeated 1D and 2D Radix-4/2 FFTs in `f64`.
 ///
-/// Caches 1D twiddle tables for up to two power-of-two axes (`width` and `height`) and a
-/// reusable column scratch buffer, so repeated iterations at fixed grid dimensions perform
-/// zero heap allocations and zero trigonometric calls inside butterflies.
+/// Caches 1D twiddle tables and bit-reversal swaps for up to two power-of-two axes
+/// (`width` and `height`) and a tiled column scratch buffer, so repeated iterations at fixed
+/// grid dimensions perform zero heap allocations and zero trigonometric calls inside butterflies.
 #[derive(Debug, Clone, Default)]
 pub struct Fft2dWorkspace {
     col_buf: Vec<Complex64>,
@@ -165,7 +186,7 @@ impl Fft2dWorkspace {
         self.fft_2d_calls = 0;
     }
 
-    /// Computes an in-place 1D Radix-2 FFT (or inverse FFT when `inverse == true`).
+    /// Computes an in-place 1D Radix-4/2 FFT (or inverse FFT when `inverse == true`).
     ///
     /// Returns [`CoreError::InvalidInput`] if `data.len()` is zero or not a power of two.
     pub fn fft_1d(&mut self, data: &mut [Complex64], inverse: bool) -> CoreResult<()> {
@@ -176,11 +197,12 @@ impl Fft2dWorkspace {
             )));
         }
         let slot = self.ensure_plan(n);
-        fft_1d_with_twiddles(data, &self.plans[slot].twiddles_fwd, inverse);
+        let plan = &self.plans[slot];
+        fft_1d_dispatched(data, &plan.swaps, &plan.twiddles_fwd, inverse);
         Ok(())
     }
 
-    /// Computes an in-place 2D Radix-2 FFT over a row-major `width x height` complex grid.
+    /// Computes an in-place 2D Radix-4/2 FFT over a row-major `width x height` complex grid.
     ///
     /// Increments [`Fft2dWorkspace::fft_2d_call_count`] by `1` on valid inputs.
     pub fn fft_2d(
@@ -189,6 +211,70 @@ impl Fft2dWorkspace {
         width: usize,
         height: usize,
         inverse: bool,
+    ) -> CoreResult<()> {
+        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d")?;
+        self.fft_2d_calls += 1;
+        self.fft_2d_pruned_inner(data, width, height, width, height, height, inverse);
+        Ok(())
+    }
+
+    /// Forward 2D FFT when rows `active_rows..height` are identically zero on input.
+    ///
+    /// Produces bit-identical output on the full `width x height` grid while skipping zero row
+    /// transforms and zero column loads; increments [`Fft2dWorkspace::fft_2d_call_count`] by `1`.
+    pub(crate) fn fft_2d_pruned_forward(
+        &mut self,
+        data: &mut [Complex64],
+        width: usize,
+        height: usize,
+        active_rows: usize,
+    ) -> CoreResult<()> {
+        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_forward")?;
+        if active_rows == 0 || active_rows > height {
+            return Err(CoreError::invalid_input(format!(
+                "active_rows must be in 1..={height}, got {active_rows}"
+            )));
+        }
+        self.fft_2d_calls += 1;
+        self.fft_2d_pruned_inner(data, width, height, width, active_rows, height, false);
+        Ok(())
+    }
+
+    /// Inverse 2D FFT when only `[0..active_cols) x [0..active_rows)` outputs are consumed.
+    ///
+    /// Produces bit-identical output on `[0..active_cols) x [0..active_rows)` while skipping
+    /// unused column transforms and row scatters; increments [`Fft2dWorkspace::fft_2d_call_count`]
+    /// by `1`.
+    pub(crate) fn fft_2d_pruned_inverse(
+        &mut self,
+        data: &mut [Complex64],
+        width: usize,
+        height: usize,
+        active_cols: usize,
+        active_rows: usize,
+    ) -> CoreResult<()> {
+        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_inverse")?;
+        if active_cols == 0 || active_cols > width {
+            return Err(CoreError::invalid_input(format!(
+                "active_cols must be in 1..={width}, got {active_cols}"
+            )));
+        }
+        if active_rows == 0 || active_rows > height {
+            return Err(CoreError::invalid_input(format!(
+                "active_rows must be in 1..={height}, got {active_rows}"
+            )));
+        }
+        self.fft_2d_calls += 1;
+        self.fft_2d_pruned_inner(data, width, height, active_cols, height, active_rows, true);
+        Ok(())
+    }
+
+    fn validate_2d_dims(
+        &self,
+        data: &[Complex64],
+        width: usize,
+        height: usize,
+        op: &'static str,
     ) -> CoreResult<()> {
         if width == 0 || !width.is_power_of_two() {
             return Err(CoreError::invalid_input(format!(
@@ -204,44 +290,53 @@ impl Fft2dWorkspace {
             .checked_mul(height)
             .ok_or_else(|| CoreError::invalid_input("2D FFT dimensions overflow usize"))?;
         if data.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                data.len(),
-                "Fft2dWorkspace::fft_2d",
-            ));
+            return Err(CoreError::dimension_mismatch(expected, data.len(), op));
         }
+        Ok(())
+    }
 
-        self.fft_2d_calls += 1;
+    #[allow(clippy::too_many_arguments)]
+    fn fft_2d_pruned_inner(
+        &mut self,
+        data: &mut [Complex64],
+        width: usize,
+        height: usize,
+        active_cols: usize,
+        active_read_rows: usize,
+        active_write_rows: usize,
+        inverse: bool,
+    ) {
         let (row_slot, col_slot) = self.ensure_plan_pair(width, height);
 
-        // Transform rows using cached row twiddles.
         if width > 1 {
-            let row_twiddles = &self.plans[row_slot].twiddles_fwd;
-            for row in 0..height {
+            let row_plan = &self.plans[row_slot];
+            for row in 0..active_read_rows {
                 let start = row * width;
-                fft_1d_with_twiddles(&mut data[start..start + width], row_twiddles, inverse);
+                fft_1d_dispatched(
+                    &mut data[start..start + width],
+                    &row_plan.swaps,
+                    &row_plan.twiddles_fwd,
+                    inverse,
+                );
             }
         }
 
-        // Transform columns into reusable scratch buffer to avoid strided butterfly cache misses.
         if height > 1 {
-            if self.col_buf.len() < height {
-                self.col_buf.resize(height, Complex64::ZERO);
-            }
-            let col_twiddles = &self.plans[col_slot].twiddles_fwd;
-            let col_slice = &mut self.col_buf[..height];
-            for col in 0..width {
-                for row in 0..height {
-                    col_slice[row] = data[row * width + col];
-                }
-                fft_1d_with_twiddles(col_slice, col_twiddles, inverse);
-                for row in 0..height {
-                    data[row * width + col] = col_slice[row];
-                }
-            }
+            let col_plan = &self.plans[col_slot];
+            transform_columns(
+                data,
+                width,
+                height,
+                0,
+                active_cols,
+                active_read_rows,
+                active_write_rows,
+                &mut self.col_buf,
+                &col_plan.swaps,
+                &col_plan.twiddles_fwd,
+                inverse,
+            );
         }
-
-        Ok(())
     }
 
     /// Performs in-place 2D frequency-domain convolution `IFFT(FFT(signal) * kernel_fft)`.
@@ -315,54 +410,5 @@ impl Fft2dWorkspace {
         self.next_plan_slot = 1 - slot;
         self.plans[slot].configure(len);
         slot
-    }
-}
-
-fn fft_1d_with_twiddles(data: &mut [Complex64], twiddles_fwd: &[Complex64], inverse: bool) {
-    let n = data.len();
-    if n <= 1 {
-        return;
-    }
-
-    // In-place bit-reversal permutation.
-    let mut j = 0usize;
-    for i in 0..n {
-        if i < j {
-            data.swap(i, j);
-        }
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-    }
-
-    // Iterative Cooley-Tukey butterflies using cached unit roots to prevent phase drift.
-    let half_n = n >> 1;
-    let mut len = 2usize;
-    while len <= n {
-        let half_len = len >> 1;
-        let stride = half_n / half_len;
-        let mut base = 0usize;
-        while base < n {
-            for k in 0..half_len {
-                let tw = twiddles_fwd[k * stride];
-                let w = if inverse { tw.conj() } else { tw };
-                let u = data[base + k];
-                let v = data[base + k + half_len] * w;
-                data[base + k] = u + v;
-                data[base + k + half_len] = u - v;
-            }
-            base += len;
-        }
-        len <<= 1;
-    }
-
-    if inverse {
-        let inv_n = 1.0 / (n as f64);
-        for val in data.iter_mut() {
-            *val = val.scale(inv_n);
-        }
     }
 }

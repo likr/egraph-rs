@@ -401,3 +401,88 @@ fn test_fit_field_kernel_adversarial_boundaries_and_extreme_aspect() {
         );
     }
 }
+
+#[test]
+fn test_eval_self_z_separable_matches_4d_reference_including_boundary_clamps() {
+    use crate::fit_field::kernels::eval_self_z_separable;
+    use crate::ibfft::{IbFftConfig, IbFftGridSpec, cell_grid_indices, stencil_axis};
+
+    let kernels = [
+        FieldRepulsionKernel::Cauchy,
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 1.75 },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.3,
+            min_screen: 1.0,
+        },
+    ];
+
+    for order in [InterpolationOrder::Bilinear, InterpolationOrder::Cubic] {
+        let spec = IbFftGridSpec::from_bounds(
+            -10.0,
+            10.0,
+            -8.0,
+            8.0,
+            &IbFftConfig::default().with_order(order),
+        );
+        let len = order.stencil_len();
+        let coords = [
+            (-5.0, -5.0),
+            (0.0, 0.0),
+            (0.37, 0.81),
+            (spec.nx as f64 - 0.5, spec.ny as f64 - 0.5),
+            (spec.nx as f64 + 3.2, spec.ny as f64 + 4.5),
+            (12.34, 15.67),
+        ];
+
+        for kernel in kernels {
+            let screen_inv_sq = kernel.screen_inv_sq(&spec);
+            let mut k1_local = [[0.0_f64; 7]; 7];
+            for (du_idx, row) in k1_local.iter_mut().enumerate() {
+                let dx = (du_idx as isize - 3) as f64 * spec.hx;
+                for (dv_idx, cell) in row.iter_mut().enumerate() {
+                    let dy = (dv_idx as isize - 3) as f64 * spec.hy;
+                    *cell = kernel
+                        .eval_k1_k2(dx * dx + dy * dy, spec.softening_sq, screen_inv_sq)
+                        .0;
+                }
+            }
+            let mut k1_nonneg = [[0.0_f64; 4]; 4];
+            for (du, row) in k1_nonneg[..len].iter_mut().enumerate() {
+                let dx = du as f64 * spec.hx;
+                for (dv, cell) in row[..len].iter_mut().enumerate() {
+                    let dy = dv as f64 * spec.hy;
+                    *cell = kernel
+                        .eval_k1_k2(dx * dx + dy * dy, spec.softening_sq, screen_inv_sq)
+                        .0;
+                }
+            }
+
+            for &(u_real, v_real) in &coords {
+                let (u0, wu) = stencil_axis(u_real, spec.nx, order);
+                let (v0, wv) = stencil_axis(v_real, spec.ny, order);
+                let (u_idx, v_idx, cell_len) = cell_grid_indices(u0, v0, order);
+                assert_eq!(cell_len, len);
+
+                let mut ref_self_z = 0.0;
+                for (k1, &uk1) in u_idx[..len].iter().enumerate() {
+                    for (l1, &vl1) in v_idx[..len].iter().enumerate() {
+                        let w1 = wu[k1] * wv[l1];
+                        for (k2, &uk2) in u_idx[..len].iter().enumerate() {
+                            let du = (uk2 as isize - uk1 as isize + 3) as usize;
+                            for (l2, &vl2) in v_idx[..len].iter().enumerate() {
+                                let dv = (vl2 as isize - vl1 as isize + 3) as usize;
+                                ref_self_z += w1 * (wu[k2] * wv[l2]) * k1_local[du][dv];
+                            }
+                        }
+                    }
+                }
+
+                let fast_self_z = eval_self_z_separable(&wu, &wv, &k1_nonneg, len);
+                assert!(
+                    (fast_self_z - ref_self_z).abs() < 1e-14,
+                    "{order:?} {kernel:?} ({u_real}, {v_real}): fast={fast_self_z} vs ref={ref_self_z}"
+                );
+            }
+        }
+    }
+}

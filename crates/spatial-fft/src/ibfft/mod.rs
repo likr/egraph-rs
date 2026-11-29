@@ -10,11 +10,14 @@ use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, L
 
 use crate::fft::{Complex64, Fft2dWorkspace};
 
+mod binning;
 mod config;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use config::{BinnedParticle, DualCell, cell_grid_indices, stencil_axis};
+#[cfg(test)]
+pub(crate) use config::stencil_axis;
+pub(crate) use config::{BinnedParticle, DualCell, cell_grid_indices};
 pub use config::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
 
 /// Reusable `G_dual` particle binner and padded non-circular 2D FFT interpolator.
@@ -194,8 +197,8 @@ impl<S: Scalar> IbFft2d<S> {
         self.scatter_g_dual(&spec);
         self.spec = Some(spec.clone());
 
-        ws.fft_2d(&mut self.grid_1_fft, spec.pad_nx, spec.pad_ny, false)?;
-        ws.fft_2d(&mut self.grid_xy_fft, spec.pad_nx, spec.pad_ny, false)?;
+        ws.fft_2d_pruned_forward(&mut self.grid_1_fft, spec.pad_nx, spec.pad_ny, spec.ny)?;
+        ws.fft_2d_pruned_forward(&mut self.grid_xy_fft, spec.pad_nx, spec.pad_ny, spec.ny)?;
         Ok(2)
     }
 
@@ -283,23 +286,27 @@ impl<S: Scalar> IbFft2d<S> {
         {
             *dst = g1.scale(kf.re);
         }
-        ws.fft_2d(&mut self.conv_buf, pad_nx, pad_ny, true)?;
         let order = spec.effective_order;
         let nx = spec.nx;
         let ny = spec.ny;
+        ws.fft_2d_pruned_inverse(&mut self.conv_buf, pad_nx, pad_ny, nx, ny)?;
         for cell in &self.active_cells {
             let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
+            let mut tile_re = [[0.0_f64; 4]; 4];
+            for k in 0..len {
+                let row_off = v_idx[k] * pad_nx;
+                for l in 0..len {
+                    tile_re[k][l] = self.conv_buf[row_off + u_idx[l]].re;
+                }
+            }
             for p in &self.binned[cell.start..cell.end] {
-                let (_, _, wu, _) = stencil_axis(p.u_real, nx, order);
-                let (_, _, wv, _) = stencil_axis(p.v_real, ny, order);
                 let mut phi = 0.0;
                 for k in 0..len {
-                    let row_off = v_idx[k] * pad_nx;
                     let mut row_sum = 0.0;
                     for l in 0..len {
-                        row_sum += wu[l] * self.conv_buf[row_off + u_idx[l]].re;
+                        row_sum += p.wu[l] * tile_re[k][l];
                     }
-                    phi += wv[k] * row_sum;
+                    phi += p.wv[k] * row_sum;
                 }
                 out_phi_1[p.orig_idx as usize] = S::from_f64(phi);
             }
@@ -313,25 +320,31 @@ impl<S: Scalar> IbFft2d<S> {
         {
             *dst = gxy.scale(kf.re);
         }
-        ws.fft_2d(&mut self.conv_buf, pad_nx, pad_ny, true)?;
+        ws.fft_2d_pruned_inverse(&mut self.conv_buf, pad_nx, pad_ny, nx, ny)?;
         for cell in &self.active_cells {
             let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
+            let mut tile_re = [[0.0_f64; 4]; 4];
+            let mut tile_im = [[0.0_f64; 4]; 4];
+            for k in 0..len {
+                let row_off = v_idx[k] * pad_nx;
+                for l in 0..len {
+                    let val = self.conv_buf[row_off + u_idx[l]];
+                    tile_re[k][l] = val.re;
+                    tile_im[k][l] = val.im;
+                }
+            }
             for p in &self.binned[cell.start..cell.end] {
-                let (_, _, wu, _) = stencil_axis(p.u_real, nx, order);
-                let (_, _, wv, _) = stencil_axis(p.v_real, ny, order);
                 let mut phi_x = 0.0;
                 let mut phi_y = 0.0;
                 for k in 0..len {
-                    let row_off = v_idx[k] * pad_nx;
                     let mut rx = 0.0;
                     let mut ry = 0.0;
                     for l in 0..len {
-                        let val = self.conv_buf[row_off + u_idx[l]];
-                        rx += wu[l] * val.re;
-                        ry += wu[l] * val.im;
+                        rx += p.wu[l] * tile_re[k][l];
+                        ry += p.wu[l] * tile_im[k][l];
                     }
-                    phi_x += wv[k] * rx;
-                    phi_y += wv[k] * ry;
+                    phi_x += p.wv[k] * rx;
+                    phi_y += p.wv[k] * ry;
                 }
                 let idx = p.orig_idx as usize;
                 let phi_1 = out_phi_1[idx].to_f64();
@@ -341,129 +354,5 @@ impl<S: Scalar> IbFft2d<S> {
         }
 
         Ok(())
-    }
-
-    fn bin_particles_g_dual(&mut self, xs: &[S], ys: &[S], spec: &IbFftGridSpec) {
-        let n = xs.len();
-        let grid_cells = spec.nx * spec.ny;
-        if self.bin_counts.len() < grid_cells {
-            self.bin_counts.resize(grid_cells, 0);
-            self.bin_dense.resize(grid_cells, 0);
-        }
-
-        self.active_bin_ids.clear();
-        self.binned.resize(n, BinnedParticle::default());
-
-        let inv_hx = 1.0 / spec.hx;
-        let inv_hy = 1.0 / spec.hy;
-
-        // First pass: assign cell IDs and record only touched bins for O(min(N, nx*ny)) reset.
-        for i in 0..n {
-            let qx = xs[i].to_f64() - spec.center_x;
-            let qy = ys[i].to_f64() - spec.center_y;
-            let u_real = (qx - spec.bbox_min_x) * inv_hx;
-            let v_real = (qy - spec.bbox_min_y) * inv_hy;
-            let (u0, _, _, _) = stencil_axis(u_real, spec.nx, spec.effective_order);
-            let (v0, _, _, _) = stencil_axis(v_real, spec.ny, spec.effective_order);
-            let bin = v0 * spec.nx + u0;
-            if self.bin_counts[bin] == 0 {
-                self.active_bin_ids.push(bin);
-            }
-            self.bin_counts[bin] += 1;
-            self.binned[i] = BinnedParticle {
-                orig_idx: i as u32,
-                qx,
-                qy,
-                u_real,
-                v_real,
-            };
-        }
-
-        // Deterministic row-major order over active G_dual cells.
-        self.active_bin_ids.sort_unstable();
-        let num_active = self.active_bin_ids.len();
-        self.active_cells.clear();
-        self.active_cells.reserve(num_active);
-        self.active_cursors.clear();
-        self.active_cursors.reserve(num_active);
-
-        let mut offset = 0usize;
-        for (dense, &bin) in self.active_bin_ids.iter().enumerate() {
-            let count = self.bin_counts[bin] as usize;
-            self.bin_dense[bin] = dense as u32;
-            self.active_cells.push(DualCell {
-                u0: bin % spec.nx,
-                v0: bin / spec.nx,
-                start: offset,
-                end: offset + count,
-            });
-            self.active_cursors.push(offset);
-            offset += count;
-        }
-
-        // Recompute bin assignments directly from `xs`/`ys` on pass 2 so particles scatter into
-        // `self.binned` in-place without allocating a secondary particle scratch buffer.
-        for i in 0..n {
-            let qx = xs[i].to_f64() - spec.center_x;
-            let qy = ys[i].to_f64() - spec.center_y;
-            let u_real = (qx - spec.bbox_min_x) * inv_hx;
-            let v_real = (qy - spec.bbox_min_y) * inv_hy;
-            let (u0, _, _, _) = stencil_axis(u_real, spec.nx, spec.effective_order);
-            let (v0, _, _, _) = stencil_axis(v_real, spec.ny, spec.effective_order);
-            let bin = v0 * spec.nx + u0;
-            let dense = self.bin_dense[bin] as usize;
-            let pos = self.active_cursors[dense];
-            self.active_cursors[dense] = pos + 1;
-            self.binned[pos] = BinnedParticle {
-                orig_idx: i as u32,
-                qx,
-                qy,
-                u_real,
-                v_real,
-            };
-        }
-
-        // Clear only touched bins so next prepare() starts clean in O(active_bins).
-        for &bin in &self.active_bin_ids {
-            self.bin_counts[bin] = 0;
-        }
-    }
-
-    fn scatter_g_dual(&mut self, spec: &IbFftGridSpec) {
-        let order = spec.effective_order;
-        let nx = spec.nx;
-        let ny = spec.ny;
-        let pad_nx = spec.pad_nx;
-
-        for cell in &self.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut local_1 = [[0.0_f64; 4]; 4];
-            let mut local_x = [[0.0_f64; 4]; 4];
-            let mut local_y = [[0.0_f64; 4]; 4];
-
-            for p in &self.binned[cell.start..cell.end] {
-                let (_, _, wu, _) = stencil_axis(p.u_real, nx, order);
-                let (_, _, wv, _) = stencil_axis(p.v_real, ny, order);
-                for k in 0..len {
-                    let w_k = wv[k];
-                    for l in 0..len {
-                        let w = w_k * wu[l];
-                        local_1[k][l] += w;
-                        local_x[k][l] += w * p.qx;
-                        local_y[k][l] += w * p.qy;
-                    }
-                }
-            }
-
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    let idx = row_off + u_idx[l];
-                    self.grid_1_fft[idx].re += local_1[k][l];
-                    self.grid_xy_fft[idx].re += local_x[k][l];
-                    self.grid_xy_fft[idx].im += local_y[k][l];
-                }
-            }
-        }
     }
 }
