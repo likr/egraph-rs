@@ -36,7 +36,11 @@ fn parse_kk_options(
         cfg.eps = opt_f64_prop(options, "eps", cfg.eps)?;
         cfg.max_inner_iters = opt_usize_prop(options, "maxInnerIters", cfg.max_inner_iters)?;
         cfg.max_iterations = opt_maybe_usize_prop(options, "maxIterations")?;
+        cfg.hessian_det_tol = opt_f64_prop(options, "hessianDetTol", cfg.hessian_det_tol)?;
+        cfg.min_separation = opt_f64_prop(options, "minSeparation", cfg.min_separation)?;
+        cfg.max_newton_step = opt_f64_prop(options, "maxNewtonStep", cfg.max_newton_step)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, target))
 }
 

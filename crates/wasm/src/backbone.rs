@@ -10,7 +10,8 @@ use crate::csr_graph::JsGraph;
 use crate::enums::{BackboneLayoutMode as JsBackboneLayoutMode, SolverStatus};
 use crate::js_convert::{core_err_to_js, csr_f64_to_f32, set_js_prop};
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop_with_default,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -39,8 +40,10 @@ fn parse_backbone_config(options: &JsValue, ctx: &str) -> Result<BackboneConfig,
             cfg.layout_mode = m.into();
         }
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.weight_tie_eps = opt_f64_prop(options, "weightTieEps", cfg.weight_tie_eps)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 

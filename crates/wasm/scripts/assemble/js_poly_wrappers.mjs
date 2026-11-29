@@ -245,8 +245,8 @@ ArenaOctree3d.prototype.buildWeighted = function buildWeighted(coordsOrLayout, m
 
 export const DynamicKdTree = new Proxy(_DynamicKdTree, {
   construct(target, args) {
-    if (args.length === 1 && args[0] instanceof _LayoutNd) {
-      return target.fromLayoutNd(args[0]);
+    if ((args.length === 1 || args.length === 2) && args[0] instanceof _LayoutNd) {
+      return target.fromLayoutNd(args[0], args[1]);
     }
     return Reflect.construct(target, args);
   },

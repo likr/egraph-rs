@@ -11,6 +11,11 @@ export const solverEnumAndPrimaryTypeDecls = `export interface AmgPcgOptions {
   diagEps?: number | null;
   eigEps?: number | null;
   symTol?: number | null;
+  residualRecomputeInterval?: number | null;
+  stalledCoarsestSgsSweeps?: number | null;
+  smootherDiagEps?: number | null;
+  jacobiCoarsestMaxSweeps?: number | null;
+  jacobiCoarsestTol?: number | null;
   seed?: number | bigint | null;
   randomizeTies?: boolean | null;
   nearNullspace?: Float64Array | number[] | null;
@@ -22,6 +27,10 @@ export interface EffectiveResistanceOptions {
   weightsAreLengths?: boolean | null;
   exact?: boolean | null;
   exactMaxNodes?: number | null;
+  maxExactNodes?: number | null;
+  exactJacobiMaxSweeps?: number | null;
+  exactJacobiTol?: number | null;
+  linkResistanceEps?: number | null;
   eigEps?: number | null;
   relTol?: number | null;
   maxIterations?: number | null;
@@ -35,11 +44,13 @@ export interface ResistanceCurvatureFlowOptions extends EffectiveResistanceOptio
   hyperbolicThreshold?: number | null;
   sphericalThreshold?: number | null;
   torusStdThreshold?: number | null;
+  torusDegCvThreshold?: number | null;
 }
 
 export interface TsNetOptions {
   target?: TargetKind | null;
   backend?: TsNetBackend | null;
+  exactThreshold?: number | null;
   stageIterations?: readonly [number, number, number] | Uint32Array | number[] | null;
   learningRate?: number | null;
   learningRateDivisor?: number | null;
@@ -54,6 +65,11 @@ export interface TsNetOptions {
   momentum?: number | null;
   epsilonR?: number | null;
   theta?: number | null;
+  quadtreeMaxDepth?: number | null;
+  coincidentDistSq?: number | null;
+  minTotalZ?: number | null;
+  entropyMinDist?: number | null;
+  minLambdaSum?: number | null;
   power?: number | null;
   sigmaIters?: number | null;
   sigmaTolerance?: number | null;
@@ -173,11 +189,18 @@ export interface SparseBarrierDogOptions extends SparseBarrierOptions {
   degreeNormalize?: boolean | null;
   pExp?: number | null;
   epsPsd?: number | null;
+  epsSim?: number | null;
+  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;
   alpha?: number | null;
   betaFloor?: number | null;
+  powerIters?: number | null;
+  powerSafetyFactor?: number | null;
+  lanczosSteps?: number | null;
+  safetyFactor?: number | null;
+  lanczosSafetyFactor?: number | null;
 }
 
 export interface GuMapOptions {
@@ -192,6 +215,11 @@ export interface GuMapOptions {
   sigmaIters?: number | null;
   sigmaTolerance?: number | null;
   symmetricNegative?: boolean | null;
+  tier2Margin?: number | null;
+  minDistSqClamp?: number | null;
+  repulsiveDistSqEps?: number | null;
+  gradClamp?: number | null;
+  epsDist?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -204,11 +232,18 @@ export interface GuMapDogOptions extends GuMapOptions {
   degreeNormalize?: boolean | null;
   pExp?: number | null;
   epsPsd?: number | null;
+  epsSim?: number | null;
+  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;
   alpha?: number | null;
   betaFloor?: number | null;
+  powerIters?: number | null;
+  powerSafetyFactor?: number | null;
+  lanczosSteps?: number | null;
+  safetyFactor?: number | null;
+  lanczosSafetyFactor?: number | null;
 }
 
 export interface GuMapLandmarksOptions extends GuMapOptions {
@@ -232,6 +267,11 @@ export interface SpatialRefinerOptions {
   hingeFp?: boolean | null;
   minSepRatio?: number | null;
   wSep?: number | null;
+  maxWeightRatio?: number | null;
+  /** Non-negative integer <= Number.MAX_SAFE_INTEGER or non-negative bigint. */
+  exact2hopFloorWork?: number | bigint | null;
+  /** Non-negative integer <= Number.MAX_SAFE_INTEGER or non-negative bigint. */
+  exact2hopLinearFactor?: number | bigint | null;
   seed?: number | bigint | null;
 }
 
@@ -243,6 +283,7 @@ export interface StressMajorizationOptions {
   pcgTolerance?: number | null;
   pcgMaxIterations?: number | null;
   minNorm?: number | null;
+  backtrackAlphas?: Float64Array | number[] | null;
 }
 
 export interface KamadaKawaiOptions {
@@ -250,6 +291,9 @@ export interface KamadaKawaiOptions {
   eps?: number | null;
   maxInnerIters?: number | null;
   maxIterations?: number | null;
+  hessianDetTol?: number | null;
+  minSeparation?: number | null;
+  maxNewtonStep?: number | null;
 }
 
 export interface TFdpOptions {
@@ -259,6 +303,10 @@ export interface TFdpOptions {
   learningRate?: number | null;
   momentum?: number | null;
   theta?: number | null;
+  quadtreeMaxDepth?: number | null;
+  coincidentDistSq?: number | null;
+  minTotalZ?: number | null;
+  entropyMinDist?: number | null;
   alpha?: number | null;
   gamma?: number | null;
   rhoStart?: number | null;
@@ -284,11 +332,18 @@ export interface IbUmapOptions {
   cK?: number | null;
   repulsiveEps?: number | null;
   tauScale?: number | null;
+  tier2Margin?: number | null;
+  minDistSqClamp?: number | null;
+  epsDist?: number | null;
   hubDamping?: boolean | null;
   hubDampingMode?: IbUmapHubDamping | IbUmapHubDampingLike | null;
   hubEta?: Float64Array | number[] | null;
   normalizeAttractionByMedianRowSum?: boolean | null;
   theta?: number | null;
+  quadtreeMaxDepth?: number | null;
+  coincidentDistSq?: number | null;
+  minTotalZ?: number | null;
+  entropyMinDist?: number | null;
   sigmaIters?: number | null;
   sigmaTolerance?: number | null;
   degrees?: Uint32Array | number[] | null;
@@ -303,11 +358,18 @@ export interface IbUmapOptions {
   degreeNormalize?: boolean | null;
   pExp?: number | null;
   epsPsd?: number | null;
+  epsSim?: number | null;
+  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;
   alpha?: number | null;
   betaFloor?: number | null;
+  powerIters?: number | null;
+  powerSafetyFactor?: number | null;
+  lanczosSteps?: number | null;
+  safetyFactor?: number | null;
+  lanczosSafetyFactor?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -323,167 +385,8 @@ export interface SnapTFdpOptions {
   rhoPower?: number | null;
   degreeBeta?: number | null;
   boundedAttraction?: boolean | null;
+  maxAttrStep?: number | null;
+  maxRepStep?: number | null;
   seed?: number | bigint | null;
-}
-
-export interface ChebyshevDogKernelOptions {
-  t1?: number | null;
-  t2?: number | null;
-  alpha?: number | null;
-  betaFloor?: number | null;
-  degree?: number | null;
-  numLandmarks?: number | null;
-  minDegree?: number | null;
-  jlDim?: number | null;
-  epsPsd?: number | null;
-  lambdaMax?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface PacmapGraphOptions {
-  target?: TargetKind | null;
-  nNeighbors?: number | null;
-  mnRatio?: number | null;
-  fpRatio?: number | null;
-  phaseIterations?: readonly [number, number, number] | Uint32Array | number[] | null;
-  learningRate?: number | null;
-  keepAll1hop?: boolean | null;
-  max1hopPerNode?: number | null;
-  degreeWeightBeta?: number | null;
-  numLandmarks?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface ClassicalMdsOptions {
-  target?: TargetKind | null;
-  dims?: number | null;
-  eigEps?: number | null;
-  tol?: number | null;
-  maxSweeps?: number | null;
-}
-
-export interface PivotMdsGeneratorOptions {
-  target?: TargetKind | null;
-  dims?: number | null;
-  numPivots?: number | null;
-  minDegree?: number | null;
-  targetStd?: number | null;
-  pivots?: Uint32Array | number[] | null;
-  seed?: number | bigint | null;
-}
-
-export interface RdMdsGeneratorOptions {
-  target?: TargetKind | null;
-  dims?: number | null;
-  eigEps?: number | null;
-  tol?: number | null;
-  maxIterations?: number | null;
-  degreeNormalize?: boolean | null;
-  targetStd?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface KorenSpectralGeneratorOptions {
-  target?: TargetKind | null;
-  dims?: number | null;
-  targetStd?: number | null;
-  tol?: number | null;
-  maxIterations?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface DogVaradhanOptions {
-  degree?: number | null;
-  numLandmarks?: number | null;
-  minDegree?: number | null;
-  jlDim?: number | null;
-  lambdaMax?: number | null;
-  degreeNormalize?: boolean | null;
-  pExp?: number | null;
-  epsPsd?: number | null;
-  tCoarse?: number | null;
-  t1?: number | null;
-  t2?: number | null;
-  alpha?: number | null;
-  betaFloor?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface ChebyshevHeatSpmvOptions {
-  degree?: number | null;
-  lambdaMax?: number | null;
-  lanczosSteps?: number | null;
-  safetyFactor?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface ChebyshevDogJlOptions {
-  jlDim?: number | null;
-  degree?: number | null;
-  degreeNormalize?: boolean | null;
-  epsPsd?: number | null;
-  t1?: number | null;
-  t2?: number | null;
-  alpha?: number | null;
-  lambdaMax?: number | null;
-  lanczosSteps?: number | null;
-  safetyFactor?: number | null;
-  scaleVec?: Float64Array | number[] | null;
-  seed?: number | bigint | null;
-}
-
-export interface AnisotropicLaplacianOptions {
-  alpha?: number | null;
-  beta?: number | null;
-  degreeReg?: number | null;
-  degreeCap?: number | null;
-  reweightedDegreeNorm?: boolean | null;
-}
-
-export interface SpectralEigenOptions {
-  nModes?: number | null;
-  tol?: number | null;
-  maxIterations?: number | null;
-  maxSweeps?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface SpectralEmbeddingOptions {
-  dim?: number | null;
-  p?: number | null;
-  t?: number | null;
-  tol?: number | null;
-  maxIterations?: number | null;
-  eigEps?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface TwoHopModeOptions {
-  max2hopPerNode?: number | null;
-  mode?: TwoHopSamplingMode | null;
-  maxBridgeDegree?: number | null;
-  seed?: number | bigint | null;
-}
-
-export interface PerplexityOptions {
-  c?: number | null;
-  minPerplexity?: number | null;
-  maxPerplexity?: number | null;
-}
-
-export interface HybridAdaptiveKnnOptions {
-  kFactor?: number | null;
-  marginGap?: number | null;
-  coarseDim?: number | null;
-  rerankFactor?: number | null;
-  k?: number | null;
-  maxRowK?: number | null;
-}
-
-export interface KnnProbabilitiesOptions {
-  power?: number | null;
-  sigmaIters?: number | null;
-  sigmaTolerance?: number | null;
-  rowNormalize?: boolean | null;
 }
 `;

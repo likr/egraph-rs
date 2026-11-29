@@ -227,7 +227,7 @@ impl JsLayoutNd {
                 opt_f64_prop(options, "scale", 1.0)?,
             )
         } else {
-            (crate::js_convert::DEFAULT_SEED, 1.0)
+            (parse_seed_u64(&JsValue::UNDEFINED)?, 1.0)
         };
         let inner =
             LayoutNd::<f32>::init(num_nodes, d, seed_u64, scale_val).map_err(core_err_to_js)?;

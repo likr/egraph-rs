@@ -9,10 +9,10 @@ use wasm_bindgen::JsValue;
 
 use crate::csr_graph::JsGraph;
 use crate::enums::{StressMajorizationBackend, TargetKind};
-use crate::js_convert::{core_err_to_js, unsupported_err};
+use crate::js_convert::{core_err_to_js, parse_optional_f64_sequence, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_usize_prop, opt_target_kind,
-    opt_usize_prop,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_usize_prop,
+    opt_target_kind, opt_usize_prop,
 };
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -62,7 +62,13 @@ pub(crate) fn parse_stress_options(
         cfg.pcg_tolerance = opt_f64_prop(options, "pcgTolerance", cfg.pcg_tolerance)?;
         cfg.pcg_max_iterations = opt_maybe_usize_prop(options, "pcgMaxIterations")?;
         cfg.min_norm = opt_f64_prop(options, "minNorm", cfg.min_norm)?;
+        if let Some(alphas) =
+            parse_optional_f64_sequence(&get_prop(options, "backtrackAlphas")?, "backtrackAlphas")?
+        {
+            cfg.backtrack_alphas = alphas;
+        }
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, target, backend))
 }
 

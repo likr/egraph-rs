@@ -3,22 +3,17 @@
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, parse_rta_landmark_f64_sequence, parse_u32_sequence,
-    set_f64_prop, set_js_prop,
+    core_err_to_js, parse_rta_landmark_f64_sequence, parse_u32_sequence, set_f64_prop, set_js_prop,
 };
-use crate::js_options::{check_options_arg, opt_seed_prop, opt_usize_prop};
+use crate::js_options::{check_options_arg, opt_seed_prop_with_default, opt_usize_prop};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
 use egraph::metrics::{
-    RtaEvaluation, landmark_stratified_rta, landmark_stratified_rta_detail,
+    MetricConfig, RtaEvaluation, landmark_stratified_rta, landmark_stratified_rta_detail,
     landmark_stratified_rta_from_landmarks_f64,
 };
 use wasm_bindgen::prelude::*;
-
-const DEFAULT_RTA_NUM_LANDMARKS: usize = 64;
-const DEFAULT_RTA_NUM_TRIPLETS: usize = 1_000_000;
-const DEFAULT_RTA_MIN_DEGREE: usize = 2;
 
 /// Detailed result returned by `landmarkStratifiedRtaDetail` and `landmarkStratifiedRtaFromLandmarks`.
 #[wasm_bindgen(js_name = RtaEvaluation)]
@@ -71,25 +66,27 @@ impl JsRtaEvaluation {
 }
 
 fn parse_rta_options(options: &JsValue, ctx: &str) -> Result<(usize, usize, usize, u64), JsValue> {
-    let mut num_landmarks = DEFAULT_RTA_NUM_LANDMARKS;
-    let mut num_triplets = DEFAULT_RTA_NUM_TRIPLETS;
-    let mut min_degree = DEFAULT_RTA_MIN_DEGREE;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut num_landmarks = m_def.rta_num_landmarks;
+    let mut num_triplets = m_def.rta_num_triplets;
+    let mut min_degree = m_def.rta_min_degree;
+    let mut seed = m_def.rta_seed;
     if check_options_arg(options, ctx)? {
         num_landmarks = opt_usize_prop(options, "numLandmarks", num_landmarks)?;
         num_triplets = opt_usize_prop(options, "numTriplets", num_triplets)?;
         min_degree = opt_usize_prop(options, "minDegree", min_degree)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
     }
     Ok((num_landmarks, num_triplets, min_degree, seed))
 }
 
 fn parse_rta_landmark_options(options: &JsValue, ctx: &str) -> Result<(usize, u64), JsValue> {
-    let mut num_triplets = DEFAULT_RTA_NUM_TRIPLETS;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut num_triplets = m_def.rta_num_triplets;
+    let mut seed = m_def.rta_seed;
     if check_options_arg(options, ctx)? {
         num_triplets = opt_usize_prop(options, "numTriplets", num_triplets)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
     }
     Ok((num_triplets, seed))
 }

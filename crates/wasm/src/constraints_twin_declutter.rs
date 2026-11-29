@@ -20,6 +20,8 @@ fn parse_twin_declutter_config(
         cfg.r_cap_rel = opt_f64_prop(options, "rCapRel", cfg.r_cap_rel)?;
         cfg.min_pair_rel = opt_f64_prop(options, "minPairRel", cfg.min_pair_rel)?;
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
+        cfg.degenerate_diag_eps =
+            opt_f64_prop(options, "degenerateDiagEps", cfg.degenerate_diag_eps)?;
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)

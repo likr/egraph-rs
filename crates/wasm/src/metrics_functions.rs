@@ -3,22 +3,20 @@
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
+    core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
 };
-use crate::js_options::{check_options_arg, get_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop};
+use crate::js_options::{
+    check_options_arg, get_prop, opt_f64_prop, opt_seed_prop_with_default, opt_usize_prop,
+};
 use crate::layout_buffers::JsLayout2d;
 use crate::metrics_summaries::{JsAdjustedPatchNigDetail, JsPrismDistortion};
 use egraph::core::CoreError;
 use egraph::metrics::{
-    adjusted_patch_nig, adjusted_patch_nig_detail, adjusted_patch_nig_multiscale,
+    MetricConfig, adjusted_patch_nig, adjusted_patch_nig_detail, adjusted_patch_nig_multiscale,
     gabriel_graph_edges, ideal_edge_lengths, ideal_edge_lengths_with_unit, prism_distortion,
     prism_distortion_with_edges, relative_neighborhood_edges,
 };
 use wasm_bindgen::{JsCast, prelude::*};
-
-const DEFAULT_PATCH_NIG_RADIUS: usize = 8;
-const DEFAULT_PATCH_NIG_CANVAS_SIZE: usize = 2048;
-const DEFAULT_PATCH_NIG_PAD_FRAC: f64 = 0.04;
 
 fn parse_radii_prop(options: &JsValue) -> Result<Option<Vec<usize>>, JsValue> {
     let val = get_prop(options, "radii")?;
@@ -57,16 +55,17 @@ struct ParsedPatchNigOptions {
 }
 
 fn parse_patch_nig_options(options: &JsValue, ctx: &str) -> Result<ParsedPatchNigOptions, JsValue> {
-    let mut radius = DEFAULT_PATCH_NIG_RADIUS;
-    let mut canvas_size = DEFAULT_PATCH_NIG_CANVAS_SIZE;
-    let mut pad_frac = DEFAULT_PATCH_NIG_PAD_FRAC;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut radius = m_def.patch_nig_radius;
+    let mut canvas_size = m_def.patch_nig_canvas_size;
+    let mut pad_frac = m_def.patch_nig_pad_frac;
+    let mut seed = m_def.patch_nig_seed;
     let mut radii = None;
     if check_options_arg(options, ctx)? {
         radius = opt_usize_prop(options, "patchRadius", radius)?;
         canvas_size = opt_usize_prop(options, "canvasSize", canvas_size)?;
         pad_frac = opt_f64_prop(options, "padFrac", pad_frac)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
         radii = parse_radii_prop(options)?;
     }
     Ok(ParsedPatchNigOptions {

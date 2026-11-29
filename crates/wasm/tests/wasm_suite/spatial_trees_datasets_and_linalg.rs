@@ -30,7 +30,7 @@ fn spatial_trees_octree_and_kdtree() {
     ];
     let nd = JsLayoutNd::from_coords(4.0, 3.0, &pts3).unwrap();
 
-    let mut oct = JsArenaOctree3d::new();
+    let mut oct = JsArenaOctree3d::new(&JsValue::UNDEFINED).unwrap();
     oct.build_nd(&nd).unwrap();
     assert_eq!(oct.point_count(), 4);
     assert!(oct.node_count() >= 1);
@@ -60,7 +60,7 @@ fn spatial_trees_octree_and_kdtree() {
     oct.clear();
     assert_eq!(oct.point_count(), 0);
 
-    let kd = JsDynamicKdTree::from_layout_nd(&nd).unwrap();
+    let kd = JsDynamicKdTree::from_layout_nd(&nd, &JsValue::UNDEFINED).unwrap();
     assert_eq!(kd.dims(), 3);
     assert_eq!(kd.num_nodes(), 4);
     assert_eq!(kd.point(1.0).unwrap(), vec![1.0, 0.0, 0.0]);

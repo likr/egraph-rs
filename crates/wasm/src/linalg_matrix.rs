@@ -99,12 +99,12 @@ impl JsCsrMatrix {
         safety_factor: Option<f64>,
         seed: &JsValue,
     ) -> Result<f64, JsValue> {
-        let spec_cfg = SpectrumEstimateConfig::default();
-        let iters = parse_optional_usize(num_iters, spec_cfg.power_iters, "numIters")?;
-        let sf = safety_factor.unwrap_or(spec_cfg.power_safety_factor);
-        let s = parse_seed_u64(seed)?;
+        let mut spec_cfg = SpectrumEstimateConfig::default();
+        spec_cfg.power_iters = parse_optional_usize(num_iters, spec_cfg.power_iters, "numIters")?;
+        spec_cfg.power_safety_factor = safety_factor.unwrap_or(spec_cfg.power_safety_factor);
+        spec_cfg.seed = parse_seed_u64(seed)?;
         self.inner
-            .estimate_lambda_max(iters, sf, s)
+            .estimate_lambda_max_with_config(&spec_cfg)
             .map_err(core_err_to_js)
     }
 
@@ -116,12 +116,13 @@ impl JsCsrMatrix {
         safety_factor: Option<f64>,
         seed: &JsValue,
     ) -> Result<f64, JsValue> {
-        let spec_cfg = SpectrumEstimateConfig::default();
-        let steps = parse_optional_usize(num_steps, spec_cfg.lanczos_steps, "numSteps")?;
-        let sf = safety_factor.unwrap_or(spec_cfg.lanczos_safety_factor);
-        let s = parse_seed_u64(seed)?;
+        let mut spec_cfg = SpectrumEstimateConfig::default();
+        spec_cfg.lanczos_steps =
+            parse_optional_usize(num_steps, spec_cfg.lanczos_steps, "numSteps")?;
+        spec_cfg.lanczos_safety_factor = safety_factor.unwrap_or(spec_cfg.lanczos_safety_factor);
+        spec_cfg.seed = parse_seed_u64(seed)?;
         self.inner
-            .estimate_lambda_max_lanczos(steps, sf, s)
+            .estimate_lambda_max_lanczos_with_config(&spec_cfg)
             .map_err(core_err_to_js)
     }
 

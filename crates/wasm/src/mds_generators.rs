@@ -16,8 +16,8 @@ use crate::js_convert::{
     parse_u32_sequence, unsupported_err,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
-    opt_target_kind, opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop,
+    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -118,7 +118,8 @@ impl JsPivotMds {
             config.dims = opt_maybe_usize_prop(options, "dims")?;
             config.num_pivots = opt_usize_prop(options, "numPivots", config.num_pivots)?;
             config.min_degree = opt_usize_prop(options, "minDegree", config.min_degree)?;
-            config.seed = opt_seed_prop(options)?;
+            config.tile_nodes = opt_usize_prop(options, "tileNodes", config.tile_nodes)?;
+            config.seed = opt_seed_prop_with_default(options, config.seed)?;
             let ts_val = get_prop(options, "targetStd")?;
             if !ts_val.is_undefined() {
                 config.target_std = parse_optional_target_std(&ts_val)?;
@@ -128,6 +129,7 @@ impl JsPivotMds {
                 pivots = Some(parse_u32_sequence(&piv_val, "pivots")?);
             }
         }
+        config.validate().map_err(core_err_to_js)?;
         Ok(Self {
             target,
             config,
@@ -181,12 +183,14 @@ impl JsPivotMds {
             target = opt_target_kind(options, "MdsGenerator")?;
             reject_manifold_generator("PivotMds", target)?;
             config.dims = opt_maybe_usize_prop(options, "dims")?;
-            config.seed = opt_seed_prop(options)?;
+            config.tile_nodes = opt_usize_prop(options, "tileNodes", config.tile_nodes)?;
+            config.seed = opt_seed_prop_with_default(options, config.seed)?;
             let ts_val = get_prop(options, "targetStd")?;
             if !ts_val.is_undefined() {
                 config.target_std = parse_optional_target_std(&ts_val)?;
             }
         }
+        config.validate().map_err(core_err_to_js)?;
         Ok(Self {
             target,
             config,
@@ -354,7 +358,7 @@ impl JsRdMds {
             config.eig_eps = opt_f64_prop(options, "eigEps", config.eig_eps)?;
             config.tol = opt_f64_prop(options, "tol", config.tol)?;
             config.max_iters = opt_usize_prop(options, "maxIterations", config.max_iters)?;
-            config.seed = opt_seed_prop(options)?;
+            config.seed = opt_seed_prop_with_default(options, config.seed)?;
             config.degree_normalize =
                 opt_bool_prop(options, "degreeNormalize", config.degree_normalize)?;
             let ts_val = get_prop(options, "targetStd")?;
@@ -418,7 +422,15 @@ impl JsKorenSpectral {
             }
             config.tol = opt_f64_prop(options, "tol", config.tol)?;
             config.max_iters = opt_usize_prop(options, "maxIterations", config.max_iters)?;
-            config.seed = opt_seed_prop(options)?;
+            config.seed = opt_seed_prop_with_default(options, config.seed)?;
+        }
+        if !config.tol.is_finite() || config.tol <= 0.0 {
+            return Err(invalid_input_err(
+                "tol must be finite and strictly positive",
+            ));
+        }
+        if config.max_iters == 0 {
+            return Err(invalid_input_err("maxIterations must be >= 1"));
         }
         Ok(Self { target, config })
     }

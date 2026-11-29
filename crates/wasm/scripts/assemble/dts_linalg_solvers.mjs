@@ -164,6 +164,14 @@ export const linalgNeighborhoodDtsReplacements = [
     "export function computeKnnProbabilities(knn: KnnGraph, perplexities: Float64Array | number[], options?: KnnProbabilitiesOptions | null): SparseProbabilities;",
   ],
   [
+    /export function computeFuzzySimplicialSet\([^;]+\): SparseProbabilities;/,
+    "export function computeFuzzySimplicialSet(knn: KnnGraph, sigmaItersOrOptions?: number | FuzzySimplicialSetOptions | null, sigmaTolerance?: number | null, fuzzyThreshold?: number | null): SparseProbabilities;",
+  ],
+  [
+    /export function findAbParams\([^;]+\): Float64Array;/,
+    "export function findAbParams(minDist?: number | null, spread?: number | null, options?: FindAbParamsOptions | null): Float64Array;",
+  ],
+  [
     /export function buildRerankKnn\([^;]+\): KnnGraph;/,
     "export function buildRerankKnn(coords: Float64Array | number[], numNodes: number, dim: number, k: number, options?: { coarseDim?: number | null; rerankFactor?: number | null } | null): KnnGraph;",
   ],

@@ -76,6 +76,8 @@ export interface MaxentStressOptions {
   theta?: number | null;
   useBarnesHut?: boolean | null;
   epsSq?: number | null;
+  collapsedSpanEps?: number | null;
+  minNormSqSum?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -87,6 +89,9 @@ export interface GripOptions {
   edgeLength?: number | null;
   tempR?: number | null;
   tempS?: number | null;
+  minSeparationSqFactor?: number | null;
+  coincidentSqFactor?: number | null;
+  treemapPadding?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -102,6 +107,8 @@ export interface GemOptions {
   oscillationSensitivity?: number | null;
   rotationSensitivity?: number | null;
   perturbation?: number | null;
+  minDistSq?: number | null;
+  minNorm?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -111,6 +118,7 @@ export interface SelOptions {
   mapping?: SelWeightMapping | null;
   layoutBackend?: SelLayoutBackend | null;
   iterations?: number | null;
+  unassignedEntropySentinel?: number | null;
   seed?: number | bigint | null;
   frConfig?: FruchtermanReingoldOptions | null;
   tFdpConfig?: TFdpOptions | null;
@@ -125,6 +133,7 @@ export interface SfcOptions {
   curve?: SfcCurveKind | null;
   scale?: number | null;
   resolutionOrder?: number | null;
+  maxOrder?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -140,6 +149,8 @@ export interface YifanHuOptions {
   minCoarsenSize?: number | null;
   minCoarsenRatio?: number | null;
   convergenceTolerance?: number | null;
+  maxCoarsenLevels?: number | null;
+  prolongationJitterFactor?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -149,17 +160,28 @@ export interface PrismOptions {
   cgMaxIters?: number | null;
   cgTolerance?: number | null;
   padding?: number | null;
+  minEdgeDist?: number | null;
+  minWeightDist?: number | null;
+  innerMajorizationIters?: number | null;
+  overlapWeightBoost?: number | null;
+  ssorOmega?: number | null;
+  overlapMicroDistRatio?: number | null;
+  stallNoImproveStreak?: number | null;
   seed?: number | bigint | null;
 }
 
 export interface TwinDeclutterOptions {
+  epsRel?: number | null;
+  rFrac?: number | null;
+  rCapRel?: number | null;
+  minPairRel?: number | null;
   iterations?: number | null;
-  kNeighbors?: number | null;
-  minRelativeSeparation?: number | null;
-  stiffness?: number | null;
-  anchorWeight?: number | null;
-  stepScale?: number | null;
-  seed?: number | bigint | null;
+  degenerateDiagEps?: number | null;
+}
+
+export interface ConstraintProjectorOptions {
+  violationTol?: number | null;
+  splitLmTol?: number | null;
 }
 
 export interface SeparationConstraintLike {
@@ -176,6 +198,9 @@ export interface FdebOptions {
   iStep?: number | null;
   springK?: number | null;
   minimumEdgeCompatibility?: number | null;
+  minEdgeLen?: number | null;
+  minSegDist?: number | null;
+  maxSpringAlphaKp?: number | null;
 }
 
 export interface ProgressiveSolverLike<TLayout = AnyLayout | EdgePolylines> {

@@ -139,12 +139,13 @@ fn neighborhood_2hop_hybrid_knn_probabilities_fuzzy_and_varadhan() {
     assert!((total_rn - 1.0).abs() < 1e-10);
 
     // computeFuzzySimplicialSet
-    let fuzzy = js_compute_fuzzy_simplicial_set(&h_knn, None, None).expect("fuzzy set");
+    let fuzzy = js_compute_fuzzy_simplicial_set(&h_knn, &JsValue::UNDEFINED, None, None)
+        .expect("fuzzy set");
     assert_eq!(fuzzy.num_nodes(), 13);
     assert!(fuzzy.values().iter().all(|&w| w > 1e-7 && w <= 1.0));
 
     // findAbParams
-    let ab = js_find_ab_params(None, None).expect("findAbParams");
+    let ab = js_find_ab_params(None, None, &JsValue::UNDEFINED).expect("findAbParams");
     assert_eq!(ab.len(), 2);
     assert!((ab[0] - 1.577).abs() < 0.02);
     assert!((ab[1] - 0.895).abs() < 0.02);

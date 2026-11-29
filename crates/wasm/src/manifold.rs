@@ -7,8 +7,7 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsGraph;
 use crate::enums::ManifoldKind as JsManifoldKind;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
-    parse_seed_u64,
+    core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
 };
 use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, req_enum};
 use crate::layout_buffers::JsLayout2d;
@@ -67,7 +66,7 @@ impl JsManifoldLayout2d {
                 opt_f64_prop(options, "scale", 0.25)?,
             )
         } else {
-            (DEFAULT_SEED, 0.25)
+            (parse_seed_u64(&JsValue::UNDEFINED)?, 0.25)
         };
         let inner = ManifoldLayout2d::<f32>::init(m_kind, count, seed_u64, scale_val)
             .map_err(core_err_to_js)?;
@@ -161,7 +160,7 @@ impl JsManifoldLayout2d {
                 opt_seed_prop(options)?,
             )
         } else {
-            (0.25, DEFAULT_SEED)
+            (0.25, parse_seed_u64(&JsValue::UNDEFINED)?)
         };
         let inner = ManifoldLayout2d::<f32>::random_init(m_kind, count, scale_val, seed_u64)
             .map_err(core_err_to_js)?;
@@ -207,7 +206,13 @@ impl JsManifoldLayout2d {
         self.inner.aspect()
     }
 
-    /// Returns `{ scale, aspect }` metric parameters.
+    /// Returns the Poincaré boundary clamp epsilon (`> 0` and `< 0.5`).
+    #[wasm_bindgen(getter, js_name = poincareEps)]
+    pub fn poincare_eps(&self) -> f64 {
+        self.inner.poincare_eps()
+    }
+
+    /// Returns `{ scale, aspect, poincareEps }` metric parameters.
     pub fn metric(&self) -> Result<JsValue, JsValue> {
         let m = self.inner.metric();
         let obj = js_sys::Object::new();
@@ -223,7 +228,19 @@ impl JsManifoldLayout2d {
             &JsValue::from_f64(m.aspect),
         )
         .map_err(|e| invalid_input_err(format!("failed to set metric.aspect: {e:?}")))?;
+        js_sys::Reflect::set(
+            &obj,
+            &JsValue::from_str("poincareEps"),
+            &JsValue::from_f64(self.inner.poincare_eps()),
+        )
+        .map_err(|e| invalid_input_err(format!("failed to set metric.poincareEps: {e:?}")))?;
         Ok(obj.into())
+    }
+
+    /// Sets the Poincaré boundary clamp epsilon (`0 < eps < 0.5` in `f32`) without mutating coordinates.
+    #[wasm_bindgen(js_name = setPoincareEps)]
+    pub fn set_poincare_eps(&mut self, eps: f64) -> Result<(), JsValue> {
+        self.inner.set_poincare_eps(eps).map_err(core_err_to_js)
     }
 
     /// Sets the physical metric scale factor (`> 0`) without mutating stored coordinates.
@@ -328,6 +345,9 @@ impl JsManifoldLayout2d {
             ManifoldLayout2d::<f32>::from_layout(kind, soa).map_err(core_err_to_js)?;
         updated.set_scale(metric.scale).map_err(core_err_to_js)?;
         updated.set_aspect(metric.aspect).map_err(core_err_to_js)?;
+        updated
+            .set_poincare_eps(self.inner.poincare_eps())
+            .map_err(core_err_to_js)?;
         self.inner = updated;
         self.sync_shadow()
     }

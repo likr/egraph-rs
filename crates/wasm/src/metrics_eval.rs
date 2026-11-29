@@ -5,12 +5,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::enums::MetricTarget as JsMetricTarget;
 use crate::js_convert::{
-    DEFAULT_SEED, invalid_input_err, parse_optional_f32_sequence, parse_optional_f64_sequence,
-    parse_u32_sequence,
+    invalid_input_err, parse_optional_f32_sequence, parse_optional_f64_sequence, parse_u32_sequence,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_usize_prop,
-    req_enum,
+    check_options_arg, get_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
+    opt_usize_prop, req_enum,
 };
 
 pub(crate) fn parse_metric_targets(targets: &JsValue) -> Result<Vec<MetricTarget>, JsValue> {
@@ -52,7 +51,7 @@ pub(crate) fn parse_cluster_baseline_config(
     cfg.kmeans_max_iters = opt_usize_prop(options, "kmeansMaxIterations", cfg.kmeans_max_iters)?;
     let seed_val = get_prop(options, "seed")?;
     if !seed_val.is_undefined() && !seed_val.is_null() {
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.sprawlter_node_radius =
         opt_f64_prop(options, "sprawlterNodeRadius", cfg.sprawlter_node_radius)?;
@@ -82,7 +81,7 @@ pub(crate) fn parse_eval_options(
     let mut sprawlter_half_heights = None;
 
     if check_options_arg(options, "evaluateMetrics")? {
-        let seed_u64 = opt_seed_prop(options)?;
+        let seed_u64 = opt_seed_prop_with_default(options, cfg.sns_seed)?;
         cfg.sns_num_pivots = opt_usize_prop(options, "numPivots", cfg.sns_num_pivots)?;
         cfg.sns_seed = seed_u64;
         let samples = opt_usize_prop(options, "numSamples", cfg.crossing_num_samples)?;
@@ -100,6 +99,10 @@ pub(crate) fn parse_eval_options(
             opt_usize_prop(options, "canvasSize", cfg.patch_nig_canvas_size)?;
         cfg.patch_nig_pad_frac = opt_f64_prop(options, "padFrac", cfg.patch_nig_pad_frac)?;
         cfg.patch_nig_seed = seed_u64;
+        cfg.proximity_num_sectors =
+            opt_usize_prop(options, "proximityNumSectors", cfg.proximity_num_sectors)?;
+        cfg.distance_symmetry_tol =
+            opt_f64_prop(options, "distanceSymmetryTol", cfg.distance_symmetry_tol)?;
 
         let mut ca = ClusterAreaConfig::default();
         ca.g_max = opt_usize_prop(options, "gMax", ca.g_max)?;
@@ -108,6 +111,8 @@ pub(crate) fn parse_eval_options(
         ca.tau_frac = opt_f64_prop(options, "tauFrac", ca.tau_frac)?;
         ca.boundary_r95 = opt_f64_prop(options, "boundaryR95", ca.boundary_r95)?;
         ca.stevens_gamma = opt_f64_prop(options, "stevensGamma", ca.stevens_gamma)?;
+        ca.max_grid_bins = opt_usize_prop(options, "maxGridBins", ca.max_grid_bins)?;
+        ca.coh_dominance_min = opt_f64_prop(options, "cohDominanceMin", ca.coh_dominance_min)?;
         cfg.cluster_area = ca;
 
         let cb_nested = get_prop(options, "clusterBaselines")?;
@@ -134,9 +139,6 @@ pub(crate) fn parse_eval_options(
             &get_prop(options, "sprawlterHalfHeights")?,
             "sprawlterHalfHeights",
         )?;
-    } else {
-        let cb_cfg = ClusterBaselineConfig::default().with_seed(DEFAULT_SEED);
-        cfg = cfg.with_baseline_config(cb_cfg);
     }
 
     Ok(ParsedMetricEvalInputs {

@@ -8,7 +8,10 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsGraph;
 use crate::enums::SfcCurveKind as JsSfcCurveKind;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
-use crate::js_options::{check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop};
+use crate::js_options::{
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop_with_default,
+    opt_u32_prop,
+};
 use crate::layout_buffers::JsLayout2d;
 
 fn opt_maybe_u32_prop(obj: &JsValue, key: &str) -> Result<Option<u32>, JsValue> {
@@ -26,8 +29,9 @@ fn parse_pfs_prime_config(options: &JsValue, ctx: &str) -> Result<PfsPrimeConfig
     let mut cfg = PfsPrimeConfig::default();
     if check_options_arg(options, ctx)? {
         cfg.padding = opt_f64_prop(options, "padding", cfg.padding)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -110,7 +114,8 @@ impl JsSfcLayout {
             }
             cfg.scale = opt_f64_prop(options, "scale", cfg.scale)?;
             cfg.resolution_order = opt_maybe_u32_prop(options, "resolutionOrder")?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.max_order = opt_u32_prop(options, "maxOrder", cfg.max_order)?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
         cfg.validate().map_err(core_err_to_js)?;
         Ok(Self {

@@ -18,8 +18,8 @@ use crate::js_convert::{
     parse_u32_sequence, set_f64_prop,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop,
-    opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop,
+    opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -39,8 +39,10 @@ fn parse_cluster_refine_config(
             opt_usize_prop(options, "kmeansMaxIterations", cfg.kmeans_max_iters)?;
         cfg.shift_step = opt_f64_prop(options, "shiftStep", cfg.shift_step)?;
         cfg.margin = opt_f64_prop(options, "margin", cfg.margin)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.geom_eps = opt_f64_prop(options, "geomEps", cfg.geom_eps)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -230,12 +232,14 @@ impl JsGroupInABoxSolver {
                 opt_usize_prop(options, "intraIterations", cfg.intra_iterations)?;
             cfg.fd_iterations = opt_usize_prop(options, "fdIterations", cfg.fd_iterations)?;
             cfg.fit_bounds = opt_bool_prop(options, "fitBounds", cfg.fit_bounds)?;
+            cfg.geom_eps = opt_f64_prop(options, "geomEps", cfg.geom_eps)?;
             cluster_weights = parse_optional_f64_sequence(
                 &get_prop(options, "clusterWeights")?,
                 "clusterWeights",
             )?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = match cluster_weights {
             Some(ref cw) => GroupInABoxSolver::<f32>::with_cluster_weights(
                 graph.inner(),

@@ -9,18 +9,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, parse_non_negative_usize, set_f64_prop,
+    core_err_to_js, csr_f64_to_f32, parse_non_negative_usize, parse_seed_u64, set_f64_prop,
     set_js_prop,
 };
 use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop};
-
-const DEFAULT_WEIGHTED_AVG_DEGREE: usize = 4;
-const DEFAULT_MIN_WEIGHT: f64 = 0.1;
-const DEFAULT_MAX_WEIGHT: f64 = 1.0;
-const DEFAULT_DAG_EDGE_PROB: f64 = 0.35;
-const DEFAULT_SBM_P_INTRA: f64 = 0.5;
-const DEFAULT_SBM_P_INTER: f64 = 0.05;
-const DEFAULT_ICOSPHERE_SUBDIVISIONS: usize = 2;
 
 /// Static metadata describing a built-in benchmark dataset.
 #[wasm_bindgen(js_name = DatasetInfo)]
@@ -107,18 +99,13 @@ pub fn js_generate_weighted_graph(num_nodes: f64, options: &JsValue) -> Result<J
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     let (deg, min_w, max_w, seed_u64) = if check_options_arg(options, "generateWeightedGraph")? {
         (
-            opt_usize_prop(options, "avgDegree", DEFAULT_WEIGHTED_AVG_DEGREE)?,
-            opt_f64_prop(options, "minWeight", DEFAULT_MIN_WEIGHT)?,
-            opt_f64_prop(options, "maxWeight", DEFAULT_MAX_WEIGHT)?,
+            opt_usize_prop(options, "avgDegree", 4)?,
+            opt_f64_prop(options, "minWeight", 0.1)?,
+            opt_f64_prop(options, "maxWeight", 1.0)?,
             opt_seed_prop(options)?,
         )
     } else {
-        (
-            DEFAULT_WEIGHTED_AVG_DEGREE,
-            DEFAULT_MIN_WEIGHT,
-            DEFAULT_MAX_WEIGHT,
-            DEFAULT_SEED,
-        )
+        (4, 0.1, 1.0, parse_seed_u64(&JsValue::UNDEFINED)?)
     };
     let g64 = generate_weighted_graph(n, deg, min_w, max_w, seed_u64).map_err(core_err_to_js)?;
     Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
@@ -135,11 +122,11 @@ pub fn js_generate_layered_dag(
     let per_layer = parse_non_negative_usize(nodes_per_layer, "nodesPerLayer")?;
     let (edge_prob, seed_u64) = if check_options_arg(options, "generateLayeredDag")? {
         (
-            opt_f64_prop(options, "edgeProb", DEFAULT_DAG_EDGE_PROB)?,
+            opt_f64_prop(options, "edgeProb", 0.35)?,
             opt_seed_prop(options)?,
         )
     } else {
-        (DEFAULT_DAG_EDGE_PROB, DEFAULT_SEED)
+        (0.35, parse_seed_u64(&JsValue::UNDEFINED)?)
     };
     let g64 =
         generate_layered_dag(layers, per_layer, edge_prob, seed_u64).map_err(core_err_to_js)?;
@@ -152,12 +139,12 @@ pub fn js_generate_sbm_graph(block_sizes: &[u32], options: &JsValue) -> Result<J
     let sizes: Vec<usize> = block_sizes.iter().map(|&s| s as usize).collect();
     let (p_intra, p_inter, seed_u64) = if check_options_arg(options, "generateSbmGraph")? {
         (
-            opt_f64_prop(options, "pIntra", DEFAULT_SBM_P_INTRA)?,
-            opt_f64_prop(options, "pInter", DEFAULT_SBM_P_INTER)?,
+            opt_f64_prop(options, "pIntra", 0.5)?,
+            opt_f64_prop(options, "pInter", 0.05)?,
             opt_seed_prop(options)?,
         )
     } else {
-        (DEFAULT_SBM_P_INTRA, DEFAULT_SBM_P_INTER, DEFAULT_SEED)
+        (0.5, 0.05, parse_seed_u64(&JsValue::UNDEFINED)?)
     };
     let (g64, labels) =
         generate_sbm_graph(&sizes, p_intra, p_inter, seed_u64).map_err(core_err_to_js)?;
@@ -188,7 +175,7 @@ pub fn js_generate_spherical_icosphere(subdivisions: Option<f64>) -> Result<JsGr
     let sub = subdivisions
         .map(|s| parse_non_negative_usize(s, "subdivisions"))
         .transpose()?
-        .unwrap_or(DEFAULT_ICOSPHERE_SUBDIVISIONS);
+        .unwrap_or(2);
     let g64 = generate_spherical_icosphere(sub).map_err(core_err_to_js)?;
     Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }

@@ -31,7 +31,12 @@ fn parse_fdeb_config(options: &JsValue, ctx: &str) -> Result<FdebConfig, JsValue
             "minimumEdgeCompatibility",
             cfg.minimum_edge_compatibility,
         )?;
+        cfg.min_edge_len = opt_f64_prop(options, "minEdgeLen", cfg.min_edge_len)?;
+        cfg.min_seg_dist = opt_f64_prop(options, "minSegDist", cfg.min_seg_dist)?;
+        cfg.max_spring_alpha_kp =
+            opt_f64_prop(options, "maxSpringAlphaKp", cfg.max_spring_alpha_kp)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 

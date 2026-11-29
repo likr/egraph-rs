@@ -13,14 +13,11 @@ use crate::js_options::{
 };
 use crate::layout_buffers::JsLayout2d;
 
-const DEFAULT_GRID_SIZE: usize = 512;
-
 pub(crate) fn parse_screened_poisson_config(
     options: &JsValue,
     ctx: &str,
 ) -> Result<ScreenedPoissonConfig, JsValue> {
     let mut cfg = ScreenedPoissonConfig::default();
-    cfg.grid_size = DEFAULT_GRID_SIZE;
     if check_options_arg(options, ctx)? {
         if let Some(k) = opt_enum_prop::<DensityFieldKernel>(options, "kernel", ctx)? {
             cfg.kernel = k.into();

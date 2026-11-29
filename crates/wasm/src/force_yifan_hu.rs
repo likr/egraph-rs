@@ -11,8 +11,8 @@ use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_target_kind,
-    opt_usize_prop,
+    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -66,8 +66,16 @@ impl JsYifanHuSolver {
                 opt_f64_prop(options, "minCoarsenRatio", cfg.min_coarsen_ratio)?;
             cfg.convergence_tolerance =
                 opt_f64_prop(options, "convergenceTolerance", cfg.convergence_tolerance)?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.max_coarsen_levels =
+                opt_usize_prop(options, "maxCoarsenLevels", cfg.max_coarsen_levels)?;
+            cfg.prolongation_jitter_factor = opt_f64_prop(
+                options,
+                "prolongationJitterFactor",
+                cfg.prolongation_jitter_factor,
+            )?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = match target {
             TargetKind::Layout2d => YhInner::Dim2(
                 YifanHuSolver::<Layout2d<f32>, ForceBackend>::with_backend(

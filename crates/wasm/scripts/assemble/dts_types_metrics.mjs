@@ -72,6 +72,17 @@ export interface LayoutInitOptions {
     scale?: number | null;
 }
 
+export interface ArenaOctree3dOptions {
+    maxDepth?: number | null;
+    coincidentDistSq?: number | null;
+    entropyMinDist?: number | null;
+    traversalStackCap?: number | null;
+}
+
+export interface DynamicKdTreeOptions {
+    leafSize?: number | null;
+}
+
 export interface GenerateWeightedGraphOptions {
     avgDegree?: number | null;
     minWeight?: number | null;
@@ -213,6 +224,8 @@ export interface ClusterAreaFaithfulnessOptions {
     tauFrac?: number | null;
     boundaryR95?: number | null;
     stevensGamma?: number | null;
+    maxGridBins?: number | null;
+    cohDominanceMin?: number | null;
     nodeWeights?: Float64Array | Float32Array | number[] | null;
     clusterWeights?: Float64Array | Float32Array | number[] | null;
 }
@@ -269,6 +282,10 @@ export interface MetricConfigOptions extends ClusterBaselineOptions {
     tauFrac?: number | null;
     boundaryR95?: number | null;
     stevensGamma?: number | null;
+    proximityNumSectors?: number | null;
+    distanceSymmetryTol?: number | null;
+    maxGridBins?: number | null;
+    cohDominanceMin?: number | null;
     nodeWeights?: Float64Array | Float32Array | number[] | null;
     clusterWeights?: Float64Array | Float32Array | number[] | null;
     clusterBaselines?: ClusterBaselineOptions | null;
@@ -303,6 +320,7 @@ export interface SbmGraphResult {
 export interface ManifoldMetricRecord {
     scale: number;
     aspect: number;
+    poincareEps: number;
 }
 
 export type SpectralFilterTerm = [number, number];

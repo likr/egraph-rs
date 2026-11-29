@@ -112,12 +112,12 @@ export const forceOverlapDtsReplacements = [
     "export function declutterTwins2d(layout: Layout2d, options?: TwinDeclutterOptions | null): number;",
   ],
   [
-    /export function project1d\(coords: Float32Array, constraints: any\): void;/,
-    "export function project1d(coords: Float32Array, constraints: readonly (SeparationConstraint | SeparationConstraintLike)[]): void;",
+    /export function project1d\([^;]+\): void;/,
+    "export function project1d(coords: Float32Array, constraints: readonly (SeparationConstraint | SeparationConstraintLike)[], options?: ConstraintProjectorOptions | null): void;",
   ],
   [
-    /export function projectLayoutAxis\(layout: Layout2d, axis: any, constraints: any\): void;/,
-    "export function projectLayoutAxis(layout: Layout2d, axis: LayoutAxis, constraints: readonly (SeparationConstraint | SeparationConstraintLike)[]): void;",
+    /export function projectLayoutAxis\([^;]+\): void;/,
+    "export function projectLayoutAxis(layout: Layout2d, axis: LayoutAxis, constraints: readonly (SeparationConstraint | SeparationConstraintLike)[], options?: ConstraintProjectorOptions | null): void;",
   ],
   [
     /export function generateLayeredConstraints\([^;]+\): SeparationConstraint\[\];/,

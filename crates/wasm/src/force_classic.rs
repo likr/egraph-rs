@@ -13,7 +13,7 @@ use crate::enums::{
 use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
 use crate::js_options::{
     check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_bool_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_target_kind, opt_usize_prop,
+    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -23,18 +23,17 @@ use crate::solver_runner::{
     step_layout3d_in_place, step_nd_in_place,
 };
 
-pub(crate) const DEFAULT_BARNES_HUT_THETA: f64 = 1.2;
-
 pub(crate) fn parse_force_backend_for_target(
     target: TargetKind,
     options: &JsValue,
     has_opts: bool,
     solver_name: &str,
 ) -> Result<(bool, f64), JsValue> {
+    let default_theta = BarnesHut::default().theta();
     let theta = if has_opts {
-        opt_f64_prop(options, "theta", DEFAULT_BARNES_HUT_THETA)?
+        opt_f64_prop(options, "theta", default_theta)?
     } else {
-        DEFAULT_BARNES_HUT_THETA
+        default_theta
     };
     let backend_opt = if has_opts {
         opt_enum_prop::<JsForceBackend>(options, "backend", solver_name)?
@@ -134,8 +133,26 @@ impl JsLinLogSolver {
             cfg.edge_weight_influence =
                 opt_f64_prop(options, "edgeWeightInfluence", cfg.edge_weight_influence)?;
             cfg.max_displacement = opt_maybe_f64_prop(options, "maxDisplacement")?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.isolated_node_mass =
+                opt_f64_prop(options, "isolatedNodeMass", cfg.isolated_node_mass)?;
+            cfg.default_max_displacement_base = opt_f64_prop(
+                options,
+                "defaultMaxDisplacementBase",
+                cfg.default_max_displacement_base,
+            )?;
+            cfg.coulomb_eps_sq = opt_f64_prop(options, "coulombEpsSq", cfg.coulomb_eps_sq)?;
+            cfg.min_speed = opt_f64_prop(options, "minSpeed", cfg.min_speed)?;
+            cfg.max_speed = opt_f64_prop(options, "maxSpeed", cfg.max_speed)?;
+            cfg.quadtree_max_depth =
+                opt_usize_prop(options, "quadtreeMaxDepth", cfg.quadtree_max_depth)?;
+            cfg.quadtree_coincident_dist_sq = opt_f64_prop(
+                options,
+                "quadtreeCoincidentDistSq",
+                cfg.quadtree_coincident_dist_sq,
+            )?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = match target {
             TargetKind::Layout2d => LinLogInner::Dim2(
                 LinLogSolver::<Layout2d<f32>, ForceBackend>::with_backend(

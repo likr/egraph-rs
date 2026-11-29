@@ -10,7 +10,8 @@ use crate::csr_graph::JsGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop_with_default, opt_u128_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -190,8 +191,17 @@ impl JsSpatialIntruderRefiner {
             cfg.hinge_fp = opt_bool_prop(options, "hingeFp", cfg.hinge_fp)?;
             cfg.min_sep_ratio = opt_f64_prop(options, "minSepRatio", cfg.min_sep_ratio)?;
             cfg.w_sep = opt_f64_prop(options, "wSep", cfg.w_sep)?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.max_weight_ratio = opt_f64_prop(options, "maxWeightRatio", cfg.max_weight_ratio)?;
+            cfg.exact_2hop_floor_work =
+                opt_u128_prop(options, "exact2hopFloorWork", cfg.exact_2hop_floor_work)?;
+            cfg.exact_2hop_linear_factor = opt_u128_prop(
+                options,
+                "exact2hopLinearFactor",
+                cfg.exact_2hop_linear_factor,
+            )?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
 
         let inner =
             SpatialIntruderRefiner::<f32>::new(graph.inner(), cfg).map_err(core_err_to_js)?;

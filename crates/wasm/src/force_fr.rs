@@ -2,16 +2,15 @@
 //! supporting Policy 1A + Option 1 `(target, backend)` dispatch across 2D, 3D, N-D, and manifolds.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
-use egraph::layout::force::Exact;
+use egraph::layout::force::{BarnesHut as ForceBarnesHut, Exact};
 use egraph::layout::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::enums::{FrBackend as JsFrBackend, SolverStatus, TargetKind};
-use crate::force_classic::DEFAULT_BARNES_HUT_THETA;
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
     opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
@@ -43,8 +42,18 @@ pub(crate) fn parse_fr_config(
         cfg.area = opt_maybe_f64_prop(options, "area")?;
         cfg.initial_temperature = opt_maybe_f64_prop(options, "initialTemperature")?;
         cfg.gravity = opt_f64_prop(options, "gravity", cfg.gravity)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.coincident_dist_sq = opt_f64_prop(options, "coincidentDistSq", cfg.coincident_dist_sq)?;
+        cfg.coincident_perturb_dist = opt_f64_prop(
+            options,
+            "coincidentPerturbDist",
+            cfg.coincident_perturb_dist,
+        )?;
+        cfg.bh_eps_sq = opt_f64_prop(options, "bhEpsSq", cfg.bh_eps_sq)?;
+        cfg.gravity_anchor_limit =
+            opt_usize_prop(options, "gravityAnchorLimit", cfg.gravity_anchor_limit)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -76,10 +85,11 @@ impl JsFruchtermanReingoldSolver {
         } else {
             TargetKind::Layout2d
         };
+        let default_theta = ForceBarnesHut::default().theta();
         let theta = if has_opts {
-            opt_f64_prop(options, "theta", DEFAULT_BARNES_HUT_THETA)?
+            opt_f64_prop(options, "theta", default_theta)?
         } else {
-            DEFAULT_BARNES_HUT_THETA
+            default_theta
         };
         let backend_opt = if has_opts {
             opt_enum_prop::<JsFrBackend>(options, "backend", "FruchtermanReingoldSolver")?

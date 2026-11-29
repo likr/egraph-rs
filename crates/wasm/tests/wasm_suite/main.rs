@@ -2,6 +2,7 @@ mod util;
 
 mod coarsen_backbone_and_hde;
 mod community_clustering_and_backbone;
+mod config_options_and_validation;
 mod conformal_and_spectral;
 mod csr_and_layout_buffers;
 mod force_multilevel_and_classic_solvers;

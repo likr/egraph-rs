@@ -11,10 +11,12 @@ use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
 use wasm_bindgen::{JsCast, prelude::*};
 
 use crate::enums::{TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode};
-use crate::js_convert::{invalid_input_err, parse_non_negative_usize, unsupported_err};
+use crate::js_convert::{
+    core_err_to_js, invalid_input_err, parse_non_negative_usize, unsupported_err,
+};
 use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
-    opt_maybe_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    opt_maybe_f64_prop, opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
@@ -211,54 +213,64 @@ pub(crate) fn parse_tsnet_options(
     } else {
         default_exact_threshold
     };
-    let theta = if has_opts {
-        opt_f64_prop(options, "theta", NeighborBarnesHut::default().theta)?
-    } else {
-        NeighborBarnesHut::default().theta
-    };
+    let mut bh_cfg = NeighborBarnesHut::default();
+    let mut exact_cfg = NeighborExact::default();
     let ibfft_cfg = if has_opts {
+        bh_cfg.theta = opt_f64_prop(options, "theta", bh_cfg.theta)?;
+        bh_cfg.quadtree_max_depth =
+            opt_usize_prop(options, "quadtreeMaxDepth", bh_cfg.quadtree_max_depth)?;
+        bh_cfg.coincident_dist_sq =
+            opt_f64_prop(options, "coincidentDistSq", bh_cfg.coincident_dist_sq)?;
+        exact_cfg.min_total_z = opt_f64_prop(options, "minTotalZ", exact_cfg.min_total_z)?;
+        exact_cfg.entropy_min_dist =
+            opt_f64_prop(options, "entropyMinDist", exact_cfg.entropy_min_dist)?;
         parse_ibfft_from_options(options)?
     } else {
         Default::default()
     };
+    bh_cfg.validate().map_err(core_err_to_js)?;
+    exact_cfg.validate().map_err(core_err_to_js)?;
 
     let backend_choice = match (target, backend_opt) {
         (TargetKind::Layout2d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto2d)) => {
-            TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(
-                Auto2d::new()
-                    .with_exact_threshold(exact_threshold)
-                    .with_ibfft(ibfft_cfg),
-            ))
+            let auto2d = Auto2d::new()
+                .with_exact_threshold(exact_threshold)
+                .with_ibfft(ibfft_cfg);
+            auto2d.validate().map_err(core_err_to_js)?;
+            TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(auto2d))
         }
         (TargetKind::Layout2d, Some(TsNetBackend::Exact)) => {
-            TsNetBackendChoice::Dim2(TsNetBackend2d::Exact(NeighborExact::new()))
+            TsNetBackendChoice::Dim2(TsNetBackend2d::Exact(exact_cfg))
         }
         (TargetKind::Layout2d, Some(TsNetBackend::BarnesHut)) => {
-            TsNetBackendChoice::Dim2(TsNetBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
+            TsNetBackendChoice::Dim2(TsNetBackend2d::BarnesHut(bh_cfg))
         }
         (TargetKind::Layout2d, Some(TsNetBackend::FitFft)) => {
-            TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(FitFft::new().with_ibfft(ibfft_cfg)))
+            let fit_fft = FitFft::new().with_ibfft(ibfft_cfg);
+            fit_fft.validate().map_err(core_err_to_js)?;
+            TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(fit_fft))
         }
-        (TargetKind::Layout2d, Some(TsNetBackend::LinearFft)) => TsNetBackendChoice::Dim2(
-            TsNetBackend2d::LinearFft(LinearFft::new().with_ibfft(ibfft_cfg)),
-        ),
+        (TargetKind::Layout2d, Some(TsNetBackend::LinearFft)) => {
+            let lin_fft = LinearFft::new().with_ibfft(ibfft_cfg);
+            lin_fft.validate().map_err(core_err_to_js)?;
+            TsNetBackendChoice::Dim2(TsNetBackend2d::LinearFft(lin_fft))
+        }
         (TargetKind::Layout2d, Some(TsNetBackend::Auto3d)) => {
             return Err(unsupported_err(
                 "TsNetSolver target Layout2d does not support TsNetBackend.Auto3d; use Auto2d",
             ));
         }
         (TargetKind::Layout3d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto3d)) => {
-            TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(
-                Auto3d::new()
-                    .with_exact_threshold(exact_threshold)
-                    .with_theta(theta),
-            ))
+            let mut auto3d = Auto3d::new().with_exact_threshold(exact_threshold);
+            auto3d.barnes_hut = bh_cfg;
+            auto3d.validate().map_err(core_err_to_js)?;
+            TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(auto3d))
         }
         (TargetKind::Layout3d, Some(TsNetBackend::Exact)) => {
-            TsNetBackendChoice::Dim3(TsNetBackend3d::Exact(NeighborExact::new()))
+            TsNetBackendChoice::Dim3(TsNetBackend3d::Exact(exact_cfg))
         }
         (TargetKind::Layout3d, Some(TsNetBackend::BarnesHut)) => {
-            TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
+            TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(bh_cfg))
         }
         (TargetKind::Layout3d, Some(b)) => {
             return Err(unsupported_err(format!(
@@ -266,7 +278,7 @@ pub(crate) fn parse_tsnet_options(
             )));
         }
         (TargetKind::LayoutNd, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
-            TsNetBackendChoice::DimN(NeighborExact::new())
+            TsNetBackendChoice::DimN(exact_cfg)
         }
         (TargetKind::LayoutNd, Some(b)) => {
             return Err(unsupported_err(format!(
@@ -274,7 +286,7 @@ pub(crate) fn parse_tsnet_options(
             )));
         }
         (TargetKind::Manifold2d, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
-            TsNetBackendChoice::Manifold(NeighborExact::new())
+            TsNetBackendChoice::Manifold(exact_cfg)
         }
         (TargetKind::Manifold2d, Some(b)) => {
             return Err(unsupported_err(format!(
@@ -340,8 +352,10 @@ pub(crate) fn parse_tsnet_options(
         cfg.final_lr_floor = opt_f64_prop(options, "finalLrFloor", cfg.final_lr_floor)?;
         cfg.alpha_update_interval =
             opt_usize_prop(options, "alphaUpdateInterval", cfg.alpha_update_interval)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.min_lambda_sum = opt_f64_prop(options, "minLambdaSum", cfg.min_lambda_sum)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
 
     Ok((cfg, target, backend_choice))
 }

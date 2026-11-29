@@ -8,9 +8,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::enums::{SgdScheduleKind as JsSgdScheduleKind, SolverStatus, TargetKind};
-use crate::js_convert::{core_err_to_js, unsupported_err};
+use crate::js_convert::{core_err_to_js, parse_seed_u64, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
     opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
@@ -28,7 +28,7 @@ pub(crate) fn parse_sgd_schedule_options(
     ctx: &str,
 ) -> Result<(SgdScheduleConfig, u64, TargetKind), JsValue> {
     let mut cfg = SgdScheduleConfig::default();
-    let mut seed = crate::js_convert::DEFAULT_SEED;
+    let mut seed = parse_seed_u64(&JsValue::UNDEFINED)?;
     let mut target = TargetKind::Layout2d;
     if check_options_arg(options, ctx)? {
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
@@ -38,9 +38,10 @@ pub(crate) fn parse_sgd_schedule_options(
         }
         cfg.step_scale = opt_f64_prop(options, "stepScale", cfg.step_scale)?;
         cfg.max_mu = opt_maybe_f64_prop(options, "maxMu")?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
         target = opt_target_kind(options, ctx)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, seed, target))
 }
 

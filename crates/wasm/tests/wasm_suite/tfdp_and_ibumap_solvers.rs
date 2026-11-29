@@ -172,7 +172,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
 
     // fromKnn and fromFuzzySet (with and without explicit degrees)
     let knn = js_build_pure_2hop_knn(&grid).unwrap().knn();
-    let fuzzy = js_compute_fuzzy_simplicial_set(&knn, None, None).unwrap();
+    let fuzzy = js_compute_fuzzy_simplicial_set(&knn, &JsValue::UNDEFINED, None, None).unwrap();
     let opts = make_opts(&[
         ("backend", enum_js(FieldRepulsionBackend::BarnesHut as u32)),
         ("iterations", JsValue::from_f64(6.0)),

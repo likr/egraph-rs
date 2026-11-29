@@ -23,8 +23,6 @@ use crate::tsnet_options::{
     TsNetBackendChoice, parse_tsnet_options, tsnet_resolved_backend_2d, tsnet_resolved_backend_3d,
 };
 
-const DEFAULT_UNIFORM_PERPLEXITY: f64 = 30.0;
-
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum TsNetInner {
@@ -205,9 +203,9 @@ impl JsTsNetSolver {
         let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.fromKnn")?;
         let has_opts = check_options_arg(options, "TsNetSolver.fromKnn")?;
         let uni = if has_opts {
-            opt_f64_prop(options, "uniformPerplexity", DEFAULT_UNIFORM_PERPLEXITY)?
+            opt_f64_prop(options, "uniformPerplexity", 30.0)?
         } else {
-            DEFAULT_UNIFORM_PERPLEXITY
+            30.0
         };
         let perplexities: Option<Vec<f64>> = if has_opts {
             let p_val = get_prop(options, "perplexities")?;
@@ -274,9 +272,9 @@ impl JsTsNetSolver {
             30
         };
         let uni = if has_opts {
-            opt_f64_prop(options, "uniformPerplexity", DEFAULT_UNIFORM_PERPLEXITY)?
+            opt_f64_prop(options, "uniformPerplexity", 30.0)?
         } else {
-            DEFAULT_UNIFORM_PERPLEXITY
+            30.0
         };
         let g = graph.inner();
         let inner = match backend {

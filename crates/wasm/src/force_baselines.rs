@@ -13,12 +13,11 @@ use crate::enums::{
     FieldRepulsionBackend, FrBackend as JsFrBackend, SelLayoutBackend as JsSelLayoutBackend,
     SelWeightMapping as JsSelWeightMapping, SolverStatus, TargetKind,
 };
-use crate::force_classic::DEFAULT_BARNES_HUT_THETA;
 use crate::force_fr::parse_fr_config;
 use crate::js_convert::{core_err_to_js, invalid_input_err, unsupported_err};
 use crate::js_options::{
     check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_bool_prop,
-    opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop, opt_usize_prop,
+    opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
@@ -54,8 +53,11 @@ impl JsGemSolver {
             )?;
             cfg.rotation_sensitivity = opt_maybe_f64_prop(options, "rotationSensitivity")?;
             cfg.perturbation = opt_f64_prop(options, "perturbation", cfg.perturbation)?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.min_dist_sq = opt_f64_prop(options, "minDistSq", cfg.min_dist_sq)?;
+            cfg.min_norm = opt_f64_prop(options, "minNorm", cfg.min_norm)?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = GemSolver::<f32>::new(graph.inner(), cfg).map_err(core_err_to_js)?;
         Ok(Self { inner })
     }
@@ -138,7 +140,7 @@ fn parse_sel_fr_config(
 ) -> Result<(FruchtermanReingoldConfig, FrBackend), JsValue> {
     let cfg = parse_fr_config(fr_val, "SelLayoutSolver.frConfig")?;
     ensure_sel_subconfig_target_2d(fr_val, "SelLayoutSolver.frConfig")?;
-    let theta = opt_f64_prop(fr_val, "theta", DEFAULT_BARNES_HUT_THETA)?;
+    let theta = opt_f64_prop(fr_val, "theta", ForceBarnesHut::default().theta())?;
     ForceBarnesHut::new(theta)
         .validate()
         .map_err(core_err_to_js)?;
@@ -259,7 +261,12 @@ impl JsSelLayoutSolver {
                 cfg.layout_backend = b.into();
             }
             cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.unassigned_entropy_sentinel = opt_f64_prop(
+                options,
+                "unassignedEntropySentinel",
+                cfg.unassigned_entropy_sentinel,
+            )?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
             let fr_val = get_prop(options, "frConfig")?;
             if !fr_val.is_undefined() && !fr_val.is_null() {
                 let (fr_cfg, fr_backend) = parse_sel_fr_config(&fr_val)?;
@@ -273,6 +280,7 @@ impl JsSelLayoutSolver {
                     .with_t_fdp_backend(tfdp_backend);
             }
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = SelLayoutSolver::<f32>::new(graph.inner(), cfg).map_err(core_err_to_js)?;
         Ok(Self { inner })
     }

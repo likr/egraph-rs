@@ -15,17 +15,12 @@ use crate::enums::{
     CoarseDistanceBackend as JsCoarseDistanceBackend,
     CoarseEdgeLengthMode as JsCoarseEdgeLengthMode,
 };
-use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, ffi_err_to_js, invalid_input_err,
-};
+use crate::js_convert::{core_err_to_js, csr_f64_to_f32, ffi_err_to_js, invalid_input_err};
 use crate::js_options::{
-    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
-    opt_usize_prop,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
-
-const DEFAULT_JITTER_SCALE: f64 = 0.5;
-const DEFAULT_GAMMA_TETHER: f64 = 0.5;
 
 fn parse_coarse_louvain_config(
     options: &JsValue,
@@ -40,7 +35,7 @@ fn parse_coarse_louvain_config(
         cfg.min_modularity_gain =
             opt_f64_prop(options, "minModularityGain", cfg.min_modularity_gain)?;
         cfg.max_outer_rounds = opt_usize_prop(options, "maxOuterRounds", cfg.max_outer_rounds)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
@@ -189,11 +184,12 @@ pub fn js_project_clustered_layout_with_radii(
     cluster_radii: &[f64],
     options: &JsValue,
 ) -> Result<JsLayout2d, JsValue> {
-    let mut j_scale = DEFAULT_JITTER_SCALE;
-    let mut seed_u64 = DEFAULT_SEED;
+    let cb_def = CoarseBackboneConfig::default();
+    let mut j_scale = cb_def.jitter_scale;
+    let mut seed_u64 = cb_def.seed;
     if check_options_arg(options, "projectClusteredLayoutWithRadii")? {
         j_scale = opt_f64_prop(options, "jitterScale", j_scale)?;
-        seed_u64 = opt_seed_prop(options)?;
+        seed_u64 = opt_seed_prop_with_default(options, seed_u64)?;
     }
     let coarse_soa = coarse_layout.inner().to_layout2d();
     let fine = project_clustered_layout_with_radii(
@@ -216,10 +212,11 @@ pub fn js_align_clustered_centroids(
     node_to_coarse: &[u32],
     options: &JsValue,
 ) -> Result<(), JsValue> {
+    let default_tether = CoarseBackboneConfig::default().gamma_tether;
     let tether = if check_options_arg(options, "alignClusteredCentroids")? {
-        opt_f64_prop(options, "gammaTether", DEFAULT_GAMMA_TETHER)?
+        opt_f64_prop(options, "gammaTether", default_tether)?
     } else {
-        DEFAULT_GAMMA_TETHER
+        default_tether
     };
     let mut fine_soa = fine_layout.inner().to_layout2d();
     let coarse_soa = coarse_layout.inner().to_layout2d();

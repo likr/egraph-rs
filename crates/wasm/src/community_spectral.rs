@@ -8,16 +8,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, parse_optional_usize, parse_seed_u64, set_f64_prop, set_js_prop,
+    core_err_to_js, parse_optional_usize, parse_seed_u64_with_default, set_f64_prop, set_js_prop,
 };
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop};
-
-const DEFAULT_KMEANS_MAX_ITERS: usize = 100;
-const DEFAULT_KMEANS_TOL: f64 = 1e-4;
-const DEFAULT_SPECTRAL_K: usize = 2;
-const DEFAULT_SPECTRAL_MAX_EIGEN_ITERS: usize = 300;
-const DEFAULT_SPECTRAL_EIGEN_TOL: f64 = 1e-4;
-const DEFAULT_LPA_MAX_ITERS: usize = 100;
+use crate::js_options::{
+    check_options_arg, opt_f64_prop, opt_seed_prop_with_default, opt_usize_prop,
+};
 
 /// Output of `labelPropagation`.
 #[wasm_bindgen(js_name = LabelPropagationResult)]
@@ -139,12 +134,6 @@ pub fn js_spectral_clustering(
     options: &JsValue,
 ) -> Result<JsSpectralClusteringResult, JsValue> {
     let mut cfg = SpectralClusteringConfig::default();
-    cfg.k = DEFAULT_SPECTRAL_K;
-    cfg.max_eigen_iterations = DEFAULT_SPECTRAL_MAX_EIGEN_ITERS;
-    cfg.eigen_tol = DEFAULT_SPECTRAL_EIGEN_TOL;
-    cfg.kmeans_max_iterations = DEFAULT_KMEANS_MAX_ITERS;
-    cfg.kmeans_tol = DEFAULT_KMEANS_TOL;
-    cfg.seed = DEFAULT_SEED;
     if check_options_arg(options, "spectralClustering")? {
         cfg.k = opt_usize_prop(options, "k", cfg.k)?;
         cfg.max_eigen_iterations =
@@ -153,7 +142,7 @@ pub fn js_spectral_clustering(
         cfg.kmeans_max_iterations =
             opt_usize_prop(options, "kmeansMaxIterations", cfg.kmeans_max_iterations)?;
         cfg.kmeans_tol = opt_f64_prop(options, "kmeansTol", cfg.kmeans_tol)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     let inner = spectral_clustering(graph.inner(), &cfg).map_err(core_err_to_js)?;
     Ok(JsSpectralClusteringResult { inner })
@@ -167,9 +156,8 @@ pub fn js_label_propagation(
     seed: &JsValue,
 ) -> Result<JsLabelPropagationResult, JsValue> {
     let mut cfg = LabelPropagationConfig::default();
-    cfg.max_iterations =
-        parse_optional_usize(max_iterations, DEFAULT_LPA_MAX_ITERS, "maxIterations")?;
-    cfg.seed = parse_seed_u64(seed)?;
+    cfg.max_iterations = parse_optional_usize(max_iterations, cfg.max_iterations, "maxIterations")?;
+    cfg.seed = parse_seed_u64_with_default(seed, cfg.seed)?;
     let inner = label_propagation(graph.inner(), &cfg).map_err(core_err_to_js)?;
     Ok(JsLabelPropagationResult { inner })
 }

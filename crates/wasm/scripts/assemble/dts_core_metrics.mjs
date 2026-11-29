@@ -63,6 +63,10 @@ const coreClassDtsReplacements = [
     "$1static init(n: number, dims: number, options?: LayoutInitOptions | null): LayoutNd;",
   ],
   [
+    /(export class ArenaOctree3d \{[\s\S]*?)constructor\([^;]*\);/,
+    "$1constructor(options?: ArenaOctree3dOptions | null);",
+  ],
+  [
     /(export class ArenaOctree3d \{[\s\S]*?)_buildFlat\([^;]+\): void;/,
     "$1build(coordsOrLayout: Float32Array | number[] | Layout3d | LayoutNd): void;\n    buildWeighted(coordsOrLayout: Float32Array | number[] | Layout3d | LayoutNd, masses: Float64Array | number[]): void;\n    _buildFlat(coords: Float32Array | number[]): void;",
   ],
@@ -91,8 +95,16 @@ const coreClassDtsReplacements = [
     "export function generateLayeredDag(numLayers: number, nodesPerLayer: number, options?: GenerateLayeredDagOptions | null): Graph;",
   ],
   [
+    /(export class DynamicKdTree \{[\s\S]*?)static fromLayoutNd\([^;]+\): DynamicKdTree;/,
+    "$1static fromLayoutNd(layout: LayoutNd, options?: DynamicKdTreeOptions | null): DynamicKdTree;",
+  ],
+  [
+    /(export class DynamicKdTree \{[\s\S]*?)static fromFlat\([^;]+\): DynamicKdTree;/,
+    "$1static fromFlat(coords: Float32Array | number[], n: number, dims: number, options?: DynamicKdTreeOptions | null): DynamicKdTree;",
+  ],
+  [
     /(export class DynamicKdTree \{[\s\S]*?)constructor\([^;]+\);/,
-    "$1constructor(layout: LayoutNd);\n    constructor(coords: Float32Array | number[], n: number, dims: number);",
+    "$1constructor(layout: LayoutNd, options?: DynamicKdTreeOptions | null);\n    constructor(coords: Float32Array | number[], n: number, dims: number, options?: DynamicKdTreeOptions | null);",
   ],
   [
     /(export class DynamicKdTree \{[\s\S]*?)kNearest\([^;]+\): Array<any>;/,

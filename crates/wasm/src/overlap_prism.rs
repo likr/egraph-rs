@@ -6,7 +6,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::enums::SolverStatus;
 use crate::js_convert::core_err_to_js;
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop};
+use crate::js_options::{
+    check_options_arg, opt_f64_prop, opt_seed_prop_with_default, opt_usize_prop,
+};
 use crate::layout_buffers::JsLayout2d;
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
 
@@ -18,8 +20,26 @@ fn parse_prism_config(options: &JsValue) -> Result<PrismConfig, JsValue> {
         cfg.cg_max_iters = opt_usize_prop(options, "cgMaxIters", cfg.cg_max_iters)?;
         cfg.cg_tolerance = opt_f64_prop(options, "cgTolerance", cfg.cg_tolerance)?;
         cfg.padding = opt_f64_prop(options, "padding", cfg.padding)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.min_edge_dist = opt_f64_prop(options, "minEdgeDist", cfg.min_edge_dist)?;
+        cfg.min_weight_dist = opt_f64_prop(options, "minWeightDist", cfg.min_weight_dist)?;
+        cfg.inner_majorization_iters = opt_usize_prop(
+            options,
+            "innerMajorizationIters",
+            cfg.inner_majorization_iters,
+        )?;
+        cfg.overlap_weight_boost =
+            opt_f64_prop(options, "overlapWeightBoost", cfg.overlap_weight_boost)?;
+        cfg.ssor_omega = opt_f64_prop(options, "ssorOmega", cfg.ssor_omega)?;
+        cfg.overlap_micro_dist_ratio = opt_f64_prop(
+            options,
+            "overlapMicroDistRatio",
+            cfg.overlap_micro_dist_ratio,
+        )?;
+        cfg.stall_no_improve_streak =
+            opt_usize_prop(options, "stallNoImproveStreak", cfg.stall_no_improve_streak)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 

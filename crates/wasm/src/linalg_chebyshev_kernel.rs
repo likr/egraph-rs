@@ -13,8 +13,8 @@ use crate::js_convert::{
     set_js_prop,
 };
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
-    opt_usize_prop,
+    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_maybe_usize_prop,
+    opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::linalg_matrix::{JsCsrMatrix, JsSpectralMomentStats};
 
@@ -31,8 +31,11 @@ fn parse_chebyshev_dog_config(options: &JsValue, ctx: &str) -> Result<ChebyshevD
         cfg.jl_dim = opt_usize_prop(options, "jlDim", cfg.jl_dim)?;
         cfg.eps_psd = opt_f64_prop(options, "epsPsd", cfg.eps_psd)?;
         cfg.lambda_max = opt_f64_prop(options, "lambdaMax", cfg.lambda_max)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.tail_l1_tol = opt_f64_prop(options, "tailL1Tol", cfg.tail_l1_tol)?;
+        cfg.tile_cols = opt_usize_prop(options, "tileCols", cfg.tile_cols)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -287,7 +290,8 @@ pub fn js_compute_chebyshev_bandpass_coefficients(
     degree: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     let parsed = parse_filter_terms(terms, "computeChebyshevBandpassCoefficients")?;
-    let lmax = lambda_max.unwrap_or(2.0);
+    let dog_def = ChebyshevDogConfig::default();
+    let lmax = lambda_max.unwrap_or(dog_def.lambda_max);
     let deg = degree
         .map(|d| parse_non_negative_usize(d, "degree"))
         .transpose()?
@@ -302,14 +306,15 @@ pub fn js_project_psd_spectral_filter(
     options: &JsValue,
 ) -> Result<JsValue, JsValue> {
     let parsed = parse_filter_terms(terms, "projectPsdSpectralFilter")?;
+    let dog_def = ChebyshevDogConfig::default();
     let (lmax, deg, eps) = if check_options_arg(options, "projectPsdSpectralFilter")? {
         (
-            opt_f64_prop(options, "lambdaMax", 2.0)?,
+            opt_f64_prop(options, "lambdaMax", dog_def.lambda_max)?,
             opt_usize_prop(options, "degree", 25)?,
-            opt_f64_prop(options, "epsPsd", 1e-4)?,
+            opt_f64_prop(options, "epsPsd", dog_def.eps_psd)?,
         )
     } else {
-        (2.0, 25, 1e-4)
+        (dog_def.lambda_max, 25, dog_def.eps_psd)
     };
     let (terms_psd, delta_psd, h_min) =
         project_psd_spectral_filter(&parsed, lmax, deg, eps).map_err(core_err_to_js)?;

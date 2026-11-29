@@ -9,7 +9,7 @@ use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, parse_non_negative_usize, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    check_options_arg, opt_f64_prop, opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -39,9 +39,10 @@ fn parse_sgd2_options(options: &JsValue) -> Result<(Sgd2Config, TargetKind), JsV
         cfg.step_scale = opt_f64_prop(options, "stepScale", cfg.step_scale)?;
         cfg.batch_size = opt_usize_prop(options, "batchSize", cfg.batch_size)?;
         cfg.damping = opt_f64_prop(options, "damping", cfg.damping)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         target = opt_target_kind(options, "Sgd2Solver")?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, target))
 }
 
@@ -50,6 +51,7 @@ fn parse_sgd2_options(options: &JsValue) -> Result<(Sgd2Config, TargetKind), JsV
 #[derive(Debug, Clone)]
 pub struct JsSgd2Solver {
     inner: Sgd2Inner,
+    config: Sgd2Config,
     locked_manifold: Option<ManifoldKind>,
 }
 
@@ -61,21 +63,25 @@ impl JsSgd2Solver {
         let (cfg, target) = parse_sgd2_options(options)?;
         let inner = match target {
             TargetKind::Layout2d => Sgd2Inner::Dim2(
-                Sgd2Solver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                Sgd2Solver::<Layout2d<f32>>::new(graph.inner(), cfg.clone())
+                    .map_err(core_err_to_js)?,
             ),
             TargetKind::Layout3d => Sgd2Inner::Dim3(
-                Sgd2Solver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                Sgd2Solver::<Layout3d<f32>>::new(graph.inner(), cfg.clone())
+                    .map_err(core_err_to_js)?,
             ),
             TargetKind::LayoutNd => Sgd2Inner::DimN(
-                Sgd2Solver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                Sgd2Solver::<LayoutNd<f32>>::new(graph.inner(), cfg.clone())
+                    .map_err(core_err_to_js)?,
             ),
             TargetKind::Manifold2d => Sgd2Inner::Manifold(
-                Sgd2Solver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
+                Sgd2Solver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg.clone())
                     .map_err(core_err_to_js)?,
             ),
         };
         Ok(Self {
             inner,
+            config: cfg,
             locked_manifold: None,
         })
     }
@@ -84,13 +90,21 @@ impl JsSgd2Solver {
     #[wasm_bindgen(js_name = resetSchedule)]
     pub fn reset_schedule(&mut self, options: &JsValue) -> Result<(), JsValue> {
         let (sched, seed_u64, _) = parse_sgd_schedule_options(options, "Sgd2Solver.resetSchedule")?;
+        let new_iters = sched.iterations;
+        let new_eps = sched.eps;
+        let new_step_scale = sched.step_scale;
         match &mut self.inner {
             Sgd2Inner::Dim2(s) => s.reset_schedule(sched, seed_u64),
             Sgd2Inner::Dim3(s) => s.reset_schedule(sched, seed_u64),
             Sgd2Inner::DimN(s) => s.reset_schedule(sched, seed_u64),
             Sgd2Inner::Manifold(s) => s.reset_schedule(sched, seed_u64),
         }
-        .map_err(core_err_to_js)
+        .map_err(core_err_to_js)?;
+        self.config.iterations = new_iters;
+        self.config.eps = new_eps;
+        self.config.step_scale = new_step_scale;
+        self.config.seed = seed_u64;
+        Ok(())
     }
 
     #[wasm_bindgen(js_name = _step2d)]
@@ -450,5 +464,25 @@ impl JsSgd2Solver {
             Sgd2Inner::Manifold(s) => s.status(),
         };
         st.is_finished()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn damping(&self) -> f64 {
+        self.config.damping
+    }
+
+    #[wasm_bindgen(getter, js_name = batchSize)]
+    pub fn batch_size(&self) -> usize {
+        self.config.batch_size
+    }
+
+    #[wasm_bindgen(getter, js_name = stepScale)]
+    pub fn step_scale(&self) -> f64 {
+        self.config.step_scale
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn eps(&self) -> f64 {
+        self.config.eps
     }
 }

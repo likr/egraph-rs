@@ -11,10 +11,10 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsGraph;
 use crate::enums::{LayeringMethod as JsLayeringMethod, LayoutAxis};
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
-use crate::js_options::{get_prop, is_plain_js_object, opt_enum_prop, req_enum};
+use crate::js_options::{
+    check_options_arg, get_prop, is_plain_js_object, opt_enum_prop, opt_f64_prop, req_enum,
+};
 use crate::layout_buffers::JsLayout2d;
-
-const DEFAULT_MIN_LAYER_DISTANCE: f32 = 1.0;
 
 /// One-dimensional separation constraint enforcing `coord[left] + gap <= coord[right]`.
 #[wasm_bindgen(js_name = SeparationConstraint)]
@@ -112,11 +112,35 @@ fn parse_axis(axis: &JsValue) -> Result<usize, JsValue> {
     Ok(parsed as usize)
 }
 
+fn build_constraint_projector(
+    num_nodes: usize,
+    options: &JsValue,
+    ctx: &str,
+) -> Result<ConstraintProjector<f32>, JsValue> {
+    let mut projector = ConstraintProjector::<f32>::new(num_nodes);
+    if check_options_arg(options, ctx)? {
+        let violation_tol = opt_f64_prop(options, "violationTol", projector.violation_tol())?;
+        let split_lm_tol = opt_f64_prop(options, "splitLmTol", projector.split_lm_tol())?;
+        projector
+            .set_violation_tol(violation_tol)
+            .map_err(core_err_to_js)?;
+        projector
+            .set_split_lm_tol(split_lm_tol)
+            .map_err(core_err_to_js)?;
+    }
+    projector.validate().map_err(core_err_to_js)?;
+    Ok(projector)
+}
+
 /// Projects `coords` (`Float32Array`) in place onto the feasible region defined by `constraints`.
 #[wasm_bindgen(js_name = project1d)]
-pub fn js_project_1d(coords: &mut [f32], constraints: &JsValue) -> Result<(), JsValue> {
+pub fn js_project_1d(
+    coords: &mut [f32],
+    constraints: &JsValue,
+    options: &JsValue,
+) -> Result<(), JsValue> {
     let parsed = parse_constraints(constraints)?;
-    let mut projector = ConstraintProjector::<f32>::new(coords.len());
+    let mut projector = build_constraint_projector(coords.len(), options, "project1d")?;
     projector
         .project_1d(coords, &parsed)
         .map_err(core_err_to_js)
@@ -128,10 +152,11 @@ pub fn js_project_layout_axis(
     layout: &mut JsLayout2d,
     axis: &JsValue,
     constraints: &JsValue,
+    options: &JsValue,
 ) -> Result<(), JsValue> {
     let axis_idx = parse_axis(axis)?;
     let parsed = parse_constraints(constraints)?;
-    let mut projector = ConstraintProjector::<f32>::new(layout.len());
+    let mut projector = build_constraint_projector(layout.len(), options, "projectLayoutAxis")?;
     let mut soa = layout.inner().to_layout2d();
     projector
         .project_layout_axis(&mut soa, axis_idx, &parsed)
@@ -151,7 +176,7 @@ pub fn js_generate_layered_constraints(
     layers: &[u32],
     min_layer_distance: Option<f32>,
 ) -> Result<Vec<JsSeparationConstraint>, JsValue> {
-    let dist = min_layer_distance.unwrap_or(DEFAULT_MIN_LAYER_DISTANCE);
+    let dist = min_layer_distance.unwrap_or(1.0);
     let raw = generate_layered_constraints(graph.inner(), layers, dist).map_err(core_err_to_js)?;
     Ok(raw
         .into_iter()

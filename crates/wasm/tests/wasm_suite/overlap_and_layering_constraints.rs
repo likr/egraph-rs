@@ -85,7 +85,7 @@ fn separation_constraints_and_rectangle_projection() {
     arr.push(&JsValue::from(c1));
 
     let mut coords = [3.0f32, 1.0, 0.0];
-    js_project_1d(&mut coords, &arr).unwrap();
+    js_project_1d(&mut coords, &arr, &JsValue::UNDEFINED).unwrap();
     assert!(coords[1] - coords[0] >= 2.0 - 1e-5);
     assert!(coords[2] - coords[1] >= 1.5 - 1e-5);
 
@@ -105,7 +105,13 @@ fn separation_constraints_and_rectangle_projection() {
         js_cs.push(&JsValue::from(c));
     }
     let mut layout = JsLayout2d::zeros(4.0).unwrap();
-    js_project_layout_axis(&mut layout, &enum_js(LayoutAxis::Y as u32), &js_cs).unwrap();
+    js_project_layout_axis(
+        &mut layout,
+        &enum_js(LayoutAxis::Y as u32),
+        &js_cs,
+        &JsValue::UNDEFINED,
+    )
+    .unwrap();
     assert!(layout.y(1.0).unwrap() - layout.y(0.0).unwrap() >= 3.0 - 1e-5);
     assert!(layout.y(3.0).unwrap() - layout.y(1.0).unwrap() >= 3.0 - 1e-5);
 
@@ -138,9 +144,25 @@ fn separation_constraints_and_rectangle_projection() {
         JsSeparationConstraint::new(1.0, 0.0, 1.0).unwrap(),
     ));
     let mut bad_c = [0.0f32, 0.0];
-    assert!(js_project_1d(&mut bad_c, &cyc_cs).is_err());
-    assert!(js_project_layout_axis(&mut layout, &JsValue::from_f64(2.0), &js_cs).is_err());
-    assert!(js_project_layout_axis(&mut layout, &JsValue::from_str("y"), &js_cs).is_err());
+    assert!(js_project_1d(&mut bad_c, &cyc_cs, &JsValue::UNDEFINED).is_err());
+    assert!(
+        js_project_layout_axis(
+            &mut layout,
+            &JsValue::from_f64(2.0),
+            &js_cs,
+            &JsValue::UNDEFINED
+        )
+        .is_err()
+    );
+    assert!(
+        js_project_layout_axis(
+            &mut layout,
+            &JsValue::from_str("y"),
+            &js_cs,
+            &JsValue::UNDEFINED
+        )
+        .is_err()
+    );
     assert!(JsSeparationConstraint::new(0.0, 1.0, f32::NAN).is_err());
 }
 

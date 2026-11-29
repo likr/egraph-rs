@@ -99,6 +99,13 @@ export interface ForceAtlas2Options {
   preventOverlap?: boolean | null;
   defaultNodeRadius?: number | null;
   nodeRadii?: Float64Array | Float32Array | number[] | null;
+  defaultMaxDisplacementBase?: number | null;
+  coulombEpsSq?: number | null;
+  minSpeed?: number | null;
+  overlapDprimeMin?: number | null;
+  overlapRepulsionK?: number | null;
+  overlapQuadtreeMaxDepth?: number | null;
+  overlapQuadtreeCoincidentSq?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -131,6 +138,13 @@ export interface LinLogOptions {
   gravity?: number | null;
   edgeWeightInfluence?: number | null;
   maxDisplacement?: number | null;
+  isolatedNodeMass?: number | null;
+  defaultMaxDisplacementBase?: number | null;
+  coulombEpsSq?: number | null;
+  minSpeed?: number | null;
+  maxSpeed?: number | null;
+  quadtreeMaxDepth?: number | null;
+  quadtreeCoincidentDistSq?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -143,6 +157,10 @@ export interface FruchtermanReingoldOptions {
   initialTemperature?: number | null;
   gravity?: number | null;
   theta?: number | null;
+  coincidentDistSq?: number | null;
+  coincidentPerturbDist?: number | null;
+  bhEpsSq?: number | null;
+  gravityAnchorLimit?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -153,6 +171,7 @@ export interface BackboneOptions {
   useWeights?: boolean | null;
   layoutMode?: BackboneLayoutMode | null;
   iterations?: number | null;
+  weightTieEps?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -170,6 +189,7 @@ export interface ClusterRefineOptions {
   kmeansMaxIterations?: number | null;
   shiftStep?: number | null;
   margin?: number | null;
+  geomEps?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -182,6 +202,7 @@ export interface GroupInABoxOptions {
   intraIterations?: number | null;
   fdIterations?: number | null;
   fitBounds?: boolean | null;
+  geomEps?: number | null;
   clusterWeights?: Float64Array | Float32Array | number[] | null;
   seed?: number | bigint | null;
 }
@@ -200,6 +221,8 @@ export interface GTreeOptions {
   maxIterations?: number | null;
   padding?: number | null;
   compactTMax?: number | null;
+  minEdgeDist?: number | null;
+  maxStage2FinalIters?: number | null;
   seed?: number | bigint | null;
 }
 
@@ -211,6 +234,9 @@ export interface ForbidOptions {
   overlapWeightK?: number | null;
   scaleStep?: number | null;
   padding?: number | null;
+  minEdgeDist?: number | null;
+  minTargetDist?: number | null;
+  sgd2Eps?: number | null;
   seed?: number | bigint | null;
 }
 

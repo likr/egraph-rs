@@ -2,26 +2,25 @@
 //! node resolution, and layout degeneracy metrics.
 
 use crate::csr_graph::JsGraph;
-use crate::js_convert::{DEFAULT_SEED, core_err_to_js, set_f64_prop, set_js_prop};
-use crate::js_options::{check_options_arg, opt_seed_prop, opt_usize_prop};
+use crate::js_convert::{core_err_to_js, set_f64_prop, set_js_prop};
+use crate::js_options::{check_options_arg, opt_seed_prop_with_default, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
 use crate::metrics_summaries::JsMinimumAngleSummary;
 use egraph::metrics::{
-    CrossingPair, CrossingSummary, LayoutDegeneracy, angular_resolution, aspect_ratio,
-    crossing_angle, crossing_edges, crossing_number, crossing_summary, crosslessness, edge_angle,
-    layout_degeneracy, minimum_angle, minimum_angle_summary, node_resolution,
+    CrossingPair, CrossingSummary, LayoutDegeneracy, MetricConfig, angular_resolution,
+    aspect_ratio, crossing_angle, crossing_edges, crossing_number, crossing_summary, crosslessness,
+    edge_angle, layout_degeneracy, minimum_angle, minimum_angle_summary, node_resolution,
     sampled_crossing_number, sampled_crosslessness,
 };
 use wasm_bindgen::prelude::*;
 
-const DEFAULT_NUM_SAMPLES: usize = 4096;
-
 fn parse_sampled_crossing_options(options: &JsValue, ctx: &str) -> Result<(usize, u64), JsValue> {
-    let mut num_samples = DEFAULT_NUM_SAMPLES;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut num_samples = m_def.crossing_num_samples;
+    let mut seed = m_def.crossing_seed;
     if check_options_arg(options, ctx)? {
         num_samples = opt_usize_prop(options, "numSamples", num_samples)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
     }
     Ok((num_samples, seed))
 }

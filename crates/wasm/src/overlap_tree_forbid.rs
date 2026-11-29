@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 use crate::enums::{ForbidVariant as JsForbidVariant, SolverStatus};
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    check_options_arg, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
     opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
@@ -19,8 +19,12 @@ fn parse_gtree_config(options: &JsValue, ctx: &str) -> Result<GTreeConfig, JsVal
         cfg.max_iterations = opt_usize_prop(options, "maxIterations", cfg.max_iterations)?;
         cfg.padding = opt_f64_prop(options, "padding", cfg.padding)?;
         cfg.compact_t_max = opt_maybe_f64_prop(options, "compactTMax")?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.min_edge_dist = opt_f64_prop(options, "minEdgeDist", cfg.min_edge_dist)?;
+        cfg.max_stage2_final_iters =
+            opt_usize_prop(options, "maxStage2FinalIters", cfg.max_stage2_final_iters)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -140,8 +144,12 @@ fn parse_forbid_config(options: &JsValue, ctx: &str) -> Result<ForbidConfig, JsV
         cfg.overlap_weight_k = opt_f64_prop(options, "overlapWeightK", cfg.overlap_weight_k)?;
         cfg.scale_step = opt_f64_prop(options, "scaleStep", cfg.scale_step)?;
         cfg.padding = opt_f64_prop(options, "padding", cfg.padding)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.min_edge_dist = opt_f64_prop(options, "minEdgeDist", cfg.min_edge_dist)?;
+        cfg.min_target_dist = opt_f64_prop(options, "minTargetDist", cfg.min_target_dist)?;
+        cfg.sgd2_eps = opt_f64_prop(options, "sgd2Eps", cfg.sgd2_eps)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 

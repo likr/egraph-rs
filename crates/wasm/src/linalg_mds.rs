@@ -6,13 +6,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_optional_usize,
+    core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_optional_usize,
 };
-use crate::js_options::{check_options_arg, get_prop, opt_seed_prop, opt_usize_prop};
+use crate::js_options::{check_options_arg, get_prop, opt_seed_prop_with_default, opt_usize_prop};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
-
-const DEFAULT_NUM_PIVOTS: usize = 50;
-const DEFAULT_MIN_DEGREE: usize = 2;
 
 pub(crate) fn parse_optional_target_std(value: &JsValue) -> Result<Option<f64>, JsValue> {
     if value.is_undefined() {
@@ -62,12 +59,16 @@ pub fn js_classical_mds_from_distances(
 pub fn js_pivot_mds(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let mut cfg = PivotMdsConfig::default();
     if check_options_arg(options, "pivotMds")? {
-        cfg.num_pivots = opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?;
-        cfg.seed = opt_seed_prop(options)?;
-        cfg.min_degree = opt_usize_prop(options, "minDegree", DEFAULT_MIN_DEGREE)?;
+        cfg.num_pivots = opt_usize_prop(options, "numPivots", cfg.num_pivots)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
+        cfg.min_degree = opt_usize_prop(options, "minDegree", cfg.min_degree)?;
+        cfg.tile_nodes = opt_usize_prop(options, "tileNodes", cfg.tile_nodes)?;
         let ts_val = get_prop(options, "targetStd")?;
-        cfg.target_std = parse_optional_target_std(&ts_val)?;
+        if !ts_val.is_undefined() {
+            cfg.target_std = parse_optional_target_std(&ts_val)?;
+        }
     }
+    cfg.validate().map_err(core_err_to_js)?;
     let layout = PivotMds::<Layout2d<f32>, f32>::from_config(graph.inner(), cfg)
         .generate()
         .map_err(core_err_to_js)?;
@@ -84,15 +85,27 @@ pub fn js_pivot_mds_from_distances(
 ) -> Result<JsLayout2d, JsValue> {
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     let k = parse_non_negative_usize(num_pivots, "numPivots")?;
-    let (t_std, seed_u64) = if check_options_arg(options, "pivotMdsFromDistances")? {
+    let def_cfg = PivotMdsConfig::default();
+    let (t_std, seed_u64, tile_nodes) = if check_options_arg(options, "pivotMdsFromDistances")? {
         let ts_val = get_prop(options, "targetStd")?;
-        (parse_optional_target_std(&ts_val)?, opt_seed_prop(options)?)
+        (
+            parse_optional_target_std(&ts_val)?,
+            opt_seed_prop_with_default(options, def_cfg.seed)?,
+            opt_usize_prop(options, "tileNodes", def_cfg.tile_nodes)?,
+        )
     } else {
-        (Some(1.0), DEFAULT_SEED)
+        (Some(1.0), def_cfg.seed, def_cfg.tile_nodes)
     };
-    let layout = PivotMds::<Layout2d<f32>, f64>::from_distances(distances_nk, n, k)
+    let cfg = def_cfg
+        .with_num_pivots(k)
         .with_target_std(t_std)
         .with_seed(seed_u64)
+        .with_tile_nodes(tile_nodes);
+    cfg.validate().map_err(core_err_to_js)?;
+    let layout = PivotMds::<Layout2d<f32>, f64>::from_distances(distances_nk, n, k)
+        .with_target_std(cfg.target_std)
+        .with_seed(cfg.seed)
+        .with_tile_nodes(cfg.tile_nodes)
         .generate()
         .map_err(core_err_to_js)?;
     Ok(JsLayout2d::from_layout2d(&layout))
@@ -105,16 +118,22 @@ pub fn js_pivot_mds_with_pivots(
     pivots: &[u32],
     options: &JsValue,
 ) -> Result<JsLayout2d, JsValue> {
-    let (t_std, seed_u64) = if check_options_arg(options, "pivotMdsWithPivots")? {
+    let def_cfg = PivotMdsConfig::default();
+    let (t_std, seed_u64, tile_nodes) = if check_options_arg(options, "pivotMdsWithPivots")? {
         let ts_val = get_prop(options, "targetStd")?;
-        (parse_optional_target_std(&ts_val)?, opt_seed_prop(options)?)
+        (
+            parse_optional_target_std(&ts_val)?,
+            opt_seed_prop_with_default(options, def_cfg.seed)?,
+            opt_usize_prop(options, "tileNodes", def_cfg.tile_nodes)?,
+        )
     } else {
-        (Some(1.0), DEFAULT_SEED)
+        (Some(1.0), def_cfg.seed, def_cfg.tile_nodes)
     };
     let layout = PivotMds::<Layout2d<f32>, f32>::new(graph.inner())
         .with_pivots(pivots)
         .with_target_std(t_std)
         .with_seed(seed_u64)
+        .with_tile_nodes(tile_nodes)
         .generate()
         .map_err(core_err_to_js)?;
     Ok(JsLayout2d::from_layout2d(&layout))

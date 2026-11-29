@@ -19,6 +19,7 @@ import { polyMetricsAndSolverDeclarations } from "./dts_poly_decls.mjs";
 import { clusterFieldTypeDecls } from "./dts_types_cluster_field.mjs";
 import { layoutBaselineAndProgressiveTypeDecls } from "./dts_types_layout_baselines.mjs";
 import { solverEnumAndPrimaryTypeDecls } from "./dts_types_solvers.mjs";
+import { spectralMdsAndNeighborhoodTypeDecls } from "./dts_types_spectral_mds.mjs";
 
 export function buildIndexDts(wasmDts, wasmDtsPath) {
   let indexDts = applyCoreAndMetricsDts(wasmDts, wasmDtsPath);
@@ -33,7 +34,7 @@ export function buildIndexDts(wasmDts, wasmDtsPath) {
   if (!indexDts.includes("export class CoarsenedGraphResult {")) {
     throw new Error(`Missing CoarsenedGraphResult declaration in ${wasmDtsPath}`);
   }
-  const combinedTypeDecls = `${solverEnumAndPrimaryTypeDecls}\n${clusterFieldTypeDecls}\n${layoutBaselineAndProgressiveTypeDecls}\n${conformalAndSpectralTypeDecls}`;
+  const combinedTypeDecls = `${solverEnumAndPrimaryTypeDecls}\n${spectralMdsAndNeighborhoodTypeDecls}\n${clusterFieldTypeDecls}\n${layoutBaselineAndProgressiveTypeDecls}\n${conformalAndSpectralTypeDecls}`;
   indexDts = indexDts.replace(
     "export class CoarsenedGraphResult {",
     `${combinedTypeDecls}export class CoarsenedGraphResult {`,

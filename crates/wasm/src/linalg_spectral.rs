@@ -3,42 +3,36 @@
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
-    parse_seed_u64,
+    core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
 };
 use crate::js_options::{
     check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_maybe_usize_prop, opt_seed_prop, opt_usize_prop,
+    opt_maybe_usize_prop, opt_seed_prop, opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::linalg_matrix::JsEigenResult;
 use crate::linalg_mds::parse_optional_target_std;
 use egraph::core::{Layout2d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{
-    ClassicalMds, KorenSpectral, KorenSpectralConfig, PivotMds, PivotMdsConfig, RdMds, RdMdsConfig,
-    normalize_layout_2d, robust_normalize_layout_2d, select_maxmin_sp_pivots,
-    smallest_sym_laplacian_eigenpairs, symmetric_eigen_jacobi,
+    ClassicalMds, KorenSpectral, KorenSpectralConfig, LanczosEigen, PivotMds, PivotMdsConfig,
+    RdMds, RdMdsConfig, normalize_layout_2d, robust_normalize_layout_2d, select_maxmin_sp_pivots,
+    smallest_sym_laplacian_eigenpairs_with_config, symmetric_eigen_jacobi,
 };
 use egraph::neighborhood::{compute_diffusion_embedding, compute_resistance_embedding};
 use wasm_bindgen::prelude::*;
 
-const DEFAULT_NUM_PIVOTS: usize = 50;
-const DEFAULT_MIN_DEGREE: usize = 2;
-const DEFAULT_TOL: f64 = 1e-4;
-const DEFAULT_MAX_ITERS: usize = 300;
-const DEFAULT_N_MODES: usize = 16;
-
 /// Selects well-spaced shortest-path pivots via Core-First MaxMin BFS.
 #[wasm_bindgen(js_name = selectMaxminSpPivots)]
 pub fn js_select_maxmin_sp_pivots(graph: &JsGraph, options: &JsValue) -> Result<Vec<u32>, JsValue> {
+    let def_cfg = PivotMdsConfig::default();
     let (pivots, seed_u64, min_deg) = if check_options_arg(options, "selectMaxminSpPivots")? {
         (
-            opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?,
-            opt_seed_prop(options)?,
-            opt_usize_prop(options, "minDegree", DEFAULT_MIN_DEGREE)?,
+            opt_usize_prop(options, "numPivots", def_cfg.num_pivots)?,
+            opt_seed_prop_with_default(options, def_cfg.seed)?,
+            opt_usize_prop(options, "minDegree", def_cfg.min_degree)?,
         )
     } else {
-        (DEFAULT_NUM_PIVOTS, DEFAULT_SEED, DEFAULT_MIN_DEGREE)
+        (def_cfg.num_pivots, def_cfg.seed, def_cfg.min_degree)
     };
     select_maxmin_sp_pivots(graph.inner(), pivots, seed_u64, min_deg).map_err(core_err_to_js)
 }
@@ -48,12 +42,14 @@ pub fn js_select_maxmin_sp_pivots(graph: &JsGraph, options: &JsValue) -> Result<
 pub fn js_pivot_mds_init(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let mut cfg = PivotMdsConfig::default();
     if check_options_arg(options, "pivotMdsInit")? {
-        cfg.num_pivots = opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?;
-        cfg.seed = opt_seed_prop(options)?;
-        cfg.min_degree = opt_usize_prop(options, "minDegree", DEFAULT_MIN_DEGREE)?;
+        cfg.num_pivots = opt_usize_prop(options, "numPivots", cfg.num_pivots)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
+        cfg.min_degree = opt_usize_prop(options, "minDegree", cfg.min_degree)?;
+        cfg.tile_nodes = opt_usize_prop(options, "tileNodes", cfg.tile_nodes)?;
         let ts_val = get_prop(options, "targetStd")?;
         cfg.target_std = parse_optional_target_std(&ts_val)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     let layout = PivotMds::<Layout2d<f32>, f32>::from_config(graph.inner(), cfg)
         .generate()
         .map_err(core_err_to_js)?;
@@ -67,9 +63,9 @@ pub fn js_koren_spectral_init(graph: &JsGraph, options: &JsValue) -> Result<JsLa
     if check_options_arg(options, "korenSpectralInit")? {
         let ts_val = get_prop(options, "targetStd")?;
         cfg.target_std = parse_optional_target_std(&ts_val)?;
-        cfg.tol = opt_f64_prop(options, "tol", DEFAULT_TOL)?;
-        cfg.max_iters = opt_usize_prop(options, "maxIterations", DEFAULT_MAX_ITERS)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.tol = opt_f64_prop(options, "tol", cfg.tol)?;
+        cfg.max_iters = opt_usize_prop(options, "maxIterations", cfg.max_iters)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     if !cfg.tol.is_finite() || cfg.tol <= 0.0 {
         return Err(invalid_input_err(
@@ -91,25 +87,19 @@ pub fn js_smallest_laplacian_eigenpairs(
     graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsEigenResult, JsValue> {
-    let (modes, tol_val, max_iters_val, seed_u64) =
-        if check_options_arg(options, "smallestLaplacianEigenpairs")? {
-            (
-                opt_usize_prop(options, "nModes", DEFAULT_N_MODES)?,
-                opt_f64_prop(options, "tol", DEFAULT_TOL)?,
-                opt_usize_prop(options, "maxIterations", DEFAULT_MAX_ITERS)?,
-                opt_seed_prop(options)?,
-            )
-        } else {
-            (
-                DEFAULT_N_MODES,
-                DEFAULT_TOL,
-                DEFAULT_MAX_ITERS,
-                DEFAULT_SEED,
-            )
-        };
-    let inner =
-        smallest_sym_laplacian_eigenpairs(graph.inner(), modes, tol_val, max_iters_val, seed_u64)
-            .map_err(core_err_to_js)?;
+    let mut modes = 16usize;
+    let mut lanczos = LanczosEigen::default();
+    if check_options_arg(options, "smallestLaplacianEigenpairs")? {
+        modes = opt_usize_prop(options, "nModes", modes)?;
+        lanczos.tol = opt_f64_prop(options, "tol", lanczos.tol)?;
+        lanczos.max_iters = opt_usize_prop(options, "maxIterations", lanczos.max_iters)?;
+        lanczos.subspace_dim = opt_maybe_usize_prop(options, "subspaceDim")?;
+        lanczos.laplacian_shift = opt_f64_prop(options, "laplacianShift", lanczos.laplacian_shift)?;
+        lanczos.seed = opt_seed_prop_with_default(options, lanczos.seed)?;
+    }
+    lanczos.validate().map_err(core_err_to_js)?;
+    let inner = smallest_sym_laplacian_eigenpairs_with_config(graph.inner(), modes, &lanczos)
+        .map_err(core_err_to_js)?;
     Ok(JsEigenResult::from_inner(inner))
 }
 
@@ -259,7 +249,7 @@ pub fn js_robust_normalize_layout_2d(
             opt_seed_prop(options)?,
         )
     } else {
-        (1.0, 0.95, DEFAULT_SEED)
+        (1.0, 0.95, parse_seed_u64(&JsValue::UNDEFINED)?)
     };
     let mut soa = layout.inner().to_layout2d();
     robust_normalize_layout_2d(&mut soa, t_std, q_val, seed_u64).map_err(core_err_to_js)?;
@@ -299,20 +289,14 @@ pub fn js_compute_resistance_embedding(
     let (d, tol_val, m_iters, seed_u64, eps) =
         if check_options_arg(options, "computeResistanceEmbedding")? {
             (
-                opt_usize_prop(options, "dim", DEFAULT_N_MODES)?,
-                opt_f64_prop(options, "tol", DEFAULT_TOL)?,
-                opt_usize_prop(options, "maxIterations", DEFAULT_MAX_ITERS)?,
+                opt_usize_prop(options, "dim", 16)?,
+                opt_f64_prop(options, "tol", 1e-4)?,
+                opt_usize_prop(options, "maxIterations", 300)?,
                 opt_seed_prop(options)?,
                 opt_f64_prop(options, "eigEps", 1e-10)?,
             )
         } else {
-            (
-                DEFAULT_N_MODES,
-                DEFAULT_TOL,
-                DEFAULT_MAX_ITERS,
-                DEFAULT_SEED,
-                1e-10,
-            )
+            (16, 1e-4, 300, parse_seed_u64(&JsValue::UNDEFINED)?, 1e-10)
         };
     let (coords, lambdas) =
         compute_resistance_embedding(graph.inner(), d, tol_val, m_iters, seed_u64, eps)
@@ -336,21 +320,21 @@ pub fn js_compute_diffusion_embedding(
     let (d, p_val, t, tol_val, m_iters, seed_u64) =
         if check_options_arg(options, "computeDiffusionEmbedding")? {
             (
-                opt_usize_prop(options, "dim", DEFAULT_N_MODES)?,
+                opt_usize_prop(options, "dim", 16)?,
                 opt_f64_prop(options, "p", 0.05)?,
                 opt_maybe_f64_prop(options, "t")?,
-                opt_f64_prop(options, "tol", DEFAULT_TOL)?,
-                opt_usize_prop(options, "maxIterations", DEFAULT_MAX_ITERS)?,
+                opt_f64_prop(options, "tol", 1e-4)?,
+                opt_usize_prop(options, "maxIterations", 300)?,
                 opt_seed_prop(options)?,
             )
         } else {
             (
-                DEFAULT_N_MODES,
+                16,
                 0.05,
                 None,
-                DEFAULT_TOL,
-                DEFAULT_MAX_ITERS,
-                DEFAULT_SEED,
+                1e-4,
+                300,
+                parse_seed_u64(&JsValue::UNDEFINED)?,
             )
         };
     let (coords, lambdas, t_used) =

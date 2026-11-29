@@ -245,8 +245,10 @@ fn empty_singleton_directed_and_error_handling() {
         )
         .is_err()
     );
-    assert!(js_compute_fuzzy_simplicial_set(&knn, Some(0.0), None).is_err());
-    assert!(js_compute_fuzzy_simplicial_set(&knn, None, Some(f64::NAN)).is_err());
+    assert!(js_compute_fuzzy_simplicial_set(&knn, &JsValue::from_f64(0.0), None, None).is_err());
+    assert!(
+        js_compute_fuzzy_simplicial_set(&knn, &JsValue::UNDEFINED, Some(f64::NAN), None).is_err()
+    );
 
     assert!(
         js_compute_nodewise_2hop_perplexities(&grid, &make_opts(&[("c", JsValue::from_f64(0.0))]))
@@ -271,8 +273,8 @@ fn empty_singleton_directed_and_error_handling() {
             .is_err()
     );
 
-    assert!(js_find_ab_params(Some(-0.1), None).is_err());
-    assert!(js_find_ab_params(None, Some(0.0)).is_err());
+    assert!(js_find_ab_params(Some(-0.1), None, &JsValue::UNDEFINED).is_err());
+    assert!(js_find_ab_params(None, Some(0.0), &JsValue::UNDEFINED).is_err());
     assert!(js_compute_horvitz_thompson_gamma(-1.0, 10.0, 2.0).is_err());
     assert!(js_compute_horvitz_thompson_gamma(f64::NAN, 10.0, 2.0).is_err());
 

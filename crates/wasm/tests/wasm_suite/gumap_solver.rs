@@ -41,7 +41,7 @@ fn gumap_solver_constructors_symmetric_negative_and_errors() {
     assert_layouts_bit_exact(&gl_run, &gl_step);
 
     let knn = js_build_pure_2hop_knn(&grid).unwrap().knn();
-    let fuzzy = js_compute_fuzzy_simplicial_set(&knn, None, None).unwrap();
+    let fuzzy = js_compute_fuzzy_simplicial_set(&knn, &JsValue::UNDEFINED, None, None).unwrap();
     let iter_opts = make_opts(&[("iterations", JsValue::from_f64(5.0))]);
     let g_knn = JsGuMapSolver::from_knn(&knn, &iter_opts).unwrap();
     let g_fuz = JsGuMapSolver::from_fuzzy_set(&fuzzy, &iter_opts).unwrap();

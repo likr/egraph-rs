@@ -2,7 +2,8 @@
 
 use crate::enums::TargetKind;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
+    core_err_to_js, invalid_input_err, parse_non_negative_u32, parse_non_negative_u128,
+    parse_non_negative_usize, parse_seed_u64, parse_seed_u64_with_default,
 };
 use egraph::layout::PacmapGraphConfig;
 use egraph::linalg::{AmgPcgConfig, EffectiveResistanceConfig, ResistanceCurvatureConfig};
@@ -124,9 +125,33 @@ pub(crate) fn opt_bool_prop(obj: &JsValue, key: &str, default: bool) -> Result<b
         .ok_or_else(|| invalid_input_err(format!("options.{key} must be a boolean")))
 }
 
+pub(crate) fn opt_u32_prop(obj: &JsValue, key: &str, default: u32) -> Result<u32, JsValue> {
+    let val = get_prop(obj, key)?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(default);
+    }
+    let num = val
+        .as_f64()
+        .ok_or_else(|| invalid_input_err(format!("options.{key} must be an integer number")))?;
+    parse_non_negative_u32(num, key)
+}
+
+pub(crate) fn opt_u128_prop(obj: &JsValue, key: &str, default: u128) -> Result<u128, JsValue> {
+    let val = get_prop(obj, key)?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(default);
+    }
+    parse_non_negative_u128(&val, key)
+}
+
 pub(crate) fn opt_seed_prop(obj: &JsValue) -> Result<u64, JsValue> {
     let val = get_prop(obj, "seed")?;
     parse_seed_u64(&val)
+}
+
+pub(crate) fn opt_seed_prop_with_default(obj: &JsValue, default: u64) -> Result<u64, JsValue> {
+    let val = get_prop(obj, "seed")?;
+    parse_seed_u64_with_default(&val, default)
 }
 
 pub(crate) fn opt_maybe_bool_prop(obj: &JsValue, key: &str) -> Result<Option<bool>, JsValue> {
@@ -143,9 +168,9 @@ pub(crate) fn parse_dog_config_from_options(
     options: &JsValue,
     ctx: &str,
 ) -> Result<DogVaradhanConfig, JsValue> {
-    let mut cfg = DogVaradhanConfig::default().with_seed(DEFAULT_SEED);
+    let mut cfg = DogVaradhanConfig::default();
     if check_options_arg(options, ctx)? {
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
 
         let deg_primary = opt_maybe_usize_prop(options, "degree")?;
         let deg_alt = opt_maybe_usize_prop(options, "dogDegree")?;
@@ -172,6 +197,10 @@ pub(crate) fn parse_dog_config_from_options(
         let psd_alt = opt_maybe_f64_prop(options, "dogEpsPsd")?;
         cfg.eps_psd = psd_primary.or(psd_alt).unwrap_or(cfg.eps_psd);
 
+        let sim_primary = opt_maybe_f64_prop(options, "epsSim")?;
+        let sim_alt = opt_maybe_f64_prop(options, "dogEpsSim")?;
+        cfg.eps_sim = sim_primary.or(sim_alt).unwrap_or(cfg.eps_sim);
+
         let tc_primary = opt_maybe_f64_prop(options, "tCoarse")?;
         let tc_alt = opt_maybe_f64_prop(options, "dogTCoarse")?;
         cfg.t_coarse = tc_primary.or(tc_alt).unwrap_or(cfg.t_coarse);
@@ -182,7 +211,43 @@ pub(crate) fn parse_dog_config_from_options(
             opt_maybe_f64_prop(options, "alpha")?.or(opt_maybe_f64_prop(options, "dogAlpha")?);
         cfg.beta_floor = opt_maybe_f64_prop(options, "betaFloor")?
             .or(opt_maybe_f64_prop(options, "dogBetaFloor")?);
+
+        cfg.spectrum_config.seed = cfg.seed;
+        let sc_val = get_prop(options, "spectrumConfig")?;
+        if check_options_arg(&sc_val, "spectrumConfig")? {
+            cfg.spectrum_config.power_iters =
+                opt_usize_prop(&sc_val, "powerIters", cfg.spectrum_config.power_iters)?;
+            cfg.spectrum_config.power_safety_factor = opt_f64_prop(
+                &sc_val,
+                "powerSafetyFactor",
+                cfg.spectrum_config.power_safety_factor,
+            )?;
+            cfg.spectrum_config.lanczos_steps =
+                opt_usize_prop(&sc_val, "lanczosSteps", cfg.spectrum_config.lanczos_steps)?;
+            cfg.spectrum_config.lanczos_safety_factor = opt_f64_prop(
+                &sc_val,
+                "lanczosSafetyFactor",
+                cfg.spectrum_config.lanczos_safety_factor,
+            )?;
+            cfg.spectrum_config.seed =
+                opt_seed_prop_with_default(&sc_val, cfg.spectrum_config.seed)?;
+        }
+        if let Some(pi) = opt_maybe_usize_prop(options, "powerIters")? {
+            cfg.spectrum_config.power_iters = pi;
+        }
+        if let Some(psf) = opt_maybe_f64_prop(options, "powerSafetyFactor")? {
+            cfg.spectrum_config.power_safety_factor = psf;
+        }
+        if let Some(ls) = opt_maybe_usize_prop(options, "lanczosSteps")? {
+            cfg.spectrum_config.lanczos_steps = ls;
+        }
+        if let Some(sf) = opt_maybe_f64_prop(options, "safetyFactor")?
+            .or(opt_maybe_f64_prop(options, "lanczosSafetyFactor")?)
+        {
+            cfg.spectrum_config.lanczos_safety_factor = sf;
+        }
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -243,8 +308,12 @@ pub(crate) fn parse_pacmap_graph_config(
         cfg.max_1hop_per_node = opt_maybe_usize_prop(options, "max1hopPerNode")?;
         cfg.degree_weight_beta = opt_f64_prop(options, "degreeWeightBeta", cfg.degree_weight_beta)?;
         cfg.num_landmarks = opt_usize_prop(options, "numLandmarks", cfg.num_landmarks)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.adam_beta1 = opt_f64_prop(options, "adamBeta1", cfg.adam_beta1)?;
+        cfg.adam_beta2 = opt_f64_prop(options, "adamBeta2", cfg.adam_beta2)?;
+        cfg.adam_eps = opt_f64_prop(options, "adamEps", cfg.adam_eps)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
 
@@ -266,8 +335,26 @@ pub(crate) fn parse_amg_pcg_config(
         cfg.diag_eps = opt_f64_prop(options, "diagEps", cfg.diag_eps)?;
         cfg.eig_eps = opt_f64_prop(options, "eigEps", cfg.eig_eps)?;
         cfg.sym_tol = opt_f64_prop(options, "symTol", cfg.sym_tol)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         cfg.randomize_ties = opt_bool_prop(options, "randomizeTies", cfg.randomize_ties)?;
+        cfg.residual_recompute_interval = opt_usize_prop(
+            options,
+            "residualRecomputeInterval",
+            cfg.residual_recompute_interval,
+        )?;
+        cfg.stalled_coarsest_sgs_sweeps = opt_usize_prop(
+            options,
+            "stalledCoarsestSgsSweeps",
+            cfg.stalled_coarsest_sgs_sweeps,
+        )?;
+        cfg.smoother_diag_eps = opt_f64_prop(options, "smootherDiagEps", cfg.smoother_diag_eps)?;
+        cfg.jacobi_coarsest_max_sweeps = opt_usize_prop(
+            options,
+            "jacobiCoarsestMaxSweeps",
+            cfg.jacobi_coarsest_max_sweeps,
+        )?;
+        cfg.jacobi_coarsest_tol =
+            opt_f64_prop(options, "jacobiCoarsestTol", cfg.jacobi_coarsest_tol)?;
 
         let ns_val = get_prop(options, "nearNullspace")?;
         if !ns_val.is_undefined() && !ns_val.is_null() {
@@ -313,12 +400,18 @@ pub(crate) fn parse_effective_resistance_options(
     let mut cfg = EffectiveResistanceConfig::default();
     if check_options_arg(options, "computeEffectiveResistances")? {
         cfg.jl_dim = opt_usize_prop(options, "jlDim", cfg.jl_dim)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         cfg.weights_are_lengths =
             opt_bool_prop(options, "weightsAreLengths", cfg.weights_are_lengths)?;
         cfg.exact = opt_maybe_bool_prop(options, "exact")?;
         cfg.exact_max_nodes = opt_usize_prop(options, "exactMaxNodes", cfg.exact_max_nodes)?;
         cfg.eig_eps = opt_f64_prop(options, "eigEps", cfg.eig_eps)?;
+        cfg.max_exact_nodes = opt_usize_prop(options, "maxExactNodes", cfg.max_exact_nodes)?;
+        cfg.exact_jacobi_max_sweeps =
+            opt_usize_prop(options, "exactJacobiMaxSweeps", cfg.exact_jacobi_max_sweeps)?;
+        cfg.exact_jacobi_tol = opt_f64_prop(options, "exactJacobiTol", cfg.exact_jacobi_tol)?;
+        cfg.link_resistance_eps =
+            opt_f64_prop(options, "linkResistanceEps", cfg.link_resistance_eps)?;
         cfg.amg_config.rel_tol = opt_f64_prop(options, "relTol", cfg.amg_config.rel_tol)?;
         cfg.amg_config.max_iterations =
             opt_usize_prop(options, "maxIterations", cfg.amg_config.max_iterations)?;
@@ -344,6 +437,8 @@ pub(crate) fn parse_resistance_curvature_options(
             opt_f64_prop(options, "sphericalThreshold", cfg.spherical_threshold)?;
         cfg.torus_std_threshold =
             opt_f64_prop(options, "torusStdThreshold", cfg.torus_std_threshold)?;
+        cfg.torus_deg_cv_threshold =
+            opt_f64_prop(options, "torusDegCvThreshold", cfg.torus_deg_cv_threshold)?;
         cfg.resistance = parse_effective_resistance_options(options)?;
     }
     cfg.validate().map_err(core_err_to_js)?;

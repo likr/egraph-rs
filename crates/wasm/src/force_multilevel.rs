@@ -12,8 +12,8 @@ use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 pub use crate::force_yifan_hu::JsYifanHuSolver;
 use crate::js_convert::{core_err_to_js, parse_optional_f64_sequence, unsupported_err};
 use crate::js_options::{
-    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
-    opt_target_kind, opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -72,8 +72,30 @@ impl JsForceAtlas2Solver {
                 opt_f64_prop(options, "defaultNodeRadius", cfg.default_node_radius)?;
             node_radii =
                 parse_optional_f64_sequence(&get_prop(options, "nodeRadii")?, "nodeRadii")?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.default_max_displacement_base = opt_f64_prop(
+                options,
+                "defaultMaxDisplacementBase",
+                cfg.default_max_displacement_base,
+            )?;
+            cfg.coulomb_eps_sq = opt_f64_prop(options, "coulombEpsSq", cfg.coulomb_eps_sq)?;
+            cfg.min_speed = opt_f64_prop(options, "minSpeed", cfg.min_speed)?;
+            cfg.overlap_dprime_min =
+                opt_f64_prop(options, "overlapDprimeMin", cfg.overlap_dprime_min)?;
+            cfg.overlap_repulsion_k =
+                opt_f64_prop(options, "overlapRepulsionK", cfg.overlap_repulsion_k)?;
+            cfg.overlap_quadtree_max_depth = opt_usize_prop(
+                options,
+                "overlapQuadtreeMaxDepth",
+                cfg.overlap_quadtree_max_depth,
+            )?;
+            cfg.overlap_quadtree_coincident_sq = opt_f64_prop(
+                options,
+                "overlapQuadtreeCoincidentSq",
+                cfg.overlap_quadtree_coincident_sq,
+            )?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = match target {
             TargetKind::Layout2d => {
                 let b = build_force_backend(use_bh, theta);

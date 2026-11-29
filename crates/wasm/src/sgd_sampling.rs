@@ -10,9 +10,6 @@ use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{check_options_arg, opt_bool_prop, opt_f64_prop, opt_usize_prop};
 use crate::sgd::{JsSgdSolver, SgdInner, parse_sgd_schedule_options};
 
-const DEFAULT_RANDOM_PAIRS_PER_NODE: usize = 30;
-const DEFAULT_OMEGA_MIN_DIST: f64 = 1e-3;
-
 #[wasm_bindgen(js_class = SgdSolver)]
 impl JsSgdSolver {
     /// Constructs an Onoue (2026) random-pair sparse stress SGD solver combining 1-hop edges with
@@ -23,9 +20,9 @@ impl JsSgdSolver {
             parse_sgd_schedule_options(options, "SgdSolver.randomPair")?;
         let max_mu = sched.max_mu;
         let pairs_per_node = if check_options_arg(options, "SgdSolver.randomPair")? {
-            opt_usize_prop(options, "pairsPerNode", DEFAULT_RANDOM_PAIRS_PER_NODE)?
+            opt_usize_prop(options, "pairsPerNode", 30)?
         } else {
-            DEFAULT_RANDOM_PAIRS_PER_NODE
+            30
         };
         let inner = match target {
             TargetKind::Layout2d => SgdInner::Dim2(
@@ -82,11 +79,11 @@ impl JsSgdSolver {
         let max_mu = sched.max_mu;
         let (k_val, md_val) = if check_options_arg(options, "SgdSolver.omega")? {
             (
-                opt_usize_prop(options, "k", DEFAULT_RANDOM_PAIRS_PER_NODE)?,
-                opt_f64_prop(options, "minDist", DEFAULT_OMEGA_MIN_DIST)?,
+                opt_usize_prop(options, "k", 30)?,
+                opt_f64_prop(options, "minDist", 1e-3)?,
             )
         } else {
-            (DEFAULT_RANDOM_PAIRS_PER_NODE, DEFAULT_OMEGA_MIN_DIST)
+            (30, 1e-3)
         };
         let inner = match target {
             TargetKind::Layout2d => SgdInner::Dim2(

@@ -1,7 +1,7 @@
 //! WebAssembly linear-memory `Layout3d` coordinate buffer bindings.
 
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, ffi_err_to_js, non_finite_err, parse_non_negative_usize,
+    core_err_to_js, ffi_err_to_js, non_finite_err, parse_non_negative_usize, parse_seed_u64,
 };
 use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop};
 use egraph::core::{CoreError, Layout3d};
@@ -53,7 +53,7 @@ impl JsLayout3d {
                 opt_f64_prop(options, "scale", 1.0)?,
             )
         } else {
-            (DEFAULT_SEED, 1.0)
+            (parse_seed_u64(&JsValue::UNDEFINED)?, 1.0)
         };
         let soa = Layout3d::<f32>::init(count, seed_u64, scale_val).map_err(core_err_to_js)?;
         Ok(Self::from_layout3d(&soa))

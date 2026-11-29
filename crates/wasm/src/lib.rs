@@ -90,6 +90,7 @@ pub mod stress_kamada_kawai;
 mod stress_majorization_dispatch;
 pub mod stress_multilevel_baselines;
 pub mod t_fdp;
+mod t_fdp_options;
 pub mod tsnet;
 pub mod tsnet_conformal;
 mod tsnet_options;

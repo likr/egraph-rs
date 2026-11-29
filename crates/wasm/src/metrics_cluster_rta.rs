@@ -189,9 +189,12 @@ pub(crate) fn parse_cluster_area_options(
         cfg.tau_frac = opt_f64_prop(options, "tauFrac", cfg.tau_frac)?;
         cfg.boundary_r95 = opt_f64_prop(options, "boundaryR95", cfg.boundary_r95)?;
         cfg.stevens_gamma = opt_f64_prop(options, "stevensGamma", cfg.stevens_gamma)?;
+        cfg.max_grid_bins = opt_usize_prop(options, "maxGridBins", cfg.max_grid_bins)?;
+        cfg.coh_dominance_min = opt_f64_prop(options, "cohDominanceMin", cfg.coh_dominance_min)?;
         nw = parse_optional_f64_sequence(&get_prop(options, "nodeWeights")?, "nodeWeights")?;
         cw = parse_optional_f64_sequence(&get_prop(options, "clusterWeights")?, "clusterWeights")?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok(ParsedClusterAreaOptions {
         cfg,
         node_weights: nw,

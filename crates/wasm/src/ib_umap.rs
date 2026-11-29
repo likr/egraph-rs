@@ -17,12 +17,12 @@ use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
 use crate::ib_umap_damping::parse_ib_umap_hub_damping;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
+    core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
     parse_u32_sequence, unsupported_err,
 };
 use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
-    opt_maybe_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    opt_maybe_f64_prop, opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
     parse_dog_config_from_options,
 };
 use crate::layout_buffers::JsLayout2d;
@@ -31,17 +31,13 @@ use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_
 
 use super::t_fdp::parse_ibfft_from_options;
 
-const DEFAULT_IBUMAP_MAX_2HOP: usize = 30;
-const DEFAULT_IBUMAP_LANDMARKS_MAX_2HOP: usize = 32;
-const DEFAULT_IBUMAP_SIGMA_ITERS: usize = 64;
-const DEFAULT_IBUMAP_SIGMA_TOL: f64 = 1e-5;
-
 fn parse_ib_umap_config(
     options: &JsValue,
     ctx: &str,
 ) -> Result<(IbUmapConfig, IbUmapBackend2d), JsValue> {
     let mut cfg = IbUmapConfig::default();
-    let mut theta = NeighborBarnesHut::default().theta;
+    let mut bh_cfg = NeighborBarnesHut::default();
+    let mut exact_cfg = NeighborExact::default();
     let mut ibfft_cfg = IbFftConfig::default();
     let mut backend_opt: Option<FieldRepulsionBackend> = None;
 
@@ -62,6 +58,12 @@ fn parse_ib_umap_config(
         cfg.c_k = opt_f64_prop(options, "cK", cfg.c_k)?;
         cfg.repulsive_eps = opt_f64_prop(options, "repulsiveEps", cfg.repulsive_eps)?;
         cfg.tau_scale = opt_f64_prop(options, "tauScale", cfg.tau_scale)?;
+        cfg.tier2_margin = opt_f64_prop(options, "tier2Margin", cfg.tier2_margin)?;
+        cfg.min_dist_sq_clamp = opt_f64_prop(options, "minDistSqClamp", cfg.min_dist_sq_clamp)?;
+        cfg.eps_dist = opt_f64_prop(options, "epsDist", cfg.eps_dist)?;
+        cfg.max_2hop_per_node = opt_usize_prop(options, "max2hopPerNode", cfg.max_2hop_per_node)?;
+        cfg.sigma_iters = opt_usize_prop(options, "sigmaIters", cfg.sigma_iters)?;
+        cfg.sigma_tolerance = opt_f64_prop(options, "sigmaTolerance", cfg.sigma_tolerance)?;
         let hub_damping = opt_bool_prop(options, "hubDamping", cfg.hub_damping)?;
         let mode_val = get_prop(options, "hubDampingMode")?;
         let has_mode = !mode_val.is_undefined() && !mode_val.is_null();
@@ -95,24 +97,28 @@ fn parse_ib_umap_config(
             "normalizeAttractionByMedianRowSum",
             cfg.normalize_attraction_by_median_row_sum,
         )?;
-        theta = opt_f64_prop(options, "theta", theta)?;
+        bh_cfg.theta = opt_f64_prop(options, "theta", bh_cfg.theta)?;
+        bh_cfg.quadtree_max_depth =
+            opt_usize_prop(options, "quadtreeMaxDepth", bh_cfg.quadtree_max_depth)?;
+        bh_cfg.coincident_dist_sq =
+            opt_f64_prop(options, "coincidentDistSq", bh_cfg.coincident_dist_sq)?;
+        exact_cfg.min_total_z = opt_f64_prop(options, "minTotalZ", exact_cfg.min_total_z)?;
+        exact_cfg.entropy_min_dist =
+            opt_f64_prop(options, "entropyMinDist", exact_cfg.entropy_min_dist)?;
         ibfft_cfg = parse_ibfft_from_options(options)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
 
-    NeighborBarnesHut::new(theta)
-        .validate()
-        .map_err(core_err_to_js)?;
+    bh_cfg.validate().map_err(core_err_to_js)?;
+    exact_cfg.validate().map_err(core_err_to_js)?;
     ibfft_cfg.validate().map_err(core_err_to_js)?;
 
     let backend = match backend_opt {
         None | Some(FieldRepulsionBackend::Auto | FieldRepulsionBackend::IbFft) => {
             IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft_cfg))
         }
-        Some(FieldRepulsionBackend::BarnesHut) => {
-            IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
-        }
-        Some(FieldRepulsionBackend::Exact) => IbUmapBackend2d::Exact(NeighborExact::new()),
+        Some(FieldRepulsionBackend::BarnesHut) => IbUmapBackend2d::BarnesHut(bh_cfg),
+        Some(FieldRepulsionBackend::Exact) => IbUmapBackend2d::Exact(exact_cfg),
     };
     cfg.validate().map_err(core_err_to_js)?;
     cfg.effective_hub_damping_mode().map_err(core_err_to_js)?;
@@ -134,17 +140,13 @@ impl JsIbUmapSolver {
     #[wasm_bindgen(constructor)]
     pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsIbUmapSolver, JsValue> {
         let (cfg, backend) = parse_ib_umap_config(options, "IbUmapSolver")?;
-        let (max_2hop, mut dog_cfg) = if is_plain_js_object(options) {
-            let max_2hop_val = opt_usize_prop(options, "max2hopPerNode", DEFAULT_IBUMAP_MAX_2HOP)?;
-            let d_cfg = parse_dog_config_from_options(options, "IbUmapSolver")?;
-            (max_2hop_val, d_cfg)
+        let mut dog_cfg = if is_plain_js_object(options) {
+            parse_dog_config_from_options(options, "IbUmapSolver")?
         } else {
-            (
-                DEFAULT_IBUMAP_MAX_2HOP,
-                DogVaradhanConfig::default().with_seed(DEFAULT_SEED),
-            )
+            DogVaradhanConfig::default()
         };
         dog_cfg.seed = cfg.seed;
+        let max_2hop = cfg.max_2hop_per_node;
         let inner = IbUmapSolver::<Layout2d<f32>, IbUmapBackend2d>::from_graph_dog_with_backend(
             graph.inner(),
             max_2hop,
@@ -164,38 +166,32 @@ impl JsIbUmapSolver {
         max_2hop_or_options: &JsValue,
         options: &JsValue,
     ) -> Result<JsIbUmapSolver, JsValue> {
-        let (max_2hop, opts_val) = if is_plain_js_object(max_2hop_or_options) {
+        let (explicit_max_2hop, opts_val) = if is_plain_js_object(max_2hop_or_options) {
             if !options.is_undefined() && !options.is_null() {
                 return Err(invalid_input_err(
                     "IbUmapSolver.fromLandmarks: unexpected trailing argument after options object",
                 ));
             }
-            let max_2hop_val = opt_usize_prop(
-                max_2hop_or_options,
-                "max2hopPerNode",
-                DEFAULT_IBUMAP_LANDMARKS_MAX_2HOP,
-            )?;
-            (max_2hop_val, max_2hop_or_options)
+            (None, max_2hop_or_options)
         } else {
-            let max_2hop_val = if max_2hop_or_options.is_undefined()
-                || max_2hop_or_options.is_null()
-            {
-                if is_plain_js_object(options) {
-                    opt_usize_prop(options, "max2hopPerNode", DEFAULT_IBUMAP_LANDMARKS_MAX_2HOP)?
-                } else {
-                    DEFAULT_IBUMAP_LANDMARKS_MAX_2HOP
-                }
+            let explicit = if max_2hop_or_options.is_undefined() || max_2hop_or_options.is_null() {
+                None
             } else {
                 let v = max_2hop_or_options.as_f64().ok_or_else(|| {
-                    invalid_input_err(
-                        "max2hopOrOptions must be a non-negative integer, options object, null, or undefined",
-                    )
-                })?;
-                parse_non_negative_usize(v, "max2hopPerNode")?
+                        invalid_input_err(
+                            "max2hopOrOptions must be a non-negative integer, options object, null, or undefined",
+                        )
+                    })?;
+                Some(parse_non_negative_usize(v, "max2hopPerNode")?)
             };
-            (max_2hop_val, options)
+            (explicit, options)
         };
-        let (cfg, backend) = parse_ib_umap_config(opts_val, "IbUmapSolver.fromLandmarks")?;
+        let (mut cfg, backend) = parse_ib_umap_config(opts_val, "IbUmapSolver.fromLandmarks")?;
+        if let Some(m) = explicit_max_2hop {
+            cfg.max_2hop_per_node = m;
+            cfg.validate().map_err(core_err_to_js)?;
+        }
+        let max_2hop = cfg.max_2hop_per_node;
         let inner = IbUmapSolver::<Layout2d<f32>, IbUmapBackend2d>::from_landmarks_with_backend(
             graph.inner(),
             landmarks.inner(),
@@ -211,14 +207,8 @@ impl JsIbUmapSolver {
     #[wasm_bindgen(js_name = fromKnn)]
     pub fn from_knn(knn: &JsKnnGraph, options: &JsValue) -> Result<JsIbUmapSolver, JsValue> {
         let (cfg, backend) = parse_ib_umap_config(options, "IbUmapSolver.fromKnn")?;
-        let (sigma_iters, sigma_tol) = if is_plain_js_object(options) {
-            (
-                opt_usize_prop(options, "sigmaIters", DEFAULT_IBUMAP_SIGMA_ITERS)?,
-                opt_f64_prop(options, "sigmaTolerance", DEFAULT_IBUMAP_SIGMA_TOL)?,
-            )
-        } else {
-            (DEFAULT_IBUMAP_SIGMA_ITERS, DEFAULT_IBUMAP_SIGMA_TOL)
-        };
+        let sigma_iters = cfg.sigma_iters;
+        let sigma_tol = cfg.sigma_tolerance;
         let inner = IbUmapSolver::<Layout2d<f32>, IbUmapBackend2d>::from_knn_with_backend(
             knn.inner(),
             sigma_iters,

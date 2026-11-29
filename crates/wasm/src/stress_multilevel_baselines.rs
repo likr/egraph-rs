@@ -7,11 +7,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
-use crate::force_classic::{DEFAULT_BARNES_HUT_THETA, parse_force_backend_for_target};
+use crate::force_classic::parse_force_backend_for_target;
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_target_kind,
-    opt_usize_prop,
+    check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
+    opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -62,10 +62,12 @@ impl JsMaxentStressSolver {
             cfg.cg_tol = opt_f64_prop(options, "cgTol", cfg.cg_tol)?;
             cfg.cg_max_iters = opt_usize_prop(options, "cgMaxIters", cfg.cg_max_iters)?;
             cfg.eps_sq = opt_f64_prop(options, "epsSq", cfg.eps_sq)?;
-            cfg.seed = opt_seed_prop(options)?;
-        } else {
-            let _ = DEFAULT_BARNES_HUT_THETA;
+            cfg.collapsed_span_eps =
+                opt_f64_prop(options, "collapsedSpanEps", cfg.collapsed_span_eps)?;
+            cfg.min_norm_sq_sum = opt_f64_prop(options, "minNormSqSum", cfg.min_norm_sq_sum)?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = match (target, use_bh) {
             (TargetKind::Layout2d, true) => MaxentInner::Dim2Bh(
                 MaxentStressSolver::<Layout2d<f32>, StressBarnesHut>::new_with_backend(
@@ -383,8 +385,17 @@ impl JsGripSolver {
             cfg.edge_length = opt_f64_prop(options, "edgeLength", cfg.edge_length)?;
             cfg.temp_r = opt_f64_prop(options, "tempR", cfg.temp_r)?;
             cfg.temp_s = opt_f64_prop(options, "tempS", cfg.temp_s)?;
-            cfg.seed = opt_seed_prop(options)?;
+            cfg.min_separation_sq_factor = opt_f64_prop(
+                options,
+                "minSeparationSqFactor",
+                cfg.min_separation_sq_factor,
+            )?;
+            cfg.coincident_sq_factor =
+                opt_f64_prop(options, "coincidentSqFactor", cfg.coincident_sq_factor)?;
+            cfg.treemap_padding = opt_f64_prop(options, "treemapPadding", cfg.treemap_padding)?;
+            cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
+        cfg.validate().map_err(core_err_to_js)?;
         let inner = GripSolver::<f32>::new(graph.inner(), cfg).map_err(core_err_to_js)?;
         Ok(Self { inner })
     }

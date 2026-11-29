@@ -1,12 +1,12 @@
 //! Shared JavaScript/Rust primitive conversion, structured error helpers, and CSR edge-weight helpers.
 
 use egraph::core::{CoreError, Graph};
+use egraph::linalg::SpectrumEstimateConfig;
 use egraph_ffi::{ErrorKind, FfiError};
 use wasm_bindgen::{JsCast, prelude::*};
 
-pub(crate) const DEFAULT_SEED: u64 = 42;
 // IEEE-754 double precision represents integers exactly up to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`),
-// allowing JS callers to pass numeric seeds like `42` without requiring `BigInt`.
+// allowing JS callers to pass numeric seeds and integer budgets like `42` without requiring `BigInt`.
 const MAX_SAFE_INTEGER_F64: f64 = 9_007_199_254_740_991.0;
 
 pub(crate) fn error_with_code(code: &str, msg: &str) -> JsValue {
@@ -156,9 +156,9 @@ pub(crate) fn parse_f64_sequence(val: &JsValue, name: &str) -> Result<Vec<f64>, 
     Ok(out)
 }
 
-pub(crate) fn parse_seed_u64(val: &JsValue) -> Result<u64, JsValue> {
+pub(crate) fn parse_seed_u64_with_default(val: &JsValue, default: u64) -> Result<u64, JsValue> {
     if val.is_undefined() || val.is_null() {
-        return Ok(DEFAULT_SEED);
+        return Ok(default);
     }
     if let Some(value) = val.as_f64() {
         if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > MAX_SAFE_INTEGER_F64
@@ -185,6 +185,38 @@ pub(crate) fn parse_seed_u64(val: &JsValue) -> Result<u64, JsValue> {
     Err(invalid_input_err(
         "seed must be a non-negative safe integer or BigInt in [0, 2^64 - 1]",
     ))
+}
+
+pub(crate) fn parse_seed_u64(val: &JsValue) -> Result<u64, JsValue> {
+    parse_seed_u64_with_default(val, SpectrumEstimateConfig::default().seed)
+}
+
+pub(crate) fn parse_non_negative_u128(val: &JsValue, name: &str) -> Result<u128, JsValue> {
+    if let Some(value) = val.as_f64() {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > MAX_SAFE_INTEGER_F64
+        {
+            return Err(invalid_input_err(format!(
+                "{name} must be a non-negative safe integer <= 9007199254740991, got {value}"
+            )));
+        }
+        return Ok(value as u128);
+    }
+    if val.is_bigint() {
+        let bi: &js_sys::BigInt = val.unchecked_ref();
+        let s = bi
+            .to_string(10)
+            .map_err(|err| invalid_input_err(format!("failed to convert BigInt {name}: {err:?}")))?
+            .as_string()
+            .ok_or_else(|| invalid_input_err(format!("BigInt {name} did not produce a string")))?;
+        return s.parse::<u128>().map_err(|_| {
+            invalid_input_err(format!(
+                "BigInt {name} must be an unsigned 128-bit integer, got {s}"
+            ))
+        });
+    }
+    Err(invalid_input_err(format!(
+        "{name} must be a non-negative safe integer or BigInt"
+    )))
 }
 
 pub(crate) fn csr_f64_to_f32(graph: &Graph<f64>) -> Result<Graph<f32>, JsValue> {

@@ -9,22 +9,13 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{
-    DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, invalid_input_err, parse_non_negative_usize,
+    core_err_to_js, csr_f64_to_f32, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
     set_f64_prop, set_js_prop,
 };
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_seed_prop, opt_usize_prop};
+use crate::js_options::{
+    check_options_arg, opt_f64_prop, opt_seed_prop_with_default, opt_usize_prop,
+};
 use crate::layout_buffers::JsLayout2d;
-
-const DEFAULT_KMEANS_K: usize = 2;
-const DEFAULT_KMEANS_MAX_ITERS: usize = 100;
-const DEFAULT_KMEANS_TOL: f64 = 1e-4;
-const DEFAULT_KMEANS_N_INIT: usize = 1;
-
-const DEFAULT_LOUVAIN_MAX_PASSES: usize = 100;
-const DEFAULT_LOUVAIN_RESOLUTION: f64 = 1.0;
-const DEFAULT_LOUVAIN_MIN_GAIN: f64 = 1e-7;
-
-const DEFAULT_SPREAD_RADIUS: f64 = 0.1;
 
 /// Output of `kmeansPlusPlus`.
 #[wasm_bindgen(js_name = KMeansResult)]
@@ -231,17 +222,12 @@ pub fn js_kmeans_plus_plus(
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     let d = parse_non_negative_usize(dims, "dims")?;
     let mut cfg = KMeansConfig::default();
-    cfg.k = DEFAULT_KMEANS_K;
-    cfg.max_iterations = DEFAULT_KMEANS_MAX_ITERS;
-    cfg.tol = DEFAULT_KMEANS_TOL;
-    cfg.n_init = DEFAULT_KMEANS_N_INIT;
-    cfg.seed = DEFAULT_SEED;
     if check_options_arg(options, "kmeansPlusPlus")? {
         cfg.k = opt_usize_prop(options, "k", cfg.k)?;
         cfg.max_iterations = opt_usize_prop(options, "maxIterations", cfg.max_iterations)?;
         cfg.tol = opt_f64_prop(options, "tol", cfg.tol)?;
         cfg.n_init = opt_usize_prop(options, "nInit", cfg.n_init)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     let k_val = cfg.k;
     let inner = kmeans_plus_plus(points, n, d, &cfg).map_err(core_err_to_js)?;
@@ -259,16 +245,12 @@ pub fn js_louvain_communities(
     options: &JsValue,
 ) -> Result<JsLouvainResult, JsValue> {
     let mut cfg = LouvainConfig::default();
-    cfg.max_passes = DEFAULT_LOUVAIN_MAX_PASSES;
-    cfg.resolution = DEFAULT_LOUVAIN_RESOLUTION;
-    cfg.min_modularity_gain = DEFAULT_LOUVAIN_MIN_GAIN;
-    cfg.seed = DEFAULT_SEED;
     if check_options_arg(options, "louvainCommunities")? {
         cfg.max_passes = opt_usize_prop(options, "maxPasses", cfg.max_passes)?;
         cfg.resolution = opt_f64_prop(options, "resolution", cfg.resolution)?;
         cfg.min_modularity_gain =
             opt_f64_prop(options, "minModularityGain", cfg.min_modularity_gain)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     let inner = louvain(graph.inner(), &cfg).map_err(core_err_to_js)?;
     Ok(JsLouvainResult { inner })
@@ -297,11 +279,11 @@ pub fn js_project_clustered_layout(
     node_to_coarse: &[u32],
     options: &JsValue,
 ) -> Result<JsLayout2d, JsValue> {
-    let mut radius = DEFAULT_SPREAD_RADIUS;
-    let mut seed_u64 = DEFAULT_SEED;
+    let mut radius = 0.1_f64;
+    let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
     if check_options_arg(options, "projectClusteredLayout")? {
         radius = opt_f64_prop(options, "spreadRadius", radius)?;
-        seed_u64 = opt_seed_prop(options)?;
+        seed_u64 = opt_seed_prop_with_default(options, seed_u64)?;
     }
     if !radius.is_finite() {
         return Err(core_err_to_js(CoreError::non_finite(

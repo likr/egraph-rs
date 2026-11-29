@@ -2,13 +2,13 @@
 //! proximity preservation, and BFS shortest-path metrics.
 
 use crate::csr_graph::JsGraph;
-use crate::js_convert::{DEFAULT_SEED, core_err_to_js, parse_non_negative_usize};
-use crate::js_options::{check_options_arg, opt_seed_prop, opt_usize_prop};
+use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
+use crate::js_options::{check_options_arg, opt_seed_prop_with_default, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
 use crate::manifold::JsManifoldLayout2d;
 use crate::metrics_summaries::JsStressEvaluation;
 use egraph::metrics::{
-    BfsScratch, all_pairs_bfs, bfs_single_source, gabriel_graph_preservation,
+    BfsScratch, MetricConfig, all_pairs_bfs, bfs_single_source, gabriel_graph_preservation,
     gabriel_graph_property, geodesic_distortion, neighborhood_preservation_1hop,
     neighborhood_preservation_2hop, relative_neighborhood_preservation,
     sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_2hop,
@@ -17,16 +17,13 @@ use egraph::metrics::{
 };
 use wasm_bindgen::prelude::*;
 
-const DEFAULT_NUM_PIVOTS: usize = 64;
-const DEFAULT_NUM_SAMPLES: usize = 4096;
-const DEFAULT_UNIT_EDGE_LENGTH: f64 = 1.0;
-
 pub(crate) fn parse_pivots_and_seed(options: &JsValue, ctx: &str) -> Result<(usize, u64), JsValue> {
-    let mut num_pivots = DEFAULT_NUM_PIVOTS;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut num_pivots = m_def.sns_num_pivots;
+    let mut seed = m_def.sns_seed;
     if check_options_arg(options, ctx)? {
         num_pivots = opt_usize_prop(options, "numPivots", num_pivots)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
     }
     Ok((num_pivots, seed))
 }
@@ -35,11 +32,12 @@ pub(crate) fn parse_samples_and_seed(
     options: &JsValue,
     ctx: &str,
 ) -> Result<(usize, u64), JsValue> {
-    let mut num_samples = DEFAULT_NUM_SAMPLES;
-    let mut seed = DEFAULT_SEED;
+    let m_def = MetricConfig::default();
+    let mut num_samples = m_def.np_num_samples;
+    let mut seed = m_def.np_seed;
     if check_options_arg(options, ctx)? {
         num_samples = opt_usize_prop(options, "numSamples", num_samples)?;
-        seed = opt_seed_prop(options)?;
+        seed = opt_seed_prop_with_default(options, seed)?;
     }
     Ok((num_samples, seed))
 }
@@ -172,7 +170,7 @@ pub fn js_all_pairs_bfs(
 ) -> Result<Vec<f64>, JsValue> {
     all_pairs_bfs(
         graph.inner(),
-        unit_edge_length.unwrap_or(DEFAULT_UNIT_EDGE_LENGTH),
+        unit_edge_length.unwrap_or(MetricConfig::default().ideal_edge_length),
     )
     .map_err(core_err_to_js)
 }
@@ -189,7 +187,7 @@ pub fn js_bfs_single_source(
     let dists = bfs_single_source(
         graph.inner(),
         src,
-        unit_edge_length.unwrap_or(DEFAULT_UNIT_EDGE_LENGTH),
+        unit_edge_length.unwrap_or(MetricConfig::default().ideal_edge_length),
         &mut scratch,
     )
     .map_err(core_err_to_js)?;

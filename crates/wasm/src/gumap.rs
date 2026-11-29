@@ -2,7 +2,7 @@
 //! supporting `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
-use egraph::layout::{GuMapConfig, GuMapSolver};
+use egraph::layout::{GuMapConfig, GuMapSolver, IbUmapConfig};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
@@ -10,12 +10,10 @@ use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::TargetKind;
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
     opt_target_kind, opt_usize_prop, parse_dog_config_from_options,
 };
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
-
-const DEFAULT_GUMAP_MAX_2HOP: usize = 32;
 
 #[derive(Debug, Clone)]
 pub(crate) enum GuMapInner {
@@ -30,7 +28,7 @@ fn parse_gumap_options(
     ctx: &str,
 ) -> Result<(GuMapConfig, usize, TargetKind), JsValue> {
     let mut cfg = GuMapConfig::default();
-    let mut max_2hop = DEFAULT_GUMAP_MAX_2HOP;
+    let mut max_2hop = IbUmapConfig::default().max_2hop_per_node;
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
         opt_target_kind(options, ctx)?
@@ -51,8 +49,15 @@ fn parse_gumap_options(
         cfg.sigma_tolerance = opt_f64_prop(options, "sigmaTolerance", cfg.sigma_tolerance)?;
         cfg.symmetric_negative =
             opt_bool_prop(options, "symmetricNegative", cfg.symmetric_negative)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.tier2_margin = opt_f64_prop(options, "tier2Margin", cfg.tier2_margin)?;
+        cfg.min_dist_sq_clamp = opt_f64_prop(options, "minDistSqClamp", cfg.min_dist_sq_clamp)?;
+        cfg.repulsive_dist_sq_eps =
+            opt_f64_prop(options, "repulsiveDistSqEps", cfg.repulsive_dist_sq_eps)?;
+        cfg.grad_clamp = opt_f64_prop(options, "gradClamp", cfg.grad_clamp)?;
+        cfg.eps_dist = opt_f64_prop(options, "epsDist", cfg.eps_dist)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, max_2hop, target))
 }
 

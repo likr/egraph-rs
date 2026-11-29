@@ -41,6 +41,11 @@ export interface AmgDavidsonEigenOptions {
   diagEps?: number | null;
   eigEps?: number | null;
   symTol?: number | null;
+  amgResidualRecomputeInterval?: number | null;
+  amgStalledCoarsestSgsSweeps?: number | null;
+  amgSmootherDiagEps?: number | null;
+  amgJacobiCoarsestMaxSweeps?: number | null;
+  amgJacobiCoarsestTol?: number | null;
   randomizeTies?: boolean | null;
 }
 

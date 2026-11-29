@@ -9,7 +9,8 @@ use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop_with_default, opt_target_kind,
+    opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -45,9 +46,12 @@ fn parse_snap_options(options: &JsValue) -> Result<(SnapTFdpConfig, TargetKind),
         cfg.degree_beta = opt_f64_prop(options, "degreeBeta", cfg.degree_beta)?;
         cfg.bounded_attraction =
             opt_bool_prop(options, "boundedAttraction", cfg.bounded_attraction)?;
-        cfg.seed = opt_seed_prop(options)?;
+        cfg.max_attr_step = opt_f64_prop(options, "maxAttrStep", cfg.max_attr_step)?;
+        cfg.max_rep_step = opt_f64_prop(options, "maxRepStep", cfg.max_rep_step)?;
+        cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         target = opt_target_kind(options, "SnapTFdpSolver")?;
     }
+    cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, target))
 }
 

@@ -1,6 +1,7 @@
 //! WebAssembly bindings for zero-allocation 3D Barnes-Hut `ArenaOctree3d` and arbitrary-dimensional `DynamicKdTree`.
 
 use egraph::core::CoreError;
+use egraph::layout::{TsNetConfig, neighbor::BarnesHut as NeighborBarnesHut};
 use egraph::spatial::{ArenaOctree3d, DynamicKdTree};
 use wasm_bindgen::prelude::*;
 
@@ -8,13 +9,9 @@ use crate::js_convert::{
     core_err_to_js, parse_f32_sequence, parse_f64_sequence, parse_non_negative_usize, set_f64_prop,
     set_js_prop,
 };
+use crate::js_options::{check_options_arg, opt_maybe_f64_prop, opt_maybe_usize_prop};
 use crate::layout_buffers::JsLayoutNd;
 use crate::layout3d::JsLayout3d;
-
-const DEFAULT_THETA: f32 = 0.5;
-const DEFAULT_EPS_SQ: f32 = 1e-6;
-const DEFAULT_MAXENT_Q: f64 = 1.0;
-const DEFAULT_ENTROPY_EPS_R: f32 = 0.05;
 
 fn kd_hits_to_js_array(hits: &[(usize, f64)]) -> Result<js_sys::Array, JsValue> {
     let arr = js_sys::Array::new_with_length(hits.len() as u32);
@@ -37,18 +34,90 @@ pub struct JsArenaOctree3d {
 
 impl Default for JsArenaOctree3d {
     fn default() -> Self {
-        Self::new()
+        Self {
+            inner: ArenaOctree3d::new(),
+        }
     }
 }
 
 #[wasm_bindgen(js_class = ArenaOctree3d)]
 impl JsArenaOctree3d {
-    /// Constructs an empty reusable `ArenaOctree3d` workspace.
+    /// Constructs an empty reusable `ArenaOctree3d` workspace with optional configuration.
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self {
-            inner: ArenaOctree3d::new(),
+    pub fn new(options: &JsValue) -> Result<JsArenaOctree3d, JsValue> {
+        let mut inner = ArenaOctree3d::new();
+        if check_options_arg(options, "ArenaOctree3d")? {
+            if let Some(d) = opt_maybe_usize_prop(options, "maxDepth")? {
+                inner.set_max_depth(d).map_err(core_err_to_js)?;
+            }
+            if let Some(c) = opt_maybe_f64_prop(options, "coincidentDistSq")? {
+                inner.set_coincident_dist_sq(c).map_err(core_err_to_js)?;
+            }
+            if let Some(e) = opt_maybe_f64_prop(options, "entropyMinDist")? {
+                inner.set_entropy_min_dist(e).map_err(core_err_to_js)?;
+            }
+            if let Some(cap) = opt_maybe_usize_prop(options, "traversalStackCap")? {
+                inner.set_traversal_stack_cap(cap).map_err(core_err_to_js)?;
+            }
         }
+        inner.validate().map_err(core_err_to_js)?;
+        Ok(Self { inner })
+    }
+
+    /// Returns the maximum subdivision depth (`>= 1`).
+    #[wasm_bindgen(getter, js_name = maxDepth)]
+    pub fn max_depth(&self) -> usize {
+        self.inner.max_depth()
+    }
+
+    /// Validates and updates the maximum subdivision depth (`>= 1`).
+    #[wasm_bindgen(js_name = setMaxDepth)]
+    pub fn set_max_depth(&mut self, max_depth: f64) -> Result<(), JsValue> {
+        let d = parse_non_negative_usize(max_depth, "maxDepth")?;
+        self.inner.set_max_depth(d).map_err(core_err_to_js)
+    }
+
+    /// Returns the squared coincidence threshold below which points share a leaf chain.
+    #[wasm_bindgen(getter, js_name = coincidentDistSq)]
+    pub fn coincident_dist_sq(&self) -> f64 {
+        self.inner.coincident_dist_sq()
+    }
+
+    /// Validates and updates `coincidentDistSq` (finite and `>= 0`).
+    #[wasm_bindgen(js_name = setCoincidentDistSq)]
+    pub fn set_coincident_dist_sq(&mut self, coincident_dist_sq: f64) -> Result<(), JsValue> {
+        self.inner
+            .set_coincident_dist_sq(coincident_dist_sq)
+            .map_err(core_err_to_js)
+    }
+
+    /// Returns the minimum distance threshold below which entropy repulsion is skipped.
+    #[wasm_bindgen(getter, js_name = entropyMinDist)]
+    pub fn entropy_min_dist(&self) -> f64 {
+        self.inner.entropy_min_dist()
+    }
+
+    /// Validates and updates `entropyMinDist` (finite and `>= 0`).
+    #[wasm_bindgen(js_name = setEntropyMinDist)]
+    pub fn set_entropy_min_dist(&mut self, entropy_min_dist: f64) -> Result<(), JsValue> {
+        self.inner
+            .set_entropy_min_dist(entropy_min_dist)
+            .map_err(core_err_to_js)
+    }
+
+    /// Returns the minimum pre-reserved DFS traversal stack capacity (`>= 1`).
+    #[wasm_bindgen(getter, js_name = traversalStackCap)]
+    pub fn traversal_stack_cap(&self) -> usize {
+        self.inner.traversal_stack_cap()
+    }
+
+    /// Validates and updates `traversalStackCap` (`>= 1`).
+    #[wasm_bindgen(js_name = setTraversalStackCap)]
+    pub fn set_traversal_stack_cap(&mut self, traversal_stack_cap: f64) -> Result<(), JsValue> {
+        let cap = parse_non_negative_usize(traversal_stack_cap, "traversalStackCap")?;
+        self.inner
+            .set_traversal_stack_cap(cap)
+            .map_err(core_err_to_js)
     }
 
     /// Returns the number of points currently indexed in the octree.
@@ -168,8 +237,8 @@ impl JsArenaOctree3d {
         let mut out = vec![0.0_f32; n.saturating_mul(3)];
         self.inner
             .compute_coulomb_repulsion_flat(
-                theta.unwrap_or(DEFAULT_THETA),
-                eps_sq.unwrap_or(DEFAULT_EPS_SQ),
+                theta.unwrap_or(NeighborBarnesHut::default().theta as f32),
+                eps_sq.unwrap_or(1e-6_f32),
                 &mut out,
             )
             .map_err(core_err_to_js)?;
@@ -188,9 +257,9 @@ impl JsArenaOctree3d {
         let mut out = vec![0.0_f32; n.saturating_mul(3)];
         self.inner
             .compute_maxent_repulsion_flat(
-                theta.unwrap_or(DEFAULT_THETA),
-                q.unwrap_or(DEFAULT_MAXENT_Q),
-                eps_sq.unwrap_or(DEFAULT_EPS_SQ),
+                theta.unwrap_or(NeighborBarnesHut::default().theta as f32),
+                q.unwrap_or(1.0_f64),
+                eps_sq.unwrap_or(1e-6_f32),
                 &mut out,
             )
             .map_err(core_err_to_js)?;
@@ -203,7 +272,10 @@ impl JsArenaOctree3d {
         let n = self.inner.point_count();
         let mut out = vec![0.0_f32; n.saturating_mul(3)];
         self.inner
-            .compute_kl_repulsion_flat(theta.unwrap_or(DEFAULT_THETA), &mut out)
+            .compute_kl_repulsion_flat(
+                theta.unwrap_or(NeighborBarnesHut::default().theta as f32),
+                &mut out,
+            )
             .map_err(core_err_to_js)?;
         Ok(out)
     }
@@ -219,8 +291,8 @@ impl JsArenaOctree3d {
         let mut out = vec![0.0_f32; n.saturating_mul(3)];
         self.inner
             .compute_entropy_repulsion_flat(
-                theta.unwrap_or(DEFAULT_THETA),
-                epsilon_r.unwrap_or(DEFAULT_ENTROPY_EPS_R),
+                theta.unwrap_or(NeighborBarnesHut::default().theta as f32),
+                epsilon_r.unwrap_or(TsNetConfig::default().epsilon_r as f32),
                 &mut out,
             )
             .map_err(core_err_to_js)?;
@@ -239,25 +311,70 @@ pub struct JsDynamicKdTree {
 impl JsDynamicKdTree {
     /// Constructs a `DynamicKdTree` from flat row-major coordinates of shape `(n, dims)`.
     #[wasm_bindgen(constructor)]
-    pub fn new(coords: &[f32], n: f64, dims: f64) -> Result<JsDynamicKdTree, JsValue> {
-        Self::from_flat(coords, n, dims)
+    pub fn new(
+        coords: &[f32],
+        n: f64,
+        dims: f64,
+        options: &JsValue,
+    ) -> Result<JsDynamicKdTree, JsValue> {
+        Self::from_flat(coords, n, dims, options)
     }
 
     /// Constructs a `DynamicKdTree` directly from a `LayoutNd`.
     #[wasm_bindgen(js_name = fromLayoutNd)]
-    pub fn from_layout_nd(layout: &JsLayoutNd) -> Result<JsDynamicKdTree, JsValue> {
-        let inner = DynamicKdTree::<f32>::from_layout_nd(layout.inner()).map_err(core_err_to_js)?;
+    pub fn from_layout_nd(
+        layout: &JsLayoutNd,
+        options: &JsValue,
+    ) -> Result<JsDynamicKdTree, JsValue> {
+        let leaf_size = if check_options_arg(options, "DynamicKdTree.fromLayoutNd")? {
+            opt_maybe_usize_prop(options, "leafSize")?
+        } else {
+            None
+        };
+        let mut inner =
+            DynamicKdTree::<f32>::from_layout_nd(layout.inner()).map_err(core_err_to_js)?;
+        if let Some(ls) = leaf_size {
+            inner.set_leaf_size(ls).map_err(core_err_to_js)?;
+        }
+        inner.validate().map_err(core_err_to_js)?;
         Ok(Self { inner })
     }
 
     /// Constructs a `DynamicKdTree` from flat row-major coordinates of shape `(n, dims)`.
     #[wasm_bindgen(js_name = fromFlat)]
-    pub fn from_flat(coords: &[f32], n: f64, dims: f64) -> Result<JsDynamicKdTree, JsValue> {
+    pub fn from_flat(
+        coords: &[f32],
+        n: f64,
+        dims: f64,
+        options: &JsValue,
+    ) -> Result<JsDynamicKdTree, JsValue> {
+        let leaf_size = if check_options_arg(options, "DynamicKdTree.fromFlat")? {
+            opt_maybe_usize_prop(options, "leafSize")?
+        } else {
+            None
+        };
         let num_nodes = parse_non_negative_usize(n, "n")?;
         let d = parse_non_negative_usize(dims, "dims")?;
-        let inner =
+        let mut inner =
             DynamicKdTree::<f32>::from_flat(coords, num_nodes, d).map_err(core_err_to_js)?;
+        if let Some(ls) = leaf_size {
+            inner.set_leaf_size(ls).map_err(core_err_to_js)?;
+        }
+        inner.validate().map_err(core_err_to_js)?;
         Ok(Self { inner })
+    }
+
+    /// Returns the maximum leaf node bucket size (`>= 1`).
+    #[wasm_bindgen(getter, js_name = leafSize)]
+    pub fn leaf_size(&self) -> usize {
+        self.inner.leaf_size()
+    }
+
+    /// Validates and updates the leaf node bucket size (`>= 1`), rebuilding nodes if non-empty.
+    #[wasm_bindgen(js_name = setLeafSize)]
+    pub fn set_leaf_size(&mut self, leaf_size: f64) -> Result<(), JsValue> {
+        let ls = parse_non_negative_usize(leaf_size, "leafSize")?;
+        self.inner.set_leaf_size(ls).map_err(core_err_to_js)
     }
 
     /// Returns the spatial dimensionality `D` of indexed points.
