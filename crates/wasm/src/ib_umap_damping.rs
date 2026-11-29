@@ -4,7 +4,7 @@ use egraph::layout::IbUmapHubDamping;
 use wasm_bindgen::prelude::*;
 
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_f64_sequence};
-use crate::js_options::{get_prop, opt_f64_prop};
+use crate::js_options::{get_prop, is_plain_js_object, opt_f64_prop};
 
 /// Per-vertex hub-damping policy for `IbUmapSolver`.
 #[wasm_bindgen(js_name = IbUmapHubDamping)]
@@ -86,7 +86,7 @@ impl JsIbUmapHubDamping {
 
 /// Parses either a `JsIbUmapHubDamping` instance or a plain `{ kind, ... }` object into `IbUmapHubDamping`.
 pub(crate) fn parse_ib_umap_hub_damping(val: &JsValue) -> Result<IbUmapHubDamping, JsValue> {
-    if val.is_null() || val.is_undefined() || val.is_string() || !val.is_object() {
+    if !is_plain_js_object(val) {
         return Err(invalid_input_err(
             "hubDampingMode must be an IbUmapHubDamping instance or plain policy object",
         ));
@@ -97,9 +97,9 @@ pub(crate) fn parse_ib_umap_hub_damping(val: &JsValue) -> Result<IbUmapHubDampin
         .ok_or_else(|| invalid_input_err("hubDampingMode.kind must be a string"))?;
     let mode = match kind.as_str() {
         "none" => IbUmapHubDamping::None,
-        "inverseDegree" | "inverse_degree" => IbUmapHubDamping::InverseDegree,
-        "medianRowSum" | "median_row_sum" => IbUmapHubDamping::MedianRowSum,
-        "inverseDegreePower" | "inverse_degree_power" => {
+        "inverseDegree" => IbUmapHubDamping::InverseDegree,
+        "medianRowSum" => IbUmapHubDamping::MedianRowSum,
+        "inverseDegreePower" => {
             let exp_val = get_prop(val, "exponent")?;
             if exp_val.is_undefined() || exp_val.is_null() {
                 return Err(invalid_input_err(

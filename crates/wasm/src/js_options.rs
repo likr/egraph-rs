@@ -53,6 +53,8 @@ pub(crate) fn is_plain_js_object(val: &JsValue) -> bool {
         && !js_sys::Array::is_array(val)
         && !js_sys::ArrayBuffer::is_view(val)
         && !val.is_function()
+        && !val.is_instance_of::<js_sys::Set>()
+        && !val.is_instance_of::<js_sys::Map>()
 }
 
 pub(crate) fn check_options_arg(options: &JsValue, ctx: &str) -> Result<bool, JsValue> {

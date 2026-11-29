@@ -11,7 +11,9 @@ use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
     parse_u32_sequence,
 };
-use crate::js_options::{check_options_arg, get_prop, opt_f64_prop, opt_maybe_usize_prop};
+use crate::js_options::{
+    check_options_arg, get_prop, is_plain_js_object, opt_f64_prop, opt_maybe_usize_prop,
+};
 use crate::neighborhood_types::JsSparseProbabilities;
 use crate::pivot_dist_parse::{JsPivotDistBuf, parse_hop_pivot_distances, parse_pivot_distances};
 
@@ -90,7 +92,7 @@ impl JsFieldRepulsionKernel {
 }
 
 pub(crate) fn parse_field_repulsion_kernel(val: &JsValue) -> Result<FieldRepulsionKernel, JsValue> {
-    if val.is_null() || val.is_undefined() || val.is_string() || !val.is_object() {
+    if !is_plain_js_object(val) {
         return Err(invalid_input_err(
             "repulsionKernel must be a FieldRepulsionKernel instance or plain kernel object",
         ));
@@ -101,7 +103,7 @@ pub(crate) fn parse_field_repulsion_kernel(val: &JsValue) -> Result<FieldRepulsi
         .ok_or_else(|| invalid_input_err("repulsionKernel.kind must be a string"))?;
     let kernel = match kind.as_str() {
         "cauchy" => FieldRepulsionKernel::Cauchy,
-        "generalizedCauchy" | "generalized_cauchy" => {
+        "generalizedCauchy" => {
             let gamma_val = get_prop(val, "gamma")?;
             if gamma_val.is_undefined() || gamma_val.is_null() {
                 return Err(invalid_input_err(
@@ -111,7 +113,7 @@ pub(crate) fn parse_field_repulsion_kernel(val: &JsValue) -> Result<FieldRepulsi
             let gamma = opt_f64_prop(val, "gamma", f64::NAN)?;
             FieldRepulsionKernel::GeneralizedCauchy { gamma }
         }
-        "screenedCauchy" | "screened_cauchy" => {
+        "screenedCauchy" => {
             let sf_val = get_prop(val, "screenFrac")?;
             if sf_val.is_undefined() || sf_val.is_null() {
                 return Err(invalid_input_err(
@@ -221,7 +223,7 @@ impl JsMetricAnchorWeighting {
 pub(crate) fn parse_metric_anchor_weighting(
     val: &JsValue,
 ) -> Result<MetricAnchorWeighting, JsValue> {
-    if val.is_null() || val.is_undefined() || val.is_string() || !val.is_object() {
+    if !is_plain_js_object(val) {
         return Err(invalid_input_err(
             "weighting must be a MetricAnchorWeighting instance or plain weighting object",
         ));
@@ -231,8 +233,8 @@ pub(crate) fn parse_metric_anchor_weighting(
         .as_string()
         .ok_or_else(|| invalid_input_err("weighting.kind must be a string"))?;
     let w = match kind.as_str() {
-        "balancedInvD2" | "balanced_inv_d2" => MetricAnchorWeighting::BalancedInvD2,
-        "inversePower" | "inverse_power" => {
+        "balancedInvD2" => MetricAnchorWeighting::BalancedInvD2,
+        "inversePower" => {
             let p_val = get_prop(val, "power")?;
             if p_val.is_undefined() || p_val.is_null() {
                 return Err(invalid_input_err(
@@ -243,7 +245,7 @@ pub(crate) fn parse_metric_anchor_weighting(
                 power: opt_f64_prop(val, "power", f64::NAN)?,
             }
         }
-        "longRangeGated" | "long_range_gated" => {
+        "longRangeGated" => {
             let g_val = get_prop(val, "dGate")?;
             let p_val = get_prop(val, "power")?;
             if g_val.is_undefined() || g_val.is_null() || p_val.is_undefined() || p_val.is_null() {
@@ -256,7 +258,7 @@ pub(crate) fn parse_metric_anchor_weighting(
                 power: opt_f64_prop(val, "power", f64::NAN)?,
             }
         }
-        "relativeLongRangeGated" | "relative_long_range_gated" => {
+        "relativeLongRangeGated" => {
             let m_val = get_prop(val, "medianFrac")?;
             let p_val = get_prop(val, "power")?;
             if m_val.is_undefined() || m_val.is_null() || p_val.is_undefined() || p_val.is_null() {
@@ -357,36 +359,11 @@ impl JsUnifiedMetricAnchor {
         let dist_buf = parse_pivot_distances(pivot_distances, "pivotDistances")?;
         let dist_f64: Vec<f64> = match dist_buf {
             JsPivotDistBuf::F64(v) => v,
-            JsPivotDistBuf::U32(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u32::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
-            JsPivotDistBuf::U16(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u16::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
-            JsPivotDistBuf::U8(v) => v
-                .into_iter()
-                .map(|d| {
-                    if d == u8::MAX {
-                        f64::INFINITY
-                    } else {
-                        f64::from(d)
-                    }
-                })
-                .collect(),
+            JsPivotDistBuf::U32(_) | JsPivotDistBuf::U16(_) | JsPivotDistBuf::U8(_) => {
+                return Err(invalid_input_err(
+                    "pivotDistances with unsigned integer typed array (Uint32Array/Uint16Array/Uint8Array) must use UnifiedMetricAnchor.fromHopPivots",
+                ));
+            }
         };
         let (h, weighting, soft_eps) =
             parse_anchor_pivot_opts(options, piv_vec.len(), "UnifiedMetricAnchor.fromF64Pivots")?;

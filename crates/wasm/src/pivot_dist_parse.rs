@@ -15,6 +15,26 @@ pub(crate) enum JsPivotDistBuf {
     U8(Vec<u8>),
 }
 
+impl JsPivotDistBuf {
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::F64(v) => v.len(),
+            Self::U32(v) => v.len(),
+            Self::U16(v) => v.len(),
+            Self::U8(v) => v.len(),
+        }
+    }
+}
+
+fn is_non_sequence_js_container(val: &JsValue) -> bool {
+    val.is_null()
+        || val.is_undefined()
+        || val.is_string()
+        || !val.is_object()
+        || val.is_instance_of::<js_sys::Set>()
+        || val.is_instance_of::<js_sys::Map>()
+}
+
 /// Parses a `Float64Array`, `Float32Array`, `Uint32Array`, `Uint16Array`, `Uint8Array`,
 /// or numeric iterable into a compact [`JsPivotDistBuf`].
 pub(crate) fn parse_pivot_distances(val: &JsValue, name: &str) -> Result<JsPivotDistBuf, JsValue> {
@@ -35,7 +55,7 @@ pub(crate) fn parse_pivot_distances(val: &JsValue, name: &str) -> Result<JsPivot
             arr.to_vec().into_iter().map(f64::from).collect(),
         ));
     }
-    if val.is_null() || val.is_undefined() || val.is_string() || !val.is_object() {
+    if is_non_sequence_js_container(val) {
         return Err(invalid_input_err(format!(
             "{name} must be a Float64Array, Uint32Array, Uint16Array, Uint8Array, or numeric array"
         )));
@@ -92,7 +112,7 @@ pub(crate) fn parse_hop_pivot_distances(
             "{name} must be an integer array (Uint32Array/Uint16Array/Uint8Array); use fromF64Pivots for floats"
         )));
     }
-    if val.is_null() || val.is_undefined() || val.is_string() || !val.is_object() {
+    if is_non_sequence_js_container(val) {
         return Err(invalid_input_err(format!(
             "{name} must be a Uint32Array, Uint16Array, Uint8Array, or integer array"
         )));

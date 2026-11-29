@@ -13,8 +13,8 @@ use wasm_bindgen::{JsCast, prelude::*};
 use crate::enums::{TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode};
 use crate::js_convert::{invalid_input_err, parse_non_negative_usize, unsupported_err};
 use crate::js_options::{
-    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop, opt_target_kind, opt_usize_prop,
+    check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
+    opt_maybe_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
@@ -108,7 +108,13 @@ pub(crate) fn parse_stage_iterations_val(
 }
 
 pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, JsValue> {
-    if stages.is_null() || stages.is_undefined() || stages.is_string() || !stages.is_object() {
+    if stages.is_null()
+        || stages.is_undefined()
+        || stages.is_string()
+        || !stages.is_object()
+        || stages.is_instance_of::<js_sys::Set>()
+        || stages.is_instance_of::<js_sys::Map>()
+    {
         return Err(invalid_input_err(
             "stages must be an array or iterable of TsNetStage objects",
         ));
@@ -122,7 +128,7 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
     for item_res in iter {
         let item = item_res
             .map_err(|err| invalid_input_err(format!("failed to read stage item: {err:?}")))?;
-        if item.is_null() || !item.is_object() {
+        if !is_plain_js_object(&item) {
             return Err(invalid_input_err(
                 "each stage entry must be a TsNetStage or plain stage object",
             ));

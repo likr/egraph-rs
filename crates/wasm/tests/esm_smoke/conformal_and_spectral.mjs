@@ -167,4 +167,92 @@ export function runConformalAndSpectralSmoke({ eg }) {
       ),
     (err) => err?.code === "UnsupportedOperation",
   );
+
+  // 6. Strict camelCase policy unions, plain-object guards, Set/unsigned rejection, and eager PivotMds validation.
+  assert.throws(
+    () =>
+      eg.IbUmapSolver.fromFuzzySet(probs, {
+        hubDampingMode: { kind: "median_row_sum" },
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () =>
+      eg.TsNetSolver.fromProbabilitiesWithConformal(probs, [new eg.TsNetStage(2)], null, null, {
+        repulsionKernel: { kind: "generalized_cauchy", gamma: 1.5 },
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () =>
+      eg.UnifiedMetricAnchor.fromHopPivots(n, pivots, distU8, {
+        weighting: { kind: "balanced_inv_d2" },
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
+
+  // Non-plain objects (Arrays/Sets with attached properties, array stage items) must fail fast.
+  const arrKernel = [];
+  arrKernel.kind = "cauchy";
+  assert.throws(
+    () =>
+      eg.TsNetSolver.fromProbabilitiesWithConformal(probs, [new eg.TsNetStage(2)], null, null, {
+        repulsionKernel: arrKernel,
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () => eg.TsNetSolver.fromProbabilitiesWithConformal(probs, [[]], null, null, {}),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () => eg.UnifiedMetricAnchor.fromHopPivots(4, [0, 3], new Set([0, 1, 2, 3, 4, 5, 6, 7])),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () => eg.PivotMds.fromPivotDistances(new Set([0, 1, 2, 3, 4, 5, 6, 7]), 4, 2),
+    (err) => err?.code === "InvalidInput",
+  );
+
+  // UnifiedMetricAnchor.fromF64Pivots rejects unsigned hop arrays; u8 254/255 boundary matches f64.
+  for (const uBuf of [distU8, distU16, distU32]) {
+    assert.throws(
+      () => eg.UnifiedMetricAnchor.fromF64Pivots(n, pivots, uBuf),
+      (err) => err?.code === "InvalidInput",
+    );
+  }
+  const u8Boundary = new Uint8Array([0, 1, 254, 255, 255, 254, 1, 0]);
+  const f64Boundary = new Float64Array([0, 1, 254, Infinity, Infinity, 254, 1, 0]);
+  const aU8B = eg.UnifiedMetricAnchor.fromHopPivots(4, [0, 3], u8Boundary);
+  const aF64B = eg.UnifiedMetricAnchor.fromF64Pivots(4, [0, 3], f64Boundary);
+  assert.deepEqual(Array.from(aU8B.weights()), Array.from(aF64B.weights()));
+
+  // Eager construction validation for PivotMds.fromPivotDistances.
+  assert.throws(
+    () => eg.PivotMds.fromPivotDistances(new Uint8Array([0, 1, 2, 3]), 4, 2),
+    (err) => err?.code === "DimensionMismatch",
+  );
+  assert.throws(
+    () => eg.PivotMds.fromPivotDistances(new Uint8Array([]), 4, 0),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () => eg.PivotMds.fromPivotDistances(new Float64Array([0, NaN, 2, 3]), 4, 1),
+    (err) => err?.code === "NonFiniteValue",
+  );
+  assert.throws(
+    () => eg.PivotMds.fromPivotDistances(new Float64Array([0, -1, 2, 3]), 4, 1),
+    (err) => err?.code === "InvalidInput",
+  );
+
+  // Omitted trailing args work and bad metricAnchor type fails fast.
+  const tsDefault = eg.TsNetSolver.fromProbabilitiesWithConformal(probs, [new eg.TsNetStage(2)]);
+  assert.equal(tsDefault.numNodes, n);
+  assert.throws(
+    () =>
+      eg.TsNetSolver.fromProbabilitiesWithConformal(probs, [new eg.TsNetStage(2)], null, {
+        notAnAnchor: true,
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
 }

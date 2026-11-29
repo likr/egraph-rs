@@ -204,4 +204,57 @@ fn amg_davidson_and_ib_umap_hub_damping_and_conformal_tsnet() {
     let mut l_ts = JsLayout2d::init(n as f64, &JsValue::UNDEFINED, None).unwrap();
     assert_eq!(ts.run_2d(&mut l_ts).unwrap(), SolverStatus::Completed);
     assert!(l_ts.is_all_finite());
+
+    // Reject snake_case policy kinds, unsigned hop arrays in fromF64Pivots, and bad PivotMds shapes eagerly.
+    let bad_damping = make_opts(&[("kind", JsValue::from_str("median_row_sum"))]);
+    let bad_umap_opts = make_opts(&[("hubDampingMode", bad_damping.into())]);
+    assert_err_code(
+        &JsIbUmapSolver::from_fuzzy_set(&probs, &JsValue::UNDEFINED, &bad_umap_opts).unwrap_err(),
+        "InvalidInput",
+    );
+
+    let bad_kernel = make_opts(&[
+        ("kind", JsValue::from_str("generalized_cauchy")),
+        ("gamma", JsValue::from_f64(1.5)),
+    ]);
+    let bad_ts_opts = make_opts(&[("repulsionKernel", bad_kernel.into())]);
+    let stage2 = JsTsNetStage::new(&JsValue::from_f64(2.0), &JsValue::UNDEFINED).unwrap();
+    let stages2 = js_sys::Array::of1(&stage2.into());
+    assert_err_code(
+        &JsTsNetSolver::from_probabilities_with_conformal(
+            &probs,
+            &stages2.into(),
+            &JsValue::NULL,
+            None,
+            &bad_ts_opts,
+        )
+        .unwrap_err(),
+        "InvalidInput",
+    );
+
+    let u8_buf = js_sys::Uint8Array::from(&[0u8, 1, 254, 255, 255, 254, 1, 0][..]);
+    let p2 = js_sys::Uint32Array::from(&[0u32, 3][..]);
+    assert_err_code(
+        &JsUnifiedMetricAnchor::from_f64_pivots(
+            4.0,
+            &p2.into(),
+            &u8_buf.into(),
+            &JsValue::UNDEFINED,
+        )
+        .unwrap_err(),
+        "InvalidInput",
+    );
+
+    let short_u8 = js_sys::Uint8Array::from(&[0u8, 1, 2, 3][..]);
+    assert_err_code(
+        &JsPivotMds::from_pivot_distances(&short_u8.into(), 4.0, 2.0, &JsValue::UNDEFINED)
+            .unwrap_err(),
+        "DimensionMismatch",
+    );
+    let nan_f64 = js_sys::Float64Array::from(&[0.0, f64::NAN, 1.0, 2.0][..]);
+    assert_err_code(
+        &JsPivotMds::from_pivot_distances(&nan_f64.into(), 4.0, 1.0, &JsValue::UNDEFINED)
+            .unwrap_err(),
+        "NonFiniteValue",
+    );
 }

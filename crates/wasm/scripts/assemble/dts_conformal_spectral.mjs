@@ -55,26 +55,26 @@ export interface OrtmannFromPivotsOptions {
 
 export type IbUmapHubDampingLike =
   | { kind: "none" }
-  | { kind: "inverseDegree" | "inverse_degree" }
-  | { kind: "medianRowSum" | "median_row_sum" }
-  | { kind: "inverseDegreePower" | "inverse_degree_power"; exponent: number }
+  | { kind: "inverseDegree" }
+  | { kind: "medianRowSum" }
+  | { kind: "inverseDegreePower"; exponent: number }
   | { kind: "explicit"; hubEta: Float64Array | number[] };
 
 export type FieldRepulsionKernelLike =
   | { kind: "cauchy" }
-  | { kind: "generalizedCauchy" | "generalized_cauchy"; gamma: number }
+  | { kind: "generalizedCauchy"; gamma: number }
   | {
-      kind: "screenedCauchy" | "screened_cauchy";
+      kind: "screenedCauchy";
       screenFrac: number;
       minScreen?: number | null;
     };
 
 export type MetricAnchorWeightingLike =
-  | { kind: "balancedInvD2" | "balanced_inv_d2" }
-  | { kind: "inversePower" | "inverse_power"; power: number }
-  | { kind: "longRangeGated" | "long_range_gated"; dGate: number; power: number }
+  | { kind: "balancedInvD2" }
+  | { kind: "inversePower"; power: number }
+  | { kind: "longRangeGated"; dGate: number; power: number }
   | {
-      kind: "relativeLongRangeGated" | "relative_long_range_gated";
+      kind: "relativeLongRangeGated";
       medianFrac: number;
       power: number;
     };
@@ -125,7 +125,7 @@ export const conformalAndSpectralDtsReplacements = [
   ],
   [
     /(export class UnifiedMetricAnchor \{[\s\S]*?)static fromF64Pivots\([^;]+\): UnifiedMetricAnchor;/,
-    "$1static fromF64Pivots(numNodes: number, pivots: Uint32Array | number[], pivotDistances: PivotDistanceArrayLike, options?: MetricAnchorOptions | null): UnifiedMetricAnchor;",
+    "$1static fromF64Pivots(numNodes: number, pivots: Uint32Array | number[], pivotDistances: Float64Array | Float32Array | number[], options?: MetricAnchorOptions | null): UnifiedMetricAnchor;",
   ],
   [
     /(export class UnifiedMetricAnchor \{[\s\S]*?)static fromEmbeddingPivots\([^;]+\): UnifiedMetricAnchor;/,

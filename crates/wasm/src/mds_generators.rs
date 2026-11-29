@@ -1,7 +1,7 @@
 //! WebAssembly `LayoutGenerator` class bindings for `ClassicalMds`, `PivotMds`, `Hde`, `RdMds`,
 //! and `KorenSpectral` across `layout2d`, `layout3d`, and `layoutNd`.
 
-use egraph::core::{Layout2d, Layout3d, LayoutGenerator, LayoutNd};
+use egraph::core::{CoreError, Layout2d, Layout3d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{
     ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig,
     PivotMdsConfig, RdMds, RdMdsConfig,
@@ -12,8 +12,8 @@ use crate::csr_graph::JsCsrGraph;
 use crate::enums::TargetKind;
 use crate::hde::parse_hde_config;
 use crate::js_convert::{
-    core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
-    unsupported_err,
+    core_err_to_js, invalid_input_err, non_finite_err, parse_non_negative_usize,
+    parse_u32_sequence, unsupported_err,
 };
 use crate::js_options::{
     check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
@@ -25,7 +25,7 @@ use crate::linalg_mds::parse_optional_target_std;
 use crate::mds_pivot_report::{
     JsPivotMdsReportResult, PivotDistSource, run_pivot_mds_dist, run_pivot_mds_graph,
 };
-use crate::pivot_dist_parse::parse_pivot_distances;
+use crate::pivot_dist_parse::{JsPivotDistBuf, parse_pivot_distances};
 
 fn reject_manifold_generator(cls: &str, target: TargetKind) -> Result<(), JsValue> {
     if target == TargetKind::Manifold2d {
@@ -147,7 +147,34 @@ impl JsPivotMds {
     ) -> Result<JsPivotMds, JsValue> {
         let n = parse_non_negative_usize(num_nodes, "numNodes")?;
         let k = parse_non_negative_usize(num_pivots, "numPivots")?;
+        if k == 0 {
+            return Err(invalid_input_err("numPivots must be >= 1"));
+        }
+        let expected = k
+            .checked_mul(n)
+            .ok_or_else(|| invalid_input_err("pivotDistancesKn size overflow"))?;
         let buf = parse_pivot_distances(pivot_distances_kn, "pivotDistancesKn")?;
+        if buf.len() != expected {
+            return Err(core_err_to_js(CoreError::dimension_mismatch(
+                expected,
+                buf.len(),
+                "PivotMds::fromPivotDistances::pivotDistancesKn",
+            )));
+        }
+        if let JsPivotDistBuf::F64(ref vals) = buf {
+            for &d in vals {
+                if d.is_nan() {
+                    return Err(non_finite_err(
+                        "PivotMds.fromPivotDistances: pivotDistancesKn contains NaN",
+                    ));
+                }
+                if d < 0.0 {
+                    return Err(invalid_input_err(
+                        "PivotMds.fromPivotDistances: pivotDistancesKn entries must be >= 0",
+                    ));
+                }
+            }
+        }
         let mut target = TargetKind::Layout2d;
         let mut config = PivotMdsConfig::default().with_num_pivots(k);
         if check_options_arg(options, "PivotMds.fromPivotDistances")? {
