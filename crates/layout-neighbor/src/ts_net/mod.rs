@@ -6,6 +6,7 @@
 //! perplexity preset ([`TsNetConfig::pure_2hop`]) and compile-time typed repulsion backends.
 
 mod config;
+mod config_accessors;
 mod dim3;
 mod manifold;
 mod metric_anchor;

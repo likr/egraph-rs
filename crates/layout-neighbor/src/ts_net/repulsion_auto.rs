@@ -70,7 +70,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         if num_nodes <= self.exact_threshold {
             Ok(Auto2dState(Auto2dStateInner::Exact(
                 <Exact as TsNetRepulsion<Layout2d<S>>>::init_state(
-                    &Exact,
+                    &Exact::new(),
                     num_nodes,
                     epsilon_r,
                     any_entropy,
@@ -136,7 +136,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
         match &mut state.0 {
-            Auto2dStateInner::Exact(st) => Exact.compute_repulsion_with_kernel(
+            Auto2dStateInner::Exact(st) => Exact::new().compute_repulsion_with_kernel(
                 st,
                 layout,
                 kernel,
@@ -191,7 +191,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for Auto3d {
         if num_nodes <= self.exact_threshold {
             Ok(Auto3dState(Auto3dStateInner::Exact(
                 <Exact as TsNetRepulsion<Layout3d<S>>>::init_state(
-                    &Exact,
+                    &Exact::new(),
                     num_nodes,
                     epsilon_r,
                     any_entropy,
@@ -221,7 +221,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for Auto3d {
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
         match &mut state.0 {
-            Auto3dStateInner::Exact(st) => Exact.compute_repulsion(
+            Auto3dStateInner::Exact(st) => Exact::new().compute_repulsion(
                 st,
                 layout,
                 epsilon_r,

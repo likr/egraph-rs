@@ -83,7 +83,8 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
     let cfg_auto = TsNetConfig::pure_2hop();
     let base_3000 = cfg_auto.resolve_learning_rate(3000);
     assert!((base_3000 - 1000.0).abs() < 1e-12);
-    let stage3_lr_3000 = compute_stage_lr(&stage3, 3000, base_3000, cfg_auto.momentum);
+    let min_ls = cfg_auto.min_lambda_sum();
+    let stage3_lr_3000 = compute_stage_lr(&stage3, 3000, base_3000, cfg_auto.momentum, min_ls);
     assert!((stage3_lr_3000 - 1000.0).abs() < 1e-12);
     assert!((cfg_auto.compute_stage_lr(&stage3, 3000) - 1000.0).abs() < 1e-12);
 
@@ -95,23 +96,36 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
     let stage3_no_r = TsNetStage::new().with_iterations(10);
     let lr99 = cfg_auto.resolve_learning_rate(99);
     assert!((lr99 - 33.0).abs() < 1e-12);
-    assert!((compute_stage_lr(&stage1_c, 99, lr99, cfg_auto.momentum) - 33.0).abs() < 1e-12);
-    assert!((compute_stage_lr(&stage2_c, 99, lr99, cfg_auto.momentum) - 33.0).abs() < 1e-12);
-    assert!((compute_stage_lr(&stage3_no_r, 99, lr99, cfg_auto.momentum) - 33.0).abs() < 1e-12);
+    assert!(
+        (compute_stage_lr(&stage1_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+    );
+    assert!(
+        (compute_stage_lr(&stage2_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+    );
+    assert!(
+        (compute_stage_lr(&stage3_no_r, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+    );
 
     let lr100 = cfg_auto.resolve_learning_rate(100);
     assert!((lr100 - 100.0 / 3.0).abs() < 1e-12);
     assert!(
-        (compute_stage_lr(&stage1_c, 100, lr100, cfg_auto.momentum) - 100.0 / 3.0).abs() < 1e-12
+        (compute_stage_lr(&stage1_c, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+            < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage2_c, 100, lr100, cfg_auto.momentum) - 100.0 / 3.0).abs() < 1e-12
+        (compute_stage_lr(&stage2_c, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+            < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage3_no_r, 100, lr100, cfg_auto.momentum) - 100.0 / 3.0).abs() < 1e-12
+        (compute_stage_lr(&stage3_no_r, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+            < 1e-12
     );
-    assert!((compute_stage_lr(&stage1_c, 100, 500.0, cfg_auto.momentum) - 500.0).abs() < 1e-12);
-    assert!((compute_stage_lr(&stage2_c, 100, 500.0, cfg_auto.momentum) - 500.0).abs() < 1e-12);
+    assert!(
+        (compute_stage_lr(&stage1_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0).abs() < 1e-12
+    );
+    assert!(
+        (compute_stage_lr(&stage2_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0).abs() < 1e-12
+    );
 
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
     edges.extend([(6, 7), (7, 8), (8, 9)]);

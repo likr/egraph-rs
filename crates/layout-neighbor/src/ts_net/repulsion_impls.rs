@@ -6,9 +6,6 @@ use crate::backends::{BarnesHut, Exact};
 
 use super::repulsion::TsNetRepulsion;
 
-const MIN_TOTAL_Z: f64 = 1e-12;
-const EXACT_ENTROPY_MIN_DIST: f64 = 1e-12;
-
 /// Workspace state for [`Exact`] repulsion in [`TsNetSolver`](super::TsNetSolver).
 #[doc(hidden)]
 #[derive(Debug, Clone, Default)]
@@ -75,7 +72,7 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
     type State = ExactTsNetState;
 
     fn validate_config(&self) -> CoreResult<()> {
-        Ok(())
+        self.validate()
     }
 
     fn init_state(
@@ -189,7 +186,7 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
                 z_i += k1;
                 let ent_mult = if compute_entropy {
                     let dist = dist_sq.sqrt();
-                    if dist > EXACT_ENTROPY_MIN_DIST {
+                    if dist > self.entropy_min_dist {
                         Some(1.0 / (dist * (dist + epsilon_r)))
                     } else {
                         None
@@ -213,7 +210,7 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
                 }
             }
         }
-        let denom = total_z.max(MIN_TOTAL_Z);
+        let denom = total_z.max(self.min_total_z);
         for v in rep_forces.iter_mut() {
             *v /= denom;
         }
@@ -236,8 +233,11 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
         _init_entropy: bool,
     ) -> CoreResult<Self::State> {
         let ent_len = if any_entropy { num_nodes } else { 0 };
+        let mut quadtree = ArenaQuadtree2d::new();
+        quadtree.set_max_depth(self.quadtree_max_depth)?;
+        quadtree.set_coincident_dist_sq(self.coincident_dist_sq)?;
         Ok(BarnesHut2dState {
-            quadtree: ArenaQuadtree2d::new(),
+            quadtree,
             rep_x: vec![S::ZERO; num_nodes],
             rep_y: vec![S::ZERO; num_nodes],
             ent_x: vec![S::ZERO; ent_len],
@@ -320,8 +320,11 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
         _init_entropy: bool,
     ) -> CoreResult<Self::State> {
         let ent_len = if any_entropy { num_nodes } else { 0 };
+        let mut octree = ArenaOctree3d::new();
+        octree.set_max_depth(self.quadtree_max_depth)?;
+        octree.set_coincident_dist_sq(self.coincident_dist_sq)?;
         Ok(BarnesHut3dState {
-            octree: ArenaOctree3d::new(),
+            octree,
             rep_x: vec![S::ZERO; num_nodes],
             rep_y: vec![S::ZERO; num_nodes],
             rep_z: vec![S::ZERO; num_nodes],

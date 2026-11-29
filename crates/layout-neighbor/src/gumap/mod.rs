@@ -2,6 +2,7 @@
 //! and cooperative [`IterativeSolver`](egraph_core::IterativeSolver) stepping.
 
 mod config;
+mod config_accessors;
 mod manifold;
 mod nd;
 mod riemannian;
@@ -11,6 +12,8 @@ mod step3d;
 mod target;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_manifold;
 #[cfg(test)]

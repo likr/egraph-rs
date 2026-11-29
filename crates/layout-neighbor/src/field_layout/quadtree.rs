@@ -1,19 +1,16 @@
 use egraph_core::{CoreError, CoreResult, Scalar};
 
-const QUADTREE_MAX_DEPTH: usize = 32;
-const QUADTREE_COINCIDENT_DIST_SQ: f64 = 1e-12;
-
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FieldQuadNode {
-    center_x: f64,
-    center_y: f64,
-    width: f64,
-    height: f64,
-    count: usize,
-    com_x: f64,
-    com_y: f64,
-    leaf_head: u32,
-    first_child: u32,
+    pub(super) center_x: f64,
+    pub(super) center_y: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+    pub(super) count: usize,
+    pub(super) com_x: f64,
+    pub(super) com_y: f64,
+    pub(super) leaf_head: u32,
+    pub(super) first_child: u32,
 }
 
 impl FieldQuadNode {
@@ -40,8 +37,8 @@ impl FieldQuadNode {
     }
 
     #[inline]
-    fn is_unsplitable_at_depth(&self, depth: usize) -> bool {
-        if depth >= QUADTREE_MAX_DEPTH {
+    fn is_unsplitable_at_depth(&self, depth: usize, max_depth: usize) -> bool {
+        if depth >= max_depth {
             return true;
         }
         let quarter_w = self.width * 0.25;
@@ -56,18 +53,76 @@ impl FieldQuadNode {
 }
 
 /// Reusable arena quadtree for arbitrary isotropic radial kernels $K(d^2)$ in Barnes-Hut mode.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct FieldQuadtree {
     pub(super) nodes: Vec<FieldQuadNode>,
-    coords_x: Vec<f64>,
-    coords_y: Vec<f64>,
-    leaf_of_point: Vec<u32>,
-    next_in_leaf: Vec<u32>,
+    pub(super) coords_x: Vec<f64>,
+    pub(super) coords_y: Vec<f64>,
+    pub(super) leaf_of_point: Vec<u32>,
+    pub(super) next_in_leaf: Vec<u32>,
+    pub(super) max_depth: usize,
+    pub(super) coincident_dist_sq: f64,
+    pub(super) traversal_stack: Vec<u32>,
+}
+
+impl Default for FieldQuadtree {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            coords_x: Vec::new(),
+            coords_y: Vec::new(),
+            leaf_of_point: Vec::new(),
+            next_in_leaf: Vec::new(),
+            max_depth: 32,
+            coincident_dist_sq: 1e-12,
+            traversal_stack: Vec::with_capacity(3 * 32 + 1),
+        }
+    }
 }
 
 impl FieldQuadtree {
     pub(super) fn new() -> Self {
         Self::default()
+    }
+
+    pub(super) fn checked_depth_stack_len(max_depth: usize) -> CoreResult<usize> {
+        if max_depth == 0 {
+            return Err(CoreError::invalid_input(
+                "FieldQuadtree max_depth must be >= 1",
+            ));
+        }
+        max_depth
+            .checked_mul(3)
+            .and_then(|v| v.checked_add(1))
+            .ok_or_else(|| CoreError::invalid_input("FieldQuadtree max_depth stack size overflow"))
+    }
+
+    pub(super) fn set_max_depth(&mut self, max_depth: usize) -> CoreResult<()> {
+        let needed = Self::checked_depth_stack_len(max_depth)?;
+        if needed > self.traversal_stack.capacity() {
+            self.traversal_stack
+                .try_reserve(needed - self.traversal_stack.len())
+                .map_err(|_| {
+                    CoreError::invalid_input(
+                        "FieldQuadtree max_depth exceeds allocatable stack capacity",
+                    )
+                })?;
+        }
+        self.max_depth = max_depth;
+        Ok(())
+    }
+
+    pub(super) fn set_coincident_dist_sq(&mut self, coincident_dist_sq: f64) -> CoreResult<()> {
+        if !coincident_dist_sq.is_finite() {
+            return Err(CoreError::non_finite("FieldQuadtree::coincident_dist_sq"));
+        }
+        if coincident_dist_sq < 0.0 {
+            return Err(CoreError::invalid_input(
+                "FieldQuadtree::coincident_dist_sq must be >= 0.0",
+            ));
+        }
+        self.coincident_dist_sq = coincident_dist_sq;
+        Ok(())
     }
 
     fn clear(&mut self) {
@@ -163,8 +218,8 @@ impl FieldQuadtree {
                 let ry = self.coords_y[ref_idx];
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
                 if !dist_sq.is_finite()
-                    || dist_sq < QUADTREE_COINCIDENT_DIST_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;
@@ -235,8 +290,8 @@ impl FieldQuadtree {
                 let ry = self.coords_y[ref_idx];
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
                 if !dist_sq.is_finite()
-                    || dist_sq < QUADTREE_COINCIDENT_DIST_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;
@@ -320,88 +375,5 @@ impl FieldQuadtree {
             half_h,
         ));
         base
-    }
-
-    pub(super) fn compute_isotropic_repulsion<S: Scalar, F: Fn(f64) -> f64>(
-        &self,
-        theta: f64,
-        kernel_fn: F,
-        out_x: &mut [S],
-        out_y: &mut [S],
-    ) {
-        let n = self.coords_x.len();
-        if n < 2 || self.nodes.is_empty() {
-            out_x.fill(S::ZERO);
-            out_y.fill(S::ZERO);
-            return;
-        }
-        let theta_sq = theta * theta;
-        let mut stack = [0u32; 128];
-
-        for i in 0..n {
-            let x = self.coords_x[i];
-            let y = self.coords_y[i];
-            let own_leaf = self.leaf_of_point[i];
-            let mut sp = 1usize;
-            stack[0] = 0;
-
-            let mut fx = 0.0_f64;
-            let mut fy = 0.0_f64;
-
-            while sp > 0 {
-                sp -= 1;
-                let node_idx = stack[sp];
-                let node = &self.nodes[node_idx as usize];
-                if node.count == 0 {
-                    continue;
-                }
-
-                if node.first_child == u32::MAX {
-                    if node_idx == own_leaf {
-                        let mut p = node.leaf_head;
-                        while p != u32::MAX {
-                            let other = p as usize;
-                            if other != i {
-                                let dx = x - self.coords_x[other];
-                                let dy = y - self.coords_y[other];
-                                let k = kernel_fn(dx * dx + dy * dy);
-                                fx += k * dx;
-                                fy += k * dy;
-                            }
-                            p = self.next_in_leaf[other];
-                        }
-                    } else {
-                        let dx = x - node.com_x;
-                        let dy = y - node.com_y;
-                        let k = (node.count as f64) * kernel_fn(dx * dx + dy * dy);
-                        fx += k * dx;
-                        fy += k * dy;
-                    }
-                    continue;
-                }
-
-                let dx = x - node.com_x;
-                let dy = y - node.com_y;
-                let dist_sq = dx * dx + dy * dy;
-                let max_dim = node.width.max(node.height);
-                if (max_dim * max_dim) < theta_sq * dist_sq {
-                    let k = (node.count as f64) * kernel_fn(dist_sq);
-                    fx += k * dx;
-                    fy += k * dy;
-                } else {
-                    let base = node.first_child;
-                    for c in 0..4 {
-                        let child = base + c;
-                        if self.nodes[child as usize].count > 0 && sp < stack.len() {
-                            stack[sp] = child;
-                            sp += 1;
-                        }
-                    }
-                }
-            }
-
-            out_x[i] = S::from_f64(fx);
-            out_y[i] = S::from_f64(fy);
-        }
     }
 }

@@ -1,3 +1,4 @@
+mod config_accessors;
 mod config_and_constructors;
 mod convergence_and_backends;
 mod jacobi_and_lr;

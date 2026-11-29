@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult, Layout3d, LayoutStorage, Scalar};
 
-use super::config::{MIN_LAMBDA_SUM, TsNetStage};
+use super::config::TsNetStage;
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
 };
@@ -208,7 +208,8 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
 
     let n_f64 = n as f64;
     let n_sq_f64 = n_f64 * n_f64;
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+    let lambda_sum =
+        (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(core.config.min_lambda_sum);
 
     let mut mean_x = 0.0_f64;
     let mut mean_y = 0.0_f64;

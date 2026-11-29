@@ -5,8 +5,6 @@ use super::ib_umap_repulsion::{
     IbUmapWorkspace,
 };
 
-const MIN_DIST_SQ_CLAMP: f64 = 1e-8;
-
 #[derive(Debug, Clone)]
 pub(super) struct IbUmap2dWorkspace {
     pub(super) attr: Vec<f64>,
@@ -113,7 +111,7 @@ pub(super) fn step_2d<S: Scalar, B: IbUmapRepulsion<Layout2d<S>>>(
                 }
                 let dx = xi - xs[j].to_f64();
                 let dy = yi - ys[j].to_f64();
-                let d2 = (dx * dx + dy * dy).max(MIN_DIST_SQ_CLAMP);
+                let d2 = (dx * dx + dy * dy).max(core.config.min_dist_sq_clamp);
                 let d_2b = d2.powf(b);
                 let d_pow = d_2b / d2;
                 let coeff = -two_ab * p_ij * d_pow / (1.0 + a * d_2b);

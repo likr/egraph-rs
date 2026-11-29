@@ -11,13 +11,10 @@ use egraph_neighborhood::{
     compute_regularized_dog_varadhan_landmarks,
 };
 
-use crate::field_layout::DEFAULT_MAX_2HOP_PER_NODE;
 use crate::validation::{compute_12hop_alt_distances, validate_sparse_probabilities};
 
 use super::config::GuMapConfig;
 use super::target::{GuMapCore, GuMapTarget, GuMapWorkspace};
-
-const DEFAULT_TIER2_MARGIN: f64 = 1.1;
 
 /// Cooperative, zero-per-step-allocation Graph UMAP (`GuMap`, `Meidiana & Hong, 2025`,
 /// `arXiv:2509.19703`) layout solver supporting any [`GuMapTarget`] ([`Layout2d`],
@@ -173,12 +170,12 @@ impl<L: GuMapTarget> GuMapSolver<L> {
     }
 
     /// Constructs a [`GuMapSolver`] directly from a [`Graph`] using default regularized DoG
-    /// Varadhan landmark ALT distances and `DEFAULT_MAX_2HOP_PER_NODE`.
+    /// Varadhan landmark ALT distances and [`IbUmapConfig::default().max_2hop_per_node()`](crate::IbUmapConfig::max_2hop_per_node).
     #[inline]
     pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: GuMapConfig) -> CoreResult<Self> {
         Self::from_graph_dog(
             graph,
-            DEFAULT_MAX_2HOP_PER_NODE,
+            crate::IbUmapConfig::default().max_2hop_per_node(),
             &DogVaradhanConfig::default(),
             config,
         )
@@ -246,7 +243,7 @@ impl<L: GuMapTarget> GuMapSolver<L> {
             pairs.u2(),
             pairs.v2(),
             &d2,
-            DEFAULT_TIER2_MARGIN,
+            config.tier2_margin,
         )?;
         drop(pairs);
         drop(d1);
@@ -272,6 +269,7 @@ impl<L: GuMapTarget> GuMapSolver<L> {
             landmarks,
             max_2hop_per_node,
             config.seed,
+            config.eps_dist,
             "GuMapSolver::from_landmarks::landmarks",
         )?;
         if n <= 1 {
@@ -305,6 +303,7 @@ impl<L: GuMapTarget> GuMapSolver<L> {
             &landmarks,
             max_2hop_per_node,
             config.seed,
+            config.eps_dist,
             "GuMapSolver::from_graph_dog::landmarks",
         )?;
         drop(landmarks);

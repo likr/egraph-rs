@@ -1,80 +1,13 @@
+mod exact_bh;
 mod wrappers;
 
-use egraph_core::{CoreError, CoreResult};
+use egraph_core::CoreResult;
 use egraph_spatial_fft::{IbFftConfig, InterpolationOrder};
 
+pub use exact_bh::{BarnesHut, Exact};
 pub use wrappers::{
     Auto2d, Auto3d, IbUmapBackend2d, TFdpBackend2d, TFdpBackend3d, TsNetBackend2d, TsNetBackend3d,
 };
-
-/// Default vertex-count threshold at or below which [`Auto2d`] and [`Auto3d`] select [`Exact`].
-pub const DEFAULT_AUTO_EXACT_THRESHOLD: usize = 256;
-
-/// Exact $O(N^2)$ pairwise repulsion backend.
-///
-/// Supported across all [`RiemannianLayout`](egraph_core::RiemannianLayout) targets in
-/// [`TsNetSolver`](crate::TsNetSolver), all [`EuclideanLayout`](egraph_core::EuclideanLayout)
-/// targets in [`TFdpSolver`](crate::TFdpSolver), and [`Layout2d`](egraph_core::Layout2d) in
-/// [`IbUmapSolver`](crate::IbUmapSolver).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
-pub struct Exact;
-
-impl Exact {
-    /// Creates a new [`Exact`] repulsion backend.
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-/// $O(N \log N)$ Barnes-Hut spatial tree repulsion backend
-/// (`ArenaQuadtree2d` / `FieldQuadtree` on `Layout2d`, `ArenaOctree3d` on `Layout3d`).
-///
-/// Supported only on [`Layout2d`](egraph_core::Layout2d) and
-/// [`Layout3d`](egraph_core::Layout3d) (with [`IbUmapSolver`](crate::IbUmapSolver) supporting
-/// [`Layout2d`](egraph_core::Layout2d)).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct BarnesHut {
-    /// Barnes-Hut opening angle threshold $\theta \ge 0$ (`default: 0.5`).
-    pub theta: f64,
-}
-
-impl Default for BarnesHut {
-    fn default() -> Self {
-        Self { theta: 0.5 }
-    }
-}
-
-impl BarnesHut {
-    /// Creates a new [`BarnesHut`] backend with the given opening angle threshold `theta`.
-    pub fn new(theta: f64) -> Self {
-        Self { theta }
-    }
-
-    /// Sets the Barnes-Hut opening angle threshold $\theta \ge 0$.
-    pub fn with_theta(mut self, theta: f64) -> Self {
-        self.theta = theta;
-        self
-    }
-
-    /// Returns the configured Barnes-Hut opening angle threshold $\theta$.
-    #[inline]
-    pub fn theta(&self) -> f64 {
-        self.theta
-    }
-
-    /// Validates Barnes-Hut parameters.
-    pub fn validate(&self) -> CoreResult<()> {
-        if !self.theta.is_finite() || self.theta < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "theta must be finite and >= 0.0, got {}",
-                self.theta
-            )));
-        }
-        Ok(())
-    }
-}
 
 /// Fused 2D FFT interpolation backend (`FitField2d`) for [`TsNetSolver`](crate::TsNetSolver)
 /// (`Layout2d` only).

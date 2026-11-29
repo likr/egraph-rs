@@ -2,10 +2,6 @@ use egraph_core::{CoreError, CoreResult, RiemannianLayout};
 
 use super::target::{GuMapCore, GuMapSpaceKind, GuMapWorkspace};
 
-const MIN_DIST_SQ_CLAMP: f64 = 1e-8;
-const REPULSIVE_DIST_SQ_EPS: f64 = 1e-4;
-const GRAD_CLAMP: f64 = 4.0;
-
 #[derive(Debug, Clone)]
 pub(super) struct GuMapRiemannianScratch {
     dims: usize,
@@ -101,12 +97,13 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized>(
         for &v in &scratch.log_ij {
             d2_raw += v * v;
         }
-        let d2 = d2_raw.max(MIN_DIST_SQ_CLAMP);
+        let d2 = d2_raw.max(core.config.min_dist_sq_clamp);
         let d_2b = d2.powf(b);
         let d_pow = d_2b / d2;
         let raw_grad = -two_ab * d_pow / (1.0 + a * d_2b);
         if raw_grad.is_finite() {
-            let grad_coeff = raw_grad.clamp(-GRAD_CLAMP, GRAD_CLAMP);
+            let grad_clamp = core.config.grad_clamp;
+            let grad_coeff = raw_grad.clamp(-grad_clamp, grad_clamp);
             let step_coeff = -alpha * grad_coeff;
             for d in 0..dims {
                 scratch.delta[d] = step_coeff * scratch.log_ij[d];
@@ -132,15 +129,16 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized>(
             for &v in &scratch.log_ij {
                 r_d2_raw += v * v;
             }
-            let r_d2 = r_d2_raw.max(MIN_DIST_SQ_CLAMP);
+            let r_d2 = r_d2_raw.max(core.config.min_dist_sq_clamp);
             let r_d_2b = r_d2.powf(b);
-            let denom = (r_d2_raw + REPULSIVE_DIST_SQ_EPS) * (1.0 + a * r_d_2b);
+            let denom = (r_d2_raw + core.config.repulsive_dist_sq_eps) * (1.0 + a * r_d_2b);
+            let grad_clamp = core.config.grad_clamp;
             let rep_coeff = if denom > 0.0 && denom.is_finite() {
                 let raw_rep = two_b / denom;
                 if raw_rep.is_finite() {
-                    raw_rep.clamp(0.0, GRAD_CLAMP)
+                    raw_rep.clamp(0.0, grad_clamp)
                 } else {
-                    GRAD_CLAMP
+                    grad_clamp
                 }
             } else {
                 0.0

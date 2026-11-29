@@ -2,10 +2,6 @@ use egraph_core::{CoreError, CoreResult, Layout3d, LayoutStorage, Scalar};
 
 use super::target::GuMapCore;
 
-const MIN_DIST_SQ_CLAMP: f64 = 1e-8;
-const REPULSIVE_DIST_SQ_EPS: f64 = 1e-4;
-const GRAD_CLAMP: f64 = 4.0;
-
 pub(super) fn validate_basic_3d<S: Scalar>(
     core: &GuMapCore,
     target: &Layout3d<S>,
@@ -43,10 +39,10 @@ pub(super) fn step_3d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout3d<S>)
     let b_s = S::from_f64(core.b);
     let two_b_s = S::from_f64(2.0 * core.b);
     let two_ab_s = S::from_f64(2.0 * core.a * core.b);
-    let four_s = S::from_f64(GRAD_CLAMP);
+    let four_s = S::from_f64(core.config.grad_clamp);
     let neg_four_s = -four_s;
-    let eps_sq_s = S::from_f64(MIN_DIST_SQ_CLAMP);
-    let rep_eps_s = S::from_f64(REPULSIVE_DIST_SQ_EPS);
+    let eps_sq_s = S::from_f64(core.config.min_dist_sq_clamp);
+    let rep_eps_s = S::from_f64(core.config.repulsive_dist_sq_eps);
 
     let neg_rate = core.config.negative_sample_rate;
     let m = core.edge_src.len();

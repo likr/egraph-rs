@@ -6,10 +6,6 @@ use crate::manifold_utils::apply_clamped_manifold_step;
 
 use super::target::{GuMapCore, GuMapSpaceKind, GuMapWorkspace};
 
-const MIN_DIST_SQ_CLAMP: f64 = 1e-8;
-const REPULSIVE_DIST_SQ_EPS: f64 = 1e-4;
-const GRAD_CLAMP: f64 = 4.0;
-
 pub(super) fn validate_manifold<S: Scalar>(
     core: &GuMapCore,
     workspace: &GuMapWorkspace,
@@ -109,12 +105,13 @@ pub(super) fn step_manifold<S: Scalar>(
         let (tjx_s, tjy_s) = layout.tangent_delta(j, i)?;
         let tx = tix_s.to_f64();
         let ty = tiy_s.to_f64();
-        let d2 = (tx * tx + ty * ty).max(MIN_DIST_SQ_CLAMP);
+        let d2 = (tx * tx + ty * ty).max(core.config.min_dist_sq_clamp);
         let d_2b = d2.powf(b);
         let d_pow = d_2b / d2;
         let raw_grad = -two_ab * d_pow / (1.0 + a * d_2b);
         if raw_grad.is_finite() {
-            let grad_coeff = raw_grad.clamp(-GRAD_CLAMP, GRAD_CLAMP);
+            let grad_clamp = core.config.grad_clamp;
+            let grad_coeff = raw_grad.clamp(-grad_clamp, grad_clamp);
             let step_coeff = -alpha * grad_coeff;
             apply_clamped_manifold_step(layout, i, step_coeff * tx, step_coeff * ty)?;
             apply_clamped_manifold_step(
@@ -139,15 +136,16 @@ pub(super) fn step_manifold<S: Scalar>(
             let r_tx = r_tix_s.to_f64();
             let r_ty = r_tiy_s.to_f64();
             let r_d2_raw = r_tx * r_tx + r_ty * r_ty;
-            let r_d2 = r_d2_raw.max(MIN_DIST_SQ_CLAMP);
+            let r_d2 = r_d2_raw.max(core.config.min_dist_sq_clamp);
             let r_d_2b = r_d2.powf(b);
-            let denom = (r_d2_raw + REPULSIVE_DIST_SQ_EPS) * (1.0 + a * r_d_2b);
+            let denom = (r_d2_raw + core.config.repulsive_dist_sq_eps) * (1.0 + a * r_d_2b);
+            let grad_clamp = core.config.grad_clamp;
             let rep_coeff = if denom > 0.0 && denom.is_finite() {
                 let raw_rep = two_b / denom;
                 if raw_rep.is_finite() {
-                    raw_rep.clamp(0.0, GRAD_CLAMP)
+                    raw_rep.clamp(0.0, grad_clamp)
                 } else {
-                    GRAD_CLAMP
+                    grad_clamp
                 }
             } else {
                 0.0

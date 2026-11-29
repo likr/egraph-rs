@@ -25,6 +25,16 @@ pub struct GuMapConfig {
     pub sigma_tolerance: f64,
     /// Whether negative-sample repulsion symmetrically updates both endpoints (`default: true`).
     pub symmetric_negative: bool,
+    /// Priority margin multiplier separating 1-hop and 2-hop tiers in priority CSR (`default: 1.1`).
+    pub tier2_margin: f64,
+    /// Minimum squared-distance clamp floor inside UMAP force kernels (`default: 1e-8`).
+    pub min_dist_sq_clamp: f64,
+    /// Repulsive distance-squared softening epsilon (`default: 1e-4`).
+    pub repulsive_dist_sq_eps: f64,
+    /// Symmetric per-edge gradient clamping bound (`default: 4.0`).
+    pub grad_clamp: f64,
+    /// Minimum landmark ALT distance clamp floor (`default: 1e-6`).
+    pub eps_dist: f64,
     /// Explicit deterministic seed for negative sampling and edge subsampling (`default: 42`).
     pub seed: u64,
 }
@@ -42,6 +52,11 @@ impl Default for GuMapConfig {
             sigma_iters: 64,
             sigma_tolerance: 1e-5,
             symmetric_negative: true,
+            tier2_margin: 1.1,
+            min_dist_sq_clamp: 1e-8,
+            repulsive_dist_sq_eps: 1e-4,
+            grad_clamp: 4.0,
+            eps_dist: 1e-6,
             seed: 42,
         }
     }
@@ -51,72 +66,6 @@ impl GuMapConfig {
     /// Creates a new [`GuMapConfig`] initialized with default values.
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Sets total optimization iterations.
-    pub fn with_iterations(mut self, iterations: usize) -> Self {
-        self.iterations = iterations;
-        self
-    }
-
-    /// Sets the number of negative samples drawn per attractive edge.
-    pub fn with_negative_sample_rate(mut self, negative_sample_rate: usize) -> Self {
-        self.negative_sample_rate = negative_sample_rate;
-        self
-    }
-
-    /// Sets the initial SGD learning rate.
-    pub fn with_learning_rate(mut self, learning_rate: f64) -> Self {
-        self.learning_rate = learning_rate;
-        self
-    }
-
-    /// Sets the target minimum separation `min_dist`.
-    pub fn with_min_dist(mut self, min_dist: f64) -> Self {
-        self.min_dist = min_dist;
-        self
-    }
-
-    /// Sets the effective scale/spread parameter `spread`.
-    pub fn with_spread(mut self, spread: f64) -> Self {
-        self.spread = spread;
-        self
-    }
-
-    /// Sets optional explicit UMAP curve parameter `a`.
-    pub fn with_a(mut self, a: Option<f64>) -> Self {
-        self.a = a;
-        self
-    }
-
-    /// Sets optional explicit UMAP curve parameter `b`.
-    pub fn with_b(mut self, b: Option<f64>) -> Self {
-        self.b = b;
-        self
-    }
-
-    /// Sets the maximum binary-search iterations `sigma_iters`.
-    pub fn with_sigma_iters(mut self, sigma_iters: usize) -> Self {
-        self.sigma_iters = sigma_iters;
-        self
-    }
-
-    /// Sets the binary-search convergence tolerance `sigma_tolerance`.
-    pub fn with_sigma_tolerance(mut self, sigma_tolerance: f64) -> Self {
-        self.sigma_tolerance = sigma_tolerance;
-        self
-    }
-
-    /// Enables or disables symmetric negative-sample updates.
-    pub fn with_symmetric_negative(mut self, symmetric_negative: bool) -> Self {
-        self.symmetric_negative = symmetric_negative;
-        self
-    }
-
-    /// Sets the deterministic RNG seed.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
     }
 
     /// Validates all hyperparameters and resolves `(a, b)` curve parameters if omitted.
@@ -141,6 +90,51 @@ impl GuMapConfig {
             return Err(CoreError::invalid_input(format!(
                 "sigma_tolerance must be > 0.0, got {}",
                 self.sigma_tolerance
+            )));
+        }
+        if !self.tier2_margin.is_finite() {
+            return Err(CoreError::non_finite("GuMapConfig::tier2_margin"));
+        }
+        if self.tier2_margin <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "tier2_margin must be > 0.0, got {}",
+                self.tier2_margin
+            )));
+        }
+        if !self.min_dist_sq_clamp.is_finite() {
+            return Err(CoreError::non_finite("GuMapConfig::min_dist_sq_clamp"));
+        }
+        if self.min_dist_sq_clamp <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "min_dist_sq_clamp must be > 0.0, got {}",
+                self.min_dist_sq_clamp
+            )));
+        }
+        if !self.repulsive_dist_sq_eps.is_finite() {
+            return Err(CoreError::non_finite("GuMapConfig::repulsive_dist_sq_eps"));
+        }
+        if self.repulsive_dist_sq_eps <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "repulsive_dist_sq_eps must be > 0.0, got {}",
+                self.repulsive_dist_sq_eps
+            )));
+        }
+        if !self.grad_clamp.is_finite() {
+            return Err(CoreError::non_finite("GuMapConfig::grad_clamp"));
+        }
+        if self.grad_clamp <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "grad_clamp must be > 0.0, got {}",
+                self.grad_clamp
+            )));
+        }
+        if !self.eps_dist.is_finite() {
+            return Err(CoreError::non_finite("GuMapConfig::eps_dist"));
+        }
+        if self.eps_dist <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "eps_dist must be > 0.0, got {}",
+                self.eps_dist
             )));
         }
         Ok(())

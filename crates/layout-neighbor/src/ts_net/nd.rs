@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult, LayoutNd, LayoutStorage, Scalar};
 
-use super::config::{MIN_LAMBDA_SUM, TsNetStage};
+use super::config::TsNetStage;
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
 };
@@ -149,7 +149,8 @@ fn apply_nd_update<S: Scalar>(
     let n = core.num_nodes;
     let n_f64 = n as f64;
     let n_sq_f64 = n_f64 * n_f64;
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+    let lambda_sum =
+        (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(core.config.min_lambda_sum);
     let momentum = core.config.momentum;
     let use_jacobi = core.config.jacobi_precondition;
     let compute_entropy = stage.lambda_r > 0.0;

@@ -69,7 +69,7 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for Exact {
     type State = ExactIbUmapState;
 
     fn validate_config(&self) -> CoreResult<()> {
-        Ok(())
+        self.validate()
     }
 
     fn init_state(&self, _num_nodes: usize) -> CoreResult<Self::State> {
@@ -130,8 +130,11 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for BarnesHut {
     }
 
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
+        let mut quadtree = FieldQuadtree::new();
+        quadtree.set_max_depth(self.quadtree_max_depth)?;
+        quadtree.set_coincident_dist_sq(self.coincident_dist_sq)?;
         Ok(IbUmapBarnesHut2dState {
-            quadtree: FieldQuadtree::new(),
+            quadtree,
             rep_x: vec![S::ZERO; num_nodes],
             rep_y: vec![S::ZERO; num_nodes],
         })
@@ -171,7 +174,7 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for BarnesHut {
             },
             &mut state.rep_x,
             &mut state.rep_y,
-        );
+        )?;
         for i in 0..n {
             rep_forces[2 * i] = state.rep_x[i].to_f64();
             rep_forces[2 * i + 1] = state.rep_y[i].to_f64();

@@ -1,9 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::find_ab_params;
 
-/// Default repulsive distance-squared softening $\varepsilon$ for [`IbUmapConfig`] (`0.05`).
-pub const DEFAULT_IB_UMAP_REPULSIVE_EPS: f64 = 0.05;
-
 /// Computes $\tilde{s} = \max(\mathrm{median}_{s_k > 0}(s_k), 1.0)$ over finite positive row sums.
 ///
 /// Returns `1.0` when `row_sums` contains no finite strictly positive values.
@@ -135,6 +132,18 @@ pub struct IbUmapConfig {
     pub hub_damping_mode: IbUmapHubDamping,
     /// Whether to scale CSR attractive forces by `1 / median_positive_row_sum` (`default: false`).
     pub normalize_attraction_by_median_row_sum: bool,
+    /// Default per-node 2-hop cap used by `new` / `new_with_backend` (`default: 32`).
+    pub max_2hop_per_node: usize,
+    /// Binary-search iteration budget for fuzzy simplicial set sigma calibration (`default: 64`).
+    pub sigma_iters: usize,
+    /// Binary-search tolerance for fuzzy simplicial set sigma calibration (`default: 1e-5`).
+    pub sigma_tolerance: f64,
+    /// Priority margin multiplier separating 1-hop and 2-hop tiers in priority CSR (`default: 1.1`).
+    pub tier2_margin: f64,
+    /// Minimum squared-distance clamp floor inside UMAP force kernels (`default: 1e-8`).
+    pub min_dist_sq_clamp: f64,
+    /// Minimum landmark ALT distance clamp floor (`default: 1e-6`).
+    pub eps_dist: f64,
     /// Explicit deterministic seed for fallback zero-layout jitter (`default: 42`).
     pub seed: u64,
 }
@@ -149,11 +158,17 @@ impl Default for IbUmapConfig {
             a: None,
             b: None,
             c_k: 4.0,
-            repulsive_eps: DEFAULT_IB_UMAP_REPULSIVE_EPS,
+            repulsive_eps: 0.05,
             tau_scale: 4.0,
             hub_damping: true,
             hub_damping_mode: IbUmapHubDamping::InverseDegree,
             normalize_attraction_by_median_row_sum: false,
+            max_2hop_per_node: 32,
+            sigma_iters: 64,
+            sigma_tolerance: 1e-5,
+            tier2_margin: 1.1,
+            min_dist_sq_clamp: 1e-8,
+            eps_dist: 1e-6,
             seed: 42,
         }
     }
@@ -163,92 +178,6 @@ impl IbUmapConfig {
     /// Creates a new [`IbUmapConfig`] initialized with default values.
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Sets total optimization iterations.
-    pub fn with_iterations(mut self, iterations: usize) -> Self {
-        self.iterations = iterations;
-        self
-    }
-
-    /// Sets the initial learning rate $\alpha_0$.
-    pub fn with_learning_rate(mut self, learning_rate: f64) -> Self {
-        self.learning_rate = learning_rate;
-        self
-    }
-
-    /// Sets the target minimum separation `min_dist`.
-    pub fn with_min_dist(mut self, min_dist: f64) -> Self {
-        self.min_dist = min_dist;
-        self
-    }
-
-    /// Sets the effective scale/spread parameter `spread`.
-    pub fn with_spread(mut self, spread: f64) -> Self {
-        self.spread = spread;
-        self
-    }
-
-    /// Sets optional explicit UMAP curve parameter `a`.
-    pub fn with_a(mut self, a: Option<f64>) -> Self {
-        self.a = a;
-        self
-    }
-
-    /// Sets optional explicit UMAP curve parameter `b`.
-    pub fn with_b(mut self, b: Option<f64>) -> Self {
-        self.b = b;
-        self
-    }
-
-    /// Sets the repulsion calibration constant `c_k`.
-    pub fn with_c_k(mut self, c_k: f64) -> Self {
-        self.c_k = c_k;
-        self
-    }
-
-    /// Sets the repulsive distance-squared softening `repulsive_eps`.
-    pub fn with_repulsive_eps(mut self, repulsive_eps: f64) -> Self {
-        self.repulsive_eps = repulsive_eps;
-        self
-    }
-
-    /// Sets the per-node step clipping multiplier `tau_scale`.
-    pub fn with_tau_scale(mut self, tau_scale: f64) -> Self {
-        self.tau_scale = tau_scale;
-        self
-    }
-
-    /// Enables or disables hub damping.
-    ///
-    /// Disabling sets `hub_damping_mode` to [`IbUmapHubDamping::None`]; re-enabling when
-    /// currently `None` restores [`IbUmapHubDamping::InverseDegree`].
-    pub fn with_hub_damping(mut self, hub_damping: bool) -> Self {
-        self.hub_damping = hub_damping;
-        if !hub_damping {
-            self.hub_damping_mode = IbUmapHubDamping::None;
-        } else if matches!(self.hub_damping_mode, IbUmapHubDamping::None) {
-            self.hub_damping_mode = IbUmapHubDamping::InverseDegree;
-        }
-        self
-    }
-
-    /// Sets the hub-damping policy and synchronizes [`hub_damping`](Self::hub_damping).
-    pub fn with_hub_damping_mode(mut self, mode: IbUmapHubDamping) -> Self {
-        self.hub_damping = !matches!(mode, IbUmapHubDamping::None);
-        self.hub_damping_mode = mode;
-        self
-    }
-
-    /// Sets explicit per-vertex hub damping factors $\eta_i$ via [`IbUmapHubDamping::Explicit`].
-    pub fn with_hub_eta(self, hub_eta: Vec<f64>) -> Self {
-        self.with_hub_damping_mode(IbUmapHubDamping::Explicit(hub_eta))
-    }
-
-    /// Enables or disables normalizing CSR attractive forces by `1 / median_positive_row_sum`.
-    pub fn with_normalize_attraction_by_median_row_sum(mut self, enable: bool) -> Self {
-        self.normalize_attraction_by_median_row_sum = enable;
-        self
     }
 
     /// Resolves the effective hub-damping policy, failing fast if `hub_damping == false`
@@ -267,12 +196,6 @@ impl IbUmapConfig {
         } else {
             Ok(&self.hub_damping_mode)
         }
-    }
-
-    /// Sets the deterministic RNG seed.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
     }
 
     /// Validates `(min_dist, spread, a, b)` and returns effective `(a, b)` parameters.
@@ -368,6 +291,45 @@ impl IbUmapConfig {
             return Err(CoreError::invalid_input(format!(
                 "tau_scale must be > 0.0, got {}",
                 self.tau_scale
+            )));
+        }
+        if self.sigma_iters == 0 {
+            return Err(CoreError::invalid_input("sigma_iters must be >= 1"));
+        }
+        if !self.sigma_tolerance.is_finite() {
+            return Err(CoreError::non_finite("IbUmapConfig::sigma_tolerance"));
+        }
+        if self.sigma_tolerance <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "sigma_tolerance must be > 0.0, got {}",
+                self.sigma_tolerance
+            )));
+        }
+        if !self.tier2_margin.is_finite() {
+            return Err(CoreError::non_finite("IbUmapConfig::tier2_margin"));
+        }
+        if self.tier2_margin <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "tier2_margin must be > 0.0, got {}",
+                self.tier2_margin
+            )));
+        }
+        if !self.min_dist_sq_clamp.is_finite() {
+            return Err(CoreError::non_finite("IbUmapConfig::min_dist_sq_clamp"));
+        }
+        if self.min_dist_sq_clamp <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "min_dist_sq_clamp must be > 0.0, got {}",
+                self.min_dist_sq_clamp
+            )));
+        }
+        if !self.eps_dist.is_finite() {
+            return Err(CoreError::non_finite("IbUmapConfig::eps_dist"));
+        }
+        if self.eps_dist <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "eps_dist must be > 0.0, got {}",
+                self.eps_dist
             )));
         }
         let _ = self.effective_hub_damping_mode()?;

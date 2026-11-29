@@ -3,7 +3,7 @@ use egraph_neighborhood::{PerplexityConfig, SymmetrizationMode};
 use egraph_spatial_fft::FieldRepulsionKernel;
 
 pub use super::stage::TsNetStage;
-pub(super) use super::stage::{MIN_LAMBDA_SUM, compute_stage_lr};
+pub(super) use super::stage::compute_stage_lr;
 
 /// Space-independent hyperparameters for [`TsNetSolver`](super::TsNetSolver), defaulting to
 /// the Pure 1+2-Hop adaptive preset.
@@ -48,6 +48,9 @@ pub struct TsNetConfig {
     /// Iteration interval between dynamic least-squares metric-anchor scale $\alpha^*$ updates
     /// (`default: 10`, clamped to `>= 1`).
     pub alpha_update_interval: usize,
+    /// Minimum denominator floor when summing stage loss weights $\lambda_{\text{KL}} + \lambda_c + \lambda_r$
+    /// (`default: 1e-12`, must be finite and `> 0.0`).
+    pub min_lambda_sum: f64,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -104,6 +107,7 @@ impl TsNetConfig {
             repulsion_kernel: FieldRepulsionKernel::Cauchy,
             final_lr_floor: 1.0,
             alpha_update_interval: 10,
+            min_lambda_sum: 1e-12,
             seed: 42,
         }
     }
@@ -152,108 +156,6 @@ impl TsNetConfig {
             .with_repulsion_kernel(FieldRepulsionKernel::GeneralizedCauchy { gamma })
     }
 
-    /// Sets the node-wise 2-hop adaptive perplexity multiplier `perplexity_c`.
-    pub fn with_perplexity_c(mut self, perplexity_c: f64) -> Self {
-        self.perplexity_c = perplexity_c;
-        self
-    }
-
-    /// Sets the minimum adaptive perplexity clamp `min_perplexity`.
-    pub fn with_min_perplexity(mut self, min_perplexity: f64) -> Self {
-        self.min_perplexity = min_perplexity;
-        self
-    }
-
-    /// Sets the maximum adaptive perplexity clamp `max_perplexity`.
-    pub fn with_max_perplexity(mut self, max_perplexity: f64) -> Self {
-        self.max_perplexity = max_perplexity;
-        self
-    }
-
-    /// Sets the normalized distance exponent `power`.
-    pub fn with_power(mut self, power: f64) -> Self {
-        self.power = power;
-        self
-    }
-
-    /// Sets the maximum binary-search iterations `sigma_iters`.
-    pub fn with_sigma_iters(mut self, sigma_iters: usize) -> Self {
-        self.sigma_iters = sigma_iters;
-        self
-    }
-
-    /// Sets the perplexity binary-search tolerance `sigma_tolerance`.
-    pub fn with_sigma_tolerance(mut self, sigma_tolerance: f64) -> Self {
-        self.sigma_tolerance = sigma_tolerance;
-        self
-    }
-
-    /// Sets the probability symmetrization strategy.
-    pub fn with_symmetrization(mut self, symmetrization: SymmetrizationMode) -> Self {
-        self.symmetrization = symmetrization;
-        self
-    }
-
-    /// Replaces the optimization schedule stages.
-    pub fn with_stages(mut self, stages: Vec<TsNetStage>) -> Self {
-        self.stages = stages;
-        self
-    }
-
-    /// Sets an explicit base learning rate (`None` enables automatic $O(N)$ scaling).
-    pub fn with_learning_rate(mut self, learning_rate: Option<f64>) -> Self {
-        self.learning_rate = learning_rate;
-        self
-    }
-
-    /// Sets the automatic learning-rate divisor applied to $N$.
-    pub fn with_learning_rate_divisor(mut self, learning_rate_divisor: f64) -> Self {
-        self.learning_rate_divisor = learning_rate_divisor;
-        self
-    }
-
-    /// Enables or disables per-vertex Jacobi preconditioning.
-    pub fn with_jacobi_precondition(mut self, jacobi_precondition: bool) -> Self {
-        self.jacobi_precondition = jacobi_precondition;
-        self
-    }
-
-    /// Sets the velocity momentum factor in `[0.0, 1.0)`.
-    pub fn with_momentum(mut self, momentum: f64) -> Self {
-        self.momentum = momentum;
-        self
-    }
-
-    /// Sets the entropy softening constant `epsilon_r`.
-    pub fn with_epsilon_r(mut self, epsilon_r: f64) -> Self {
-        self.epsilon_r = epsilon_r;
-        self
-    }
-
-    /// Sets the radial KL repulsion kernel family.
-    pub fn with_repulsion_kernel(mut self, repulsion_kernel: FieldRepulsionKernel) -> Self {
-        self.repulsion_kernel = repulsion_kernel;
-        self
-    }
-
-    /// Sets the cosine learning-rate decay floor factor in `(0.0, 1.0]` for the final non-zero stage.
-    pub fn with_final_lr_floor(mut self, final_lr_floor: f64) -> Self {
-        self.final_lr_floor = final_lr_floor;
-        self
-    }
-
-    /// Sets the iteration interval between metric-anchor scale $\alpha^*$ updates.
-    pub fn with_alpha_update_interval(mut self, alpha_update_interval: usize) -> Self {
-        self.alpha_update_interval = alpha_update_interval;
-        self
-    }
-
-    /// Sets the deterministic RNG seed.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
-    }
-
     /// Resolves the effective base learning rate for a graph with `num_nodes` vertices:
     /// explicit `Some(lr)` or automatic $O(N)$ scaling `10.0_f64.max((num_nodes as f64) / self.learning_rate_divisor)`.
     #[inline]
@@ -267,13 +169,13 @@ impl TsNetConfig {
     #[inline]
     pub fn compute_stage_lr(&self, stage: &TsNetStage, num_nodes: usize) -> f64 {
         let base_lr = self.resolve_learning_rate(num_nodes);
-        compute_stage_lr(stage, num_nodes, base_lr, self.momentum)
-    }
-
-    /// Returns the optimization stages defined by this configuration.
-    #[inline]
-    pub fn stages(&self) -> &[TsNetStage] {
-        &self.stages
+        compute_stage_lr(
+            stage,
+            num_nodes,
+            base_lr,
+            self.momentum,
+            self.min_lambda_sum,
+        )
     }
 
     /// Validates all hyperparameters and stage definitions.
@@ -352,6 +254,14 @@ impl TsNetConfig {
         if self.alpha_update_interval == 0 {
             return Err(CoreError::invalid_input(
                 "alpha_update_interval must be >= 1",
+            ));
+        }
+        if !self.min_lambda_sum.is_finite() {
+            return Err(CoreError::non_finite("TsNetConfig::min_lambda_sum"));
+        }
+        if self.min_lambda_sum <= 0.0 {
+            return Err(CoreError::invalid_input(
+                "min_lambda_sum must be finite and > 0.0",
             ));
         }
         Ok(())

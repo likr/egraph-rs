@@ -70,7 +70,7 @@ impl<L: EuclideanLayout> TFdpRepulsion<L> for Exact {
     type State = ExactTFdpState;
 
     fn validate_config(&self) -> CoreResult<()> {
-        Ok(())
+        self.validate()
     }
 
     fn init_state(&self, _num_nodes: usize) -> CoreResult<Self::State> {
@@ -179,8 +179,11 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for BarnesHut {
     }
 
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
+        let mut quadtree = ArenaQuadtree2d::new();
+        quadtree.set_max_depth(self.quadtree_max_depth)?;
+        quadtree.set_coincident_dist_sq(self.coincident_dist_sq)?;
         Ok(TFdpBarnesHut2dState {
-            quadtree: ArenaQuadtree2d::new(),
+            quadtree,
             rep_x: vec![S::ZERO; num_nodes],
             rep_y: vec![S::ZERO; num_nodes],
         })
@@ -252,8 +255,11 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
     }
 
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
+        let mut octree = ArenaOctree3d::new();
+        octree.set_max_depth(self.quadtree_max_depth)?;
+        octree.set_coincident_dist_sq(self.coincident_dist_sq)?;
         Ok(TFdpBarnesHut3dState {
-            octree: ArenaOctree3d::new(),
+            octree,
             rep_x: vec![S::ZERO; num_nodes],
             rep_y: vec![S::ZERO; num_nodes],
             rep_z: vec![S::ZERO; num_nodes],

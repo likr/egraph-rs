@@ -1,7 +1,5 @@
 use egraph_core::{CoreError, CoreResult};
 
-pub(super) const MIN_LAMBDA_SUM: f64 = 1e-12;
-
 /// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -135,9 +133,10 @@ pub(super) fn compute_stage_lr(
     n: usize,
     learning_rate: f64,
     momentum: f64,
+    min_lambda_sum: f64,
 ) -> f64 {
     let n_f64 = n as f64;
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(min_lambda_sum);
     let mut stage_lr = if stage.lambda_c > 0.0 {
         let max_stable_lr = (1.0 + momentum) * 0.85 * lambda_sum * n_f64 / stage.lambda_c;
         learning_rate.min(max_stable_lr)

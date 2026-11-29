@@ -13,9 +13,6 @@ use super::ib_umap_repulsion::{
     DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion, IbUmapWorkspace,
 };
 
-/// Default per-node 2-hop cap used across 1+2-hop priority CSR builders (`32`).
-pub const DEFAULT_MAX_2HOP_PER_NODE: usize = 32;
-
 /// Cooperative, zero-per-step-allocation `ibUMAP` (interpolation-based batch Graph UMAP,
 /// `Chen et al., 2026`, `arXiv:2610.01445v1`; cf. `McInnes, Healy, & Melville, 2018`) solver.
 ///
@@ -108,7 +105,7 @@ where
     B: IbUmapRepulsion<L> + Default,
 {
     /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
-    /// Varadhan parameters, [`DEFAULT_MAX_2HOP_PER_NODE`], and `B::default()`.
+    /// Varadhan parameters, `config.max_2hop_per_node()`, and `B::default()`.
     #[inline]
     pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: IbUmapConfig) -> CoreResult<Self> {
         Self::new_with_backend(graph, config, B::default())

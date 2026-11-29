@@ -1,5 +1,6 @@
 mod config_and_guards;
 mod ib_umap;
+mod ib_umap_config;
 mod t_fdp;
 
 use egraph_core::{DeterministicRng, Graph, Layout2d, Scalar};

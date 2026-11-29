@@ -3,8 +3,6 @@ use egraph_neighborhood::{
     DogVaradhanLandmarks, Sparse12HopPairs, SparseProbabilities, extract_sparse_1hop_2hop_pairs,
 };
 
-const DEFAULT_EPS_DIST: f64 = 1e-6;
-
 pub(crate) fn validate_sparse_probabilities(probs: &SparseProbabilities) -> CoreResult<()> {
     let n = probs.num_nodes();
     let indptr = probs.indptr();
@@ -76,6 +74,7 @@ pub(crate) fn compute_12hop_alt_distances<W>(
     landmarks: &DogVaradhanLandmarks,
     max_2hop_per_node: usize,
     seed: u64,
+    eps_dist: f64,
     mismatch_context: &'static str,
 ) -> CoreResult<(Sparse12HopPairs, Vec<f64>, Vec<f64>)> {
     let n = graph.num_nodes();
@@ -134,10 +133,10 @@ pub(crate) fn compute_12hop_alt_distances<W>(
     let mut d1 = landmarks.alt_pair_distances(pairs.u1(), pairs.v1())?;
     let mut d2 = landmarks.alt_pair_distances(pairs.u2(), pairs.v2())?;
     for d in &mut d1 {
-        *d = d.max(DEFAULT_EPS_DIST);
+        *d = d.max(eps_dist);
     }
     for d in &mut d2 {
-        *d = d.max(DEFAULT_EPS_DIST);
+        *d = d.max(eps_dist);
     }
     Ok((pairs, d1, d2))
 }

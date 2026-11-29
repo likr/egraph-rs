@@ -11,15 +11,11 @@ use egraph_neighborhood::{
 
 use crate::validation::{compute_12hop_alt_distances, validate_sparse_probabilities};
 
-use super::ib_umap::{DEFAULT_MAX_2HOP_PER_NODE, IbUmapSolver};
+use super::ib_umap::IbUmapSolver;
 use super::ib_umap_config::{
     IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta, median_positive_row_sum,
 };
 use super::ib_umap_repulsion::{DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion};
-
-const DEFAULT_SIGMA_ITERS: usize = 64;
-const DEFAULT_SIGMA_TOL: f64 = 1e-5;
-const DEFAULT_TIER2_MARGIN: f64 = 1.1;
 
 impl<L, B> IbUmapSolver<L, B>
 where
@@ -43,12 +39,12 @@ where
             pairs.u2(),
             pairs.v2(),
             &d2,
-            DEFAULT_TIER2_MARGIN,
+            config.tier2_margin,
         )?;
         drop(pairs);
         drop(d1);
         drop(d2);
-        let probs = compute_fuzzy_simplicial_set(&knn, DEFAULT_SIGMA_ITERS, DEFAULT_SIGMA_TOL)?;
+        let probs = compute_fuzzy_simplicial_set(&knn, config.sigma_iters, config.sigma_tolerance)?;
         drop(knn);
         let mut degrees = vec![0u32; n];
         if !graph.is_directed() {
@@ -70,16 +66,17 @@ where
     }
 
     /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
-    /// Varadhan parameters, [`DEFAULT_MAX_2HOP_PER_NODE`], and an explicit repulsion `backend`.
+    /// Varadhan parameters, `config.max_2hop_per_node()`, and an explicit repulsion `backend`.
     #[inline]
     pub fn new_with_backend<W: EdgeWeight>(
         graph: &Graph<W>,
         config: IbUmapConfig,
         backend: B,
     ) -> CoreResult<Self> {
+        let max_2hop = config.max_2hop_per_node;
         Self::from_graph_dog_with_backend(
             graph,
-            DEFAULT_MAX_2HOP_PER_NODE,
+            max_2hop,
             &DogVaradhanConfig::default(),
             config,
             backend,
@@ -103,6 +100,7 @@ where
             landmarks,
             max_2hop_per_node,
             config.seed,
+            config.eps_dist,
             "IbUmapSolver::from_landmarks_with_backend::landmarks",
         )?;
         if n <= 1 {
@@ -142,6 +140,7 @@ where
             &landmarks,
             max_2hop_per_node,
             config.seed,
+            config.eps_dist,
             "IbUmapSolver::from_graph_dog_with_backend::landmarks",
         )?;
         drop(landmarks);

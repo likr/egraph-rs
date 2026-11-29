@@ -465,7 +465,7 @@ fn test_tsnet_nd_dims_lock_and_open_custom_surface_backend() {
             rep_forces: &mut [f64],
             ent_forces: &mut [f64],
         ) -> CoreResult<()> {
-            Exact.compute_repulsion(
+            Exact::new().compute_repulsion(
                 &mut Default::default(),
                 layout,
                 epsilon_r,

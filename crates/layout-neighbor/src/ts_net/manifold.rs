@@ -8,7 +8,7 @@ use egraph_core::{
 
 use crate::manifold_utils::{clamp_manifold_tangent_step, guard_spherical_boundary};
 
-use super::config::{MIN_LAMBDA_SUM, TsNetStage};
+use super::config::TsNetStage;
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
 };
@@ -319,7 +319,8 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
     }
 
     let n_sq_f64 = (n as f64) * (n as f64);
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+    let lambda_sum =
+        (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(core.config.min_lambda_sum);
     let center = if stage.lambda_c > 0.0 {
         CompressionCenter::compute(layout)
     } else {

@@ -1,7 +1,7 @@
 use egraph_core::CoreResult;
 use egraph_spatial_fft::IbFftConfig;
 
-use super::{BarnesHut, DEFAULT_AUTO_EXACT_THRESHOLD, Exact, FitFft, IbFft, LinearFft};
+use super::{BarnesHut, Exact, FitFft, IbFft, LinearFft};
 
 /// Adaptive 2D repulsion backend for [`TsNetSolver`](crate::TsNetSolver) (`Layout2d` only).
 ///
@@ -19,7 +19,7 @@ pub struct Auto2d {
 impl Default for Auto2d {
     fn default() -> Self {
         Self {
-            exact_threshold: DEFAULT_AUTO_EXACT_THRESHOLD,
+            exact_threshold: 256,
             linear_fft: LinearFft::default(),
         }
     }
@@ -47,6 +47,39 @@ impl Auto2d {
     pub fn with_ibfft(mut self, ibfft: IbFftConfig) -> Self {
         self.linear_fft = self.linear_fft.clone().with_ibfft(ibfft);
         self
+    }
+
+    /// Validates and updates `exact_threshold`, rolling back on error.
+    pub fn set_exact_threshold(&mut self, exact_threshold: usize) -> CoreResult<&mut Self> {
+        let prev = self.exact_threshold;
+        self.exact_threshold = exact_threshold;
+        if let Err(err) = self.validate() {
+            self.exact_threshold = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `linear_fft`, rolling back on error.
+    pub fn set_linear_fft(&mut self, linear_fft: LinearFft) -> CoreResult<&mut Self> {
+        let prev = self.linear_fft.clone();
+        self.linear_fft = linear_fft;
+        if let Err(err) = self.validate() {
+            self.linear_fft = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates the [`IbFftConfig`] forwarded to [`LinearFft`], rolling back on error.
+    pub fn set_ibfft(&mut self, ibfft: IbFftConfig) -> CoreResult<&mut Self> {
+        let prev = self.linear_fft.clone();
+        self.linear_fft = self.linear_fft.clone().with_ibfft(ibfft);
+        if let Err(err) = self.validate() {
+            self.linear_fft = prev;
+            return Err(err);
+        }
+        Ok(self)
     }
 
     /// Returns the vertex-count threshold for selecting [`Exact`].
@@ -83,7 +116,7 @@ pub struct Auto3d {
 impl Default for Auto3d {
     fn default() -> Self {
         Self {
-            exact_threshold: DEFAULT_AUTO_EXACT_THRESHOLD,
+            exact_threshold: 256,
             barnes_hut: BarnesHut::default(),
         }
     }
@@ -111,6 +144,34 @@ impl Auto3d {
     pub fn with_theta(mut self, theta: f64) -> Self {
         self.barnes_hut = self.barnes_hut.clone().with_theta(theta);
         self
+    }
+
+    /// Validates and updates `exact_threshold`, rolling back on error.
+    pub fn set_exact_threshold(&mut self, exact_threshold: usize) -> CoreResult<&mut Self> {
+        let prev = self.exact_threshold;
+        self.exact_threshold = exact_threshold;
+        if let Err(err) = self.validate() {
+            self.exact_threshold = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `barnes_hut`, rolling back on error.
+    pub fn set_barnes_hut(&mut self, barnes_hut: BarnesHut) -> CoreResult<&mut Self> {
+        let prev = self.barnes_hut.clone();
+        self.barnes_hut = barnes_hut;
+        if let Err(err) = self.validate() {
+            self.barnes_hut = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `barnes_hut.theta`, rolling back on error.
+    pub fn set_theta(&mut self, theta: f64) -> CoreResult<&mut Self> {
+        self.barnes_hut.set_theta(theta)?;
+        Ok(self)
     }
 
     /// Returns the vertex-count threshold for selecting [`Exact`].
@@ -164,7 +225,7 @@ impl TsNetBackend2d {
     /// Validates the wrapped 2D backend parameters.
     pub fn validate(&self) -> CoreResult<()> {
         match self {
-            Self::Exact(_) => Ok(()),
+            Self::Exact(e) => e.validate(),
             Self::BarnesHut(b) => b.validate(),
             Self::FitFft(b) => b.validate(),
             Self::LinearFft(b) => b.validate(),
@@ -196,7 +257,7 @@ impl TsNetBackend3d {
     /// Validates the wrapped 3D backend parameters.
     pub fn validate(&self) -> CoreResult<()> {
         match self {
-            Self::Exact(_) => Ok(()),
+            Self::Exact(e) => e.validate(),
             Self::BarnesHut(b) => b.validate(),
             Self::Auto(b) => b.validate(),
         }
@@ -228,7 +289,7 @@ impl TFdpBackend2d {
         match self {
             Self::IbFft(b) => b.validate(),
             Self::BarnesHut(b) => b.validate(),
-            Self::Exact(_) => Ok(()),
+            Self::Exact(e) => e.validate(),
         }
     }
 }
@@ -255,7 +316,7 @@ impl TFdpBackend3d {
     pub fn validate(&self) -> CoreResult<()> {
         match self {
             Self::BarnesHut(b) => b.validate(),
-            Self::Exact(_) => Ok(()),
+            Self::Exact(e) => e.validate(),
         }
     }
 }
@@ -285,7 +346,7 @@ impl IbUmapBackend2d {
         match self {
             Self::IbFft(b) => b.validate(),
             Self::BarnesHut(b) => b.validate(),
-            Self::Exact(_) => Ok(()),
+            Self::Exact(e) => e.validate(),
         }
     }
 }

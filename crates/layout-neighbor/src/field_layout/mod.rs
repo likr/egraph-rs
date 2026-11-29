@@ -4,11 +4,13 @@
 mod config;
 mod ib_umap;
 mod ib_umap_config;
+mod ib_umap_config_accessors;
 mod ib_umap_constructors;
 mod ib_umap_repulsion;
 mod ib_umap_repulsion_impls;
 mod ib_umap_step;
 mod quadtree;
+mod quadtree_eval;
 mod repulsion;
 mod repulsion_impls;
 mod repulsion_wrappers;
@@ -20,10 +22,9 @@ mod t_fdp_step3d;
 mod tests;
 
 pub use config::{FieldFftStats, RhoSchedule, TFdpConfig};
-pub use ib_umap::{DEFAULT_MAX_2HOP_PER_NODE, IbUmapSolver};
+pub use ib_umap::IbUmapSolver;
 pub use ib_umap_config::{
-    DEFAULT_IB_UMAP_REPULSIVE_EPS, IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta,
-    median_positive_row_sum,
+    IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta, median_positive_row_sum,
 };
 pub use ib_umap_repulsion::{
     DefaultIbUmapBackend, IbUmapAttractionParams, IbUmapRepulsion, IbUmapUpdateParams,

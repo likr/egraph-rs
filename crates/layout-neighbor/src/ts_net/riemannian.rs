@@ -1,6 +1,5 @@
 use egraph_core::{CoreError, CoreResult, RiemannianLayout};
 
-use super::config::MIN_LAMBDA_SUM;
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
 };
@@ -244,7 +243,8 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
     }
 
     let n_sq_f64 = (n as f64) * (n as f64);
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+    let lambda_sum =
+        (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(core.config.min_lambda_sum);
 
     // `core.inv_jacobi` is empty when `use_jacobi` is false, so iterating over `0..n` is required.
     #[allow(clippy::needless_range_loop)]
