@@ -34,13 +34,15 @@ fn build_twin_declutter_config(
     r_cap_rel: StrictF64,
     min_pair_rel: StrictF64,
     iterations: StrictUsize,
+    degenerate_diag_eps: StrictF64,
 ) -> PyResult<TwinDeclutterConfig> {
     let cfg = TwinDeclutterConfig::new()
         .with_eps_rel(eps_rel.0)
         .with_r_frac(r_frac.0)
         .with_r_cap_rel(r_cap_rel.0)
         .with_min_pair_rel(min_pair_rel.0)
-        .with_iterations(iterations.0);
+        .with_iterations(iterations.0)
+        .with_degenerate_diag_eps(degenerate_diag_eps.0);
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }
@@ -59,14 +61,15 @@ impl PyTwinDeclutterer {
     #[pyo3(
         signature = (
             *,
-            eps_rel = StrictF64(1e-6),
-            r_frac = StrictF64(0.35),
-            r_cap_rel = StrictF64(3e-3),
-            min_pair_rel = StrictF64(5e-7),
-            iterations = StrictUsize(4),
+            eps_rel = StrictF64(TwinDeclutterConfig::default().eps_rel),
+            r_frac = StrictF64(TwinDeclutterConfig::default().r_frac),
+            r_cap_rel = StrictF64(TwinDeclutterConfig::default().r_cap_rel),
+            min_pair_rel = StrictF64(TwinDeclutterConfig::default().min_pair_rel),
+            iterations = StrictUsize(TwinDeclutterConfig::default().iterations),
+            degenerate_diag_eps = StrictF64(TwinDeclutterConfig::default().degenerate_diag_eps),
             dtype = None
         ),
-        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, dtype=None)"
+        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12, dtype=None)"
     )]
     fn new(
         eps_rel: StrictF64,
@@ -74,11 +77,18 @@ impl PyTwinDeclutterer {
         r_cap_rel: StrictF64,
         min_pair_rel: StrictF64,
         iterations: StrictUsize,
+        degenerate_diag_eps: StrictF64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
-        let cfg =
-            build_twin_declutter_config(eps_rel, r_frac, r_cap_rel, min_pair_rel, iterations)?;
+        let cfg = build_twin_declutter_config(
+            eps_rel,
+            r_frac,
+            r_cap_rel,
+            min_pair_rel,
+            iterations,
+            degenerate_diag_eps,
+        )?;
         let inner = match dtype {
             ScalarDtype::F64 => TwinDeclutterer::<f64>::new(cfg).map(TwinDecluttererInner::F64),
             ScalarDtype::F32 => TwinDeclutterer::<f32>::new(cfg).map(TwinDecluttererInner::F32),
@@ -170,6 +180,15 @@ impl PyTwinDeclutterer {
         }
     }
 
+    /// Degenerate bounding-box diagonal epsilon below which decluttering is skipped.
+    #[getter]
+    fn degenerate_diag_eps(&self) -> f64 {
+        match &self.inner {
+            TwinDecluttererInner::F64(s) => s.config().degenerate_diag_eps,
+            TwinDecluttererInner::F32(s) => s.config().degenerate_diag_eps,
+        }
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "TwinDeclutterer(dtype={}, last_pass_count={}, last_cluster_count={}, last_moved_count={})",
@@ -185,17 +204,19 @@ impl PyTwinDeclutterer {
 ///
 /// Preserves `layout.dtype` and returns the number of passes executed. Releases the Python GIL.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
     signature = (
         layout,
         *,
-        eps_rel = StrictF64(1e-6),
-        r_frac = StrictF64(0.35),
-        r_cap_rel = StrictF64(3e-3),
-        min_pair_rel = StrictF64(5e-7),
-        iterations = StrictUsize(4)
+        eps_rel = StrictF64(TwinDeclutterConfig::default().eps_rel),
+        r_frac = StrictF64(TwinDeclutterConfig::default().r_frac),
+        r_cap_rel = StrictF64(TwinDeclutterConfig::default().r_cap_rel),
+        min_pair_rel = StrictF64(TwinDeclutterConfig::default().min_pair_rel),
+        iterations = StrictUsize(TwinDeclutterConfig::default().iterations),
+        degenerate_diag_eps = StrictF64(TwinDeclutterConfig::default().degenerate_diag_eps)
     ),
-    text_signature = "(layout, *, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4)"
+    text_signature = "(layout, *, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12)"
 )]
 fn declutter_twins_2d(
     py: Python<'_>,
@@ -205,8 +226,16 @@ fn declutter_twins_2d(
     r_cap_rel: StrictF64,
     min_pair_rel: StrictF64,
     iterations: StrictUsize,
+    degenerate_diag_eps: StrictF64,
 ) -> PyResult<usize> {
-    let cfg = build_twin_declutter_config(eps_rel, r_frac, r_cap_rel, min_pair_rel, iterations)?;
+    let cfg = build_twin_declutter_config(
+        eps_rel,
+        r_frac,
+        r_cap_rel,
+        min_pair_rel,
+        iterations,
+        degenerate_diag_eps,
+    )?;
     let target_dtype = match layout.try_borrow()?.inner() {
         Layout2dInner::F64(_) => ScalarDtype::F64,
         Layout2dInner::F32(_) => ScalarDtype::F32,

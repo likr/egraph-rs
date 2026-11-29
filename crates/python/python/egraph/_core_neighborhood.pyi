@@ -306,6 +306,7 @@ def compute_fuzzy_simplicial_set(
     *,
     sigma_iters: int = 64,
     sigma_tolerance: float = 1e-5,
+    fuzzy_threshold: float = 1e-7,
 ) -> SparseProbabilities: ...
 
 def compute_horvitz_thompson_gamma(
@@ -320,6 +321,8 @@ def compute_knn_probabilities(
     sigma_iters: int = 50,
     sigma_tolerance: float = 1e-5,
     row_normalize: bool = False,
+    min_prob_sum: float = 1e-12,
+    perplexity_margin: float = 0.01,
 ) -> SparseProbabilities: ...
 
 def compute_median_2hop_perplexity(
@@ -352,6 +355,7 @@ def compute_regularized_dog_varadhan_landmarks(
     t2: float | None = None,
     alpha: float | None = None,
     beta_floor: float | None = None,
+    eps_sim: float = 1e-12,
 ) -> DogVaradhanLandmarks: ...
 
 def compute_regularized_dog_varadhan_landmarks_from_matrix(
@@ -372,6 +376,9 @@ def compute_regularized_dog_varadhan_landmarks_from_matrix(
     t2: float | None = None,
     alpha: float | None = None,
     beta_floor: float | None = None,
+    eps_sim: float = 1e-12,
+    lanczos_steps: int = 16,
+    safety_factor: float = 1.05,
 ) -> DogVaradhanLandmarks: ...
 
 def extract_1hop_2hop_csr(graph: Graph) -> tuple[Graph, Graph]: ...
@@ -385,7 +392,12 @@ def extract_sparse_1hop_2hop_pairs(
     max_bridge_degree: int | None = None,
 ) -> Sparse12HopPairs: ...
 
-def find_ab_params(min_dist: float = 0.1, spread: float = 1.0) -> tuple[float, float]: ...
+def find_ab_params(
+    min_dist: float = 0.1,
+    spread: float = 1.0,
+    *,
+    ab_fit_num_samples: int = 300,
+) -> tuple[float, float]: ...
 
 def graph_12hop_row_normalized_probabilities(
     graph: Graph,

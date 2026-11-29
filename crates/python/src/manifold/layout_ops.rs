@@ -305,3 +305,111 @@ pub(super) fn torus_auto_pan_impl(
     })
     .map_err(core_error_to_py)
 }
+
+pub(super) fn set_scale_impl(inner: &mut ManifoldLayout2dInner, scale: f64) -> PyResult<()> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f64>::zeros(*kind, 0);
+            probe.set_scale(scale).map_err(core_error_to_py)?;
+            metric.scale = probe.scale();
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f32>::zeros(*kind, 0);
+            probe.set_scale(scale).map_err(core_error_to_py)?;
+            metric.scale = probe.scale();
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn set_aspect_impl(inner: &mut ManifoldLayout2dInner, aspect: f64) -> PyResult<()> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f64>::zeros(*kind, 0);
+            probe.set_aspect(aspect).map_err(core_error_to_py)?;
+            metric.aspect = probe.aspect();
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f32>::zeros(*kind, 0);
+            probe.set_aspect(aspect).map_err(core_error_to_py)?;
+            metric.aspect = probe.aspect();
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn set_poincare_eps_impl(
+    inner: &mut ManifoldLayout2dInner,
+    poincare_eps: f64,
+) -> PyResult<()> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f64>::zeros(*kind, 0);
+            probe
+                .set_poincare_eps(poincare_eps)
+                .map_err(core_error_to_py)?;
+            metric.poincare_eps_f64 = probe.metric().poincare_eps_f64;
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, .. } => {
+            let mut probe = ManifoldLayout2d::<f32>::zeros(*kind, 0);
+            probe
+                .set_poincare_eps(poincare_eps)
+                .map_err(core_error_to_py)?;
+            metric.poincare_eps_f32 = probe.metric().poincare_eps_f32;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn geodesic_distance_impl(
+    inner: &ManifoldLayout2dInner,
+    i: usize,
+    j: usize,
+) -> PyResult<f64> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, buf } => {
+            let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.geodesic_distance(i, j).map_err(core_error_to_py)
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, buf } => {
+            let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.geodesic_distance(i, j)
+                .map(f64::from)
+                .map_err(core_error_to_py)
+        }
+    }
+}
+
+pub(super) fn tangent_delta_impl(
+    inner: &ManifoldLayout2dInner,
+    i: usize,
+    j: usize,
+) -> PyResult<(f64, f64)> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, buf } => {
+            let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.tangent_delta(i, j).map_err(core_error_to_py)
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, buf } => {
+            let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.tangent_delta(i, j)
+                .map(|(vx, vy)| (f64::from(vx), f64::from(vy)))
+                .map_err(core_error_to_py)
+        }
+    }
+}
+
+pub(super) fn poincare_centroid_impl(inner: &ManifoldLayout2dInner) -> PyResult<(f64, f64)> {
+    match inner {
+        ManifoldLayout2dInner::F64 { kind, metric, buf } => {
+            let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.poincare_centroid().map_err(core_error_to_py)
+        }
+        ManifoldLayout2dInner::F32 { kind, metric, buf } => {
+            let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
+            m.poincare_centroid()
+                .map(|(x, y)| (f64::from(x), f64::from(y)))
+                .map_err(core_error_to_py)
+        }
+    }
+}

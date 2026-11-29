@@ -8,7 +8,9 @@ use pyo3::prelude::*;
 use crate::array_extract::{extract_f64_1d, extract_f64_2d_raw};
 use crate::enums::PyDtype;
 use crate::errors::{dimension_mismatch_err, invalid_input_err};
-use crate::ffi_convert::{ScalarDtype, StrictF64, core_error_to_py, extract_optional_weights_1d};
+use crate::ffi_convert::{
+    ScalarDtype, StrictF64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
+};
 use crate::layout_nd::{LayoutNdInner, PyLayoutNd};
 
 enum OctreeInner {
@@ -53,14 +55,126 @@ fn octree_to_py_array<'py>(
 impl PyArenaOctree3d {
     /// Construct an empty reusable 3D Barnes-Hut octree (`Dtype.Float64` or `Dtype.Float32`).
     #[new]
-    #[pyo3(signature = (dtype = None), text_signature = "(dtype=None)")]
-    fn new(dtype: Option<ScalarDtype>) -> Self {
+    #[pyo3(
+        signature = (
+            dtype = None,
+            *,
+            max_depth = StrictUsize(ArenaOctree3d::<f64>::new().max_depth()),
+            coincident_dist_sq = StrictF64(ArenaOctree3d::<f64>::new().coincident_dist_sq()),
+            entropy_min_dist = StrictF64(ArenaOctree3d::<f64>::new().entropy_min_dist()),
+            traversal_stack_cap = StrictUsize(ArenaOctree3d::<f64>::new().traversal_stack_cap()),
+        ),
+        text_signature = "(dtype=None, *, max_depth=32, coincident_dist_sq=1e-12, entropy_min_dist=1e-6, traversal_stack_cap=256)"
+    )]
+    fn new(
+        dtype: Option<ScalarDtype>,
+        max_depth: StrictUsize,
+        coincident_dist_sq: StrictF64,
+        entropy_min_dist: StrictF64,
+        traversal_stack_cap: StrictUsize,
+    ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let inner = match dtype {
-            ScalarDtype::F64 => OctreeInner::F64(ArenaOctree3d::<f64>::new()),
-            ScalarDtype::F32 => OctreeInner::F32(ArenaOctree3d::<f32>::new()),
+            ScalarDtype::F64 => {
+                let mut t = ArenaOctree3d::<f64>::new();
+                t.set_max_depth(max_depth.0).map_err(core_error_to_py)?;
+                t.set_coincident_dist_sq(coincident_dist_sq.0)
+                    .map_err(core_error_to_py)?;
+                t.set_entropy_min_dist(entropy_min_dist.0)
+                    .map_err(core_error_to_py)?;
+                t.set_traversal_stack_cap(traversal_stack_cap.0)
+                    .map_err(core_error_to_py)?;
+                OctreeInner::F64(t)
+            }
+            ScalarDtype::F32 => {
+                let mut t = ArenaOctree3d::<f32>::new();
+                t.set_max_depth(max_depth.0).map_err(core_error_to_py)?;
+                t.set_coincident_dist_sq(coincident_dist_sq.0)
+                    .map_err(core_error_to_py)?;
+                t.set_entropy_min_dist(entropy_min_dist.0)
+                    .map_err(core_error_to_py)?;
+                t.set_traversal_stack_cap(traversal_stack_cap.0)
+                    .map_err(core_error_to_py)?;
+                OctreeInner::F32(t)
+            }
         };
-        Self { inner }
+        Ok(Self { inner })
+    }
+
+    /// Maximum octree subdivision depth (`>= 1`).
+    #[getter]
+    fn max_depth(&self) -> usize {
+        match &self.inner {
+            OctreeInner::F64(t) => t.max_depth(),
+            OctreeInner::F32(t) => t.max_depth(),
+        }
+    }
+
+    /// Update maximum octree subdivision depth (`>= 1`).
+    #[setter]
+    fn set_max_depth(&mut self, value: StrictUsize) -> PyResult<()> {
+        match &mut self.inner {
+            OctreeInner::F64(t) => t.set_max_depth(value.0),
+            OctreeInner::F32(t) => t.set_max_depth(value.0),
+        }
+        .map_err(core_error_to_py)
+    }
+
+    /// Squared distance threshold below which points are chained as coincident (`>= 0`).
+    #[getter]
+    fn coincident_dist_sq(&self) -> f64 {
+        match &self.inner {
+            OctreeInner::F64(t) => t.coincident_dist_sq(),
+            OctreeInner::F32(t) => t.coincident_dist_sq(),
+        }
+    }
+
+    /// Update squared coincidence threshold (`>= 0`, finite).
+    #[setter]
+    fn set_coincident_dist_sq(&mut self, value: StrictF64) -> PyResult<()> {
+        match &mut self.inner {
+            OctreeInner::F64(t) => t.set_coincident_dist_sq(value.0),
+            OctreeInner::F32(t) => t.set_coincident_dist_sq(value.0),
+        }
+        .map_err(core_error_to_py)
+    }
+
+    /// Minimum distance threshold below which entropy repulsion is skipped (`>= 0`).
+    #[getter]
+    fn entropy_min_dist(&self) -> f64 {
+        match &self.inner {
+            OctreeInner::F64(t) => t.entropy_min_dist(),
+            OctreeInner::F32(t) => t.entropy_min_dist(),
+        }
+    }
+
+    /// Update minimum distance threshold for entropy repulsion (`>= 0`, finite).
+    #[setter]
+    fn set_entropy_min_dist(&mut self, value: StrictF64) -> PyResult<()> {
+        match &mut self.inner {
+            OctreeInner::F64(t) => t.set_entropy_min_dist(value.0),
+            OctreeInner::F32(t) => t.set_entropy_min_dist(value.0),
+        }
+        .map_err(core_error_to_py)
+    }
+
+    /// Minimum pre-reserved DFS traversal stack capacity (`>= 1`).
+    #[getter]
+    fn traversal_stack_cap(&self) -> usize {
+        match &self.inner {
+            OctreeInner::F64(t) => t.traversal_stack_cap(),
+            OctreeInner::F32(t) => t.traversal_stack_cap(),
+        }
+    }
+
+    /// Update minimum pre-reserved DFS traversal stack capacity (`>= 1`).
+    #[setter]
+    fn set_traversal_stack_cap(&mut self, value: StrictUsize) -> PyResult<()> {
+        match &mut self.inner {
+            OctreeInner::F64(t) => t.set_traversal_stack_cap(value.0),
+            OctreeInner::F32(t) => t.set_traversal_stack_cap(value.0),
+        }
+        .map_err(core_error_to_py)
     }
 
     /// Number of indexed points in the octree.

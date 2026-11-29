@@ -8,20 +8,17 @@ use pyo3::prelude::*;
 
 use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyManifoldKind};
-use crate::errors::{invalid_input_err, non_finite_value_err};
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, ffi_error_to_py,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, ffi_error_to_py};
 use crate::layout_buffers::PyLayout2d;
 
-use super::geodesic::{
-    build_core_f32, build_core_f64, inner_from_core_f32, inner_from_core_f64, manifold_coords_array,
-};
+use super::geodesic::{inner_from_core_f32, inner_from_core_f64, manifold_coords_array};
 use super::layout_ops::{
     apply_tangent_step_impl, center_poincare_centroid_impl, from_coords_impl, from_layout_impl,
-    from_layout_scaled_impl, project_all_impl, random_init_impl, recenter_poincare_at_impl,
-    recenter_poincare_impl, rescale_geodesic_impl, set_point_impl, set_torus_extents_impl,
-    to_poincare_layout_impl, torus_auto_pan_impl, torus_spectral_phase_init_impl,
+    from_layout_scaled_impl, geodesic_distance_impl, poincare_centroid_impl, project_all_impl,
+    random_init_impl, recenter_poincare_at_impl, recenter_poincare_impl, rescale_geodesic_impl,
+    set_aspect_impl, set_poincare_eps_impl, set_point_impl, set_scale_impl, set_torus_extents_impl,
+    tangent_delta_impl, to_poincare_layout_impl, torus_auto_pan_impl,
+    torus_spectral_phase_init_impl,
 };
 
 #[derive(Clone)]
@@ -264,6 +261,21 @@ impl PyManifoldLayout2d {
         }
     }
 
+    /// Active Poincaré unit disk boundary safety margin (`0 < eps < 0.5`).
+    #[getter]
+    fn poincare_eps(&self) -> f64 {
+        match &self.inner {
+            ManifoldLayout2dInner::F64 { metric, .. } => metric.poincare_eps_f64,
+            ManifoldLayout2dInner::F32 { metric, .. } => f64::from(metric.poincare_eps_f32),
+        }
+    }
+
+    /// Set the active Poincaré unit disk boundary margin (`0 < eps < 0.5`).
+    #[setter(poincare_eps)]
+    fn set_poincare_eps_prop(&mut self, value: StrictF64) -> PyResult<()> {
+        set_poincare_eps_impl(&mut self.inner, value.0)
+    }
+
     /// Return the physical metric parameters `(scale, aspect)`.
     fn metric(&self) -> (f64, f64) {
         (self.scale(), self.aspect())
@@ -272,33 +284,19 @@ impl PyManifoldLayout2d {
     /// Set the physical geodesic scale factor (`> 0`) without altering stored coordinates.
     #[pyo3(signature = (scale), text_signature = "($self, scale)")]
     fn set_scale(&mut self, scale: StrictF64) -> PyResult<()> {
-        if !scale.0.is_finite() {
-            return Err(non_finite_value_err("scale must be finite"));
-        }
-        if scale.0 <= 0.0 {
-            return Err(invalid_input_err("scale must be strictly positive"));
-        }
-        match &mut self.inner {
-            ManifoldLayout2dInner::F64 { metric, .. } => metric.scale = scale.0,
-            ManifoldLayout2dInner::F32 { metric, .. } => metric.scale = scale.0,
-        }
-        Ok(())
+        set_scale_impl(&mut self.inner, scale.0)
     }
 
     /// Set the physical aspect ratio (`> 0`) without altering stored coordinates.
     #[pyo3(signature = (aspect), text_signature = "($self, aspect)")]
     fn set_aspect(&mut self, aspect: StrictF64) -> PyResult<()> {
-        if !aspect.0.is_finite() {
-            return Err(non_finite_value_err("aspect must be finite"));
-        }
-        if aspect.0 <= 0.0 {
-            return Err(invalid_input_err("aspect must be strictly positive"));
-        }
-        match &mut self.inner {
-            ManifoldLayout2dInner::F64 { metric, .. } => metric.aspect = aspect.0,
-            ManifoldLayout2dInner::F32 { metric, .. } => metric.aspect = aspect.0,
-        }
-        Ok(())
+        set_aspect_impl(&mut self.inner, aspect.0)
+    }
+
+    /// Set the active Poincaré unit disk boundary margin (`0 < eps < 0.5`) without altering coordinates.
+    #[pyo3(signature = (poincare_eps), text_signature = "($self, poincare_eps)")]
+    fn set_poincare_eps(&mut self, poincare_eps: StrictF64) -> PyResult<()> {
+        set_poincare_eps_impl(&mut self.inner, poincare_eps.0)
     }
 
     /// Set physical torus extents `(lx, ly)` (`scale = ly`, `aspect = lx / ly`).
@@ -418,35 +416,13 @@ impl PyManifoldLayout2d {
     /// Compute the exact geodesic distance between vertices `i` and `j` on the manifold.
     #[pyo3(signature = (i, j), text_signature = "($self, i, j)")]
     fn geodesic_distance(&self, i: StrictUsize, j: StrictUsize) -> PyResult<f64> {
-        match &self.inner {
-            ManifoldLayout2dInner::F64 { kind, metric, buf } => {
-                let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.geodesic_distance(i.0, j.0).map_err(core_error_to_py)
-            }
-            ManifoldLayout2dInner::F32 { kind, metric, buf } => {
-                let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.geodesic_distance(i.0, j.0)
-                    .map(f64::from)
-                    .map_err(core_error_to_py)
-            }
-        }
+        geodesic_distance_impl(&self.inner, i.0, j.0)
     }
 
     /// Compute the Riemannian logarithmic map (tangent vector at `i` pointing toward `j`).
     #[pyo3(signature = (i, j), text_signature = "($self, i, j)")]
     fn tangent_delta(&self, i: StrictUsize, j: StrictUsize) -> PyResult<(f64, f64)> {
-        match &self.inner {
-            ManifoldLayout2dInner::F64 { kind, metric, buf } => {
-                let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.tangent_delta(i.0, j.0).map_err(core_error_to_py)
-            }
-            ManifoldLayout2dInner::F32 { kind, metric, buf } => {
-                let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.tangent_delta(i.0, j.0)
-                    .map(|(vx, vy)| (f64::from(vx), f64::from(vy)))
-                    .map_err(core_error_to_py)
-            }
-        }
+        tangent_delta_impl(&self.inner, i.0, j.0)
     }
 
     /// Advance vertex `i` along the geodesic defined by tangent vector `(vx, vy)`.
@@ -462,18 +438,7 @@ impl PyManifoldLayout2d {
 
     /// Compute the closed-form Möbius-equivariant Einstein midpoint centroid on the Poincaré disk.
     fn poincare_centroid(&self) -> PyResult<(f64, f64)> {
-        match &self.inner {
-            ManifoldLayout2dInner::F64 { kind, metric, buf } => {
-                let m = build_core_f64(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.poincare_centroid().map_err(core_error_to_py)
-            }
-            ManifoldLayout2dInner::F32 { kind, metric, buf } => {
-                let m = build_core_f32(*kind, metric, buf).map_err(core_error_to_py)?;
-                m.poincare_centroid()
-                    .map(|(x, y)| (f64::from(x), f64::from(y)))
-                    .map_err(core_error_to_py)
-            }
-        }
+        poincare_centroid_impl(&self.inner)
     }
 
     /// Isometrically recenter all Poincaré disk points at `(cx, cy)` via Möbius automorphism.

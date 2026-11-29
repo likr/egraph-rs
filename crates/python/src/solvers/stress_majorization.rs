@@ -6,6 +6,7 @@ use egraph::layout::{
 };
 use pyo3::prelude::*;
 
+use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus, PyStressMajorizationBackend, PyTargetKind};
 use crate::errors::core_error_to_py;
@@ -40,14 +41,15 @@ impl PyStressMajorizationSolver {
             target = None,
             strategy = None,
             backend = None,
-            epsilon = StrictF64(1e-4),
-            max_iterations = StrictUsize(100),
-            pcg_tolerance = StrictF64(1e-6),
+            epsilon = StrictF64(StressMajorizationConfig::default().epsilon),
+            max_iterations = StrictUsize(StressMajorizationConfig::default().max_iterations),
+            pcg_tolerance = StrictF64(StressMajorizationConfig::default().pcg_tolerance),
             pcg_max_iterations = None,
-            min_norm = StrictF64(1e-4),
+            min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
+            backtrack_alphas = None,
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -60,6 +62,7 @@ impl PyStressMajorizationSolver {
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
+        backtrack_alphas: Option<&Bound<'_, PyAny>>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_graph(
@@ -73,6 +76,7 @@ impl PyStressMajorizationSolver {
             pcg_tolerance,
             pcg_max_iterations,
             min_norm,
+            backtrack_alphas,
             dtype,
         )
     }
@@ -86,14 +90,15 @@ impl PyStressMajorizationSolver {
             target = None,
             strategy = None,
             backend = None,
-            epsilon = StrictF64(1e-4),
-            max_iterations = StrictUsize(100),
-            pcg_tolerance = StrictF64(1e-6),
+            epsilon = StrictF64(StressMajorizationConfig::default().epsilon),
+            max_iterations = StrictUsize(StressMajorizationConfig::default().max_iterations),
+            pcg_tolerance = StrictF64(StressMajorizationConfig::default().pcg_tolerance),
             pcg_max_iterations = None,
-            min_norm = StrictF64(1e-4),
+            min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
+            backtrack_alphas = None,
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
@@ -106,17 +111,21 @@ impl PyStressMajorizationSolver {
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
+        backtrack_alphas: Option<&Bound<'_, PyAny>>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let strat = resolve_stress_strategy_pair(target, strategy, backend)?;
-        let cfg = StressMajorizationConfig::new()
+        let mut cfg = StressMajorizationConfig::new()
             .with_epsilon(epsilon.0)
             .with_max_iterations(max_iterations.0)
             .with_pcg_tolerance(pcg_tolerance.0)
             .with_pcg_max_iterations(pcg_max_iterations.map(|v| v.0))
             .with_min_norm(min_norm.0);
+        if let Some(obj) = backtrack_alphas.filter(|o| !o.is_none()) {
+            cfg = cfg.with_backtrack_alphas(extract_f64_1d(obj, "backtrack_alphas")?);
+        }
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py
@@ -209,14 +218,15 @@ impl PyStressMajorizationSolver {
             target = None,
             strategy = None,
             backend = None,
-            epsilon = StrictF64(1e-4),
-            max_iterations = StrictUsize(100),
-            pcg_tolerance = StrictF64(1e-6),
+            epsilon = StrictF64(StressMajorizationConfig::default().epsilon),
+            max_iterations = StrictUsize(StressMajorizationConfig::default().max_iterations),
+            pcg_tolerance = StrictF64(StressMajorizationConfig::default().pcg_tolerance),
             pcg_max_iterations = None,
-            min_norm = StrictF64(1e-4),
+            min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
+            backtrack_alphas = None,
             dtype = None
         ),
-        text_signature = "(distances, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, dtype=None)"
+        text_signature = "(distances, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
     )]
     fn from_distance_matrix(
         py: Python<'_>,
@@ -229,17 +239,21 @@ impl PyStressMajorizationSolver {
         pcg_tolerance: StrictF64,
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
+        backtrack_alphas: Option<&Bound<'_, PyAny>>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let strat = resolve_stress_strategy_pair(target, strategy, backend)?;
-        let cfg = StressMajorizationConfig::new()
+        let mut cfg = StressMajorizationConfig::new()
             .with_epsilon(epsilon.0)
             .with_max_iterations(max_iterations.0)
             .with_pcg_tolerance(pcg_tolerance.0)
             .with_pcg_max_iterations(pcg_max_iterations.map(|v| v.0))
             .with_min_norm(min_norm.0);
+        if let Some(obj) = backtrack_alphas.filter(|o| !o.is_none()) {
+            cfg = cfg.with_backtrack_alphas(extract_f64_1d(obj, "backtrack_alphas")?);
+        }
         cfg.validate().map_err(core_error_to_py)?;
         let (dists_flat, n) = extract_distance_matrix_2d(distances)?;
         let inner = py

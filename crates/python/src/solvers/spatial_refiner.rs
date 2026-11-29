@@ -34,26 +34,29 @@ impl PySpatialIntruderRefiner {
         signature = (
             graph,
             *,
-            iterations = StrictUsize(4),
-            k_cap = StrictUsize(32),
-            margin_scale = StrictF64(1.2),
-            w_anchor = StrictF64(1.0),
-            w_fn = StrictF64(0.0),
-            w_fp = StrictF64(0.2),
-            fn_shrink = StrictF64(0.88),
-            round_decay = StrictF64(0.75),
-            sgd_iterations = StrictUsize(20),
-            eps = StrictF64(0.05),
-            hinge_fp = true,
-            seed = StrictU64(42),
-            w_anchor2 = StrictF64(0.0),
-            k_cap_decay = StrictF64(1.0),
-            k_cap_min = StrictUsize(1),
-            min_sep_ratio = StrictF64(0.0),
-            w_sep = StrictF64(0.0),
+            iterations = StrictUsize(SpatialRefinerConfig::default().iterations),
+            k_cap = StrictUsize(SpatialRefinerConfig::default().k_cap),
+            margin_scale = StrictF64(SpatialRefinerConfig::default().margin_scale),
+            w_anchor = StrictF64(SpatialRefinerConfig::default().w_anchor),
+            w_fn = StrictF64(SpatialRefinerConfig::default().w_fn),
+            w_fp = StrictF64(SpatialRefinerConfig::default().w_fp),
+            fn_shrink = StrictF64(SpatialRefinerConfig::default().fn_shrink),
+            round_decay = StrictF64(SpatialRefinerConfig::default().round_decay),
+            sgd_iterations = StrictUsize(SpatialRefinerConfig::default().sgd_iterations),
+            eps = StrictF64(SpatialRefinerConfig::default().eps),
+            hinge_fp = SpatialRefinerConfig::default().hinge_fp,
+            seed = StrictU64(SpatialRefinerConfig::default().seed),
+            w_anchor2 = StrictF64(SpatialRefinerConfig::default().w_anchor2),
+            k_cap_decay = StrictF64(SpatialRefinerConfig::default().k_cap_decay),
+            k_cap_min = StrictUsize(SpatialRefinerConfig::default().k_cap_min),
+            min_sep_ratio = StrictF64(SpatialRefinerConfig::default().min_sep_ratio),
+            w_sep = StrictF64(SpatialRefinerConfig::default().w_sep),
+            max_weight_ratio = StrictF64(SpatialRefinerConfig::default().max_weight_ratio),
+            exact_2hop_floor_work = StrictU64(SpatialRefinerConfig::default().exact_2hop_floor_work as u64),
+            exact_2hop_linear_factor = StrictU64(SpatialRefinerConfig::default().exact_2hop_linear_factor as u64),
             dtype = None
         ),
-        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, dtype=None)"
+        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, max_weight_ratio=8100.0, exact_2hop_floor_work=100000, exact_2hop_linear_factor=64, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -75,6 +78,9 @@ impl PySpatialIntruderRefiner {
         k_cap_min: StrictUsize,
         min_sep_ratio: StrictF64,
         w_sep: StrictF64,
+        max_weight_ratio: StrictF64,
+        exact_2hop_floor_work: StrictU64,
+        exact_2hop_linear_factor: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -95,7 +101,11 @@ impl PySpatialIntruderRefiner {
             .with_hinge_fp(hinge_fp)
             .with_min_sep_ratio(min_sep_ratio.0)
             .with_w_sep(w_sep.0)
+            .with_max_weight_ratio(max_weight_ratio.0)
+            .with_exact_2hop_floor_work(u128::from(exact_2hop_floor_work.0))
+            .with_exact_2hop_linear_factor(u128::from(exact_2hop_linear_factor.0))
             .with_seed(seed.0);
+        cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py
             .detach(|| match dtype {

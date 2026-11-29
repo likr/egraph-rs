@@ -200,19 +200,26 @@ impl PyLinLogSolver {
             *,
             target = None,
             backend = None,
-            iterations = StrictUsize(200),
+            iterations = StrictUsize(LinLogConfig::default().iterations),
             repulsion_model = None,
-            attraction_exponent = StrictF64(0.0),
-            repulsion_exponent = StrictF64(-1.0),
-            theta = StrictF64(1.2),
+            attraction_exponent = StrictF64(LinLogConfig::default().attraction_exponent),
+            repulsion_exponent = StrictF64(LinLogConfig::default().repulsion_exponent),
+            theta = StrictF64(ForceBarnesHut::default().theta()),
             use_barnes_hut = None,
-            gravity = StrictF64(0.01),
-            edge_weight_influence = StrictF64(1.0),
+            gravity = StrictF64(LinLogConfig::default().gravity),
+            edge_weight_influence = StrictF64(LinLogConfig::default().edge_weight_influence),
             max_displacement = None,
-            seed = StrictU64(42),
+            isolated_node_mass = StrictF64(LinLogConfig::default().isolated_node_mass),
+            default_max_displacement_base = StrictF64(LinLogConfig::default().default_max_displacement_base),
+            coulomb_eps_sq = StrictF64(LinLogConfig::default().coulomb_eps_sq),
+            min_speed = StrictF64(LinLogConfig::default().min_speed),
+            max_speed = StrictF64(LinLogConfig::default().max_speed),
+            quadtree_max_depth = StrictUsize(LinLogConfig::default().quadtree_max_depth),
+            quadtree_coincident_dist_sq = StrictF64(LinLogConfig::default().quadtree_coincident_dist_sq),
+            seed = StrictU64(LinLogConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, backend=None, iterations=200, repulsion_model=None, attraction_exponent=0.0, repulsion_exponent=-1.0, theta=1.2, use_barnes_hut=None, gravity=0.01, edge_weight_influence=1.0, max_displacement=None, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, repulsion_model=None, attraction_exponent=0.0, repulsion_exponent=-1.0, theta=1.2, use_barnes_hut=None, gravity=0.01, edge_weight_influence=1.0, max_displacement=None, isolated_node_mass=1e-3, default_max_displacement_base=50.0, coulomb_eps_sq=1e-6, min_speed=1e-4, max_speed=10.0, quadtree_max_depth=32, quadtree_coincident_dist_sq=1e-12, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -228,6 +235,13 @@ impl PyLinLogSolver {
         gravity: StrictF64,
         edge_weight_influence: StrictF64,
         max_displacement: Option<StrictF64>,
+        isolated_node_mass: StrictF64,
+        default_max_displacement_base: StrictF64,
+        coulomb_eps_sq: StrictF64,
+        min_speed: StrictF64,
+        max_speed: StrictF64,
+        quadtree_max_depth: StrictUsize,
+        quadtree_coincident_dist_sq: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -238,7 +252,7 @@ impl PyLinLogSolver {
             .to_core();
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = resolve_force_backend(target, backend, use_barnes_hut, theta.0)?;
-        let cfg = LinLogConfig::new()
+        let mut cfg = LinLogConfig::new()
             .with_iterations(iterations.0)
             .with_repulsion_model(model)
             .with_attraction_exponent(attraction_exponent.0)
@@ -247,6 +261,13 @@ impl PyLinLogSolver {
             .with_edge_weight_influence(edge_weight_influence.0)
             .with_max_displacement(max_displacement.map(|v| v.0))
             .with_seed(seed.0);
+        cfg.isolated_node_mass = isolated_node_mass.0;
+        cfg.default_max_displacement_base = default_max_displacement_base.0;
+        cfg.coulomb_eps_sq = coulomb_eps_sq.0;
+        cfg.min_speed = min_speed.0;
+        cfg.max_speed = max_speed.0;
+        cfg.quadtree_max_depth = quadtree_max_depth.0;
+        cfg.quadtree_coincident_dist_sq = quadtree_coincident_dist_sq.0;
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py

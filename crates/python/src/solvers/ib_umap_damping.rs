@@ -136,16 +136,66 @@ pub(super) struct IbUmapCommonOpts<'a, 'py> {
     pub(super) c_k: f64,
     pub(super) repulsive_eps: f64,
     pub(super) tau_scale: f64,
+    pub(super) sigma_iters: usize,
+    pub(super) sigma_tolerance: f64,
+    pub(super) tier2_margin: f64,
+    pub(super) min_dist_sq_clamp: f64,
+    pub(super) eps_dist: f64,
     pub(super) hub_damping: bool,
     pub(super) hub_damping_mode: Option<&'a PyIbUmapHubDamping>,
     pub(super) hub_eta: Option<&'a Bound<'py, PyAny>>,
     pub(super) normalize_attraction_by_median_row_sum: bool,
     pub(super) theta: f64,
+    pub(super) quadtree_max_depth: usize,
+    pub(super) coincident_dist_sq: f64,
     pub(super) interpolation_order: usize,
     pub(super) intervals: usize,
     pub(super) min_grid_dim: usize,
     pub(super) max_grid_dim: usize,
     pub(super) seed: u64,
+}
+
+macro_rules! ib_umap_common_opts {
+    (
+        $target:expr, $backend:expr, $iterations:expr, $learning_rate:expr,
+        $min_dist:expr, $spread:expr, $a:expr, $b:expr, $c_k:expr, $repulsive_eps:expr,
+        $tau_scale:expr, $sigma_iters:expr, $sigma_tolerance:expr, $tier2_margin:expr,
+        $min_dist_sq_clamp:expr, $eps_dist:expr, $hub_damping:expr, $hub_damping_mode:expr,
+        $hub_eta:expr, $normalize_attraction:expr, $theta:expr, $quadtree_max_depth:expr,
+        $coincident_dist_sq:expr, $interpolation_order:expr, $intervals:expr,
+        $min_grid_dim:expr, $max_grid_dim:expr, $seed:expr
+    ) => {
+        super::ib_umap_damping::IbUmapCommonOpts {
+            target: $target.unwrap_or(PyTargetKind::Layout2d),
+            backend: $backend.unwrap_or(PyFieldRepulsionBackend::IbFft),
+            iterations: $iterations.0,
+            learning_rate: $learning_rate.0,
+            min_dist: $min_dist.0,
+            spread: $spread.0,
+            a: $a.map(|v| v.0),
+            b: $b.map(|v| v.0),
+            c_k: $c_k.0,
+            repulsive_eps: $repulsive_eps.0,
+            tau_scale: $tau_scale.0,
+            sigma_iters: $sigma_iters.0,
+            sigma_tolerance: $sigma_tolerance.0,
+            tier2_margin: $tier2_margin.0,
+            min_dist_sq_clamp: $min_dist_sq_clamp.0,
+            eps_dist: $eps_dist.0,
+            hub_damping: $hub_damping,
+            hub_damping_mode: $hub_damping_mode,
+            hub_eta: $hub_eta,
+            normalize_attraction_by_median_row_sum: $normalize_attraction,
+            theta: $theta.0,
+            quadtree_max_depth: $quadtree_max_depth.0,
+            coincident_dist_sq: $coincident_dist_sq.0,
+            interpolation_order: $interpolation_order.unwrap_or(InterpolationOrderArg(1)).0,
+            intervals: $intervals.0,
+            min_grid_dim: $min_grid_dim.0,
+            max_grid_dim: $max_grid_dim.0,
+            seed: $seed.0,
+        }
+    };
 }
 
 pub(super) fn build_ib_umap_config(
@@ -157,9 +207,10 @@ pub(super) fn build_ib_umap_config(
             opts.target.repr_str()
         )));
     }
-    NeighborBarnesHut::new(opts.theta)
-        .validate()
-        .map_err(core_error_to_py)?;
+    let bh = NeighborBarnesHut::new(opts.theta)
+        .with_quadtree_max_depth(opts.quadtree_max_depth)
+        .with_coincident_dist_sq(opts.coincident_dist_sq);
+    bh.validate().map_err(core_error_to_py)?;
     let ibfft = build_ibfft_config(
         opts.interpolation_order,
         opts.intervals,
@@ -171,9 +222,7 @@ pub(super) fn build_ib_umap_config(
         PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
             IbUmapBackend2d::IbFft(IbFft::new().with_ibfft(ibfft))
         }
-        PyFieldRepulsionBackend::BarnesHut => {
-            IbUmapBackend2d::BarnesHut(NeighborBarnesHut::new(opts.theta))
-        }
+        PyFieldRepulsionBackend::BarnesHut => IbUmapBackend2d::BarnesHut(bh),
         PyFieldRepulsionBackend::Exact => IbUmapBackend2d::Exact(NeighborExact::new()),
     };
     backend_2d.validate().map_err(core_error_to_py)?;
@@ -200,6 +249,11 @@ pub(super) fn build_ib_umap_config(
         .with_tau_scale(opts.tau_scale)
         .with_normalize_attraction_by_median_row_sum(opts.normalize_attraction_by_median_row_sum)
         .with_seed(opts.seed);
+    cfg.sigma_iters = opts.sigma_iters;
+    cfg.sigma_tolerance = opts.sigma_tolerance;
+    cfg.tier2_margin = opts.tier2_margin;
+    cfg.min_dist_sq_clamp = opts.min_dist_sq_clamp;
+    cfg.eps_dist = opts.eps_dist;
 
     if let Some(eta_vec) = explicit_eta {
         if !opts.hub_damping {

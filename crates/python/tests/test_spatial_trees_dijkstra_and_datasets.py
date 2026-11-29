@@ -87,6 +87,31 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
             ),
         )
 
+        # ArenaOctree3d config kwargs, @property getters/setters, and fail-fast validation
+        ot = eg.ArenaOctree3d(
+            eg.Dtype.Float32,
+            max_depth=24,
+            coincident_dist_sq=1e-10,
+            entropy_min_dist=1e-5,
+            traversal_stack_cap=128,
+        )
+        self.assertEqual(ot.max_depth, 24)
+        self.assertAlmostEqual(ot.coincident_dist_sq, 1e-10)
+        self.assertAlmostEqual(ot.entropy_min_dist, 1e-5)
+        self.assertEqual(ot.traversal_stack_cap, 128)
+        ot.max_depth = 20
+        ot.coincident_dist_sq = 1e-8
+        ot.entropy_min_dist = 1e-4
+        ot.traversal_stack_cap = 64
+        self.assertEqual((ot.max_depth, ot.traversal_stack_cap), (20, 64))
+        ot.entropy_min_dist = 0.0
+        self.assertEqual(ot.entropy_min_dist, 0.0)
+        self.assert_no_panic_raises((ValueError,), lambda: setattr(ot, "max_depth", 0))
+        self.assert_no_panic_raises((ValueError,), lambda: setattr(ot, "coincident_dist_sq", -1.0))
+        self.assert_no_panic_raises((ValueError,), lambda: setattr(ot, "entropy_min_dist", -1.0))
+        self.assert_no_panic_raises((ValueError,), lambda: setattr(ot, "traversal_stack_cap", 0))
+        self.assert_no_panic_raises((ValueError,), lambda: eg.ArenaOctree3d(max_depth=0))
+
     def test_dynamic_kdtree_queries_and_validation(self) -> None:
         pts = np.array(
             [
@@ -137,6 +162,14 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
         self.assert_no_panic_raises((IndexError,), lambda: kd.point(99))
         self.assert_no_panic_raises((ValueError,), lambda: kd.k_nearest([0.0, 0.0], 1))
         self.assert_no_panic_raises((ValueError,), lambda: kd.within_radius([0.0, 0.0, 0.0], -0.1))
+
+        # DynamicKdTree leaf_size kwarg, getter/setter, and validation
+        kd_ls = eg.DynamicKdTree(pts, leaf_size=8)
+        self.assertEqual(kd_ls.leaf_size, 8)
+        kd_ls.leaf_size = 4
+        self.assertEqual(kd_ls.leaf_size, 4)
+        self.assert_no_panic_raises((ValueError,), lambda: setattr(kd_ls, "leaf_size", 0))
+        self.assert_no_panic_raises((ValueError,), lambda: eg.DynamicKdTree(pts, leaf_size=0))
 
     def test_dijkstra_and_csr_graph_methods(self) -> None:
         g = eg.Graph.from_edges(

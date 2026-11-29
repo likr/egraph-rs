@@ -9,21 +9,14 @@ from ._core_core import Graph, Layout2d
 from ._core_types import (
     DensityFieldKernel as DensityFieldKernel,
     Dtype as Dtype,
-    ForbidVariant as ForbidVariant,
     SolverStatus as SolverStatus,
     _DtypeLike,
     _IndexArrayLike,
-    _WeightArrayLike,
 )
 
 __all__ = [
     "DensityFieldKernel",
     "Dtype",
-    "ForbidOverlapRemoval",
-    "ForbidVariant",
-    "GTreeOverlapRemoval",
-    "PfsPrimeOverlapRemoval",
-    "PrismOverlapRemoval",
     "ScreenedPoissonField2d",
     "ScreenedPoissonOutput",
     "ScreenedPoissonRefiner",
@@ -154,174 +147,6 @@ class SpatialRefinerStats:
     def keys(self) -> list[str]: ...
     def __contains__(self, key: object, /) -> bool: ...
     def __getitem__(self, key: str, /) -> Any: ...
-    def __repr__(self) -> str: ...
-
-@final
-class ForbidOverlapRemoval:
-    def __new__(
-        cls,
-        half_widths: _WeightArrayLike,
-        half_heights: _WeightArrayLike,
-        *,
-        variant: ForbidVariant | None = None,
-        max_scale_iters: int = 20,
-        sgd_iterations: int = 30,
-        sparse_k: int = 30,
-        overlap_weight_k: float = 1.0,
-        scale_step: float = 0.1,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> ForbidOverlapRemoval: ...
-    @staticmethod
-    def from_radii(
-        radii: _WeightArrayLike,
-        *,
-        variant: ForbidVariant | None = None,
-        max_scale_iters: int = 20,
-        sgd_iterations: int = 30,
-        sparse_k: int = 30,
-        overlap_weight_k: float = 1.0,
-        scale_step: float = 0.1,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> ForbidOverlapRemoval: ...
-    def step(self, layout: Layout2d) -> SolverStatus: ...
-    def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
-    def run(self, layout: Layout2d) -> SolverStatus: ...
-    @property
-    def last_overlap_count(self) -> int: ...
-    @property
-    def status(self) -> SolverStatus: ...
-    @property
-    def iteration(self) -> int: ...
-    @property
-    def total_iterations(self) -> int | None: ...
-    @property
-    def is_finished(self) -> bool: ...
-    @property
-    def num_nodes(self) -> int: ...
-    @property
-    def dtype(self) -> Dtype: ...
-    def __repr__(self) -> str: ...
-
-@final
-class GTreeOverlapRemoval:
-    """GTree proximity-MST node overlap removal solver (``compact_t_max > 1.0`` when set)."""
-
-    def __new__(
-        cls,
-        half_widths: _WeightArrayLike,
-        half_heights: _WeightArrayLike,
-        *,
-        max_iterations: int = 20,
-        padding: float = 0.0,
-        compact_t_max: float | None = None,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> GTreeOverlapRemoval: ...
-    @staticmethod
-    def from_radii(
-        radii: _WeightArrayLike,
-        *,
-        max_iterations: int = 20,
-        padding: float = 0.0,
-        compact_t_max: float | None = None,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> GTreeOverlapRemoval: ...
-    def step(self, layout: Layout2d) -> SolverStatus: ...
-    def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
-    def run(self, layout: Layout2d) -> SolverStatus: ...
-    @property
-    def last_overlap_count(self) -> int: ...
-    @property
-    def status(self) -> SolverStatus: ...
-    @property
-    def iteration(self) -> int: ...
-    @property
-    def total_iterations(self) -> int | None: ...
-    @property
-    def is_finished(self) -> bool: ...
-    @property
-    def num_nodes(self) -> int: ...
-    @property
-    def dtype(self) -> Dtype: ...
-    def __repr__(self) -> str: ...
-
-@final
-class PfsPrimeOverlapRemoval:
-    def __new__(
-        cls,
-        half_widths: _WeightArrayLike,
-        half_heights: _WeightArrayLike,
-        *,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> PfsPrimeOverlapRemoval: ...
-    @staticmethod
-    def from_radii(
-        radii: _WeightArrayLike,
-        *,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> PfsPrimeOverlapRemoval: ...
-    def apply(self, layout: Layout2d) -> None: ...
-    @property
-    def last_overlap_count(self) -> int: ...
-    @property
-    def num_nodes(self) -> int: ...
-    @property
-    def dtype(self) -> Dtype: ...
-    def __repr__(self) -> str: ...
-
-@final
-class PrismOverlapRemoval:
-    def __new__(
-        cls,
-        half_widths: _WeightArrayLike,
-        half_heights: _WeightArrayLike,
-        *,
-        max_iterations: int = 50,
-        max_scale_factor: float = 1.5,
-        cg_max_iters: int = 80,
-        cg_tolerance: float = 1e-3,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> PrismOverlapRemoval: ...
-    @staticmethod
-    def from_radii(
-        radii: _WeightArrayLike,
-        *,
-        max_iterations: int = 50,
-        max_scale_factor: float = 1.5,
-        cg_max_iters: int = 80,
-        cg_tolerance: float = 1e-3,
-        padding: float = 0.0,
-        seed: int = 42,
-        dtype: _DtypeLike | None = None,
-    ) -> PrismOverlapRemoval: ...
-    def step(self, layout: Layout2d) -> SolverStatus: ...
-    def run_steps(self, layout: Layout2d, steps: int) -> SolverStatus: ...
-    def run(self, layout: Layout2d) -> SolverStatus: ...
-    @property
-    def last_overlap_count(self) -> int: ...
-    @property
-    def status(self) -> SolverStatus: ...
-    @property
-    def iteration(self) -> int: ...
-    @property
-    def total_iterations(self) -> int | None: ...
-    @property
-    def is_finished(self) -> bool: ...
-    @property
-    def num_nodes(self) -> int: ...
-    @property
-    def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -469,6 +294,9 @@ class SpatialIntruderRefiner:
         k_cap_min: int = 1,
         min_sep_ratio: float = 0.0,
         w_sep: float = 0.0,
+        max_weight_ratio: float = 8100.0,
+        exact_2hop_floor_work: int = 100000,
+        exact_2hop_linear_factor: int = 64,
         dtype: _DtypeLike | None = None,
     ) -> SpatialIntruderRefiner: ...
     def step(self, layout: Layout2d) -> SolverStatus: ...

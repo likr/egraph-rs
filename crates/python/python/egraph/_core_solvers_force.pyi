@@ -56,6 +56,9 @@ class FdebSolver:
         i_step: float = 0.6666666666666666,
         spring_k: float = 0.1,
         minimum_edge_compatibility: float = 0.6,
+        min_edge_len: float = 1e-12,
+        min_seg_dist: float = 1e-12,
+        max_spring_alpha_kp: float = 0.45,
     ) -> FdebSolver: ...
     def validate_target(self, polylines: EdgePolylines) -> None: ...
     def step(self, polylines: EdgePolylines) -> SolverStatus: ...
@@ -105,6 +108,13 @@ class ForceAtlas2Solver:
         prevent_overlap: bool = False,
         default_node_radius: float = 1.0,
         node_radii: _WeightArrayLike | None = None,
+        default_max_displacement_base: float = 50.0,
+        coulomb_eps_sq: float = 1e-6,
+        min_speed: float = 1e-4,
+        overlap_dprime_min: float = 1e-6,
+        overlap_repulsion_k: float = 100.0,
+        overlap_quadtree_max_depth: int = 32,
+        overlap_quadtree_coincident_sq: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> ForceAtlas2Solver: ...
@@ -169,6 +179,10 @@ class FruchtermanReingoldSolver:
         initial_temperature: float | None = None,
         gravity: float = 0.0,
         theta: float = 1.2,
+        coincident_dist_sq: float = 1e-24,
+        coincident_perturb_dist: float = 1e-6,
+        bh_eps_sq: float = 1e-12,
+        gravity_anchor_limit: int = 16,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> FruchtermanReingoldSolver: ...
@@ -212,6 +226,8 @@ class GemSolver:
         oscillation_sensitivity: float = 0.3333333333333333,
         rotation_sensitivity: float | None = None,
         perturbation: float = 32.0,
+        min_dist_sq: float = 1e-12,
+        min_norm: float = 1e-18,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> GemSolver: ...
@@ -249,6 +265,13 @@ class LinLogSolver:
         gravity: float = 0.01,
         edge_weight_influence: float = 1.0,
         max_displacement: float | None = None,
+        isolated_node_mass: float = 1e-3,
+        default_max_displacement_base: float = 50.0,
+        coulomb_eps_sq: float = 1e-6,
+        min_speed: float = 1e-4,
+        max_speed: float = 10.0,
+        quadtree_max_depth: int = 32,
+        quadtree_coincident_dist_sq: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> LinLogSolver: ...
@@ -285,6 +308,7 @@ class SelLayoutSolver:
         mapping: SelWeightMapping | None = None,
         layout_backend: SelLayoutBackend | None = None,
         iterations: int = 200,
+        unassigned_entropy_sentinel: float = 100.0,
         seed: int = 42,
         fr_config: Mapping[str, Any] | None = None,
         t_fdp_config: Mapping[str, Any] | None = None,
@@ -327,6 +351,8 @@ class YifanHuSolver:
         min_coarsen_size: int = 30,
         min_coarsen_ratio: float = 0.75,
         convergence_tolerance: float = 1e-4,
+        max_coarsen_levels: int = 64,
+        prolongation_jitter_factor: float = 0.05,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> YifanHuSolver: ...

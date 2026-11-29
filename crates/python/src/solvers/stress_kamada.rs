@@ -28,9 +28,10 @@ pub struct PyKamadaKawaiSolver {
 #[pymethods]
 impl PyKamadaKawaiSolver {
     #[new]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
-        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
+        signature = (graph, *, target = None, eps = StrictF64(KamadaKawaiConfig::default().eps), max_inner_iters = StrictUsize(KamadaKawaiConfig::default().max_inner_iters), max_iterations = None, hessian_det_tol = StrictF64(KamadaKawaiConfig::default().hessian_det_tol), min_separation = StrictF64(KamadaKawaiConfig::default().min_separation), max_newton_step = StrictF64(KamadaKawaiConfig::default().max_newton_step), dtype = None),
+        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, hessian_det_tol=1e-12, min_separation=1e-12, max_newton_step=1e6, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -39,6 +40,9 @@ impl PyKamadaKawaiSolver {
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
+        hessian_det_tol: StrictF64,
+        min_separation: StrictF64,
+        max_newton_step: StrictF64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_graph(
@@ -48,14 +52,18 @@ impl PyKamadaKawaiSolver {
             eps,
             max_inner_iters,
             max_iterations,
+            hessian_det_tol,
+            min_separation,
+            max_newton_step,
             dtype,
         )
     }
 
     #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
-        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
+        signature = (graph, *, target = None, eps = StrictF64(KamadaKawaiConfig::default().eps), max_inner_iters = StrictUsize(KamadaKawaiConfig::default().max_inner_iters), max_iterations = None, hessian_det_tol = StrictF64(KamadaKawaiConfig::default().hessian_det_tol), min_separation = StrictF64(KamadaKawaiConfig::default().min_separation), max_newton_step = StrictF64(KamadaKawaiConfig::default().max_newton_step), dtype = None),
+        text_signature = "(graph, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, hessian_det_tol=1e-12, min_separation=1e-12, max_newton_step=1e6, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
@@ -64,6 +72,9 @@ impl PyKamadaKawaiSolver {
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
+        hessian_det_tol: StrictF64,
+        min_separation: StrictF64,
+        max_newton_step: StrictF64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
@@ -71,7 +82,10 @@ impl PyKamadaKawaiSolver {
         let cfg = KamadaKawaiConfig::new()
             .with_eps(eps.0)
             .with_max_inner_iters(max_inner_iters.0)
-            .with_max_iterations(max_iterations.map(|v| v.0));
+            .with_max_iterations(max_iterations.map(|v| v.0))
+            .with_hessian_det_tol(hessian_det_tol.0)
+            .with_min_separation(min_separation.0)
+            .with_max_newton_step(max_newton_step.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py
@@ -91,9 +105,10 @@ impl PyKamadaKawaiSolver {
     }
 
     #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (distances, *, target = None, eps = StrictF64(1e-2), max_inner_iters = StrictUsize(50), max_iterations = None, dtype = None),
-        text_signature = "(distances, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, dtype=None)"
+        signature = (distances, *, target = None, eps = StrictF64(KamadaKawaiConfig::default().eps), max_inner_iters = StrictUsize(KamadaKawaiConfig::default().max_inner_iters), max_iterations = None, hessian_det_tol = StrictF64(KamadaKawaiConfig::default().hessian_det_tol), min_separation = StrictF64(KamadaKawaiConfig::default().min_separation), max_newton_step = StrictF64(KamadaKawaiConfig::default().max_newton_step), dtype = None),
+        text_signature = "(distances, *, target=None, eps=1e-2, max_inner_iters=50, max_iterations=None, hessian_det_tol=1e-12, min_separation=1e-12, max_newton_step=1e6, dtype=None)"
     )]
     fn from_distance_matrix(
         py: Python<'_>,
@@ -102,6 +117,9 @@ impl PyKamadaKawaiSolver {
         eps: StrictF64,
         max_inner_iters: StrictUsize,
         max_iterations: Option<StrictUsize>,
+        hessian_det_tol: StrictF64,
+        min_separation: StrictF64,
+        max_newton_step: StrictF64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
@@ -109,7 +127,10 @@ impl PyKamadaKawaiSolver {
         let cfg = KamadaKawaiConfig::new()
             .with_eps(eps.0)
             .with_max_inner_iters(max_inner_iters.0)
-            .with_max_iterations(max_iterations.map(|v| v.0));
+            .with_max_iterations(max_iterations.map(|v| v.0))
+            .with_hessian_det_tol(hessian_det_tol.0)
+            .with_min_separation(min_separation.0)
+            .with_max_newton_step(max_newton_step.0);
         cfg.validate().map_err(core_error_to_py)?;
         let (dists_flat, n) = extract_distance_matrix_2d(distances)?;
         let inner = py

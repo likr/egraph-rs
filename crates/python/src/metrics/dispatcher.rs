@@ -56,8 +56,49 @@ enum ExtractedOriginal {
 /// proximity preservation, distinct from `sepme_rng` and `sepme_gab` cluster-separation scores.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, layout, targets, *, num_pivots = StrictUsize(64), num_samples = StrictUsize(4096), seed = StrictU64(42), ideal_edge_length = StrictF64(1.0), labels = None, num_landmarks = StrictUsize(64), num_triplets = StrictUsize(1_000_000), min_degree = StrictUsize(2), patch_radius = StrictUsize(8), canvas_size = StrictUsize(2048), pad_frac = StrictF64(0.04), g_max = StrictUsize(128), sigma_cells = StrictF64(0.85), kappa = StrictF64(10.0), tau_frac = StrictF64(0.18), boundary_r95 = StrictF64(2.0), stevens_gamma = StrictF64(1.0), node_weights = None, cluster_weights = None, original_layout = None, sprawlter_half_widths = None, sprawlter_half_heights = None, sepme_knng_k = StrictUsize(2), neighborhood_hit_k = StrictUsize(7), dc_grid_size = StrictUsize(20), cdm_grid_size = StrictUsize(64), cdm_bandwidth = None, num_bins = StrictUsize(100), gong_gamma = StrictF64(0.35), kmeans_n_init = StrictUsize(5), kmeans_max_iterations = StrictUsize(100), sprawlter_node_radius = StrictF64(1.0)),
-    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0)"
+    signature = (
+        graph,
+        layout,
+        targets,
+        *,
+        num_pivots = StrictUsize(MetricConfig::default().sns_num_pivots),
+        num_samples = StrictUsize(MetricConfig::default().crossing_num_samples),
+        seed = StrictU64(MetricConfig::default().sns_seed),
+        ideal_edge_length = StrictF64(MetricConfig::default().ideal_edge_length),
+        labels = None,
+        num_landmarks = StrictUsize(MetricConfig::default().rta_num_landmarks),
+        num_triplets = StrictUsize(MetricConfig::default().rta_num_triplets),
+        min_degree = StrictUsize(MetricConfig::default().rta_min_degree),
+        patch_radius = StrictUsize(MetricConfig::default().patch_nig_radius),
+        canvas_size = StrictUsize(MetricConfig::default().patch_nig_canvas_size),
+        pad_frac = StrictF64(MetricConfig::default().patch_nig_pad_frac),
+        g_max = StrictUsize(ClusterAreaConfig::default().g_max),
+        sigma_cells = StrictF64(ClusterAreaConfig::default().sigma_cells),
+        kappa = StrictF64(ClusterAreaConfig::default().kappa),
+        tau_frac = StrictF64(ClusterAreaConfig::default().tau_frac),
+        boundary_r95 = StrictF64(ClusterAreaConfig::default().boundary_r95),
+        stevens_gamma = StrictF64(ClusterAreaConfig::default().stevens_gamma),
+        max_grid_bins = StrictUsize(ClusterAreaConfig::default().max_grid_bins),
+        coh_dominance_min = StrictF64(ClusterAreaConfig::default().coh_dominance_min),
+        node_weights = None,
+        cluster_weights = None,
+        original_layout = None,
+        sprawlter_half_widths = None,
+        sprawlter_half_heights = None,
+        sepme_knng_k = StrictUsize(ClusterBaselineConfig::default().sepme_knng_k),
+        neighborhood_hit_k = StrictUsize(ClusterBaselineConfig::default().neighborhood_hit_k),
+        dc_grid_size = StrictUsize(ClusterBaselineConfig::default().dc_grid_size),
+        cdm_grid_size = StrictUsize(ClusterBaselineConfig::default().cdm_grid_size),
+        cdm_bandwidth = ClusterBaselineConfig::default().cdm_bandwidth.map(StrictF64),
+        num_bins = StrictUsize(ClusterBaselineConfig::default().num_bins),
+        gong_gamma = StrictF64(ClusterBaselineConfig::default().gong_gamma),
+        kmeans_n_init = StrictUsize(ClusterBaselineConfig::default().kmeans_n_init),
+        kmeans_max_iterations = StrictUsize(ClusterBaselineConfig::default().kmeans_max_iters),
+        sprawlter_node_radius = StrictF64(ClusterBaselineConfig::default().sprawlter_node_radius),
+        proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors),
+        distance_symmetry_tol = StrictF64(MetricConfig::default().distance_symmetry_tol),
+    ),
+    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0, proximity_num_sectors=16, distance_symmetry_tol=1e-9)"
 )]
 #[allow(clippy::too_many_arguments)]
 fn evaluate_metrics(
@@ -82,6 +123,8 @@ fn evaluate_metrics(
     tau_frac: StrictF64,
     boundary_r95: StrictF64,
     stevens_gamma: StrictF64,
+    max_grid_bins: StrictUsize,
+    coh_dominance_min: StrictF64,
     node_weights: Option<&Bound<'_, PyAny>>,
     cluster_weights: Option<&Bound<'_, PyAny>>,
     original_layout: Option<&PyLayout2d>,
@@ -97,6 +140,8 @@ fn evaluate_metrics(
     kmeans_n_init: StrictUsize,
     kmeans_max_iterations: StrictUsize,
     sprawlter_node_radius: StrictF64,
+    proximity_num_sectors: StrictUsize,
+    distance_symmetry_tol: StrictF64,
 ) -> PyResult<PyMetricReport> {
     let target_list = extract_metric_targets(targets)?;
     let comm_labels_vec = match labels {
@@ -125,7 +170,9 @@ fn evaluate_metrics(
         .with_kappa(kappa.0)
         .with_tau_frac(tau_frac.0)
         .with_boundary_r95(boundary_r95.0)
-        .with_stevens_gamma(stevens_gamma.0);
+        .with_stevens_gamma(stevens_gamma.0)
+        .with_max_grid_bins(max_grid_bins.0)
+        .with_coh_dominance_min(coh_dominance_min.0);
     let cluster_baselines = ClusterBaselineConfig::new()
         .with_sepme_knng_k(sepme_knng_k.0)
         .with_neighborhood_hit_k(neighborhood_hit_k.0)
@@ -154,6 +201,8 @@ fn evaluate_metrics(
         .with_patch_nig_canvas_size(canvas_size.0)
         .with_patch_nig_pad_frac(pad_frac.0)
         .with_patch_nig_seed(seed.0)
+        .with_proximity_num_sectors(proximity_num_sectors.0)
+        .with_distance_symmetry_tol(distance_symmetry_tol.0)
         .with_cluster_area(cluster_area)
         .with_baseline_config(cluster_baselines);
 

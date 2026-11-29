@@ -58,6 +58,8 @@ fn build_dog_config(
     eps_psd: StrictF64,
     lambda_max: StrictF64,
     seed: StrictU64,
+    tail_l1_tol: StrictF64,
+    tile_cols: StrictUsize,
 ) -> ChebyshevDogConfig {
     ChebyshevDogConfig::new()
         .with_t1(t1.map(|v| v.0))
@@ -71,6 +73,8 @@ fn build_dog_config(
         .with_eps_psd(eps_psd.0)
         .with_lambda_max(lambda_max.0)
         .with_seed(seed.0)
+        .with_tail_l1_tol(tail_l1_tol.0)
+        .with_tile_cols(tile_cols.0)
 }
 
 /// Regularized Difference-of-Gaussians (DoG) Chebyshev spectral kernel and JL embedding.
@@ -86,8 +90,24 @@ impl PyChebyshevDogKernel {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, t1 = None, t2 = None, alpha = None, beta_floor = None, degree = None, n_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), eps_psd = StrictF64(1e-4), lambda_max = StrictF64(2.0), seed = StrictU64(42)),
-        text_signature = "(graph, *, t1=None, t2=None, alpha=None, beta_floor=None, degree=None, n_landmarks=64, min_degree=2, jl_dim=64, eps_psd=1e-4, lambda_max=2.0, seed=42)"
+        signature = (
+            graph,
+            *,
+            t1 = None,
+            t2 = None,
+            alpha = None,
+            beta_floor = None,
+            degree = None,
+            n_landmarks = StrictUsize(ChebyshevDogConfig::default().n_landmarks),
+            min_degree = StrictUsize(ChebyshevDogConfig::default().min_degree),
+            jl_dim = StrictUsize(ChebyshevDogConfig::default().jl_dim),
+            eps_psd = StrictF64(ChebyshevDogConfig::default().eps_psd),
+            lambda_max = StrictF64(ChebyshevDogConfig::default().lambda_max),
+            seed = StrictU64(ChebyshevDogConfig::default().seed),
+            tail_l1_tol = StrictF64(ChebyshevDogConfig::default().tail_l1_tol),
+            tile_cols = StrictUsize(ChebyshevDogConfig::default().tile_cols),
+        ),
+        text_signature = "(graph, *, t1=None, t2=None, alpha=None, beta_floor=None, degree=None, n_landmarks=64, min_degree=2, jl_dim=64, eps_psd=1e-4, lambda_max=2.0, seed=42, tail_l1_tol=1e-12, tile_cols=16)"
     )]
     fn new(
         py: Python<'_>,
@@ -103,6 +123,8 @@ impl PyChebyshevDogKernel {
         eps_psd: StrictF64,
         lambda_max: StrictF64,
         seed: StrictU64,
+        tail_l1_tol: StrictF64,
+        tile_cols: StrictUsize,
     ) -> PyResult<Self> {
         let cfg = build_dog_config(
             t1,
@@ -116,6 +138,8 @@ impl PyChebyshevDogKernel {
             eps_psd,
             lambda_max,
             seed,
+            tail_l1_tol,
+            tile_cols,
         );
         let g = graph.inner();
         let inner = py
@@ -128,8 +152,23 @@ impl PyChebyshevDogKernel {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, landmarks, *, t1 = None, t2 = None, alpha = None, beta_floor = None, degree = None, jl_dim = StrictUsize(64), eps_psd = StrictF64(1e-4), lambda_max = StrictF64(2.0), seed = StrictU64(42)),
-        text_signature = "(graph, landmarks, *, t1=None, t2=None, alpha=None, beta_floor=None, degree=None, jl_dim=64, eps_psd=1e-4, lambda_max=2.0, seed=42)"
+        signature = (
+            graph,
+            landmarks,
+            *,
+            t1 = None,
+            t2 = None,
+            alpha = None,
+            beta_floor = None,
+            degree = None,
+            jl_dim = StrictUsize(ChebyshevDogConfig::default().jl_dim),
+            eps_psd = StrictF64(ChebyshevDogConfig::default().eps_psd),
+            lambda_max = StrictF64(ChebyshevDogConfig::default().lambda_max),
+            seed = StrictU64(ChebyshevDogConfig::default().seed),
+            tail_l1_tol = StrictF64(ChebyshevDogConfig::default().tail_l1_tol),
+            tile_cols = StrictUsize(ChebyshevDogConfig::default().tile_cols),
+        ),
+        text_signature = "(graph, landmarks, *, t1=None, t2=None, alpha=None, beta_floor=None, degree=None, jl_dim=64, eps_psd=1e-4, lambda_max=2.0, seed=42, tail_l1_tol=1e-12, tile_cols=16)"
     )]
     fn build_with_landmarks(
         py: Python<'_>,
@@ -144,6 +183,8 @@ impl PyChebyshevDogKernel {
         eps_psd: StrictF64,
         lambda_max: StrictF64,
         seed: StrictU64,
+        tail_l1_tol: StrictF64,
+        tile_cols: StrictUsize,
     ) -> PyResult<Self> {
         let lm_vec = extract_u32_1d(landmarks, "landmarks")?;
         let cfg = build_dog_config(
@@ -158,6 +199,8 @@ impl PyChebyshevDogKernel {
             eps_psd,
             lambda_max,
             seed,
+            tail_l1_tol,
+            tile_cols,
         );
         let g = graph.inner();
         let inner = py
@@ -219,6 +262,16 @@ impl PyChebyshevDogKernel {
     #[getter]
     fn beta_eff(&self) -> f64 {
         self.inner.beta_eff()
+    }
+
+    #[getter]
+    fn tail_l1_tol(&self) -> f64 {
+        self.inner.config().tail_l1_tol
+    }
+
+    #[getter]
+    fn tile_cols(&self) -> usize {
+        self.inner.config().tile_cols
     }
 
     /// Return selected landmark vertex IDs as a `uint32` NumPy array.
@@ -305,7 +358,9 @@ impl PyChebyshevDogKernel {
         let out = py
             .detach(|| -> CoreResult<Vec<f64>> {
                 let mut out = vec![0.0_f64; v_flat.len()];
-                let mut ws = ChebyshevWorkspace::with_capacity(v_flat.len());
+                let mut ws = ChebyshevWorkspace::with_capacity(v_flat.len())
+                    .with_tail_l1_tol(inner.config().tail_l1_tol)
+                    .with_tile_cols(inner.config().tile_cols);
                 inner.apply_batch(mat, &v_flat, &mut out, ncols, &mut ws)?;
                 Ok(out)
             })

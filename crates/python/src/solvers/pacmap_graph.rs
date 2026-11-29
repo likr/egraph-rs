@@ -46,6 +46,9 @@ fn build_pacmap_config(
     max_1hop_per_node: Option<StrictUsize>,
     degree_weight_beta: StrictF64,
     num_landmarks: StrictUsize,
+    adam_beta1: StrictF64,
+    adam_beta2: StrictF64,
+    adam_eps: StrictF64,
     seed: StrictU64,
 ) -> PyResult<PacmapGraphConfig> {
     let cfg = PacmapGraphConfig::new()
@@ -62,6 +65,9 @@ fn build_pacmap_config(
         .with_max_1hop_per_node(max_1hop_per_node.map(|v| v.0))
         .with_degree_weight_beta(degree_weight_beta.0)
         .with_num_landmarks(num_landmarks.0)
+        .with_adam_beta1(adam_beta1.0)
+        .with_adam_beta2(adam_beta2.0)
+        .with_adam_eps(adam_eps.0)
         .with_seed(seed.0);
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
@@ -76,20 +82,23 @@ impl PyPacmapGraphSolver {
             graph,
             *,
             target = None,
-            n_neighbors = StrictUsize(10),
-            mn_ratio = StrictF64(0.5),
-            fp_ratio = StrictF64(2.0),
-            phase_iterations = (StrictUsize(100), StrictUsize(100), StrictUsize(250)),
-            learning_rate = StrictF64(1.0),
-            keep_all_1hop = false,
+            n_neighbors = StrictUsize(PacmapGraphConfig::default().n_neighbors),
+            mn_ratio = StrictF64(PacmapGraphConfig::default().mn_ratio),
+            fp_ratio = StrictF64(PacmapGraphConfig::default().fp_ratio),
+            phase_iterations = (StrictUsize(PacmapGraphConfig::default().phase_iterations[0]), StrictUsize(PacmapGraphConfig::default().phase_iterations[1]), StrictUsize(PacmapGraphConfig::default().phase_iterations[2])),
+            learning_rate = StrictF64(PacmapGraphConfig::default().learning_rate),
+            keep_all_1hop = PacmapGraphConfig::default().keep_all_1hop,
             max_1hop_per_node = None,
-            degree_weight_beta = StrictF64(0.0),
-            num_landmarks = StrictUsize(16),
+            degree_weight_beta = StrictF64(PacmapGraphConfig::default().degree_weight_beta),
+            num_landmarks = StrictUsize(PacmapGraphConfig::default().num_landmarks),
             landmarks = None,
-            seed = StrictU64(42),
+            adam_beta1 = StrictF64(PacmapGraphConfig::default().adam_beta1),
+            adam_beta2 = StrictF64(PacmapGraphConfig::default().adam_beta2),
+            adam_eps = StrictF64(PacmapGraphConfig::default().adam_eps),
+            seed = StrictU64(PacmapGraphConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -105,6 +114,9 @@ impl PyPacmapGraphSolver {
         degree_weight_beta: StrictF64,
         num_landmarks: StrictUsize,
         landmarks: Option<&Bound<'_, PyAny>>,
+        adam_beta1: StrictF64,
+        adam_beta2: StrictF64,
+        adam_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -120,6 +132,9 @@ impl PyPacmapGraphSolver {
             max_1hop_per_node,
             degree_weight_beta,
             num_landmarks,
+            adam_beta1,
+            adam_beta2,
+            adam_eps,
             seed,
         )?;
         let g = graph.inner();
@@ -177,19 +192,22 @@ impl PyPacmapGraphSolver {
             landmarks,
             *,
             target = None,
-            n_neighbors = StrictUsize(10),
-            mn_ratio = StrictF64(0.5),
-            fp_ratio = StrictF64(2.0),
-            phase_iterations = (StrictUsize(100), StrictUsize(100), StrictUsize(250)),
-            learning_rate = StrictF64(1.0),
-            keep_all_1hop = false,
+            n_neighbors = StrictUsize(PacmapGraphConfig::default().n_neighbors),
+            mn_ratio = StrictF64(PacmapGraphConfig::default().mn_ratio),
+            fp_ratio = StrictF64(PacmapGraphConfig::default().fp_ratio),
+            phase_iterations = (StrictUsize(PacmapGraphConfig::default().phase_iterations[0]), StrictUsize(PacmapGraphConfig::default().phase_iterations[1]), StrictUsize(PacmapGraphConfig::default().phase_iterations[2])),
+            learning_rate = StrictF64(PacmapGraphConfig::default().learning_rate),
+            keep_all_1hop = PacmapGraphConfig::default().keep_all_1hop,
             max_1hop_per_node = None,
-            degree_weight_beta = StrictF64(0.0),
-            num_landmarks = StrictUsize(16),
-            seed = StrictU64(42),
+            degree_weight_beta = StrictF64(PacmapGraphConfig::default().degree_weight_beta),
+            num_landmarks = StrictUsize(PacmapGraphConfig::default().num_landmarks),
+            adam_beta1 = StrictF64(PacmapGraphConfig::default().adam_beta1),
+            adam_beta2 = StrictF64(PacmapGraphConfig::default().adam_beta2),
+            adam_eps = StrictF64(PacmapGraphConfig::default().adam_eps),
+            seed = StrictU64(PacmapGraphConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, landmarks, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, seed=42, dtype=None)"
+        text_signature = "(graph, landmarks, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, dtype=None)"
     )]
     fn with_landmarks(
         py: Python<'_>,
@@ -205,6 +223,9 @@ impl PyPacmapGraphSolver {
         max_1hop_per_node: Option<StrictUsize>,
         degree_weight_beta: StrictF64,
         num_landmarks: StrictUsize,
+        adam_beta1: StrictF64,
+        adam_beta2: StrictF64,
+        adam_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -222,6 +243,9 @@ impl PyPacmapGraphSolver {
             degree_weight_beta,
             num_landmarks,
             Some(landmarks),
+            adam_beta1,
+            adam_beta2,
+            adam_eps,
             seed,
             dtype,
         )

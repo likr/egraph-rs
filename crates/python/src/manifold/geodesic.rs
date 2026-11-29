@@ -48,6 +48,7 @@ pub(crate) fn build_core_f64(
     let mut m = ManifoldLayout2d::from_layout(kind, buf.to_layout2d())?;
     m.set_scale(metric.scale)?;
     m.set_aspect(metric.aspect)?;
+    m.set_poincare_eps(metric.poincare_eps_f64)?;
     Ok(m)
 }
 
@@ -59,6 +60,7 @@ pub(crate) fn build_core_f32(
     let mut m = ManifoldLayout2d::from_layout(kind, buf.to_layout2d())?;
     m.set_scale(metric.scale)?;
     m.set_aspect(metric.aspect)?;
+    m.set_poincare_eps(f64::from(metric.poincare_eps_f32))?;
     Ok(m)
 }
 
@@ -140,6 +142,8 @@ pub(crate) fn extract_manifold_for_solver(
             let mut m64 = ManifoldLayout2d::from_layout(*kind, soa64).map_err(core_error_to_py)?;
             m64.set_scale(metric.scale).map_err(core_error_to_py)?;
             m64.set_aspect(metric.aspect).map_err(core_error_to_py)?;
+            m64.set_poincare_eps(f64::from(metric.poincare_eps_f32))
+                .map_err(core_error_to_py)?;
             Ok(ExtractedManifold::F64(m64))
         }
         (ManifoldLayout2dInner::F64 { kind, metric, buf }, ScalarDtype::F32) => {
@@ -147,6 +151,8 @@ pub(crate) fn extract_manifold_for_solver(
             let mut m32 = ManifoldLayout2d::from_layout(*kind, soa32).map_err(core_error_to_py)?;
             m32.set_scale(metric.scale).map_err(core_error_to_py)?;
             m32.set_aspect(metric.aspect).map_err(core_error_to_py)?;
+            m32.set_poincare_eps(metric.poincare_eps_f64)
+                .map_err(core_error_to_py)?;
             Ok(ExtractedManifold::F32(m32))
         }
     }

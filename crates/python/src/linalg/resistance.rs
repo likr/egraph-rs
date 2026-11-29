@@ -157,8 +157,23 @@ impl PyEffectiveResistanceResult {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, jl_dim = StrictUsize(128), seed = StrictU64(42), weights_are_lengths = true, exact = None, exact_max_nodes = StrictUsize(256), eig_eps = StrictF64(1e-12), rel_tol = StrictF64(1e-8), max_iterations = StrictUsize(500)),
-    text_signature = "(graph, *, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500)"
+    signature = (
+        graph,
+        *,
+        jl_dim = StrictUsize(EffectiveResistanceConfig::default().jl_dim),
+        seed = StrictU64(EffectiveResistanceConfig::default().seed),
+        weights_are_lengths = EffectiveResistanceConfig::default().weights_are_lengths,
+        exact = EffectiveResistanceConfig::default().exact,
+        exact_max_nodes = StrictUsize(EffectiveResistanceConfig::default().exact_max_nodes),
+        eig_eps = StrictF64(EffectiveResistanceConfig::default().eig_eps),
+        rel_tol = StrictF64(AmgPcgConfig::default().rel_tol),
+        max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations),
+        max_exact_nodes = StrictUsize(EffectiveResistanceConfig::default().max_exact_nodes),
+        exact_jacobi_max_sweeps = StrictUsize(EffectiveResistanceConfig::default().exact_jacobi_max_sweeps),
+        exact_jacobi_tol = StrictF64(EffectiveResistanceConfig::default().exact_jacobi_tol),
+        link_resistance_eps = StrictF64(EffectiveResistanceConfig::default().link_resistance_eps),
+    ),
+    text_signature = "(graph, *, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500, max_exact_nodes=512, exact_jacobi_max_sweeps=120, exact_jacobi_tol=1e-12, link_resistance_eps=1e-15)"
 )]
 fn compute_effective_resistances(
     py: Python<'_>,
@@ -171,6 +186,10 @@ fn compute_effective_resistances(
     eig_eps: StrictF64,
     rel_tol: StrictF64,
     max_iterations: StrictUsize,
+    max_exact_nodes: StrictUsize,
+    exact_jacobi_max_sweeps: StrictUsize,
+    exact_jacobi_tol: StrictF64,
+    link_resistance_eps: StrictF64,
 ) -> PyResult<PyEffectiveResistanceResult> {
     let amg_cfg = AmgPcgConfig::new()
         .with_rel_tol(rel_tol.0)
@@ -184,7 +203,12 @@ fn compute_effective_resistances(
         .with_exact(exact)
         .with_exact_max_nodes(exact_max_nodes.0)
         .with_eig_eps(eig_eps.0)
-        .with_amg_config(amg_cfg);
+        .with_amg_config(amg_cfg)
+        .with_max_exact_nodes(max_exact_nodes.0)
+        .with_exact_jacobi_max_sweeps(exact_jacobi_max_sweeps.0)
+        .with_exact_jacobi_tol(exact_jacobi_tol.0)
+        .with_link_resistance_eps(link_resistance_eps.0);
+    cfg.validate().map_err(core_error_to_py)?;
     let g = graph.inner();
     let res = py
         .detach(|| linalg_compute_effective_resistances(&*g, &cfg))

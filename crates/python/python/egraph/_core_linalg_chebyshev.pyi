@@ -58,6 +58,8 @@ class ChebyshevDogKernel:
         eps_psd: float = 1e-4,
         lambda_max: float = 2.0,
         seed: int = 42,
+        tail_l1_tol: float = 1e-12,
+        tile_cols: int = 16,
     ) -> ChebyshevDogKernel: ...
     @staticmethod
     def build_with_landmarks(
@@ -73,6 +75,8 @@ class ChebyshevDogKernel:
         eps_psd: float = 1e-4,
         lambda_max: float = 2.0,
         seed: int = 42,
+        tail_l1_tol: float = 1e-12,
+        tile_cols: int = 16,
     ) -> ChebyshevDogKernel: ...
     @property
     def num_nodes(self) -> int: ...
@@ -96,6 +100,10 @@ class ChebyshevDogKernel:
     def beta_auto(self) -> float: ...
     @property
     def beta_eff(self) -> float: ...
+    @property
+    def tail_l1_tol(self) -> float: ...
+    @property
+    def tile_cols(self) -> int: ...
     def landmarks(self) -> npt.NDArray[np.uint32]: ...
     def landmark_kernel_matrix(self) -> npt.NDArray[np.float64]: ...
     def diag_estimate(self) -> npt.NDArray[np.float64]: ...
@@ -169,6 +177,8 @@ def chebyshev_dog_jl_embedding(
     seed: int = 42,
     degree_normalize: bool = True,
     eps_psd: float = 1e-4,
+    tail_l1_tol: float = 1e-12,
+    tile_cols: int = 16,
 ) -> npt.NDArray[np.float64]: ...
 
 def chebyshev_dog_jl_embedding_matrix(
@@ -185,6 +195,8 @@ def chebyshev_dog_jl_embedding_matrix(
     lanczos_steps: int = 16,
     safety_factor: float = 1.05,
     scale_vec: _WeightArrayLike | None = None,
+    tail_l1_tol: float = 1e-12,
+    tile_cols: int = 16,
 ) -> npt.NDArray[np.float64]: ...
 
 def chebyshev_heat_spmv(
@@ -194,6 +206,8 @@ def chebyshev_heat_spmv(
     *,
     degree: int | None = None,
     lambda_max: float = 2.0,
+    tail_l1_tol: float = 1e-12,
+    tile_cols: int = 16,
 ) -> npt.NDArray[np.float64]: ...
 
 def chebyshev_heat_spmv_matrix(
@@ -206,4 +220,6 @@ def chebyshev_heat_spmv_matrix(
     lanczos_steps: int = 16,
     safety_factor: float = 1.05,
     seed: int = 42,
+    tail_l1_tol: float = 1e-12,
+    tile_cols: int = 16,
 ) -> npt.NDArray[np.float64]: ...

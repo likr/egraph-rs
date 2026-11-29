@@ -1,7 +1,7 @@
 //! AMG-PCG-preconditioned Generalized Davidson Laplacian eigensolver Python binding.
 
 use egraph::linalg::{
-    GeneralizedDavidsonEigen, smallest_sym_laplacian_eigenpairs_amg as core_amg_eig,
+    AmgPcgConfig, GeneralizedDavidsonEigen, smallest_sym_laplacian_eigenpairs_amg as core_amg_eig,
 };
 use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
@@ -29,27 +29,32 @@ type EigenpairsReturn<'py> = (
         n_modes = StrictUsize(16),
         *,
         shift = StrictF64(1e-4),
-        tol = StrictF64(1e-4),
-        max_iterations = StrictUsize(40),
-        subspace_dim = None,
-        block_size = None,
-        rel_scale_floor = StrictF64(1e-6),
-        seed = StrictU64(42),
+        tol = StrictF64(GeneralizedDavidsonEigen::default().tol),
+        max_iterations = StrictUsize(GeneralizedDavidsonEigen::default().max_iters),
+        subspace_dim = GeneralizedDavidsonEigen::default().subspace_dim.map(StrictUsize),
+        block_size = GeneralizedDavidsonEigen::default().block_size.map(StrictUsize),
+        rel_scale_floor = StrictF64(GeneralizedDavidsonEigen::default().rel_scale_floor),
+        seed = StrictU64(GeneralizedDavidsonEigen::default().seed),
         amg_rel_tol = StrictF64(1e-2),
         amg_abs_tol = StrictF64(0.0),
         amg_max_iterations = StrictUsize(8),
-        theta = StrictF64(0.25),
-        max_levels = StrictUsize(32),
-        max_coarse_size = StrictUsize(64),
-        pre_sweeps = StrictUsize(1),
-        post_sweeps = StrictUsize(1),
-        max_agg_size = StrictUsize(8),
-        diag_eps = StrictF64(1e-14),
-        eig_eps = StrictF64(1e-12),
-        sym_tol = StrictF64(1e-10),
-        randomize_ties = false,
+        theta = StrictF64(AmgPcgConfig::default().theta),
+        max_levels = StrictUsize(AmgPcgConfig::default().max_levels),
+        max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size),
+        pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps),
+        post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps),
+        max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size),
+        diag_eps = StrictF64(AmgPcgConfig::default().diag_eps),
+        eig_eps = StrictF64(AmgPcgConfig::default().eig_eps),
+        sym_tol = StrictF64(AmgPcgConfig::default().sym_tol),
+        randomize_ties = AmgPcgConfig::default().randomize_ties,
+        residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval),
+        stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps),
+        smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps),
+        jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps),
+        jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol),
     ),
-    text_signature = "(graph, n_modes=16, *, shift=1e-4, tol=1e-4, max_iterations=40, subspace_dim=None, block_size=None, rel_scale_floor=1e-6, seed=42, amg_rel_tol=1e-2, amg_abs_tol=0.0, amg_max_iterations=8, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, randomize_ties=False)"
+    text_signature = "(graph, n_modes=16, *, shift=1e-4, tol=1e-4, max_iterations=40, subspace_dim=None, block_size=None, rel_scale_floor=1e-6, seed=42, amg_rel_tol=1e-2, amg_abs_tol=0.0, amg_max_iterations=8, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
 )]
 fn smallest_sym_laplacian_eigenpairs_amg<'py>(
     py: Python<'py>,
@@ -75,6 +80,11 @@ fn smallest_sym_laplacian_eigenpairs_amg<'py>(
     eig_eps: StrictF64,
     sym_tol: StrictF64,
     randomize_ties: bool,
+    residual_recompute_interval: StrictUsize,
+    stalled_coarsest_sgs_sweeps: StrictUsize,
+    smoother_diag_eps: StrictF64,
+    jacobi_coarsest_max_sweeps: StrictUsize,
+    jacobi_coarsest_tol: StrictF64,
 ) -> PyResult<EigenpairsReturn<'py>> {
     let davidson_cfg = GeneralizedDavidsonEigen::new(tol.0, max_iterations.0, seed.0)
         .with_subspace_dim(subspace_dim.map(|v| v.0))
@@ -96,6 +106,11 @@ fn smallest_sym_laplacian_eigenpairs_amg<'py>(
         sym_tol,
         seed,
         randomize_ties,
+        residual_recompute_interval,
+        stalled_coarsest_sgs_sweeps,
+        smoother_diag_eps,
+        jacobi_coarsest_max_sweeps,
+        jacobi_coarsest_tol,
     )?;
     let g = graph.inner();
     let res = py

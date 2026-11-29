@@ -33,13 +33,15 @@ impl PyGTreeOverlapRemoval {
             half_widths,
             half_heights,
             *,
-            max_iterations = StrictUsize(20),
-            padding = StrictF64(0.0),
+            max_iterations = StrictUsize(GTreeConfig::default().max_iterations),
+            padding = StrictF64(GTreeConfig::default().padding),
             compact_t_max = None,
-            seed = StrictU64(42),
+            min_edge_dist = StrictF64(GTreeConfig::default().min_edge_dist),
+            max_stage2_final_iters = StrictUsize(GTreeConfig::default().max_stage2_final_iters),
+            seed = StrictU64(GTreeConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype=None)"
+        text_signature = "(half_widths, half_heights, *, max_iterations=20, padding=0.0, compact_t_max=None, min_edge_dist=1e-9, max_stage2_final_iters=32, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -48,6 +50,8 @@ impl PyGTreeOverlapRemoval {
         max_iterations: StrictUsize,
         padding: StrictF64,
         compact_t_max: Option<StrictF64>,
+        min_edge_dist: StrictF64,
+        max_stage2_final_iters: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -56,6 +60,8 @@ impl PyGTreeOverlapRemoval {
             .with_max_iterations(max_iterations.0)
             .with_padding(padding.0)
             .with_compact_t_max(compact_t_max.map(|v| v.0))
+            .with_min_edge_dist(min_edge_dist.0)
+            .with_max_stage2_final_iters(max_stage2_final_iters.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let hw_f64 = extract_f64_1d(half_widths, "half_widths")?;
@@ -86,13 +92,15 @@ impl PyGTreeOverlapRemoval {
         signature = (
             radii,
             *,
-            max_iterations = StrictUsize(20),
-            padding = StrictF64(0.0),
+            max_iterations = StrictUsize(GTreeConfig::default().max_iterations),
+            padding = StrictF64(GTreeConfig::default().padding),
             compact_t_max = None,
-            seed = StrictU64(42),
+            min_edge_dist = StrictF64(GTreeConfig::default().min_edge_dist),
+            max_stage2_final_iters = StrictUsize(GTreeConfig::default().max_stage2_final_iters),
+            seed = StrictU64(GTreeConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(radii, *, max_iterations=20, padding=0.0, compact_t_max=None, seed=42, dtype=None)"
+        text_signature = "(radii, *, max_iterations=20, padding=0.0, compact_t_max=None, min_edge_dist=1e-9, max_stage2_final_iters=32, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
@@ -100,6 +108,8 @@ impl PyGTreeOverlapRemoval {
         max_iterations: StrictUsize,
         padding: StrictF64,
         compact_t_max: Option<StrictF64>,
+        min_edge_dist: StrictF64,
+        max_stage2_final_iters: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -108,6 +118,8 @@ impl PyGTreeOverlapRemoval {
             .with_max_iterations(max_iterations.0)
             .with_padding(padding.0)
             .with_compact_t_max(compact_t_max.map(|v| v.0))
+            .with_min_edge_dist(min_edge_dist.0)
+            .with_max_stage2_final_iters(max_stage2_final_iters.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let r_f64 = extract_f64_1d(radii, "radii")?;
@@ -216,16 +228,19 @@ impl PyForbidOverlapRemoval {
             half_heights,
             *,
             variant = None,
-            max_scale_iters = StrictUsize(20),
-            sgd_iterations = StrictUsize(30),
-            sparse_k = StrictUsize(30),
-            overlap_weight_k = StrictF64(1.0),
-            scale_step = StrictF64(0.1),
-            padding = StrictF64(0.0),
-            seed = StrictU64(42),
+            max_scale_iters = StrictUsize(ForbidConfig::default().max_scale_iters),
+            sgd_iterations = StrictUsize(ForbidConfig::default().sgd_iterations),
+            sparse_k = StrictUsize(ForbidConfig::default().sparse_k),
+            overlap_weight_k = StrictF64(ForbidConfig::default().overlap_weight_k),
+            scale_step = StrictF64(ForbidConfig::default().scale_step),
+            padding = StrictF64(ForbidConfig::default().padding),
+            min_edge_dist = StrictF64(ForbidConfig::default().min_edge_dist),
+            min_target_dist = StrictF64(ForbidConfig::default().min_target_dist),
+            sgd2_eps = StrictF64(ForbidConfig::default().sgd2_eps),
+            seed = StrictU64(ForbidConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype=None)"
+        text_signature = "(half_widths, half_heights, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, min_edge_dist=1e-9, min_target_dist=1e-6, sgd2_eps=0.01, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -238,6 +253,9 @@ impl PyForbidOverlapRemoval {
         overlap_weight_k: StrictF64,
         scale_step: StrictF64,
         padding: StrictF64,
+        min_edge_dist: StrictF64,
+        min_target_dist: StrictF64,
+        sgd2_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -251,6 +269,9 @@ impl PyForbidOverlapRemoval {
             .with_overlap_weight_k(overlap_weight_k.0)
             .with_scale_step(scale_step.0)
             .with_padding(padding.0)
+            .with_min_edge_dist(min_edge_dist.0)
+            .with_min_target_dist(min_target_dist.0)
+            .with_sgd2_eps(sgd2_eps.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let hw_f64 = extract_f64_1d(half_widths, "half_widths")?;
@@ -282,16 +303,19 @@ impl PyForbidOverlapRemoval {
             radii,
             *,
             variant = None,
-            max_scale_iters = StrictUsize(20),
-            sgd_iterations = StrictUsize(30),
-            sparse_k = StrictUsize(30),
-            overlap_weight_k = StrictF64(1.0),
-            scale_step = StrictF64(0.1),
-            padding = StrictF64(0.0),
-            seed = StrictU64(42),
+            max_scale_iters = StrictUsize(ForbidConfig::default().max_scale_iters),
+            sgd_iterations = StrictUsize(ForbidConfig::default().sgd_iterations),
+            sparse_k = StrictUsize(ForbidConfig::default().sparse_k),
+            overlap_weight_k = StrictF64(ForbidConfig::default().overlap_weight_k),
+            scale_step = StrictF64(ForbidConfig::default().scale_step),
+            padding = StrictF64(ForbidConfig::default().padding),
+            min_edge_dist = StrictF64(ForbidConfig::default().min_edge_dist),
+            min_target_dist = StrictF64(ForbidConfig::default().min_target_dist),
+            sgd2_eps = StrictF64(ForbidConfig::default().sgd2_eps),
+            seed = StrictU64(ForbidConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(radii, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, seed=42, dtype=None)"
+        text_signature = "(radii, *, variant=None, max_scale_iters=20, sgd_iterations=30, sparse_k=30, overlap_weight_k=1.0, scale_step=0.1, padding=0.0, min_edge_dist=1e-9, min_target_dist=1e-6, sgd2_eps=0.01, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
@@ -303,6 +327,9 @@ impl PyForbidOverlapRemoval {
         overlap_weight_k: StrictF64,
         scale_step: StrictF64,
         padding: StrictF64,
+        min_edge_dist: StrictF64,
+        min_target_dist: StrictF64,
+        sgd2_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -316,6 +343,9 @@ impl PyForbidOverlapRemoval {
             .with_overlap_weight_k(overlap_weight_k.0)
             .with_scale_step(scale_step.0)
             .with_padding(padding.0)
+            .with_min_edge_dist(min_edge_dist.0)
+            .with_min_target_dist(min_target_dist.0)
+            .with_sgd2_eps(sgd2_eps.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let r_f64 = extract_f64_1d(radii, "radii")?;

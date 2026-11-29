@@ -147,6 +147,18 @@ class Sgd2Solver:
     @property
     def current_eta(self) -> float: ...
     @property
+    def iterations(self) -> int: ...
+    @property
+    def eps(self) -> float: ...
+    @property
+    def step_scale(self) -> float: ...
+    @property
+    def batch_size(self) -> int: ...
+    @property
+    def damping(self) -> float: ...
+    @property
+    def seed(self) -> int: ...
+    @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
@@ -167,6 +179,9 @@ class PacmapGraphSolver:
         degree_weight_beta: float = 0.0,
         num_landmarks: int = 16,
         landmarks: DogVaradhanLandmarks | _MatrixArrayLike | None = None,
+        adam_beta1: float = 0.9,
+        adam_beta2: float = 0.999,
+        adam_eps: float = 1e-7,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
@@ -185,6 +200,9 @@ class PacmapGraphSolver:
         max_1hop_per_node: int | None = None,
         degree_weight_beta: float = 0.0,
         num_landmarks: int = 16,
+        adam_beta1: float = 0.9,
+        adam_beta2: float = 0.999,
+        adam_eps: float = 1e-7,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
@@ -351,6 +369,8 @@ class SnapTFdpSolver:
         rho_power: float = 1.0,
         degree_beta: float = 0.0,
         bounded_attraction: bool = True,
+        max_attr_step: float = 0.49,
+        max_rep_step: float = 0.5,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> SnapTFdpSolver: ...

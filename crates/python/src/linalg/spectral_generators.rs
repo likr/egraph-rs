@@ -192,13 +192,13 @@ impl PyKorenSpectral {
             *,
             target = None,
             dims = None,
-            target_std = Some(StrictF64(1.0)),
-            tol = StrictF64(1e-4),
-            max_iters = StrictUsize(300),
-            seed = StrictU64(42),
+            target_std = KorenSpectralConfig::default().target_std.map(StrictF64),
+            tol = StrictF64(KorenSpectralConfig::default().tol),
+            max_iters = StrictUsize(KorenSpectralConfig::default().max_iters),
+            seed = StrictU64(KorenSpectralConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, dims=None, target_std=1.0, tol=1e-4, max_iters=300, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, dims=None, target_std=1.0, tol=1e-6, max_iters=300, seed=42, dtype=None)"
     )]
     fn new(
         graph: &PyGraph,

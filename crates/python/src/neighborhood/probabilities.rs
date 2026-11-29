@@ -14,9 +14,10 @@ use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, ex
 /// Accepts either a 1D array of length `knn.num_nodes` or a scalar float perplexity broadcast to all vertices.
 /// Releases the Python GIL during computation.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (knn, perplexities, *, power = StrictF64(2.0), sigma_iters = StrictUsize(50), sigma_tolerance = StrictF64(1e-5), row_normalize = false),
-    text_signature = "(knn, perplexities, *, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False)"
+    signature = (knn, perplexities, *, power = StrictF64(PerplexityConfig::default().power), sigma_iters = StrictUsize(PerplexityConfig::default().sigma_iters), sigma_tolerance = StrictF64(PerplexityConfig::default().sigma_tolerance), row_normalize = false, min_prob_sum = StrictF64(PerplexityConfig::default().min_prob_sum), perplexity_margin = StrictF64(PerplexityConfig::default().perplexity_margin)),
+    text_signature = "(knn, perplexities, *, power=2.0, sigma_iters=50, sigma_tolerance=1e-5, row_normalize=False, min_prob_sum=1e-12, perplexity_margin=0.01)"
 )]
 fn compute_knn_probabilities(
     py: Python<'_>,
@@ -26,6 +27,8 @@ fn compute_knn_probabilities(
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
     row_normalize: bool,
+    min_prob_sum: StrictF64,
+    perplexity_margin: StrictF64,
 ) -> PyResult<PySparseProbabilities> {
     let perps_vec = extract_perplexities(perplexities, knn.inner().num_nodes())?;
     let sym = if row_normalize {
@@ -37,7 +40,9 @@ fn compute_knn_probabilities(
         .with_power(power.0)
         .with_sigma_iters(sigma_iters.0)
         .with_sigma_tolerance(sigma_tolerance.0)
-        .with_symmetrization(sym);
+        .with_symmetrization(sym)
+        .with_min_prob_sum(min_prob_sum.0)
+        .with_perplexity_margin(perplexity_margin.0);
     let probs = py
         .detach(|| nb::compute_knn_probabilities(knn.inner(), &perps_vec, &cfg))
         .map_err(core_error_to_py)?;
@@ -129,17 +134,22 @@ fn symmetrize_row_normalized(
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(
-    signature = (knn, *, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(1e-5)),
-    text_signature = "(knn, *, sigma_iters=64, sigma_tolerance=1e-5)"
+    signature = (knn, *, sigma_iters = StrictUsize(64), sigma_tolerance = StrictF64(PerplexityConfig::default().sigma_tolerance), fuzzy_threshold = StrictF64(PerplexityConfig::default().fuzzy_threshold)),
+    text_signature = "(knn, *, sigma_iters=64, sigma_tolerance=1e-5, fuzzy_threshold=1e-7)"
 )]
 fn compute_fuzzy_simplicial_set(
     py: Python<'_>,
     knn: &PyKnnGraph,
     sigma_iters: StrictUsize,
     sigma_tolerance: StrictF64,
+    fuzzy_threshold: StrictF64,
 ) -> PyResult<PySparseProbabilities> {
+    let cfg = PerplexityConfig::default()
+        .with_sigma_iters(sigma_iters.0)
+        .with_sigma_tolerance(sigma_tolerance.0)
+        .with_fuzzy_threshold(fuzzy_threshold.0);
     let probs = py
-        .detach(|| nb::compute_fuzzy_simplicial_set(knn.inner(), sigma_iters.0, sigma_tolerance.0))
+        .detach(|| nb::compute_fuzzy_simplicial_set_with_config(knn.inner(), &cfg))
         .map_err(core_error_to_py)?;
     Ok(PySparseProbabilities::from_inner(probs))
 }
@@ -149,11 +159,17 @@ fn compute_fuzzy_simplicial_set(
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(
-    signature = (min_dist = StrictF64(0.1), spread = StrictF64(1.0)),
-    text_signature = "(min_dist=0.1, spread=1.0)"
+    signature = (min_dist = StrictF64(0.1), spread = StrictF64(1.0), *, ab_fit_num_samples = StrictUsize(PerplexityConfig::default().ab_fit_num_samples)),
+    text_signature = "(min_dist=0.1, spread=1.0, *, ab_fit_num_samples=300)"
 )]
-fn find_ab_params(py: Python<'_>, min_dist: StrictF64, spread: StrictF64) -> PyResult<(f64, f64)> {
-    py.detach(|| nb::find_ab_params(min_dist.0, spread.0))
+fn find_ab_params(
+    py: Python<'_>,
+    min_dist: StrictF64,
+    spread: StrictF64,
+    ab_fit_num_samples: StrictUsize,
+) -> PyResult<(f64, f64)> {
+    let cfg = PerplexityConfig::default().with_ab_fit_num_samples(ab_fit_num_samples.0);
+    py.detach(|| nb::find_ab_params_with_config(min_dist.0, spread.0, &cfg))
         .map_err(core_error_to_py)
 }
 

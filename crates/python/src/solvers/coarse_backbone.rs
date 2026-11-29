@@ -293,8 +293,8 @@ fn coarse_backbone_init(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, n_neighbors = StrictUsize(10), mn_ratio = StrictF64(0.5), fp_ratio = StrictF64(2.0), phase_iterations = (StrictUsize(100), StrictUsize(100), StrictUsize(250)), learning_rate = StrictF64(1.0), keep_all_1hop = false, max_1hop_per_node = None, degree_weight_beta = StrictF64(0.0), num_landmarks = StrictUsize(16), max_coarse_nodes = StrictUsize(10_000), resolution = StrictF64(1.0), resolution_decay = StrictF64(0.5), max_passes = StrictUsize(100), min_modularity_gain = StrictF64(1e-7), max_outer_rounds = StrictUsize(16), edge_length_mode = None, distance_backend = None, alpha = StrictF64(0.75), c0 = StrictF64(0.5), kappa = StrictF64(1.0), gamma_w = StrictF64(0.5), gamma_m = StrictF64(0.5), mu_ov = StrictF64(1.0), m_gap = StrictF64(0.1), coarse_pivots = StrictUsize(64), coarse_neg_per_node = StrictUsize(16), coarse_t_max = StrictUsize(80), rhgh_gamma = None, rhgh_p = None, rcf_steps = StrictUsize(2), rcf_eta = StrictF64(0.2), jitter_scale = StrictF64(0.5), gamma_tether = StrictF64(0.5), target_std = Some(StrictF64(1.0)), robust_quantile = StrictF64(0.95), seed = StrictU64(42), dtype = None),
-    text_signature = "(graph, *, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
+    signature = (graph, *, n_neighbors = StrictUsize(PacmapGraphConfig::default().n_neighbors), mn_ratio = StrictF64(PacmapGraphConfig::default().mn_ratio), fp_ratio = StrictF64(PacmapGraphConfig::default().fp_ratio), phase_iterations = (StrictUsize(PacmapGraphConfig::default().phase_iterations[0]), StrictUsize(PacmapGraphConfig::default().phase_iterations[1]), StrictUsize(PacmapGraphConfig::default().phase_iterations[2])), learning_rate = StrictF64(PacmapGraphConfig::default().learning_rate), keep_all_1hop = PacmapGraphConfig::default().keep_all_1hop, max_1hop_per_node = None, degree_weight_beta = StrictF64(PacmapGraphConfig::default().degree_weight_beta), num_landmarks = StrictUsize(PacmapGraphConfig::default().num_landmarks), adam_beta1 = StrictF64(PacmapGraphConfig::default().adam_beta1), adam_beta2 = StrictF64(PacmapGraphConfig::default().adam_beta2), adam_eps = StrictF64(PacmapGraphConfig::default().adam_eps), max_coarse_nodes = StrictUsize(10_000), resolution = StrictF64(1.0), resolution_decay = StrictF64(0.5), max_passes = StrictUsize(100), min_modularity_gain = StrictF64(1e-7), max_outer_rounds = StrictUsize(16), edge_length_mode = None, distance_backend = None, alpha = StrictF64(0.75), c0 = StrictF64(0.5), kappa = StrictF64(1.0), gamma_w = StrictF64(0.5), gamma_m = StrictF64(0.5), mu_ov = StrictF64(1.0), m_gap = StrictF64(0.1), coarse_pivots = StrictUsize(64), coarse_neg_per_node = StrictUsize(16), coarse_t_max = StrictUsize(80), rhgh_gamma = None, rhgh_p = None, rcf_steps = StrictUsize(2), rcf_eta = StrictF64(0.2), jitter_scale = StrictF64(0.5), gamma_tether = StrictF64(0.5), target_std = Some(StrictF64(1.0)), robust_quantile = StrictF64(0.95), seed = StrictU64(PacmapGraphConfig::default().seed), dtype = None),
+    text_signature = "(graph, *, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
 )]
 fn pacmap_graph_with_backbone(
     py: Python<'_>,
@@ -308,6 +308,9 @@ fn pacmap_graph_with_backbone(
     max_1hop_per_node: Option<StrictUsize>,
     degree_weight_beta: StrictF64,
     num_landmarks: StrictUsize,
+    adam_beta1: StrictF64,
+    adam_beta2: StrictF64,
+    adam_eps: StrictF64,
     max_coarse_nodes: StrictUsize,
     resolution: StrictF64,
     resolution_decay: StrictF64,
@@ -352,6 +355,9 @@ fn pacmap_graph_with_backbone(
         .with_max_1hop_per_node(max_1hop_per_node.map(|v| v.0))
         .with_degree_weight_beta(degree_weight_beta.0)
         .with_num_landmarks(num_landmarks.0)
+        .with_adam_beta1(adam_beta1.0)
+        .with_adam_beta2(adam_beta2.0)
+        .with_adam_eps(adam_eps.0)
         .with_seed(seed.0);
     pm_cfg.validate().map_err(core_error_to_py)?;
     let bb_cfg = build_coarse_backbone_config(

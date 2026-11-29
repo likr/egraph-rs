@@ -7,73 +7,61 @@ use pyo3::prelude::*;
 use crate::csr_graph::PyGraph;
 use crate::enums::PyTargetKind;
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
 
 use super::gumap::{GuMapInner, PyGuMapSolver};
 use super::layout_dispatch::dispatch_riemannian_target;
 
-#[allow(clippy::too_many_arguments)]
-fn build_gumap_config(
-    iterations: usize,
-    negative_sample_rate: usize,
-    learning_rate: f64,
-    min_dist: f64,
-    spread: f64,
-    a: Option<f64>,
-    b: Option<f64>,
-    sigma_iters: usize,
-    sigma_tolerance: f64,
-    symmetric_negative: bool,
-    seed: u64,
-) -> PyResult<GuMapConfig> {
-    let cfg = GuMapConfig::new()
-        .with_iterations(iterations)
-        .with_negative_sample_rate(negative_sample_rate)
-        .with_learning_rate(learning_rate)
-        .with_min_dist(min_dist)
-        .with_spread(spread)
-        .with_a(a)
-        .with_b(b)
-        .with_sigma_iters(sigma_iters)
-        .with_sigma_tolerance(sigma_tolerance)
-        .with_symmetric_negative(symmetric_negative)
-        .with_seed(seed);
+pub(super) struct GuMapConfigOpts {
+    pub(super) iterations: usize,
+    pub(super) negative_sample_rate: usize,
+    pub(super) learning_rate: f64,
+    pub(super) min_dist: f64,
+    pub(super) spread: f64,
+    pub(super) a: Option<f64>,
+    pub(super) b: Option<f64>,
+    pub(super) sigma_iters: usize,
+    pub(super) sigma_tolerance: f64,
+    pub(super) symmetric_negative: bool,
+    pub(super) tier2_margin: f64,
+    pub(super) min_dist_sq_clamp: f64,
+    pub(super) repulsive_dist_sq_eps: f64,
+    pub(super) grad_clamp: f64,
+    pub(super) eps_dist: f64,
+    pub(super) seed: u64,
+}
+
+fn build_gumap_config(opts: &GuMapConfigOpts) -> PyResult<GuMapConfig> {
+    let mut cfg = GuMapConfig::new()
+        .with_iterations(opts.iterations)
+        .with_negative_sample_rate(opts.negative_sample_rate)
+        .with_learning_rate(opts.learning_rate)
+        .with_min_dist(opts.min_dist)
+        .with_spread(opts.spread)
+        .with_a(opts.a)
+        .with_b(opts.b)
+        .with_sigma_iters(opts.sigma_iters)
+        .with_sigma_tolerance(opts.sigma_tolerance)
+        .with_symmetric_negative(opts.symmetric_negative)
+        .with_seed(opts.seed);
+    cfg.tier2_margin = opts.tier2_margin;
+    cfg.min_dist_sq_clamp = opts.min_dist_sq_clamp;
+    cfg.repulsive_dist_sq_eps = opts.repulsive_dist_sq_eps;
+    cfg.grad_clamp = opts.grad_clamp;
+    cfg.eps_dist = opts.eps_dist;
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_gumap_from_fuzzy_set(
     py: Python<'_>,
     probs: &PySparseProbabilities,
     target: PyTargetKind,
-    iterations: StrictUsize,
-    negative_sample_rate: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    sigma_iters: StrictUsize,
-    sigma_tolerance: StrictF64,
-    symmetric_negative: bool,
-    seed: StrictU64,
+    opts: &GuMapConfigOpts,
     dtype: ScalarDtype,
 ) -> PyResult<PyGuMapSolver> {
-    let cfg = build_gumap_config(
-        iterations.0,
-        negative_sample_rate.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        sigma_iters.0,
-        sigma_tolerance.0,
-        symmetric_negative,
-        seed.0,
-    )?;
+    let cfg = build_gumap_config(opts)?;
     let probs_ref = probs.inner();
     let inner = py
         .detach(|| {
@@ -88,37 +76,14 @@ pub(super) fn build_gumap_from_fuzzy_set(
     Ok(PyGuMapSolver::from_inner(inner))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_gumap_from_knn(
     py: Python<'_>,
     knn: &PyKnnGraph,
     target: PyTargetKind,
-    iterations: StrictUsize,
-    negative_sample_rate: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    sigma_iters: StrictUsize,
-    sigma_tolerance: StrictF64,
-    symmetric_negative: bool,
-    seed: StrictU64,
+    opts: &GuMapConfigOpts,
     dtype: ScalarDtype,
 ) -> PyResult<PyGuMapSolver> {
-    let cfg = build_gumap_config(
-        iterations.0,
-        negative_sample_rate.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        sigma_iters.0,
-        sigma_tolerance.0,
-        symmetric_negative,
-        seed.0,
-    )?;
+    let cfg = build_gumap_config(opts)?;
     let knn_ref = knn.inner();
     let inner = py
         .detach(|| {
@@ -151,32 +116,10 @@ pub(super) fn build_gumap_from_graph_dog(
     beta_floor: Option<StrictF64>,
     min_degree: StrictUsize,
     jl_dim: StrictUsize,
-    iterations: StrictUsize,
-    negative_sample_rate: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    sigma_iters: StrictUsize,
-    sigma_tolerance: StrictF64,
-    symmetric_negative: bool,
-    seed: StrictU64,
+    opts: &GuMapConfigOpts,
     dtype: ScalarDtype,
 ) -> PyResult<PyGuMapSolver> {
-    let cfg = build_gumap_config(
-        iterations.0,
-        negative_sample_rate.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        sigma_iters.0,
-        sigma_tolerance.0,
-        symmetric_negative,
-        seed.0,
-    )?;
+    let cfg = build_gumap_config(opts)?;
     let dog_cfg = DogVaradhanConfig::new()
         .with_t1(t1.map(|v| v.0))
         .with_t2(t2.map(|v| v.0))
@@ -190,7 +133,7 @@ pub(super) fn build_gumap_from_graph_dog(
         .with_degree_normalize(degree_normalize)
         .with_p_exp(p_exp.0)
         .with_t_coarse(t_coarse.0)
-        .with_seed(seed.0);
+        .with_seed(opts.seed);
     let g = graph.inner();
     let inner = py
         .detach(|| {
@@ -205,39 +148,16 @@ pub(super) fn build_gumap_from_graph_dog(
     Ok(PyGuMapSolver::from_inner(inner))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_gumap_from_landmarks(
     py: Python<'_>,
     graph: &PyGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
     target: PyTargetKind,
-    iterations: StrictUsize,
-    negative_sample_rate: StrictUsize,
-    learning_rate: StrictF64,
-    min_dist: StrictF64,
-    spread: StrictF64,
-    a: Option<StrictF64>,
-    b: Option<StrictF64>,
-    sigma_iters: StrictUsize,
-    sigma_tolerance: StrictF64,
-    symmetric_negative: bool,
-    seed: StrictU64,
+    opts: &GuMapConfigOpts,
     dtype: ScalarDtype,
 ) -> PyResult<PyGuMapSolver> {
-    let cfg = build_gumap_config(
-        iterations.0,
-        negative_sample_rate.0,
-        learning_rate.0,
-        min_dist.0,
-        spread.0,
-        a.map(|v| v.0),
-        b.map(|v| v.0),
-        sigma_iters.0,
-        sigma_tolerance.0,
-        symmetric_negative,
-        seed.0,
-    )?;
+    let cfg = build_gumap_config(opts)?;
     let g = graph.inner();
     let lm = landmarks.inner();
     let inner = py

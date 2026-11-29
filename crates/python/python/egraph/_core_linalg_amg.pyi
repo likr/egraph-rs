@@ -106,6 +106,11 @@ class AmgPcgSolver:
         seed: int = 42,
         randomize_ties: bool = False,
         near_nullspace: _WeightArrayLike | None = None,
+        residual_recompute_interval: int = 50,
+        stalled_coarsest_sgs_sweeps: int = 10,
+        smoother_diag_eps: float = 1e-30,
+        jacobi_coarsest_max_sweeps: int = 120,
+        jacobi_coarsest_tol: float = 1e-12,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_csr(
@@ -129,6 +134,11 @@ class AmgPcgSolver:
         seed: int = 42,
         randomize_ties: bool = False,
         near_nullspace: _WeightArrayLike | None = None,
+        residual_recompute_interval: int = 50,
+        stalled_coarsest_sgs_sweeps: int = 10,
+        smoother_diag_eps: float = 1e-30,
+        jacobi_coarsest_max_sweeps: int = 120,
+        jacobi_coarsest_tol: float = 1e-12,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_csr_matrix(
@@ -149,6 +159,11 @@ class AmgPcgSolver:
         seed: int = 42,
         randomize_ties: bool = False,
         near_nullspace: _WeightArrayLike | None = None,
+        residual_recompute_interval: int = 50,
+        stalled_coarsest_sgs_sweeps: int = 10,
+        smoother_diag_eps: float = 1e-30,
+        jacobi_coarsest_max_sweeps: int = 120,
+        jacobi_coarsest_tol: float = 1e-12,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_regularized_laplacian(
@@ -169,6 +184,11 @@ class AmgPcgSolver:
         sym_tol: float = 1e-10,
         seed: int = 42,
         randomize_ties: bool = False,
+        residual_recompute_interval: int = 50,
+        stalled_coarsest_sgs_sweeps: int = 10,
+        smoother_diag_eps: float = 1e-30,
+        jacobi_coarsest_max_sweeps: int = 120,
+        jacobi_coarsest_tol: float = 1e-12,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_laplacian(
@@ -190,6 +210,11 @@ class AmgPcgSolver:
         sym_tol: float = 1e-10,
         seed: int = 42,
         randomize_ties: bool = False,
+        residual_recompute_interval: int = 50,
+        stalled_coarsest_sgs_sweeps: int = 10,
+        smoother_diag_eps: float = 1e-30,
+        jacobi_coarsest_max_sweeps: int = 120,
+        jacobi_coarsest_tol: float = 1e-12,
     ) -> AmgPcgSolver: ...
     def solve(
         self,
@@ -332,6 +357,10 @@ def compute_effective_resistances(
     eig_eps: float = 1e-12,
     rel_tol: float = 1e-8,
     max_iterations: int = 500,
+    max_exact_nodes: int = 512,
+    exact_jacobi_max_sweeps: int = 120,
+    exact_jacobi_tol: float = 1e-12,
+    link_resistance_eps: float = 1e-15,
 ) -> EffectiveResistanceResult: ...
 
 def resistance_curvature_flow(
@@ -352,6 +381,11 @@ def resistance_curvature_flow(
     hyperbolic_threshold: float = -0.05,
     spherical_threshold: float = 0.2,
     torus_std_threshold: float = 0.05,
+    max_exact_nodes: int = 512,
+    exact_jacobi_max_sweeps: int = 120,
+    exact_jacobi_tol: float = 1e-12,
+    link_resistance_eps: float = 1e-15,
+    torus_deg_cv_threshold: float = 0.02,
 ) -> ResistanceCurvatureFlowResult: ...
 
 def smallest_sym_laplacian_eigenpairs_amg(
@@ -378,6 +412,11 @@ def smallest_sym_laplacian_eigenpairs_amg(
     eig_eps: float = 1e-12,
     sym_tol: float = 1e-10,
     randomize_ties: bool = False,
+    residual_recompute_interval: int = 50,
+    stalled_coarsest_sgs_sweeps: int = 10,
+    smoother_diag_eps: float = 1e-30,
+    jacobi_coarsest_max_sweeps: int = 120,
+    jacobi_coarsest_tol: float = 1e-12,
 ) -> tuple[
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],

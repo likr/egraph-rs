@@ -130,12 +130,13 @@ impl PyBackboneResult {
     signature = (
         graph,
         *,
-        retain_ratio = StrictF64(0.2),
-        umst_weight_scale = StrictF64(1.0),
-        non_backbone_weight_scale = StrictF64(0.0),
-        use_weights = true
+        retain_ratio = StrictF64(BackboneConfig::default().retain_ratio),
+        umst_weight_scale = StrictF64(BackboneConfig::default().umst_weight_scale),
+        non_backbone_weight_scale = StrictF64(BackboneConfig::default().non_backbone_weight_scale),
+        use_weights = BackboneConfig::default().use_weights,
+        weight_tie_eps = StrictF64(BackboneConfig::default().weight_tie_eps),
     ),
-    text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True)"
+    text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12)"
 )]
 fn extract_quadrilateral_backbone(
     py: Python<'_>,
@@ -144,12 +145,14 @@ fn extract_quadrilateral_backbone(
     umst_weight_scale: StrictF64,
     non_backbone_weight_scale: StrictF64,
     use_weights: bool,
+    weight_tie_eps: StrictF64,
 ) -> PyResult<PyBackboneResult> {
     let cfg = BackboneConfig::new()
         .with_retain_ratio(retain_ratio.0)
         .with_umst_weight_scale(umst_weight_scale.0)
         .with_non_backbone_weight_scale(non_backbone_weight_scale.0)
-        .with_use_weights(use_weights);
+        .with_use_weights(use_weights)
+        .with_weight_tie_eps(weight_tie_eps.0);
     cfg.validate().map_err(core_error_to_py)?;
     let g = graph.inner();
     let res = py
@@ -176,16 +179,17 @@ impl PyBackboneSolver {
         signature = (
             graph,
             *,
-            retain_ratio = StrictF64(0.2),
-            umst_weight_scale = StrictF64(1.0),
-            non_backbone_weight_scale = StrictF64(0.0),
-            use_weights = true,
+            retain_ratio = StrictF64(BackboneConfig::default().retain_ratio),
+            umst_weight_scale = StrictF64(BackboneConfig::default().umst_weight_scale),
+            non_backbone_weight_scale = StrictF64(BackboneConfig::default().non_backbone_weight_scale),
+            use_weights = BackboneConfig::default().use_weights,
+            weight_tie_eps = StrictF64(BackboneConfig::default().weight_tie_eps),
             layout_mode = None,
-            iterations = StrictUsize(100),
-            seed = StrictU64(42),
+            iterations = StrictUsize(BackboneConfig::default().iterations),
+            seed = StrictU64(BackboneConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, layout_mode=None, iterations=100, seed=42, dtype=None)"
+        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12, layout_mode=None, iterations=100, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -194,6 +198,7 @@ impl PyBackboneSolver {
         umst_weight_scale: StrictF64,
         non_backbone_weight_scale: StrictF64,
         use_weights: bool,
+        weight_tie_eps: StrictF64,
         layout_mode: Option<PyBackboneLayoutMode>,
         iterations: StrictUsize,
         seed: StrictU64,
@@ -208,6 +213,7 @@ impl PyBackboneSolver {
             .with_umst_weight_scale(umst_weight_scale.0)
             .with_non_backbone_weight_scale(non_backbone_weight_scale.0)
             .with_use_weights(use_weights)
+            .with_weight_tie_eps(weight_tie_eps.0)
             .with_layout_mode(mode)
             .with_iterations(iterations.0)
             .with_seed(seed.0);

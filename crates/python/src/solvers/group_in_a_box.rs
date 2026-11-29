@@ -180,17 +180,18 @@ impl PyGroupInABoxSolver {
             *,
             box_mode = None,
             intra_mode = None,
-            total_width = StrictF64(100.0),
-            total_height = StrictF64(100.0),
-            box_padding = StrictF64(0.05),
-            intra_iterations = StrictUsize(100),
-            fd_iterations = StrictUsize(100),
-            fit_bounds = true,
+            total_width = StrictF64(GroupInABoxConfig::default().total_width),
+            total_height = StrictF64(GroupInABoxConfig::default().total_height),
+            box_padding = StrictF64(GroupInABoxConfig::default().box_padding),
+            intra_iterations = StrictUsize(GroupInABoxConfig::default().intra_iterations),
+            fd_iterations = StrictUsize(GroupInABoxConfig::default().fd_iterations),
+            fit_bounds = GroupInABoxConfig::default().fit_bounds,
             cluster_weights = None,
-            seed = StrictU64(42),
+            geom_eps = StrictF64(GroupInABoxConfig::default().geom_eps),
+            seed = StrictU64(GroupInABoxConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, labels, *, box_mode=None, intra_mode=None, total_width=100.0, total_height=100.0, box_padding=0.05, intra_iterations=100, fd_iterations=100, fit_bounds=True, cluster_weights=None, seed=42, dtype=None)"
+        text_signature = "(graph, labels, *, box_mode=None, intra_mode=None, total_width=100.0, total_height=100.0, box_padding=0.05, intra_iterations=100, fd_iterations=100, fit_bounds=True, cluster_weights=None, geom_eps=1e-12, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -205,6 +206,7 @@ impl PyGroupInABoxSolver {
         fd_iterations: StrictUsize,
         fit_bounds: bool,
         cluster_weights: Option<&Bound<'_, PyAny>>,
+        geom_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -224,6 +226,7 @@ impl PyGroupInABoxSolver {
             .with_intra_iterations(intra_iterations.0)
             .with_fd_iterations(fd_iterations.0)
             .with_fit_bounds(fit_bounds)
+            .with_geom_eps(geom_eps.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();

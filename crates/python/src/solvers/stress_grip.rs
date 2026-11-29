@@ -30,17 +30,20 @@ impl PyGripSolver {
         signature = (
             graph,
             *,
-            rounds_min = StrictUsize(5),
-            rounds_max = StrictUsize(30),
-            local_neighborhood_size = StrictUsize(20),
-            repulsion_scale = StrictF64(0.05),
-            edge_length = StrictF64(1.0),
-            temp_r = StrictF64(0.15),
-            temp_s = StrictF64(3.0),
-            seed = StrictU64(42),
+            rounds_min = StrictUsize(GripConfig::default().rounds_min),
+            rounds_max = StrictUsize(GripConfig::default().rounds_max),
+            local_neighborhood_size = StrictUsize(GripConfig::default().local_neighborhood_size),
+            repulsion_scale = StrictF64(GripConfig::default().repulsion_scale),
+            edge_length = StrictF64(GripConfig::default().edge_length),
+            temp_r = StrictF64(GripConfig::default().temp_r),
+            temp_s = StrictF64(GripConfig::default().temp_s),
+            min_separation_sq_factor = StrictF64(GripConfig::default().min_separation_sq_factor),
+            coincident_sq_factor = StrictF64(GripConfig::default().coincident_sq_factor),
+            treemap_padding = StrictF64(GripConfig::default().treemap_padding),
+            seed = StrictU64(GripConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, rounds_min=5, rounds_max=30, local_neighborhood_size=20, repulsion_scale=0.05, edge_length=1.0, temp_r=0.15, temp_s=3.0, seed=42, dtype=None)"
+        text_signature = "(graph, *, rounds_min=5, rounds_max=30, local_neighborhood_size=20, repulsion_scale=0.05, edge_length=1.0, temp_r=0.15, temp_s=3.0, min_separation_sq_factor=1e-12, coincident_sq_factor=1e-18, treemap_padding=0.08, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -52,6 +55,9 @@ impl PyGripSolver {
         edge_length: StrictF64,
         temp_r: StrictF64,
         temp_s: StrictF64,
+        min_separation_sq_factor: StrictF64,
+        coincident_sq_factor: StrictF64,
+        treemap_padding: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -64,6 +70,9 @@ impl PyGripSolver {
             .with_edge_length(edge_length.0)
             .with_temp_r(temp_r.0)
             .with_temp_s(temp_s.0)
+            .with_min_separation_sq_factor(min_separation_sq_factor.0)
+            .with_coincident_sq_factor(coincident_sq_factor.0)
+            .with_treemap_padding(treemap_padding.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();

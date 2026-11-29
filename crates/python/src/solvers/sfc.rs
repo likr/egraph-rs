@@ -32,23 +32,30 @@ pub struct PySfcLayout {
 impl PySfcLayout {
     #[new]
     #[pyo3(
-        signature = (graph, *, curve = None, scale = StrictF64(100.0), resolution_order = None, seed = StrictU64(42), dtype = None),
-        text_signature = "(graph, *, curve=None, scale=100.0, resolution_order=None, seed=42, dtype=None)"
+        signature = (graph, *, curve = None, scale = StrictF64(SfcConfig::default().scale), resolution_order = None, max_order = StrictUsize(SfcConfig::default().max_order as usize), seed = StrictU64(SfcConfig::default().seed), dtype = None),
+        text_signature = "(graph, *, curve=None, scale=100.0, resolution_order=None, max_order=15, seed=42, dtype=None)"
     )]
     fn new(
         graph: &PyGraph,
         curve: Option<PySfcCurveKind>,
         scale: StrictF64,
         resolution_order: Option<StrictUsize>,
+        max_order: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let parsed_curve = curve.unwrap_or(PySfcCurveKind::Hilbert).to_core();
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
+        let max_ord = u32::try_from(max_order.0).map_err(|_| {
+            invalid_input_err(format!(
+                "SfcConfig::max_order must fit u32, got {}",
+                max_order.0
+            ))
+        })?;
         let res_order = match resolution_order {
             Some(ord) => Some(u32::try_from(ord.0).map_err(|_| {
                 invalid_input_err(format!(
-                    "resolution_order must be in [1, 15], got {}",
+                    "SfcConfig::resolution_order must fit u32, got {}",
                     ord.0
                 ))
             })?),
@@ -58,6 +65,7 @@ impl PySfcLayout {
             .with_curve(parsed_curve)
             .with_scale(scale.0)
             .with_resolution_order(res_order)
+            .with_max_order(max_ord)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = Arc::new(graph.inner().into_owned());

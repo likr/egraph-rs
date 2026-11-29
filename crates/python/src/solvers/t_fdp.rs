@@ -1,9 +1,10 @@
 //! Bounded Student-t force-directed placement (`TFdpSolver`) with Policy 1A target & Option 1 backend dispatch.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd};
-use egraph::layout::neighbor::Exact as NeighborExact;
-use egraph::layout::{TFdpBackend2d, TFdpBackend3d, TFdpSolver};
+use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
+use egraph::layout::{RhoSchedule, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpSolver};
 use egraph::neighborhood::KnnGraph;
+use egraph::spatial::IbFftConfig;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
@@ -70,23 +71,25 @@ impl PyTFdpSolver {
             *,
             target = None,
             backend = None,
-            iterations = StrictUsize(200),
-            learning_rate = StrictF64(1.0),
-            momentum = StrictF64(0.8),
-            theta = StrictF64(0.5),
-            alpha = StrictF64(1.0),
-            gamma = StrictF64(1.0),
-            rho_start = StrictF64(1.0),
-            rho_end = StrictF64(0.1),
-            rho_power = StrictF64(1.0),
+            iterations = StrictUsize(TFdpConfig::default().iterations),
+            learning_rate = StrictF64(TFdpConfig::default().learning_rate),
+            momentum = StrictF64(TFdpConfig::default().momentum),
+            theta = StrictF64(NeighborBarnesHut::default().theta),
+            quadtree_max_depth = StrictUsize(NeighborBarnesHut::default().quadtree_max_depth),
+            coincident_dist_sq = StrictF64(NeighborBarnesHut::default().coincident_dist_sq),
+            alpha = StrictF64(TFdpConfig::default().alpha),
+            gamma = StrictF64(TFdpConfig::default().gamma),
+            rho_start = StrictF64(RhoSchedule::default().start_weight),
+            rho_end = StrictF64(RhoSchedule::default().end_weight),
+            rho_power = StrictF64(RhoSchedule::default().power),
             interpolation_order = None,
-            intervals = StrictUsize(25),
-            min_grid_dim = StrictUsize(64),
-            max_grid_dim = StrictUsize(512),
-            seed = StrictU64(42),
+            intervals = StrictUsize(IbFftConfig::default().intervals),
+            min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim),
+            max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim),
+            seed = StrictU64(TFdpConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, quadtree_max_depth=32, coincident_dist_sq=1e-12, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -97,6 +100,8 @@ impl PyTFdpSolver {
         learning_rate: StrictF64,
         momentum: StrictF64,
         theta: StrictF64,
+        quadtree_max_depth: StrictUsize,
+        coincident_dist_sq: StrictF64,
         alpha: StrictF64,
         gamma: StrictF64,
         rho_start: StrictF64,
@@ -117,6 +122,8 @@ impl PyTFdpSolver {
             learning_rate.0,
             momentum.0,
             theta.0,
+            quadtree_max_depth.0,
+            coincident_dist_sq.0,
             alpha.0,
             gamma.0,
             rho_start.0,
@@ -145,23 +152,25 @@ impl PyTFdpSolver {
             *,
             target = None,
             backend = None,
-            iterations = StrictUsize(200),
-            learning_rate = StrictF64(1.0),
-            momentum = StrictF64(0.8),
-            theta = StrictF64(0.5),
-            alpha = StrictF64(1.0),
-            gamma = StrictF64(1.0),
-            rho_start = StrictF64(1.0),
-            rho_end = StrictF64(0.1),
-            rho_power = StrictF64(1.0),
+            iterations = StrictUsize(TFdpConfig::default().iterations),
+            learning_rate = StrictF64(TFdpConfig::default().learning_rate),
+            momentum = StrictF64(TFdpConfig::default().momentum),
+            theta = StrictF64(NeighborBarnesHut::default().theta),
+            quadtree_max_depth = StrictUsize(NeighborBarnesHut::default().quadtree_max_depth),
+            coincident_dist_sq = StrictF64(NeighborBarnesHut::default().coincident_dist_sq),
+            alpha = StrictF64(TFdpConfig::default().alpha),
+            gamma = StrictF64(TFdpConfig::default().gamma),
+            rho_start = StrictF64(RhoSchedule::default().start_weight),
+            rho_end = StrictF64(RhoSchedule::default().end_weight),
+            rho_power = StrictF64(RhoSchedule::default().power),
             interpolation_order = None,
-            intervals = StrictUsize(25),
-            min_grid_dim = StrictUsize(64),
-            max_grid_dim = StrictUsize(512),
-            seed = StrictU64(42),
+            intervals = StrictUsize(IbFftConfig::default().intervals),
+            min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim),
+            max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim),
+            seed = StrictU64(TFdpConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(knn_or_indptr, indices=None, weights=None, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
+        text_signature = "(knn_or_indptr, indices=None, weights=None, *, target=None, backend=None, iterations=200, learning_rate=1.0, momentum=0.8, theta=0.5, quadtree_max_depth=32, coincident_dist_sq=1e-12, alpha=1.0, gamma=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, interpolation_order=None, intervals=25, min_grid_dim=64, max_grid_dim=512, seed=42, dtype=None)"
     )]
     fn from_knn(
         py: Python<'_>,
@@ -174,6 +183,8 @@ impl PyTFdpSolver {
         learning_rate: StrictF64,
         momentum: StrictF64,
         theta: StrictF64,
+        quadtree_max_depth: StrictUsize,
+        coincident_dist_sq: StrictF64,
         alpha: StrictF64,
         gamma: StrictF64,
         rho_start: StrictF64,
@@ -194,6 +205,8 @@ impl PyTFdpSolver {
             learning_rate.0,
             momentum.0,
             theta.0,
+            quadtree_max_depth.0,
+            coincident_dist_sq.0,
             alpha.0,
             gamma.0,
             rho_start.0,

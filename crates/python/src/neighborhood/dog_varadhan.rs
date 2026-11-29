@@ -1,5 +1,6 @@
 //! Regularized DoG Varadhan landmark table and ALT lower-bound distance bindings.
 
+use egraph::linalg::SpectrumEstimateConfig;
 use egraph::neighborhood::{
     DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanStats, RhghLandmarkStats,
     compute_regularized_dog_varadhan_landmarks as nb_compute_regularized_dog_varadhan_landmarks,
@@ -204,8 +205,23 @@ impl PyDogVaradhanLandmarks {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, degree = None, num_landmarks = StrictUsize(64), seed = StrictU64(42), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None),
-    text_signature = "(graph, *, degree=None, num_landmarks=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None)"
+    signature = (
+        graph,
+        *,
+        degree = DogVaradhanConfig::default().degree.map(StrictUsize),
+        num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks),
+        seed = StrictU64(DogVaradhanConfig::default().seed),
+        degree_normalize = DogVaradhanConfig::default().degree_normalize,
+        p_exp = StrictF64(DogVaradhanConfig::default().p_exp),
+        eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd),
+        t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse),
+        t1 = DogVaradhanConfig::default().t1.map(StrictF64),
+        t2 = DogVaradhanConfig::default().t2.map(StrictF64),
+        alpha = DogVaradhanConfig::default().alpha.map(StrictF64),
+        beta_floor = DogVaradhanConfig::default().beta_floor.map(StrictF64),
+        eps_sim = StrictF64(DogVaradhanConfig::default().eps_sim),
+    ),
+    text_signature = "(graph, *, degree=None, num_landmarks=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, eps_sim=1e-12)"
 )]
 fn compute_regularized_dog_varadhan_landmarks(
     py: Python<'_>,
@@ -221,6 +237,7 @@ fn compute_regularized_dog_varadhan_landmarks(
     t2: Option<StrictF64>,
     alpha: Option<StrictF64>,
     beta_floor: Option<StrictF64>,
+    eps_sim: StrictF64,
 ) -> PyResult<PyDogVaradhanLandmarks> {
     let cfg = DogVaradhanConfig::new()
         .with_t1(t1.map(|v| v.0))
@@ -232,6 +249,7 @@ fn compute_regularized_dog_varadhan_landmarks(
         .with_eps_psd(eps_psd.0)
         .with_degree_normalize(degree_normalize)
         .with_p_exp(p_exp.0)
+        .with_eps_sim(eps_sim.0)
         .with_t_coarse(t_coarse.0)
         .with_seed(seed.0);
     let g = graph.inner();
@@ -251,8 +269,29 @@ fn compute_regularized_dog_varadhan_landmarks(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, matrix, *, lambda_max = None, degree = None, num_landmarks = StrictUsize(64), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), seed = StrictU64(42), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None),
-    text_signature = "(graph, matrix, *, lambda_max=None, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None)"
+    signature = (
+        graph,
+        matrix,
+        *,
+        lambda_max = None,
+        degree = DogVaradhanConfig::default().degree.map(StrictUsize),
+        num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks),
+        min_degree = StrictUsize(DogVaradhanConfig::default().min_degree),
+        jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim),
+        seed = StrictU64(DogVaradhanConfig::default().seed),
+        degree_normalize = DogVaradhanConfig::default().degree_normalize,
+        p_exp = StrictF64(DogVaradhanConfig::default().p_exp),
+        eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd),
+        t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse),
+        t1 = DogVaradhanConfig::default().t1.map(StrictF64),
+        t2 = DogVaradhanConfig::default().t2.map(StrictF64),
+        alpha = DogVaradhanConfig::default().alpha.map(StrictF64),
+        beta_floor = DogVaradhanConfig::default().beta_floor.map(StrictF64),
+        eps_sim = StrictF64(DogVaradhanConfig::default().eps_sim),
+        lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps),
+        safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor),
+    ),
+    text_signature = "(graph, matrix, *, lambda_max=None, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, eps_sim=1e-12, lanczos_steps=16, safety_factor=1.05)"
 )]
 fn compute_regularized_dog_varadhan_landmarks_from_matrix(
     py: Python<'_>,
@@ -272,7 +311,14 @@ fn compute_regularized_dog_varadhan_landmarks_from_matrix(
     t2: Option<StrictF64>,
     alpha: Option<StrictF64>,
     beta_floor: Option<StrictF64>,
+    eps_sim: StrictF64,
+    lanczos_steps: StrictUsize,
+    safety_factor: StrictF64,
 ) -> PyResult<PyDogVaradhanLandmarks> {
+    let spectrum_config = SpectrumEstimateConfig::default()
+        .with_lanczos_steps(lanczos_steps.0)
+        .with_lanczos_safety_factor(safety_factor.0)
+        .with_seed(seed.0);
     let cfg = DogVaradhanConfig::new()
         .with_t1(t1.map(|v| v.0))
         .with_t2(t2.map(|v| v.0))
@@ -285,8 +331,10 @@ fn compute_regularized_dog_varadhan_landmarks_from_matrix(
         .with_eps_psd(eps_psd.0)
         .with_degree_normalize(degree_normalize)
         .with_p_exp(p_exp.0)
+        .with_eps_sim(eps_sim.0)
         .with_t_coarse(t_coarse.0)
-        .with_seed(seed.0);
+        .with_seed(seed.0)
+        .with_spectrum_config(spectrum_config);
     let g = graph.inner();
     let mat = matrix.inner();
     let lmax_opt = lambda_max.map(|v| v.0);

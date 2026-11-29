@@ -12,13 +12,15 @@ mod force_baselines;
 mod force_classic;
 mod force_fr;
 mod force_multilevel;
+mod force_multilevel_inner;
 mod graph_cne;
 mod group_in_a_box;
 mod gumap;
 mod gumap_builders;
+#[macro_use]
+mod ib_umap_damping;
 mod ib_umap;
 mod ib_umap_builders;
-mod ib_umap_damping;
 mod largevis;
 pub(crate) mod layout_dispatch;
 mod overlap_prism_pfs;
@@ -46,8 +48,9 @@ mod stress_multilevel;
 mod t_fdp;
 mod t_fdp_builders;
 mod target_layout;
-mod tsnet;
+#[macro_use]
 mod tsnet_builders;
+mod tsnet;
 mod tsnet_config;
 mod tsnet_conformal;
 mod yifan_hu;

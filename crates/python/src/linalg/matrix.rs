@@ -115,7 +115,7 @@ impl PyCsrMatrix {
 
     /// Estimate `lambda_max` via deterministic Rademacher power iteration clamped by Gershgorin.
     #[pyo3(
-        signature = (*, num_iters = StrictUsize(SpectrumEstimateConfig::default().power_iters), safety_factor = StrictF64(SpectrumEstimateConfig::default().power_safety_factor), seed = StrictU64(42)),
+        signature = (*, num_iters = StrictUsize(SpectrumEstimateConfig::default().power_iters), safety_factor = StrictF64(SpectrumEstimateConfig::default().power_safety_factor), seed = StrictU64(SpectrumEstimateConfig::default().seed)),
         text_signature = "($self, *, num_iters=10, safety_factor=1.02, seed=42)"
     )]
     fn estimate_lambda_max(
@@ -135,7 +135,7 @@ impl PyCsrMatrix {
 
     /// Estimate `lambda_max` via deterministic Lanczos tridiagonalization clamped by Gershgorin.
     #[pyo3(
-        signature = (*, num_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(42)),
+        signature = (*, num_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(SpectrumEstimateConfig::default().seed)),
         text_signature = "($self, *, num_steps=16, safety_factor=1.05, seed=42)"
     )]
     fn estimate_lambda_max_lanczos(

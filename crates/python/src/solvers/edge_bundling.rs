@@ -229,15 +229,18 @@ impl PyFdebSolver {
         signature = (
             polylines,
             *,
-            cycles = StrictUsize(6),
-            s0 = StrictF64(0.1),
-            steps_per_cycle = StrictUsize(90),
-            s_step = StrictF64(0.5),
-            i_step = StrictF64(0.6666666666666666),
-            spring_k = StrictF64(0.1),
-            minimum_edge_compatibility = StrictF64(0.6)
+            cycles = StrictUsize(FdebConfig::default().cycles),
+            s0 = StrictF64(FdebConfig::default().s0),
+            steps_per_cycle = StrictUsize(FdebConfig::default().steps_per_cycle),
+            s_step = StrictF64(FdebConfig::default().s_step),
+            i_step = StrictF64(FdebConfig::default().i_step),
+            spring_k = StrictF64(FdebConfig::default().spring_k),
+            minimum_edge_compatibility = StrictF64(FdebConfig::default().minimum_edge_compatibility),
+            min_edge_len = StrictF64(FdebConfig::default().min_edge_len),
+            min_seg_dist = StrictF64(FdebConfig::default().min_seg_dist),
+            max_spring_alpha_kp = StrictF64(FdebConfig::default().max_spring_alpha_kp)
         ),
-        text_signature = "(polylines, *, cycles=6, s0=0.1, steps_per_cycle=90, s_step=0.5, i_step=0.6666666666666666, spring_k=0.1, minimum_edge_compatibility=0.6)"
+        text_signature = "(polylines, *, cycles=6, s0=0.1, steps_per_cycle=90, s_step=0.5, i_step=0.6666666666666666, spring_k=0.1, minimum_edge_compatibility=0.6, min_edge_len=1e-12, min_seg_dist=1e-12, max_spring_alpha_kp=0.45)"
     )]
     fn new(
         py: Python<'_>,
@@ -249,6 +252,9 @@ impl PyFdebSolver {
         i_step: StrictF64,
         spring_k: StrictF64,
         minimum_edge_compatibility: StrictF64,
+        min_edge_len: StrictF64,
+        min_seg_dist: StrictF64,
+        max_spring_alpha_kp: StrictF64,
     ) -> PyResult<Self> {
         let cfg = FdebConfig::new()
             .with_cycles(cycles.0)
@@ -257,7 +263,10 @@ impl PyFdebSolver {
             .with_s_step(s_step.0)
             .with_i_step(i_step.0)
             .with_spring_k(spring_k.0)
-            .with_minimum_edge_compatibility(minimum_edge_compatibility.0);
+            .with_minimum_edge_compatibility(minimum_edge_compatibility.0)
+            .with_min_edge_len(min_edge_len.0)
+            .with_min_seg_dist(min_seg_dist.0)
+            .with_max_spring_alpha_kp(max_spring_alpha_kp.0);
         cfg.validate().map_err(core_error_to_py)?;
         let dims = polylines.dims_count();
         let inner = match (polylines.target_kind(), polylines.dtype_kind()) {

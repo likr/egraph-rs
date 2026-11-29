@@ -273,8 +273,31 @@ impl PyResistanceCurvatureFlowResult {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, steps = StrictUsize(2), eta = StrictF64(0.2), kappa_max = StrictF64(2.0), min_edge_length = StrictF64(1e-6), jl_dim = StrictUsize(128), seed = StrictU64(42), weights_are_lengths = true, exact = None, exact_max_nodes = StrictUsize(256), eig_eps = StrictF64(1e-12), rel_tol = StrictF64(1e-8), max_iterations = StrictUsize(500), hyperbolic_threshold = StrictF64(-0.05), spherical_threshold = StrictF64(0.2), torus_std_threshold = StrictF64(0.05)),
-    text_signature = "(graph, *, steps=2, eta=0.2, kappa_max=2.0, min_edge_length=1e-6, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500, hyperbolic_threshold=-0.05, spherical_threshold=0.2, torus_std_threshold=0.05)"
+    signature = (
+        graph,
+        *,
+        steps = StrictUsize(ResistanceCurvatureConfig::default().steps),
+        eta = StrictF64(ResistanceCurvatureConfig::default().eta),
+        kappa_max = StrictF64(ResistanceCurvatureConfig::default().kappa_max),
+        min_edge_length = StrictF64(ResistanceCurvatureConfig::default().min_edge_length),
+        jl_dim = StrictUsize(EffectiveResistanceConfig::default().jl_dim),
+        seed = StrictU64(EffectiveResistanceConfig::default().seed),
+        weights_are_lengths = EffectiveResistanceConfig::default().weights_are_lengths,
+        exact = EffectiveResistanceConfig::default().exact,
+        exact_max_nodes = StrictUsize(EffectiveResistanceConfig::default().exact_max_nodes),
+        eig_eps = StrictF64(EffectiveResistanceConfig::default().eig_eps),
+        rel_tol = StrictF64(AmgPcgConfig::default().rel_tol),
+        max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations),
+        hyperbolic_threshold = StrictF64(ResistanceCurvatureConfig::default().hyperbolic_threshold),
+        spherical_threshold = StrictF64(ResistanceCurvatureConfig::default().spherical_threshold),
+        torus_std_threshold = StrictF64(ResistanceCurvatureConfig::default().torus_std_threshold),
+        max_exact_nodes = StrictUsize(EffectiveResistanceConfig::default().max_exact_nodes),
+        exact_jacobi_max_sweeps = StrictUsize(EffectiveResistanceConfig::default().exact_jacobi_max_sweeps),
+        exact_jacobi_tol = StrictF64(EffectiveResistanceConfig::default().exact_jacobi_tol),
+        link_resistance_eps = StrictF64(EffectiveResistanceConfig::default().link_resistance_eps),
+        torus_deg_cv_threshold = StrictF64(ResistanceCurvatureConfig::default().torus_deg_cv_threshold),
+    ),
+    text_signature = "(graph, *, steps=2, eta=0.2, kappa_max=2.0, min_edge_length=1e-6, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500, hyperbolic_threshold=-0.05, spherical_threshold=0.2, torus_std_threshold=0.05, max_exact_nodes=512, exact_jacobi_max_sweeps=120, exact_jacobi_tol=1e-12, link_resistance_eps=1e-15, torus_deg_cv_threshold=0.02)"
 )]
 fn resistance_curvature_flow(
     py: Python<'_>,
@@ -294,6 +317,11 @@ fn resistance_curvature_flow(
     hyperbolic_threshold: StrictF64,
     spherical_threshold: StrictF64,
     torus_std_threshold: StrictF64,
+    max_exact_nodes: StrictUsize,
+    exact_jacobi_max_sweeps: StrictUsize,
+    exact_jacobi_tol: StrictF64,
+    link_resistance_eps: StrictF64,
+    torus_deg_cv_threshold: StrictF64,
 ) -> PyResult<PyResistanceCurvatureFlowResult> {
     let amg_cfg = AmgPcgConfig::new()
         .with_rel_tol(rel_tol.0)
@@ -307,7 +335,11 @@ fn resistance_curvature_flow(
         .with_exact(exact)
         .with_exact_max_nodes(exact_max_nodes.0)
         .with_eig_eps(eig_eps.0)
-        .with_amg_config(amg_cfg);
+        .with_amg_config(amg_cfg)
+        .with_max_exact_nodes(max_exact_nodes.0)
+        .with_exact_jacobi_max_sweeps(exact_jacobi_max_sweeps.0)
+        .with_exact_jacobi_tol(exact_jacobi_tol.0)
+        .with_link_resistance_eps(link_resistance_eps.0);
     let cfg = ResistanceCurvatureConfig::new()
         .with_steps(steps.0)
         .with_eta(eta.0)
@@ -316,7 +348,9 @@ fn resistance_curvature_flow(
         .with_resistance(resistance)
         .with_hyperbolic_threshold(hyperbolic_threshold.0)
         .with_spherical_threshold(spherical_threshold.0)
-        .with_torus_std_threshold(torus_std_threshold.0);
+        .with_torus_std_threshold(torus_std_threshold.0)
+        .with_torus_deg_cv_threshold(torus_deg_cv_threshold.0);
+    cfg.validate().map_err(core_error_to_py)?;
     let g = graph.inner();
     let res = py
         .detach(|| linalg_resistance_curvature_flow(&*g, &cfg))

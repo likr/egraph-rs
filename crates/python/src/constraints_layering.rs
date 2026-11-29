@@ -135,11 +135,22 @@ fn constraints_to_f32(
 /// for Python sequences, non-contiguous views, unsupported dtypes, or read-only arrays.
 /// Releases the Python GIL during projection.
 #[pyfunction]
-#[pyo3(signature = (coords, constraints), text_signature = "(coords, constraints)")]
+#[pyo3(
+    signature = (
+        coords,
+        constraints,
+        *,
+        violation_tol = StrictF64(ConstraintProjector::<f64>::new(0).violation_tol()),
+        split_lm_tol = StrictF64(ConstraintProjector::<f64>::new(0).split_lm_tol())
+    ),
+    text_signature = "(coords, constraints, *, violation_tol=1e-9, split_lm_tol=1e-9)"
+)]
 fn project_1d(
     py: Python<'_>,
     coords: &Bound<'_, PyAny>,
     constraints: &Bound<'_, PyAny>,
+    violation_tol: StrictF64,
+    split_lm_tol: StrictF64,
 ) -> PyResult<()> {
     let c64 = extract_separation_constraints(constraints)?;
     let untyped = coords.cast::<PyUntypedArray>().map_err(|_| {
@@ -169,7 +180,11 @@ fn project_1d(
             rw.as_array().iter().copied().collect()
         };
         let n = vec.len();
-        py.detach(|| ConstraintProjector::<f64>::new(n).project_1d(&mut vec, &c64))
+        let mut proj = ConstraintProjector::<f64>::new(n)
+            .with_violation_tol(violation_tol.0)
+            .with_split_lm_tol(split_lm_tol.0);
+        proj.validate().map_err(core_error_to_py)?;
+        py.detach(|| proj.project_1d(&mut vec, &c64))
             .map_err(core_error_to_py)?;
         let mut rw = arr.try_readwrite().map_err(|_| {
             PyTypeError::new_err(
@@ -192,7 +207,11 @@ fn project_1d(
             rw.as_array().iter().copied().collect()
         };
         let n = vec.len();
-        py.detach(|| ConstraintProjector::<f32>::new(n).project_1d(&mut vec, &c32))
+        let mut proj = ConstraintProjector::<f32>::new(n)
+            .with_violation_tol(violation_tol.0)
+            .with_split_lm_tol(split_lm_tol.0);
+        proj.validate().map_err(core_error_to_py)?;
+        py.detach(|| proj.project_1d(&mut vec, &c32))
             .map_err(core_error_to_py)?;
         let mut rw = arr.try_readwrite().map_err(|_| {
             PyTypeError::new_err(
@@ -215,14 +234,23 @@ fn project_1d(
 /// Releases the Python GIL during projection.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, axis, constraints),
-    text_signature = "(layout, axis, constraints)"
+    signature = (
+        layout,
+        axis,
+        constraints,
+        *,
+        violation_tol = StrictF64(ConstraintProjector::<f64>::new(0).violation_tol()),
+        split_lm_tol = StrictF64(ConstraintProjector::<f64>::new(0).split_lm_tol())
+    ),
+    text_signature = "(layout, axis, constraints, *, violation_tol=1e-9, split_lm_tol=1e-9)"
 )]
 fn project_layout_axis(
     py: Python<'_>,
     layout: &Bound<'_, PyLayout2d>,
     axis: LayoutAxisArg,
     constraints: &Bound<'_, PyAny>,
+    violation_tol: StrictF64,
+    split_lm_tol: StrictF64,
 ) -> PyResult<()> {
     let c64 = extract_separation_constraints(constraints)?;
     let target_dtype = match layout.try_borrow()?.inner() {
@@ -234,18 +262,22 @@ fn project_layout_axis(
     match &mut soa {
         SolverLayout::F64(l64) => {
             let n = l64.len();
-            py.detach(|| {
-                ConstraintProjector::<f64>::new(n).project_layout_axis(l64, axis_val, &c64)
-            })
-            .map_err(core_error_to_py)?;
+            let mut proj = ConstraintProjector::<f64>::new(n)
+                .with_violation_tol(violation_tol.0)
+                .with_split_lm_tol(split_lm_tol.0);
+            proj.validate().map_err(core_error_to_py)?;
+            py.detach(|| proj.project_layout_axis(l64, axis_val, &c64))
+                .map_err(core_error_to_py)?;
         }
         SolverLayout::F32(l32) => {
             let c32 = constraints_to_f32(&c64)?;
             let n = l32.len();
-            py.detach(|| {
-                ConstraintProjector::<f32>::new(n).project_layout_axis(l32, axis_val, &c32)
-            })
-            .map_err(core_error_to_py)?;
+            let mut proj = ConstraintProjector::<f32>::new(n)
+                .with_violation_tol(violation_tol.0)
+                .with_split_lm_tol(split_lm_tol.0);
+            proj.validate().map_err(core_error_to_py)?;
+            py.detach(|| proj.project_layout_axis(l32, axis_val, &c32))
+                .map_err(core_error_to_py)?;
         }
     }
     write_back_solver_layout(layout, &soa)

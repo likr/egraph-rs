@@ -189,6 +189,7 @@ class BackboneSolver:
         umst_weight_scale: float = 1.0,
         non_backbone_weight_scale: float = 0.0,
         use_weights: bool = True,
+        weight_tie_eps: float = 1e-12,
         layout_mode: BackboneLayoutMode | None = None,
         iterations: int = 100,
         seed: int = 42,
@@ -224,6 +225,7 @@ class ClusterRefineSolver:
         kmeans_max_iterations: int = 100,
         shift_step: float = 1.0,
         margin: float = 0.1,
+        geom_eps: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> ClusterRefineSolver: ...
@@ -238,6 +240,7 @@ class ClusterRefineSolver:
         kmeans_max_iterations: int = 100,
         shift_step: float = 1.0,
         margin: float = 0.1,
+        geom_eps: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> ClusterRefineSolver: ...
@@ -278,6 +281,7 @@ class GroupInABoxSolver:
         fd_iterations: int = 100,
         fit_bounds: bool = True,
         cluster_weights: _WeightArrayLike | None = None,
+        geom_eps: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> GroupInABoxSolver: ...
@@ -344,6 +348,9 @@ def pacmap_graph_with_backbone(
     max_1hop_per_node: int | None = None,
     degree_weight_beta: float = 0.0,
     num_landmarks: int = 16,
+    adam_beta1: float = 0.9,
+    adam_beta2: float = 0.999,
+    adam_eps: float = 1e-7,
     max_coarse_nodes: int = 10000,
     resolution: float = 1.0,
     resolution_decay: float = 0.5,
@@ -381,6 +388,7 @@ def extract_quadrilateral_backbone(
     umst_weight_scale: float = 1.0,
     non_backbone_weight_scale: float = 0.0,
     use_weights: bool = True,
+    weight_tie_eps: float = 1e-12,
 ) -> BackboneResult: ...
 
 def refine_cluster_layout(
@@ -394,6 +402,7 @@ def refine_cluster_layout(
     kmeans_max_iterations: int = 100,
     shift_step: float = 1.0,
     margin: float = 0.1,
+    geom_eps: float = 1e-12,
     seed: int = 42,
 ) -> int: ...
 

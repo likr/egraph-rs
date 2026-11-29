@@ -2,11 +2,11 @@
 
 use egraph::core::{CoreError, CoreResult, Layout2d, LayoutGenerator as _, LayoutNd};
 use egraph::linalg::{
-    KorenSpectral, KorenSpectralConfig, RdMds, RdMdsConfig,
+    KorenSpectral, KorenSpectralConfig, LanczosEigen, RdMds, RdMdsConfig,
     normalize_layout_2d as linalg_normalize_layout_2d,
     robust_normalize_layout_2d as linalg_robust_normalize_layout_2d,
     select_maxmin_sp_pivots as linalg_select_maxmin_sp_pivots,
-    smallest_sym_laplacian_eigenpairs as linalg_smallest_eigenpairs,
+    smallest_sym_laplacian_eigenpairs_with_config as linalg_smallest_eigenpairs_with_config,
     symmetric_eigen_jacobi as linalg_symmetric_eigen_jacobi,
 };
 use egraph::neighborhood::{
@@ -74,8 +74,16 @@ fn select_maxmin_sp_pivots<'py>(
 /// Compute Koren's degree-normalized 2D spectral initialization from `L_sym`.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, target_std = Some(StrictF64(1.0)), tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42), dtype = None),
-    text_signature = "(graph, *, target_std=1.0, tol=1e-4, max_iterations=300, seed=42, dtype=None)"
+    signature = (
+        graph,
+        *,
+        target_std = KorenSpectralConfig::default().target_std.map(StrictF64),
+        tol = StrictF64(KorenSpectralConfig::default().tol),
+        max_iterations = StrictUsize(KorenSpectralConfig::default().max_iters),
+        seed = StrictU64(KorenSpectralConfig::default().seed),
+        dtype = None,
+    ),
+    text_signature = "(graph, *, target_std=1.0, tol=1e-6, max_iterations=300, seed=42, dtype=None)"
 )]
 fn koren_spectral_init(
     py: Python<'_>,
@@ -117,20 +125,39 @@ type EigenpairsReturn<'py> = (
 /// Compute the smallest `n_modes` nontrivial eigenpairs of `L_sym`.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, n_modes = StrictUsize(16), *, tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42)),
-    text_signature = "(graph, n_modes=16, *, tol=1e-4, max_iterations=300, seed=42)"
+    signature = (
+        graph,
+        n_modes = StrictUsize(16),
+        *,
+        tol = StrictF64(LanczosEigen::default().tol),
+        max_iterations = StrictUsize(LanczosEigen::default().max_iters),
+        subspace_dim = LanczosEigen::default().subspace_dim.map(StrictUsize),
+        seed = StrictU64(LanczosEigen::default().seed),
+        laplacian_shift = StrictF64(LanczosEigen::default().laplacian_shift),
+    ),
+    text_signature = "(graph, n_modes=16, *, tol=1e-6, max_iterations=500, subspace_dim=None, seed=42, laplacian_shift=2.5)"
 )]
+#[allow(clippy::too_many_arguments)]
 fn smallest_laplacian_eigenpairs<'py>(
     py: Python<'py>,
     graph: &PyGraph,
     n_modes: StrictUsize,
     tol: StrictF64,
     max_iterations: StrictUsize,
+    subspace_dim: Option<StrictUsize>,
     seed: StrictU64,
+    laplacian_shift: StrictF64,
 ) -> PyResult<EigenpairsReturn<'py>> {
+    let cfg = LanczosEigen::default()
+        .with_tol(tol.0)
+        .with_max_iters(max_iterations.0)
+        .with_subspace_dim(subspace_dim.map(|v| v.0))
+        .with_seed(seed.0)
+        .with_laplacian_shift(laplacian_shift.0);
+    cfg.validate().map_err(core_error_to_py)?;
     let g = graph.inner();
     let res = py
-        .detach(|| linalg_smallest_eigenpairs(&*g, n_modes.0, tol.0, max_iterations.0, seed.0))
+        .detach(|| linalg_smallest_eigenpairs_with_config(&*g, n_modes.0, &cfg))
         .map_err(core_error_to_py)?;
     let vectors_arr = Array2::from_shape_vec((res.num_nodes, res.num_modes), res.vectors)
         .map_err(|e| dimension_mismatch_err(e.to_string()))?;

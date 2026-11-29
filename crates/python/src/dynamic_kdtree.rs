@@ -36,9 +36,20 @@ fn pairs_to_index_dist<'py>(py: Python<'py>, pairs: Vec<(usize, f64)>) -> IndexD
 impl PyDynamicKdTree {
     /// Build a `DynamicKdTree` from a `LayoutNd` or `(N, D)` coordinate array/sequence.
     #[new]
-    #[pyo3(signature = (coords_or_layout), text_signature = "(coords_or_layout)")]
-    fn new(py: Python<'_>, coords_or_layout: KdTreeInput<'_>) -> PyResult<Self> {
-        let inner = match coords_or_layout {
+    #[pyo3(
+        signature = (
+            coords_or_layout,
+            *,
+            leaf_size = StrictUsize(DynamicKdTree::<f64>::from_flat(&[], 0, 1).map(|t| t.leaf_size()).unwrap_or(16)),
+        ),
+        text_signature = "(coords_or_layout, *, leaf_size=16)"
+    )]
+    fn new(
+        py: Python<'_>,
+        coords_or_layout: KdTreeInput<'_>,
+        leaf_size: StrictUsize,
+    ) -> PyResult<Self> {
+        let mut inner = match coords_or_layout {
             KdTreeInput::Layout(lnd) => {
                 let borrowed = lnd.try_borrow()?;
                 let nd_ref: &PyLayoutNd = &borrowed;
@@ -58,7 +69,22 @@ impl PyDynamicKdTree {
                     .map_err(core_error_to_py)?
             }
         };
+        py.detach(|| inner.set_leaf_size(leaf_size.0))
+            .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    /// Maximum leaf node bucket size (`>= 1`).
+    #[getter]
+    fn leaf_size(&self) -> usize {
+        self.inner.leaf_size()
+    }
+
+    /// Update the leaf node bucket size (`>= 1`), rebuilding internal nodes if non-empty.
+    #[setter]
+    fn set_leaf_size(&mut self, py: Python<'_>, value: StrictUsize) -> PyResult<()> {
+        py.detach(|| self.inner.set_leaf_size(value.0))
+            .map_err(core_error_to_py)
     }
 
     /// Coordinate dimensionality `D`.

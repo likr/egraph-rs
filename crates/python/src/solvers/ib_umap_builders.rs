@@ -8,14 +8,88 @@ use pyo3::prelude::*;
 use crate::csr_graph::PyGraph;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
+use crate::layout_buffers::PyLayout2d;
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
-use crate::solver_common::{DualIterativeSolver, SolverLayout};
+use crate::solver_common::{DualIterativeSolver, SolverLayout, extract_solver_layout};
 
+use super::fit_field_stats::PyFieldFftStats;
 use super::ib_umap_damping::{IbUmapCommonOpts, build_ib_umap_config};
 
 pub(super) enum IbUmapInner {
     F64(IbUmapSolver<Layout2d<f64>, IbUmapBackend2d>),
     F32(IbUmapSolver<Layout2d<f32>, IbUmapBackend2d>),
+}
+
+impl IbUmapInner {
+    pub(super) fn validate_target_py(
+        &self,
+        py: Python<'_>,
+        layout: &Bound<'_, PyLayout2d>,
+    ) -> PyResult<()> {
+        let soa = extract_solver_layout(layout, self.dtype())?;
+        py.detach(|| match (self, &soa) {
+            (Self::F64(s), SolverLayout::F64(l)) => s.validate_target(l),
+            (Self::F32(s), SolverLayout::F32(l)) => s.validate_target(l),
+            _ => unreachable!(),
+        })
+        .map_err(core_error_to_py)
+    }
+
+    pub(super) fn last_fft_stats(&self) -> Option<PyFieldFftStats> {
+        match self {
+            Self::F64(s) => s.last_fft_stats().map(PyFieldFftStats::from_core),
+            Self::F32(s) => s.last_fft_stats().map(PyFieldFftStats::from_core),
+        }
+    }
+
+    pub(super) fn hub_eta(&self) -> &[f64] {
+        match self {
+            Self::F64(s) => s.hub_eta(),
+            Self::F32(s) => s.hub_eta(),
+        }
+    }
+
+    pub(super) fn num_nodes(&self) -> usize {
+        match self {
+            Self::F64(s) => s.num_nodes(),
+            Self::F32(s) => s.num_nodes(),
+        }
+    }
+
+    pub(super) fn num_edges(&self) -> usize {
+        match self {
+            Self::F64(s) => s.num_edges(),
+            Self::F32(s) => s.num_edges(),
+        }
+    }
+
+    pub(super) fn total_fft_2d_calls(&self) -> u64 {
+        match self {
+            Self::F64(s) => s.total_fft_2d_calls(),
+            Self::F32(s) => s.total_fft_2d_calls(),
+        }
+    }
+
+    pub(super) fn a(&self) -> f64 {
+        match self {
+            Self::F64(s) => s.a(),
+            Self::F32(s) => s.a(),
+        }
+    }
+
+    pub(super) fn b(&self) -> f64 {
+        match self {
+            Self::F64(s) => s.b(),
+            Self::F32(s) => s.b(),
+        }
+    }
+
+    pub(super) fn ab(&self) -> (f64, f64) {
+        match self {
+            Self::F64(s) => s.ab(),
+            Self::F32(s) => s.ab(),
+        }
+    }
 }
 
 impl DualIterativeSolver for IbUmapInner {
@@ -183,26 +257,25 @@ pub(super) fn build_ib_umap_from_landmarks(
 pub(super) fn build_ib_umap_from_knn(
     py: Python<'_>,
     knn: &PyKnnGraph,
-    sigma_iters: StrictUsize,
-    sigma_tolerance: StrictF64,
     opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
+    let (sigma_iters, sigma_tolerance) = (opts.sigma_iters, opts.sigma_tolerance);
     let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let knn_ref = knn.inner();
     py.detach(|| match dtype {
         ScalarDtype::F64 => IbUmapSolver::<Layout2d<f64>, IbUmapBackend2d>::from_knn_with_backend(
             knn_ref,
-            sigma_iters.0,
-            sigma_tolerance.0,
+            sigma_iters,
+            sigma_tolerance,
             cfg,
             backend_2d,
         )
         .map(IbUmapInner::F64),
         ScalarDtype::F32 => IbUmapSolver::<Layout2d<f32>, IbUmapBackend2d>::from_knn_with_backend(
             knn_ref,
-            sigma_iters.0,
-            sigma_tolerance.0,
+            sigma_iters,
+            sigma_tolerance,
             cfg,
             backend_2d,
         )

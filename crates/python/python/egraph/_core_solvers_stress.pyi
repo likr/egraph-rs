@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import final
+from typing import Sequence, final
 
 import numpy as np
 import numpy.typing as npt
@@ -48,6 +48,9 @@ class GripSolver:
         edge_length: float = 1.0,
         temp_r: float = 0.15,
         temp_s: float = 3.0,
+        min_separation_sq_factor: float = 1e-12,
+        coincident_sq_factor: float = 1e-18,
+        treemap_padding: float = 0.08,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> GripSolver: ...
@@ -80,6 +83,9 @@ class KamadaKawaiSolver:
         eps: float = 0.01,
         max_inner_iters: int = 50,
         max_iterations: int | None = None,
+        hessian_det_tol: float = 1e-12,
+        min_separation: float = 1e-12,
+        max_newton_step: float = 1e6,
         dtype: _DtypeLike | None = None,
     ) -> KamadaKawaiSolver: ...
     @staticmethod
@@ -90,6 +96,9 @@ class KamadaKawaiSolver:
         eps: float = 0.01,
         max_inner_iters: int = 50,
         max_iterations: int | None = None,
+        hessian_det_tol: float = 1e-12,
+        min_separation: float = 1e-12,
+        max_newton_step: float = 1e6,
         dtype: _DtypeLike | None = None,
     ) -> KamadaKawaiSolver: ...
     @staticmethod
@@ -100,6 +109,9 @@ class KamadaKawaiSolver:
         eps: float = 0.01,
         max_inner_iters: int = 50,
         max_iterations: int | None = None,
+        hessian_det_tol: float = 1e-12,
+        min_separation: float = 1e-12,
+        max_newton_step: float = 1e6,
         dtype: _DtypeLike | None = None,
     ) -> KamadaKawaiSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
@@ -141,6 +153,8 @@ class MaxentStressSolver:
         theta: float = 1.2,
         use_barnes_hut: bool | None = None,
         eps_sq: float = 1e-6,
+        collapsed_span_eps: float = 1e-12,
+        min_norm_sq_sum: float = 1e-12,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> MaxentStressSolver: ...
@@ -176,6 +190,7 @@ class SfcLayout:
         curve: SfcCurveKind | None = None,
         scale: float = 100.0,
         resolution_order: int | None = None,
+        max_order: int = 15,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> SfcLayout: ...
@@ -201,6 +216,7 @@ class StressMajorizationSolver:
         pcg_tolerance: float = 1e-6,
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
+        backtrack_alphas: Sequence[float] | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     @staticmethod
@@ -215,6 +231,7 @@ class StressMajorizationSolver:
         pcg_tolerance: float = 1e-6,
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
+        backtrack_alphas: Sequence[float] | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     @staticmethod
@@ -229,6 +246,7 @@ class StressMajorizationSolver:
         pcg_tolerance: float = 1e-6,
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
+        backtrack_alphas: Sequence[float] | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...

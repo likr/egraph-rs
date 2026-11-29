@@ -1,18 +1,73 @@
 //! Constructor builders for `TsNetSolver` enforcing Policy 1A target & Option 1 backend rules.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
-use egraph::layout::{TsNetSolver, TsNetStage};
+use egraph::layout::{TsNetConfig, TsNetSolver, TsNetStage};
 use numpy::{PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_perplexities;
 use crate::csr_graph::PyGraph;
+use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopSamplingMode};
 use crate::errors::{core_error_to_py, dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_non_negative_usize,
     is_non_sequence_container,
 };
+use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
+use crate::pivot_distance_extract::extract_f32_1d;
+
+use super::fit_field_stats::PyTsNetStage;
+use super::tsnet::PyTsNetSolver;
+use super::tsnet_config::{
+    ResolvedTsNetBackend, TsNetBackendOpts, TsNetInner, TsNetStageOpts,
+    build_tsnet_config_and_backend,
+};
+use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
+
+macro_rules! tsnet_backend_opts {
+    ($et:expr, $mz:expr, $emd:expr, $qmd:expr, $cds:expr) => {
+        super::tsnet_config::TsNetBackendOpts {
+            exact_threshold: $et.0,
+            min_total_z: $mz.0,
+            entropy_min_dist: $emd.0,
+            quadtree_max_depth: $qmd.0,
+            coincident_dist_sq: $cds.0,
+        }
+    };
+}
+
+macro_rules! tsnet_stage_opts {
+    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $bo:expr, $seed:expr) => {
+        super::tsnet_config::TsNetStageOpts {
+            stage_iterations: $si,
+            exaggeration: $ex.0,
+            lambda_c_stage1: $lc1.0,
+            lambda_c_stage2: $lc2.0,
+            lambda_c_stage3: $lc3.0,
+            lambda_r_stage3: $lr3.0,
+            learning_rate: $lr.map(|v| v.0),
+            learning_rate_divisor: $lrd.0,
+            jacobi_precondition: $jp,
+            momentum: $mom.0,
+            epsilon_r: $eps.0,
+            theta: $th.0,
+            intervals: $iv.0,
+            interpolation_order: $ord.unwrap_or(InterpolationOrderArg(3)).0,
+            min_grid_dim: $ming.0,
+            max_grid_dim: $maxg.0,
+            min_lambda_sum: $mls.0,
+            backend_opts: $bo,
+            seed: $seed.0,
+        }
+    };
+}
+
+macro_rules! tsnet_call {
+    ($f:ident $(, $arg:expr)*) => {
+        $f($($arg),*)
+    };
+}
 
 pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize; 3]> {
     if is_non_sequence_container(obj) {
@@ -50,16 +105,6 @@ pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize;
     }
     Ok([vals[0], vals[1], vals[2]])
 }
-use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopSamplingMode};
-use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
-use crate::pivot_distance_extract::extract_f32_1d;
-
-use super::fit_field_stats::PyTsNetStage;
-use super::tsnet::PyTsNetSolver;
-use super::tsnet_config::{
-    ResolvedTsNetBackend, TsNetInner, TsNetStageOpts, build_tsnet_config_and_backend,
-};
-use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
 
 macro_rules! dispatch_tsnet_ctor {
     ($py:expr, $resolved:expr, $dtype:expr, |$b:ident, $solver_ty:ident| $call:expr) => {
@@ -153,12 +198,13 @@ pub(super) fn build_from_knn(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
+    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
         target,
         backend,
-        0.9,
-        5.0,
-        1200.0,
+        def.perplexity_c,
+        def.min_perplexity,
+        def.max_perplexity,
         power.0,
         sigma_iters.0,
         sigma_tolerance.0,
@@ -185,8 +231,18 @@ pub(super) fn build_from_probabilities(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
+    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
+        target,
+        backend,
+        def.perplexity_c,
+        def.min_perplexity,
+        def.max_perplexity,
+        def.power,
+        def.sigma_iters,
+        def.sigma_tolerance,
+        false,
+        opts,
     )?;
     let probs_owned = probs.inner().clone();
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
@@ -217,6 +273,8 @@ pub(super) fn build_from_probabilities_with_stages(
     interpolation_order: usize,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
+    min_lambda_sum: StrictF64,
+    backend_opts: TsNetBackendOpts,
     seed: StrictU64,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
@@ -241,13 +299,14 @@ pub(super) fn build_from_probabilities_with_stages(
         _ => None,
     };
     let anchor_opt = metric_anchor.map(|a| a.inner.clone());
+    let def = TsNetConfig::default();
     let opts = TsNetStageOpts {
         stage_iterations: None,
-        exaggeration: 1.0,
-        lambda_c_stage1: 0.0,
-        lambda_c_stage2: 0.0,
-        lambda_c_stage3: 0.0,
-        lambda_r_stage3: 0.0,
+        exaggeration: def.stages[0].exaggeration,
+        lambda_c_stage1: def.stages[0].lambda_c,
+        lambda_c_stage2: def.stages[1].lambda_c,
+        lambda_c_stage3: def.stages[2].lambda_c,
+        lambda_r_stage3: def.stages[2].lambda_r,
         learning_rate: learning_rate.map(|v| v.0),
         learning_rate_divisor: learning_rate_divisor.0,
         jacobi_precondition,
@@ -258,10 +317,21 @@ pub(super) fn build_from_probabilities_with_stages(
         interpolation_order,
         min_grid_dim: min_grid_dim.0,
         max_grid_dim: max_grid_dim.0,
+        min_lambda_sum: min_lambda_sum.0,
+        backend_opts,
         seed: seed.0,
     };
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
+        target,
+        backend,
+        def.perplexity_c,
+        def.min_perplexity,
+        def.max_perplexity,
+        def.power,
+        def.sigma_iters,
+        def.sigma_tolerance,
+        false,
+        opts,
     )?;
     let mut cfg = cfg
         .with_stages(stage_vec)
@@ -299,12 +369,13 @@ pub(super) fn build_from_graph_partial_bfs(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
+    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
         target,
         backend,
-        0.9,
-        5.0,
-        1200.0,
+        def.perplexity_c,
+        def.min_perplexity,
+        def.max_perplexity,
         power.0,
         sigma_iters.0,
         sigma_tolerance.0,
@@ -333,8 +404,18 @@ pub(super) fn build_from_graph_row_normalized(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
+    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
-        target, backend, 0.9, 5.0, 1200.0, 2.0, 50, 1e-5, false, opts,
+        target,
+        backend,
+        def.perplexity_c,
+        def.min_perplexity,
+        def.max_perplexity,
+        def.power,
+        def.sigma_iters,
+        def.sigma_tolerance,
+        false,
+        opts,
     )?;
     let g = graph.inner();
     let (w2_val, max_2hop_val, beta_val, bridge_val) = (

@@ -1,6 +1,6 @@
 //! Neighborhood preservation and proximity graph metric bindings across 2D, 3D, N-D, and manifolds.
 
-use egraph::metrics as egraph_metrics;
+use egraph::metrics::{self as egraph_metrics, MetricConfig};
 use numpy::PyArray2;
 use pyo3::prelude::*;
 
@@ -83,31 +83,41 @@ fn sampled_np2(
 
 /// Compute Eades et al. (2017) unweighted shape-based Relative Neighborhood Graph preservation (`S_RNG`).
 #[pyfunction]
-#[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
 fn drng_preservation(
     py: Python<'_>,
     graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
     let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
     dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::relative_neighborhood_preservation(&*g, l)
+        egraph_metrics::relative_neighborhood_preservation_with_sectors(&*g, l, sectors)
     })
 }
 
 /// Compute Eades et al. (2017) unweighted shape-based Gabriel Graph preservation (`S_GG`).
 #[pyfunction]
-#[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
 fn dgg_preservation(
     py: Python<'_>,
     graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
     let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
     dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::gabriel_graph_preservation(&*g, l)
+        egraph_metrics::gabriel_graph_preservation_with_sectors(&*g, l, sectors)
     })
 }
 

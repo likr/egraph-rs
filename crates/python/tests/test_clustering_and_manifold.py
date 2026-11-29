@@ -328,6 +328,29 @@ class TestManifoldLayout2d(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: mt.recenter_poincare_at(0))
         self.assert_no_panic_raises((ValueError,), lambda: mt.center_poincare_centroid())
 
+        # ManifoldLayout2d.poincare_eps property, setter, set_poincare_eps, and f32/f64 validation
+        for dtype_enum in (eg.Dtype.Float64, eg.Dtype.Float32):
+            mp = eg.ManifoldLayout2d.zeros(eg.ManifoldKind.HyperbolicPoincare, 3, dtype=dtype_enum)
+            self.assertGreater(mp.poincare_eps, 0.0)
+            self.assertLess(mp.poincare_eps, 0.5)
+            self.assertEqual(len(mp.metric()), 2)
+            mp.poincare_eps = 1e-4
+            self.assertAlmostEqual(mp.poincare_eps, 1e-4, places=6)
+            mp.set_poincare_eps(2e-4)
+            self.assertAlmostEqual(mp.poincare_eps, 2e-4, places=6)
+            for bad_eps in (0.0, -0.1, 0.5, float("nan")):
+                with self.assertRaises(ValueError):
+                    mp.poincare_eps = bad_eps
+                with self.assertRaises(ValueError):
+                    mp.set_poincare_eps(bad_eps)
+            self.assertAlmostEqual(mp.poincare_eps, 2e-4, places=6)
+        mp32 = eg.ManifoldLayout2d.zeros(eg.ManifoldKind.HyperbolicPoincare, 2, dtype=eg.Dtype.Float32)
+        self.assert_no_panic_raises((ValueError,), lambda: mp32.set_poincare_eps(1e-50))
+        self.assert_no_panic_raises((ValueError,), lambda: mp32.set_poincare_eps(0.499999999))
+        mp64 = eg.ManifoldLayout2d.zeros(eg.ManifoldKind.HyperbolicPoincare, 2, dtype=eg.Dtype.Float64)
+        mp64.set_poincare_eps(1e-12)
+        self.assertAlmostEqual(mp64.poincare_eps, 1e-12)
+
     def test_clustering_and_solver_exports_docstrings_and_signatures(self) -> None:
         exported_names = (
             "ManifoldLayout2d",

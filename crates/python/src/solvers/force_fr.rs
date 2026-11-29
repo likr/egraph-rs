@@ -203,16 +203,20 @@ impl PyFruchtermanReingoldSolver {
             *,
             target = None,
             backend = None,
-            iterations = StrictUsize(200),
+            iterations = StrictUsize(FruchtermanReingoldConfig::default().iterations),
             k = None,
             area = None,
             initial_temperature = None,
-            gravity = StrictF64(0.0),
+            gravity = StrictF64(FruchtermanReingoldConfig::default().gravity),
             theta = StrictF64(1.2),
-            seed = StrictU64(42),
+            coincident_dist_sq = StrictF64(FruchtermanReingoldConfig::default().coincident_dist_sq),
+            coincident_perturb_dist = StrictF64(FruchtermanReingoldConfig::default().coincident_perturb_dist),
+            bh_eps_sq = StrictF64(FruchtermanReingoldConfig::default().bh_eps_sq),
+            gravity_anchor_limit = StrictUsize(FruchtermanReingoldConfig::default().gravity_anchor_limit),
+            seed = StrictU64(FruchtermanReingoldConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, backend=None, iterations=200, k=None, area=None, initial_temperature=None, gravity=0.0, theta=1.2, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, backend=None, iterations=200, k=None, area=None, initial_temperature=None, gravity=0.0, theta=1.2, coincident_dist_sq=1e-24, coincident_perturb_dist=1e-6, bh_eps_sq=1e-12, gravity_anchor_limit=16, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -225,6 +229,10 @@ impl PyFruchtermanReingoldSolver {
         initial_temperature: Option<StrictF64>,
         gravity: StrictF64,
         theta: StrictF64,
+        coincident_dist_sq: StrictF64,
+        coincident_perturb_dist: StrictF64,
+        bh_eps_sq: StrictF64,
+        gravity_anchor_limit: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -238,6 +246,10 @@ impl PyFruchtermanReingoldSolver {
             .with_area(area.map(|v| v.0))
             .with_initial_temperature(initial_temperature.map(|v| v.0))
             .with_gravity(gravity.0)
+            .with_coincident_dist_sq(coincident_dist_sq.0)
+            .with_coincident_perturb_dist(coincident_perturb_dist.0)
+            .with_bh_eps_sq(bh_eps_sq.0)
+            .with_gravity_anchor_limit(gravity_anchor_limit.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();

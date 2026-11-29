@@ -30,6 +30,11 @@ pub(super) fn build_amg_pcg_config(
     sym_tol: StrictF64,
     seed: StrictU64,
     randomize_ties: bool,
+    residual_recompute_interval: StrictUsize,
+    stalled_coarsest_sgs_sweeps: StrictUsize,
+    smoother_diag_eps: StrictF64,
+    jacobi_coarsest_max_sweeps: StrictUsize,
+    jacobi_coarsest_tol: StrictF64,
 ) -> PyResult<AmgPcgConfig> {
     let cfg = AmgPcgConfig::new()
         .with_rel_tol(rel_tol.0)
@@ -45,7 +50,12 @@ pub(super) fn build_amg_pcg_config(
         .with_eig_eps(eig_eps.0)
         .with_sym_tol(sym_tol.0)
         .with_seed(seed.0)
-        .with_randomize_ties(randomize_ties);
+        .with_randomize_ties(randomize_ties)
+        .with_residual_recompute_interval(residual_recompute_interval.0)
+        .with_stalled_coarsest_sgs_sweeps(stalled_coarsest_sgs_sweeps.0)
+        .with_smoother_diag_eps(smoother_diag_eps.0)
+        .with_jacobi_coarsest_max_sweeps(jacobi_coarsest_max_sweeps.0)
+        .with_jacobi_coarsest_tol(jacobi_coarsest_tol.0);
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }

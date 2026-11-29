@@ -33,20 +33,22 @@ impl PySnapTFdpSolver {
             graph,
             *,
             target = None,
-            iterations = StrictUsize(200),
-            negatives_per_edge = StrictUsize(3),
-            learning_rate = StrictF64(1.0),
-            alpha = StrictF64(1.0),
-            repulsion_scale = StrictF64(1.0),
-            rho_start = StrictF64(1.0),
-            rho_end = StrictF64(0.1),
-            rho_power = StrictF64(1.0),
-            degree_beta = StrictF64(0.0),
-            bounded_attraction = true,
-            seed = StrictU64(42),
+            iterations = StrictUsize(SnapTFdpConfig::default().iterations),
+            negatives_per_edge = StrictUsize(SnapTFdpConfig::default().negatives_per_edge),
+            learning_rate = StrictF64(SnapTFdpConfig::default().learning_rate),
+            alpha = StrictF64(SnapTFdpConfig::default().alpha),
+            repulsion_scale = StrictF64(SnapTFdpConfig::default().repulsion_scale),
+            rho_start = StrictF64(SnapTFdpConfig::default().rho_start),
+            rho_end = StrictF64(SnapTFdpConfig::default().rho_end),
+            rho_power = StrictF64(SnapTFdpConfig::default().rho_power),
+            degree_beta = StrictF64(SnapTFdpConfig::default().degree_beta),
+            bounded_attraction = SnapTFdpConfig::default().bounded_attraction,
+            max_attr_step = StrictF64(SnapTFdpConfig::default().max_attr_step),
+            max_rep_step = StrictF64(SnapTFdpConfig::default().max_rep_step),
+            seed = StrictU64(SnapTFdpConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, iterations=200, negatives_per_edge=3, learning_rate=1.0, alpha=1.0, repulsion_scale=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, degree_beta=0.0, bounded_attraction=True, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, iterations=200, negatives_per_edge=3, learning_rate=1.0, alpha=1.0, repulsion_scale=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, degree_beta=0.0, bounded_attraction=True, max_attr_step=0.49, max_rep_step=0.5, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -62,6 +64,8 @@ impl PySnapTFdpSolver {
         rho_power: StrictF64,
         degree_beta: StrictF64,
         bounded_attraction: bool,
+        max_attr_step: StrictF64,
+        max_rep_step: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -78,6 +82,8 @@ impl PySnapTFdpSolver {
             .with_rho_power(rho_power.0)
             .with_degree_beta(degree_beta.0)
             .with_bounded_attraction(bounded_attraction)
+            .with_max_attr_step(max_attr_step.0)
+            .with_max_rep_step(max_rep_step.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();

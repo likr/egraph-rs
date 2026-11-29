@@ -6,18 +6,22 @@ from ._core_core import *
 from ._core_linalg import *
 from ._core_linalg_amg import *
 from ._core_linalg_chebyshev import *
+from ._core_linalg_mds import *
 from ._core_manifold import *
 from ._core_metrics_cluster import *
 from ._core_metrics_geometry import *
+from ._core_metrics_report import *
 from ._core_neighborhood import *
 from ._core_solvers_conformal import *
 from ._core_solvers_fdp import *
 from ._core_solvers_force import *
 from ._core_solvers_multilevel import *
 from ._core_solvers_neighbor import *
+from ._core_solvers_overlap import *
 from ._core_solvers_refiners import *
 from ._core_solvers_sgd import *
 from ._core_solvers_stress import *
+from ._core_solvers_tsnet import *
 from ._core_types import (
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,

@@ -137,8 +137,22 @@ fn adjusted_patch_nig_multiscale(
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, labels, *, g_max = StrictUsize(128), sigma_cells = StrictF64(0.85), kappa = StrictF64(10.0), tau_frac = StrictF64(0.18), boundary_r95 = StrictF64(2.0), stevens_gamma = StrictF64(1.0), node_weights = None, cluster_weights = None),
-    text_signature = "(layout, labels, *, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, node_weights=None, cluster_weights=None)"
+    signature = (
+        layout,
+        labels,
+        *,
+        g_max = StrictUsize(ClusterAreaConfig::default().g_max),
+        sigma_cells = StrictF64(ClusterAreaConfig::default().sigma_cells),
+        kappa = StrictF64(ClusterAreaConfig::default().kappa),
+        tau_frac = StrictF64(ClusterAreaConfig::default().tau_frac),
+        boundary_r95 = StrictF64(ClusterAreaConfig::default().boundary_r95),
+        stevens_gamma = StrictF64(ClusterAreaConfig::default().stevens_gamma),
+        max_grid_bins = StrictUsize(ClusterAreaConfig::default().max_grid_bins),
+        coh_dominance_min = StrictF64(ClusterAreaConfig::default().coh_dominance_min),
+        node_weights = None,
+        cluster_weights = None,
+    ),
+    text_signature = "(layout, labels, *, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None)"
 )]
 #[allow(clippy::too_many_arguments)]
 fn cluster_area_faithfulness(
@@ -151,6 +165,8 @@ fn cluster_area_faithfulness(
     tau_frac: StrictF64,
     boundary_r95: StrictF64,
     stevens_gamma: StrictF64,
+    max_grid_bins: StrictUsize,
+    coh_dominance_min: StrictF64,
     node_weights: Option<&Bound<'_, PyAny>>,
     cluster_weights: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<f64> {
@@ -163,7 +179,9 @@ fn cluster_area_faithfulness(
         .with_kappa(kappa.0)
         .with_tau_frac(tau_frac.0)
         .with_boundary_r95(boundary_r95.0)
-        .with_stevens_gamma(stevens_gamma.0);
+        .with_stevens_gamma(stevens_gamma.0)
+        .with_max_grid_bins(max_grid_bins.0)
+        .with_coh_dominance_min(coh_dominance_min.0);
     dispatch_layout2d!(py, layout, |soa| {
         egraph_metrics::cluster_area_faithfulness_with_weights(
             &soa,
@@ -189,8 +207,23 @@ fn cluster_area_faithfulness(
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, labels, *, g_max = StrictUsize(128), sigma_cells = StrictF64(0.85), kappa = StrictF64(10.0), tau_frac = StrictF64(0.18), boundary_r95 = StrictF64(2.0), stevens_gamma = StrictF64(1.0), node_weights = None, cluster_weights = None, return_per_cluster = false),
-    text_signature = "(layout, labels, *, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, node_weights=None, cluster_weights=None, return_per_cluster=False)"
+    signature = (
+        layout,
+        labels,
+        *,
+        g_max = StrictUsize(ClusterAreaConfig::default().g_max),
+        sigma_cells = StrictF64(ClusterAreaConfig::default().sigma_cells),
+        kappa = StrictF64(ClusterAreaConfig::default().kappa),
+        tau_frac = StrictF64(ClusterAreaConfig::default().tau_frac),
+        boundary_r95 = StrictF64(ClusterAreaConfig::default().boundary_r95),
+        stevens_gamma = StrictF64(ClusterAreaConfig::default().stevens_gamma),
+        max_grid_bins = StrictUsize(ClusterAreaConfig::default().max_grid_bins),
+        coh_dominance_min = StrictF64(ClusterAreaConfig::default().coh_dominance_min),
+        node_weights = None,
+        cluster_weights = None,
+        return_per_cluster = false,
+    ),
+    text_signature = "(layout, labels, *, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, return_per_cluster=False)"
 )]
 #[allow(clippy::too_many_arguments)]
 fn cluster_area_faithfulness_detail(
@@ -203,6 +236,8 @@ fn cluster_area_faithfulness_detail(
     tau_frac: StrictF64,
     boundary_r95: StrictF64,
     stevens_gamma: StrictF64,
+    max_grid_bins: StrictUsize,
+    coh_dominance_min: StrictF64,
     node_weights: Option<&Bound<'_, PyAny>>,
     cluster_weights: Option<&Bound<'_, PyAny>>,
     return_per_cluster: bool,
@@ -216,7 +251,9 @@ fn cluster_area_faithfulness_detail(
         .with_kappa(kappa.0)
         .with_tau_frac(tau_frac.0)
         .with_boundary_r95(boundary_r95.0)
-        .with_stevens_gamma(stevens_gamma.0);
+        .with_stevens_gamma(stevens_gamma.0)
+        .with_max_grid_bins(max_grid_bins.0)
+        .with_coh_dominance_min(coh_dominance_min.0);
     if !return_per_cluster {
         let report = dispatch_layout2d!(py, layout, |soa| {
             egraph_metrics::cluster_area_faithfulness_with_weights(

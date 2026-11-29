@@ -1,6 +1,6 @@
 //! k-NN graph extraction, adaptive perplexity, and distance-floor bindings.
 
-use egraph::neighborhood::{self as nb, HybridKnnConfig};
+use egraph::neighborhood::{self as nb, HybridKnnConfig, PerplexityConfig};
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
@@ -108,7 +108,7 @@ fn compute_2hop_neighborhood_sizes<'py>(
 /// Compute per-node 2-hop adaptive perplexities `clip(c * k2_i, min_perp, upper)`.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, c = StrictF64(0.9), min_perplexity = StrictF64(5.0), max_perplexity = StrictF64(1200.0)),
+    signature = (graph, *, c = StrictF64(PerplexityConfig::default().nodewise_c), min_perplexity = StrictF64(PerplexityConfig::default().nodewise_min_perplexity), max_perplexity = StrictF64(PerplexityConfig::default().max_perplexity)),
     text_signature = "(graph, *, c=0.9, min_perplexity=5.0, max_perplexity=1200.0)"
 )]
 fn compute_nodewise_2hop_perplexities<'py>(
@@ -118,11 +118,13 @@ fn compute_nodewise_2hop_perplexities<'py>(
     min_perplexity: StrictF64,
     max_perplexity: StrictF64,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let cfg = PerplexityConfig::default()
+        .with_nodewise_c(c.0)
+        .with_nodewise_min_perplexity(min_perplexity.0)
+        .with_max_perplexity(max_perplexity.0);
     let g = graph.inner();
     let out = py
-        .detach(|| {
-            nb::compute_nodewise_2hop_perplexities(&*g, c.0, min_perplexity.0, max_perplexity.0)
-        })
+        .detach(|| cfg.compute_nodewise_2hop_perplexities(&*g))
         .map_err(core_error_to_py)?;
     Ok(PyArray1::from_vec(py, out))
 }
@@ -130,7 +132,7 @@ fn compute_nodewise_2hop_perplexities<'py>(
 /// Compute scalar median 2-hop adaptive perplexity `clip(c * median(k2), min_perp, upper)`.
 #[pyfunction]
 #[pyo3(
-    signature = (graph, *, c = StrictF64(1.5), min_perplexity = StrictF64(15.0), max_perplexity = StrictF64(1200.0)),
+    signature = (graph, *, c = StrictF64(PerplexityConfig::default().median_c), min_perplexity = StrictF64(PerplexityConfig::default().median_min_perplexity), max_perplexity = StrictF64(PerplexityConfig::default().max_perplexity)),
     text_signature = "(graph, *, c=1.5, min_perplexity=15.0, max_perplexity=1200.0)"
 )]
 fn compute_median_2hop_perplexity(
@@ -140,8 +142,12 @@ fn compute_median_2hop_perplexity(
     min_perplexity: StrictF64,
     max_perplexity: StrictF64,
 ) -> PyResult<f64> {
+    let cfg = PerplexityConfig::default()
+        .with_median_c(c.0)
+        .with_median_min_perplexity(min_perplexity.0)
+        .with_max_perplexity(max_perplexity.0);
     let g = graph.inner();
-    py.detach(|| nb::compute_median_2hop_perplexity(&*g, c.0, min_perplexity.0, max_perplexity.0))
+    py.detach(|| cfg.compute_median_2hop_perplexity(&*g))
         .map_err(core_error_to_py)
 }
 

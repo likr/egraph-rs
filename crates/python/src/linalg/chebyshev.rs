@@ -2,7 +2,7 @@
 
 use egraph::core::{CoreError, CoreResult};
 use egraph::linalg::{
-    ChebyshevWorkspace, SpectralMomentStats, SpectrumEstimateConfig,
+    ChebyshevDogConfig, ChebyshevWorkspace, SpectralMomentStats, SpectrumEstimateConfig,
     adaptive_chebyshev_degree_scaled, build_dog_terms, compute_chebyshev_bandpass_coefficients,
     project_psd_spectral_filter, spectral_moment_stats as linalg_spectral_moment_stats,
     symmetric_normalized_laplacian,
@@ -164,6 +164,7 @@ pub(super) fn validate_dog_jl_params(degree: usize, jl_dim: usize, eps_psd: f64)
 ///
 /// Releases the Python GIL during computation.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
 fn spectral_moment_stats(py: Python<'_>, graph: &PyGraph) -> PySpectralMomentStats {
     let g = graph.inner();
@@ -175,9 +176,10 @@ fn spectral_moment_stats(py: Python<'_>, graph: &PyGraph) -> PySpectralMomentSta
 ///
 /// Releases the Python GIL during computation and preserves the input array dimensionality.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, vectors, t, *, degree = None, lambda_max = StrictF64(2.0)),
-    text_signature = "(graph, vectors, t, *, degree=None, lambda_max=2.0)"
+    signature = (graph, vectors, t, *, degree = None, lambda_max = StrictF64(ChebyshevDogConfig::default().lambda_max), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols)),
+    text_signature = "(graph, vectors, t, *, degree=None, lambda_max=2.0, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_heat_spmv<'py>(
     py: Python<'py>,
@@ -186,6 +188,8 @@ fn chebyshev_heat_spmv<'py>(
     t: StrictF64,
     degree: Option<StrictUsize>,
     lambda_max: StrictF64,
+    tail_l1_tol: StrictF64,
+    tile_cols: StrictUsize,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (v_flat, nrows, ncols, is_2d) = extract_f64_1d_or_2d(vectors, "vectors")?;
     let g = graph.inner();
@@ -198,14 +202,18 @@ fn chebyshev_heat_spmv<'py>(
     let deg_opt = degree.map(|d| d.0);
     let t_val = t.0;
     let lmax_val = lambda_max.0;
+    let tail_tol = tail_l1_tol.0;
+    let t_cols = tile_cols.0;
 
     let out = py
         .detach(|| -> CoreResult<Vec<f64>> {
+            let mut ws = ChebyshevWorkspace::with_capacity(v_flat.len());
+            ws.set_tail_l1_tol(tail_tol)?;
+            ws.set_tile_cols(t_cols)?;
             let deg = deg_opt.unwrap_or_else(|| adaptive_chebyshev_degree_scaled(t_val, lmax_val));
             let coeffs = compute_chebyshev_bandpass_coefficients(&[(1.0, t_val)], lmax_val, deg)?;
             let (l_sym, _) = symmetric_normalized_laplacian(&*g);
             let mut out = vec![0.0_f64; v_flat.len()];
-            let mut ws = ChebyshevWorkspace::with_capacity(v_flat.len());
             ws.apply_batch_with_lambda_max(&l_sym, lmax_val, &coeffs, &v_flat, &mut out, ncols)?;
             Ok(out)
         })
@@ -227,8 +235,8 @@ fn chebyshev_heat_spmv<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(42)),
-    text_signature = "(matrix, vectors, t, *, degree=None, lambda_max=None, lanczos_steps=16, safety_factor=1.05, seed=42)"
+    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(SpectrumEstimateConfig::default().seed), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols)),
+    text_signature = "(matrix, vectors, t, *, degree=None, lambda_max=None, lanczos_steps=16, safety_factor=1.05, seed=42, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_heat_spmv_matrix<'py>(
     py: Python<'py>,
@@ -240,6 +248,8 @@ fn chebyshev_heat_spmv_matrix<'py>(
     lanczos_steps: StrictUsize,
     safety_factor: StrictF64,
     seed: StrictU64,
+    tail_l1_tol: StrictF64,
+    tile_cols: StrictUsize,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (v_flat, nrows, ncols, is_2d) = extract_f64_1d_or_2d(vectors, "vectors")?;
     let mat = matrix.inner();
@@ -255,11 +265,15 @@ fn chebyshev_heat_spmv_matrix<'py>(
     let steps = lanczos_steps.0;
     let sf = safety_factor.0;
     let seed_val = seed.0;
+    let tail_tol = tail_l1_tol.0;
+    let t_cols = tile_cols.0;
 
     let out = py
         .detach(|| -> CoreResult<Vec<f64>> {
-            let mut out = vec![0.0_f64; v_flat.len()];
             let mut ws = ChebyshevWorkspace::with_capacity(v_flat.len());
+            ws.set_tail_l1_tol(tail_tol)?;
+            ws.set_tile_cols(t_cols)?;
+            let mut out = vec![0.0_f64; v_flat.len()];
             ws.apply_heat_dynamic(
                 mat, &v_flat, &mut out, ncols, t_val, deg_opt, lmax_opt, steps, sf, seed_val,
             )?;
@@ -283,8 +297,8 @@ fn chebyshev_heat_spmv_matrix<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (matrix, *, t1 = None, t2 = None, alpha = None, degree = None, jl_dim = StrictUsize(64), seed = StrictU64(42), eps_psd = StrictF64(1e-4), lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), scale_vec = None),
-    text_signature = "(matrix, *, t1=None, t2=None, alpha=None, degree=None, jl_dim=64, seed=42, eps_psd=1e-4, lambda_max=None, lanczos_steps=16, safety_factor=1.05, scale_vec=None)"
+    signature = (matrix, *, t1 = None, t2 = None, alpha = None, degree = None, jl_dim = StrictUsize(ChebyshevDogConfig::default().jl_dim), seed = StrictU64(SpectrumEstimateConfig::default().seed), eps_psd = StrictF64(ChebyshevDogConfig::default().eps_psd), lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), scale_vec = None, tail_l1_tol = StrictF64(ChebyshevDogConfig::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevDogConfig::default().tile_cols)),
+    text_signature = "(matrix, *, t1=None, t2=None, alpha=None, degree=None, jl_dim=64, seed=42, eps_psd=1e-4, lambda_max=None, lanczos_steps=16, safety_factor=1.05, scale_vec=None, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_dog_jl_embedding_matrix<'py>(
     py: Python<'py>,
@@ -300,6 +314,8 @@ fn chebyshev_dog_jl_embedding_matrix<'py>(
     lanczos_steps: StrictUsize,
     safety_factor: StrictF64,
     scale_vec: Option<&Bound<'_, PyAny>>,
+    tail_l1_tol: StrictF64,
+    tile_cols: StrictUsize,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let sv_opt = extract_optional_weights_1d(scale_vec, "scale_vec")?;
     let mat = matrix.inner();
@@ -314,9 +330,14 @@ fn chebyshev_dog_jl_embedding_matrix<'py>(
     let lmax_opt = lambda_max.map(|v| v.0);
     let steps = lanczos_steps.0;
     let sf = safety_factor.0;
+    let tail_tol = tail_l1_tol.0;
+    let t_cols = tile_cols.0;
 
     let emb = py
         .detach(|| -> CoreResult<Vec<f64>> {
+            let mut ws = ChebyshevWorkspace::with_capacity(n.saturating_mul(dim));
+            ws.set_tail_l1_tol(tail_tol)?;
+            ws.set_tile_cols(t_cols)?;
             let s = if n > 0 {
                 let n_f = n as f64;
                 let mu1 = mat.trace() / n_f;
@@ -329,7 +350,6 @@ fn chebyshev_dog_jl_embedding_matrix<'py>(
             let t2_eff = t2_opt.unwrap_or(4.0 / (1.0 + s));
             let alpha_eff = alpha_opt.unwrap_or((1.0 - s).max(0.0));
             let base_terms = build_dog_terms(t1_eff, t2_eff, alpha_eff, 0.0)?;
-            let mut ws = ChebyshevWorkspace::with_capacity(n.saturating_mul(dim));
             let (out, _) = ws.compute_dog_jl_dynamic(
                 mat,
                 &base_terms,
@@ -357,8 +377,8 @@ fn chebyshev_dog_jl_embedding_matrix<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, t1 = None, t2 = None, alpha = None, degree = StrictUsize(25), jl_dim = StrictUsize(64), seed = StrictU64(42), degree_normalize = true, eps_psd = StrictF64(1e-4)),
-    text_signature = "(graph, *, t1=None, t2=None, alpha=None, degree=25, jl_dim=64, seed=42, degree_normalize=True, eps_psd=1e-4)"
+    signature = (graph, *, t1 = None, t2 = None, alpha = None, degree = StrictUsize(25), jl_dim = StrictUsize(ChebyshevDogConfig::default().jl_dim), seed = StrictU64(ChebyshevDogConfig::default().seed), degree_normalize = true, eps_psd = StrictF64(ChebyshevDogConfig::default().eps_psd), tail_l1_tol = StrictF64(ChebyshevDogConfig::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevDogConfig::default().tile_cols)),
+    text_signature = "(graph, *, t1=None, t2=None, alpha=None, degree=25, jl_dim=64, seed=42, degree_normalize=True, eps_psd=1e-4, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_dog_jl_embedding<'py>(
     py: Python<'py>,
@@ -371,6 +391,8 @@ fn chebyshev_dog_jl_embedding<'py>(
     seed: StrictU64,
     degree_normalize: bool,
     eps_psd: StrictF64,
+    tail_l1_tol: StrictF64,
+    tile_cols: StrictUsize,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     validate_dog_jl_params(degree.0, jl_dim.0, eps_psd.0).map_err(core_error_to_py)?;
     let g = graph.inner();
@@ -382,16 +404,20 @@ fn chebyshev_dog_jl_embedding<'py>(
     let dim = jl_dim.0;
     let seed_val = seed.0;
     let eps = eps_psd.0;
+    let tail_tol = tail_l1_tol.0;
+    let t_cols = tile_cols.0;
 
     let emb = py
         .detach(|| -> CoreResult<Vec<f64>> {
+            let mut ws = ChebyshevWorkspace::with_capacity(n.saturating_mul(dim));
+            ws.set_tail_l1_tol(tail_tol)?;
+            ws.set_tile_cols(t_cols)?;
             let stats = linalg_spectral_moment_stats(&*g);
             let (t1_eff, t2_eff, alpha_eff) =
                 resolve_dog_r1_defaults(&stats, t1_opt, t2_opt, alpha_opt);
             let base_terms = build_dog_terms(t1_eff, t2_eff, alpha_eff, 0.0)?;
             let (terms_psd, _, _) = project_psd_spectral_filter(&base_terms, 2.0, deg, eps)?;
             let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(&*g);
-            let mut ws = ChebyshevWorkspace::with_capacity(n.saturating_mul(dim));
             ws.compute_kernel_jl_embedding(
                 &l_sym,
                 &terms_psd,

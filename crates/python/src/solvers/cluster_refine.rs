@@ -37,15 +37,16 @@ impl PyClusterRefineSolver {
             labels,
             *,
             method = None,
-            max_iterations = StrictUsize(10),
-            kmeans_n_init = StrictUsize(5),
-            kmeans_max_iterations = StrictUsize(100),
-            shift_step = StrictF64(1.0),
-            margin = StrictF64(0.1),
-            seed = StrictU64(42),
+            max_iterations = StrictUsize(ClusterRefineConfig::default().max_iterations),
+            kmeans_n_init = StrictUsize(ClusterRefineConfig::default().kmeans_n_init),
+            kmeans_max_iterations = StrictUsize(ClusterRefineConfig::default().kmeans_max_iters),
+            shift_step = StrictF64(ClusterRefineConfig::default().shift_step),
+            margin = StrictF64(ClusterRefineConfig::default().margin),
+            geom_eps = StrictF64(ClusterRefineConfig::default().geom_eps),
+            seed = StrictU64(ClusterRefineConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype=None)"
+        text_signature = "(labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, geom_eps=1e-12, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -56,6 +57,7 @@ impl PyClusterRefineSolver {
         kmeans_max_iterations: StrictUsize,
         shift_step: StrictF64,
         margin: StrictF64,
+        geom_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -69,6 +71,7 @@ impl PyClusterRefineSolver {
             .with_kmeans_max_iters(kmeans_max_iterations.0)
             .with_shift_step(shift_step.0)
             .with_margin(margin.0)
+            .with_geom_eps(geom_eps.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let inner = py
@@ -93,15 +96,16 @@ impl PyClusterRefineSolver {
             labels,
             *,
             method = None,
-            max_iterations = StrictUsize(10),
-            kmeans_n_init = StrictUsize(5),
-            kmeans_max_iterations = StrictUsize(100),
-            shift_step = StrictF64(1.0),
-            margin = StrictF64(0.1),
-            seed = StrictU64(42),
+            max_iterations = StrictUsize(ClusterRefineConfig::default().max_iterations),
+            kmeans_n_init = StrictUsize(ClusterRefineConfig::default().kmeans_n_init),
+            kmeans_max_iterations = StrictUsize(ClusterRefineConfig::default().kmeans_max_iters),
+            shift_step = StrictF64(ClusterRefineConfig::default().shift_step),
+            margin = StrictF64(ClusterRefineConfig::default().margin),
+            geom_eps = StrictF64(ClusterRefineConfig::default().geom_eps),
+            seed = StrictU64(ClusterRefineConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42, dtype=None)"
+        text_signature = "(graph, labels, *, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, geom_eps=1e-12, seed=42, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
@@ -113,6 +117,7 @@ impl PyClusterRefineSolver {
         kmeans_max_iterations: StrictUsize,
         shift_step: StrictF64,
         margin: StrictF64,
+        geom_eps: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -126,6 +131,7 @@ impl PyClusterRefineSolver {
             .with_kmeans_max_iters(kmeans_max_iterations.0)
             .with_shift_step(shift_step.0)
             .with_margin(margin.0)
+            .with_geom_eps(geom_eps.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
@@ -247,14 +253,15 @@ impl PyClusterRefineSolver {
         *,
         graph = None,
         method = None,
-        max_iterations = StrictUsize(10),
-        kmeans_n_init = StrictUsize(5),
-        kmeans_max_iterations = StrictUsize(100),
-        shift_step = StrictF64(1.0),
-        margin = StrictF64(0.1),
-        seed = StrictU64(42)
+        max_iterations = StrictUsize(ClusterRefineConfig::default().max_iterations),
+        kmeans_n_init = StrictUsize(ClusterRefineConfig::default().kmeans_n_init),
+        kmeans_max_iterations = StrictUsize(ClusterRefineConfig::default().kmeans_max_iters),
+        shift_step = StrictF64(ClusterRefineConfig::default().shift_step),
+        margin = StrictF64(ClusterRefineConfig::default().margin),
+        geom_eps = StrictF64(ClusterRefineConfig::default().geom_eps),
+        seed = StrictU64(ClusterRefineConfig::default().seed)
     ),
-    text_signature = "(layout, labels, *, graph=None, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, seed=42)"
+    text_signature = "(layout, labels, *, graph=None, method=None, max_iterations=10, kmeans_n_init=5, kmeans_max_iterations=100, shift_step=1.0, margin=0.1, geom_eps=1e-12, seed=42)"
 )]
 fn refine_cluster_layout(
     py: Python<'_>,
@@ -267,6 +274,7 @@ fn refine_cluster_layout(
     kmeans_max_iterations: StrictUsize,
     shift_step: StrictF64,
     margin: StrictF64,
+    geom_eps: StrictF64,
     seed: StrictU64,
 ) -> PyResult<usize> {
     let parsed_method = method.unwrap_or(PyClusterRefineMethod::Kmeans).to_core();
@@ -278,6 +286,7 @@ fn refine_cluster_layout(
         .with_kmeans_max_iters(kmeans_max_iterations.0)
         .with_shift_step(shift_step.0)
         .with_margin(margin.0)
+        .with_geom_eps(geom_eps.0)
         .with_seed(seed.0);
     cfg.validate().map_err(core_error_to_py)?;
     let target_dtype = match layout.try_borrow()?.inner() {

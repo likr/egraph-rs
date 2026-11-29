@@ -17,19 +17,20 @@ use crate::ffi_convert::ScalarDtype;
 pub(super) fn build_t_fdp_backend_2d(
     choice: PyFieldRepulsionBackend,
     theta: f64,
+    quadtree_max_depth: usize,
+    coincident_dist_sq: f64,
     ibfft: IbFftConfig,
 ) -> PyResult<TFdpBackend2d> {
-    NeighborBarnesHut::new(theta)
-        .validate()
-        .map_err(core_error_to_py)?;
+    let bh = NeighborBarnesHut::new(theta)
+        .with_quadtree_max_depth(quadtree_max_depth)
+        .with_coincident_dist_sq(coincident_dist_sq);
+    bh.validate().map_err(core_error_to_py)?;
     ibfft.validate().map_err(core_error_to_py)?;
     Ok(match choice {
         PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::IbFft => {
             TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft))
         }
-        PyFieldRepulsionBackend::BarnesHut => {
-            TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta))
-        }
+        PyFieldRepulsionBackend::BarnesHut => TFdpBackend2d::BarnesHut(bh),
         PyFieldRepulsionBackend::Exact => TFdpBackend2d::Exact(NeighborExact::new()),
     })
 }
@@ -167,6 +168,8 @@ pub(super) fn build_t_fdp_config_and_backend(
     learning_rate: f64,
     momentum: f64,
     theta: f64,
+    quadtree_max_depth: usize,
+    coincident_dist_sq: f64,
     alpha: f64,
     gamma: f64,
     rho_start: f64,
@@ -178,9 +181,10 @@ pub(super) fn build_t_fdp_config_and_backend(
     max_grid_dim: usize,
     seed: u64,
 ) -> PyResult<(TFdpConfig, ResolvedTFdpBackend)> {
-    NeighborBarnesHut::new(theta)
-        .validate()
-        .map_err(core_error_to_py)?;
+    let bh = NeighborBarnesHut::new(theta)
+        .with_quadtree_max_depth(quadtree_max_depth)
+        .with_coincident_dist_sq(coincident_dist_sq);
+    bh.validate().map_err(core_error_to_py)?;
     let ibfft = build_ibfft_config(interpolation_order, intervals, min_grid_dim, max_grid_dim)?;
     let resolved = match target {
         PyTargetKind::Layout2d => match backend {
@@ -188,7 +192,7 @@ pub(super) fn build_t_fdp_config_and_backend(
                 ResolvedTFdpBackend::L2(TFdpBackend2d::IbFft(IbFft::new().with_ibfft(ibfft)))
             }
             PyFieldRepulsionBackend::BarnesHut => {
-                ResolvedTFdpBackend::L2(TFdpBackend2d::BarnesHut(NeighborBarnesHut::new(theta)))
+                ResolvedTFdpBackend::L2(TFdpBackend2d::BarnesHut(bh))
             }
             PyFieldRepulsionBackend::Exact => {
                 ResolvedTFdpBackend::L2(TFdpBackend2d::Exact(NeighborExact::new()))
@@ -196,7 +200,7 @@ pub(super) fn build_t_fdp_config_and_backend(
         },
         PyTargetKind::Layout3d => match backend {
             PyFieldRepulsionBackend::Auto | PyFieldRepulsionBackend::BarnesHut => {
-                ResolvedTFdpBackend::L3(TFdpBackend3d::BarnesHut(NeighborBarnesHut::new(theta)))
+                ResolvedTFdpBackend::L3(TFdpBackend3d::BarnesHut(bh))
             }
             PyFieldRepulsionBackend::Exact => {
                 ResolvedTFdpBackend::L3(TFdpBackend3d::Exact(NeighborExact::new()))

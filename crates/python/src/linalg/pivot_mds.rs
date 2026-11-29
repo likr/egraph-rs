@@ -31,8 +31,8 @@ impl PyPivotMds {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = None, dims = None, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = None),
-        text_signature = "(graph, *, target=None, dims=None, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None)"
+        signature = (graph, *, target = None, dims = None, num_pivots = StrictUsize(PivotMdsConfig::default().num_pivots), seed = StrictU64(PivotMdsConfig::default().seed), min_degree = StrictUsize(PivotMdsConfig::default().min_degree), target_std = PivotMdsConfig::default().target_std.map(StrictF64), pivots = None, dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+        text_signature = "(graph, *, target=None, dims=None, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None, tile_nodes=256)"
     )]
     fn new(
         graph: &PyGraph,
@@ -44,6 +44,7 @@ impl PyPivotMds {
         target_std: Option<StrictF64>,
         pivots: Option<&Bound<'_, PyAny>>,
         dtype: Option<ScalarDtype>,
+        tile_nodes: StrictUsize,
     ) -> PyResult<Self> {
         let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -58,7 +59,9 @@ impl PyPivotMds {
             .with_num_pivots(num_pivots.0)
             .with_min_degree(min_degree.0)
             .with_seed(seed.0)
-            .with_target_std(target_std.map(|v| v.0));
+            .with_target_std(target_std.map(|v| v.0))
+            .with_tile_nodes(tile_nodes.0);
+        config.validate().map_err(core_error_to_py)?;
         Ok(Self {
             source: PivotSource::Graph(graph.inner().into_owned()),
             pivots: pivots_vec,
@@ -71,8 +74,8 @@ impl PyPivotMds {
     /// Construct a `PivotMds` generator from an `(N, K)` distance matrix.
     #[staticmethod]
     #[pyo3(
-        signature = (distances_nk, *, target = None, dims = None, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
-        text_signature = "(distances_nk, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None)"
+        signature = (distances_nk, *, target = None, dims = None, target_std = PivotMdsConfig::default().target_std.map(StrictF64), seed = StrictU64(PivotMdsConfig::default().seed), dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+        text_signature = "(distances_nk, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None, tile_nodes=256)"
     )]
     fn from_distances(
         distances_nk: &Bound<'_, PyAny>,
@@ -81,6 +84,7 @@ impl PyPivotMds {
         target_std: Option<StrictF64>,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
+        tile_nodes: StrictUsize,
     ) -> PyResult<Self> {
         let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -91,7 +95,9 @@ impl PyPivotMds {
             .with_dims(resolved_dims)
             .with_num_pivots(n_pivots)
             .with_seed(seed.0)
-            .with_target_std(target_std.map(|v| v.0));
+            .with_target_std(target_std.map(|v| v.0))
+            .with_tile_nodes(tile_nodes.0);
+        config.validate().map_err(core_error_to_py)?;
         Ok(Self {
             source: PivotSource::Distances {
                 flat,
@@ -109,8 +115,8 @@ impl PyPivotMds {
     /// (`float64`, `uint32`, `uint16`, or `uint8`; integer `MAX` marks unreachable pairs).
     #[staticmethod]
     #[pyo3(
-        signature = (pivot_distances_kn, *, target = None, dims = None, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
-        text_signature = "(pivot_distances_kn, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None)"
+        signature = (pivot_distances_kn, *, target = None, dims = None, target_std = PivotMdsConfig::default().target_std.map(StrictF64), seed = StrictU64(PivotMdsConfig::default().seed), dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+        text_signature = "(pivot_distances_kn, *, target=None, dims=None, target_std=1.0, seed=42, dtype=None, tile_nodes=256)"
     )]
     fn from_pivot_distances(
         pivot_distances_kn: &Bound<'_, PyAny>,
@@ -119,6 +125,7 @@ impl PyPivotMds {
         target_std: Option<StrictF64>,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
+        tile_nodes: StrictUsize,
     ) -> PyResult<Self> {
         let target_kind = target.unwrap_or(PyTargetKind::Layout2d);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -147,7 +154,9 @@ impl PyPivotMds {
             .with_dims(resolved_dims)
             .with_num_pivots(n_pivots)
             .with_seed(seed.0)
-            .with_target_std(target_std.map(|v| v.0));
+            .with_target_std(target_std.map(|v| v.0))
+            .with_tile_nodes(tile_nodes.0);
+        config.validate().map_err(core_error_to_py)?;
         Ok(Self {
             source: PivotSource::PivotDistances {
                 matrix,
@@ -199,8 +208,8 @@ impl PyPivotMds {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), pivots = None, dtype = None),
-    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None)"
+    signature = (graph, *, num_pivots = StrictUsize(PivotMdsConfig::default().num_pivots), seed = StrictU64(PivotMdsConfig::default().seed), min_degree = StrictUsize(PivotMdsConfig::default().min_degree), target_std = PivotMdsConfig::default().target_std.map(StrictF64), pivots = None, dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None, tile_nodes=256)"
 )]
 fn pivot_mds(
     py: Python<'_>,
@@ -211,6 +220,7 @@ fn pivot_mds(
     target_std: Option<StrictF64>,
     pivots: Option<&Bound<'_, PyAny>>,
     dtype: Option<ScalarDtype>,
+    tile_nodes: StrictUsize,
 ) -> PyResult<PyLayout2d> {
     let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let explicit_pivots = pivots
@@ -222,7 +232,9 @@ fn pivot_mds(
         .with_num_pivots(num_pivots.0)
         .with_min_degree(min_degree.0)
         .with_seed(seed.0)
-        .with_target_std(target_std.map(|v| v.0));
+        .with_target_std(target_std.map(|v| v.0))
+        .with_tile_nodes(tile_nodes.0);
+    cfg.validate().map_err(core_error_to_py)?;
     py.detach(|| match (dtype, explicit_pivots.as_deref()) {
         (ScalarDtype::F64, None) => PivotMds::<Layout2d<f64>, _>::from_config(&*g, cfg)
             .generate()
@@ -244,9 +256,10 @@ fn pivot_mds(
 
 /// Compute a 2D `Layout2d` via Core-First MaxMin PivotMDS with optional isotropic std normalization.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, num_pivots = StrictUsize(50), seed = StrictU64(42), min_degree = StrictUsize(2), target_std = Some(StrictF64(1.0)), dtype = None),
-    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, dtype=None)"
+    signature = (graph, *, num_pivots = StrictUsize(PivotMdsConfig::default().num_pivots), seed = StrictU64(PivotMdsConfig::default().seed), min_degree = StrictUsize(PivotMdsConfig::default().min_degree), target_std = PivotMdsConfig::default().target_std.map(StrictF64), dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+    text_signature = "(graph, *, num_pivots=50, seed=42, min_degree=2, target_std=1.0, dtype=None, tile_nodes=256)"
 )]
 fn pivot_mds_init(
     py: Python<'_>,
@@ -256,17 +269,18 @@ fn pivot_mds_init(
     min_degree: StrictUsize,
     target_std: Option<StrictF64>,
     dtype: Option<ScalarDtype>,
+    tile_nodes: StrictUsize,
 ) -> PyResult<PyLayout2d> {
     pivot_mds(
-        py, graph, num_pivots, seed, min_degree, target_std, None, dtype,
+        py, graph, num_pivots, seed, min_degree, target_std, None, dtype, tile_nodes,
     )
 }
 
 /// Compute a 2D `Layout2d` via PivotMDS from a precomputed `(N, K)` distance matrix.
 #[pyfunction]
 #[pyo3(
-    signature = (distances_nk, *, target_std = Some(StrictF64(1.0)), seed = StrictU64(42), dtype = None),
-    text_signature = "(distances_nk, *, target_std=1.0, seed=42, dtype=None)"
+    signature = (distances_nk, *, target_std = PivotMdsConfig::default().target_std.map(StrictF64), seed = StrictU64(PivotMdsConfig::default().seed), dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+    text_signature = "(distances_nk, *, target_std=1.0, seed=42, dtype=None, tile_nodes=256)"
 )]
 fn pivot_mds_from_distances(
     py: Python<'_>,
@@ -274,12 +288,15 @@ fn pivot_mds_from_distances(
     target_std: Option<StrictF64>,
     seed: StrictU64,
     dtype: Option<ScalarDtype>,
+    tile_nodes: StrictUsize,
 ) -> PyResult<PyLayout2d> {
     let dtype = dtype.unwrap_or(ScalarDtype::F64);
     let (flat, n_nodes, n_pivots) = extract_f64_2d_raw(distances_nk, "distances_nk")?;
     let cfg = PivotMdsConfig::new()
         .with_seed(seed.0)
-        .with_target_std(target_std.map(|v| v.0));
+        .with_target_std(target_std.map(|v| v.0))
+        .with_tile_nodes(tile_nodes.0);
+    cfg.validate().map_err(core_error_to_py)?;
     py.detach(|| match dtype {
         ScalarDtype::F64 => {
             PivotMds::<Layout2d<f64>, f64>::from_distances(&flat, n_nodes, n_pivots)
@@ -300,14 +317,15 @@ fn pivot_mds_from_distances(
 /// Compute a `dims`-dimensional `LayoutNd` via Representative/Landmark MDS from an `(N, R)` distance matrix.
 #[pyfunction]
 #[pyo3(
-    signature = (distances_to_reps, dims = StrictUsize(2), *, dtype = None),
-    text_signature = "(distances_to_reps, dims=2, *, dtype=None)"
+    signature = (distances_to_reps, dims = StrictUsize(2), *, dtype = None, tile_nodes = StrictUsize(PivotMdsConfig::default().tile_nodes)),
+    text_signature = "(distances_to_reps, dims=2, *, dtype=None, tile_nodes=256)"
 )]
 fn representative_mds(
     py: Python<'_>,
     distances_to_reps: &Bound<'_, PyAny>,
     dims: StrictUsize,
     dtype: Option<ScalarDtype>,
+    tile_nodes: StrictUsize,
 ) -> PyResult<PyLayoutNd> {
     let dtype = dtype.unwrap_or(ScalarDtype::F64);
     if dims.0 == 0 {
@@ -316,7 +334,9 @@ fn representative_mds(
     let (flat, n_nodes, n_reps) = extract_f64_2d_raw(distances_to_reps, "distances_to_reps")?;
     let cfg = PivotMdsConfig::new()
         .with_dims(Some(dims.0))
-        .with_target_std(None);
+        .with_target_std(None)
+        .with_tile_nodes(tile_nodes.0);
+    cfg.validate().map_err(core_error_to_py)?;
     py.detach(|| match dtype {
         ScalarDtype::F64 => PivotMds::<LayoutNd<f64>, f64>::from_distances(&flat, n_nodes, n_reps)
             .with_config(cfg)

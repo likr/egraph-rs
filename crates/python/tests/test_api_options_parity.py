@@ -388,6 +388,76 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
         )
         self.assertEqual(ev_def.to_dict(), ev_exp.to_dict())
 
+    def test_config_defaults_and_options_parity(self) -> None:
+        expected_defaults: list[tuple[object, dict[str, object]]] = [
+            (eg.ArenaOctree3d, {"max_depth": 32, "coincident_dist_sq": 1e-12, "entropy_min_dist": 1e-6, "traversal_stack_cap": 256}),
+            (eg.DynamicKdTree, {"leaf_size": 16}),
+            (eg.smallest_laplacian_eigenpairs, {"tol": 1e-6, "max_iterations": 500, "subspace_dim": None, "seed": 42, "laplacian_shift": 2.5}),
+            (eg.koren_spectral_init, {"tol": 1e-6, "max_iterations": 300}),
+            (eg.chebyshev_dog_jl_embedding, {"tail_l1_tol": 1e-12, "tile_cols": 16}),
+            (eg.AmgPcgSolver, {"residual_recompute_interval": 50, "stalled_coarsest_sgs_sweeps": 10, "smoother_diag_eps": 1e-30, "jacobi_coarsest_max_sweeps": 120, "jacobi_coarsest_tol": 1e-12}),
+            (eg.compute_effective_resistances, {"max_exact_nodes": 512, "exact_jacobi_max_sweeps": 120, "exact_jacobi_tol": 1e-12, "link_resistance_eps": 1e-15}),
+            (eg.resistance_curvature_flow, {"torus_deg_cv_threshold": 0.02}),
+            (eg.PivotMds, {"tile_nodes": 256}),
+            (eg.compute_fuzzy_simplicial_set, {"fuzzy_threshold": 1e-7}),
+            (eg.find_ab_params, {"ab_fit_num_samples": 300}),
+            (eg.cluster_area_faithfulness, {"max_grid_bins": 1024, "coh_dominance_min": 0.3}),
+            (eg.evaluate_metrics, {"proximity_num_sectors": 16, "distance_symmetry_tol": 1e-9}),
+            (eg.TsNetSolver, {"min_lambda_sum": 1e-12, "exact_threshold": 256, "min_total_z": 1e-12, "entropy_min_dist": 1e-12, "quadtree_max_depth": 32, "coincident_dist_sq": 1e-12}),
+            (eg.IbUmapSolver, {"max_2hop_per_node": 32, "tier2_margin": 1.1, "min_dist_sq_clamp": 1e-8, "eps_dist": 1e-6, "sigma_iters": 64, "sigma_tolerance": 1e-5, "quadtree_max_depth": 32, "coincident_dist_sq": 1e-12}),
+            (eg.GuMapSolver, {"tier2_margin": 1.1, "min_dist_sq_clamp": 1e-8, "repulsive_dist_sq_eps": 1e-4, "grad_clamp": 4.0, "eps_dist": 1e-6}),
+            (eg.PacmapGraphSolver, {"adam_beta1": 0.9, "adam_beta2": 0.999, "adam_eps": 1e-7}),
+            (eg.SnapTFdpSolver, {"max_attr_step": 0.49, "max_rep_step": 0.5}),
+            (eg.ForceAtlas2Solver, {"default_max_displacement_base": 50.0, "coulomb_eps_sq": 1e-6, "min_speed": 1e-4, "overlap_dprime_min": 1e-6, "overlap_repulsion_k": 100.0, "overlap_quadtree_max_depth": 32, "overlap_quadtree_coincident_sq": 1e-12}),
+            (eg.LinLogSolver, {"isolated_node_mass": 1e-3, "default_max_displacement_base": 50.0, "coulomb_eps_sq": 1e-6, "min_speed": 1e-4, "max_speed": 10.0, "quadtree_max_depth": 32, "quadtree_coincident_dist_sq": 1e-12}),
+            (eg.FruchtermanReingoldSolver, {"coincident_dist_sq": 1e-24, "coincident_perturb_dist": 1e-6, "bh_eps_sq": 1e-12, "gravity_anchor_limit": 16}),
+            (eg.YifanHuSolver, {"max_coarsen_levels": 64, "prolongation_jitter_factor": 0.05}),
+            (eg.GemSolver, {"min_dist_sq": 1e-12, "min_norm": 1e-18}),
+            (eg.MaxentStressSolver, {"collapsed_span_eps": 1e-12, "min_norm_sq_sum": 1e-12}),
+            (eg.KamadaKawaiSolver, {"hessian_det_tol": 1e-12, "min_separation": 1e-12, "max_newton_step": 1e6}),
+            (eg.StressMajorizationSolver, {"backtrack_alphas": None}),
+            (eg.PrismOverlapRemoval, {"min_edge_dist": 1e-9, "min_weight_dist": 1e-6, "inner_majorization_iters": 1, "overlap_weight_boost": 16.0, "ssor_omega": 1.2, "overlap_micro_dist_ratio": 1e-4, "stall_no_improve_streak": 8}),
+            (eg.ForbidOverlapRemoval, {"min_edge_dist": 1e-9, "min_target_dist": 1e-6, "sgd2_eps": 0.01}),
+            (eg.GTreeOverlapRemoval, {"min_edge_dist": 1e-9, "max_stage2_final_iters": 32}),
+            (eg.project_1d, {"violation_tol": 1e-9, "split_lm_tol": 1e-9}),
+            (eg.TwinDeclutterer, {"degenerate_diag_eps": 1e-12}),
+            (eg.SpatialIntruderRefiner, {"max_weight_ratio": 8100.0, "exact_2hop_floor_work": 100000, "exact_2hop_linear_factor": 64}),
+            (eg.ClusterRefineSolver, {"geom_eps": 1e-12}),
+            (eg.SfcLayout, {"max_order": 15}),
+            (eg.GripSolver, {"min_separation_sq_factor": 1e-12, "coincident_sq_factor": 1e-18, "treemap_padding": 0.08}),
+            (eg.BackboneSolver, {"weight_tie_eps": 1e-12}),
+            (eg.SelLayoutSolver, {"unassigned_entropy_sentinel": 100.0}),
+            (eg.GroupInABoxSolver, {"geom_eps": 1e-12}),
+            (eg.FdebSolver, {"min_edge_len": 1e-12, "min_seg_dist": 1e-12, "max_spring_alpha_kp": 0.45}),
+        ]
+        for target, kv in expected_defaults:
+            sig = inspect.signature(target)  # type: ignore[arg-type]
+            for name, expected in kv.items():
+                self.assertIn(name, sig.parameters, f"missing {name} on {target}")
+                self.assertEqual(sig.parameters[name].default, expected, f"{target}.{name}")
+
+        td = eg.TwinDeclutterer(degenerate_diag_eps=1e-9)
+        self.assertAlmostEqual(td.degenerate_diag_eps, 1e-9)
+        self.assertEqual(eg.TwinDeclutterer(degenerate_diag_eps=0.0).degenerate_diag_eps, 0.0)
+        with self.assertRaises(ValueError):
+            eg.TwinDeclutterer(degenerate_diag_eps=-1.0)
+        g = _grid_graph(3, 3)
+        sm = eg.StressMajorizationSolver(g, max_iterations=2, backtrack_alphas=[0.5, 0.25])
+        self.assertEqual(sm.total_iterations, 2)
+        with self.assertRaises(ValueError):
+            eg.StressMajorizationSolver(g, backtrack_alphas=[])
+        sfc = eg.SfcLayout(g, resolution_order=4, max_order=8)
+        self.assertEqual(sfc.num_nodes, 9)
+        with self.assertRaises(ValueError):
+            eg.SfcLayout(g, resolution_order=9, max_order=8)
+        sel = eg.SelLayoutSolver(
+            g,
+            iterations=2,
+            fr_config={"gravity_anchor_limit": 8, "coincident_dist_sq": 1e-20},
+            t_fdp_config={"quadtree_max_depth": 16, "coincident_dist_sq": 1e-10},
+        )
+        self.assertEqual(sel.num_nodes, 9)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 //! Scale-Normalized Stress (`SNS`) and manifold geodesic distortion bindings.
 
-use egraph::metrics as egraph_metrics;
+use egraph::metrics::{self as egraph_metrics, MetricConfig};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
@@ -8,7 +8,7 @@ use pyo3::types::PyBool;
 use crate::array_extract::extract_f64_2d_raw;
 use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err, invalid_input_err};
-use crate::ffi_convert::{StrictU64, StrictUsize, is_non_sequence_container};
+use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, is_non_sequence_container};
 use crate::manifold::{ManifoldLayout2dInner, PyManifoldLayout2d, build_core_f32, build_core_f64};
 
 use super::nd_manifold_helpers::{MetricLayoutInput, dispatch_owned_metric};
@@ -210,22 +210,25 @@ fn extract_distance_weight_matrices(
 /// Compute closed-form Scale-Normalized Stress (`SNS`) from an `(N, N)` distance matrix and optional weights.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, distances, weights = None),
-    text_signature = "(layout, distances, weights=None)"
+    signature = (layout, distances, weights = None, *, distance_symmetry_tol = StrictF64(MetricConfig::default().distance_symmetry_tol)),
+    text_signature = "(layout, distances, weights=None, *, distance_symmetry_tol=1e-9)"
 )]
 fn scale_normalized_stress_from_distances(
     py: Python<'_>,
     layout: MetricLayoutInput<'_>,
     distances: &Bound<'_, PyAny>,
     weights: Option<&Bound<'_, PyAny>>,
+    distance_symmetry_tol: StrictF64,
 ) -> PyResult<f64> {
     let (dists_flat, weights_flat) = extract_distance_weight_matrices(distances, weights)?;
     let owned = layout.extract_owned()?;
+    let sym_tol = distance_symmetry_tol.0;
     dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::scale_normalized_stress_from_distances(
+        egraph_metrics::scale_normalized_stress_from_distances_with_tol(
             l,
             &dists_flat,
             weights_flat.as_deref(),
+            sym_tol,
         )
     })
 }
@@ -233,22 +236,25 @@ fn scale_normalized_stress_from_distances(
 /// Compute detailed Scale-Normalized Stress (`SNS`) from an `(N, N)` distance matrix and optional weights.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, distances, weights = None),
-    text_signature = "(layout, distances, weights=None)"
+    signature = (layout, distances, weights = None, *, distance_symmetry_tol = StrictF64(MetricConfig::default().distance_symmetry_tol)),
+    text_signature = "(layout, distances, weights=None, *, distance_symmetry_tol=1e-9)"
 )]
 fn scale_normalized_stress_from_distances_detail(
     py: Python<'_>,
     layout: MetricLayoutInput<'_>,
     distances: &Bound<'_, PyAny>,
     weights: Option<&Bound<'_, PyAny>>,
+    distance_symmetry_tol: StrictF64,
 ) -> PyResult<PyStressEvaluation> {
     let (dists_flat, weights_flat) = extract_distance_weight_matrices(distances, weights)?;
     let owned = layout.extract_owned()?;
+    let sym_tol = distance_symmetry_tol.0;
     let inner = dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::scale_normalized_stress_from_distances_detail(
+        egraph_metrics::scale_normalized_stress_from_distances_detail_with_tol(
             l,
             &dists_flat,
             weights_flat.as_deref(),
+            sym_tol,
         )
     })?;
     Ok(PyStressEvaluation { inner })

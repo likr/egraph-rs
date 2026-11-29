@@ -38,12 +38,12 @@ impl PySgd2Solver {
             graph,
             *,
             target = None,
-            iterations = StrictUsize(60),
-            eps = StrictF64(0.01),
-            step_scale = StrictF64(1.0),
-            batch_size = StrictUsize(4096),
-            damping = StrictF64(1e-4),
-            seed = StrictU64(42),
+            iterations = StrictUsize(Sgd2Config::default().iterations),
+            eps = StrictF64(Sgd2Config::default().eps),
+            step_scale = StrictF64(Sgd2Config::default().step_scale),
+            batch_size = StrictUsize(Sgd2Config::default().batch_size),
+            damping = StrictF64(Sgd2Config::default().damping),
+            seed = StrictU64(Sgd2Config::default().seed),
             dtype = None
         ),
         text_signature = "(graph, *, target=None, iterations=60, eps=0.01, step_scale=1.0, batch_size=4096, damping=1e-4, seed=42, dtype=None)"
@@ -243,6 +243,36 @@ impl PySgd2Solver {
     #[getter]
     fn current_eta(&self) -> f64 {
         match_riemannian_target!(Sgd2Inner, &self.inner, s => s.current_eta())
+    }
+
+    #[getter]
+    fn iterations(&self) -> usize {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().iterations)
+    }
+
+    #[getter]
+    fn eps(&self) -> f64 {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().eps)
+    }
+
+    #[getter]
+    fn step_scale(&self) -> f64 {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().step_scale)
+    }
+
+    #[getter]
+    fn batch_size(&self) -> usize {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().batch_size)
+    }
+
+    #[getter]
+    fn damping(&self) -> f64 {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().damping)
+    }
+
+    #[getter]
+    fn seed(&self) -> u64 {
+        match_riemannian_target!(Sgd2Inner, &self.inner, s => s.config().seed)
     }
 
     #[getter]

@@ -183,21 +183,23 @@ impl PyMaxentStressSolver {
             target = None,
             backend = None,
             q = None,
-            alpha_init = StrictF64(1.0),
-            alpha_decay = StrictF64(0.3),
-            alpha_min = StrictF64(0.008),
-            stages = StrictUsize(5),
-            steps_per_stage = StrictUsize(50),
-            tol = StrictF64(1e-3),
-            cg_tol = StrictF64(0.1),
-            cg_max_iters = StrictUsize(10),
+            alpha_init = StrictF64(MaxentStressConfig::default().alpha_init),
+            alpha_decay = StrictF64(MaxentStressConfig::default().alpha_decay),
+            alpha_min = StrictF64(MaxentStressConfig::default().alpha_min),
+            stages = StrictUsize(MaxentStressConfig::default().stages),
+            steps_per_stage = StrictUsize(MaxentStressConfig::default().steps_per_stage),
+            tol = StrictF64(MaxentStressConfig::default().tol),
+            cg_tol = StrictF64(MaxentStressConfig::default().cg_tol),
+            cg_max_iters = StrictUsize(MaxentStressConfig::default().cg_max_iters),
             theta = StrictF64(1.2),
             use_barnes_hut = None,
-            eps_sq = StrictF64(1e-6),
-            seed = StrictU64(42),
+            eps_sq = StrictF64(MaxentStressConfig::default().eps_sq),
+            collapsed_span_eps = StrictF64(MaxentStressConfig::default().collapsed_span_eps),
+            min_norm_sq_sum = StrictF64(MaxentStressConfig::default().min_norm_sq_sum),
+            seed = StrictU64(MaxentStressConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, backend=None, q=None, alpha_init=1.0, alpha_decay=0.3, alpha_min=0.008, stages=5, steps_per_stage=50, tol=1e-3, cg_tol=0.1, cg_max_iters=10, theta=1.2, use_barnes_hut=None, eps_sq=1e-6, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, backend=None, q=None, alpha_init=1.0, alpha_decay=0.3, alpha_min=0.008, stages=5, steps_per_stage=50, tol=1e-3, cg_tol=0.1, cg_max_iters=10, theta=1.2, use_barnes_hut=None, eps_sq=1e-6, collapsed_span_eps=1e-12, min_norm_sq_sum=1e-12, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -216,6 +218,8 @@ impl PyMaxentStressSolver {
         theta: StrictF64,
         use_barnes_hut: Option<bool>,
         eps_sq: StrictF64,
+        collapsed_span_eps: StrictF64,
+        min_norm_sq_sum: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -234,6 +238,8 @@ impl PyMaxentStressSolver {
             .with_cg_tol(cg_tol.0)
             .with_cg_max_iters(cg_max_iters.0)
             .with_eps_sq(eps_sq.0)
+            .with_collapsed_span_eps(collapsed_span_eps.0)
+            .with_min_norm_sq_sum(min_norm_sq_sum.0)
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();

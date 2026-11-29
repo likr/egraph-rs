@@ -17,6 +17,40 @@ use crate::solver_common::{
 
 impl_dual_solver!(PrismInner, PrismOverlapRemoval);
 
+#[allow(clippy::too_many_arguments)]
+fn build_prism_config(
+    max_iterations: StrictUsize,
+    max_scale_factor: StrictF64,
+    cg_max_iters: StrictUsize,
+    cg_tolerance: StrictF64,
+    padding: StrictF64,
+    min_edge_dist: StrictF64,
+    min_weight_dist: StrictF64,
+    inner_majorization_iters: StrictUsize,
+    overlap_weight_boost: StrictF64,
+    ssor_omega: StrictF64,
+    overlap_micro_dist_ratio: StrictF64,
+    stall_no_improve_streak: StrictUsize,
+    seed: StrictU64,
+) -> PyResult<PrismConfig> {
+    let cfg = PrismConfig::new()
+        .with_max_iterations(max_iterations.0)
+        .with_max_scale_factor(max_scale_factor.0)
+        .with_cg_max_iters(cg_max_iters.0)
+        .with_cg_tolerance(cg_tolerance.0)
+        .with_padding(padding.0)
+        .with_min_edge_dist(min_edge_dist.0)
+        .with_min_weight_dist(min_weight_dist.0)
+        .with_inner_majorization_iters(inner_majorization_iters.0)
+        .with_overlap_weight_boost(overlap_weight_boost.0)
+        .with_ssor_omega(ssor_omega.0)
+        .with_overlap_micro_dist_ratio(overlap_micro_dist_ratio.0)
+        .with_stall_no_improve_streak(stall_no_improve_streak.0)
+        .with_seed(seed.0);
+    cfg.validate().map_err(core_error_to_py)?;
+    Ok(cfg)
+}
+
 /// Cooperative Gansner-Hu (2010) PRISM proximity-stress node overlap removal solver.
 #[pyclass(name = "PrismOverlapRemoval", module = "egraph._core")]
 pub struct PyPrismOverlapRemoval {
@@ -32,15 +66,22 @@ impl PyPrismOverlapRemoval {
             half_widths,
             half_heights,
             *,
-            max_iterations = StrictUsize(50),
-            max_scale_factor = StrictF64(1.5),
-            cg_max_iters = StrictUsize(80),
-            cg_tolerance = StrictF64(1e-3),
-            padding = StrictF64(0.0),
-            seed = StrictU64(42),
+            max_iterations = StrictUsize(PrismConfig::default().max_iterations),
+            max_scale_factor = StrictF64(PrismConfig::default().max_scale_factor),
+            cg_max_iters = StrictUsize(PrismConfig::default().cg_max_iters),
+            cg_tolerance = StrictF64(PrismConfig::default().cg_tolerance),
+            padding = StrictF64(PrismConfig::default().padding),
+            min_edge_dist = StrictF64(PrismConfig::default().min_edge_dist),
+            min_weight_dist = StrictF64(PrismConfig::default().min_weight_dist),
+            inner_majorization_iters = StrictUsize(PrismConfig::default().inner_majorization_iters),
+            overlap_weight_boost = StrictF64(PrismConfig::default().overlap_weight_boost),
+            ssor_omega = StrictF64(PrismConfig::default().ssor_omega),
+            overlap_micro_dist_ratio = StrictF64(PrismConfig::default().overlap_micro_dist_ratio),
+            stall_no_improve_streak = StrictUsize(PrismConfig::default().stall_no_improve_streak),
+            seed = StrictU64(PrismConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(half_widths, half_heights, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype=None)"
+        text_signature = "(half_widths, half_heights, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, min_edge_dist=1e-9, min_weight_dist=1e-6, inner_majorization_iters=1, overlap_weight_boost=16.0, ssor_omega=1.2, overlap_micro_dist_ratio=1e-4, stall_no_improve_streak=8, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -51,18 +92,32 @@ impl PyPrismOverlapRemoval {
         cg_max_iters: StrictUsize,
         cg_tolerance: StrictF64,
         padding: StrictF64,
+        min_edge_dist: StrictF64,
+        min_weight_dist: StrictF64,
+        inner_majorization_iters: StrictUsize,
+        overlap_weight_boost: StrictF64,
+        ssor_omega: StrictF64,
+        overlap_micro_dist_ratio: StrictF64,
+        stall_no_improve_streak: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
-        let cfg = PrismConfig::new()
-            .with_max_iterations(max_iterations.0)
-            .with_max_scale_factor(max_scale_factor.0)
-            .with_cg_max_iters(cg_max_iters.0)
-            .with_cg_tolerance(cg_tolerance.0)
-            .with_padding(padding.0)
-            .with_seed(seed.0);
-        cfg.validate().map_err(core_error_to_py)?;
+        let cfg = build_prism_config(
+            max_iterations,
+            max_scale_factor,
+            cg_max_iters,
+            cg_tolerance,
+            padding,
+            min_edge_dist,
+            min_weight_dist,
+            inner_majorization_iters,
+            overlap_weight_boost,
+            ssor_omega,
+            overlap_micro_dist_ratio,
+            stall_no_improve_streak,
+            seed,
+        )?;
         let hw_f64 = extract_f64_1d(half_widths, "half_widths")?;
         let hh_f64 = extract_f64_1d(half_heights, "half_heights")?;
         let inner = match dtype {
@@ -91,15 +146,22 @@ impl PyPrismOverlapRemoval {
         signature = (
             radii,
             *,
-            max_iterations = StrictUsize(50),
-            max_scale_factor = StrictF64(1.5),
-            cg_max_iters = StrictUsize(80),
-            cg_tolerance = StrictF64(1e-3),
-            padding = StrictF64(0.0),
-            seed = StrictU64(42),
+            max_iterations = StrictUsize(PrismConfig::default().max_iterations),
+            max_scale_factor = StrictF64(PrismConfig::default().max_scale_factor),
+            cg_max_iters = StrictUsize(PrismConfig::default().cg_max_iters),
+            cg_tolerance = StrictF64(PrismConfig::default().cg_tolerance),
+            padding = StrictF64(PrismConfig::default().padding),
+            min_edge_dist = StrictF64(PrismConfig::default().min_edge_dist),
+            min_weight_dist = StrictF64(PrismConfig::default().min_weight_dist),
+            inner_majorization_iters = StrictUsize(PrismConfig::default().inner_majorization_iters),
+            overlap_weight_boost = StrictF64(PrismConfig::default().overlap_weight_boost),
+            ssor_omega = StrictF64(PrismConfig::default().ssor_omega),
+            overlap_micro_dist_ratio = StrictF64(PrismConfig::default().overlap_micro_dist_ratio),
+            stall_no_improve_streak = StrictUsize(PrismConfig::default().stall_no_improve_streak),
+            seed = StrictU64(PrismConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(radii, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, seed=42, dtype=None)"
+        text_signature = "(radii, *, max_iterations=50, max_scale_factor=1.5, cg_max_iters=80, cg_tolerance=1e-3, padding=0.0, min_edge_dist=1e-9, min_weight_dist=1e-6, inner_majorization_iters=1, overlap_weight_boost=16.0, ssor_omega=1.2, overlap_micro_dist_ratio=1e-4, stall_no_improve_streak=8, seed=42, dtype=None)"
     )]
     fn from_radii(
         py: Python<'_>,
@@ -109,18 +171,32 @@ impl PyPrismOverlapRemoval {
         cg_max_iters: StrictUsize,
         cg_tolerance: StrictF64,
         padding: StrictF64,
+        min_edge_dist: StrictF64,
+        min_weight_dist: StrictF64,
+        inner_majorization_iters: StrictUsize,
+        overlap_weight_boost: StrictF64,
+        ssor_omega: StrictF64,
+        overlap_micro_dist_ratio: StrictF64,
+        stall_no_improve_streak: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
-        let cfg = PrismConfig::new()
-            .with_max_iterations(max_iterations.0)
-            .with_max_scale_factor(max_scale_factor.0)
-            .with_cg_max_iters(cg_max_iters.0)
-            .with_cg_tolerance(cg_tolerance.0)
-            .with_padding(padding.0)
-            .with_seed(seed.0);
-        cfg.validate().map_err(core_error_to_py)?;
+        let cfg = build_prism_config(
+            max_iterations,
+            max_scale_factor,
+            cg_max_iters,
+            cg_tolerance,
+            padding,
+            min_edge_dist,
+            min_weight_dist,
+            inner_majorization_iters,
+            overlap_weight_boost,
+            ssor_omega,
+            overlap_micro_dist_ratio,
+            stall_no_improve_streak,
+            seed,
+        )?;
         let r_f64 = extract_f64_1d(radii, "radii")?;
         let inner = match dtype {
             ScalarDtype::F64 => py

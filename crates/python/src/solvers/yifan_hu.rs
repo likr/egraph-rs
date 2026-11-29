@@ -179,19 +179,21 @@ impl PyYifanHuSolver {
             *,
             target = None,
             backend = None,
-            max_iterations_per_level = StrictUsize(200),
-            step_size = StrictF64(1.0),
-            step_ratio = StrictF64(0.9),
-            relative_strength = StrictF64(0.2),
+            max_iterations_per_level = StrictUsize(YifanHuConfig::default().max_iterations_per_level),
+            step_size = StrictF64(YifanHuConfig::default().step_size),
+            step_ratio = StrictF64(YifanHuConfig::default().step_ratio),
+            relative_strength = StrictF64(YifanHuConfig::default().relative_strength),
             optimal_distance = None,
-            theta = StrictF64(1.2),
-            min_coarsen_size = StrictUsize(30),
-            min_coarsen_ratio = StrictF64(0.75),
-            convergence_tolerance = StrictF64(1e-4),
-            seed = StrictU64(42),
+            theta = StrictF64(egraph::layout::force::BarnesHut::default().theta()),
+            min_coarsen_size = StrictUsize(YifanHuConfig::default().min_coarsen_size),
+            min_coarsen_ratio = StrictF64(YifanHuConfig::default().min_coarsen_ratio),
+            convergence_tolerance = StrictF64(YifanHuConfig::default().convergence_tolerance),
+            max_coarsen_levels = StrictUsize(YifanHuConfig::default().max_coarsen_levels),
+            prolongation_jitter_factor = StrictF64(YifanHuConfig::default().prolongation_jitter_factor),
+            seed = StrictU64(YifanHuConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, backend=None, max_iterations_per_level=200, step_size=1.0, step_ratio=0.9, relative_strength=0.2, optimal_distance=None, theta=1.2, min_coarsen_size=30, min_coarsen_ratio=0.75, convergence_tolerance=1e-4, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, backend=None, max_iterations_per_level=200, step_size=1.0, step_ratio=0.9, relative_strength=0.2, optimal_distance=None, theta=1.2, min_coarsen_size=30, min_coarsen_ratio=0.75, convergence_tolerance=1e-4, max_coarsen_levels=64, prolongation_jitter_factor=0.05, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -207,6 +209,8 @@ impl PyYifanHuSolver {
         min_coarsen_size: StrictUsize,
         min_coarsen_ratio: StrictF64,
         convergence_tolerance: StrictF64,
+        max_coarsen_levels: StrictUsize,
+        prolongation_jitter_factor: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -214,7 +218,7 @@ impl PyYifanHuSolver {
         let backend = backend.unwrap_or(PyForceBackend::Auto);
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
         let resolved_backend = resolve_force_backend(target, backend, None, theta.0)?;
-        let cfg = YifanHuConfig::new()
+        let mut cfg = YifanHuConfig::new()
             .with_max_iterations_per_level(max_iterations_per_level.0)
             .with_step_size(step_size.0)
             .with_step_ratio(step_ratio.0)
@@ -224,6 +228,8 @@ impl PyYifanHuSolver {
             .with_min_coarsen_ratio(min_coarsen_ratio.0)
             .with_convergence_tolerance(convergence_tolerance.0)
             .with_seed(seed.0);
+        cfg.max_coarsen_levels = max_coarsen_levels.0;
+        cfg.prolongation_jitter_factor = prolongation_jitter_factor.0;
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py

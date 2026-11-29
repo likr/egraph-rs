@@ -54,6 +54,7 @@ class TwinDeclutterer:
         r_cap_rel: float = 0.003,
         min_pair_rel: float = 5e-7,
         iterations: int = 4,
+        degenerate_diag_eps: float = 1e-12,
         dtype: _DtypeLike | None = None,
     ) -> TwinDeclutterer: ...
     def apply(self, layout: Layout2d) -> None: ...
@@ -72,6 +73,8 @@ class TwinDeclutterer:
     @property
     def min_pair_rel(self) -> float: ...
     @property
+    def degenerate_diag_eps(self) -> float: ...
+    @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
@@ -89,6 +92,7 @@ def declutter_twins_2d(
     r_cap_rel: float = 0.003,
     min_pair_rel: float = 5e-7,
     iterations: int = 4,
+    degenerate_diag_eps: float = 1e-12,
 ) -> int: ...
 
 def generate_layered_constraints(
@@ -100,6 +104,9 @@ def generate_layered_constraints(
 def project_1d(
     coords: npt.NDArray[Any],
     constraints: Sequence[SeparationConstraint],
+    *,
+    violation_tol: float = 1e-9,
+    split_lm_tol: float = 1e-9,
 ) -> None: ...
 
 def project_clustered_rectangle_no_overlap_2d(
@@ -113,6 +120,9 @@ def project_layout_axis(
     layout: Layout2d | LayoutNd,
     axis: LayoutAxis | int,
     constraints: Sequence[SeparationConstraint],
+    *,
+    violation_tol: float = 1e-9,
+    split_lm_tol: float = 1e-9,
 ) -> None: ...
 
 def project_rectangle_no_overlap_2d(

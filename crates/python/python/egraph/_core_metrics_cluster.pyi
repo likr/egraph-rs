@@ -7,7 +7,7 @@ import numpy.typing as npt
 
 from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
-from ._core_metrics_geometry import RtaEvaluation
+from ._core_metrics_report import RtaEvaluation
 from ._core_types import _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
 
 _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
@@ -218,6 +218,8 @@ def cluster_area_faithfulness(
     tau_frac: float = 0.18,
     boundary_r95: float = 2.0,
     stevens_gamma: float = 1.0,
+    max_grid_bins: int = 1024,
+    coh_dominance_min: float = 0.3,
     node_weights: _WeightArrayLike | None = None,
     cluster_weights: _WeightArrayLike | None = None,
 ) -> float: ...
@@ -232,6 +234,8 @@ def cluster_area_faithfulness_detail(
     tau_frac: float = 0.18,
     boundary_r95: float = 2.0,
     stevens_gamma: float = 1.0,
+    max_grid_bins: int = 1024,
+    coh_dominance_min: float = 0.3,
     node_weights: _WeightArrayLike | None = None,
     cluster_weights: _WeightArrayLike | None = None,
     return_per_cluster: bool = False,

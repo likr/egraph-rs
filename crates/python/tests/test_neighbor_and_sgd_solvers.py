@@ -153,6 +153,14 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         n = graph.num_nodes
         base = _seeded_coords(n, seed=19, scale=0.8)
 
+        self.assertEqual(
+            inspect.signature(eg.IbUmapSolver).parameters["max_2hop_per_node"].default, 32
+        )
+        self.assertEqual(
+            inspect.signature(eg.IbUmapSolver.from_landmarks).parameters["max_2hop_per_node"].default,
+            32,
+        )
+
         backends: tuple[eg.FieldRepulsionBackend, ...] = (
             eg.FieldRepulsionBackend.IbFft,
             eg.FieldRepulsionBackend.BarnesHut,
@@ -383,6 +391,12 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             q1 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dt)
             q2 = eg.Sgd2Solver(graph, iterations=10, batch_size=32, seed=13, dtype=dt)
             self.assertEqual(q1.total_iterations, 10)
+            self.assertEqual(q1.iterations, 10)
+            self.assertAlmostEqual(q1.eps, 0.01)
+            self.assertAlmostEqual(q1.step_scale, 1.0)
+            self.assertEqual(q1.batch_size, 32)
+            self.assertAlmostEqual(q1.damping, 1e-4)
+            self.assertEqual(q1.seed, 13)
             self.assertEqual(q1.dtype, dt)
             q1.run(l_run)
             q2.step(l_step)
@@ -423,6 +437,49 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         self.assert_no_panic_raises(
             (TypeError,),
             lambda: eg.SgdSolver.omega(graph, emb_mani, k=4, iterations=4, seed=42),  # type: ignore[arg-type]
+        )
+
+        # New config options and fail-fast validation across neighbor/embedding solvers
+        s_ib_opt = eg.IbUmapSolver(
+            graph,
+            backend=eg.FieldRepulsionBackend.BarnesHut,
+            iterations=2,
+            tier2_margin=1.2,
+            min_dist_sq_clamp=1e-7,
+            eps_dist=1e-5,
+            sigma_iters=32,
+            sigma_tolerance=1e-4,
+            quadtree_max_depth=16,
+            coincident_dist_sq=1e-10,
+        )
+        self.assertGreater(s_ib_opt.num_edges, 0)
+        s_gm_opt = eg.GuMapSolver(
+            graph,
+            iterations=2,
+            tier2_margin=1.2,
+            min_dist_sq_clamp=1e-7,
+            repulsive_dist_sq_eps=1e-3,
+            grad_clamp=3.0,
+            eps_dist=1e-5,
+        )
+        self.assertGreater(s_gm_opt.num_edges, 0)
+        s_pm_opt = eg.PacmapGraphSolver(
+            graph, phase_iterations=(1, 1, 1), adam_beta1=0.85, adam_beta2=0.99, adam_eps=1e-6
+        )
+        self.assertEqual(s_pm_opt.total_iterations, 3)
+        s_sn_opt = eg.SnapTFdpSolver(graph, iterations=2, max_attr_step=0.4, max_rep_step=0.45)
+        self.assertEqual(s_sn_opt.total_iterations, 2)
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.IbUmapSolver(graph, tier2_margin=0.0)
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.GuMapSolver(graph, grad_clamp=0.0)
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.PacmapGraphSolver(graph, adam_beta1=1.0)
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.SnapTFdpSolver(graph, max_attr_step=0.0)
         )
 
 

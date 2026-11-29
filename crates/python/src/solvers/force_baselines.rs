@@ -42,21 +42,23 @@ impl PyGemSolver {
         signature = (
             graph,
             *,
-            edge_length = StrictF64(128.0),
-            gravity = StrictF64(1.0 / 16.0),
-            t_init = StrictF64(128.0),
-            t_max = StrictF64(256.0),
-            t_min = StrictF64(3.0),
+            edge_length = StrictF64(GemConfig::default().edge_length),
+            gravity = StrictF64(GemConfig::default().gravity),
+            t_init = StrictF64(GemConfig::default().t_init),
+            t_max = StrictF64(GemConfig::default().t_max),
+            t_min = StrictF64(GemConfig::default().t_min),
             max_iterations = None,
-            oscillation_angle = StrictF64(std::f64::consts::PI),
-            rotation_angle = StrictF64(std::f64::consts::PI / 3.0),
-            oscillation_sensitivity = StrictF64(1.0 / 3.0),
+            oscillation_angle = StrictF64(GemConfig::default().oscillation_angle),
+            rotation_angle = StrictF64(GemConfig::default().rotation_angle),
+            oscillation_sensitivity = StrictF64(GemConfig::default().oscillation_sensitivity),
             rotation_sensitivity = None,
-            perturbation = StrictF64(32.0),
-            seed = StrictU64(42),
+            perturbation = StrictF64(GemConfig::default().perturbation),
+            min_dist_sq = StrictF64(GemConfig::default().min_dist_sq),
+            min_norm = StrictF64(GemConfig::default().min_norm),
+            seed = StrictU64(GemConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, edge_length=128.0, gravity=0.0625, t_init=128.0, t_max=256.0, t_min=3.0, max_iterations=None, oscillation_angle=3.141592653589793, rotation_angle=1.0471975511965976, oscillation_sensitivity=0.3333333333333333, rotation_sensitivity=None, perturbation=32.0, seed=42, dtype=None)"
+        text_signature = "(graph, *, edge_length=128.0, gravity=0.0625, t_init=128.0, t_max=256.0, t_min=3.0, max_iterations=None, oscillation_angle=3.141592653589793, rotation_angle=1.0471975511965976, oscillation_sensitivity=0.3333333333333333, rotation_sensitivity=None, perturbation=32.0, min_dist_sq=1e-12, min_norm=1e-18, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -72,11 +74,13 @@ impl PyGemSolver {
         oscillation_sensitivity: StrictF64,
         rotation_sensitivity: Option<StrictF64>,
         perturbation: StrictF64,
+        min_dist_sq: StrictF64,
+        min_norm: StrictF64,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
-        let cfg = GemConfig::new()
+        let mut cfg = GemConfig::new()
             .with_edge_length(edge_length.0)
             .with_gravity(gravity.0)
             .with_t_init(t_init.0)
@@ -89,6 +93,8 @@ impl PyGemSolver {
             .with_rotation_sensitivity(rotation_sensitivity.map(|v| v.0))
             .with_perturbation(perturbation.0)
             .with_seed(seed.0);
+        cfg.min_dist_sq = min_dist_sq.0;
+        cfg.min_norm = min_norm.0;
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
         let inner = py
@@ -192,6 +198,16 @@ fn parse_sel_fr_config(
             }
             "gravity" => cfg = cfg.with_gravity(v_any.extract::<StrictF64>()?.0),
             "theta" => theta = v_any.extract::<StrictF64>()?.0,
+            "coincident_dist_sq" => {
+                cfg = cfg.with_coincident_dist_sq(v_any.extract::<StrictF64>()?.0);
+            }
+            "coincident_perturb_dist" => {
+                cfg = cfg.with_coincident_perturb_dist(v_any.extract::<StrictF64>()?.0);
+            }
+            "bh_eps_sq" => cfg = cfg.with_bh_eps_sq(v_any.extract::<StrictF64>()?.0),
+            "gravity_anchor_limit" => {
+                cfg = cfg.with_gravity_anchor_limit(v_any.extract::<StrictUsize>()?.0);
+            }
             "seed" => cfg = cfg.with_seed(v_any.extract::<StrictU64>()?.0),
             _ => {
                 return Err(invalid_input_err(format!("unknown fr_config key {key:?}")));
@@ -213,12 +229,15 @@ fn parse_sel_fr_config(
 
 fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFdpBackend2d)> {
     let def = TFdpConfig::default();
+    let bh_def = NeighborBarnesHut::default();
     let ibfft_def = IbFftConfig::default();
     let mut backend = PyFieldRepulsionBackend::IbFft;
     let mut iterations = def.iterations;
     let mut learning_rate = def.learning_rate;
     let mut momentum = def.momentum;
-    let mut theta = NeighborBarnesHut::default().theta;
+    let mut theta = bh_def.theta;
+    let mut quadtree_max_depth = bh_def.quadtree_max_depth;
+    let mut coincident_dist_sq = bh_def.coincident_dist_sq;
     let mut alpha = def.alpha;
     let mut gamma = def.gamma;
     let mut rho_start = def.rho.start_weight;
@@ -237,6 +256,8 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
             "learning_rate" => learning_rate = v_any.extract::<StrictF64>()?.0,
             "momentum" => momentum = v_any.extract::<StrictF64>()?.0,
             "theta" => theta = v_any.extract::<StrictF64>()?.0,
+            "quadtree_max_depth" => quadtree_max_depth = v_any.extract::<StrictUsize>()?.0,
+            "coincident_dist_sq" => coincident_dist_sq = v_any.extract::<StrictF64>()?.0,
             "alpha" => alpha = v_any.extract::<StrictF64>()?.0,
             "gamma" => gamma = v_any.extract::<StrictF64>()?.0,
             "rho_start" => rho_start = v_any.extract::<StrictF64>()?.0,
@@ -262,7 +283,13 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
         .with_intervals(intervals)
         .with_min_grid_dim(min_grid_dim)
         .with_max_grid_dim(max_grid_dim);
-    let resolved_backend = build_t_fdp_backend_2d(backend, theta, ibfft)?;
+    let resolved_backend = build_t_fdp_backend_2d(
+        backend,
+        theta,
+        quadtree_max_depth,
+        coincident_dist_sq,
+        ibfft,
+    )?;
     let rho = RhoSchedule::new()
         .with_start_weight(rho_start)
         .with_end_weight(rho_end)
@@ -287,17 +314,18 @@ impl PySelLayoutSolver {
         signature = (
             graph,
             *,
-            tree_depth = StrictUsize(5),
-            pq_max_pops = StrictUsize(10),
+            tree_depth = StrictUsize(SelConfig::default().tree_depth),
+            pq_max_pops = StrictUsize(SelConfig::default().pq_max_pops),
             mapping = None,
             layout_backend = None,
-            iterations = StrictUsize(200),
-            seed = StrictU64(42),
+            iterations = StrictUsize(SelConfig::default().iterations),
+            unassigned_entropy_sentinel = StrictF64(SelConfig::default().unassigned_entropy_sentinel),
+            seed = StrictU64(SelConfig::default().seed),
             fr_config = None,
             t_fdp_config = None,
             dtype = None
         ),
-        text_signature = "(graph, *, tree_depth=5, pq_max_pops=10, mapping=None, layout_backend=None, iterations=200, seed=42, fr_config=None, t_fdp_config=None, dtype=None)"
+        text_signature = "(graph, *, tree_depth=5, pq_max_pops=10, mapping=None, layout_backend=None, iterations=200, unassigned_entropy_sentinel=100.0, seed=42, fr_config=None, t_fdp_config=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -307,6 +335,7 @@ impl PySelLayoutSolver {
         mapping: Option<PySelWeightMapping>,
         layout_backend: Option<PySelLayoutBackend>,
         iterations: StrictUsize,
+        unassigned_entropy_sentinel: StrictF64,
         seed: StrictU64,
         fr_config: Option<&Bound<'_, PyDict>>,
         t_fdp_config: Option<&Bound<'_, PyDict>>,
@@ -322,6 +351,7 @@ impl PySelLayoutSolver {
             .with_layout_backend(parsed_backend)
             .with_iterations(iterations.0)
             .with_seed(seed.0);
+        cfg.unassigned_entropy_sentinel = unassigned_entropy_sentinel.0;
         if let Some((fr_cfg, fr_b)) = fr_config.map(parse_sel_fr_config).transpose()? {
             cfg = cfg.with_fr_config(Some(fr_cfg)).with_fr_backend(fr_b);
         }
