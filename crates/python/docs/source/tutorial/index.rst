@@ -37,7 +37,7 @@ Follow these chapters in order to build your understanding:
 
 5. **3D & Non-Euclidean Manifold Layouts**
 
-   :doc:`05_3d_and_manifold_layouts` - Compute 3D and $N$-D layouts with ``Layout3d`` (``ArenaOctree3d``) and ``LayoutNd``, and optimize non-Euclidean embeddings on Poincaré, Lorentz, spherical, and torus manifolds using ``ManifoldLayout2d`` and ``ManifoldKind``.
+   :doc:`05_3d_and_manifold_layouts` - Compute 3D and :math:`N`-D layouts with ``Layout3d`` (``ArenaOctree3d``) and ``LayoutNd``, and optimize non-Euclidean embeddings on Poincaré, Lorentz, spherical, and torus manifolds using ``ManifoldLayout2d`` and ``ManifoldKind``.
 
 6. **Post-Processing: Overlap Removal & Edge Bundling**
 

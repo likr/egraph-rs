@@ -8,11 +8,11 @@ Coordinate Initialization (``LayoutGenerator``)
 
 ``egraph`` separates coordinate buffers (``Layout2d``, ``Layout3d``, ``LayoutNd``) from layout initializers. Each initializer implements ``generate()`` and supports ``target=TargetKind.Layout2d | TargetKind.Layout3d | TargetKind.LayoutNd`` and ``dtype=Dtype.Float64 | Dtype.Float32``:
 
-* **Classical MDS** (:class:`egraph.ClassicalMds`, :func:`egraph.classical_mds_2d`): Exact all-pairs shortest-path MDS for small graphs.
-* **PivotMDS** (:class:`egraph.PivotMds`, :func:`egraph.pivot_mds_init`): Scalable landmark-based MDS using MaxMin shortest-path pivots.
-* **High-Dimensional Embedding** (:class:`egraph.Hde`, :func:`egraph.hde`): Projects high-dimensional BFS distances onto principal axes.
-* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding derived from symmetric normalized Laplacian eigenpairs.
-* **Koren Spectral Drawing** (:class:`egraph.KorenSpectral`, :func:`egraph.koren_spectral_init`): Degree-normalized Laplacian eigenvectors.
+* **Classical MDS** (:class:`egraph.ClassicalMds`, :func:`egraph.classical_mds_2d`): Exact all-pairs shortest-path MDS for small graphs (Torgerson, 1952).
+* **PivotMDS** (:class:`egraph.PivotMds`, :func:`egraph.pivot_mds_init`): Scalable landmark-based MDS using MaxMin shortest-path pivots (Brandes & Pich, 2006).
+* **High-Dimensional Embedding** (:class:`egraph.Hde`, :func:`egraph.hde`): Projects high-dimensional BFS distances onto principal axes (Harel & Koren, 2004).
+* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding derived from symmetric normalized Laplacian eigenpairs (Onoue, 2025).
+* **Koren Spectral Drawing** (:class:`egraph.KorenSpectral`, :func:`egraph.koren_spectral_init`): Degree-normalized Laplacian eigenvectors (Koren, 2005).
 
 .. testcode:: python
 
@@ -42,9 +42,9 @@ Stress Majorization, Kamada–Kawai, and Maxent-Stress
 
 Iterative stress solvers refine initial coordinates by minimizing weighted graph-theoretic stress:
 
-* :class:`egraph.StressMajorizationSolver`: Supports ``backend=eg.StressMajorizationBackend.Auto | EuclideanPcg | GeodesicGradient``.
-* :class:`egraph.KamadaKawaiSolver`: Spring-energy minimization suitable for small and tree-like graphs.
-* :class:`egraph.MaxentStressSolver`: Balances stress with maximum-entropy repulsion via ``backend=eg.ForceBackend.Auto | BarnesHut | Exact``.
+* :class:`egraph.StressMajorizationSolver`: Supports ``backend=eg.StressMajorizationBackend.Auto | EuclideanPcg | GeodesicGradient`` (Gansner et al., 2004).
+* :class:`egraph.KamadaKawaiSolver`: Spring-energy minimization suitable for small and tree-like graphs (Kamada & Kawai, 1989).
+* :class:`egraph.MaxentStressSolver`: Balances stress with maximum-entropy repulsion via ``backend=eg.ForceBackend.Auto | BarnesHut | Exact`` (Gansner et al., 2013).
 
 .. testcode:: python
 
@@ -158,5 +158,5 @@ Next Steps
 ----------
 
 * :doc:`03_force_and_neighborhood_layouts` - Explore force-directed and neighborhood-preserving solvers
-* :doc:`05_3d_and_manifold_layouts` - Run MDS and SGD on 3D, $N$-D, and non-Euclidean manifolds
+* :doc:`05_3d_and_manifold_layouts` - Run MDS and SGD on 3D, :math:`N`-D, and non-Euclidean manifolds
 * :doc:`../reference/paper_mapping` - Review literature references for each solver

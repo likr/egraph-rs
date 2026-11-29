@@ -3,7 +3,7 @@ tsNET Neighborhood Layouts (``TsNetSolver``)
 
 This example demonstrates the published :class:`egraph.TsNetSolver` constructors and typed :class:`egraph.TsNetBackend` selectors:
 
-* ``TsNetSolver.from_graph_partial_bfs`` for direct partial-BFS $k$-NN construction (Meidiana et al., 2025)
+* ``TsNetSolver.from_graph_partial_bfs`` for direct partial-BFS :math:`k`-NN construction (Meidiana et al., 2025)
 * ``TsNetSolver.from_knn`` paired with :func:`egraph.partial_bfs_knn`
 * ``TsNetSolver.from_probabilities_with_stages`` paired with :func:`egraph.compute_knn_probabilities` and custom :class:`egraph.TsNetStage` schedules
 
@@ -46,8 +46,8 @@ Partial-BFS ``from_graph_partial_bfs`` and ``TsNetBackend.Auto``
 
     tsNET partial-BFS status: SolverStatus.Completed
 
-Custom $k$-NN (``from_knn``) and Stage Schedules (``from_probabilities_with_stages``)
--------------------------------------------------------------------------------------
+Custom :math:`k`-NN (``from_knn``) and Stage Schedules (``from_probabilities_with_stages``)
+-------------------------------------------------------------------------------------------
 
 .. testcode:: python
 

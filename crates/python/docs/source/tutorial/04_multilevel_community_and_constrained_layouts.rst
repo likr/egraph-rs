@@ -8,12 +8,12 @@ Community Detection & Graph Coarsening
 
 ``egraph`` provides five zero-copy community/clustering routines returning typed Result objects with a ``uint32`` ``.labels`` array:
 
-* :func:`egraph.louvain_communities`: Louvain modularity optimization.
-* :func:`egraph.leiden_communities`: Leiden clustering with :class:`egraph.LeidenObjective` (``Modularity`` or ``Cpm``).
-* :func:`egraph.spectral_clustering`: Normalized spectral clustering.
-* :func:`egraph.label_propagation`: Near-linear-time label propagation.
-* :func:`egraph.kmeans_plus_plus`: $k$-means++ clustering on coordinate matrices.
-* :func:`egraph.coarsen_graph`: Contracts a graph according to community labels.
+* :func:`egraph.louvain_communities`: Louvain modularity optimization (Blondel et al., 2008).
+* :func:`egraph.leiden_communities`: Leiden clustering with :class:`egraph.LeidenObjective` (``Modularity`` or ``Cpm``) (Traag et al., 2019).
+* :func:`egraph.spectral_clustering`: Normalized spectral clustering (Ng et al., 2001).
+* :func:`egraph.label_propagation`: Near-linear-time label propagation (Raghavan et al., 2007).
+* :func:`egraph.kmeans_plus_plus`: :math:`k`-means++ clustering on coordinate matrices (Arthur & Vassilvitskii, 2007).
+* :func:`egraph.coarsen_graph`: Contracts a graph according to community labels (Walshaw, 2003).
 
 .. testcode:: python
 
@@ -43,11 +43,11 @@ Backbone, Structural Entropy, Group-in-a-Box, and Cluster Refinement
 
 Use these published solvers to reveal community structure and hairball backbones:
 
-* :class:`egraph.BackboneSolver`: Quadrilateral Simmelian backbone layout with :class:`egraph.BackboneLayoutMode` (``StressMajorization``, ``Sgd``).
-* :class:`egraph.SelLayoutSolver`: Structural Entropy Layout with :class:`egraph.SelWeightMapping` and :class:`egraph.SelLayoutBackend`.
-* :class:`egraph.GroupInABoxSolver`: Partitions the canvas into cluster boxes using :class:`egraph.GibBoxLayoutMode` (``SquarifiedTreemap``, ``ForceDirected``) and :class:`egraph.GibIntraLayoutMode` (``Fr``, ``SgdFull``, ``YifanHu``).
-* :class:`egraph.ClusterRefineSolver`: Post-layout cluster tightening using :class:`egraph.ClusterRefineMethod` (``Kmeans``, ``Hac``).
-* :func:`egraph.squarified_treemap`: Standalone squarified treemap rectangle packing.
+* :class:`egraph.BackboneSolver`: Quadrilateral Simmelian backbone layout with :class:`egraph.BackboneLayoutMode` (``StressMajorization``, ``Sgd``) (Nocaj et al., 2015).
+* :class:`egraph.SelLayoutSolver`: Structural Entropy Layout with :class:`egraph.SelWeightMapping` and :class:`egraph.SelLayoutBackend` (Xue et al., 2025).
+* :class:`egraph.GroupInABoxSolver`: Partitions the canvas into cluster boxes using :class:`egraph.GibBoxLayoutMode` (``SquarifiedTreemap``, ``ForceDirected``) and :class:`egraph.GibIntraLayoutMode` (``Fr``, ``SgdFull``, ``YifanHu``) (Rodrigues et al., 2011).
+* :class:`egraph.ClusterRefineSolver`: Post-layout cluster tightening using :class:`egraph.ClusterRefineMethod` (``Kmeans``, ``Hac``) (Cai et al., 2024).
+* :func:`egraph.squarified_treemap`: Standalone squarified treemap rectangle packing (Bruls et al., 2000).
 
 .. testcode:: python
 
@@ -126,6 +126,6 @@ For directed graphs, combine cycle removal, transitive reduction, layer assignme
 Next Steps
 ----------
 
-* :doc:`05_3d_and_manifold_layouts` - Explore 3D, $N$-D, and non-Euclidean manifolds
+* :doc:`05_3d_and_manifold_layouts` - Explore 3D, :math:`N`-D, and non-Euclidean manifolds
 * :doc:`06_postprocessing_overlap_and_bundling` - Apply overlap removal and edge bundling
 * :doc:`07_quality_evaluation_and_visualization` - Evaluate cluster quality and render plots

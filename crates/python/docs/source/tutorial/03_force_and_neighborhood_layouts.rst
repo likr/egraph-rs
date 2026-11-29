@@ -8,12 +8,12 @@ Force-Directed and Multilevel Solvers
 
 ``egraph`` provides six published force-directed solvers with typed backend enums:
 
-* :class:`egraph.ForceAtlas2Solver`: Continuous force-directed layout with ``backend=eg.ForceBackend.Auto | Exact | BarnesHut``.
-* :class:`egraph.YifanHuSolver`: Multilevel coarsening + Barnes–Hut force layout (``backend=eg.ForceBackend``).
-* :class:`egraph.LinLogSolver`: $(a, r)$-PolyLog energy model with :class:`egraph.LinLogRepulsion` (``EdgeRepulsion``, ``NodeRepulsion``).
-* :class:`egraph.FruchtermanReingoldSolver`: Classic spring-embedder supporting :class:`egraph.FrBackend` (``Auto``, ``Exact``, ``BarnesHut``, ``Grid``).
-* :class:`egraph.GemSolver`: Adaptive local-temperature force layout (``Layout2d``).
-* :class:`egraph.GripSolver`: Multilevel filtration placement (``Layout2d``).
+* :class:`egraph.ForceAtlas2Solver`: Continuous force-directed layout with ``backend=eg.ForceBackend.Auto | Exact | BarnesHut`` (Jacomy et al., 2014).
+* :class:`egraph.YifanHuSolver`: Multilevel coarsening + Barnes–Hut force layout (``backend=eg.ForceBackend``) (Hu, 2005).
+* :class:`egraph.LinLogSolver`: :math:`(a, r)`-PolyLog energy model with :class:`egraph.LinLogRepulsion` (``EdgeRepulsion``, ``NodeRepulsion``) (Noack, 2007).
+* :class:`egraph.FruchtermanReingoldSolver`: Classic spring-embedder supporting :class:`egraph.FrBackend` (``Auto``, ``Exact``, ``BarnesHut``, ``Grid``) (Fruchterman & Reingold, 1991).
+* :class:`egraph.GemSolver`: Adaptive local-temperature force layout (``Layout2d``) (Frick et al., 1995).
+* :class:`egraph.GripSolver`: Multilevel filtration placement (``Layout2d``) (Gajer & Kobourov, 2002).
 
 .. testcode:: python
 
@@ -64,7 +64,7 @@ tsNET Neighborhood Layouts (``TsNetSolver``)
 
 :class:`egraph.TsNetSolver` preserves local graph neighborhoods via Kullback–Leibler divergence minimization across :class:`egraph.TsNetBackend` (``Auto``, ``Auto2d``, ``Auto3d``, ``FitFft``, ``LinearFft``, ``BarnesHut``, ``Exact``):
 
-* ``TsNetSolver.from_graph_partial_bfs(graph, k=..., uniform_perplexity=..., backend=...)``: Builds partial-BFS $k$-NN distances directly from a graph (Meidiana et al., 2025).
+* ``TsNetSolver.from_graph_partial_bfs(graph, k=..., uniform_perplexity=..., backend=...)``: Builds partial-BFS :math:`k`-NN distances directly from a graph (Meidiana et al., 2025).
 * ``TsNetSolver.from_knn(knn, ...)``: Uses a precomputed :class:`egraph.KnnGraph` (e.g., from :func:`egraph.partial_bfs_knn`).
 * ``TsNetSolver.from_probabilities(probs, ...)``: Uses precomputed :class:`egraph.SparseProbabilities` (e.g., from :func:`egraph.compute_knn_probabilities`).
 
@@ -115,11 +115,11 @@ t-FDP, ibUMAP, GUMAP, and Sampling-Based Neighbor Embeddings
 
 For fast neighborhood-preserving layouts on medium to large graphs, use:
 
-* :class:`egraph.TFdpSolver`: Bounded Student-$t$ attraction with ``backend=eg.FieldRepulsionBackend.Auto | IbFft | BarnesHut | Exact``.
-* :class:`egraph.IbUmapSolver`: Interpolation-based UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)`` using :func:`egraph.compute_fuzzy_simplicial_set`.
-* :class:`egraph.GuMapSolver`: Partial-BFS UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)``.
-* :class:`egraph.SnapTFdpSolver`: Sparse negative-sampling Student-$t$ layout.
-* :class:`egraph.LargeVisSolver`, :class:`egraph.DrGraphSolver`, and :class:`egraph.GraphCneSolver` (with :class:`egraph.GraphCneObjective` ``InfoNce`` / ``NegTSne``).
+* :class:`egraph.TFdpSolver`: Bounded Student-:math:`t` attraction with ``backend=eg.FieldRepulsionBackend.Auto | IbFft | BarnesHut | Exact`` (Zhong et al., 2024).
+* :class:`egraph.IbUmapSolver`: Interpolation-based UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)`` using :func:`egraph.compute_fuzzy_simplicial_set` (Chen et al., 2026).
+* :class:`egraph.GuMapSolver`: Partial-BFS UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)`` (Meidiana & Hong, 2025).
+* :class:`egraph.SnapTFdpSolver`: Sparse negative-sampling Student-:math:`t` layout (Chen et al., 2026).
+* :class:`egraph.LargeVisSolver` (Tang et al., 2016), :class:`egraph.DrGraphSolver` (Zhu et al., 2021), and :class:`egraph.GraphCneSolver` with :class:`egraph.GraphCneObjective` (``InfoNce``: Böhm et al., 2025; ``NegTSne``: Böhm et al., 2022).
 
 .. testcode:: python
 
@@ -130,7 +130,7 @@ For fast neighborhood-preserving layouts on medium to large graphs, use:
     fuzzy = eg.compute_fuzzy_simplicial_set(knn)
 
     solvers = [
-        eg.TFdpSolver(lesmis, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42),
+        eg.TFdpSolver(lesmis, alpha=0.1, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42),
         eg.IbUmapSolver.from_knn(knn, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42),
         eg.IbUmapSolver.from_fuzzy_set(fuzzy, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42),
         eg.GuMapSolver.from_knn(knn, iterations=30, seed=42),

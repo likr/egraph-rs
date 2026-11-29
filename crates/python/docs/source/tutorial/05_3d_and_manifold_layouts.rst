@@ -1,10 +1,10 @@
 3D and Non-Euclidean Manifold Layouts
 ======================================
 
-This chapter covers 3D and $N$-dimensional Euclidean coordinate buffers as well as non-Euclidean Riemannian manifold layouts on hyperbolic, spherical, and periodic torus surfaces.
+This chapter covers 3D and :math:`N`-dimensional Euclidean coordinate buffers as well as non-Euclidean Riemannian manifold layouts on hyperbolic, spherical, and periodic torus surfaces.
 
-Euclidean 3D (``Layout3d`` + ``ArenaOctree3d``) and $N$-D (``LayoutNd``)
-------------------------------------------------------------------------
+Euclidean 3D (``Layout3d`` + ``ArenaOctree3d``) and :math:`N`-D (``LayoutNd``)
+------------------------------------------------------------------------------
 
 Pass explicit ``target=eg.TargetKind.Layout3d`` or ``target=eg.TargetKind.LayoutNd`` when constructing multi-space solvers:
 
@@ -49,10 +49,10 @@ Non-Euclidean Manifolds (``ManifoldLayout2d`` + ``ManifoldKind``)
 
 :class:`egraph.ManifoldLayout2d` supports four Riemannian geometries selected via :class:`egraph.ManifoldKind`:
 
-* ``ManifoldKind.HyperbolicPoincare``: Poincaré hyperbolic disk ($\|x\| < 1$).
-* ``ManifoldKind.HyperbolicLorentz``: Lorentz hyperboloid with ``to_poincare_layout()`` projection.
-* ``ManifoldKind.Spherical``: Unit sphere $S^2$ in ``(longitude, colatitude)`` coordinates.
-* ``ManifoldKind.Torus2d``: Flat periodic 2D torus $[0, 1)^2$ with ``torus_auto_pan(graph)``.
+* ``ManifoldKind.HyperbolicPoincare``: Poincaré hyperbolic disk (:math:`\|x\| < 1`) (Nickel & Kiela, 2017).
+* ``ManifoldKind.HyperbolicLorentz``: Lorentz hyperboloid with ``to_poincare_layout()`` projection (Nickel & Kiela, 2018).
+* ``ManifoldKind.Spherical``: Unit sphere :math:`S^2` in ``(longitude, colatitude)`` coordinates (Kobourov & Wampler, 2005).
+* ``ManifoldKind.Torus2d``: Flat periodic 2D torus :math:`[0, 1)^2` with ``torus_auto_pan(graph)`` (Chen et al., 2020).
 
 Pass ``target=eg.TargetKind.Manifold2d`` to manifold-capable solvers (``SgdSolver``, ``StressMajorizationSolver``, ``KamadaKawaiSolver``, ``FruchtermanReingoldSolver``, ``TsNetSolver``, ``GuMapSolver``), and evaluate geometry-aware quality with :func:`egraph.geodesic_distortion` and manifold crossing counters:
 

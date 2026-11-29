@@ -8,7 +8,7 @@ Node Overlap Removal
 
 ``egraph`` implements four published overlap removal methods plus exact VPSC rectangle projection:
 
-* :class:`egraph.PrismOverlapRemoval`: $O(N \log N)$ Delaunay proximity-stress solver (Gansner & Hu, 2010).
+* :class:`egraph.PrismOverlapRemoval`: :math:`O(N \log N)` Delaunay proximity-stress solver (Gansner & Hu, 2010).
 * :class:`egraph.GTreeOverlapRemoval`: Proximity-MST overlap removal (Nachmanson et al., 2016).
 * :class:`egraph.ForbidOverlapRemoval`: Fast Overlap Removal By SGD with :class:`egraph.ForbidVariant` (``SparseForbid``, ``Forbid``, ``ForbidPrime``) (Giovannangeli et al., 2023).
 * :class:`egraph.PfsPrimeOverlapRemoval`: Scan-line PFS' ``LayoutTransform`` using ``.apply(layout)`` (Hayashi et al., 1998).

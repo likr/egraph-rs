@@ -22,7 +22,7 @@ v6 Solvers & Workflows
 
 * :doc:`tsnet_layouts` - tsNET layouts via ``TsNetSolver.from_graph_partial_bfs``, ``from_knn``, and ``from_probabilities_with_stages`` with ``TsNetBackend``
 * :doc:`unified_force_models` - ``TFdpSolver``, ``IbUmapSolver``, ``GuMapSolver``, ``SnapTFdpSolver``, ``ForceAtlas2Solver``, and ``YifanHuSolver``
-* :doc:`prism_overlap_removal` - $O(N \log N)$ Delaunay PRISM overlap removal and ``prism_distortion``
+* :doc:`prism_overlap_removal` - :math:`O(N \log N)` Delaunay PRISM overlap removal and ``prism_distortion``
 * :doc:`fdeb` - Cooperative Force-Directed Edge Bundling (``EdgePolylines`` + ``FdebSolver``)
 * :doc:`manifold_layouts` - Non-Euclidean ``ManifoldLayout2d`` (Poincaré Hyperbolic, Lorentz Hyperboloid, Spherical, Torus)
 

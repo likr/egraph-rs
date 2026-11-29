@@ -125,4 +125,4 @@ Next Steps
 
 * :doc:`../examples/index` - Explore standalone examples and interactive Colab notebooks
 * :doc:`../reference/paper_mapping` - Review literature citations for all algorithms and metrics
-* :doc:`../api/quality_metrics` - Full quality metrics API reference
+* :doc:`../api/metrics/index` - Full quality metrics API reference

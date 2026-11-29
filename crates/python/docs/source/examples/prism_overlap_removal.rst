@@ -1,7 +1,7 @@
 PRISM Overlap Removal (``PrismOverlapRemoval``)
 ===============================================
 
-This example demonstrates $O(N \log N)$ Delaunay PRISM overlap removal using :class:`egraph.PrismOverlapRemoval` and distortion evaluation via :func:`egraph.prism_distortion`.
+This example demonstrates :math:`O(N \log N)` Delaunay PRISM overlap removal using :class:`egraph.PrismOverlapRemoval` and distortion evaluation via :func:`egraph.prism_distortion`.
 
 Removing Circular & Rectangular Overlaps
 ----------------------------------------

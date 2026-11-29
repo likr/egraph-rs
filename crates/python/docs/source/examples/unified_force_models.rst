@@ -13,10 +13,10 @@ This example demonstrates the published force-directed and neighborhood-preservi
     edges = [(i, (i + 1) % 12) for i in range(12)] + [(0, 6), (3, 9)]
     graph = eg.CsrGraph.from_edges(12, edges)
 
-    # Bounded Student-t FDP (ibFFT backend)
+    # Bounded Student-t FDP (Zhong et al., 2024; ibFFT backend)
     l_tfdp = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
     eg.TFdpSolver(
-        graph, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42
+        graph, alpha=0.1, backend=eg.FieldRepulsionBackend.IbFft, iterations=30, seed=42
     ).run(l_tfdp)
     assert l_tfdp.is_all_finite()
 

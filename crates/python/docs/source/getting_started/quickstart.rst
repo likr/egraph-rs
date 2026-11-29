@@ -81,6 +81,7 @@ You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, includi
     layout_f32 = eg.pivot_mds_init(graph, num_pivots=6, seed=42, dtype=eg.Dtype.Float32)
     tfdp = eg.TFdpSolver(
         graph,
+        alpha=0.1,
         backend=eg.FieldRepulsionBackend.IbFft,
         iterations=50,
         seed=42,

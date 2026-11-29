@@ -1,15 +1,14 @@
-Dataset Module
-==============
+Datasets & Synthetic Generators
+===============================
 
-Built-in benchmark graph catalog, CSR CSV parsing helpers, and deterministic synthetic graph generators.
+Built-in benchmark graph catalog, CSR CSV parser, and deterministic synthetic graph generators for Euclidean, community, DAG, and non-Euclidean topologies.
+
+Catalog & Loaders
+-----------------
 
 .. autoclass:: egraph.DatasetInfo
    :members:
    :undoc-members:
-   :show-inheritance:
-
-Catalog & Loaders
------------------
 
 .. autofunction:: egraph.list_datasets
 .. autofunction:: egraph.dataset_catalog

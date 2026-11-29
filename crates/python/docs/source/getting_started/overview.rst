@@ -1,59 +1,44 @@
 Overview
 ========
 
-**egraph** is a high-performance, strictly single-threaded Python library for graph visualization and layout algorithms, powered by a pure CPU Rust core.
+**egraph** is a fast, deterministic, strictly single-threaded Python library for graph visualization and layout computation, powered by a pure CPU Rust core.
 
-What is egraph v6?
+Mental Model: Data vs. Computation
+----------------------------------
+
+``egraph`` v6 separates **data containers** from **algorithms** so you can chain initializers, iterative solvers, post-processing passes, and quality metrics on the same zero-copy buffers without conversion overhead:
+
+1. **Graph (``CsrGraph``)**: Compact ``uint32`` Compressed Sparse Row topology with optional ``Dtype.Float64`` or ``Dtype.Float32`` edge weights. Import directly from edge lists, NumPy CSR arrays, built-in benchmark datasets, or ``egraph.interop`` (SciPy CSR, NetworkX, python-igraph).
+2. **Coordinate Buffer (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``)**: Contiguous Structure-of-Arrays coordinate memory exposing zero-copy NumPy views via ``coords(copy=False)``.
+3. **Layout Generator (``generate()``)**: Fast one-shot algebraic or spectral initializers (``PivotMds``, ``ClassicalMds``, ``Hde``, ``RdMds``, ``KorenSpectral``, ``SfcLayout``) producing a starting layout buffer.
+4. **Iterative Solver (``step()`` / ``run_steps(k)`` / ``run()``)**: Cooperative solvers that refine coordinates in place—spanning stress/SGD, force-directed, neighborhood-preserving, multilevel, community/backbone, overlap removal, and edge bundling algorithms.
+5. **Quality Evaluation (``evaluate_metrics`` -> ``MetricReport``)**: Selective computation of published stress, neighborhood, crossing, aesthetic, overlap, and cluster-validity metrics using typed ``MetricTarget`` selectors.
+
+Key Design Principles
+---------------------
+
+* **Zero-copy CSR / SoA buffers**: No per-node Python object allocations inside Rust inner loops; keep node labels and visual attributes in standard Python lists or NumPy arrays.
+* **Strictly single-threaded & deterministic**: Explicit ``seed`` parameters (``seed=42`` default) produce reproducible layouts across Native Rust, Python, WebAssembly, and ``egraph-cli``.
+* **Typed enums & fail-fast validation**: Every target space (``TargetKind``), scalar type (``Dtype``), manifold geometry (``ManifoldKind``), repulsion backend (``TsNetBackend``, ``FieldRepulsionBackend``, ``ForceBackend``, ``FrBackend``, ``StressMajorizationBackend``), schedule, and metric target uses a native Rust-backed enum class. Incompatible options raise structured ``EgraphError`` exceptions immediately.
+* **2D, 3D, :math:`N`-D & Non-Euclidean Support**: Pass ``target=TargetKind.Layout3d``, ``target=TargetKind.LayoutNd``, or ``target=TargetKind.Manifold2d`` to multi-space solvers to optimize on 3D Euclidean space (with ``ArenaOctree3d``), :math:`N`-D Euclidean space, or Riemannian manifolds (Poincaré disk, Lorentz hyperboloid, sphere :math:`S^2`, and periodic 2D torus).
+
+Algorithm Families
 ------------------
 
-egraph v6 provides a unified, zero-copy toolkit for:
+* **Initializers**: ``ClassicalMds`` (Torgerson, 1952), ``PivotMds`` (Brandes & Pich, 2006), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2025), ``KorenSpectral`` (Koren, 2005), and ``SfcLayout`` (Muelder & Ma, 2008).
+* **Stress & SGD**: ``StressMajorizationSolver`` (Gansner et al., 2004), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), and ``SgdSolver`` (``full`` and ``random_pair``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``omega``, Onoue, 2025).
+* **Force-Directed & Multilevel**: ``ForceAtlas2Solver`` (Jacomy et al., 2014), ``YifanHuSolver`` (Hu, 2005), ``FruchtermanReingoldSolver`` (Fruchterman & Reingold, 1991), ``LinLogSolver`` (Noack, 2007), ``GemSolver`` (Frick et al., 1995), and ``GripSolver`` (Gajer & Kobourov, 2002).
+* **Neighborhood-Preserving & Embeddings**: ``TsNetSolver`` (Kruiger et al., 2017; Linderman et al., 2019; Meidiana et al., 2025), ``TFdpSolver`` (Zhong et al., 2024), ``IbUmapSolver`` (Chen et al., 2026), ``GuMapSolver`` (Meidiana & Hong, 2025), ``SnapTFdpSolver`` (Chen et al., 2026), ``LargeVisSolver`` (Tang et al., 2016), ``DrGraphSolver`` (Zhu et al., 2021), and ``GraphCneSolver`` (Böhm et al., 2022; Böhm et al., 2025).
+* **Community, Backbone & Constraints**: ``louvain_communities`` (Blondel et al., 2008), ``leiden_communities`` (Traag et al., 2019), ``spectral_clustering`` (Ng et al., 2001), ``label_propagation`` (Raghavan et al., 2007), ``kmeans_plus_plus`` (Arthur & Vassilvitskii, 2007), ``BackboneSolver`` (Nocaj et al., 2015), ``SelLayoutSolver`` (Xue et al., 2025), ``GroupInABoxSolver`` (Rodrigues et al., 2011), ``ClusterRefineSolver`` (Cai et al., 2024), DAG layering (Gansner et al., 1993), transitive reduction (Aho et al., 1972), and VPSC separation constraints (Dwyer et al., 2006).
+* **Post-Processing & Edge Routing**: ``PrismOverlapRemoval`` (Gansner & Hu, 2010), ``GTreeOverlapRemoval`` (Nachmanson et al., 2016), ``ForbidOverlapRemoval`` (Giovannangeli et al., 2023), ``PfsPrimeOverlapRemoval`` (Hayashi et al., 1998), and ``EdgePolylines`` + ``FdebSolver`` (Holten & van Wijk, 2009).
 
-* **Zero-copy CSR & SoA structures** - ``CsrGraph`` (``u32`` CSR topology + optional ``Dtype.Float64`` / ``Dtype.Float32`` weights), ``Layout2d``, ``Layout3d``, ``LayoutNd`` (``.dims``), ``ManifoldLayout2d``, and ``EdgePolylines``
-* **3D / N-D spatial engine** - ``Layout3d``, ``ArenaOctree3d``, ``DynamicKdTree``, explicit ``target=TargetKind.Layout3d`` / ``TargetKind.LayoutNd`` solvers, and $N$-D quality metrics
-* **Non-Euclidean geometries** - Poincaré disk (``ManifoldKind.HyperbolicPoincare``), Lorentz hyperboloid (``ManifoldKind.HyperbolicLorentz`` + ``to_poincare_layout()``), spherical surface (``ManifoldKind.Spherical``), and 2D torus (``ManifoldKind.Torus2d`` + ``torus_auto_pan()``) with physical metric scaling (``metric()``, ``scale``, ``aspect``, ``rescale_geodesic()``) and ``target=TargetKind.Manifold2d`` solvers
-* **Ecosystem interoperability** - ``egraph.interop`` conversions for SciPy CSR matrices, NetworkX graphs, and python-igraph (including ``to_igraph`` and 2D/$N$-D/manifold ``to_networkx``)
-* **Published layout solvers & generators** - ``StressMajorizationSolver``, ``KamadaKawaiSolver``, ``MaxentStressSolver``, ``SgdSolver`` (``full``, ``random_pair``, ``ortmann_sparse_stress``, ``omega``), ``ForceAtlas2Solver``, ``YifanHuSolver``, ``LinLogSolver``, ``FruchtermanReingoldSolver``, ``GemSolver``, ``GripSolver``, ``TsNetSolver`` (``from_graph_partial_bfs``, ``from_knn``, ``from_probabilities``, ``from_probabilities_with_stages``), ``TFdpSolver``, ``IbUmapSolver`` (``from_knn``, ``from_fuzzy_set``), ``GuMapSolver`` (``from_knn``, ``from_fuzzy_set``), ``SnapTFdpSolver``, ``LargeVisSolver``, ``DrGraphSolver``, ``GraphCneSolver``, ``BackboneSolver``, ``SelLayoutSolver``, ``GroupInABoxSolver``, ``ClusterRefineSolver``, ``LayoutGenerator`` classes (``ClassicalMds``, ``PivotMds``, ``Hde``, ``RdMds``, ``KorenSpectral``), overlap removal (``PrismOverlapRemoval``, ``GTreeOverlapRemoval``, ``ForbidOverlapRemoval``, ``PfsPrimeOverlapRemoval``), DAG layering & VPSC constraints, and ``EdgePolylines`` + ``FdebSolver``
-* **Community detection & datasets** - 5 typed zero-copy Result classes (``LouvainResult``, ``LeidenResult``, ``KMeansResult``, ``LabelPropagationResult``, ``SpectralClusteringResult``), ``list_datasets``, and 7 synthetic generators
-* **Selective quality evaluation (``MetricReport``) & ``EgraphError``** - ``evaluate_metrics`` with ``MetricTarget`` selectors for Scale-Normalized Stress (``SNS``), ``geodesic_distortion``, sweep-line & manifold crossings, ``NP1``/``NP2``, ``PRISM`` distortion, ``NOR``, ``sprawlter_nn``, Eades et al. (2017) ``S_RNG``/``S_GG`` (``drng_preservation``/``dgg_preservation``), cluster separation measures, and structured ``EgraphError(ValueError)`` exceptions
-
-See :doc:`../reference/paper_mapping` for the complete algorithm-to-literature mapping across Rust, Python, and WebAssembly/TypeScript.
-
-Key Features
-------------
-
-Zero-Copy & Single-Threaded Execution
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-egraph v6 eliminates per-node host object allocations and threading non-determinism:
-
-* **Flat CSR / SoA buffers**: ``CsrGraph`` stores compact ``u32`` arrays and ``Layout2d.coords(copy=False)`` / ``Layout3d.coords(copy=False)`` / ``LayoutNd.coords(copy=False)`` expose direct NumPy views
-* **Target-checked cooperative stepping**: All iterative solvers implement ``step(target)``, ``run_steps(target, k)``, and ``run(target)`` with explicit typed ``TargetKind`` validation (``TargetKind.Layout2d``, ``TargetKind.Layout3d``, ``TargetKind.LayoutNd``, ``TargetKind.Manifold2d``) and ``SolverStatus`` progress states
-* **Typed enums instead of string modes**: Every backend, target, manifold kind, dtype, schedule, and metric selector uses a native Rust-backed enum class (``TsNetBackend``, ``FieldRepulsionBackend``, ``ForceBackend``, ``FrBackend``, ``StressMajorizationBackend``, ``Dtype``, ``ManifoldKind``, ``MetricTarget``, etc.)
-* **Deterministic RNG**: Seeded execution (``seed=42`` default) ensures reproducible layouts across Native Rust, Python, WebAssembly, and ``egraph-cli``
-
-Layout Solvers
-^^^^^^^^^^^^^^
-
-* **Stress & SGD Solvers**: ``StressMajorizationSolver`` (``StressMajorizationBackend.Auto | EuclideanPcg | GeodesicGradient``), ``KamadaKawaiSolver``, ``MaxentStressSolver``, and ``SgdSolver`` (``full``, ``random_pair``, ``ortmann_sparse_stress`` with ``OrtmannPivotStrategy``, ``omega``) with ``SgdScheduleKind`` schedules
-* **Force-Directed & Multilevel Solvers**: ``ForceAtlas2Solver``, ``YifanHuSolver``, ``LinLogSolver`` (``LinLogRepulsion``), ``FruchtermanReingoldSolver`` (``FrBackend.Auto | Exact | BarnesHut | Grid``), ``GemSolver``, ``GripSolver``, ``BackboneSolver``, ``SelLayoutSolver``, ``GroupInABoxSolver``, and ``ClusterRefineSolver``
-* **Neighborhood & Embedding Solvers**: ``TsNetSolver`` (``from_graph_partial_bfs``, ``from_knn``, ``from_probabilities``, ``from_probabilities_with_stages`` across ``TsNetBackend.Auto | FitFft | LinearFft | BarnesHut | Exact``), ``TFdpSolver`` and ``IbUmapSolver`` (``from_knn``, ``from_fuzzy_set`` across ``FieldRepulsionBackend.Auto | IbFft | BarnesHut | Exact``), ``GuMapSolver`` (``from_knn``, ``from_fuzzy_set``), ``SnapTFdpSolver``, ``LargeVisSolver``, ``DrGraphSolver``, and ``GraphCneSolver`` (``GraphCneObjective``)
-* **Initializers, Overlap Removal, Routing & Constraints**: ``ClassicalMds``, ``PivotMds``, ``Hde``, ``RdMds``, ``KorenSpectral``, ``PrismOverlapRemoval``, ``GTreeOverlapRemoval``, ``ForbidOverlapRemoval`` (``ForbidVariant.SparseForbid | Forbid | ForbidPrime``), ``PfsPrimeOverlapRemoval`` (``.apply(layout)``), ``remove_cycles``, ``transitive_reduction``, ``assign_layers`` (``LayeringMethod``), ``SeparationConstraint`` / ``project_layout_axis`` (``LayoutAxis``), and ``EdgePolylines`` + ``FdebSolver(polylines)``
-
-Quality Metrics
-^^^^^^^^^^^^^^^
-
-Evaluate layouts selectively without wasted computation using ``evaluate_metrics`` (returning :class:`egraph.MetricReport`) with :class:`egraph.MetricTarget` selectors:
-
-* **Scale-Normalized Stress (``SNS``) & Geodesic Distortion** - Closed-form optimal-scale stress and ``geodesic_distortion`` on manifolds
-* **Edge Crossings** - Bentley-Ottmann sweep-line exact count, crossing angle, crosslessness, plus torus, spherical, and hyperbolic geodesic crossings
-* **Neighborhood & Shape Preservation** - ``StaticKdTree``-accelerated 1-hop (``NP1``) and 2-hop (``NP2``), ``drng_preservation``, ``dgg_preservation``, ``gabriel_graph_property``, and ``node_resolution``
-* **Cluster & Overlap Fidelity** - ``prism_distortion``, ``nor_metrics``, ``sprawlter_nn``, ``distance_consistency``, ``distribution_consistency``, ``class_density_measure``, ``histogram_density_measure``, ``sepme_*``, ``neighborhood_hit``, ``silhouette_score``, ``calinski_harabasz_score``, ``davies_bouldin_score``, ``partition_agreement``, ``cq_kmeans``, and ``cq_hac``
+For the complete one-implementation, one-paper attribution table, see :doc:`../reference/paper_mapping`.
 
 Next Steps
 ----------
 
-* :doc:`installation` - Install egraph and optional extras
+* :doc:`installation` - Install ``egraph`` and optional extras
 * :doc:`quickstart` - Build and run your first v6 graph layout
-* :doc:`migration_v6` - Migrate from v5 / legacy alpha APIs
+* :doc:`migration_v6` - Migrate from v5 or earlier v6 prereleases
 * :doc:`../tutorial/index` - Follow the 7-chapter step-by-step tutorial
-* :doc:`../examples/index` - Explore complete v6 examples and interactive Colab notebooks
+* :doc:`../examples/index` - Explore standalone examples and interactive Colab notebooks
