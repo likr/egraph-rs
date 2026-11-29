@@ -3,8 +3,8 @@
 use egraph::layout::{
     TsNetConfig, TsNetStage,
     neighbor::{
-        Auto2d, Auto3d, BarnesHut as NeighborBarnesHut, DEFAULT_AUTO_EXACT_THRESHOLD,
-        Exact as NeighborExact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d,
+        Auto2d, Auto3d, BarnesHut as NeighborBarnesHut, Exact as NeighborExact, FitFft, LinearFft,
+        TsNetBackend2d, TsNetBackend3d,
     },
 };
 use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
@@ -201,10 +201,15 @@ pub(crate) fn parse_tsnet_options(
     } else {
         None
     };
-    let exact_threshold = if has_opts {
-        opt_usize_prop(options, "exactThreshold", DEFAULT_AUTO_EXACT_THRESHOLD)?
+    let default_exact_threshold = if target == TargetKind::Layout3d {
+        Auto3d::default().exact_threshold
     } else {
-        DEFAULT_AUTO_EXACT_THRESHOLD
+        Auto2d::default().exact_threshold
+    };
+    let exact_threshold = if has_opts {
+        opt_usize_prop(options, "exactThreshold", default_exact_threshold)?
+    } else {
+        default_exact_threshold
     };
     let theta = if has_opts {
         opt_f64_prop(options, "theta", NeighborBarnesHut::default().theta)?

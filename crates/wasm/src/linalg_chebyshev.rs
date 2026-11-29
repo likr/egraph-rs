@@ -11,9 +11,9 @@ use crate::js_options::{
 };
 use crate::linalg_matrix::JsCsrMatrix;
 use egraph::linalg::{
-    ChebyshevWorkspace, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR, DEFAULT_SPECTRUM_LANCZOS_STEPS,
-    adaptive_chebyshev_degree_scaled, build_dog_terms, compute_chebyshev_bandpass_coefficients,
-    project_psd_spectral_filter, spectral_moment_stats, symmetric_normalized_laplacian,
+    ChebyshevWorkspace, SpectrumEstimateConfig, adaptive_chebyshev_degree_scaled, build_dog_terms,
+    compute_chebyshev_bandpass_coefficients, project_psd_spectral_filter, spectral_moment_stats,
+    symmetric_normalized_laplacian,
 };
 use wasm_bindgen::prelude::*;
 
@@ -69,25 +69,22 @@ pub fn js_chebyshev_heat_spmv_matrix(
     options: &JsValue,
 ) -> Result<Vec<f64>, JsValue> {
     let ncols = parse_non_negative_usize(num_cols, "numCols")?;
+    let spec_cfg = SpectrumEstimateConfig::default();
     let (deg, lambda_max, steps, sf, seed_u64) =
         if check_options_arg(options, "chebyshevHeatSpmvMatrix")? {
             (
                 opt_maybe_usize_prop(options, "degree")?,
                 opt_maybe_f64_prop(options, "lambdaMax")?,
-                opt_usize_prop(options, "lanczosSteps", DEFAULT_SPECTRUM_LANCZOS_STEPS)?,
-                opt_f64_prop(
-                    options,
-                    "safetyFactor",
-                    DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
-                )?,
+                opt_usize_prop(options, "lanczosSteps", spec_cfg.lanczos_steps)?,
+                opt_f64_prop(options, "safetyFactor", spec_cfg.lanczos_safety_factor)?,
                 opt_seed_prop(options)?,
             )
         } else {
             (
                 None,
                 None,
-                DEFAULT_SPECTRUM_LANCZOS_STEPS,
-                DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
+                spec_cfg.lanczos_steps,
+                spec_cfg.lanczos_safety_factor,
                 DEFAULT_SEED,
             )
         };
@@ -123,6 +120,7 @@ pub fn js_chebyshev_dog_jl_embedding_matrix(
     matrix: &JsCsrMatrix,
     options: &JsValue,
 ) -> Result<Vec<f64>, JsValue> {
+    let spec_cfg = SpectrumEstimateConfig::default();
     let (jl_dim_val, deg, seed_u64, eps_psd_val, t1, t2, alpha, lambda_max, steps, sf, scale_vec) =
         if check_options_arg(options, "chebyshevDogJlEmbeddingMatrix")? {
             let sv_val = get_prop(options, "scaleVec")?;
@@ -135,12 +133,8 @@ pub fn js_chebyshev_dog_jl_embedding_matrix(
                 opt_maybe_f64_prop(options, "t2")?,
                 opt_maybe_f64_prop(options, "alpha")?,
                 opt_maybe_f64_prop(options, "lambdaMax")?,
-                opt_usize_prop(options, "lanczosSteps", DEFAULT_SPECTRUM_LANCZOS_STEPS)?,
-                opt_f64_prop(
-                    options,
-                    "safetyFactor",
-                    DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
-                )?,
+                opt_usize_prop(options, "lanczosSteps", spec_cfg.lanczos_steps)?,
+                opt_f64_prop(options, "safetyFactor", spec_cfg.lanczos_safety_factor)?,
                 parse_optional_f64_sequence(&sv_val, "scaleVec")?,
             )
         } else {
@@ -153,8 +147,8 @@ pub fn js_chebyshev_dog_jl_embedding_matrix(
                 None,
                 None,
                 None,
-                DEFAULT_SPECTRUM_LANCZOS_STEPS,
-                DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
+                spec_cfg.lanczos_steps,
+                spec_cfg.lanczos_safety_factor,
                 None,
             )
         };

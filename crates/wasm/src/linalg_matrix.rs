@@ -7,9 +7,8 @@ use crate::js_convert::{
 };
 use crate::js_options::{check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop};
 use egraph::linalg::{
-    AnisotropicLaplacianConfig, CsrMatrix, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
-    DEFAULT_SPECTRUM_LANCZOS_STEPS, DEFAULT_SPECTRUM_POWER_ITERS, DEFAULT_SPECTRUM_SAFETY_FACTOR,
-    EigenResult, SpectralMomentStats, anisotropic_laplacian, spectral_moment_stats,
+    AnisotropicLaplacianConfig, CsrMatrix, EigenResult, SpectralMomentStats,
+    SpectrumEstimateConfig, anisotropic_laplacian, spectral_moment_stats,
 };
 use wasm_bindgen::prelude::*;
 
@@ -100,8 +99,9 @@ impl JsCsrMatrix {
         safety_factor: Option<f64>,
         seed: &JsValue,
     ) -> Result<f64, JsValue> {
-        let iters = parse_optional_usize(num_iters, DEFAULT_SPECTRUM_POWER_ITERS, "numIters")?;
-        let sf = safety_factor.unwrap_or(DEFAULT_SPECTRUM_SAFETY_FACTOR);
+        let spec_cfg = SpectrumEstimateConfig::default();
+        let iters = parse_optional_usize(num_iters, spec_cfg.power_iters, "numIters")?;
+        let sf = safety_factor.unwrap_or(spec_cfg.power_safety_factor);
         let s = parse_seed_u64(seed)?;
         self.inner
             .estimate_lambda_max(iters, sf, s)
@@ -116,8 +116,9 @@ impl JsCsrMatrix {
         safety_factor: Option<f64>,
         seed: &JsValue,
     ) -> Result<f64, JsValue> {
-        let steps = parse_optional_usize(num_steps, DEFAULT_SPECTRUM_LANCZOS_STEPS, "numSteps")?;
-        let sf = safety_factor.unwrap_or(DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR);
+        let spec_cfg = SpectrumEstimateConfig::default();
+        let steps = parse_optional_usize(num_steps, spec_cfg.lanczos_steps, "numSteps")?;
+        let sf = safety_factor.unwrap_or(spec_cfg.lanczos_safety_factor);
         let s = parse_seed_u64(seed)?;
         self.inner
             .estimate_lambda_max_lanczos(steps, sf, s)

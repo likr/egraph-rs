@@ -16,14 +16,13 @@ use crate::neighborhood_types::{
 };
 use egraph::core::Graph;
 use egraph::neighborhood::{
-    DEFAULT_MAX_PERPLEXITY, DEFAULT_MEDIAN_MIN_PERPLEXITY, DEFAULT_MEDIAN_PERPLEXITY_C,
-    DEFAULT_NODEWISE_MIN_PERPLEXITY, DEFAULT_NODEWISE_PERPLEXITY_C, HybridKnnConfig,
-    PerplexityConfig, SymmetrizationMode, TwoHopSamplingMode, apply_relative_distance_floor,
-    build_capped_12hop_knn, build_gumap_12hop_priority_csr, build_hybrid_adaptive_knn,
-    build_pure_2hop_knn, build_rerank_knn, compute_2hop_neighborhood_sizes,
-    compute_fuzzy_simplicial_set, compute_horvitz_thompson_gamma, compute_knn_probabilities,
-    compute_median_2hop_perplexity, compute_nodewise_2hop_perplexities, extract_1hop_2hop_csr,
-    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode, find_ab_params,
+    HybridKnnConfig, PerplexityConfig, SymmetrizationMode, TwoHopSamplingMode,
+    apply_relative_distance_floor, build_capped_12hop_knn, build_gumap_12hop_priority_csr,
+    build_hybrid_adaptive_knn, build_pure_2hop_knn, build_rerank_knn,
+    compute_2hop_neighborhood_sizes, compute_fuzzy_simplicial_set, compute_horvitz_thompson_gamma,
+    compute_knn_probabilities, compute_median_2hop_perplexity, compute_nodewise_2hop_perplexities,
+    extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs,
+    extract_sparse_1hop_2hop_pairs_with_mode, find_ab_params,
     graph_12hop_row_normalized_probabilities_with_degree_decay,
     graph_12hop_row_normalized_probabilities_with_options, graph_row_normalized_probabilities,
     partial_bfs_knn, symmetrize_row_normalized,
@@ -138,9 +137,10 @@ pub fn js_compute_nodewise_2hop_perplexities(
     graph: &JsGraph,
     options: &JsValue,
 ) -> Result<Vec<f64>, JsValue> {
-    let mut c = DEFAULT_NODEWISE_PERPLEXITY_C;
-    let mut min_p = DEFAULT_NODEWISE_MIN_PERPLEXITY;
-    let mut max_p = DEFAULT_MAX_PERPLEXITY;
+    let p_cfg = PerplexityConfig::default();
+    let mut c = p_cfg.nodewise_c;
+    let mut min_p = p_cfg.nodewise_min_perplexity;
+    let mut max_p = p_cfg.max_perplexity;
     if check_options_arg(options, "computeNodewise2hopPerplexities")? {
         c = opt_f64_prop(options, "c", c)?;
         min_p = opt_f64_prop(options, "minPerplexity", min_p)?;
@@ -155,9 +155,10 @@ pub fn js_compute_median_2hop_perplexity(
     graph: &JsGraph,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
-    let mut c = DEFAULT_MEDIAN_PERPLEXITY_C;
-    let mut min_p = DEFAULT_MEDIAN_MIN_PERPLEXITY;
-    let mut max_p = DEFAULT_MAX_PERPLEXITY;
+    let p_cfg = PerplexityConfig::default();
+    let mut c = p_cfg.median_c;
+    let mut min_p = p_cfg.median_min_perplexity;
+    let mut max_p = p_cfg.max_perplexity;
     if check_options_arg(options, "computeMedian2hopPerplexity")? {
         c = opt_f64_prop(options, "c", c)?;
         min_p = opt_f64_prop(options, "minPerplexity", min_p)?;

@@ -160,7 +160,7 @@ impl JsArenaOctree3d {
     /// Evaluates Barnes-Hut Coulomb repulsion returning flat `[fx0, fy0, fz0, ...]` (`Float32Array`).
     #[wasm_bindgen(js_name = computeCoulombRepulsion)]
     pub fn compute_coulomb_repulsion(
-        &self,
+        &mut self,
         theta: Option<f32>,
         eps_sq: Option<f32>,
     ) -> Result<Vec<f32>, JsValue> {
@@ -179,7 +179,7 @@ impl JsArenaOctree3d {
     /// Evaluates Barnes-Hut generalized MaxEnt $q$-power repulsion returning flat `[fx0, fy0, fz0, ...]`.
     #[wasm_bindgen(js_name = computeMaxentRepulsion)]
     pub fn compute_maxent_repulsion(
-        &self,
+        &mut self,
         theta: Option<f32>,
         q: Option<f64>,
         eps_sq: Option<f32>,
@@ -199,7 +199,7 @@ impl JsArenaOctree3d {
 
     /// Evaluates normalized Barnes-Hut Student-$t$ KL repulsion returning flat `[fx0, fy0, fz0, ...]`.
     #[wasm_bindgen(js_name = computeKlRepulsion)]
-    pub fn compute_kl_repulsion(&self, theta: Option<f32>) -> Result<Vec<f32>, JsValue> {
+    pub fn compute_kl_repulsion(&mut self, theta: Option<f32>) -> Result<Vec<f32>, JsValue> {
         let n = self.inner.point_count();
         let mut out = vec![0.0_f32; n.saturating_mul(3)];
         self.inner
@@ -211,7 +211,7 @@ impl JsArenaOctree3d {
     /// Evaluates Barnes-Hut entropy repulsion returning flat `[fx0, fy0, fz0, ...]`.
     #[wasm_bindgen(js_name = computeEntropyRepulsion)]
     pub fn compute_entropy_repulsion(
-        &self,
+        &mut self,
         theta: Option<f32>,
         epsilon_r: Option<f32>,
     ) -> Result<Vec<f32>, JsValue> {
