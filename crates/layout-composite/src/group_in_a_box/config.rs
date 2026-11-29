@@ -12,7 +12,7 @@ pub enum GibBoxLayoutMode {
     ForceDirected,
 }
 
-/// Intra-cluster subgraph layout solver used inside each [`GibBox`].
+/// Intra-cluster subgraph layout solver used inside each [`GibBox`](super::GibBox).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GibIntraLayoutMode {
@@ -51,6 +51,8 @@ pub struct GroupInABoxConfig {
     pub fr_backend: FrBackend,
     /// Repulsion backend used by `YifanHuSolver` (`default: ForceBackend::BarnesHut`).
     pub yifan_hu_backend: ForceBackend,
+    /// Geometric span degeneracy epsilon used when initializing and mapping cluster layouts (`>= 0.0`, `default: 1e-12`).
+    pub geom_eps: f64,
 }
 
 impl Default for GroupInABoxConfig {
@@ -67,6 +69,7 @@ impl Default for GroupInABoxConfig {
             seed: 42,
             fr_backend: FrBackend::default(),
             yifan_hu_backend: ForceBackend::default(),
+            geom_eps: 1e-12,
         }
     }
 }
@@ -155,6 +158,13 @@ impl GroupInABoxConfig {
         self
     }
 
+    /// Sets the geometric span degeneracy epsilon `geom_eps >= 0.0`.
+    #[inline]
+    pub fn with_geom_eps(mut self, geom_eps: f64) -> Self {
+        self.geom_eps = geom_eps;
+        self
+    }
+
     /// Validates all Group-in-a-Box hyperparameters.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.total_width.is_finite() {
@@ -184,79 +194,17 @@ impl GroupInABoxConfig {
                 self.box_padding
             )));
         }
+        if !self.geom_eps.is_finite() {
+            return Err(CoreError::non_finite("GroupInABoxConfig::geom_eps"));
+        }
+        if self.geom_eps < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "geom_eps must be >= 0.0, got {}",
+                self.geom_eps
+            )));
+        }
         self.fr_backend.validate()?;
         self.yifan_hu_backend.validate()?;
         Ok(())
-    }
-}
-
-/// Axis-aligned cluster bounding box produced by [`GroupInABoxSolver`](super::GroupInABoxSolver).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct GibBox {
-    /// Original cluster label assigned to this box.
-    pub cluster_id: u32,
-    /// Minimum x-coordinate of the box.
-    pub x_min: f64,
-    /// Maximum x-coordinate of the box.
-    pub x_max: f64,
-    /// Minimum y-coordinate of the box.
-    pub y_min: f64,
-    /// Maximum y-coordinate of the box.
-    pub y_max: f64,
-    /// Number of vertices in this cluster.
-    pub node_count: usize,
-    /// Positive weight used to size this box's area.
-    pub weight: f64,
-}
-
-impl GibBox {
-    /// Replaces `cluster_id` on this [`GibBox`].
-    #[inline]
-    pub fn with_cluster_id(mut self, cluster_id: u32) -> Self {
-        self.cluster_id = cluster_id;
-        self
-    }
-
-    /// Replaces `x_min` on this [`GibBox`].
-    #[inline]
-    pub fn with_x_min(mut self, x_min: f64) -> Self {
-        self.x_min = x_min;
-        self
-    }
-
-    /// Replaces `x_max` on this [`GibBox`].
-    #[inline]
-    pub fn with_x_max(mut self, x_max: f64) -> Self {
-        self.x_max = x_max;
-        self
-    }
-
-    /// Replaces `y_min` on this [`GibBox`].
-    #[inline]
-    pub fn with_y_min(mut self, y_min: f64) -> Self {
-        self.y_min = y_min;
-        self
-    }
-
-    /// Replaces `y_max` on this [`GibBox`].
-    #[inline]
-    pub fn with_y_max(mut self, y_max: f64) -> Self {
-        self.y_max = y_max;
-        self
-    }
-
-    /// Replaces `node_count` on this [`GibBox`].
-    #[inline]
-    pub fn with_node_count(mut self, node_count: usize) -> Self {
-        self.node_count = node_count;
-        self
-    }
-
-    /// Replaces `weight` on this [`GibBox`].
-    #[inline]
-    pub fn with_weight(mut self, weight: f64) -> Self {
-        self.weight = weight;
-        self
     }
 }

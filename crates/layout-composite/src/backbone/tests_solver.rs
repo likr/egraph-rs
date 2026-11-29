@@ -40,6 +40,7 @@ fn test_backbone_solver_step_vs_run_bit_exact_modes_and_dtypes() {
             layout_mode: mode,
             iterations: 25,
             seed: 77,
+            ..Default::default()
         };
 
         // f64 bit-exact check

@@ -11,8 +11,6 @@ use super::k_tree::{build_k_tree, check_balance};
 use super::tree_expand::{apply_leaf_up, apply_root_down, compute_leaf_up, compute_root_down};
 use super::{SelConfig, map_entropy_weight};
 
-pub(super) const UNASSIGNED_ENTROPY_SENTINEL: f64 = 100.0;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct OrdF64(pub(super) f64);
 
@@ -129,8 +127,10 @@ pub(super) fn compute_sel_weights(
 
     let h_max = tree_structural_entropy(&tree_nodes, total_vol);
 
+    let sentinel = config.unassigned_entropy_sentinel;
+
     // Algorithm 1: Minimum Entropy Priority Queue (SPE_layout.py:860-911).
-    let mut edge_entropy = vec![UNASSIGNED_ENTROPY_SENTINEL; m];
+    let mut edge_entropy = vec![sentinel; m];
     let mut in_frontier = vec![false; tree_nodes.len()];
     in_frontier[root_id] = true;
 
@@ -143,7 +143,7 @@ pub(super) fn compute_sel_weights(
     let mut pops = 0usize;
 
     while let Some(Reverse((acc_ent, node_id))) = pq.pop() {
-        if acc_ent.0 >= UNASSIGNED_ENTROPY_SENTINEL {
+        if acc_ent.0 >= sentinel {
             break;
         }
         let Some(node) = tree_nodes[node_id].as_ref() else {
@@ -183,7 +183,7 @@ pub(super) fn compute_sel_weights(
                 });
 
             if !has_only_non_leaf_children {
-                pq.push(Reverse((OrdF64(UNASSIGNED_ENTROPY_SENTINEL), node_id)));
+                pq.push(Reverse((OrdF64(sentinel), node_id)));
             } else {
                 for &cid in &node.children {
                     in_frontier[cid] = true;
@@ -200,16 +200,12 @@ pub(super) fn compute_sel_weights(
         }
 
         pops += 1;
-        if pops >= config.pq_max_pops
-            || pq
-                .peek()
-                .is_none_or(|Reverse((e, _))| e.0 >= UNASSIGNED_ENTROPY_SENTINEL)
-        {
+        if pops >= config.pq_max_pops || pq.peek().is_none_or(|Reverse((e, _))| e.0 >= sentinel) {
             break;
         }
     }
 
-    let se_target = select_se_target(&entropy_curve, &edge_entropy, h_max);
+    let se_target = select_se_target(&entropy_curve, &edge_entropy, h_max, sentinel);
     let mut modulated = Vec::with_capacity(m);
     for &ent in &edge_entropy {
         modulated.push(map_entropy_weight(ent, se_target, config.mapping));

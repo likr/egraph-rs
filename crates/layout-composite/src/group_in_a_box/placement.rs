@@ -5,9 +5,9 @@ use egraph_layout_force::{
 };
 use egraph_layout_sgd::{SgdScheduleConfig, SgdSolver};
 
-use super::config::{GibBox, GibIntraLayoutMode, GroupInABoxConfig};
+use super::config::{GibIntraLayoutMode, GroupInABoxConfig};
+use super::gib_box::GibBox;
 
-const GEOM_EPS: f64 = 1e-12;
 const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 
 pub(super) enum IntraSolver {
@@ -202,7 +202,11 @@ pub(super) fn build_intra_solver<W: EdgeWeight>(
     }
 }
 
-pub(super) fn init_cluster_sub_layout<S: Scalar>(cluster: &mut ClusterState, layout: &Layout2d<S>) {
+pub(super) fn init_cluster_sub_layout<S: Scalar>(
+    cluster: &mut ClusterState,
+    layout: &Layout2d<S>,
+    geom_eps: f64,
+) {
     let m = cluster.nodes.len();
     if m == 0 {
         return;
@@ -228,7 +232,7 @@ pub(super) fn init_cluster_sub_layout<S: Scalar>(cluster: &mut ClusterState, lay
         max_y = max_y.max(y);
     }
 
-    let collapsed = (max_x - min_x) <= GEOM_EPS && (max_y - min_y) <= GEOM_EPS;
+    let collapsed = (max_x - min_x) <= geom_eps && (max_y - min_y) <= geom_eps;
     let (sub_x, sub_y) = cluster.sub_layout.xy_mut();
     if !cluster.has_edges || collapsed {
         // Deterministic sunflower/disk packing so edgeless or collapsed clusters space out cleanly.
@@ -251,6 +255,7 @@ pub(super) fn map_cluster_into_box<S: Scalar>(
     cluster: &ClusterState,
     gib_box: &GibBox,
     padding: f64,
+    geom_eps: f64,
     out_layout: &mut Layout2d<S>,
 ) {
     let m = cluster.nodes.len();
@@ -297,13 +302,13 @@ pub(super) fn map_cluster_into_box<S: Scalar>(
     let cx_sub = 0.5 * (min_x + max_x);
     let cy_sub = 0.5 * (min_y + max_y);
 
-    if span_x <= GEOM_EPS && span_y <= GEOM_EPS {
+    if span_x <= geom_eps && span_y <= geom_eps {
         for &u in &cluster.nodes {
             let ui = u as usize;
             out_x[ui] = S::from_f64(cx_box);
             out_y[ui] = S::from_f64(cy_box);
         }
-    } else if span_x <= GEOM_EPS {
+    } else if span_x <= geom_eps {
         let scale = pad_h / span_y;
         for (i, &u) in cluster.nodes.iter().enumerate() {
             let ui = u as usize;
@@ -311,7 +316,7 @@ pub(super) fn map_cluster_into_box<S: Scalar>(
             out_x[ui] = S::from_f64(cx_box);
             out_y[ui] = S::from_f64(my);
         }
-    } else if span_y <= GEOM_EPS {
+    } else if span_y <= geom_eps {
         let scale = pad_w / span_x;
         for (i, &u) in cluster.nodes.iter().enumerate() {
             let ui = u as usize;

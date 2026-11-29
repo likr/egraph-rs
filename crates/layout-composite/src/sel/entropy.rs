@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use super::coding_tree::{CodingTreeNode, UNASSIGNED_ENTROPY_SENTINEL};
+use super::coding_tree::CodingTreeNode;
 
 pub(super) fn refresh_child_h(nodes: &mut [Option<CodingTreeNode>], nid: usize) -> usize {
     let children = nodes[nid]
@@ -116,7 +116,12 @@ pub(super) fn frontier_structural_entropy(
     ent
 }
 
-pub(super) fn select_se_target(entropy_curve: &[f64], edge_entropy: &[f64], h_max: f64) -> f64 {
+pub(super) fn select_se_target(
+    entropy_curve: &[f64],
+    edge_entropy: &[f64],
+    h_max: f64,
+    unassigned_entropy_sentinel: f64,
+) -> f64 {
     let upper = (0.5 * h_max).max(0.0);
     if upper <= 0.0 {
         return 0.0;
@@ -131,7 +136,7 @@ pub(super) fn select_se_target(entropy_curve: &[f64], edge_entropy: &[f64], h_ma
         candidates = edge_entropy
             .iter()
             .copied()
-            .filter(|&v| v.is_finite() && v > 0.0 && v < UNASSIGNED_ENTROPY_SENTINEL && v <= upper)
+            .filter(|&v| v.is_finite() && v > 0.0 && v < unassigned_entropy_sentinel && v <= upper)
             .collect();
     }
     candidates.sort_by(|a, b| a.total_cmp(b));

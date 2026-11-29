@@ -1,7 +1,5 @@
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
 
-pub(super) const WEIGHT_TIE_EPS: f64 = 1e-12;
-
 pub(super) struct SimpleUndirectedGraph {
     pub(super) num_nodes: usize,
     pub(super) edges: Vec<(u32, u32)>,
@@ -246,14 +244,16 @@ struct RankedNeighbor {
 pub(super) fn compute_simmelian_prefix_jaccard(
     g: &SimpleUndirectedGraph,
     q_edge: &[u64],
+    weight_tie_eps: f64,
 ) -> Vec<f64> {
-    compute_simmelian_prefix_jaccard_with_weights(g, q_edge, false)
+    compute_simmelian_prefix_jaccard_with_weights(g, q_edge, false, weight_tie_eps)
 }
 
 pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
     g: &SimpleUndirectedGraph,
     q_edge: &[u64],
     use_weights: bool,
+    weight_tie_eps: f64,
 ) -> Vec<f64> {
     let n = g.num_nodes;
     let m = g.edges.len();
@@ -325,7 +325,7 @@ pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
         while grp_start < deg {
             let anchor = list[grp_start].q_norm;
             let mut grp_end = grp_start + 1;
-            while grp_end < deg && (anchor - list[grp_end].q_norm).abs() <= WEIGHT_TIE_EPS {
+            while grp_end < deg && (anchor - list[grp_end].q_norm).abs() <= weight_tie_eps {
                 grp_end += 1;
             }
             for item in &mut list[grp_start..grp_end] {

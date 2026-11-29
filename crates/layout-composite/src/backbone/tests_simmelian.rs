@@ -1,6 +1,6 @@
 use super::simmelian::{
-    SimpleUndirectedGraph, WEIGHT_TIE_EPS, build_simple_undirected_graph,
-    compute_simmelian_prefix_jaccard, count_quadrangles,
+    SimpleUndirectedGraph, build_simple_undirected_graph, compute_simmelian_prefix_jaccard,
+    count_quadrangles,
 };
 use super::*;
 use egraph_core::DeterministicRng;
@@ -67,12 +67,13 @@ fn brute_force_simmelian_prefix_jaccard(g: &SimpleUndirectedGraph, q_edge: &[u64
         items.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         lists.push(items);
     }
+    let tie_eps = BackboneConfig::default().weight_tie_eps;
     let tie_prefix = |list: &[(u32, f64)], k: usize| -> Vec<u32> {
         let mut grp_start = 0usize;
         while grp_start < list.len() {
             let anchor = list[grp_start].1;
             let mut grp_end = grp_start + 1;
-            while grp_end < list.len() && (anchor - list[grp_end].1).abs() <= WEIGHT_TIE_EPS {
+            while grp_end < list.len() && (anchor - list[grp_end].1).abs() <= tie_eps {
                 grp_end += 1;
             }
             if k <= grp_end {
@@ -143,7 +144,11 @@ fn test_quadrangle_counts_known_graphs_and_brute_force_oracle() {
             let fast = count_quadrangles(&sg);
             let oracle = brute_force_quadrangles(n, &sg.edges);
             assert_eq!(fast, oracle, "C_4 mismatch for n={n}, p={p}");
-            let fast_w = compute_simmelian_prefix_jaccard(&sg, &fast);
+            let fast_w = compute_simmelian_prefix_jaccard(
+                &sg,
+                &fast,
+                BackboneConfig::default().weight_tie_eps,
+            );
             let oracle_w = brute_force_simmelian_prefix_jaccard(&sg, &oracle);
             for (fw, ow) in fast_w.iter().zip(oracle_w.iter()) {
                 assert!(

@@ -9,13 +9,18 @@
 
 mod box_layout;
 mod config;
+mod config_accessors;
+mod gib_box;
 mod placement;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 
-pub use config::{GibBox, GibBoxLayoutMode, GibIntraLayoutMode, GroupInABoxConfig};
+pub use config::{GibBoxLayoutMode, GibIntraLayoutMode, GroupInABoxConfig};
 #[cfg(test)]
 pub(crate) use egraph_spatial_trees::squarified_treemap;
+pub use gib_box::GibBox;
 
 use box_layout::{
     build_treemap_boxes, compute_force_directed_boxes, compute_force_directed_boxes_unweighted,
@@ -364,7 +369,7 @@ impl<S: Scalar> IterativeSolver for GroupInABoxSolver<S> {
         for (c, cluster) in self.clusters.iter_mut().enumerate() {
             let m = cluster.nodes.len();
             if !cluster.initialized {
-                init_cluster_sub_layout(cluster, target);
+                init_cluster_sub_layout(cluster, target, self.config.geom_eps);
                 cluster.initialized = true;
             }
             if m >= 2 && cluster.has_edges && !cluster.solver.is_finished() {
@@ -381,7 +386,13 @@ impl<S: Scalar> IterativeSolver for GroupInABoxSolver<S> {
                     any_active = true;
                 }
             }
-            map_cluster_into_box(cluster, &self.boxes[c], self.config.box_padding, target);
+            map_cluster_into_box(
+                cluster,
+                &self.boxes[c],
+                self.config.box_padding,
+                self.config.geom_eps,
+                target,
+            );
         }
 
         if target.validate_finite().is_err() {

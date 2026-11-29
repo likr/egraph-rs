@@ -1,9 +1,8 @@
 use egraph_core::{CoreResult, EdgeWeight, Graph};
 
 use super::simmelian::{
-    SimpleUndirectedGraph, WEIGHT_TIE_EPS, build_simple_undirected_graph,
-    build_simple_undirected_graph_unweighted, compute_simmelian_prefix_jaccard_with_weights,
-    count_quadrangles,
+    SimpleUndirectedGraph, build_simple_undirected_graph, build_simple_undirected_graph_unweighted,
+    compute_simmelian_prefix_jaccard_with_weights, count_quadrangles,
 };
 use super::{BackboneConfig, BackboneResult};
 
@@ -91,15 +90,20 @@ fn extract_backbone_from_simple(
         });
     }
 
+    let tie_eps = config.weight_tie_eps;
     let q_edge = count_quadrangles(&simple);
-    let simmelian_weights =
-        compute_simmelian_prefix_jaccard_with_weights(&simple, &q_edge, config.use_weights);
+    let simmelian_weights = compute_simmelian_prefix_jaccard_with_weights(
+        &simple,
+        &q_edge,
+        config.use_weights,
+        tie_eps,
+    );
 
     let priority_weights: Vec<f64> = if config.use_weights
         && let Some(ref iw) = simple.input_weights
     {
         let max_iw = iw.iter().copied().fold(0.0_f64, f64::max);
-        let has_sim = simmelian_weights.iter().any(|&w| w > WEIGHT_TIE_EPS);
+        let has_sim = simmelian_weights.iter().any(|&w| w > tie_eps);
         if max_iw > 0.0 {
             (0..m)
                 .map(|e_idx| {
@@ -134,7 +138,7 @@ fn extract_backbone_from_simple(
     while b_start < m {
         let anchor_w = priority_weights[order[b_start]];
         let mut b_end = b_start + 1;
-        while b_end < m && (anchor_w - priority_weights[order[b_end]]).abs() <= WEIGHT_TIE_EPS {
+        while b_end < m && (anchor_w - priority_weights[order[b_end]]).abs() <= tie_eps {
             b_end += 1;
         }
         to_union.clear();
@@ -156,7 +160,7 @@ fn extract_backbone_from_simple(
         let k = ((config.retain_ratio * (m as f64)).ceil() as usize).clamp(1, m);
         let w_thr = priority_weights[order[k - 1]];
         for &e_idx in &order {
-            if priority_weights[e_idx] >= w_thr - WEIGHT_TIE_EPS {
+            if priority_weights[e_idx] >= w_thr - tie_eps {
                 in_backbone[e_idx] = true;
             } else {
                 break;

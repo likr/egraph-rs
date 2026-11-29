@@ -5,7 +5,8 @@ use egraph_layout_constraints::project_rectangle_no_overlap_2d;
 use egraph_layout_force::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use egraph_spatial_trees::{RectangleOverlapSweep, squarified_treemap};
 
-use super::config::{GibBox, GroupInABoxConfig};
+use super::config::GroupInABoxConfig;
+use super::gib_box::GibBox;
 
 pub(super) fn build_treemap_boxes(
     orig_cluster_ids: &[u32],
