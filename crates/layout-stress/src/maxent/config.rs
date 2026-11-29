@@ -27,6 +27,10 @@ pub struct MaxentStressConfig {
     pub cg_max_iters: usize,
     /// Softening squared distance $\varepsilon^2 > 0.0$ in repulsive denominator (`default: 1e-6`).
     pub eps_sq: f64,
+    /// Span threshold below which an initial layout is treated as collapsed (`default: 1e-12`).
+    pub collapsed_span_eps: f64,
+    /// Minimum norm floor for the relative step-change denominator (`default: 1e-12`).
+    pub min_norm_sq_sum: f64,
     /// Deterministic PRNG seed for AMG tie-breaking and collapsed-layout initialization (`default: 42`).
     pub seed: u64,
 }
@@ -44,6 +48,8 @@ impl Default for MaxentStressConfig {
             cg_tol: 0.1,
             cg_max_iters: 10,
             eps_sq: 1e-6,
+            collapsed_span_eps: 1e-12,
+            min_norm_sq_sum: 1e-12,
             seed: 42,
         }
     }
@@ -112,6 +118,18 @@ impl MaxentStressConfig {
     /// Sets the softening squared distance `eps_sq`.
     pub fn with_eps_sq(mut self, eps_sq: f64) -> Self {
         self.eps_sq = eps_sq;
+        self
+    }
+
+    /// Sets the span threshold below which an initial layout is treated as collapsed.
+    pub fn with_collapsed_span_eps(mut self, collapsed_span_eps: f64) -> Self {
+        self.collapsed_span_eps = collapsed_span_eps;
+        self
+    }
+
+    /// Sets the minimum norm floor for the relative step-change denominator.
+    pub fn with_min_norm_sq_sum(mut self, min_norm_sq_sum: f64) -> Self {
+        self.min_norm_sq_sum = min_norm_sq_sum;
         self
     }
 
@@ -190,6 +208,26 @@ impl MaxentStressConfig {
             return Err(CoreError::invalid_input(format!(
                 "MaxentStressConfig::eps_sq must be > 0.0, got {}",
                 self.eps_sq
+            )));
+        }
+        if !self.collapsed_span_eps.is_finite() {
+            return Err(CoreError::non_finite(
+                "MaxentStressConfig::collapsed_span_eps",
+            ));
+        }
+        if self.collapsed_span_eps < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "MaxentStressConfig::collapsed_span_eps must be >= 0.0, got {}",
+                self.collapsed_span_eps
+            )));
+        }
+        if !self.min_norm_sq_sum.is_finite() {
+            return Err(CoreError::non_finite("MaxentStressConfig::min_norm_sq_sum"));
+        }
+        if self.min_norm_sq_sum <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "MaxentStressConfig::min_norm_sq_sum must be > 0.0, got {}",
+                self.min_norm_sq_sum
             )));
         }
         Ok(())

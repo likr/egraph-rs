@@ -31,7 +31,7 @@ pub(super) fn initialize_collapsed_euclidean<L: EuclideanLayout>(
             let mut generator =
                 PivotMds::<Layout2d<L::Scalar>, f64>::from_config(&init_graph, pmds_cfg);
             if let Ok(pmds_layout) = generator.generate()
-                && !is_layout_collapsed_euclidean(&pmds_layout)
+                && !is_layout_collapsed_euclidean(&pmds_layout, core.config.collapsed_span_eps)
             {
                 x.copy_from_slice(pmds_layout.x());
                 y.copy_from_slice(pmds_layout.y());
@@ -48,7 +48,7 @@ pub(super) fn initialize_collapsed_euclidean<L: EuclideanLayout>(
             let hde_cfg = HdeConfig::new().with_seed(core.config.seed);
             let mut generator = Hde::<Layout3d<L::Scalar>, f64>::from_config(&init_graph, hde_cfg);
             if let Ok(hde_layout) = generator.generate()
-                && !is_layout_collapsed_euclidean(&hde_layout)
+                && !is_layout_collapsed_euclidean(&hde_layout, core.config.collapsed_span_eps)
             {
                 x.copy_from_slice(hde_layout.x());
                 y.copy_from_slice(hde_layout.y());
@@ -69,7 +69,7 @@ pub(super) fn initialize_collapsed_euclidean<L: EuclideanLayout>(
                 .with_seed(core.config.seed);
             let mut generator = Hde::<LayoutNd<L::Scalar>, f64>::from_config(&init_graph, hde_cfg);
             if let Ok(hde_layout) = generator.generate()
-                && !is_layout_collapsed_euclidean(&hde_layout)
+                && !is_layout_collapsed_euclidean(&hde_layout, core.config.collapsed_span_eps)
             {
                 coords.copy_from_slice(hde_layout.coords());
                 return Ok(());

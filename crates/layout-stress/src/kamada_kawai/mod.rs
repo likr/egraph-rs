@@ -1,13 +1,19 @@
 //! Pure-Rust Kamada-Kawai (1989) spring layout solver with positive-definite Hessian
 //! guard and bounded inner/outer iteration limits over any [`RiemannianLayout`].
 
+mod config;
+mod config_accessors;
 mod solver;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_config;
+#[cfg(test)]
 mod tests_manifold;
 #[cfg(test)]
 mod tests_nd;
+
+pub use config::KamadaKawaiConfig;
 
 use std::marker::PhantomData;
 
@@ -18,70 +24,6 @@ use egraph_core::{
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 
 use solver::{KamadaKawaiState, step_unified, validate_riemannian};
-
-/// Hyperparameters for [`KamadaKawaiSolver`].
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct KamadaKawaiConfig {
-    /// Outer gradient-norm convergence threshold $\varepsilon > 0$ (`default: 1e-2`).
-    pub eps: f64,
-    /// Maximum Newton-Raphson inner iterations per selected node (`default: 50`).
-    pub max_inner_iters: usize,
-    /// Optional cap on outer node-selection steps (`None` uses `(10 * n).max(100)`).
-    pub max_iterations: Option<usize>,
-}
-
-impl Default for KamadaKawaiConfig {
-    fn default() -> Self {
-        Self {
-            eps: 1e-2,
-            max_inner_iters: 50,
-            max_iterations: None,
-        }
-    }
-}
-
-impl KamadaKawaiConfig {
-    /// Creates a new [`KamadaKawaiConfig`] initialized to [`Self::default`].
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Sets the outer gradient-norm convergence threshold `eps`.
-    pub fn with_eps(mut self, eps: f64) -> Self {
-        self.eps = eps;
-        self
-    }
-
-    /// Sets the maximum Newton-Raphson inner iterations per selected node.
-    pub fn with_max_inner_iters(mut self, max_inner_iters: usize) -> Self {
-        self.max_inner_iters = max_inner_iters;
-        self
-    }
-
-    /// Sets the optional cap on outer node-selection steps.
-    pub fn with_max_iterations(mut self, max_iterations: Option<usize>) -> Self {
-        self.max_iterations = max_iterations;
-        self
-    }
-
-    /// Validates Kamada-Kawai hyperparameters.
-    pub fn validate(&self) -> CoreResult<()> {
-        if !self.eps.is_finite() {
-            return Err(CoreError::non_finite("KamadaKawaiConfig::eps"));
-        }
-        if self.eps <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "eps must be > 0.0, got {}",
-                self.eps
-            )));
-        }
-        if self.max_inner_iters == 0 {
-            return Err(CoreError::invalid_input("max_inner_iters must be >= 1"));
-        }
-        Ok(())
-    }
-}
 
 /// Cooperative pure-Rust Kamada-Kawai (1989) layout solver implementing [`IterativeSolver`]
 /// over any [`RiemannianLayout`] (`Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and

@@ -2,10 +2,6 @@ use egraph_core::{CoreError, CoreResult, RiemannianLayout, SolverStatus};
 
 use super::KamadaKawaiConfig;
 
-const HESSIAN_DET_TOL: f64 = 1e-12;
-const MIN_SEPARATION: f64 = 1e-12;
-const MAX_NEWTON_STEP: f64 = 1e6;
-
 #[derive(Debug, Clone)]
 pub(super) struct KamadaKawaiState {
     pub(super) config: KamadaKawaiConfig,
@@ -242,8 +238,9 @@ pub(super) fn step_unified<L: RiemannianLayout>(
     }
 
     ensure_scratch(state, d)?;
-    let min_sep = MIN_SEPARATION;
-    let max_newton = MAX_NEWTON_STEP;
+    let min_sep = state.config.min_separation;
+    let max_newton = state.config.max_newton_step;
+    let hessian_det_tol = state.config.hessian_det_tol;
 
     let Some(m) = select_node(state, layout, d, min_sep)? else {
         state.status = SolverStatus::Converged;
@@ -301,7 +298,7 @@ pub(super) fn step_unified<L: RiemannianLayout>(
             }
 
             let det = hxx * hyy - hxy * hxy;
-            if !det.is_finite() || det <= HESSIAN_DET_TOL || hxx <= 0.0 || hyy <= 0.0 {
+            if !det.is_finite() || det <= hessian_det_tol || hxx <= 0.0 || hyy <= 0.0 {
                 steepest_descent_fallback(state, layout, m, 2, delta2)?;
                 break;
             }
@@ -377,7 +374,7 @@ pub(super) fn step_unified<L: RiemannianLayout>(
                 &state.grad,
                 &mut state.delta,
                 d,
-                HESSIAN_DET_TOL,
+                hessian_det_tol,
             ) {
                 steepest_descent_fallback(state, layout, m, d, delta2)?;
                 break;

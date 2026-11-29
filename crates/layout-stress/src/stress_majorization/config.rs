@@ -14,6 +14,8 @@ pub struct StressMajorizationConfig {
     pub pcg_max_iterations: Option<usize>,
     /// Minimum pair separation below which majorizing forces are skipped (`default: 1e-4`).
     pub min_norm: f64,
+    /// Backtracking step factors for Riemannian geodesic SMACOF (`default: [0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125]`).
+    pub backtrack_alphas: Vec<f64>,
 }
 
 impl Default for StressMajorizationConfig {
@@ -24,6 +26,7 @@ impl Default for StressMajorizationConfig {
             pcg_tolerance: 1e-6,
             pcg_max_iterations: None,
             min_norm: 1e-4,
+            backtrack_alphas: vec![0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125],
         }
     }
 }
@@ -32,6 +35,42 @@ impl StressMajorizationConfig {
     /// Creates a new [`StressMajorizationConfig`] initialized to [`Self::default`].
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns the relative stress convergence tolerance `epsilon`.
+    #[inline]
+    pub fn epsilon(&self) -> f64 {
+        self.epsilon
+    }
+
+    /// Returns the maximum outer stress majorization iterations `max_iterations`.
+    #[inline]
+    pub fn max_iterations(&self) -> usize {
+        self.max_iterations
+    }
+
+    /// Returns the inner Jacobi-PCG residual tolerance `pcg_tolerance`.
+    #[inline]
+    pub fn pcg_tolerance(&self) -> f64 {
+        self.pcg_tolerance
+    }
+
+    /// Returns the optional explicit inner PCG iteration cap `pcg_max_iterations`.
+    #[inline]
+    pub fn pcg_max_iterations(&self) -> Option<usize> {
+        self.pcg_max_iterations
+    }
+
+    /// Returns the minimum pair separation `min_norm`.
+    #[inline]
+    pub fn min_norm(&self) -> f64 {
+        self.min_norm
+    }
+
+    /// Returns the backtracking step factors for Riemannian geodesic SMACOF.
+    #[inline]
+    pub fn backtrack_alphas(&self) -> &[f64] {
+        &self.backtrack_alphas
     }
 
     /// Sets the relative stress convergence tolerance `epsilon`.
@@ -64,17 +103,99 @@ impl StressMajorizationConfig {
         self
     }
 
+    /// Sets the backtracking step factors for Riemannian geodesic SMACOF.
+    pub fn with_backtrack_alphas(mut self, backtrack_alphas: Vec<f64>) -> Self {
+        self.backtrack_alphas = backtrack_alphas;
+        self
+    }
+
+    /// Validates and sets `epsilon`, rolling back on error.
+    pub fn set_epsilon(&mut self, epsilon: f64) -> CoreResult<&mut Self> {
+        let prev = self.epsilon;
+        self.epsilon = epsilon;
+        if let Err(err) = self.validate() {
+            self.epsilon = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `max_iterations`, rolling back on error.
+    pub fn set_max_iterations(&mut self, max_iterations: usize) -> CoreResult<&mut Self> {
+        let prev = self.max_iterations;
+        self.max_iterations = max_iterations;
+        if let Err(err) = self.validate() {
+            self.max_iterations = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `pcg_tolerance`, rolling back on error.
+    pub fn set_pcg_tolerance(&mut self, pcg_tolerance: f64) -> CoreResult<&mut Self> {
+        let prev = self.pcg_tolerance;
+        self.pcg_tolerance = pcg_tolerance;
+        if let Err(err) = self.validate() {
+            self.pcg_tolerance = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `pcg_max_iterations`, rolling back on error.
+    pub fn set_pcg_max_iterations(
+        &mut self,
+        pcg_max_iterations: Option<usize>,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.pcg_max_iterations;
+        self.pcg_max_iterations = pcg_max_iterations;
+        if let Err(err) = self.validate() {
+            self.pcg_max_iterations = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `min_norm`, rolling back on error.
+    pub fn set_min_norm(&mut self, min_norm: f64) -> CoreResult<&mut Self> {
+        let prev = self.min_norm;
+        self.min_norm = min_norm;
+        if let Err(err) = self.validate() {
+            self.min_norm = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `backtrack_alphas`, rolling back on error.
+    pub fn set_backtrack_alphas(&mut self, backtrack_alphas: Vec<f64>) -> CoreResult<&mut Self> {
+        let prev = std::mem::replace(&mut self.backtrack_alphas, backtrack_alphas);
+        if let Err(err) = self.validate() {
+            self.backtrack_alphas = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates stress majorization parameters.
     pub fn validate(&self) -> CoreResult<()> {
-        if !self.epsilon.is_finite() || self.epsilon < 0.0 {
+        if !self.epsilon.is_finite() {
+            return Err(CoreError::non_finite("StressMajorizationConfig::epsilon"));
+        }
+        if self.epsilon < 0.0 {
             return Err(CoreError::invalid_input(format!(
-                "epsilon must be finite and >= 0.0, got {}",
+                "epsilon must be >= 0.0, got {}",
                 self.epsilon
             )));
         }
-        if !self.pcg_tolerance.is_finite() || self.pcg_tolerance < 0.0 {
+        if !self.pcg_tolerance.is_finite() {
+            return Err(CoreError::non_finite(
+                "StressMajorizationConfig::pcg_tolerance",
+            ));
+        }
+        if self.pcg_tolerance < 0.0 {
             return Err(CoreError::invalid_input(format!(
-                "pcg_tolerance must be finite and >= 0.0, got {}",
+                "pcg_tolerance must be >= 0.0, got {}",
                 self.pcg_tolerance
             )));
         }
@@ -85,11 +206,31 @@ impl StressMajorizationConfig {
                 "pcg_max_iterations must be >= 1 when specified",
             ));
         }
-        if !self.min_norm.is_finite() || self.min_norm <= 0.0 {
+        if !self.min_norm.is_finite() {
+            return Err(CoreError::non_finite("StressMajorizationConfig::min_norm"));
+        }
+        if self.min_norm <= 0.0 {
             return Err(CoreError::invalid_input(format!(
-                "min_norm must be finite and > 0.0, got {}",
+                "min_norm must be > 0.0, got {}",
                 self.min_norm
             )));
+        }
+        if self.backtrack_alphas.is_empty() {
+            return Err(CoreError::invalid_input(
+                "StressMajorizationConfig::backtrack_alphas must be non-empty",
+            ));
+        }
+        for &alpha in &self.backtrack_alphas {
+            if !alpha.is_finite() {
+                return Err(CoreError::non_finite(
+                    "StressMajorizationConfig::backtrack_alphas",
+                ));
+            }
+            if alpha <= 0.0 {
+                return Err(CoreError::invalid_input(format!(
+                    "StressMajorizationConfig::backtrack_alphas entries must be > 0.0, got {alpha}"
+                )));
+            }
         }
         Ok(())
     }

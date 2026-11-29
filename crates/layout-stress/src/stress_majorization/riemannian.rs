@@ -3,8 +3,6 @@ use egraph_core::{CoreError, CoreResult, RiemannianLayout};
 use super::config::StressMajorizationConfig;
 use super::strategy::{GeodesicGradient, StressMajorizationStrategy};
 
-const BACKTRACK_ALPHAS: [f64; 6] = [0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125];
-
 /// Internal workspace state for [`GeodesicGradient`].
 #[doc(hidden)]
 #[derive(Debug, Clone)]
@@ -196,7 +194,7 @@ impl<L: RiemannianLayout + Clone> StressMajorizationStrategy<L> for GeodesicGrad
         // Backtrack over damped Jacobi SMACOF steps so curved manifolds never increase stress.
         let mut new_stress = prev_stress;
         let saved = layout.clone();
-        for &alpha in &BACKTRACK_ALPHAS {
+        for &alpha in &config.backtrack_alphas {
             for i in 0..n {
                 let grad_off = i * d;
                 let mut any_nonzero = false;

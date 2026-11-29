@@ -7,8 +7,6 @@ use super::graph_prep::{is_layout_collapsed_euclidean, norm2_slice};
 use super::init::initialize_collapsed_euclidean;
 use super::solver::MaxentCoreState;
 
-const MIN_NORM_SQ_SUM: f64 = 1e-12;
-
 pub(super) fn validate_euclidean_target<L: EuclideanLayout>(
     core: &MaxentCoreState,
     target: &L,
@@ -259,7 +257,7 @@ fn run_maxent_step<L: EuclideanLayout, E: RepulsionBackend<L>>(
         diff_sq += diff * diff;
         cur_sq += cur_v * cur_v;
     }
-    let rel_change = diff_sq.sqrt() / cur_sq.sqrt().max(MIN_NORM_SQ_SUM);
+    let rel_change = diff_sq.sqrt() / cur_sq.sqrt().max(core.config.min_norm_sq_sum);
 
     match layout.as_euclidean_storage_mut() {
         EuclideanStorageMut::Soa2d { x, y } => {
@@ -337,7 +335,9 @@ pub(super) fn step_euclidean<L: EuclideanLayout, E: RepulsionBackend<L>>(
         core.status = SolverStatus::Converged;
         return Ok(());
     }
-    if core.total_iter_executed == 0 && is_layout_collapsed_euclidean(target) {
+    if core.total_iter_executed == 0
+        && is_layout_collapsed_euclidean(target, core.config.collapsed_span_eps)
+    {
         let mut staged = target.zeros_like(core.num_nodes)?;
         initialize_collapsed_euclidean(core, &mut staged)?;
         run_maxent_step(core, evaluator, Some(&staged), target)?;

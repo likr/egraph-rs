@@ -19,13 +19,17 @@
 //! per connected component so the right-hand side lies strictly in $\mathrm{range}(L_w)$.
 
 mod config;
+mod config_accessors;
 mod graph_prep;
 mod init;
 mod repulsion;
 mod solver;
+mod solver_ops;
 mod step;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_nd;
 

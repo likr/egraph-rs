@@ -1,7 +1,5 @@
 use egraph_core::{CoreResult, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Graph, Scalar};
 
-const COLLAPSED_SPAN_EPS: f64 = 1e-12;
-
 #[derive(Debug, Clone, Copy)]
 pub(super) struct MaxentEdge {
     pub(super) u: u32,
@@ -20,7 +18,7 @@ pub(super) fn norm2_slice(xs: &[f64]) -> f64 {
 }
 
 #[inline]
-fn span_collapsed<S: Scalar>(slice: &[S]) -> bool {
+fn span_collapsed<S: Scalar>(slice: &[S], collapsed_span_eps: f64) -> bool {
     let mut min_v = slice[0].to_f64();
     let mut max_v = min_v;
     for &v in &slice[1..] {
@@ -28,18 +26,25 @@ fn span_collapsed<S: Scalar>(slice: &[S]) -> bool {
         min_v = min_v.min(f);
         max_v = max_v.max(f);
     }
-    (max_v - min_v) < COLLAPSED_SPAN_EPS
+    (max_v - min_v) < collapsed_span_eps
 }
 
-pub(super) fn is_layout_collapsed_euclidean<L: EuclideanLayout>(layout: &L) -> bool {
+pub(super) fn is_layout_collapsed_euclidean<L: EuclideanLayout>(
+    layout: &L,
+    collapsed_span_eps: f64,
+) -> bool {
     let n = layout.len();
     if n < 2 {
         return false;
     }
     match layout.as_euclidean_storage() {
-        EuclideanStorageRef::Soa2d { x, y } => span_collapsed(x) && span_collapsed(y),
+        EuclideanStorageRef::Soa2d { x, y } => {
+            span_collapsed(x, collapsed_span_eps) && span_collapsed(y, collapsed_span_eps)
+        }
         EuclideanStorageRef::Soa3d { x, y, z } => {
-            span_collapsed(x) && span_collapsed(y) && span_collapsed(z)
+            span_collapsed(x, collapsed_span_eps)
+                && span_collapsed(y, collapsed_span_eps)
+                && span_collapsed(z, collapsed_span_eps)
         }
         EuclideanStorageRef::FlatNd {
             coords,
@@ -54,7 +59,7 @@ pub(super) fn is_layout_collapsed_euclidean<L: EuclideanLayout>(layout: &L) -> b
                     min_v = min_v.min(v);
                     max_v = max_v.max(v);
                 }
-                if (max_v - min_v) >= COLLAPSED_SPAN_EPS {
+                if (max_v - min_v) >= collapsed_span_eps {
                     return false;
                 }
             }
