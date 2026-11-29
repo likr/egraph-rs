@@ -42,6 +42,9 @@ from parity.xtarget_error_contracts_and_guards import (
 )
 from parity.xtarget_force_and_multilevel import run_cross_target_force_multilevel_parity
 from parity.xtarget_gcaf import run_cross_target_gcaf_parity
+from parity.xtarget_graph_manifold_trees_spectral import (
+    run_cross_target_graph_manifold_trees_spectral_parity,
+)
 from parity.xtarget_hde_and_sgd_presets import run_cross_target_hde_sgd_presets_parity
 from parity.xtarget_layout3d_and_generators import (
     run_cross_target_layout3d_generators_parity,
@@ -51,8 +54,13 @@ from parity.xtarget_manifold_engines_and_crossings import (
     run_cross_target_manifold_engines_crossings_parity,
 )
 from parity.xtarget_metrics_spatial import run_cross_target_metrics_spatial_parity
-from parity.xtarget_nd_solvers_and_metrics import run_cross_target_nd_solvers_metrics_parity
+from parity.xtarget_nd_solvers_and_metrics import (
+    run_cross_target_nd_solvers_metrics_parity,
+)
 from parity.xtarget_neighborhood_knn import run_cross_target_neighborhood_knn_parity
+from parity.xtarget_neighborhood_umap_tsnet_options import (
+    run_cross_target_neighborhood_umap_tsnet_options_parity,
+)
 from parity.xtarget_overlap_and_cluster_metrics import (
     run_cross_target_overlap_cluster_metrics_parity,
 )
@@ -61,6 +69,9 @@ from parity.xtarget_overlap_constraints_layering import (
 )
 from parity.xtarget_rn_tsnet_declutter_dijkstra import (
     run_cross_target_rn_tsnet_declutter_dijkstra_parity,
+)
+from parity.xtarget_solver_config_options_validation import (
+    run_cross_target_solver_config_options_validation_parity,
 )
 from parity.xtarget_solvers_backbone_poisson import (
     run_cross_target_solvers_backbone_poisson_parity,
@@ -132,5 +143,8 @@ def run_all_suites(
             results.extend(run_cross_target_layout3d_generators_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_conformal_and_spectral_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_error_contracts_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_graph_manifold_trees_spectral_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_neighborhood_umap_tsnet_options_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_solver_config_options_validation_parity(eg_mod, wasm_pkg))
 
     return results

@@ -207,7 +207,7 @@ mRes.setScale(1.5);
 mRes.setAspect(1.25);
 assert.equal(mRes.scale, 1.5);
 assert.equal(mRes.aspect, 1.25);
-assert.deepEqual(mRes.metric(), { scale: 1.5, aspect: 1.25 });
+assert.deepEqual(mRes.metric(), { scale: 1.5, aspect: 1.25, poincareEps: mRes.poincareEps });
 mRes.rescaleGeodesic(2.4);
 const rescaledPoin = Array.from(mRes.coordsView());
 
