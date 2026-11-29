@@ -276,7 +276,12 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``project_rectangle_no_overlap_2d``
      - ``projectRectangleNoOverlap2d``
      - Dwyer, T., Koren, Y., & Marriott, K. (2006). "IPSEP-COLA: An Incremental Procedure for Separation Constraint Layout of Graphs." *IEEE Transactions on Visualization and Computer Graphics*, 12(5), 821–828.
-   * - DAG Cycle Removal & Network Simplex Layering
+   * - DAG Cycle Removal
+     - ``remove_cycles``
+     - ``remove_cycles``
+     - ``removeCycles``
+     - Gansner, E. R., Koutsofios, E., North, S. C., & Vo, K.-P. (1993). "A Technique for Drawing Directed Graphs." *IEEE Transactions on Software Engineering*, 19(3), 214–230.
+   * - DAG Network Simplex Layering
      - ``assign_layers``
      - ``assign_layers``
      - ``assignLayers``
@@ -324,10 +329,15 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``ManifoldKind.Spherical``
      - ``ManifoldKind.Spherical``
      - Kobourov, S. G., & Wampler, K. (2005). "Non-Euclidean Spring Embedders." *IEEE Transactions on Visualization and Computer Graphics*, 11(6), 757–767.
-   * - Flat 2D Torus Wrapping & Auto-Pan
+   * - Flat 2D Torus Manifold
      - ``ManifoldKind::Torus2d``
      - ``ManifoldKind.Torus2d``
      - ``ManifoldKind.Torus2d``
+     - Chen, K.-T., Dwyer, T., Marriott, K., & Bach, B. (2020). "DoughNets: Visualising Networks Using Torus Wrapping." *Proceedings of the 2020 CHI Conference on Human Factors in Computing Systems (CHI 2020)*, 1–11.
+   * - Torus Boundary Auto-Pan
+     - ``ManifoldLayout2d::torus_auto_pan``
+     - ``ManifoldLayout2d.torus_auto_pan``
+     - ``ManifoldLayout2d.torusAutoPan``
      - Chen, K.-T., Dwyer, T., Marriott, K., & Bach, B. (2020). "DoughNets: Visualising Networks Using Torus Wrapping." *Proceedings of the 2020 CHI Conference on Human Factors in Computing Systems (CHI 2020)*, 1–11.
 
 5. Clustering & Community Detection
@@ -367,7 +377,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``kmeans_plus_plus``
      - ``kmeansPlusPlus``
      - Arthur, D., & Vassilvitskii, S. (2007). "k-means++: The Advantages of Careful Seeding." *Proceedings of the 18th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2007)*, 1027–1035.
-   * - Graph Contraction / Coarsening
+   * - Graph Coarsening
      - ``coarsen_graph``
      - ``coarsen_graph``
      - ``coarsenGraph``
