@@ -44,7 +44,7 @@ def run_cross_target_metrics_spatial_parity(
 
     for name, spec in fixtures.items():
         n = spec["n"]
-        fg = eg.CsrGraph.from_edges(n, spec["edges"], directed=False, sanitize=True)
+        fg = eg.Graph.from_edges(n, spec["edges"], directed=False, sanitize=True)
         coords_f32 = np.array(make_fixture_coords(name, n), dtype=np.float32)
         adj_f32 = np.array(
             make_adjusted_coords(make_fixture_coords(name, n)), dtype=np.float32
@@ -94,7 +94,7 @@ if (typeof mod.scaleNormalizedStress !== 'function') {
 
 const out = {};
 for (const c of spec) {
-  const g = mod.CsrGraph.fromEdgeList(c.n, new Uint32Array(c.edges));
+  const g = mod.Graph.fromEdgeList(c.n, new Uint32Array(c.edges));
   const l = mod.Layout2d.fromCoords(new Float32Array(c.coords));
   const lAdj = mod.Layout2d.fromCoords(new Float32Array(c.adj_coords));
 

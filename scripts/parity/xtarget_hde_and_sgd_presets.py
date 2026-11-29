@@ -31,9 +31,9 @@ def run_cross_target_hde_sgd_presets_parity(
     t0 = time.perf_counter()
 
     n_asym, asym_edges = make_grid_star_graph_spec()
-    g_asym = eg.CsrGraph.from_edges(n_asym, asym_edges, directed=False, sanitize=True)
+    g_asym = eg.Graph.from_edges(n_asym, asym_edges, directed=False, sanitize=True)
     bb_edges = make_barbell_edges(5)
-    g_bb = eg.CsrGraph.from_edges(10, bb_edges, directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(10, bb_edges, directed=False, sanitize=True)
 
     init10_f32 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float32)
 
@@ -70,8 +70,8 @@ if (typeof mod.hde !== 'function') {
   process.exit(0);
 }
 
-const gAsym = mod.CsrGraph.fromEdgeList(spec.n_asym, new Uint32Array(spec.asym_edges), null, false, true);
-const gBb = mod.CsrGraph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
+const gAsym = mod.Graph.fromEdgeList(spec.n_asym, new Uint32Array(spec.asym_edges), null, false, true);
+const gBb = mod.Graph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
 const init10 = new Float32Array(spec.init10);
 
 const lHde = mod.hde(gAsym, { dimensions: 16, normalize: true, seed: 42 });
@@ -107,10 +107,10 @@ for (const [k, mk] of sgdConfigs) {
   l1.free?.(); l2.free?.(); s1.free?.(); s2.free?.();
 }
 
-const gEmpty = mod.CsrGraph.fromEdgeList(0, new Uint32Array([]), null, false, true);
-const gSingle = mod.CsrGraph.fromEdgeList(1, new Uint32Array([]), null, false, true);
-const gDisc = mod.CsrGraph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2, 0, 2, 3, 4]), null, false, true);
-const gDirRec = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 1, 2, 2, 1, 2, 3]), null, true, false);
+const gEmpty = mod.Graph.fromEdgeList(0, new Uint32Array([]), null, false, true);
+const gSingle = mod.Graph.fromEdgeList(1, new Uint32Array([]), null, false, true);
+const gDisc = mod.Graph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2, 0, 2, 3, 4]), null, false, true);
+const gDirRec = mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 1, 2, 2, 1, 2, 3]), null, true, false);
 for (const gDeg of [gEmpty, gSingle, gDisc, gDirRec]) {
   const m = gDeg.numNodes();
   const h1 = mod.hde(gDeg, { dimensions: 4, seed: 42 });

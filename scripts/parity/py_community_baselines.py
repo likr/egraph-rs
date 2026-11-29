@@ -22,7 +22,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
     t0 = time.perf_counter()
 
     # Deterministic 10-node 2-clique barbell graph (cliques 0..4 and 5..9 bridged by 4-5)
-    g_bb = eg.CsrGraph.from_edges(10, make_barbell_edges(5), directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(10, make_barbell_edges(5), directed=False, sanitize=True)
     init10 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float64)
 
     # 1. Leiden (Modularity & CPM)
@@ -33,7 +33,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
     assert float(l_mod1.modularity) > 0.35
     l_cpm = eg.leiden_communities(g_bb, objective=eg.LeidenObjective.Cpm, resolution=0.3, seed=42)
     assert l_cpm.num_communities >= 2
-    l_empty = eg.leiden_communities(eg.CsrGraph.from_edges(0, [], directed=False))
+    l_empty = eg.leiden_communities(eg.Graph.from_edges(0, [], directed=False))
     assert l_empty.num_communities == 0 and len(l_empty.labels) == 0
 
     for dtype_enum, np_dtype in ((eg.Dtype.Float64, np.float64), (eg.Dtype.Float32, np.float32)):
@@ -325,7 +325,7 @@ def run_community_baselines_python_checks(eg: Any) -> list[dict[str, Any]]:
     bad_l = eg.Layout2d.zeros(5)
     l10_nan = eg.Layout2d.zeros(10)
     l10_nan.coords(copy=False)[0, 0] = float("nan")
-    g_dir = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True)
+    g_dir = eg.Graph.from_edges(3, [(0, 1), (1, 2)], directed=True)
     community_bad_cases: list[tuple[str, Callable[[], Any]]] = [
         ("leiden_communities/directed", lambda: eg.leiden_communities(g_dir)),
         ("leiden_communities/bad_obj", lambda: eg.leiden_communities(g_bb, objective="bad")),

@@ -37,7 +37,7 @@ if (typeof mod.TsNetSolver === 'function') {
     }
   }
   bbEdges.push(5, 6);
-  const bb = CsrGraph.fromEdgeList(12, new Uint32Array(bbEdges));
+  const bb = Graph.fromEdgeList(12, new Uint32Array(bbEdges));
   const km = mod.kmeansPlusPlus([10, 10, 10.2, 9.8, 9.8, 10.1, -10, -10, -9.9, -10.2, -10.1, -9.8], 6, 2, { k: 2, maxIterations: 100, tol: 1e-4, nInit: 3, seed: 42 });
   assert.deepEqual(Array.from(km.labels()), [0, 0, 0, 1, 1, 1]);
   assert.ok(km.labelsView() instanceof Uint32Array);
@@ -72,7 +72,7 @@ if (typeof mod.TsNetSolver === 'function') {
       if (r + 1 < 4) g16Edges.push(u, u + 4);
     }
   }
-  const g16 = CsrGraph.fromEdgeList(16, new Uint32Array(g16Edges));
+  const g16 = Graph.fromEdgeList(16, new Uint32Array(g16Edges));
   const initArr = new Float32Array(32);
   for (let i = 0; i < 16; i += 1) {
     initArr[2 * i] = 0.7 * Math.cos(0.83 * i + 0.15) + 0.11 * i / 16.0;
@@ -105,7 +105,7 @@ if (typeof mod.TsNetSolver === 'function') {
   sgdR.free?.();
   sgdL.free?.();
 
-  const dirG = CsrGraph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]), null, true, true);
+  const dirG = Graph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]), null, true, true);
   let threwDir = false;
   try {
     mod.spectralClustering(dirG, { k: 2 });
@@ -158,7 +158,7 @@ if (typeof mod.TFdpSolver === 'function') {
       if (r + 1 < 4) g16Edges.push(u, u + 4);
     }
   }
-  const g16 = CsrGraph.fromEdgeList(16, new Uint32Array(g16Edges));
+  const g16 = Graph.fromEdgeList(16, new Uint32Array(g16Edges));
   const init16 = new Float32Array(32);
   for (let i = 0; i < 16; i += 1) {
     init16[2 * i] = 0.7 * Math.cos(0.83 * i + 0.15) + 0.11 * i / 16.0;
@@ -243,7 +243,7 @@ if (typeof mod.TFdpSolver === 'function') {
   assert.ok(arr1d[1] - arr1d[0] >= 2.0 - 1e-5);
   c0.free?.();
 
-  const cyc = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 0, 1, 3]), null, true, true);
+  const cyc = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 0, 1, 3]), null, true, true);
   assert.ok(mod.cycleEdges(cyc).length >= 2);
   const dag = mod.removeCycles(cyc);
   assert.equal(mod.cycleEdges(dag).length, 0);
@@ -258,7 +258,7 @@ if (typeof mod.TFdpSolver === 'function') {
   cyc.free?.();
 
   const badL = Layout2d.zeros(3);
-  const g3 = CsrGraph.fromEdgeList(3, new Uint32Array([0, 1]));
+  const g3 = Graph.fromEdgeList(3, new Uint32Array([0, 1]));
   const poly16 = mod.EdgePolylines.straightLineFromGraph(g16, Layout2d.zeros(16));
   const polyBad = mod.EdgePolylines.straightLineFromGraph(g3, badL);
   assertNonPanicError('force tfdp bad backend', () => new mod.TFdpSolver(g16, { backend: 'bad' }));

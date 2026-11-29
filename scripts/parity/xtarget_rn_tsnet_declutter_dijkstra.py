@@ -1,4 +1,4 @@
-"""Cross-target Python <-> WASM parity for RN-tsNET, TwinDeclutterer, Dijkstra, datasets, and CsrGraph helpers."""
+"""Cross-target Python <-> WASM parity for RN-tsNET, TwinDeclutterer, Dijkstra, datasets, and Graph helpers."""
 
 from __future__ import annotations
 
@@ -30,9 +30,9 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
 
     # 1. TsNet Auto (N <= 256 -> exact vs N > 256 -> linear_fft), stages, two_step_random_walk + max_bridge_degree
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     g260_edges = make_grid_edges(13, 20)
-    g260 = eg.CsrGraph.from_edges(260, g260_edges, directed=False, sanitize=True)
+    g260 = eg.Graph.from_edges(260, g260_edges, directed=False, sanitize=True)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.6), dtype=np.float32)
     init260_f32 = np.array(make_asymmetric_coords(260, scale=0.6), dtype=np.float32)
 
@@ -147,14 +147,14 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     assert np.array_equal(deg_out_py[1], np.array([1.0, 2.0], dtype=np.float32))
 
     # 3. transitive_reduction
-    dag5 = eg.CsrGraph.from_edges(5, [(0, 1), (1, 2), (0, 2), (2, 3), (0, 3), (3, 4)], directed=True, sanitize=True)
+    dag5 = eg.Graph.from_edges(5, [(0, 1), (1, 2), (0, 2), (2, 3), (0, 3), (3, 4)], directed=True, sanitize=True)
     tr5 = eg.transitive_reduction(dag5)
     assert tr5.num_edges == 4
 
     # 4. DijkstraWorkspace / dijkstra_single_source / all_pairs_dijkstra (weighted + disconnected)
     w6_edges = [(0, 1), (1, 2), (0, 2), (2, 3), (4, 5)]
     w6_weights = [1.0, 1.5, 4.0, 2.0, 0.7]
-    g6_w = eg.CsrGraph.from_edges(6, w6_edges, weights=w6_weights, directed=False, sanitize=True, weight_dtype=eg.Dtype.Float32)
+    g6_w = eg.Graph.from_edges(6, w6_edges, weights=w6_weights, directed=False, sanitize=True, weight_dtype=eg.Dtype.Float32)
     dws = eg.DijkstraWorkspace(6)
     d_ws0 = dws.dijkstra_from(g6_w, 0)
     d_ss0 = eg.dijkstra_single_source(g6_w, 0)
@@ -165,9 +165,9 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     l_nig = eg.Layout2d.from_coords(init16_f32)
     nig_det_py = eg.adjusted_patch_nig_detail(l_nig, [0] * 8 + [1] * 8, patch_radius=16, canvas_size=1024, pad_frac=0.05, seed=42)
     l_deg = eg.Layout2d.from_coords(twin_coords_f32)
-    deg6_py = eg.layout_degeneracy(eg.CsrGraph.from_edges(6, [(0, 1), (1, 2)], directed=False, sanitize=True), l_deg)
+    deg6_py = eg.layout_degeneracy(eg.Graph.from_edges(6, [(0, 1), (1, 2)], directed=False, sanitize=True), l_deg)
 
-    # 6. Datasets & synthetic generators + CsrGraph helpers
+    # 6. Datasets & synthetic generators + Graph helpers
     ds_names = eg.list_datasets()
     cat = eg.dataset_catalog()
     ds_first = eg.dataset_info(ds_names[0])
@@ -197,8 +197,8 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const g260 = mod.CsrGraph.fromEdgeList(260, new Uint32Array(spec.g260_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g260 = mod.Graph.fromEdgeList(260, new Uint32Array(spec.g260_edges));
 const init16 = new Float32Array(spec.init16);
 const init260 = new Float32Array(spec.init260);
 
@@ -292,10 +292,10 @@ for (const flatDeg of [[], [1, 2], [0, 0, 0, 0, 0, 0, 0, 0]]) {
   ld.free?.();
 }
 
-const dag5 = mod.CsrGraph.fromEdgeList(5, new Uint32Array([0, 1, 1, 2, 0, 2, 2, 3, 0, 3, 3, 4]), null, true, true);
+const dag5 = mod.Graph.fromEdgeList(5, new Uint32Array([0, 1, 1, 2, 0, 2, 2, 3, 0, 3, 3, 4]), null, true, true);
 const tr5 = mod.transitiveReduction(dag5);
 
-const g6W = mod.CsrGraph.fromEdgeList(6, new Uint32Array(spec.w6_edges), new Float32Array(spec.w6_weights), false, true);
+const g6W = mod.Graph.fromEdgeList(6, new Uint32Array(spec.w6_edges), new Float32Array(spec.w6_weights), false, true);
 const dws = new mod.DijkstraWorkspace(6);
 dws.ensureCapacity(8);
 const dWs0 = Array.from(dws.dijkstraFrom(g6W, 0), (v) => (Number.isFinite(v) ? v : null));
@@ -304,7 +304,7 @@ const dApsp = Array.from(mod.allPairsDijkstra(g6W), (v) => (Number.isFinite(v) ?
 
 const nigLbl = new Uint32Array([0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1]);
 const nigDet = mod.adjustedPatchNigDetail(mod.Layout2d.fromCoords(init16), nigLbl, { patchRadius: 16, canvasSize: 1024, padFrac: 0.05, seed: 42 }).toRecord();
-const gDeg2 = mod.CsrGraph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2]));
+const gDeg2 = mod.Graph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2]));
 const deg6 = mod.layoutDegeneracy(gDeg2, mod.Layout2d.fromCoords(twinC)).toRecord();
 
 const dsNames = mod.listDatasets();

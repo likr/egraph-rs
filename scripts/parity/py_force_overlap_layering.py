@@ -23,10 +23,10 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     t0 = time.perf_counter()
 
-    g16 = eg.CsrGraph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
     init16 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float64)
 
-    g25 = eg.CsrGraph.from_edges(25, make_grid_edges(5, 5), directed=False, sanitize=True)
+    g25 = eg.Graph.from_edges(25, make_grid_edges(5, 5), directed=False, sanitize=True)
     init25 = np.array(make_asymmetric_coords(25, scale=1.0), dtype=np.float64)
 
     knn16 = eg.build_pure_2hop_knn(g16).knn
@@ -223,14 +223,14 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
         assert np.array_equal(l_fdeb.coords(copy=True), fdeb_base)
 
     # 9. Layering (cycle_edges, remove_cycles, assign_layers) & generate_layered_constraints
-    cyc = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 0), (1, 3)], directed=True, sanitize=True)
+    cyc = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 0), (1, 3)], directed=True, sanitize=True)
     ce = eg.cycle_edges(cyc)
     assert ce.dtype == np.uint32 and ce.ndim == 2 and ce.shape[1] == 2 and ce.shape[0] >= 1
     dag = eg.remove_cycles(cyc)
     assert dag.is_directed and eg.cycle_edges(dag).shape == (0, 2)
 
     skip_edges = [(0, 1), (1, 2), (2, 3), (4, 3)]
-    skip_dag = eg.CsrGraph.from_edges(5, skip_edges, directed=True, sanitize=True)
+    skip_dag = eg.Graph.from_edges(5, skip_edges, directed=True, sanitize=True)
     lp = eg.assign_layers(skip_dag, method=eg.LayeringMethod.LongestPath)
     ns = eg.assign_layers(skip_dag, method=eg.LayeringMethod.NetworkSimplex)
     assert lp.dtype == np.uint32 and ns.dtype == np.uint32
@@ -259,7 +259,7 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
     l16_nan.coords(copy=False)[0, 0] = float("nan")
     poly_16 = eg.EdgePolylines.straight_line_from_graph(g16, eg.Layout2d.zeros(16))
     poly_bad = eg.EdgePolylines.straight_line_from_graph(
-        eg.CsrGraph.from_edges(5, [(0, 1)]), bad_l
+        eg.Graph.from_edges(5, [(0, 1)]), bad_l
     )
     force_postproc_bad_cases: list[tuple[str, Callable[[], Any]]] = [
         ("TFdpSolver/bad_backend", lambda: eg.TFdpSolver(g16, backend="bad")),

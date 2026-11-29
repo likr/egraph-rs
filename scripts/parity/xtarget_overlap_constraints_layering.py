@@ -30,7 +30,7 @@ def run_cross_target_overlap_layering_parity(
     t0 = time.perf_counter()
 
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
 
     prism_init_f32 = (init16_f32 * 0.15).astype(np.float32)
@@ -52,8 +52,8 @@ def run_cross_target_overlap_layering_parity(
 
     cyc_edges_list = [(0, 1), (1, 2), (2, 0), (1, 3)]
     skip_edges_list = [(0, 1), (1, 2), (2, 3), (4, 3)]
-    g_cyc = eg.CsrGraph.from_edges(4, cyc_edges_list, directed=True, sanitize=True)
-    g_skip = eg.CsrGraph.from_edges(5, skip_edges_list, directed=True, sanitize=True)
+    g_cyc = eg.Graph.from_edges(4, cyc_edges_list, directed=True, sanitize=True)
+    g_skip = eg.Graph.from_edges(5, skip_edges_list, directed=True, sanitize=True)
 
     ce_py = eg.cycle_edges(g_cyc)
     dag_py = eg.remove_cycles(g_cyc)
@@ -140,9 +140,9 @@ if (typeof mod.PrismOverlapRemoval !== 'function') {
   process.exit(0);
 }
 
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const gCyc = mod.CsrGraph.fromEdgeList(4, new Uint32Array(spec.cyc_edges), null, true, true);
-const gSkip = mod.CsrGraph.fromEdgeList(5, new Uint32Array(spec.skip_edges), null, true, true);
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const gCyc = mod.Graph.fromEdgeList(4, new Uint32Array(spec.cyc_edges), null, true, true);
+const gSkip = mod.Graph.fromEdgeList(5, new Uint32Array(spec.skip_edges), null, true, true);
 const prismInit = new Float32Array(spec.prism_init);
 
 const runPairAndCheckStep = (mkSolver, initCoords, stepChunk) => {

@@ -71,7 +71,7 @@ from parity.xtarget_spatial_and_quality_metrics import (
 
 
 def run_csr_layout_python_suite(eg: Any) -> list[dict[str, Any]]:
-    """Run all Python-side parity and adversarial checks for CsrGraph/Layout2d APIs."""
+    """Run all Python-side parity and adversarial checks for Graph/Layout2d APIs."""
     results: list[dict[str, Any]] = []
     results.extend(run_core_csr_layout_checks(eg))
     results.extend(run_geometry_metrics_spatial_checks(eg))
@@ -104,7 +104,7 @@ def run_all_suites(
         import egraph as eg
 
         eg_mod = eg
-        if hasattr(eg, "CsrGraph") and hasattr(eg, "Layout2d"):
+        if hasattr(eg, "Graph") and hasattr(eg, "Layout2d"):
             results.extend(run_csr_layout_python_suite(eg))
 
     if wasm_pkg is not None:

@@ -33,7 +33,7 @@ def run_cross_target_layout3d_generators_parity(
 
     t0 = time.perf_counter()
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
 
     init2_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
     init3_f32 = np.array(_make_coords_3d(16, scale=0.8), dtype=np.float32)
@@ -100,7 +100,7 @@ def run_cross_target_layout3d_generators_parity(
 
     # 3. EdgePolylines + FdebSolver (2D & 3D) with Python GC safety after dropping inputs
     def run_fdeb_py(layout_maker: Any) -> tuple[Any, Any]:
-        g_tmp = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+        g_tmp = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
         lay_tmp = layout_maker()
         poly_r = eg.EdgePolylines.straight_line_from_graph(g_tmp, lay_tmp)
         poly_s = eg.EdgePolylines.from_parts(poly_r.edge_offsets(copy=True), eg.Layout2d.from_coords(poly_r.points(copy=True)) if poly_r.dims == 2 else eg.Layout3d.from_coords(poly_r.points(copy=True)))
@@ -119,7 +119,7 @@ def run_cross_target_layout3d_generators_parity(
     off3_py, pts3_py = run_fdeb_py(lambda: eg.Layout3d.from_coords(init3_f32))
 
     g16_bb_weights = [1.0 + 0.05 * i for i in range(len(g16_edges))]
-    g16_bb = eg.CsrGraph.from_edges(16, g16_edges, weights=g16_bb_weights, directed=False, sanitize=True)
+    g16_bb = eg.Graph.from_edges(16, g16_edges, weights=g16_bb_weights, directed=False, sanitize=True)
 
     # 4. LayoutGenerator classes (2D and 3D)
     gens_py: dict[str, Any] = {
@@ -159,7 +159,7 @@ def run_cross_target_layout3d_generators_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const init2 = new Float32Array(spec.init2);
 const init3 = new Float32Array(spec.init3);
 
@@ -260,7 +260,7 @@ const genCoords = (gen) => {
   out.free?.(); gen.free?.();
   return arr;
 };
-const g16Bb = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
+const g16Bb = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
 const cbGen = new mod.CoarseBackbone(g16Bb, {
   maxCoarseNodes: 4,
   edgeLengthMode: mod.CoarseEdgeLengthMode.ResistanceCurvatureFlow,

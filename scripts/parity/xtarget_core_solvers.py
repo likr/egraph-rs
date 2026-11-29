@@ -30,7 +30,7 @@ def run_cross_target_core_solvers_parity(
     t0 = time.perf_counter()
 
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
     init16_f64 = init16_f32.astype(np.float64)
     gumap_init16_f32 = (init16_f32 * 5.0).astype(np.float32)
@@ -38,13 +38,13 @@ def run_cross_target_core_solvers_parity(
     emb16 = eg.chebyshev_dog_jl_embedding(g16, degree=15, jl_dim=8, seed=42)
 
     g9_edges = make_grid_edges(3, 3)
-    g9 = eg.CsrGraph.from_edges(9, g9_edges, directed=False, sanitize=True)
+    g9 = eg.Graph.from_edges(9, g9_edges, directed=False, sanitize=True)
     folded9_f32 = np.array([[float(c), float(r)] for r in range(3) for c in range(3)], dtype=np.float32)
     folded9_f32[8] = np.array([0.08, 0.08], dtype=np.float32)
     init9_f32 = np.array(make_asymmetric_coords(9, scale=1.2), dtype=np.float32)
 
     g11_edges = list(g9_edges) + [(0, 9), (0, 10), (9, 10)]
-    g11_twin = eg.CsrGraph.from_edges(11, g11_edges, directed=False, sanitize=True)
+    g11_twin = eg.Graph.from_edges(11, g11_edges, directed=False, sanitize=True)
     twin11_f32 = np.vstack([
         np.array([[float(c), float(r)] for r in range(3) for c in range(3)], dtype=np.float32),
         np.array([[0.0, 0.0], [0.0, 0.0]], dtype=np.float32),
@@ -218,9 +218,9 @@ if (typeof mod.TsNetSolver !== 'function') {
   process.exit(0);
 }
 
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const g9 = mod.CsrGraph.fromEdgeList(9, new Uint32Array(spec.g9_edges));
-const g11 = mod.CsrGraph.fromEdgeList(11, new Uint32Array(spec.g11_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g9 = mod.Graph.fromEdgeList(9, new Uint32Array(spec.g9_edges));
+const g11 = mod.Graph.fromEdgeList(11, new Uint32Array(spec.g11_edges));
 const init16 = new Float32Array(spec.init16);
 const gumapInit16 = new Float32Array(spec.gumap_init16);
 const emb16 = new Float64Array(spec.emb16);

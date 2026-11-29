@@ -65,7 +65,7 @@ def run_gcaf_python_checks(eg: Any) -> list[dict[str, Any]]:
     for k in vec_keys:
         assert np.max(np.abs(np.asarray(det64[k], dtype=np.float64) - np.asarray(det32[k], dtype=np.float64))) < 1e-12
 
-    g100 = eg.CsrGraph.from_edges(100, [(i, i + 1) for i in range(99)], directed=False, sanitize=True)
+    g100 = eg.Graph.from_edges(100, [(i, i + 1) for i in range(99)], directed=False, sanitize=True)
     rep = eg.evaluate_metrics(g100, l64, [eg.MetricTarget.ClusterAreaFaithfulness], labels=labels)
     assert abs(float(rep["cluster_area_faithfulness"]) - caf64) < 1e-12
 
@@ -82,7 +82,7 @@ def run_gcaf_python_checks(eg: Any) -> list[dict[str, Any]]:
     )
     labels_imb = [0] * 20 + [1] * 4
     l_imb = eg.Layout2d.from_coords(coords_imb)
-    g_imb = eg.CsrGraph.from_edges(24, [(i, i + 1) for i in range(23)], directed=False, sanitize=True)
+    g_imb = eg.Graph.from_edges(24, [(i, i + 1) for i in range(23)], directed=False, sanitize=True)
 
     det_g05 = eg.cluster_area_faithfulness_detail(l_imb, labels_imb, stevens_gamma=0.5, return_per_cluster=True)
     det_g20 = eg.cluster_area_faithfulness_detail(l_imb, labels_imb, stevens_gamma=2.0, return_per_cluster=True)
@@ -228,7 +228,7 @@ def run_gcaf_python_checks(eg: Any) -> list[dict[str, Any]]:
         coords_arr = np.asarray(case["coords"], dtype=np.float32).reshape(-1, 2)
         n_case = coords_arr.shape[0]
         l_case = eg.Layout2d.from_coords(coords_arr)
-        g_case = eg.CsrGraph.from_edges(n_case, [(i, i + 1) for i in range(n_case - 1)], directed=False, sanitize=True)
+        g_case = eg.Graph.from_edges(n_case, [(i, i + 1) for i in range(n_case - 1)], directed=False, sanitize=True)
         kwargs: dict[str, Any] = {}
         if case["g_max"] is not None:
             kwargs["g_max"] = case["g_max"]

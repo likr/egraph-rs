@@ -25,7 +25,7 @@ def run_cross_target_neighborhood_knn_parity(
 
     t0 = time.perf_counter()
     n, edges = make_grid_star_graph_spec()
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
     jl_emb = eg.chebyshev_dog_jl_embedding(
         g, degree=25, jl_dim=12, seed=42, degree_normalize=True, eps_psd=1e-4
@@ -62,7 +62,7 @@ if (typeof mod.extract1hop2hopCsr !== 'function') {
   process.exit(0);
 }
 
-const g = mod.CsrGraph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
+const g = mod.Graph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
 const jlEmb = mod.chebyshevDogJlEmbedding(g, { jlDim: 12, degree: 25, seed: 42, degreeNormalize: true, epsPsd: 1e-4 });
 
 const twoHop = mod.extract1hop2hopCsr(g);

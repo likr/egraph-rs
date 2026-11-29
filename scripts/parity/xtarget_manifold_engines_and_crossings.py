@@ -29,9 +29,9 @@ def run_cross_target_manifold_engines_crossings_parity(
 
     t0 = time.perf_counter()
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     g4_x_edges = [(0, 2), (1, 3), (0, 1), (1, 2), (2, 3), (3, 0)]
-    g4_x = eg.CsrGraph.from_edges(4, g4_x_edges, directed=False, sanitize=True)
+    g4_x = eg.Graph.from_edges(4, g4_x_edges, directed=False, sanitize=True)
 
     c16 = np.array(make_asymmetric_coords(16, scale=0.4), dtype=np.float32)
     poin_init = eg.ManifoldLayout2d.from_layout_scaled(eg.ManifoldKind.HyperbolicPoincare, eg.Layout2d.from_coords(c16), max_radius=0.5)
@@ -194,8 +194,8 @@ def run_cross_target_manifold_engines_crossings_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const g4 = mod.CsrGraph.fromEdgeList(4, new Uint32Array(spec.g4_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g4 = mod.Graph.fromEdgeList(4, new Uint32Array(spec.g4_edges));
 const c16 = new Float32Array(spec.c16);
 const poinC = new Float32Array(spec.poin);
 const lorC = new Float32Array(spec.lor);

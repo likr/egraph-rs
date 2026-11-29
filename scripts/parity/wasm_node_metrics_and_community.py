@@ -28,7 +28,7 @@ if (typeof mod.clusterAreaFaithfulness === 'function') {
   const lImb = mod.Layout2d.fromCoords(imbCoords);
   const imbEdges = [];
   for (let i = 0; i < 23; i++) imbEdges.push(i, i + 1);
-  const gImb = mod.CsrGraph.fromEdgeList(24, new Uint32Array(imbEdges));
+  const gImb = mod.Graph.fromEdgeList(24, new Uint32Array(imbEdges));
 
   const cafDef = mod.clusterAreaFaithfulness(lImb, imbLabels);
   const detDef = mod.clusterAreaFaithfulnessDetail(lImb, imbLabels);
@@ -181,7 +181,7 @@ if (typeof mod.leidenCommunities === 'function') {
   assert.equal(typeof indexMod.ForbidOverlapRemoval, 'function', 'index.js missing ForbidOverlapRemoval');
   assert.equal(typeof indexMod.norMetrics, 'function', 'index.js missing norMetrics');
 
-  const gBb8 = mod.CsrGraph.fromEdgeList(
+  const gBb8 = mod.Graph.fromEdgeList(
     8,
     new Uint32Array([
       0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3,
@@ -254,7 +254,7 @@ console.log('WASM_NODE_PARITY_OK');
 
 
 def run_wasm_node_parity(wasm_pkg: pathlib.Path) -> list[dict[str, Any]]:
-    """Verify Node.js ESM import, CsrGraph/Layout2d coordsView(), and JsError guard."""
+    """Verify Node.js ESM import, Graph/Layout2d coordsView(), and JsError guard."""
     t0 = time.perf_counter()
     if resolve_wasm_entries(wasm_pkg) is None:
         return [{

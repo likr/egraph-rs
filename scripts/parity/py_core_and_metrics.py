@@ -1,4 +1,4 @@
-"""Core CsrGraph, Layout2d zero-copy, and geometry/spatial metrics Python checks."""
+"""Core Graph, Layout2d zero-copy, and geometry/spatial metrics Python checks."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from parity.common import (
 
 
 def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
-    """Run deterministic, zero-copy & adversarial checks on CsrGraph and Layout2d."""
+    """Run deterministic, zero-copy & adversarial checks on Graph and Layout2d."""
     import numpy as np
 
     results: list[dict[str, Any]] = []
@@ -27,11 +27,11 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
         attr = g.is_directed
         return bool(attr() if callable(attr) else attr)
 
-    # 1. CsrGraph.from_csr (unweighted undirected, weighted directed, sanitize=True/False)
+    # 1. Graph.from_csr (unweighted undirected, weighted directed, sanitize=True/False)
     t0 = time.perf_counter()
     indptr = np.array([0, 1, 3, 5, 6], dtype=np.uint32)
     indices = np.array([1, 0, 2, 1, 3, 2], dtype=np.uint32)
-    g = eg.CsrGraph.from_csr(indptr, indices, directed=False, sanitize=False)
+    g = eg.Graph.from_csr(indptr, indices, directed=False, sanitize=False)
     assert g.num_nodes == 4
     assert g.num_edges == 3
     assert not is_directed(g)
@@ -39,7 +39,7 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
     assert list(g.indices()) == [1, 0, 2, 1, 3, 2]
     assert g.weights() is None
 
-    dg = eg.CsrGraph.from_csr(
+    dg = eg.Graph.from_csr(
         np.array([0, 2, 2, 3], dtype=np.uint32),
         np.array([1, 2, 0], dtype=np.uint32),
         np.array([1.5, 2.5, 3.5], dtype=np.float64),
@@ -55,13 +55,13 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
     dirty_indices = np.array([0, 2, 1, 2, 0], dtype=np.uint32)
     dirty_weights = np.array([9.0, 2.0, 1.5, 4.0, 1.5], dtype=np.float64)
     assert_non_panic_error(
-        "CsrGraph.from_csr/dirty_unsanitized",
-        lambda: eg.CsrGraph.from_csr(
+        "Graph.from_csr/dirty_unsanitized",
+        lambda: eg.Graph.from_csr(
             dirty_indptr, dirty_indices, dirty_weights, directed=False, sanitize=False
         ),
         expected_types=(ValueError,),
     )
-    clean_g = eg.CsrGraph.from_csr(
+    clean_g = eg.Graph.from_csr(
         dirty_indptr, dirty_indices, dirty_weights, directed=False, sanitize=True
     )
     assert clean_g.num_nodes == 3
@@ -73,14 +73,14 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
         "elapsed_sec": round(time.perf_counter() - t0, 4),
     })
 
-    # 2. CsrGraph.from_edges across fixtures & largest_connected_component
+    # 2. Graph.from_edges across fixtures & largest_connected_component
     t0 = time.perf_counter()
     for name, spec in fixtures.items():
-        fg = eg.CsrGraph.from_edges(spec["n"], spec["edges"], directed=False, sanitize=True)
+        fg = eg.Graph.from_edges(spec["n"], spec["edges"], directed=False, sanitize=True)
         assert fg.num_nodes == spec["n"], f"{name}: num_nodes mismatch"
         assert fg.num_edges == len(spec["edges"]), f"{name}: num_edges mismatch"
 
-    g_asym = eg.CsrGraph.from_edges(
+    g_asym = eg.Graph.from_edges(
         6,
         [(0, 2), (1, 3), (3, 4), (4, 5)],
         weights=np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64),
@@ -92,7 +92,7 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
     assert lcc.num_nodes == 4
     assert lcc.num_edges == 3
 
-    g_disc = eg.CsrGraph.from_edges(
+    g_disc = eg.Graph.from_edges(
         fixtures["disconnected_10"]["n"],
         fixtures["disconnected_10"]["edges"],
         directed=False,
@@ -147,38 +147,38 @@ def run_core_csr_layout_checks(eg: Any) -> list[dict[str, Any]]:
     t0 = time.perf_counter()
     adversarial_cases: list[tuple[str, Callable[[], Any]]] = [
         (
-            "CsrGraph.from_csr/len_mismatch",
-            lambda: eg.CsrGraph.from_csr(
+            "Graph.from_csr/len_mismatch",
+            lambda: eg.Graph.from_csr(
                 np.array([0, 1], dtype=np.uint32),
                 np.array([0, 1], dtype=np.uint32),
             ),
         ),
         (
-            "CsrGraph.from_csr/non_monotonic",
-            lambda: eg.CsrGraph.from_csr(
+            "Graph.from_csr/non_monotonic",
+            lambda: eg.Graph.from_csr(
                 np.array([0, 2, 1], dtype=np.uint32),
                 np.array([0], dtype=np.uint32),
             ),
         ),
         (
-            "CsrGraph.from_csr/oob_index",
-            lambda: eg.CsrGraph.from_csr(
+            "Graph.from_csr/oob_index",
+            lambda: eg.Graph.from_csr(
                 np.array([0, 1, 1], dtype=np.uint32),
                 np.array([5], dtype=np.uint32),
             ),
         ),
-        ("CsrGraph.from_edges/oob_index", lambda: eg.CsrGraph.from_edges(2, [(0, 5)])),
+        ("Graph.from_edges/oob_index", lambda: eg.Graph.from_edges(2, [(0, 5)])),
         (
-            "CsrGraph.from_csr/nan_weight",
-            lambda: eg.CsrGraph.from_csr(
+            "Graph.from_csr/nan_weight",
+            lambda: eg.Graph.from_csr(
                 np.array([0, 1, 2], dtype=np.uint32),
                 np.array([1, 0], dtype=np.uint32),
                 np.array([float("nan"), 1.0], dtype=np.float64),
             ),
         ),
         (
-            "CsrGraph.from_edges/inf_weight",
-            lambda: eg.CsrGraph.from_edges(
+            "Graph.from_edges/inf_weight",
+            lambda: eg.Graph.from_edges(
                 2, [(0, 1)], np.array([float("inf")], dtype=np.float64)
             ),
         ),
@@ -229,7 +229,7 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
     ]
     for name, spec in fixtures.items():
         n = spec["n"]
-        fg = eg.CsrGraph.from_edges(n, spec["edges"], directed=False, sanitize=True)
+        fg = eg.Graph.from_edges(n, spec["edges"], directed=False, sanitize=True)
         coords_base = np.array(make_fixture_coords(name, n), dtype=np.float64)
         coords_sim = np.array(
             make_similarity_coords(make_fixture_coords(name, n)), dtype=np.float64
@@ -314,7 +314,7 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
 
     # Geometry/spatial adversarial error checks (must raise clean exceptions, never PanicException)
     t0 = time.perf_counter()
-    g_p = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False, sanitize=True)
+    g_p = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False, sanitize=True)
     l_ok = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
     l_short = eg.Layout2d.zeros(3)
     l_nan = eg.Layout2d.from_coords(l_ok.coords(copy=True))

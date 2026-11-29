@@ -27,7 +27,7 @@ def run_cross_target_spatial_quality_parity(
 
     t0 = time.perf_counter()
 
-    g_grid = eg.CsrGraph.from_edge_list(9, make_grid_edges(3, 3), directed=False, sanitize=True)
+    g_grid = eg.Graph.from_edge_list(9, make_grid_edges(3, 3), directed=False, sanitize=True)
     grid_coords_f32 = np.array(
         [[float(c) + 0.03 * float(r), float(r) - 0.02 * float(c)] for r in range(3) for c in range(3)],
         dtype=np.float32,
@@ -38,7 +38,7 @@ def run_cross_target_spatial_quality_parity(
     rect_hw = np.array([0.5, 0.5, 0.5], dtype=np.float32)
     rect_ov_py = eg.rectangle_overlaps(eg.Layout2d.from_coords(rect_coords_f32), rect_hw, rect_hw)
 
-    g_x = eg.CsrGraph.from_edges(4, [(0, 3), (1, 2)], directed=False, sanitize=True)
+    g_x = eg.Graph.from_edges(4, [(0, 3), (1, 2)], directed=False, sanitize=True)
     x_coords_f32 = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]], dtype=np.float32)
     l_x = eg.Layout2d.from_coords(x_coords_f32)
     ce_py = eg.crossing_edges(g_x, l_x)
@@ -97,13 +97,13 @@ def run_cross_target_spatial_quality_parity(
         pad_frac=0.04,
     )
 
-    g_dir4_py = eg.CsrGraph.from_edges(4, [(0, 1), (0, 3), (1, 3), (3, 0), (3, 1), (3, 2)], directed=True, sanitize=True)
+    g_dir4_py = eg.Graph.from_edges(4, [(0, 1), (0, 3), (1, 3), (3, 0), (3, 1), (3, 2)], directed=True, sanitize=True)
     l_dir4_py = eg.Layout2d.from_coords(np.array([[0.0, 0.0], [2.0, 2.0], [0.0, 2.0], [2.0, 0.0]], dtype=np.float32))
     cl_dir4_py = float(eg.crosslessness(g_dir4_py, l_dir4_py))
     scl_dir4_py = float(eg.sampled_crosslessness(g_dir4_py, l_dir4_py, num_samples=100, seed=42))
     assert cl_dir4_py == 0.0 and scl_dir4_py == 0.0
 
-    g_rstar_py = eg.CsrGraph.from_edges(4, [(0, 1), (1, 0), (0, 2), (2, 0), (0, 3), (3, 0)], directed=True, sanitize=True)
+    g_rstar_py = eg.Graph.from_edges(4, [(0, 1), (1, 0), (0, 2), (2, 0), (0, 3), (3, 0)], directed=True, sanitize=True)
     l_rstar_py = eg.Layout2d.from_coords(np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]], dtype=np.float32))
     cl_rstar_py = float(eg.crosslessness(g_rstar_py, l_rstar_py))
     assert cl_rstar_py == 1.0
@@ -124,13 +124,13 @@ for (let r = 0; r < 3; r++) {
     if (r + 1 < 3) g9Edges.push(u, u + 3);
   }
 }
-const gGrid = mod.CsrGraph.fromEdgeList(9, new Uint32Array(g9Edges));
+const gGrid = mod.Graph.fromEdgeList(9, new Uint32Array(g9Edges));
 const lGrid = mod.Layout2d.fromCoords(new Float32Array(spec.grid_coords));
 const delCsr = mod.delaunayToCsr(lGrid);
 const lRect = mod.Layout2d.fromCoords(new Float32Array(spec.rect_coords));
 const rectOv = Array.from(mod.rectangleOverlaps(lRect, new Float32Array(spec.rect_hw), new Float32Array(spec.rect_hw)));
 
-const gX = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 3, 1, 2]));
+const gX = mod.Graph.fromEdgeList(4, new Uint32Array([0, 3, 1, 2]));
 const lX = mod.Layout2d.fromCoords(new Float32Array(spec.x_coords));
 const ce = mod.crossingEdges(gX, lX);
 const cet = mod.crossingEdgesTorus(gX, lX);
@@ -185,11 +185,11 @@ const qEval = mod.evaluateMetrics(
   { numSamples: 100, seed: 42, labels: qComm, numLandmarks: 4, numTriplets: 50, minDegree: 1, patchRadius: 16, canvasSize: 2048, padFrac: 0.04 },
 );
 
-const gDir4 = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 0, 3, 1, 3, 3, 0, 3, 1, 3, 2]), undefined, true, true);
+const gDir4 = mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 0, 3, 1, 3, 3, 0, 3, 1, 3, 2]), undefined, true, true);
 const lDir4 = mod.Layout2d.fromCoords(new Float32Array([0, 0, 2, 2, 0, 2, 2, 0]));
 const clDir4 = mod.crosslessness(gDir4, lDir4);
 const sclDir4 = mod.sampledCrosslessness(gDir4, lDir4, { numSamples: 100, seed: 42 });
-const gRstar = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 0, 2, 2, 0, 0, 3, 3, 0]), undefined, true, true);
+const gRstar = mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 0, 2, 2, 0, 0, 3, 3, 0]), undefined, true, true);
 const lRstar = mod.Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 0, 1, -1, 0]));
 const clRstar = mod.crosslessness(gRstar, lRstar);
 

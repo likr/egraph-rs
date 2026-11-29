@@ -29,7 +29,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
     t0 = time.perf_counter()
 
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     diff_coords_py, _, _ = eg.compute_diffusion_embedding(g16, dim=3, p=0.5, seed=42)
     rerank_py = eg.build_rerank_knn(diff_coords_py, k=4, coarse_dim=2, rerank_factor=2)
 
@@ -120,7 +120,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
     rhgh_lm_py = rhgh_res_py.landmarks
     rhgh_st_py = rhgh_res_py.stats
     g16_bb_weights = [1.0 + 0.05 * i for i in range(len(g16_edges))]
-    g16_bb_py = eg.CsrGraph.from_edges(16, g16_edges, weights=g16_bb_weights, directed=False, sanitize=True)
+    g16_bb_py = eg.Graph.from_edges(16, g16_edges, weights=g16_bb_weights, directed=False, sanitize=True)
     bb_py = eg.coarse_backbone_init(
         g16_bb_py,
         max_coarse_nodes=4,
@@ -174,7 +174,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const init16 = new Float32Array(spec.init16);
 const lTs = mod.Layout2d.fromCoords(init16);
 const lTsProg = mod.Layout2d.fromCoords(init16);
@@ -228,7 +228,7 @@ fdeb.run(polyFdeb);
 const hier = mod.louvainCoarsen(g16, { maxCoarseNodes: 4, seed: 42 });
 const rhghRes = mod.computePivotedRhghLandmarks(g16, { numLandmarks: 8, minDegree: 1, numProbes: 16, seed: 42 });
 const rhghLm = rhghRes.landmarks();
-const g16Bb = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
+const g16Bb = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges), new Float32Array(spec.g16_bb_weights));
 const bb = mod.coarseBackboneInit(g16Bb, {
   maxCoarseNodes: 4, edgeLengthMode: mod.CoarseEdgeLengthMode.ResistanceCurvatureFlow, distanceBackend: mod.CoarseDistanceBackend.Rhgh, coarseTMax: 20, seed: 42,
 });

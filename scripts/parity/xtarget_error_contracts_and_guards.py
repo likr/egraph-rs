@@ -30,9 +30,9 @@ def run_cross_target_error_contracts_parity(
 
     t0 = time.perf_counter()
     g8_edges = [(i, (i + 1) % 8) for i in range(8)]
-    g8 = eg.CsrGraph.from_edges(8, g8_edges, directed=False, sanitize=True)
-    g16 = eg.CsrGraph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
-    g2 = eg.CsrGraph.from_edges(2, [], directed=False, sanitize=False)
+    g8 = eg.Graph.from_edges(8, g8_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
+    g2 = eg.Graph.from_edges(2, [], directed=False, sanitize=False)
 
     # 1. Option 1 illegal (target, backend) fail-fast checks in Python -> UnsupportedOperationError
     illegal_pairs: list[tuple[str, Any]] = [
@@ -92,7 +92,7 @@ def run_cross_target_error_contracts_parity(
     oob_l3 = _assert_py_error("py/err/oob_l3", eg.IndexOutOfBoundsError, lambda: eg.Layout3d.zeros(4).x(99))
     assert isinstance(oob_l3, eg.EgraphError) and isinstance(oob_l3, IndexError)
 
-    _assert_py_error("py/err/invalid_csr", eg.InvalidCsrError, lambda: eg.CsrGraph.from_csr([0, 5], [0]))
+    _assert_py_error("py/err/invalid_csr", eg.InvalidCsrError, lambda: eg.Graph.from_csr([0, 5], [0]))
     _assert_py_error("py/err/non_finite_l3", eg.NonFiniteValueError, lambda: eg.Layout3d.from_coords(np.array([[float("nan"), 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=np.float32)))
     _assert_py_error("py/err/unsupported", eg.UnsupportedOperationError, lambda: eg.IbUmapSolver(g8, target=eg.TargetKind.Layout3d))
 
@@ -165,9 +165,9 @@ def run_cross_target_error_contracts_parity(
 
     spec_payload = {"g8_edges": [int(v) for e in g8_edges for v in e], "g16_edges": [int(v) for e in make_grid_edges(4, 4) for v in e]}
     node_body = """
-const g8 = mod.CsrGraph.fromEdgeList(8, new Uint32Array(spec.g8_edges));
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const g2 = mod.CsrGraph.fromEdgeList(2, new Uint32Array([]));
+const g8 = mod.Graph.fromEdgeList(8, new Uint32Array(spec.g8_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g2 = mod.Graph.fromEdgeList(2, new Uint32Array([]));
 
 const expectCode = (label, expectedCode, fn) => {
   try {
@@ -216,7 +216,7 @@ for (const [lbl, fn] of illegalWasm) {
 expectCode('wasm/code/InvalidInput', 'InvalidInput', () => new mod.PivotMds({ numPivots: 0 }).generate(g8));
 expectCode('wasm/code/DimensionMismatch', 'DimensionMismatch', () => mod.Layout3d.fromCoords(new Float32Array([1, 2, 3, 4])));
 expectCode('wasm/code/IndexOutOfBounds', 'IndexOutOfBounds', () => mod.dijkstraSingleSource(g8, 99));
-expectCode('wasm/code/InvalidCsr', 'InvalidCsr', () => mod.CsrGraph.fromCsr(new Uint32Array([0, 5]), new Uint32Array([0])));
+expectCode('wasm/code/InvalidCsr', 'InvalidCsr', () => mod.Graph.fromCsr(new Uint32Array([0, 5]), new Uint32Array([0])));
 expectCode('wasm/code/NonFiniteValue', 'NonFiniteValue', () => mod.Layout3d.fromCoords(new Float32Array([Number.NaN, 0, 0, 1, 0, 0])));
 expectCode('wasm/code/UnsupportedOperation', 'UnsupportedOperation', () => new mod.IbUmapSolver(g8, { target: mod.TargetKind.Layout3d }));
 
@@ -243,10 +243,10 @@ expectCode('wasm/snake/manifold', 'InvalidInput', () => mod.ManifoldLayout2d.ini
 expectCode('wasm/snake/sm_backend', 'InvalidInput', () => mod.StressMajorizationSolver.fromGraph(g8, { backend: 'euclidean_pcg' }));
 
 // Strict weightDtype: WeightDtype.Float32 acceptance and string/out-of-range rejection
-expectCode('wasm/weightDtype/fromEdgeList_f64', 'InvalidInput', () => mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2]), new Float32Array([1, 1]), { weightDtype: 'float64' }));
-expectCode('wasm/weightDtype/fromCsr_f64', 'InvalidInput', () => mod.CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), new Float32Array([1, 1]), { weightDtype: 'float64' }));
-expectCode('wasm/weightDtype/fromCsr_oob', 'InvalidInput', () => mod.CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), new Float32Array([1, 1]), { weightDtype: 1 }));
-const gOkF32 = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2]), new Float32Array([1, 1]), { weightDtype: mod.WeightDtype.Float32 });
+expectCode('wasm/weightDtype/fromEdgeList_f64', 'InvalidInput', () => mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2]), new Float32Array([1, 1]), { weightDtype: 'float64' }));
+expectCode('wasm/weightDtype/fromCsr_f64', 'InvalidInput', () => mod.Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), new Float32Array([1, 1]), { weightDtype: 'float64' }));
+expectCode('wasm/weightDtype/fromCsr_oob', 'InvalidInput', () => mod.Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), new Float32Array([1, 1]), { weightDtype: 1 }));
+const gOkF32 = mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2]), new Float32Array([1, 1]), { weightDtype: mod.WeightDtype.Float32 });
 assert.equal(gOkF32.weightDtype, mod.WeightDtype.Float32);
 gOkF32.free?.();
 

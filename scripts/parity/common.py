@@ -257,7 +257,7 @@ const mod = await import(nodeUrl);
 const indexMod = await import(indexUrl);
 if (typeof mod.default === 'function') {
   try {
-    const probe = mod.CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]));
+    const probe = mod.Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]));
     probe.free?.();
   } catch (_e) {
     await mod.default(await readFile(wasmPath));

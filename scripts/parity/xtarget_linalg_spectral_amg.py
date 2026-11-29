@@ -27,7 +27,7 @@ def run_cross_target_linalg_spectral_parity(
 
     t0 = time.perf_counter()
     n, edges = make_grid_star_graph_spec()
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
     pivots = eg.select_maxmin_sp_pivots(g, 12, seed=42, min_degree=2)
     pmds_f32 = eg.pivot_mds_init(
@@ -113,7 +113,7 @@ if (typeof mod.selectMaxminSpPivots !== 'function') {
   process.exit(0);
 }
 
-const g = mod.CsrGraph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
+const g = mod.Graph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
 const pivots = Array.from(mod.selectMaxminSpPivots(g, { numPivots: 12, seed: 42, minDegree: 2 }));
 const lPmds = mod.pivotMdsInit(g, { numPivots: 12, seed: 42, minDegree: 2, targetStd: 1.0 });
 const pmdsCoords = Array.from(lPmds.coordsView());

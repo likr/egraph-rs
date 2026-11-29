@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-target golden fixture & adversarial contract harness for egraph.
 
-Supports `CsrGraph` / `Layout2d` Python bindings and optional Node.js WASM
+Supports `Graph` / `Layout2d` Python bindings and optional Node.js WASM
 cross-checking via `--wasm-pkg`.
 """
 

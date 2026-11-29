@@ -29,7 +29,7 @@ def run_cross_target_overlap_cluster_metrics_parity(
     t0 = time.perf_counter()
 
     bb_edges = make_barbell_edges(5)
-    g_bb = eg.CsrGraph.from_edges(10, bb_edges, directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(10, bb_edges, directed=False, sanitize=True)
 
     init10_f32 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float32)
     sep_f32 = np.array(
@@ -183,7 +183,7 @@ if (typeof mod.GTreeOverlapRemoval !== 'function') {
   process.exit(0);
 }
 
-const gBb = mod.CsrGraph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
+const gBb = mod.Graph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
 const sep = new Float32Array(spec.sep);
 const ov = new Float32Array(spec.ov);
 const commLabels = new Uint32Array(spec.comm_labels);

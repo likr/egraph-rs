@@ -26,10 +26,10 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
 
     # Graph fixtures: asymmetric 70-node graph, 10-node 2-clique barbell, 4x4 grid, 10-node star.
     n_asym, asym_edges = make_grid_star_graph_spec()
-    g_asym = eg.CsrGraph.from_edges(n_asym, asym_edges, directed=False, sanitize=True)
-    g_bb = eg.CsrGraph.from_edges(10, make_barbell_edges(5), directed=False, sanitize=True)
-    g_grid = eg.CsrGraph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
-    g_star = eg.CsrGraph.from_edges(10, [(0, i) for i in range(1, 10)], directed=False, sanitize=True)
+    g_asym = eg.Graph.from_edges(n_asym, asym_edges, directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(10, make_barbell_edges(5), directed=False, sanitize=True)
+    g_grid = eg.Graph.from_edges(16, make_grid_edges(4, 4), directed=False, sanitize=True)
+    g_star = eg.Graph.from_edges(10, [(0, i) for i in range(1, 10)], directed=False, sanitize=True)
 
     init10 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float64)
     init_asym = np.array(make_asymmetric_coords(n_asym, scale=1.2), dtype=np.float64)
@@ -266,11 +266,11 @@ def run_embedding_classic_solvers_python_checks(eg: Any) -> list[dict[str, Any]]
     assert abs(eg.MaxentStressSolver(g_star).effective_q - 0.8) < 1e-12
 
     # Degenerate graphs across all embedding/classic APIs (N=0, N=1, edgeless, disconnected+isolated, reciprocal directed)
-    g_empty = eg.CsrGraph.from_edges(0, [], directed=False)
-    g_single = eg.CsrGraph.from_edges(1, [], directed=False)
-    g_edgeless = eg.CsrGraph.from_edges(5, [], directed=False)
-    g_disc = eg.CsrGraph.from_edges(6, [(0, 1), (1, 2), (0, 2), (3, 4)], directed=False, sanitize=True)
-    g_dir_rec = eg.CsrGraph.from_edges(4, [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)], directed=True, sanitize=False)
+    g_empty = eg.Graph.from_edges(0, [], directed=False)
+    g_single = eg.Graph.from_edges(1, [], directed=False)
+    g_edgeless = eg.Graph.from_edges(5, [], directed=False)
+    g_disc = eg.Graph.from_edges(6, [(0, 1), (1, 2), (0, 2), (3, 4)], directed=False, sanitize=True)
+    g_dir_rec = eg.Graph.from_edges(4, [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)], directed=True, sanitize=False)
     for g_deg in (g_empty, g_single, g_edgeless, g_disc, g_dir_rec):
         m = g_deg.num_nodes
         assert eg.hde(g_deg, dimensions=4, seed=42).is_all_finite()

@@ -44,7 +44,7 @@ def run_cross_target_clustering_manifold_parity(
     km_py = eg.kmeans_plus_plus(pts_km, k=2, max_iterations=100, tol=1e-4, n_init=3, seed=42)
 
     bb_edges = make_barbell_edges(6)
-    g_bb = eg.CsrGraph.from_edges(12, bb_edges, directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(12, bb_edges, directed=False, sanitize=True)
     spec_py = eg.spectral_clustering(
         g_bb, k=2, max_eigen_iterations=300, eigen_tol=1e-4, kmeans_max_iterations=100, kmeans_tol=1e-4, seed=42
     )
@@ -61,7 +61,7 @@ def run_cross_target_clustering_manifold_parity(
 
     # 2. ManifoldLayout2d & SgdSolver manifold stepping (all 3 manifolds)
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
     man_init_f32 = (init16_f32 * 0.25).astype(np.float32)
     man_sph_init_f32 = (man_init_f32 + 1.5).astype(np.float32)
@@ -123,7 +123,7 @@ if (typeof mod.kmeansPlusPlus !== 'function') {
 }
 
 const km = mod.kmeansPlusPlus(new Float64Array(spec.pts_km), 6, 2, { k: 2, maxIterations: 100, tol: 1e-4, nInit: 3, seed: 42 });
-const bb = mod.CsrGraph.fromEdgeList(12, new Uint32Array(spec.bb_edges));
+const bb = mod.Graph.fromEdgeList(12, new Uint32Array(spec.bb_edges));
 const specRes = mod.spectralClustering(bb, { k: 2, maxEigenIterations: 300, eigenTol: 1e-4, kmeansMaxIterations: 100, kmeansTol: 1e-4, seed: 42 });
 const specLabels = Array.from(specRes.labels());
 const louv = mod.louvainCommunities(bb, { maxPasses: 100, resolution: 1.0, minModularityGain: 1e-7, seed: 42 });
@@ -135,7 +135,7 @@ const cl = mod.Layout2d.fromCoords(new Float32Array(spec.coarse_coords));
 const proj = mod.projectClusteredLayout(cl, coarse.nodeToCoarse(), { spreadRadius: 0.2, seed: 42 });
 const projCoords = Array.from(proj.coordsView());
 
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const manInit = new Float32Array(spec.man_init16);
 const manSphInit = new Float32Array(spec.man_sph_init16);
 

@@ -43,7 +43,7 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
 
     # 12-node 2-clique barbell for clustering separation checks
     bb12_edges = make_barbell_edges(6)
-    g_bb12 = eg.CsrGraph.from_edges(12, bb12_edges, directed=False, sanitize=True)
+    g_bb12 = eg.Graph.from_edges(12, bb12_edges, directed=False, sanitize=True)
 
     sp1 = eg.spectral_clustering(g_bb12, k=2, seed=42)
     sp2 = eg.spectral_clustering(g_bb12, k=2, seed=42)
@@ -98,7 +98,7 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
 
     # 3. All 6 Euclidean solvers + SgdSolver manifold stepping (step == run bit-exact in f64 & f32)
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     init16 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float64)
     emb16 = eg.chebyshev_dog_jl_embedding(g16, degree=15, jl_dim=8, seed=42)
     hinge_src = [e[0] for e in g16_edges]
@@ -205,7 +205,7 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
         assert np.array_equal(glr.coords(copy=True), gls.coords(copy=True))
 
         # SpatialIntruderRefiner on folded 3x3 grid
-        g9 = eg.CsrGraph.from_edges(9, make_grid_edges(3, 3), directed=False, sanitize=True)
+        g9 = eg.Graph.from_edges(9, make_grid_edges(3, 3), directed=False, sanitize=True)
         folded9 = np.array([[float(c), float(r)] for r in range(3) for c in range(3)], dtype=np.float64)
         folded9[8] = np.array([0.08, 0.08], dtype=np.float64)
         rf_r = eg.SpatialIntruderRefiner(g9, iterations=3, k_cap=32, sgd_iterations=10, seed=42, dtype=dtype_enum)
@@ -249,7 +249,7 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
 
     # 4. Adversarial clustering & solver checks (never PanicException)
     t1 = time.perf_counter()
-    g_dir = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True, sanitize=True)
+    g_dir = eg.Graph.from_edges(3, [(0, 1), (1, 2)], directed=True, sanitize=True)
     l_nan = eg.Layout2d.zeros(12)
     l_nan.coords(copy=False)[0, 0] = float("nan")
     sm_chk = eg.StressMajorizationSolver.from_graph(g_bb12, max_iterations=5)

@@ -28,7 +28,7 @@ def run_cross_target_embeddings_knn_probs_parity(
     t0 = time.perf_counter()
 
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     cmds_py = eg.classical_mds_2d(g16, dtype=eg.Dtype.Float32)
     eg.normalize_layout_2d(cmds_py, target_std=1.0, seed=42)
     rob_py = eg.classical_mds_2d(g16, dtype=eg.Dtype.Float32)
@@ -57,7 +57,7 @@ def run_cross_target_embeddings_knn_probs_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const cmds = mod.classicalMds2d(g16);
 mod.normalizeLayout2d(cmds, 1.0, 42);
 const cmdsCoords = Array.from(cmds.coordsView());

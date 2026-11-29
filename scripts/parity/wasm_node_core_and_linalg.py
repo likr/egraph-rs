@@ -1,14 +1,14 @@
-"""Node.js ESM parity checks for WASM core CsrGraph/Layout2d, spatial metrics, and linalg/neighborhood."""
+"""Node.js ESM parity checks for WASM core Graph/Layout2d, spatial metrics, and linalg/neighborhood."""
 
 from __future__ import annotations
 
 WASM_NODE_CORE_AND_LINALG_JS = """
-assert.equal(typeof indexMod.CsrGraph, 'function', 'index.js must export CsrGraph');
+assert.equal(typeof indexMod.Graph, 'function', 'index.js must export Graph');
 assert.equal(typeof indexMod.Layout2d, 'function', 'index.js must export Layout2d');
 assert.equal(typeof indexMod.Layout2d.prototype.coordsView, 'function', 'Layout2d must expose coordsView()');
 
-const { CsrGraph, Layout2d } = mod;
-const g = CsrGraph.fromCsr(new Uint32Array([0, 1, 3, 4]), new Uint32Array([1, 0, 2, 1]));
+const { Graph, Layout2d } = mod;
+const g = Graph.fromCsr(new Uint32Array([0, 1, 3, 4]), new Uint32Array([1, 0, 2, 1]));
 const numNodes = typeof g.numNodes === 'function' ? g.numNodes() : g.numNodes;
 const numEdges = typeof g.numEdges === 'function' ? g.numEdges() : g.numEdges;
 const isDirected = typeof g.isDirected === 'function' ? g.isDirected() : g.isDirected;
@@ -32,12 +32,12 @@ assert.equal(layout.isAllFinite(), true);
 
 let threwCsr = false;
 try {
-  CsrGraph.fromCsr(new Uint32Array([0, 1]), new Uint32Array([99]));
+  Graph.fromCsr(new Uint32Array([0, 1]), new Uint32Array([99]));
 } catch (err) {
   assert.ok(!(err instanceof WebAssembly.RuntimeError), 'CSR error must map to JsError, not RuntimeError');
   threwCsr = true;
 }
-assert.ok(threwCsr, 'CsrGraph.fromCsr must reject out-of-bounds vertex index');
+assert.ok(threwCsr, 'Graph.fromCsr must reject out-of-bounds vertex index');
 
 let threwLayout = false;
 try {
@@ -68,7 +68,7 @@ if (typeof mod.scaleNormalizedStress === 'function') {
     0.0, 0.25,
     3.063, 0.206, 2.294, 0.563, 1.937, -0.206, 2.706, -0.563,
   ]);
-  const gBb = CsrGraph.fromEdgeList(9, bbEdges);
+  const gBb = Graph.fromEdgeList(9, bbEdges);
   const lBb = Layout2d.fromCoords(bbCoords);
   const lBbScaled = Layout2d.fromCoords(bbCoords.map((v) => v * 100.0));
   const lBbSmall = Layout2d.fromCoords(bbCoords.map((v) => v * 0.01));
@@ -187,7 +187,7 @@ if (typeof mod.selectMaxminSpPivots === 'function') {
       if (r + 1 < 4) gEdges.push(u, u + 4);
     }
   }
-  const g16 = CsrGraph.fromEdgeList(16, new Uint32Array(gEdges));
+  const g16 = Graph.fromEdgeList(16, new Uint32Array(gEdges));
 
   const piv = mod.selectMaxminSpPivots(g16, { numPivots: 6, seed: 42, minDegree: 2 });
   assert.ok(piv instanceof Uint32Array && piv.length === 6);

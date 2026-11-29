@@ -30,11 +30,11 @@ def run_cross_target_classic_overlap_baselines_parity(
     t0 = time.perf_counter()
 
     bb_edges = make_barbell_edges(5)
-    g_bb = eg.CsrGraph.from_edges(10, bb_edges, directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(10, bb_edges, directed=False, sanitize=True)
     grid_edges = make_grid_edges(4, 4)
-    g_grid = eg.CsrGraph.from_edges(16, grid_edges, directed=False, sanitize=True)
+    g_grid = eg.Graph.from_edges(16, grid_edges, directed=False, sanitize=True)
     star_edges = [(0, i) for i in range(1, 10)]
-    g_star = eg.CsrGraph.from_edges(10, star_edges, directed=False, sanitize=True)
+    g_star = eg.Graph.from_edges(10, star_edges, directed=False, sanitize=True)
 
     init10_f32 = np.array(make_asymmetric_coords(10, scale=1.2), dtype=np.float32)
     ov_f32 = (init10_f32 * 0.15).astype(np.float32)
@@ -129,9 +129,9 @@ if (typeof mod.MaxentStressSolver !== 'function') {
   process.exit(0);
 }
 
-const gBb = mod.CsrGraph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
-const gGrid = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.grid_edges), null, false, true);
-const gStar = mod.CsrGraph.fromEdgeList(10, new Uint32Array(spec.star_edges), null, false, true);
+const gBb = mod.Graph.fromEdgeList(10, new Uint32Array(spec.bb_edges), null, false, true);
+const gGrid = mod.Graph.fromEdgeList(16, new Uint32Array(spec.grid_edges), null, false, true);
+const gStar = mod.Graph.fromEdgeList(10, new Uint32Array(spec.star_edges), null, false, true);
 const init10 = new Float32Array(spec.init10);
 const ov = new Float32Array(spec.ov);
 const col = new Float32Array(spec.col);
@@ -226,10 +226,10 @@ for (const [curveKey, curveEnum] of [['hilbert', mod.SfcCurveKind.Hilbert], ['mo
   deg.free?.(); l1.free?.(); l2.free?.(); s1.free?.(); s2.free?.();
 }
 
-const gEmpty = mod.CsrGraph.fromEdgeList(0, new Uint32Array([]), null, false, true);
-const gSingle = mod.CsrGraph.fromEdgeList(1, new Uint32Array([]), null, false, true);
-const gDisc = mod.CsrGraph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2, 0, 2, 3, 4]), null, false, true);
-const gDirRec = mod.CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 1, 2, 2, 1, 2, 3]), null, true, false);
+const gEmpty = mod.Graph.fromEdgeList(0, new Uint32Array([]), null, false, true);
+const gSingle = mod.Graph.fromEdgeList(1, new Uint32Array([]), null, false, true);
+const gDisc = mod.Graph.fromEdgeList(6, new Uint32Array([0, 1, 1, 2, 0, 2, 3, 4]), null, false, true);
+const gDirRec = mod.Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 0, 1, 2, 2, 1, 2, 3]), null, true, false);
 for (const gDeg of [gEmpty, gSingle, gDisc, gDirRec]) {
   const m = gDeg.numNodes();
   for (const s of [

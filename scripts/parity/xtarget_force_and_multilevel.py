@@ -30,12 +30,12 @@ def run_cross_target_force_multilevel_parity(
     t0 = time.perf_counter()
 
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
     init16_f64 = init16_f32.astype(np.float64)
 
     g25_edges = make_grid_edges(5, 5)
-    g25 = eg.CsrGraph.from_edges(25, g25_edges, directed=False, sanitize=True)
+    g25 = eg.Graph.from_edges(25, g25_edges, directed=False, sanitize=True)
     init25_f32 = np.array(make_asymmetric_coords(25, scale=1.0), dtype=np.float32)
     init25_f64 = init25_f32.astype(np.float64)
 
@@ -154,8 +154,8 @@ if (typeof mod.TFdpSolver !== 'function') {
   process.exit(0);
 }
 
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
-const g25 = mod.CsrGraph.fromEdgeList(25, new Uint32Array(spec.g25_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g25 = mod.Graph.fromEdgeList(25, new Uint32Array(spec.g25_edges));
 const init16 = new Float32Array(spec.init16);
 const init25 = new Float32Array(spec.init25);
 const knn16 = mod.KnnGraph.fromCsr(16, new Uint32Array(spec.knn_indptr), new Uint32Array(spec.knn_indices), new Float64Array(spec.knn_dists));

@@ -45,7 +45,7 @@ def run_cross_target_gcaf_parity(
     )
     imb24_labels = [0] * 20 + [1] * 4
     l_imb24_py = eg.Layout2d.from_coords(imb24_coords_f32)
-    g_imb24_py = eg.CsrGraph.from_edges(24, [(i, i + 1) for i in range(23)], directed=False, sanitize=True)
+    g_imb24_py = eg.Graph.from_edges(24, [(i, i + 1) for i in range(23)], directed=False, sanitize=True)
     gcaf_imb_def_py = float(eg.cluster_area_faithfulness(l_imb24_py, imb24_labels))
     gcaf_imb_custom_py = float(
         eg.cluster_area_faithfulness(
@@ -93,7 +93,7 @@ def run_cross_target_gcaf_parity(
         coords_arr = np.asarray(case["coords"], dtype=np.float32).reshape(-1, 2)
         n_case = coords_arr.shape[0]
         l_case = eg.Layout2d.from_coords(coords_arr)
-        g_case = eg.CsrGraph.from_edges(n_case, [(i, i + 1) for i in range(n_case - 1)], directed=False, sanitize=True)
+        g_case = eg.Graph.from_edges(n_case, [(i, i + 1) for i in range(n_case - 1)], directed=False, sanitize=True)
         kwargs: dict[str, Any] = {}
         if case["g_max"] is not None:
             kwargs["g_max"] = case["g_max"]
@@ -136,7 +136,7 @@ const imb24Labels = new Uint32Array(Array.from({ length: 24 }, (_, i) => (i < 20
 const lImb24 = mod.Layout2d.fromCoords(new Float32Array(spec.imb24_coords));
 const imb24Edges = [];
 for (let i = 0; i < 23; i++) imb24Edges.push(i, i + 1);
-const gImb24 = mod.CsrGraph.fromEdgeList(24, new Uint32Array(imb24Edges));
+const gImb24 = mod.Graph.fromEdgeList(24, new Uint32Array(imb24Edges));
 const gcafImbDef = mod.clusterAreaFaithfulness(lImb24, imb24Labels);
 const gcafImbCustom = mod.clusterAreaFaithfulness(lImb24, imb24Labels, { gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7 });
 const gcafImbCustomDet = mod.clusterAreaFaithfulnessDetail(lImb24, imb24Labels, { gMax: 64, sigmaCells: 0.9, kappa: 8.0, tauFrac: 0.2, boundaryR95: 2.5, stevensGamma: 0.7 });
@@ -192,7 +192,7 @@ for (const c of spec.gcaf_small_n) {
   const lCase = mod.Layout2d.fromCoords(new Float32Array(c.coords));
   const cEdges = [];
   for (let i = 0; i + 1 < nCase; i++) cEdges.push(i, i + 1);
-  const gCase = mod.CsrGraph.fromEdgeList(nCase, new Uint32Array(cEdges));
+  const gCase = mod.Graph.fromEdgeList(nCase, new Uint32Array(cEdges));
   const cLabels = new Uint32Array(c.labels);
   const bR95 = c.boundary_r95 === 'Infinity' ? Infinity : c.boundary_r95;
   const cafOpts = { gMax: c.g_max, sigmaCells: c.sigma_cells, boundaryR95: bR95, stevensGamma: c.stevens_gamma };

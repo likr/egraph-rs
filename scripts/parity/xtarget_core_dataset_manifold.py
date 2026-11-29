@@ -1,4 +1,4 @@
-"""Cross-target Python <-> WASM parity checks for CsrGraph, datasets, Layout2d/Nd, and manifolds."""
+"""Cross-target Python <-> WASM parity checks for Graph, datasets, Layout2d/Nd, and manifolds."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from parity.common import check_array_close, resolve_wasm_entries, run_node_json
 def run_cross_target_core_dataset_manifold_parity(
     eg: Any, wasm_pkg: pathlib.Path
 ) -> list[dict[str, Any]]:
-    """Verify Python <-> WASM parity across CsrGraph, datasets, Layout2d/Nd, manifolds, and __version__."""
+    """Verify Python <-> WASM parity across Graph, datasets, Layout2d/Nd, manifolds, and __version__."""
     import numpy as np
 
     assert hasattr(eg, "LayoutNd"), "Python missing LayoutNd"
@@ -28,7 +28,7 @@ def run_cross_target_core_dataset_manifold_parity(
         f"__version__ mismatch: {eg.__version__!r} vs {eg._core.__version__!r} vs {py_pkg_ver!r}"
     )
 
-    # 1. CsrGraph methods & LCC + dataset/CSV
+    # 1. Graph methods & LCC + dataset/CSV
     g_disc = eg.parse_csr_csv("6,5\n0,1\n2,3\n3,4\n4,5\n5,2\n", directed=False, sanitize=True)
     assert g_disc.nnz == 10
     assert g_disc.is_weighted is False

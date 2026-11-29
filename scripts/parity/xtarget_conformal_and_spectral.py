@@ -27,7 +27,7 @@ def run_cross_target_conformal_and_spectral_parity(
 
     t0 = time.perf_counter()
     n, edges = make_grid_star_graph_spec()
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
     pivots = [0, 7, 27, 56, 63, 64]
     dist_f64 = np.full((len(pivots), n), np.inf, dtype=np.float64)
@@ -129,7 +129,7 @@ def run_cross_target_conformal_and_spectral_parity(
     # 6. u8 254/255 saturation/unreachable sentinel parity on a disconnected graph.
     disc_n = 8
     disc_edges = [(0, 1), (1, 2), (2, 3), (4, 5), (5, 6), (6, 7)]
-    g_disc = eg.CsrGraph.from_edges(disc_n, disc_edges, directed=False, sanitize=True)
+    g_disc = eg.Graph.from_edges(disc_n, disc_edges, directed=False, sanitize=True)
     disc_pivots = [0, 4]
     disc_u8 = np.array(
         [
@@ -165,7 +165,7 @@ def run_cross_target_conformal_and_spectral_parity(
     }
 
     node_body = """
-const g = mod.CsrGraph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
+const g = mod.Graph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
 const pivots = new Uint32Array(spec.pivots);
 const distU16 = new Uint16Array(spec.dist_u16);
 const initL = mod.Layout2d.fromCoords(new Float32Array(spec.init_coords));
@@ -239,7 +239,7 @@ const tsGam = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tet
 const tsGamL = initL.copy();
 tsGam.run(tsGamL);
 
-const gDisc = mod.CsrGraph.fromEdgeList(spec.disc_n, new Uint32Array(spec.disc_edges));
+const gDisc = mod.Graph.fromEdgeList(spec.disc_n, new Uint32Array(spec.disc_edges));
 const discPivots = new Uint32Array(spec.disc_pivots);
 const discU8 = new Uint8Array(spec.disc_u8);
 const discInitL = mod.Layout2d.fromCoords(new Float32Array(spec.disc_init_coords));

@@ -28,7 +28,7 @@ def run_cross_target_nd_solvers_metrics_parity(
 
     t0 = time.perf_counter()
     g16_edges = make_grid_edges(4, 4)
-    g16 = eg.CsrGraph.from_edges(16, g16_edges, directed=False, sanitize=True)
+    g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
 
     # Deterministic 3D and 4D initial coordinates in float32.
     c2 = np.array(make_asymmetric_coords(16, scale=1.1), dtype=np.float32)
@@ -191,7 +191,7 @@ def run_cross_target_nd_solvers_metrics_parity(
     }
 
     node_body = """
-const g16 = mod.CsrGraph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
+const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const init3 = new Float32Array(spec.init3);
 const init4 = new Float32Array(spec.init4);
 

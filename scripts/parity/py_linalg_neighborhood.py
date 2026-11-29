@@ -20,7 +20,7 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     t0 = time.perf_counter()
     n, edges = make_grid_star_graph_spec()
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
     # 1. Pivots, PivotMDS (f64/f32, target_std=1.0/None), Koren (f64/f32, target_std=1.0/None)
     piv1 = eg.select_maxmin_sp_pivots(g, 12, seed=42, min_degree=2)
@@ -50,7 +50,7 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
 
     # Empty & singleton graph edge cases
     for empty_n in (0, 1):
-        ge = eg.CsrGraph.from_edges(empty_n, [])
+        ge = eg.Graph.from_edges(empty_n, [])
         assert len(eg.select_maxmin_sp_pivots(ge, 4)) == empty_n
         assert len(eg.pivot_mds_init(ge, num_pivots=4, dtype=eg.Dtype.Float32)) == empty_n
         assert len(eg.koren_spectral_init(ge, dtype=eg.Dtype.Float64)) == empty_n
@@ -68,7 +68,7 @@ def run_linalg_neighborhood_python_checks(eg: Any) -> list[dict[str, Any]]:
     assert float(inv_d[69]) == 0.0
 
     bb_spec = make_fixtures()["barbell_2comm_9"]
-    g_bb = eg.CsrGraph.from_edges(bb_spec["n"], bb_spec["edges"], directed=False, sanitize=True)
+    g_bb = eg.Graph.from_edges(bb_spec["n"], bb_spec["edges"], directed=False, sanitize=True)
     _, _, _, bb_dense = eg.smallest_laplacian_eigenpairs(g_bb, n_modes=4)
     assert bb_dense is True
 
