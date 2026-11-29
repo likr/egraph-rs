@@ -9,12 +9,13 @@ mod config;
 mod ordering;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 
 pub use config::{SfcConfig, SfcCurveKind};
 
 use std::marker::PhantomData;
 
-use config::MAX_SFC_ORDER;
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, Layout2d, LayoutGenerator, Scalar};
 use ordering::{canonical_undirected_graph, compute_community_vertex_order};
 
@@ -95,6 +96,13 @@ impl<S: Scalar, W> SfcLayout<'_, S, W> {
         self
     }
 
+    /// Sets the maximum allowed space-filling curve order `max_order`.
+    #[inline]
+    pub fn with_max_order(mut self, max_order: u32) -> Self {
+        self.config.max_order = max_order;
+        self
+    }
+
     /// Sets the deterministic PRNG seed `seed`.
     #[inline]
     pub fn with_seed(mut self, seed: u64) -> Self {
@@ -157,7 +165,7 @@ impl<S: Scalar, W: EdgeWeight> LayoutGenerator for SfcLayout<'_, S, W> {
                 }
                 ord
             }
-            None => auto_order(n)?,
+            None => auto_order(n, self.config.max_order)?,
         };
 
         if n == 0 {
@@ -208,16 +216,16 @@ impl<S: Scalar, W: EdgeWeight> LayoutGenerator for SfcLayout<'_, S, W> {
     }
 }
 
-fn auto_order(n: usize) -> CoreResult<u32> {
+fn auto_order(n: usize, max_order: u32) -> CoreResult<u32> {
     let target = (n.max(1)) as u64;
-    for ord in 1..=MAX_SFC_ORDER {
+    for ord in 1..=max_order {
         if (1u64 << (2 * ord)) >= target {
             return Ok(ord);
         }
     }
     Err(CoreError::invalid_input(format!(
         "graph node count {n} exceeds maximum SFC grid capacity 2^{}",
-        2 * MAX_SFC_ORDER
+        2 * max_order
     )))
 }
 

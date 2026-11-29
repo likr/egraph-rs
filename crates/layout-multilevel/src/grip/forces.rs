@@ -5,10 +5,6 @@ use egraph_core::{DeterministicRng, Scalar};
 use super::GripConfig;
 use super::filtration::GripComponent;
 
-const MIN_SEPARATION_SQ_FACTOR: f64 = 1e-12;
-const COINCIDENT_SQ_FACTOR: f64 = 1e-18;
-const TREEMAP_PADDING: f64 = 0.08;
-
 pub(super) fn initialize_coarsest_triangle(comp: &mut GripComponent, edge_length: f64) {
     let top_idx = comp.levels.len() - 1;
     let top = &comp.levels[top_idx];
@@ -80,6 +76,7 @@ fn initialize_level_vertices(
     comp: &mut GripComponent,
     level_idx: usize,
     edge_length: f64,
+    coincident_sq_factor: f64,
     rng: &mut DeterministicRng,
 ) {
     let lvl = &comp.levels[level_idx];
@@ -107,7 +104,7 @@ fn initialize_level_vertices(
         let near_anchor = anchors.iter().any(|&anc| {
             let dx = px - comp.pos_x[anc];
             let dy = py - comp.pos_y[anc];
-            dx * dx + dy * dy <= COINCIDENT_SQ_FACTOR * l_sq
+            dx * dx + dy * dy <= coincident_sq_factor * l_sq
         });
         if near_anchor || anchors.len() <= 1 {
             let angle = rng.next_f64() * std::f64::consts::TAU;
@@ -162,7 +159,13 @@ pub(super) fn step_grip_component(
     while !comp.finished {
         let lvl_idx = comp.current_level;
         if !comp.level_initialized {
-            initialize_level_vertices(comp, lvl_idx, config.edge_length, rng);
+            initialize_level_vertices(
+                comp,
+                lvl_idx,
+                config.edge_length,
+                config.coincident_sq_factor,
+                rng,
+            );
         }
         if comp.round_in_level < comp.levels[lvl_idx].rounds {
             break;
@@ -179,8 +182,8 @@ pub(super) fn step_grip_component(
     let lvl_idx = comp.current_level;
     let l = config.edge_length;
     let l_sq = l * l;
-    let min_sep_sq = MIN_SEPARATION_SQ_FACTOR * l_sq;
-    let coinc_sq = COINCIDENT_SQ_FACTOR * l_sq;
+    let min_sep_sq = config.min_separation_sq_factor * l_sq;
+    let coinc_sq = config.coincident_sq_factor * l_sq;
     let rep_scale = config.repulsion_scale;
 
     {
@@ -282,29 +285,34 @@ pub(super) fn step_grip_component(
         comp.current_level -= 1;
         comp.round_in_level = 0;
         comp.level_initialized = false;
-        initialize_level_vertices(comp, comp.current_level, config.edge_length, rng);
+        initialize_level_vertices(
+            comp,
+            comp.current_level,
+            config.edge_length,
+            config.coincident_sq_factor,
+            rng,
+        );
     }
 }
 
 pub(super) fn map_component_into_box<S: Scalar>(
     comp: &GripComponent,
-    x_min: f64,
-    x_max: f64,
-    y_min: f64,
-    y_max: f64,
+    bounds: [f64; 4],
+    treemap_padding: f64,
     out_x: &mut [S],
     out_y: &mut [S],
 ) {
+    let [x_min, x_max, y_min, y_max] = bounds;
     let m = comp.global_nodes.len();
     if m == 0 {
         return;
     }
     let bw = x_max - x_min;
     let bh = y_max - y_min;
-    let ix_min = x_min + TREEMAP_PADDING * bw;
-    let ix_max = x_max - TREEMAP_PADDING * bw;
-    let iy_min = y_min + TREEMAP_PADDING * bh;
-    let iy_max = y_max - TREEMAP_PADDING * bh;
+    let ix_min = x_min + treemap_padding * bw;
+    let ix_max = x_max - treemap_padding * bw;
+    let iy_min = y_min + treemap_padding * bh;
+    let iy_max = y_max - treemap_padding * bh;
     let cx_box = 0.5 * (ix_min + ix_max);
     let cy_box = 0.5 * (iy_min + iy_max);
 
