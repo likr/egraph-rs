@@ -6,7 +6,7 @@ use egraph_core::{
 };
 use egraph_spatial_trees::RectangleOverlapSweep;
 
-use super::config::{GTreeConfig, MAX_STAGE2_FINAL_ITERS};
+use super::config::GTreeConfig;
 
 /// Cooperative Nachmanson et al. (2016) GTree proximity-MST node overlap removal solver.
 ///
@@ -225,7 +225,7 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
             // Reached iteration cap (e.g., compact_t_max or complex configuration) with remaining
             // overlaps: run uncapped Stage-2 sweep-MST rounds and QPSC guard before finishing.
             self.stage2_active = true;
-            for _ in 0..MAX_STAGE2_FINAL_ITERS {
+            for _ in 0..self.config.max_stage2_final_iters {
                 if ov_count == 0 {
                     break;
                 }

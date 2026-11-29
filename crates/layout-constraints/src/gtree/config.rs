@@ -1,8 +1,5 @@
 use egraph_core::{CoreError, CoreResult};
 
-pub(super) const MIN_EDGE_DIST: f64 = 1e-9;
-pub(super) const MAX_STAGE2_FINAL_ITERS: usize = 32;
-
 /// Hyperparameters for [`super::GTreeOverlapRemoval`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -15,6 +12,10 @@ pub struct GTreeConfig {
     pub compact_t_max: Option<f64>,
     /// Explicit deterministic seed used for coincident-point jitter (`default: 42`).
     pub seed: u64,
+    /// Minimum pairwise distance threshold for coincident-point jitter (`default: 1e-9`).
+    pub min_edge_dist: f64,
+    /// Maximum Stage-2 sweep-MST cleanup rounds after reaching `max_iterations` (`default: 32`).
+    pub max_stage2_final_iters: usize,
 }
 
 impl Default for GTreeConfig {
@@ -24,6 +25,8 @@ impl Default for GTreeConfig {
             padding: 0.0,
             compact_t_max: None,
             seed: 42,
+            min_edge_dist: 1e-9,
+            max_stage2_final_iters: 32,
         }
     }
 }
@@ -58,6 +61,18 @@ impl GTreeConfig {
         self
     }
 
+    /// Sets the minimum pairwise distance threshold for coincident-point jitter.
+    pub fn with_min_edge_dist(mut self, min_edge_dist: f64) -> Self {
+        self.min_edge_dist = min_edge_dist;
+        self
+    }
+
+    /// Sets the maximum Stage-2 sweep-MST cleanup rounds after reaching `max_iterations`.
+    pub fn with_max_stage2_final_iters(mut self, max_stage2_final_iters: usize) -> Self {
+        self.max_stage2_final_iters = max_stage2_final_iters;
+        self
+    }
+
     /// Validates all GTree configuration parameters.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.padding.is_finite() {
@@ -78,6 +93,15 @@ impl GTreeConfig {
                     "GTreeConfig::compact_t_max must be > 1.0, got {t_max}"
                 )));
             }
+        }
+        if !self.min_edge_dist.is_finite() {
+            return Err(CoreError::non_finite("GTreeConfig::min_edge_dist"));
+        }
+        if self.min_edge_dist < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "GTreeConfig::min_edge_dist must be >= 0.0, got {}",
+                self.min_edge_dist
+            )));
         }
         Ok(())
     }

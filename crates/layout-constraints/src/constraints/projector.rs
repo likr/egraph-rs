@@ -4,8 +4,6 @@ use egraph_core::{CoreError, CoreResult, Layout2d, PinMask, Scalar, VisitStamp};
 
 use super::separation::SeparationConstraint;
 
-pub(super) const VIOLATION_TOL: f64 = 1e-9;
-
 #[derive(Debug, Clone, Copy)]
 pub(super) struct InternalConstraint {
     pub(super) left: u32,
@@ -21,6 +19,10 @@ pub(super) struct InternalConstraint {
 /// zero recursion.
 #[derive(Debug, Clone)]
 pub struct ConstraintProjector<S: Scalar = f64> {
+    /// Constraint-violation feasibility tolerance (`default: 1e-9`).
+    pub violation_tol: f64,
+    /// Active-block Lagrange multiplier split tolerance (`default: 1e-9`).
+    pub split_lm_tol: f64,
     pub(super) num_vars: usize,
     // Per-variable arena state.
     pub(super) block_of_var: Vec<u32>,
@@ -57,6 +59,8 @@ impl<S: Scalar> ConstraintProjector<S> {
     /// Creates a [`ConstraintProjector`] pre-sized for `num_vars` variables.
     pub fn new(num_vars: usize) -> Self {
         Self {
+            violation_tol: 1e-9,
+            split_lm_tol: 1e-9,
             num_vars,
             block_of_var: vec![0; num_vars],
             var_offset: vec![0.0; num_vars],
@@ -123,6 +127,7 @@ impl<S: Scalar> ConstraintProjector<S> {
         constraints: &[SeparationConstraint<S>],
         pins: Option<&PinMask>,
     ) -> CoreResult<()> {
+        self.validate()?;
         let n = self.num_vars;
         let ctx = if pins.is_some() {
             "ConstraintProjector::project_1d_with_pins::coords"
@@ -174,7 +179,7 @@ impl<S: Scalar> ConstraintProjector<S> {
             }
             let gap = c.gap.to_f64();
             if c.left == c.right {
-                if gap > VIOLATION_TOL {
+                if gap > self.violation_tol {
                     return Err(CoreError::invalid_input(
                         "infeasible self-constraint with positive gap",
                     ));
@@ -187,7 +192,7 @@ impl<S: Scalar> ConstraintProjector<S> {
             {
                 let lhs = coords[c.left as usize].to_f64() + gap;
                 let rhs = coords[c.right as usize].to_f64();
-                if lhs > rhs + VIOLATION_TOL {
+                if lhs > rhs + self.violation_tol {
                     return Err(CoreError::invalid_input(
                         "unsatisfiable separation constraint between pinned nodes",
                     ));
@@ -316,115 +321,5 @@ impl<S: Scalar> ConstraintProjector<S> {
                 "layout axis must be 0 (x) or 1 (y), got {axis}"
             ))),
         }
-    }
-
-    #[inline]
-    pub(super) fn var_pos(&self, v: usize) -> f64 {
-        let b = self.block_of_var[v] as usize;
-        self.block_pos[b] + self.var_offset[v]
-    }
-
-    #[inline]
-    pub(super) fn violation(&self, c_idx: usize) -> f64 {
-        let c = &self.constraints[c_idx];
-        self.var_pos(c.left as usize) + c.gap - self.var_pos(c.right as usize)
-    }
-
-    fn build_constraint_csr(&mut self) -> CoreResult<()> {
-        let n = self.num_vars;
-        self.adj_indptr.fill(0);
-        for c in &self.constraints {
-            self.adj_indptr[c.left as usize + 1] += 1;
-            self.adj_indptr[c.right as usize + 1] += 1;
-        }
-        for i in 0..n {
-            self.adj_indptr[i + 1] = self.adj_indptr[i + 1]
-                .checked_add(self.adj_indptr[i])
-                .ok_or_else(|| CoreError::invalid_csr("ConstraintProjector CSR nnz overflow"))?;
-        }
-        let total = self.adj_indptr[n] as usize;
-        self.adj_to.resize(total, 0);
-        self.adj_cidx.resize(total, 0);
-        self.adj_cursor.copy_from_slice(&self.adj_indptr[..n]);
-
-        for (c_idx, c) in self.constraints.iter().enumerate() {
-            let c_u32 = c_idx as u32;
-            let pl = self.adj_cursor[c.left as usize] as usize;
-            self.adj_to[pl] = c.right;
-            self.adj_cidx[pl] = c_u32;
-            self.adj_cursor[c.left as usize] += 1;
-
-            let pr = self.adj_cursor[c.right as usize] as usize;
-            self.adj_to[pr] = c.left;
-            self.adj_cidx[pr] = c_u32;
-            self.adj_cursor[c.right as usize] += 1;
-        }
-        Ok(())
-    }
-
-    fn project_feasible(&mut self, max_expands: usize) -> CoreResult<()> {
-        let m = self.constraints.len();
-        let mut expands = 0usize;
-
-        loop {
-            let mut best_c = usize::MAX;
-            let mut best_viol = VIOLATION_TOL;
-            for c_idx in 0..m {
-                let v = self.violation(c_idx);
-                if v > best_viol {
-                    best_viol = v;
-                    best_c = c_idx;
-                }
-            }
-            if best_c == usize::MAX {
-                break;
-            }
-
-            let c = self.constraints[best_c];
-            let bl = self.block_of_var[c.left as usize] as usize;
-            let br = self.block_of_var[c.right as usize] as usize;
-            if bl != br {
-                if self.block_pinned[bl] && self.block_pinned[br] {
-                    expands += 1;
-                    if expands > max_expands {
-                        return Err(CoreError::invalid_input(
-                            "separation constraints failed to converge with pinned nodes",
-                        ));
-                    }
-                    self.split_two_pinned_blocks(bl, br, best_c)?;
-                } else {
-                    self.merge_block(bl, br, best_c);
-                }
-            } else {
-                expands += 1;
-                if expands > max_expands {
-                    return Err(CoreError::invalid_input(
-                        "separation constraints failed to converge (possible infeasible cycle)",
-                    ));
-                }
-                self.expand_block(bl, best_c)?;
-            }
-        }
-
-        Ok(())
-    }
-
-    pub(super) fn optimal_position(&self, b: usize) -> f64 {
-        if self.block_pinned[b] {
-            let pin = self.block_pin_var[b] as usize;
-            return self.desired_x[pin] - self.var_offset[pin];
-        }
-        let len = self.block_len[b];
-        if len == 0 {
-            return 0.0;
-        }
-        let mut sum = 0.0_f64;
-        let mut cur = self.block_head[b];
-        while cur != u32::MAX {
-            let idx = cur as usize;
-            sum += self.desired_x[idx] - self.var_offset[idx];
-            cur = self.var_next[idx];
-        }
-        sum / (len as f64)
     }
 }

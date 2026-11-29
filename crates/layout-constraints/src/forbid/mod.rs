@@ -9,6 +9,7 @@
 //!   overlapping pairs $\mathcal{O}(X')$ for sub-quadratic scaling.
 
 mod config;
+mod config_accessors;
 mod init;
 mod sgd;
 mod solver;

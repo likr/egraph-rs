@@ -1,7 +1,7 @@
 use egraph_core::{CoreResult, Scalar};
 use egraph_spatial_trees::RectangleOverlapSweep;
 
-use super::config::{ForbidVariant, MIN_EDGE_DIST, MIN_TARGET_DIST, SGD2_EPS, SgdPairItem};
+use super::config::{ForbidVariant, SgdPairItem};
 use super::solver::ForbidOverlapRemoval;
 
 impl<S: Scalar> ForbidOverlapRemoval<S> {
@@ -70,13 +70,13 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
                         let req_y = self.eff_hh_f64[ui] + self.eff_hh_f64[vi];
                         let d_ov = (req_x * sep_eps)
                             .hypot(req_y * sep_eps)
-                            .max(MIN_TARGET_DIST);
+                            .max(self.config.min_target_dist);
                         let w_ov = d_ov.powf(overlap_exp);
                         (d_ov, w_ov)
                     } else {
                         let dx = self.orig_x[ui] - self.orig_x[vi];
                         let dy = self.orig_y[ui] - self.orig_y[vi];
-                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(MIN_EDGE_DIST);
+                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(self.config.min_edge_dist);
                         let w_orig = 1.0 / (d_orig * d_orig);
                         (d_orig, w_orig)
                     };
@@ -111,13 +111,13 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
                         let req_y = self.eff_hh_f64[ui] + self.eff_hh_f64[vi];
                         let d_ov = (req_x * sep_eps)
                             .hypot(req_y * sep_eps)
-                            .max(MIN_TARGET_DIST);
+                            .max(self.config.min_target_dist);
                         let w_ov = d_ov.powf(overlap_exp);
                         (d_ov, w_ov)
                     } else {
                         let dx = self.orig_x[ui] - self.orig_x[vi];
                         let dy = self.orig_y[ui] - self.orig_y[vi];
-                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(MIN_EDGE_DIST);
+                        let d_orig = (dx.hypot(dy) * self.cur_scale).max(self.config.min_edge_dist);
                         let w_orig = 1.0 / (d_orig * d_orig);
                         (d_orig, w_orig)
                     };
@@ -140,7 +140,7 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
             }
 
             let eta_max = 1.0 / w_min;
-            let eta_min = (SGD2_EPS / w_max).min(eta_max);
+            let eta_min = (self.config.sgd2_eps / w_max).min(eta_max);
             let eta = if t_max <= 1 || eta_max <= eta_min {
                 eta_max
             } else {

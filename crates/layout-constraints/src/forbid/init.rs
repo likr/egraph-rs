@@ -1,7 +1,7 @@
 use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
 use egraph_spatial_trees::{KdQueryScratch, RectangleOverlapSweep, StaticKdTree};
 
-use super::config::{ForbidVariant, MIN_EDGE_DIST};
+use super::config::ForbidVariant;
 use super::solver::ForbidOverlapRemoval;
 
 impl<S: Scalar> ForbidOverlapRemoval<S> {
@@ -27,7 +27,9 @@ impl<S: Scalar> ForbidOverlapRemoval<S> {
             let mut j = i + 1;
             while j < n {
                 let (nx, ny, _) = self.sort_pts[j];
-                if (nx - base_x).abs() <= MIN_EDGE_DIST && (ny - base_y).abs() <= MIN_EDGE_DIST {
+                if (nx - base_x).abs() <= self.config.min_edge_dist
+                    && (ny - base_y).abs() <= self.config.min_edge_dist
+                {
                     j += 1;
                 } else {
                     break;

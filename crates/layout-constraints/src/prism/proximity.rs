@@ -2,10 +2,6 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 use egraph_spatial_trees::Delaunay2d;
 
 use super::solver::PrismOverlapRemoval;
-use super::{
-    INNER_MAJORIZATION_ITERS, MIN_EDGE_DIST, MIN_WEIGHT_DIST, OVERLAP_MICRO_DIST_RATIO,
-    OVERLAP_WEIGHT_BOOST, SSOR_OMEGA,
-};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PrismEdge {
@@ -35,6 +31,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
                 .then_with(|| a.2.cmp(&b.2))
         });
 
+        let min_edge_dist = self.config.min_edge_dist;
         let mut moved = false;
         let (xs_mut, ys_mut) = self.work_layout.xy_mut();
         let mut i = 0usize;
@@ -43,7 +40,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
             let mut j = i + 1;
             while j < n {
                 let (nx, ny, _) = self.sort_pts[j];
-                if (nx - base_x).abs() <= MIN_EDGE_DIST && (ny - base_y).abs() <= MIN_EDGE_DIST {
+                if (nx - base_x).abs() <= min_edge_dist && (ny - base_y).abs() <= min_edge_dist {
                     j += 1;
                 } else {
                     break;
@@ -114,7 +111,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
                 .max(self.eff_hw_f64[v])
                 .max(self.eff_hh_f64[v]);
 
-            if dist < MIN_EDGE_DIST {
+            if dist < self.config.min_edge_dist {
                 let angle = self.rng.next_f64() * std::f64::consts::TAU;
                 let (sin_a, cos_a) = angle.sin_cos();
                 let coord_ulp = xs[u]
@@ -181,16 +178,16 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
                     .max(ys[u].abs())
                     .max(ys[v].abs())
                     * S::EPSILON.to_f64();
-                dist.max(extent * OVERLAP_MICRO_DIST_RATIO)
+                dist.max(extent * self.config.overlap_micro_dist_ratio)
                     .max(2.0 * coord_ulp)
             } else {
                 dist
             };
             let target_dist = s_ij * eff_dist;
-            let d_eff = target_dist.max(MIN_WEIGHT_DIST);
+            let d_eff = target_dist.max(self.config.min_weight_dist);
             let mut w = 1.0 / (d_eff * d_eff);
             if is_overlapping {
-                w *= OVERLAP_WEIGHT_BOOST;
+                w *= self.config.overlap_weight_boost;
             }
 
             self.prism_edges.push(PrismEdge {
@@ -267,7 +264,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
         let mean_x_before = xs.iter().sum::<f64>() / (n as f64);
         let mean_y_before = ys.iter().sum::<f64>() / (n as f64);
 
-        for _inner in 0..INNER_MAJORIZATION_ITERS {
+        for _inner in 0..self.config.inner_majorization_iters {
             self.rhs_x.fill(0.0);
             self.rhs_y.fill(0.0);
 
@@ -277,7 +274,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
                 let dx = self.x_next[u] - self.x_next[v];
                 let dy = self.y_next[u] - self.y_next[v];
                 let norm = dx.hypot(dy);
-                if norm >= MIN_EDGE_DIST && norm.is_finite() {
+                if norm >= self.config.min_edge_dist && norm.is_finite() {
                     let f = edge.weight * edge.target_dist / norm;
                     let fx = f * dx;
                     let fy = f * dy;
@@ -317,7 +314,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
                 &mut self.y_next,
                 self.config.cg_tolerance,
                 self.config.cg_max_iters,
-                SSOR_OMEGA,
+                self.config.ssor_omega,
             )?;
         }
 

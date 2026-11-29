@@ -8,9 +8,6 @@ use super::config::TwinDeclutterConfig;
 /// Golden angle in radians: $\pi (3 - \sqrt{5})$.
 const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653_3;
 
-/// Degenerate bounding-box diagonal threshold below which all nodes are treated as coincident.
-const DEGENERATE_DIAG_EPS: f64 = 1e-12;
-
 /// In-place 2D layout transform that resolves exact duplicate and near-twin node overlaps using a
 /// 3x3 spatial hash, cluster-centroid `StaticKdTree` clearance queries, and golden-angle
 /// Vogel spiral micro-offsets.
@@ -172,7 +169,7 @@ impl<S: Scalar> TwinDeclutterer<S> {
             max_y *= inv_scale;
         }
         let diag = (max_x - min_x).hypot(max_y - min_y);
-        if diag <= DEGENERATE_DIAG_EPS {
+        if diag <= self.config.degenerate_diag_eps {
             // All nodes collapsed at a single point: fan out on a unit-radius Vogel spiral.
             // Divide before summing so large finite coordinates (e.g. `1e308`) never overflow.
             let inv_n = 1.0 / (n as f64);

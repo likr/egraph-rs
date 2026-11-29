@@ -9,6 +9,7 @@ mod clustered;
 mod overlap_2d;
 mod pinned;
 mod projector;
+mod projector_ops;
 mod separation;
 
 pub use clustered::project_clustered_rectangle_no_overlap_2d;

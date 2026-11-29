@@ -5,10 +5,10 @@ use egraph_core::{
     SolverStatus,
 };
 
+use super::PrismConfig;
 use super::pcg::SparsePcgWorkspace;
 use super::proximity::PrismEdge;
 use super::sap::{SapRect, sap_find_overlaps};
-use super::{PrismConfig, STALL_NO_IMPROVE_STREAK};
 
 /// Cooperative Gansner-Hu (2010) PRISM proximity-stress overlap removal solver.
 ///
@@ -285,7 +285,7 @@ impl<S: Scalar> PrismOverlapRemoval<S> {
         // Fall back to deterministic 2D scanline QPSC projection if PRISM stalls/oscillates
         // (e.g. extreme aspect-ratio limit cycles) or reaches max_iterations with residual overlaps.
         if !self.active_overlaps.is_empty()
-            && (self.no_improve_streak >= STALL_NO_IMPROVE_STREAK
+            && (self.no_improve_streak >= self.config.stall_no_improve_streak
                 || self.iter >= self.config.max_iterations)
         {
             let eff_extents = NodeExtents2d::new(&self.eff_hw_s, &self.eff_hh_s)?;

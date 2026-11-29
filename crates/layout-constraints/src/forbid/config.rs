@@ -1,9 +1,5 @@
 use egraph_core::{CoreError, CoreResult};
 
-pub(super) const MIN_EDGE_DIST: f64 = 1e-9;
-pub(super) const MIN_TARGET_DIST: f64 = 1e-6;
-pub(super) const SGD2_EPS: f64 = 0.01;
-
 /// Algorithm variant for [`super::ForbidOverlapRemoval`].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -37,6 +33,12 @@ pub struct ForbidConfig {
     pub padding: f64,
     /// Explicit deterministic seed for coincident perturbation and SGD shuffling (`default: 42`).
     pub seed: u64,
+    /// Minimum edge distance floor when computing original-layout spring weights (`default: 1e-9`).
+    pub min_edge_dist: f64,
+    /// Minimum target distance floor for active overlapping pairs (`default: 1e-6`).
+    pub min_target_dist: f64,
+    /// Minimum step-size factor $\varepsilon$ in the SGD2 exponential schedule (`default: 0.01`).
+    pub sgd2_eps: f64,
 }
 
 impl Default for ForbidConfig {
@@ -50,6 +52,9 @@ impl Default for ForbidConfig {
             scale_step: 0.1,
             padding: 0.0,
             seed: 42,
+            min_edge_dist: 1e-9,
+            min_target_dist: 1e-6,
+            sgd2_eps: 0.01,
         }
     }
 }
@@ -108,6 +113,24 @@ impl ForbidConfig {
         self
     }
 
+    /// Sets the minimum edge distance floor `min_edge_dist`.
+    pub fn with_min_edge_dist(mut self, min_edge_dist: f64) -> Self {
+        self.min_edge_dist = min_edge_dist;
+        self
+    }
+
+    /// Sets the minimum target distance floor `min_target_dist`.
+    pub fn with_min_target_dist(mut self, min_target_dist: f64) -> Self {
+        self.min_target_dist = min_target_dist;
+        self
+    }
+
+    /// Sets the minimum step-size factor `sgd2_eps`.
+    pub fn with_sgd2_eps(mut self, sgd2_eps: f64) -> Self {
+        self.sgd2_eps = sgd2_eps;
+        self
+    }
+
     /// Validates all FORBID configuration parameters.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.overlap_weight_k.is_finite() {
@@ -129,6 +152,33 @@ impl ForbidConfig {
             return Err(CoreError::invalid_input(format!(
                 "ForbidConfig::padding must be >= 0.0, got {}",
                 self.padding
+            )));
+        }
+        if !self.min_edge_dist.is_finite() {
+            return Err(CoreError::non_finite("ForbidConfig::min_edge_dist"));
+        }
+        if self.min_edge_dist <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "ForbidConfig::min_edge_dist must be > 0.0, got {}",
+                self.min_edge_dist
+            )));
+        }
+        if !self.min_target_dist.is_finite() {
+            return Err(CoreError::non_finite("ForbidConfig::min_target_dist"));
+        }
+        if self.min_target_dist <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "ForbidConfig::min_target_dist must be > 0.0, got {}",
+                self.min_target_dist
+            )));
+        }
+        if !self.sgd2_eps.is_finite() {
+            return Err(CoreError::non_finite("ForbidConfig::sgd2_eps"));
+        }
+        if self.sgd2_eps <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "ForbidConfig::sgd2_eps must be > 0.0, got {}",
+                self.sgd2_eps
             )));
         }
         Ok(())

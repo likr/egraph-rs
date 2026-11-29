@@ -2,8 +2,6 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 
 use super::projector::ConstraintProjector;
 
-const SPLIT_LM_TOL: f64 = 1e-9;
-
 impl<S: Scalar> ConstraintProjector<S> {
     pub(super) fn merge_block(&mut self, l: usize, r: usize, c_idx: usize) {
         let c = self.constraints[c_idx];
@@ -285,7 +283,7 @@ impl<S: Scalar> ConstraintProjector<S> {
         self.block_len[new_b] = nb_len;
     }
 
-    /// Splits blocks whose most negative active Lagrange multiplier is `< -SPLIT_LM_TOL`.
+    /// Splits blocks whose most negative active Lagrange multiplier is `< -self.split_lm_tol`.
     /// Returns `true` if no blocks were split.
     pub(super) fn split_blocks(&mut self) -> bool {
         let mut nosplit = true;
@@ -303,7 +301,7 @@ impl<S: Scalar> ConstraintProjector<S> {
             let Some((sc_idx, min_lm)) = self.compute_active_tree_lm(b, root) else {
                 continue;
             };
-            if min_lm >= -SPLIT_LM_TOL {
+            if min_lm >= -self.split_lm_tol {
                 continue;
             }
 

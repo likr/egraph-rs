@@ -1,7 +1,6 @@
 use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
 use egraph_spatial_trees::Delaunay2d;
 
-use super::config::MIN_EDGE_DIST;
 use super::solver::GTreeOverlapRemoval;
 
 #[inline]
@@ -52,6 +51,7 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
                 .then_with(|| a.2.cmp(&b.2))
         });
 
+        let min_edge_dist = self.config.min_edge_dist;
         let (xs_mut, ys_mut) = self.work_layout.xy_mut();
         let mut i = 0usize;
         while i < n {
@@ -59,7 +59,7 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
             let mut j = i + 1;
             while j < n {
                 let (nx, ny, _) = self.sort_pts[j];
-                if (nx - base_x).abs() <= MIN_EDGE_DIST && (ny - base_y).abs() <= MIN_EDGE_DIST {
+                if (nx - base_x).abs() <= min_edge_dist && (ny - base_y).abs() <= min_edge_dist {
                     j += 1;
                 } else {
                     break;

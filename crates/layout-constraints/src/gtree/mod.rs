@@ -6,6 +6,7 @@
 //! `RectangleOverlapSweep` Stage-2 cleanup to guarantee strictly `0` overlapping rectangles.
 
 mod config;
+mod config_accessors;
 mod mst;
 mod proximity;
 mod solver;
