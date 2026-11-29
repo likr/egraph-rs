@@ -1,11 +1,14 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod catalog;
+mod embedded;
 mod synthetic;
 
 use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
 
 pub use catalog::{DatasetInfo, dataset_catalog, dataset_info, list_datasets};
+#[allow(unused_imports)]
+pub use embedded::*;
 pub use synthetic::{
     generate_hyperbolic_tree, generate_layered_dag, generate_sbm_graph, generate_spherical_grid,
     generate_spherical_icosphere, generate_torus_grid, generate_weighted_graph,
@@ -192,100 +195,6 @@ fn parse_edge_row<W: Scalar>(row: &str, row_idx: usize) -> CoreResult<(usize, us
         }
     };
     Ok((u, v, w_opt))
-}
-
-#[allow(dead_code)]
-fn parse_embedded_csr<W>(input: &str) -> CsrGraph<W> {
-    parse_unweighted_csr_csv(input, false, false).expect("embedded dataset CSV must be valid")
-}
-
-/// Loads the "1138_bus" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `1138_bus` feature flag to be enabled.
-#[cfg(feature = "1138_bus")]
-#[cfg_attr(docsrs, doc(cfg(feature = "1138_bus")))]
-pub fn dataset_1138_bus() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/1138_bus.csv"))
-}
-
-/// Loads the "3elt" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `3elt` feature flag to be enabled.
-#[cfg(feature = "3elt")]
-#[cfg_attr(docsrs, doc(cfg(feature = "3elt")))]
-pub fn dataset_3_elt() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/3elt.csv"))
-}
-
-/// Loads the "dwt_1005" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `dwt_1005` feature flag to be enabled.
-#[cfg(feature = "dwt_1005")]
-#[cfg_attr(docsrs, doc(cfg(feature = "dwt_1005")))]
-pub fn dataset_dwt_1005() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/dwt_1005.csv"))
-}
-
-/// Loads the "dwt_2680" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `dwt_2680` feature flag to be enabled.
-#[cfg(feature = "dwt_2680")]
-#[cfg_attr(docsrs, doc(cfg(feature = "dwt_2680")))]
-pub fn dataset_dwt_2680() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/dwt_2680.csv"))
-}
-
-/// Loads the "poli" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `poli` feature flag to be enabled.
-#[cfg(feature = "poli")]
-#[cfg_attr(docsrs, doc(cfg(feature = "poli")))]
-pub fn dataset_poli() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/poli.csv"))
-}
-
-/// Loads the "qh882" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `qh882` feature flag to be enabled.
-#[cfg(feature = "qh882")]
-#[cfg_attr(docsrs, doc(cfg(feature = "qh882")))]
-pub fn dataset_qh882() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/qh882.csv"))
-}
-
-/// Loads the "USpowerGrid" graph dataset from the SuiteSparse Matrix Collection as an undirected
-/// [`CsrGraph<f64>`].
-///
-/// Requires the `USpowerGrid` feature flag to be enabled.
-#[cfg(feature = "USpowerGrid")]
-#[cfg_attr(docsrs, doc(cfg(feature = "USpowerGrid")))]
-pub fn dataset_uspower_grid() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/USpowerGrid.csv"))
-}
-
-/// Loads the "karate" graph dataset (Zachary's Karate Club) as an undirected [`CsrGraph<f64>`].
-///
-/// Requires the `karate` feature flag to be enabled.
-#[cfg(feature = "karate")]
-#[cfg_attr(docsrs, doc(cfg(feature = "karate")))]
-pub fn dataset_karate() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/karate.csv"))
-}
-
-/// Loads the "lesmis" graph dataset (Les Misérables character co-occurrence network) as an
-/// undirected [`CsrGraph<f64>`].
-///
-/// Requires the `lesmis` feature flag to be enabled.
-#[cfg(feature = "lesmis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "lesmis")))]
-pub fn dataset_lesmis() -> CsrGraph<f64> {
-    parse_embedded_csr(include_str!("data/lesmis.csv"))
 }
 
 #[cfg(test)]

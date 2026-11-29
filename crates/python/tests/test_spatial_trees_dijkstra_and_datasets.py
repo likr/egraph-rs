@@ -179,7 +179,12 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
 
     def test_datasets_generators_and_interop_exports(self) -> None:
         names = eg.list_datasets()
+        self.assertEqual(len(names), 35)
         self.assertIn("karate", names)
+        self.assertIn("ca-GrQc", names)
+        self.assertIn("sierpinski3d", names)
+        self.assertIn("email-Eu-core", names)
+        self.assertIn("crack", names)
         catalog = eg.dataset_catalog()
         self.assertEqual(len(catalog), len(names))
         info = eg.dataset_info("karate")
@@ -191,6 +196,14 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
         self.assertTrue(len(info.description) > 0)
         self.assertIn("DatasetInfo(", repr(info))
         self.assert_no_panic_raises((ValueError,), lambda: eg.dataset_info("nonexistent_dataset"))
+
+        for sample_name in ("dwt_72", "jazz", "grid17", "sierpinski3d", "ca-GrQc", "email-Eu-core"):
+            ds_info = eg.dataset_info(sample_name)
+            g_ds = eg.load_dataset(sample_name)
+            self.assertEqual(g_ds.num_nodes, ds_info.num_nodes)
+            self.assertEqual(g_ds.num_edges, ds_info.num_edges)
+        self.assertEqual(eg.load_dataset("ca_grqc").num_nodes, 4158)
+        self.assertEqual(eg.load_dataset("3_elt").num_nodes, 4720)
 
         gw = eg.generate_weighted_graph(12, avg_degree=4, min_weight=0.5, max_weight=2.0, seed=7)
         self.assertEqual(gw.num_nodes, 12)

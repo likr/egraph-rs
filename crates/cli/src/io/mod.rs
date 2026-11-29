@@ -79,21 +79,7 @@ pub type CliResult<T> = Result<T, CliError>;
 
 /// Loads one of the built-in benchmark datasets as an undirected [`CsrGraph<f64>`].
 pub fn load_dataset(name: &str) -> CliResult<CsrGraph<f64>> {
-    let key = name.trim().to_ascii_lowercase();
-    match key.as_str() {
-        "1138_bus" => Ok(egraph::dataset::dataset_1138_bus()),
-        "3_elt" | "3elt" => Ok(egraph::dataset::dataset_3_elt()),
-        "dwt_1005" => Ok(egraph::dataset::dataset_dwt_1005()),
-        "dwt_2680" => Ok(egraph::dataset::dataset_dwt_2680()),
-        "poli" => Ok(egraph::dataset::dataset_poli()),
-        "qh882" => Ok(egraph::dataset::dataset_qh882()),
-        "uspower_grid" | "uspowergrid" => Ok(egraph::dataset::dataset_uspower_grid()),
-        "karate" => Ok(egraph::dataset::dataset_karate()),
-        "lesmis" => Ok(egraph::dataset::dataset_lesmis()),
-        _ => Err(CliError::InvalidInput(format!(
-            "unknown dataset '{name}'; expected one of: 1138_bus, 3_elt, dwt_1005, dwt_2680, poli, qh882, uspower_grid, karate, lesmis"
-        ))),
-    }
+    egraph::dataset::load_dataset(name).map_err(|err| CliError::InvalidInput(err.to_string()))
 }
 
 /// Loads a [`CsrGraph<f64>`] and optional embedded initial [`Layout2d<f64>`] from `.json`,

@@ -258,6 +258,12 @@ fn cli_supports_all_layout_methods_and_datasets() {
         "uspower_grid",
         "karate",
         "lesmis",
+        "dwt_72",
+        "jazz",
+        "grid17",
+        "sierpinski3d",
+        "ca-GrQc",
+        "email-Eu-core",
     ] {
         let out = run_egraph(&[
             "cluster",

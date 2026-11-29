@@ -77,3 +77,7 @@ pub use egraph_metrics::{
 #[cfg(feature = "dataset")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dataset")))]
 pub use egraph_dataset::{DatasetInfo, dataset_catalog, dataset_info, list_datasets};
+
+#[cfg(feature = "dataset-embedded")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dataset-embedded")))]
+pub use egraph_dataset::load_dataset;

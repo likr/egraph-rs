@@ -94,9 +94,15 @@ fn test_parse_csr_csv_f32() {
 #[test]
 fn test_catalog_list_datasets_and_metadata() {
     let names = list_datasets();
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 35);
     assert!(names.contains(&"karate"));
     assert!(names.contains(&"3elt"));
+    assert!(names.contains(&"ca-GrQc"));
+    assert!(names.contains(&"sierpinski3d"));
+    assert!(names.contains(&"email-Eu-core"));
+    assert!(names.contains(&"facebook"));
+    assert!(names.contains(&"crack"));
+    assert!(names.contains(&"fe_4elt2"));
     assert_eq!(dataset_catalog().len(), names.len());
     let karate = dataset_info("karate").unwrap();
     assert_eq!(karate.num_nodes, 34);
@@ -325,30 +331,48 @@ fn test_unweighted_synthetic_generators_have_no_weights() {
     assert_eq!(htree.num_edges(), 14);
 }
 
-#[cfg(all(
-    feature = "1138_bus",
-    feature = "3elt",
-    feature = "dwt_1005",
-    feature = "dwt_2680",
-    feature = "poli",
-    feature = "qh882",
-    feature = "USpowerGrid",
-    feature = "karate",
-    feature = "lesmis"
-))]
+#[cfg(feature = "embedded")]
 #[test]
 fn test_all_embedded_datasets_match_catalog_counts() {
-    let cases: [(&str, CsrGraph<f64>); 9] = [
+    let cases: [(&str, CsrGraph<f64>); 35] = [
         ("1138_bus", dataset_1138_bus()),
         ("3elt", dataset_3_elt()),
+        ("Caltech36", dataset_caltech36()),
+        ("EVA", dataset_eva()),
+        ("USpowerGrid", dataset_uspower_grid()),
+        ("bcsstk09", dataset_bcsstk09()),
+        ("block_2000", dataset_block_2000()),
+        ("ca-GrQc", dataset_ca_grqc()),
+        ("ca-HepTh", dataset_ca_hepth()),
+        ("cage8", dataset_cage8()),
+        ("can_96", dataset_can_96()),
+        ("crack", dataset_crack()),
         ("dwt_1005", dataset_dwt_1005()),
         ("dwt_2680", dataset_dwt_2680()),
-        ("poli", dataset_poli()),
-        ("qh882", dataset_qh882()),
-        ("USpowerGrid", dataset_uspower_grid()),
+        ("dwt_419", dataset_dwt_419()),
+        ("dwt_72", dataset_dwt_72()),
+        ("email-Eu-core", dataset_email_eu_core()),
+        ("facebook", dataset_facebook()),
+        ("fe_4elt2", dataset_fe_4elt2()),
+        ("grid17", dataset_grid17()),
+        ("jazz", dataset_jazz()),
         ("karate", dataset_karate()),
+        ("lastfm_asia", dataset_lastfm_asia()),
         ("lesmis", dataset_lesmis()),
+        ("mesh3e1", dataset_mesh3e1()),
+        ("nasa1824", dataset_nasa1824()),
+        ("netscience", dataset_netscience()),
+        ("oflights", dataset_oflights()),
+        ("plat1919", dataset_plat1919()),
+        ("poli", dataset_poli()),
+        ("price_1000", dataset_price_1000()),
+        ("qh882", dataset_qh882()),
+        ("rajat11", dataset_rajat11()),
+        ("sierpinski3d", dataset_sierpinski3d()),
+        ("visbrazil", dataset_visbrazil()),
     ];
+
+    assert_eq!(cases.len(), list_datasets().len());
 
     for (name, csr) in cases {
         let info = dataset_info(name).expect("embedded dataset must appear in catalog");
@@ -363,7 +387,25 @@ fn test_all_embedded_datasets_match_catalog_counts() {
             2 * csr.num_edges(),
             "{name} handshaking invariant"
         );
+        let via_loader = load_dataset(name).expect("load_dataset must resolve canonical name");
+        assert_eq!(via_loader, csr, "{name} load_dataset mismatch");
     }
+
+    // Case- and separator-insensitive alias resolution and error path.
+    assert_eq!(load_dataset("3_elt").unwrap(), dataset_3_elt());
+    assert_eq!(
+        load_dataset("uspower_grid").unwrap(),
+        dataset_uspower_grid()
+    );
+    assert_eq!(load_dataset("ca_grqc").unwrap(), dataset_ca_grqc());
+    assert_eq!(
+        load_dataset("email_eu_core").unwrap(),
+        dataset_email_eu_core()
+    );
+    assert!(matches!(
+        load_dataset("nonexistent_benchmark"),
+        Err(CoreError::InvalidInput(_))
+    ));
 
     let karate = dataset_karate();
     assert_eq!(karate.degree(0), 16);

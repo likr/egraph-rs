@@ -1,6 +1,6 @@
 //! Built-in dataset catalog, metadata lookup, and synthetic graph generator bindings.
 
-use egraph::core::{CoreError, CoreResult, CsrGraph};
+use egraph::core::CoreError;
 use egraph::dataset as egraph_dataset;
 use numpy::PyArray1;
 use pyo3::prelude::*;
@@ -104,33 +104,13 @@ fn dataset_info(name: &str) -> PyResult<PyDatasetInfo> {
         })
 }
 
-/// Load a built-in SuiteSparse / classic benchmark dataset as an undirected `CsrGraph`.
+/// Load a built-in benchmark dataset (SuiteSparse, SNAP, Facebook100, or classic graph) as an
+/// undirected `CsrGraph`.
 #[pyfunction]
 #[pyo3(signature = (name), text_signature = "(name)")]
 fn load_dataset(py: Python<'_>, name: &str) -> PyResult<PyCsrGraph> {
-    let key: String = name
-        .trim()
-        .chars()
-        .filter(|c| *c != '_' && *c != '-' && *c != ' ')
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
     let csr = py
-        .detach(|| -> CoreResult<CsrGraph<f64>> {
-            match key.as_str() {
-                "1138bus" => Ok(egraph_dataset::dataset_1138_bus()),
-                "3elt" => Ok(egraph_dataset::dataset_3_elt()),
-                "dwt1005" => Ok(egraph_dataset::dataset_dwt_1005()),
-                "dwt2680" => Ok(egraph_dataset::dataset_dwt_2680()),
-                "poli" => Ok(egraph_dataset::dataset_poli()),
-                "qh882" => Ok(egraph_dataset::dataset_qh882()),
-                "uspowergrid" => Ok(egraph_dataset::dataset_uspower_grid()),
-                "karate" => Ok(egraph_dataset::dataset_karate()),
-                "lesmis" => Ok(egraph_dataset::dataset_lesmis()),
-                _ => Err(CoreError::invalid_input(format!(
-                    "unknown dataset {name:?}; expected one of '1138_bus', '3elt', 'dwt_1005', 'dwt_2680', 'poli', 'qh882', 'USpowerGrid', 'karate', 'lesmis'"
-                ))),
-            }
-        })
+        .detach(|| egraph_dataset::load_dataset(name))
         .map_err(core_error_to_py)?;
     Ok(PyCsrGraph::from_csr_graph(csr))
 }

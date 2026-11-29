@@ -199,10 +199,20 @@ fn clustering_result_types_and_traits_smoke() {
 #[test]
 fn dataset_catalog_and_synthetic_smoke() {
     let names = list_datasets();
-    assert!(!names.is_empty());
+    assert_eq!(names.len(), 35);
     let catalog: &[DatasetInfo] = dataset_catalog();
     assert_eq!(catalog.len(), names.len());
     assert!(dataset_info(names[0]).is_some());
+    assert!(dataset_info("sierpinski3d").is_some());
+    assert!(dataset_info("ca-GrQc").is_some());
+
+    #[cfg(feature = "dataset-embedded")]
+    {
+        let karate = load_dataset("karate").expect("load karate");
+        assert_eq!(karate.num_nodes(), 34);
+        let sierpinski = load_dataset("sierpinski3d").expect("load sierpinski3d");
+        assert_eq!(sierpinski.num_nodes(), 2050);
+    }
 
     assert_eq!(
         egraph::dataset::generate_torus_grid(3, 3, false)

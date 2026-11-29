@@ -21,23 +21,75 @@ default = []
 embedded = [
     "1138_bus",
     "3elt",
+    "Caltech36",
+    "EVA",
+    "USpowerGrid",
+    "bcsstk09",
+    "block_2000",
+    "ca-GrQc",
+    "ca-HepTh",
+    "cage8",
+    "can_96",
+    "crack",
+    "dwt_72",
+    "dwt_419",
     "dwt_1005",
     "dwt_2680",
-    "poli",
-    "qh882",
-    "USpowerGrid",
+    "email-Eu-core",
+    "facebook",
+    "fe_4elt2",
+    "grid17",
+    "jazz",
     "karate",
+    "lastfm_asia",
     "lesmis",
+    "mesh3e1",
+    "nasa1824",
+    "netscience",
+    "oflights",
+    "plat1919",
+    "poli",
+    "price_1000",
+    "qh882",
+    "rajat11",
+    "sierpinski3d",
+    "visbrazil",
 ]
 1138_bus = []
-poli = []
+3elt = []
+Caltech36 = []
+EVA = []
 USpowerGrid = []
-qh882 = []
+bcsstk09 = []
+block_2000 = []
+ca-GrQc = []
+ca-HepTh = []
+cage8 = []
+can_96 = []
+crack = []
+dwt_72 = []
+dwt_419 = []
 dwt_1005 = []
 dwt_2680 = []
-3elt = []
+email-Eu-core = []
+facebook = []
+fe_4elt2 = []
+grid17 = []
+jazz = []
 karate = []
+lastfm_asia = []
 lesmis = []
+mesh3e1 = []
+nasa1824 = []
+netscience = []
+oflights = []
+plat1919 = []
+poli = []
+price_1000 = []
+qh882 = []
+rajat11 = []
+sierpinski3d = []
+visbrazil = []
 
 [dependencies]
 egraph-core.workspace = true

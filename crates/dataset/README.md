@@ -6,7 +6,7 @@ Embedded benchmark datasets and synthetic graph generators for `egraph-rs`.
 
 ## Overview
 
-Provides strictly single-threaded, pure-Rust CSR dataset loaders, CSV parsers (`parse_csr_csv`, `parse_unweighted_csr_csv`), catalog metadata (`dataset_catalog`, `dataset_info`, `list_datasets`), and deterministic synthetic graph generators (`generate_sbm_graph`, `generate_layered_dag`, `generate_torus_grid`, `generate_spherical_icosphere`, `generate_spherical_grid`, `generate_hyperbolic_tree`, `generate_weighted_graph`).
+Provides strictly single-threaded, pure-Rust CSR loaders for **35 classic and literature benchmark graphs** (covering the complete 20-graph `tsNET` / `DRGraph` core suite, the 7-graph `Fast-tsNET` / `Fast-GUMAP` mesh suite, classic SuiteSparse structural/power-grid networks, SNAP social/collaboration graphs, and Facebook100 `Caltech36`), CSV parsers (`parse_csr_csv`, `parse_unweighted_csr_csv`), catalog metadata (`dataset_catalog`, `dataset_info`, `list_datasets`), name-based lookup (`load_dataset`), and deterministic synthetic graph generators (`generate_sbm_graph`, `generate_layered_dag`, `generate_torus_grid`, `generate_spherical_icosphere`, `generate_spherical_grid`, `generate_hyperbolic_tree`, `generate_weighted_graph`).
 
 ## Direct Dependency (Minimal / Advanced Use)
 
@@ -20,8 +20,10 @@ All embedded benchmark datasets are opt-in (`default = []`):
 
 | Feature | Purpose |
 |---|---|
-| `embedded` | Enables all 9 embedded CSR benchmark dataset loaders |
-| `1138_bus`, `3elt`, `dwt_1005`, `dwt_2680`, `poli`, `qh882`, `USpowerGrid`, `karate`, `lesmis` | Individual embedded CSV benchmark loaders (`dataset_*`) |
+| `embedded` | Enables all 35 embedded CSR benchmark dataset loaders and `load_dataset(name)` |
+| **SuiteSparse / Meshes & Power Grids** (`1138_bus`, `3elt`, `EVA`, `USpowerGrid`, `bcsstk09`, `cage8`, `can_96`, `crack`, `dwt_72`, `dwt_419`, `dwt_1005`, `dwt_2680`, `fe_4elt2`, `mesh3e1`, `nasa1824`, `plat1919`, `poli`, `qh882`, `rajat11`, `visbrazil`) | Individual embedded SuiteSparse / classic benchmark loaders (`dataset_*`) |
+| **SNAP / Social & Collaboration** (`Caltech36`, `ca-GrQc`, `ca-HepTh`, `email-Eu-core`, `facebook`, `jazz`, `karate`, `lastfm_asia`, `lesmis`, `netscience`, `oflights`) | Individual embedded social, collaboration, and routing benchmark loaders (`dataset_*`) |
+| **Canonical Synthetic / Fractal** (`block_2000`, `grid17`, `price_1000`, `sierpinski3d`) | Individual embedded synthetic/fractal benchmark loaders from tsNET, DRGraph, GRIP, and Walshaw (`dataset_*`) |
 
 ## Links
 

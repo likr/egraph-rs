@@ -247,7 +247,7 @@ pub struct LayoutArgs {
     /// Input graph file (`.json`, `.mtx`, or `.csv`).
     #[arg(long, value_name = "FILE", conflicts_with = "dataset")]
     pub input: Option<PathBuf>,
-    /// Embedded benchmark dataset name (`1138_bus`, `3_elt`, `dwt_1005`, `dwt_2680`, `poli`, `qh882`, `uspower_grid`, `karate`, `lesmis`).
+    /// Embedded benchmark dataset name (see `egraph_dataset::list_datasets()`, e.g., `karate`, `lesmis`, `1138_bus`, `3elt`, `ca-GrQc`, `sierpinski3d`, `email-Eu-core`, `facebook`, `crack`).
     #[arg(long, value_name = "NAME", conflicts_with = "input")]
     pub dataset: Option<String>,
     /// Layout algorithm to execute.
