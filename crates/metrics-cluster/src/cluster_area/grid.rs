@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 
 use egraph_core::VisitStamp;
 
-use super::config::{ClusterAreaConfig, H_MAX};
+use super::config::ClusterAreaConfig;
 use super::mec::NormalizedFrame;
 
 /// Fills `buf` (`len == 2 * r_stencil + 1`) with normalized 1D Gaussian stencil
@@ -78,7 +78,7 @@ pub(super) fn build_global_density_grid(
     let n_f = n as f64;
     let r_stencil = (3.5 * config.sigma_cells).ceil() as usize;
     let stencil_len = 2 * r_stencil + 1;
-    let avail_h = (H_MAX - r_stencil - 1) as f64;
+    let avail_h = (config.max_grid_bins - r_stencil - 1) as f64;
     let denom_g = 0.55 * (PI / n_f).sqrt();
     let raw_g = (config.sigma_cells / denom_g).floor();
     let g_eff_raw = if raw_g.is_finite() {
@@ -126,9 +126,9 @@ pub(super) fn build_global_density_grid(
     let in_frac = ((n_in as f64) / n_f).clamp(0.0, 1.0);
 
     let h = if config.boundary_r95.is_finite() && config.boundary_r95 <= max_b_grid {
-        ((effective_b * g_eff_f).ceil() as usize + r_stencil + 1).min(H_MAX)
+        ((effective_b * g_eff_f).ceil() as usize + r_stencil + 1).min(config.max_grid_bins)
     } else {
-        ((max_abs_in * g_eff_f).ceil() as usize + r_stencil + 1).min(H_MAX)
+        ((max_abs_in * g_eff_f).ceil() as usize + r_stencil + 1).min(config.max_grid_bins)
     };
     let h_f = h as f64;
     let s = 2 * h + 1;

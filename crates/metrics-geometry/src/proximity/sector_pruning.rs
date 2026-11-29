@@ -1,12 +1,9 @@
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 
-use egraph_core::CoreResult;
+use egraph_core::{CoreError, CoreResult};
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 
 use super::exact_predicates::dist_sq_2d;
-
-const NUM_SECTORS: usize = 16;
-const SECTOR_WIDTH: f64 = TAU / NUM_SECTORS as f64;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum ProximityMode {
@@ -14,15 +11,32 @@ pub(super) enum ProximityMode {
     RelativeNeighborhood,
 }
 
+#[inline]
+pub(super) fn validate_num_sectors(num_sectors: usize) -> CoreResult<()> {
+    if num_sectors == 0 {
+        return Err(CoreError::invalid_input(
+            "proximity_num_sectors must be >= 1",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Sized>(
     pts: &[[f64; 2]],
     index: &I,
     mode: ProximityMode,
+    num_sectors: usize,
 ) -> CoreResult<Vec<(u32, u32)>> {
+    validate_num_sectors(num_sectors)?;
     let n = pts.len();
     if n < 2 {
         return Ok(Vec::new());
     }
+
+    let sector_width = TAU / (num_sectors as f64);
+    let bounds_len = n
+        .checked_mul(num_sectors)
+        .ok_or_else(|| CoreError::invalid_input("proximity_num_sectors buffer size overflow"))?;
 
     let mut min_x = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
@@ -36,7 +50,7 @@ pub(super) fn proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Sized>(
     }
     let d_max_bound = (max_x - min_x).hypot(max_y - min_y) * (1.0 + 1e-9);
 
-    let mut sector_bounds = vec![[f64::INFINITY; NUM_SECTORS]; n];
+    let mut sector_bounds = vec![f64::INFINITY; bounds_len];
     let mut r_max = vec![f64::INFINITY; n];
     let mut covered = vec![false; n];
     let mut uncovered = Vec::new();
@@ -46,16 +60,17 @@ pub(super) fn proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Sized>(
     // Pass 1: derive angular sector upper bounds from local k-NN witnesses so interior
     // vertices only inspect O(1) candidates within `r_max[i]`.
     for i in 0..n {
+        let bounds_i = &mut sector_bounds[i * num_sectors..(i + 1) * num_sectors];
         let mut k = 32usize.min(n - 1);
         index.query_knn_excluding_self_with_scratch(i, k, &mut kd_scratch, &mut knn_buf)?;
-        update_sector_bounds(i, pts, &knn_buf, mode, d_max_bound, &mut sector_bounds[i]);
-        let mut bound = sector_bounds[i].iter().copied().fold(0.0_f64, f64::max);
+        update_sector_bounds(i, pts, &knn_buf, mode, d_max_bound, sector_width, bounds_i);
+        let mut bound = bounds_i.iter().copied().fold(0.0_f64, f64::max);
 
         if !bound.is_finite() && n - 1 > 32 {
             k = 128usize.min(n - 1);
             index.query_knn_excluding_self_with_scratch(i, k, &mut kd_scratch, &mut knn_buf)?;
-            update_sector_bounds(i, pts, &knn_buf, mode, d_max_bound, &mut sector_bounds[i]);
-            bound = sector_bounds[i].iter().copied().fold(0.0_f64, f64::max);
+            update_sector_bounds(i, pts, &knn_buf, mode, d_max_bound, sector_width, bounds_i);
+            bound = bounds_i.iter().copied().fold(0.0_f64, f64::max);
         }
 
         r_max[i] = bound;
@@ -84,9 +99,14 @@ pub(super) fn proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Sized>(
             if covered[j] && j < i {
                 continue;
             }
-            let s_j = sector_index(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+            let s_j = sector_index(
+                pts[j][0] - pts[i][0],
+                pts[j][1] - pts[i][1],
+                num_sectors,
+                sector_width,
+            );
             let d_ij = d_ij_sq.sqrt();
-            if d_ij > sector_bounds[i][s_j] {
+            if d_ij > sector_bounds[i * num_sectors + s_j] {
                 continue;
             }
             if is_proximity_edge(
@@ -115,12 +135,12 @@ pub(super) fn proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Sized>(
                 continue;
             }
             let d_uv = d_uv_sq.sqrt();
-            let su = sector_index(dx, dy);
-            if d_uv > sector_bounds[u][su] {
+            let su = sector_index(dx, dy, num_sectors, sector_width);
+            if d_uv > sector_bounds[u * num_sectors + su] {
                 continue;
             }
-            let sv = sector_index(-dx, -dy);
-            if d_uv > sector_bounds[v][sv] {
+            let sv = sector_index(-dx, -dy, num_sectors, sector_width);
+            if d_uv > sector_bounds[v * num_sectors + sv] {
                 continue;
             }
             if is_proximity_edge(
@@ -155,10 +175,10 @@ fn wrap_abs_angle(mut d: f64) -> f64 {
 }
 
 #[inline]
-fn sector_index(dx: f64, dy: f64) -> usize {
+fn sector_index(dx: f64, dy: f64, num_sectors: usize, sector_width: f64) -> usize {
     let theta = dy.atan2(dx);
-    let idx = ((theta + PI) / SECTOR_WIDTH).floor() as isize;
-    idx.clamp(0, (NUM_SECTORS - 1) as isize) as usize
+    let idx = ((theta + PI) / sector_width).floor() as isize;
+    idx.clamp(0, (num_sectors - 1) as isize) as usize
 }
 
 fn update_sector_bounds(
@@ -167,7 +187,8 @@ fn update_sector_bounds(
     witnesses: &[(usize, f64)],
     mode: ProximityMode,
     d_max_bound: f64,
-    bounds: &mut [f64; NUM_SECTORS],
+    sector_width: f64,
+    bounds: &mut [f64],
 ) {
     let px = pts[center][0];
     let py = pts[center][1];
@@ -175,6 +196,11 @@ fn update_sector_bounds(
         ProximityMode::Gabriel => FRAC_PI_2 - 1e-3,
         ProximityMode::RelativeNeighborhood => FRAC_PI_3 - 1e-3,
     };
+    // A single witness covers an angular wedge of total width 2 * max_allow (< PI),
+    // so wider sectors cannot be closed by one witness and must remain unbounded.
+    if sector_width >= 2.0 * max_allow {
+        return;
+    }
 
     for &(r_idx, d_r_sq) in witnesses {
         if d_r_sq <= 0.0 {
@@ -186,8 +212,8 @@ fn update_sector_bounds(
         let theta_r = dy.atan2(dx);
 
         for (s, bound_slot) in bounds.iter_mut().enumerate() {
-            let phi0 = -PI + (s as f64) * SECTOR_WIDTH;
-            let phi1 = phi0 + SECTOR_WIDTH;
+            let phi0 = -PI + (s as f64) * sector_width;
+            let phi1 = phi0 + sector_width;
             let max_delta = wrap_abs_angle(theta_r - phi0).max(wrap_abs_angle(theta_r - phi1));
             if max_delta < max_allow {
                 let cos_min = max_delta.cos();

@@ -4,7 +4,7 @@ use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 use crate::extract_unique_edges;
 use crate::spatial_index::{copy_euclidean_coords_f64, dist_sq_f64, euclidean_diameter};
 
-use super::sector_pruning::{ProximityMode, proximity_edges_2d_with_index};
+use super::sector_pruning::{ProximityMode, proximity_edges_2d_with_index, validate_num_sectors};
 
 fn extract_2d_points<L: EuclideanLayout + ?Sized>(layout: &L) -> Option<Vec<[f64; 2]>> {
     let n = layout.len();
@@ -127,13 +127,15 @@ pub(super) fn proximity_edges_euclidean_with_index<
     layout: &L,
     index: &I,
     mode: ProximityMode,
+    num_sectors: usize,
 ) -> CoreResult<Vec<(u32, u32)>> {
+    validate_num_sectors(num_sectors)?;
     let n = layout.len();
     if n < 2 {
         return Ok(Vec::new());
     }
     if let Some(pts2) = extract_2d_points(layout) {
-        return proximity_edges_2d_with_index(&pts2, index, mode);
+        return proximity_edges_2d_with_index(&pts2, index, mode, num_sectors);
     }
 
     let dims = layout.dims();

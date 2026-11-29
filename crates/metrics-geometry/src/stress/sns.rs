@@ -200,15 +200,46 @@ pub fn scale_normalized_stress_from_distances<L: MetricSpace + ?Sized>(
     distances: &[f64],
     weights: Option<&[f64]>,
 ) -> CoreResult<f64> {
-    Ok(
-        scale_normalized_stress_from_distances_detail(layout, distances, weights)?
-            .normalized_stress,
-    )
+    scale_normalized_stress_from_distances_with_tol(layout, distances, weights, 1e-9)
 }
 
-const DISTANCE_SYMMETRY_TOL: f64 = 1e-9;
+/// Computes closed-form Scale-Normalized Stress (`SNS`) from a precomputed flat row-major `N * N`
+/// `distances` matrix and optional `weights` matrix using an explicit relative symmetry tolerance
+/// `symmetry_tol >= 0.0`.
+pub fn scale_normalized_stress_from_distances_with_tol<L: MetricSpace + ?Sized>(
+    layout: &L,
+    distances: &[f64],
+    weights: Option<&[f64]>,
+    symmetry_tol: f64,
+) -> CoreResult<f64> {
+    Ok(scale_normalized_stress_from_distances_detail_with_tol(
+        layout,
+        distances,
+        weights,
+        symmetry_tol,
+    )?
+    .normalized_stress)
+}
 
-fn validate_distance_matrix_symmetry(distances: &[f64], n: usize) -> CoreResult<()> {
+fn validate_symmetry_tolerance(symmetry_tol: f64) -> CoreResult<()> {
+    if !symmetry_tol.is_finite() {
+        return Err(CoreError::non_finite(
+            "scale_normalized_stress_from_distances::symmetry_tol",
+        ));
+    }
+    if symmetry_tol < 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "distance_symmetry_tol must be >= 0.0, got {symmetry_tol}"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_distance_matrix_symmetry(
+    distances: &[f64],
+    n: usize,
+    symmetry_tol: f64,
+) -> CoreResult<()> {
     for i in 0..n {
         let row_i = i * n;
         for j in (i + 1)..n {
@@ -220,7 +251,7 @@ fn validate_distance_matrix_symmetry(distances: &[f64], n: usize) -> CoreResult<
             if d_ij == d_ji {
                 continue;
             }
-            let tol = DISTANCE_SYMMETRY_TOL * 1.0_f64.max(d_ij.abs()).max(d_ji.abs());
+            let tol = symmetry_tol * 1.0_f64.max(d_ij.abs()).max(d_ji.abs());
             if !d_ij.is_finite() || !d_ji.is_finite() || (d_ij - d_ji).abs() > tol {
                 return Err(CoreError::invalid_input(format!(
                     "distance matrix must be symmetric: distances[{i}, {j}] = {d_ij} != distances[{j}, {i}] = {d_ji}"
@@ -237,6 +268,18 @@ pub fn scale_normalized_stress_from_distances_detail<L: MetricSpace + ?Sized>(
     distances: &[f64],
     weights: Option<&[f64]>,
 ) -> CoreResult<StressEvaluation> {
+    scale_normalized_stress_from_distances_detail_with_tol(layout, distances, weights, 1e-9)
+}
+
+/// Computes full [`StressEvaluation`] details from precomputed `N * N` `distances` and optional
+/// `weights` using an explicit relative symmetry tolerance `symmetry_tol >= 0.0`.
+pub fn scale_normalized_stress_from_distances_detail_with_tol<L: MetricSpace + ?Sized>(
+    layout: &L,
+    distances: &[f64],
+    weights: Option<&[f64]>,
+    symmetry_tol: f64,
+) -> CoreResult<StressEvaluation> {
+    validate_symmetry_tolerance(symmetry_tol)?;
     layout.validate_finite()?;
     let n = layout.len();
     let expected = n
@@ -261,7 +304,7 @@ pub fn scale_normalized_stress_from_distances_detail<L: MetricSpace + ?Sized>(
     if n <= 1 {
         return Ok(StressEvaluation::default());
     }
-    validate_distance_matrix_symmetry(distances, n)?;
+    validate_distance_matrix_symmetry(distances, n, symmetry_tol)?;
 
     let mut moments = SnsMoments::default();
     for i in 0..n {

@@ -5,13 +5,13 @@ use egraph_core::{
     LayoutNd, ManifoldLayout2d, MetricSpace, Scalar,
 };
 use egraph_metrics_geometry::{
-    BfsScratch, bfs_single_source, gabriel_graph_preservation,
-    gabriel_graph_preservation_with_index, gabriel_graph_property,
+    BfsScratch, bfs_single_source, gabriel_graph_preservation_with_index_and_sectors,
+    gabriel_graph_preservation_with_sectors, gabriel_graph_property,
     gabriel_graph_property_with_index, layout_degeneracy, layout_degeneracy_with_index,
     neighborhood_preservation_1hop, neighborhood_preservation_1hop_with_index,
     neighborhood_preservation_2hop, neighborhood_preservation_2hop_with_index, node_resolution,
-    node_resolution_with_index, relative_neighborhood_preservation,
-    relative_neighborhood_preservation_with_index, sampled_neighborhood_preservation_1hop,
+    node_resolution_with_index, relative_neighborhood_preservation_with_index_and_sectors,
+    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
     sampled_neighborhood_preservation_1hop_with_index, sampled_neighborhood_preservation_2hop,
     sampled_neighborhood_preservation_2hop_with_index,
 };
@@ -163,13 +163,22 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
         report.node_resolution = Some(node_resolution_with_index(layout, index)?);
     }
     if flags.s_rng {
-        report.relative_neighborhood_preservation = Some(
-            relative_neighborhood_preservation_with_index(graph, layout, index)?,
-        );
+        report.relative_neighborhood_preservation =
+            Some(relative_neighborhood_preservation_with_index_and_sectors(
+                graph,
+                layout,
+                index,
+                config.proximity_num_sectors,
+            )?);
     }
     if flags.s_gg {
         report.gabriel_graph_preservation =
-            Some(gabriel_graph_preservation_with_index(graph, layout, index)?);
+            Some(gabriel_graph_preservation_with_index_and_sectors(
+                graph,
+                layout,
+                index,
+                config.proximity_num_sectors,
+            )?);
     }
     if flags.layout_degeneracy {
         let deg = layout_degeneracy_with_index(graph, layout, index)?;
@@ -217,10 +226,18 @@ fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
     }
     if flags.s_rng {
         report.relative_neighborhood_preservation =
-            Some(relative_neighborhood_preservation(graph, layout)?);
+            Some(relative_neighborhood_preservation_with_sectors(
+                graph,
+                layout,
+                config.proximity_num_sectors,
+            )?);
     }
     if flags.s_gg {
-        report.gabriel_graph_preservation = Some(gabriel_graph_preservation(graph, layout)?);
+        report.gabriel_graph_preservation = Some(gabriel_graph_preservation_with_sectors(
+            graph,
+            layout,
+            config.proximity_num_sectors,
+        )?);
     }
     if flags.layout_degeneracy {
         let deg = layout_degeneracy(graph, layout)?;

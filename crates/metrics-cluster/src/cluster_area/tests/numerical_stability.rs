@@ -1,6 +1,5 @@
 use egraph_core::{CoreError, Layout2d};
 
-use super::super::config::H_MAX;
 use super::super::grid::fill_1d_gaussian;
 use super::super::mec::c3;
 use super::super::*;
@@ -173,7 +172,7 @@ fn test_tiny_sigma_cells_kronecker_stability() {
     }
 
     // Exact max_b_grid boundary clamping check.
-    let max_b_grid = ((H_MAX - 4) as f64) / 128.0;
+    let max_b_grid = ((ClusterAreaConfig::default().max_grid_bins() - 4) as f64) / 128.0;
     let (l_big, labs_big) = make_ideal_10_disks(300, 1.0, 5.0);
     for &b in &[max_b_grid, max_b_grid + 1e-12] {
         let det = cluster_area_faithfulness_detail(

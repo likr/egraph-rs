@@ -1,3 +1,4 @@
+mod config_accessors;
 mod config_and_inputs;
 mod core_targets;
 #[cfg(feature = "eval-baselines")]

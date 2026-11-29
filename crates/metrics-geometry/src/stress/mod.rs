@@ -19,7 +19,8 @@ pub use sampled::{sampled_scale_normalized_stress, sampled_scale_normalized_stre
 pub use sns::{
     geodesic_distortion, scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances, scale_normalized_stress_from_distances_detail,
-    scale_normalized_stress_from_pairs,
+    scale_normalized_stress_from_distances_detail_with_tol,
+    scale_normalized_stress_from_distances_with_tol, scale_normalized_stress_from_pairs,
 };
 
 /// Detailed result from evaluating closed-form Scale-Normalized Stress (`SNS`).

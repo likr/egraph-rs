@@ -369,3 +369,42 @@ fn sns_manifold_scale_invariance_and_all_kinds() {
     let sns_d = scale_normalized_stress_from_distances(&ml32, &dists, None).unwrap();
     assert!((sns - sns_d).abs() < 1e-12);
 }
+
+#[test]
+fn test_scale_normalized_stress_from_distances_custom_symmetry_tol() {
+    let single = Layout2d::<f64>::zeros(1);
+    assert!(matches!(
+        scale_normalized_stress_from_distances_with_tol(&single, &[0.0], None, -1e-9),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        scale_normalized_stress_from_distances_detail_with_tol(&single, &[0.0], None, f64::NAN),
+        Err(CoreError::NonFiniteValue { .. })
+    ));
+    assert!(matches!(
+        scale_normalized_stress_from_distances_with_tol(&single, &[0.0], None, f64::INFINITY),
+        Err(CoreError::NonFiniteValue { .. })
+    ));
+
+    let layout = Layout2d::<f64>::from_xy(vec![0.0, 1.0, 2.0], vec![0.0, 0.0, 0.0]).unwrap();
+    let slightly_asym = vec![0.0, 1.0, 2.0, 1.0 + 1e-5, 0.0, 1.0, 2.0, 1.0, 0.0];
+    // Default 1e-9 rejects 1e-5 asymmetry, while 1e-4 accepts it and 0.0 rejects any asymmetry.
+    assert!(scale_normalized_stress_from_distances(&layout, &slightly_asym, None).is_err());
+    assert!(
+        scale_normalized_stress_from_distances_with_tol(&layout, &slightly_asym, None, 1e-4)
+            .is_ok()
+    );
+    assert!(
+        scale_normalized_stress_from_distances_detail_with_tol(&layout, &slightly_asym, None, 1e-4)
+            .is_ok()
+    );
+
+    let sym_exact = vec![0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
+    assert!(
+        scale_normalized_stress_from_distances_with_tol(&layout, &sym_exact, None, 0.0).is_ok()
+    );
+    let tiny_asym = vec![0.0, 1.0, 2.0, 1.0 + 1e-12, 0.0, 1.0, 2.0, 1.0, 0.0];
+    assert!(
+        scale_normalized_stress_from_distances_with_tol(&layout, &tiny_asym, None, 0.0).is_err()
+    );
+}

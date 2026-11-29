@@ -53,11 +53,17 @@ pub use neighborhood::{
     sampled_neighborhood_preservation_2hop, sampled_neighborhood_preservation_2hop_with_index,
 };
 pub use proximity::{
-    gabriel_graph_edges, gabriel_graph_edges_with_index, gabriel_graph_preservation,
-    gabriel_graph_preservation_with_index, gabriel_graph_property,
-    gabriel_graph_property_with_index, node_resolution, node_resolution_with_index,
-    relative_neighborhood_edges, relative_neighborhood_edges_with_index,
-    relative_neighborhood_preservation, relative_neighborhood_preservation_with_index,
+    gabriel_graph_edges, gabriel_graph_edges_with_index,
+    gabriel_graph_edges_with_index_and_sectors, gabriel_graph_edges_with_sectors,
+    gabriel_graph_preservation, gabriel_graph_preservation_with_index,
+    gabriel_graph_preservation_with_index_and_sectors, gabriel_graph_preservation_with_sectors,
+    gabriel_graph_property, gabriel_graph_property_with_index, node_resolution,
+    node_resolution_with_index, relative_neighborhood_edges,
+    relative_neighborhood_edges_with_index, relative_neighborhood_edges_with_index_and_sectors,
+    relative_neighborhood_edges_with_sectors, relative_neighborhood_preservation,
+    relative_neighborhood_preservation_with_index,
+    relative_neighborhood_preservation_with_index_and_sectors,
+    relative_neighborhood_preservation_with_sectors,
 };
 pub use rta::{
     RtaEvaluation, landmark_stratified_rta, landmark_stratified_rta_detail,
@@ -68,7 +74,8 @@ pub use stress::{
     geodesic_distortion, sampled_scale_normalized_stress, sampled_scale_normalized_stress_detail,
     scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances, scale_normalized_stress_from_distances_detail,
-    scale_normalized_stress_from_pairs,
+    scale_normalized_stress_from_distances_detail_with_tol,
+    scale_normalized_stress_from_distances_with_tol, scale_normalized_stress_from_pairs,
 };
 
 /// Builds a deduplicated undirected adjacency list (`adj[u]` sorted, self-loops removed).

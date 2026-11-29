@@ -358,3 +358,44 @@ fn test_isometry_and_permutation() {
         max_caf - min_caf
     );
 }
+
+#[test]
+fn test_cluster_area_config_accessors_validation_and_custom_params() {
+    let mut cfg = ClusterAreaConfig::default();
+    let orig = cfg.clone();
+    assert_eq!(cfg.g_max(), 128);
+    assert_eq!(cfg.sigma_cells().to_bits(), 0.85_f64.to_bits());
+    assert_eq!(cfg.kappa().to_bits(), 10.0_f64.to_bits());
+    assert_eq!(cfg.tau_frac().to_bits(), 0.18_f64.to_bits());
+    assert_eq!(cfg.boundary_r95().to_bits(), 2.0_f64.to_bits());
+    assert_eq!(cfg.stevens_gamma().to_bits(), 1.0_f64.to_bits());
+    assert_eq!(cfg.max_grid_bins(), 1024);
+    assert_eq!(cfg.coh_dominance_min().to_bits(), 0.30_f64.to_bits());
+    assert!(cfg.validate().is_ok());
+
+    assert!(cfg.set_g_max(11).is_err());
+    assert!(cfg.set_sigma_cells(0.0).is_err());
+    assert!(cfg.set_kappa(-1.0).is_err());
+    assert!(cfg.set_tau_frac(0.0).is_err());
+    assert!(cfg.set_boundary_r95(f64::NAN).is_err());
+    assert!(cfg.set_stevens_gamma(0.0).is_err());
+    assert!(cfg.set_max_grid_bins(1).is_err());
+    assert!(cfg.set_max_grid_bins(2).is_err());
+    assert!(cfg.set_max_grid_bins(usize::MAX).is_err());
+    assert!(cfg.set_coh_dominance_min(0.0).is_err());
+    assert!(cfg.set_coh_dominance_min(-0.1).is_err());
+    assert!(cfg.set_coh_dominance_min(1.01).is_err());
+    assert!(cfg.set_coh_dominance_min(f64::NAN).is_err());
+    assert_eq!(cfg, orig);
+
+    cfg.set_max_grid_bins(64)
+        .unwrap()
+        .set_coh_dominance_min(0.5)
+        .unwrap();
+    assert_eq!(cfg.max_grid_bins(), 64);
+    assert_eq!(cfg.coh_dominance_min(), 0.5);
+
+    let (layout, labels) = make_ideal_10_disks(20, 0.25, 2.0);
+    let rep = cluster_area_faithfulness(&layout, &labels, &cfg).unwrap();
+    assert!(rep.caf.is_finite() && (0.0..=1.0).contains(&rep.caf));
+}

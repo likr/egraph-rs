@@ -1,6 +1,7 @@
 mod directed_and_errors;
 mod parity_and_boundaries;
 mod regressions;
+mod sectors_and_config;
 mod spaces;
 
 use egraph_core::{Graph, Layout2d, Scalar};

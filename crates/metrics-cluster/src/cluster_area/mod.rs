@@ -31,12 +31,14 @@ mod coherence;
 mod config;
 mod grid;
 mod mec;
+mod report;
 #[cfg(test)]
 mod tests;
 
 use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
 
-pub use config::{ClusterAreaConfig, ClusterAreaDetail, ClusterAreaReport};
+pub use config::ClusterAreaConfig;
+pub use report::{ClusterAreaDetail, ClusterAreaReport};
 
 use coherence::cluster_area_core;
 

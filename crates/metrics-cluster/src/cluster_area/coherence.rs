@@ -1,13 +1,13 @@
 use egraph_core::{CoreResult, VisitStamp};
 
-use super::config::{
-    COH_DOMINANCE_MIN, ClusterAreaConfig, ClusterAreaDetail, ClusterAreaReport,
-    compute_target_weights, degenerate_detail,
-};
+use super::config::ClusterAreaConfig;
 use super::grid::{
     ClusterGridScratch, GridContext, build_global_density_grid, splat_cluster_density,
 };
 use super::mec::normalize_and_center_mec;
+use super::report::{
+    ClusterAreaDetail, ClusterAreaReport, compute_target_weights, degenerate_detail,
+};
 
 fn cluster_active_coherence(
     ctx: &GridContext,
@@ -15,6 +15,7 @@ fn cluster_active_coherence(
     bfs_stamp: &mut VisitStamp,
     stack: &mut Vec<usize>,
     max_wk_k: f64,
+    coh_dominance_min: f64,
 ) -> f64 {
     let s = ctx.s;
     let s_i = s as isize;
@@ -22,7 +23,7 @@ fn cluster_active_coherence(
     let is_active_cell = |cell: usize| -> bool {
         let wk = scratch.wk_grid[cell];
         let wt = ctx.w_tot[cell];
-        wk > 1e-15 && wt > 1e-15 && wk >= wk_thresh_k && (wk / wt) >= COH_DOMINANCE_MIN
+        wk > 1e-15 && wt > 1e-15 && wk >= wk_thresh_k && (wk / wt) >= coh_dominance_min
     };
 
     let mut active_mass = 0.0_f64;
@@ -321,6 +322,7 @@ pub(super) fn cluster_area_core(
                 &mut bfs_stamp,
                 &mut stack,
                 metrics.max_wk,
+                config.coh_dominance_min,
             );
         }
     }

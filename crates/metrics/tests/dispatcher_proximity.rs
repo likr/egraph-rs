@@ -97,4 +97,31 @@ fn test_dispatcher_proximity_boundary_and_directed_parity() {
     let g_dir_recip = Graph::<f64>::from_edges(4, &recip_edges, None, true, false).unwrap();
     let layout = Layout2d::from_xy(vec![0.0, 4.0, 2.0, 1.9], vec![0.0, 0.0, 1.0, 0.2]).unwrap();
     assert_dispatcher_proximity_parity(&g_dir_recip, &layout);
+
+    // 8. Custom proximity_num_sectors in MetricConfig matches default 16-sector evaluation.
+    for sectors in [1usize, 4, 8, 32] {
+        let cfg = MetricConfig::new().with_proximity_num_sectors(sectors);
+        let rep = evaluate_metrics(
+            &g_disjoint,
+            &l_disjoint,
+            &[
+                MetricTarget::RelativeNeighborhoodPreservation,
+                MetricTarget::GabrielGraphPreservation,
+            ],
+            &cfg,
+        )
+        .unwrap();
+        assert_eq!(
+            rep.relative_neighborhood_preservation.unwrap().to_bits(),
+            relative_neighborhood_preservation(&g_disjoint, &l_disjoint)
+                .unwrap()
+                .to_bits()
+        );
+        assert_eq!(
+            rep.gabriel_graph_preservation.unwrap().to_bits(),
+            gabriel_graph_preservation(&g_disjoint, &l_disjoint)
+                .unwrap()
+                .to_bits()
+        );
+    }
 }

@@ -1,199 +1,15 @@
-use std::any::Any;
-use std::cmp::Ordering;
+//! Euclidean, manifold, and general metric-space degeneracy evaluation cores.
 
-use egraph_core::{
-    CoreResult, EuclideanLayout, Graph, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d,
-    MetricSpace, Scalar,
-};
+use egraph_core::{CoreResult, EuclideanLayout, Graph, ManifoldLayout2d, MetricSpace, Scalar};
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 
 use crate::extract_unique_edges;
-use crate::spatial_index::{
-    build_spatial_index, copy_euclidean_coords_f64, metric_diameter, validate_graph_layout,
-    validate_index_layout,
-};
+use crate::spatial_index::{build_spatial_index, copy_euclidean_coords_f64, metric_diameter};
 
-/// Coordinate-collapse and zero-length edge degeneracy diagnostics for a layout.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct LayoutDegeneracy {
-    /// Total number of vertices $N$.
-    pub num_nodes: usize,
-    /// Total number of unique non-self-loop edges $M$.
-    pub num_edges: usize,
-    /// Number of vertices sharing an exact `f32` coordinate with at least one other vertex.
-    pub duplicate_nodes_f32: usize,
-    /// Fraction `duplicate_nodes_f32 / num_nodes` (`0.0` when `num_nodes == 0`).
-    pub duplicate_ratio_f32: f64,
-    /// Number of vertices sharing an exact `f64` coordinate with at least one other vertex.
-    pub duplicate_nodes_f64: usize,
-    /// Fraction `duplicate_nodes_f64 / num_nodes` (`0.0` when `num_nodes == 0`).
-    pub duplicate_ratio_f64: f64,
-    /// Excess duplicate fraction $1 - n_{\mathrm{uniq}} / N$ using exact `f64` coordinates (`0.0` when `num_nodes == 0`).
-    pub excess_duplicate_ratio: f64,
-    /// Fraction of vertices with at least one other distinct vertex within distance
-    /// $\tau = 10^{-7} \cdot \mathrm{diag}$ (`0.0` when `num_nodes <= 1`, `1.0` when `num_nodes >= 2`
-    /// and `diag == 0.0`).
-    pub near_collision_ratio: f64,
-    /// Number of unique non-self-loop edges whose endpoints have distance `0.0`.
-    pub zero_length_edges: usize,
-    /// Fraction `zero_length_edges / num_edges` (`0.0` when `num_edges == 0`).
-    pub zero_length_edge_ratio: f64,
-    /// Axis-aligned bounding-box width `max_x - min_x` (or `0.0` for non-coordinate spaces).
-    pub bbox_width: f64,
-    /// Axis-aligned bounding-box height `max_y - min_y` (or `0.0` when `dims < 2` or non-coordinate).
-    pub bbox_height: f64,
-    /// `true` when `num_nodes > 0` and any coordinate axis span `<= 1e-12` (or metric diameter `<= 1e-12`).
-    pub is_bbox_degenerate: bool,
-}
+use super::LayoutDegeneracy;
+use super::duplicates::{canonical_f32, canonical_f64, count_row_duplicates};
 
-#[inline]
-fn canonical_f32(v: f32) -> f32 {
-    if v == 0.0 { 0.0 } else { v }
-}
-
-#[inline]
-fn canonical_f64(v: f64) -> f64 {
-    if v == 0.0 { 0.0 } else { v }
-}
-
-#[inline]
-fn cmp_f32_rows(a: &[f32], b: &[f32]) -> Ordering {
-    for d in 0..a.len() {
-        let ord = a[d].to_bits().cmp(&b[d].to_bits());
-        if ord != Ordering::Equal {
-            return ord;
-        }
-    }
-    Ordering::Equal
-}
-
-#[inline]
-fn cmp_f64_rows(a: &[f64], b: &[f64]) -> Ordering {
-    for d in 0..a.len() {
-        let ord = a[d].to_bits().cmp(&b[d].to_bits());
-        if ord != Ordering::Equal {
-            return ord;
-        }
-    }
-    Ordering::Equal
-}
-
-fn count_row_duplicates(
-    coords_64: &[f64],
-    coords_32: &[f32],
-    n: usize,
-    dims: usize,
-) -> (usize, usize, usize) {
-    let mut order_32: Vec<usize> = (0..n).collect();
-    order_32.sort_unstable_by(|&a, &b| {
-        cmp_f32_rows(
-            &coords_32[a * dims..(a + 1) * dims],
-            &coords_32[b * dims..(b + 1) * dims],
-        )
-    });
-    let mut dup_f32 = 0usize;
-    let mut run = 1usize;
-    for i in 1..n {
-        let prev = &coords_32[order_32[i - 1] * dims..(order_32[i - 1] + 1) * dims];
-        let curr = &coords_32[order_32[i] * dims..(order_32[i] + 1) * dims];
-        if cmp_f32_rows(prev, curr) == Ordering::Equal {
-            run += 1;
-        } else {
-            if run > 1 {
-                dup_f32 += run;
-            }
-            run = 1;
-        }
-    }
-    if run > 1 {
-        dup_f32 += run;
-    }
-
-    let mut order_64: Vec<usize> = (0..n).collect();
-    order_64.sort_unstable_by(|&a, &b| {
-        cmp_f64_rows(
-            &coords_64[a * dims..(a + 1) * dims],
-            &coords_64[b * dims..(b + 1) * dims],
-        )
-    });
-    let mut dup_f64 = 0usize;
-    let mut excess_dup64 = 0usize;
-    let mut run64 = 1usize;
-    for i in 1..n {
-        let prev = &coords_64[order_64[i - 1] * dims..(order_64[i - 1] + 1) * dims];
-        let curr = &coords_64[order_64[i] * dims..(order_64[i] + 1) * dims];
-        if cmp_f64_rows(prev, curr) == Ordering::Equal {
-            run64 += 1;
-        } else {
-            if run64 > 1 {
-                dup_f64 += run64;
-                excess_dup64 += run64 - 1;
-            }
-            run64 = 1;
-        }
-    }
-    if run64 > 1 {
-        dup_f64 += run64;
-        excess_dup64 += run64 - 1;
-    }
-
-    (dup_f32, dup_f64, excess_dup64)
-}
-
-/// Evaluates duplicate-node (`f32`/`f64`), near-collision, zero-length edge, and bounding-box
-/// degeneracies across any [`MetricSpace`].
-///
-/// Canonicalizes `-0.0` to `+0.0` before bitwise key comparison on coordinate spaces.
-pub fn layout_degeneracy<W, L: MetricSpace + 'static>(
-    graph: &Graph<W>,
-    layout: &L,
-) -> CoreResult<LayoutDegeneracy> {
-    validate_graph_layout(graph, layout, "layout_degeneracy")?;
-    let any: &dyn Any = layout;
-    if let Some(l) = any.downcast_ref::<Layout2d<f64>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(l) = any.downcast_ref::<Layout2d<f32>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(l) = any.downcast_ref::<Layout3d<f64>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(l) = any.downcast_ref::<Layout3d<f32>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(l) = any.downcast_ref::<LayoutNd<f64>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(l) = any.downcast_ref::<LayoutNd<f32>>() {
-        return layout_degeneracy_euclidean_core(graph, l, None);
-    }
-    if let Some(ml) = any.downcast_ref::<ManifoldLayout2d<f64>>() {
-        return Ok(layout_degeneracy_manifold_core(graph, ml));
-    }
-    if let Some(ml) = any.downcast_ref::<ManifoldLayout2d<f32>>() {
-        return Ok(layout_degeneracy_manifold_core(graph, ml));
-    }
-    Ok(layout_degeneracy_metric_core(graph, layout))
-}
-
-/// Computes [`layout_degeneracy`] reusing a prebuilt [`NearestNeighborIndex`].
-pub fn layout_degeneracy_with_index<
-    W,
-    L: EuclideanLayout + ?Sized,
-    I: NearestNeighborIndex + ?Sized,
->(
-    graph: &Graph<W>,
-    layout: &L,
-    index: &I,
-) -> CoreResult<LayoutDegeneracy> {
-    validate_graph_layout(graph, layout, "layout_degeneracy_with_index")?;
-    validate_index_layout(index, layout, "layout_degeneracy_with_index")?;
-    layout_degeneracy_euclidean_core(graph, layout, Some(&index))
-}
-
-fn layout_degeneracy_euclidean_core<W, L: EuclideanLayout + ?Sized>(
+pub(super) fn layout_degeneracy_euclidean_core<W, L: EuclideanLayout + ?Sized>(
     graph: &Graph<W>,
     layout: &L,
     prebuilt: Option<&dyn NearestNeighborIndex>,
@@ -317,7 +133,7 @@ fn layout_degeneracy_euclidean_core<W, L: EuclideanLayout + ?Sized>(
     })
 }
 
-fn layout_degeneracy_manifold_core<W, S: Scalar>(
+pub(super) fn layout_degeneracy_manifold_core<W, S: Scalar>(
     graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> LayoutDegeneracy {
@@ -407,7 +223,7 @@ fn layout_degeneracy_manifold_core<W, S: Scalar>(
     }
 }
 
-fn layout_degeneracy_metric_core<W, L: MetricSpace + ?Sized>(
+pub(super) fn layout_degeneracy_metric_core<W, L: MetricSpace + ?Sized>(
     graph: &Graph<W>,
     layout: &L,
 ) -> LayoutDegeneracy {
