@@ -1,6 +1,168 @@
 use egraph_core::{CoreError, CoreResult, Scalar};
 
-use crate::ibfft::{IbFftConfig, InterpolationOrder};
+use crate::ibfft::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
+
+/// Isotropic 2D radial repulsion kernel family for Fenchel $\ln Z$ normalization in
+/// [`super::FitField2d`].
+///
+/// For any radial potential kernel $K_1(r^2)$, its exact variational force kernel is
+/// $K_2(r^2) = -\mathrm{d}K_1/\mathrm{d}(r^2)$, giving
+/// $\nabla_{x_i} \ln Z = -(2/Z)\sum_{j \neq i} K_2(r_{ij}^2)(x_i - x_j)$.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum FieldRepulsionKernel {
+    /// Classic Student-$t$ Cauchy kernel: $K_1 = (1 + r^2)^{-1}$, $K_2 = (1 + r^2)^{-2}$.
+    #[default]
+    Cauchy,
+    /// Generalized Box-Cox $\gamma$-tail kernel: $K_1 = (1 + r^2)^{-\gamma}$,
+    /// $K_2 = \gamma (1 + r^2)^{-(\gamma + 1)}$ with $\gamma \in (0.25, 6.0]$.
+    ///
+    /// For $\gamma > 1$, the 2D radial integral $\pi / (\gamma - 1)$ is strictly finite,
+    /// eliminating long-range logarithmic circular surface tension.
+    GeneralizedCauchy {
+        /// Radial decay exponent $\gamma \in (0.25, 6.0]$.
+        gamma: f64,
+    },
+    /// Rational screened (Yukawa-like) Cauchy kernel:
+    /// $K_1(r^2) = (1 + r^2)^{-1}(1 + r^2 / \ell^2)^{-1}$ where
+    /// $\ell = \max(\mathrm{min\_screen}, \mathrm{screen\_frac} \cdot \mathrm{span})$.
+    ///
+    /// Matches exact Cauchy locally ($r \ll \ell$) while decaying as $r^{-4}$ globally
+    /// ($r \gg \ell$).
+    ScreenedCauchy {
+        /// Screening length fraction relative to the active coordinate bounding-box span (`> 0`).
+        screen_frac: f64,
+        /// Minimum absolute screening length $\ell_{\min} > 0$.
+        min_screen: f64,
+    },
+}
+
+impl FieldRepulsionKernel {
+    /// Validates kernel parameters.
+    pub fn validate(&self) -> CoreResult<()> {
+        match *self {
+            Self::Cauchy => Ok(()),
+            Self::GeneralizedCauchy { gamma } => {
+                if !gamma.is_finite() || gamma <= 0.25 || gamma > 6.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "GeneralizedCauchy gamma must be finite and in (0.25, 6.0], got {gamma}"
+                    )));
+                }
+                Ok(())
+            }
+            Self::ScreenedCauchy {
+                screen_frac,
+                min_screen,
+            } => {
+                if !screen_frac.is_finite() || screen_frac <= 0.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "ScreenedCauchy screen_frac must be finite and > 0.0, got {screen_frac}"
+                    )));
+                }
+                if !min_screen.is_finite() || min_screen <= 0.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "ScreenedCauchy min_screen must be finite and > 0.0, got {min_screen}"
+                    )));
+                }
+                let inv_min_sq = 1.0 / (min_screen * min_screen);
+                if !inv_min_sq.is_finite() {
+                    return Err(CoreError::invalid_input(format!(
+                        "ScreenedCauchy min_screen is too small (1 / min_screen^2 overflows f64): {min_screen}"
+                    )));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Computes screening inverse-square $s = 1 / \ell^2$ from a coordinate bounding-box span.
+    #[inline]
+    pub fn screen_inv_sq_from_span(&self, span: f64) -> f64 {
+        match *self {
+            Self::ScreenedCauchy {
+                screen_frac,
+                min_screen,
+            } => {
+                let eff_span = span.max(1e-3);
+                let ell = (screen_frac * eff_span).max(min_screen);
+                let inv_ell = 1.0 / ell;
+                let s = inv_ell * inv_ell;
+                if s.is_finite() { s } else { 0.0 }
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Computes screening inverse-square $s = 1 / \ell^2$ from the adaptive FFT grid geometry.
+    #[inline]
+    pub fn screen_inv_sq(&self, spec: &IbFftGridSpec) -> f64 {
+        let span_x = (spec.nx as f64) * spec.hx / 1.2;
+        let span_y = (spec.ny as f64) * spec.hy / 1.2;
+        self.screen_inv_sq_from_span(span_x.max(span_y))
+    }
+
+    /// Evaluates `(K1(r2), K2(r2))` where $K_2(r^2) = -\mathrm{d}K_1/\mathrm{d}(r^2)$.
+    #[inline]
+    pub fn eval_k1_k2(&self, r2: f64, softening_sq: f64, screen_inv_sq: f64) -> (f64, f64) {
+        let a = (1.0 + softening_sq) + r2;
+        match *self {
+            Self::Cauchy => {
+                let k1 = 1.0 / a;
+                (k1, k1 * k1)
+            }
+            Self::GeneralizedCauchy { gamma } => {
+                let k1 = if (gamma - 1.5).abs() < 1e-12 {
+                    1.0 / (a * a.sqrt())
+                } else if (gamma - 2.0).abs() < 1e-12 {
+                    1.0 / (a * a)
+                } else {
+                    a.powf(-gamma)
+                };
+                let k2 = gamma * k1 / a;
+                (k1, k2)
+            }
+            Self::ScreenedCauchy { .. } => {
+                if r2 == 0.0 {
+                    let k1 = 1.0 / a;
+                    let k2 = k1 * (1.0 / a + screen_inv_sq);
+                    return (k1, k2);
+                }
+                let sr2 = screen_inv_sq * r2;
+                if !sr2.is_finite() {
+                    return (0.0, 0.0);
+                }
+                let b = 1.0 + sr2;
+                let k1 = 1.0 / (a * b);
+                let k2 = k1 * (1.0 / a + screen_inv_sq / b);
+                (k1, k2)
+            }
+        }
+    }
+
+    /// Returns the attractive multiplier matching the kernel's local scale (`gamma` for
+    /// [`GeneralizedCauchy`](Self::GeneralizedCauchy), `1.0` otherwise).
+    #[inline]
+    pub fn attr_gamma(&self) -> f64 {
+        match *self {
+            Self::GeneralizedCauchy { gamma } => gamma,
+            _ => 1.0,
+        }
+    }
+
+    /// Returns the safety norm cap for normalized KL repulsion $\|F_i\| / Z$.
+    ///
+    /// Exact analytical upper bounds are $0.25$ for Cauchy, $0.25 \gamma$ for
+    /// `GeneralizedCauchy`, and $0.25 (1 + \sqrt{s})$ for `ScreenedCauchy`; this helper applies
+    /// a `2x` FFT discretization headroom (`0.5` for standard `Cauchy`).
+    #[inline]
+    pub fn max_normalized_repulsion_norm(&self, screen_inv_sq: f64) -> f64 {
+        match *self {
+            Self::Cauchy => 0.5,
+            Self::GeneralizedCauchy { gamma } => 0.5 * gamma.max(1.0),
+            Self::ScreenedCauchy { .. } => 0.5 * (1.0 + screen_inv_sq.max(0.0).sqrt()),
+        }
+    }
+}
 
 /// Configuration for [`super::FitField2d`].
 #[non_exhaustive]
@@ -12,6 +174,8 @@ pub struct FitFieldConfig {
     pub epsilon_r: f64,
     /// Whether to evaluate C2 entropy repulsion alongside C1 KL repulsion.
     pub compute_entropy: bool,
+    /// Radial repulsion kernel family (`Cauchy` by default).
+    pub repulsion_kernel: FieldRepulsionKernel,
 }
 
 impl Default for FitFieldConfig {
@@ -20,6 +184,7 @@ impl Default for FitFieldConfig {
             ibfft: IbFftConfig::default(),
             epsilon_r: 0.05,
             compute_entropy: true,
+            repulsion_kernel: FieldRepulsionKernel::Cauchy,
         }
     }
 }
@@ -33,6 +198,7 @@ impl FitFieldConfig {
                 "epsilon_r must be finite and strictly positive",
             ));
         }
+        self.repulsion_kernel.validate()?;
         Ok(())
     }
 
@@ -57,6 +223,12 @@ impl FitFieldConfig {
     /// Sets whether to evaluate C2 entropy repulsion alongside C1 KL repulsion.
     pub fn with_compute_entropy(mut self, compute_entropy: bool) -> Self {
         self.compute_entropy = compute_entropy;
+        self
+    }
+
+    /// Sets the radial KL repulsion kernel family.
+    pub fn with_repulsion_kernel(mut self, repulsion_kernel: FieldRepulsionKernel) -> Self {
+        self.repulsion_kernel = repulsion_kernel;
         self
     }
 }

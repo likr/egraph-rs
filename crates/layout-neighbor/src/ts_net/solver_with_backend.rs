@@ -10,6 +10,7 @@ use egraph_neighborhood::{
 use crate::validation::validate_sparse_probabilities;
 
 use super::config::TsNetConfig;
+use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion};
 use super::solver::TsNetSolver;
 
@@ -46,11 +47,82 @@ where
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
+        Self::from_probabilities_with_conformal_and_backend(probs, None, None, config, backend)
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from precomputed `probs`, optional per-edge 1-hop
+    /// slack-tether weights (aligned with `probs.indices()`), optional persistent
+    /// [`UnifiedMetricAnchor`], `config`, and an explicit repulsion `backend`.
+    ///
+    /// Fails fast without silent fallback when:
+    /// - `backend` does not support `config.repulsion_kernel` ([`CoreError::UnsupportedOperation`]),
+    /// - any active stage enables `coercive_1hop > 0` or `spring_1hop > 0` without a valid
+    ///   `edge_tether` vector (when `probs` has edges), or
+    /// - any active stage enables `lambda_metric > 0` without a `metric_anchor` matching `num_nodes`.
+    pub fn from_probabilities_with_conformal_and_backend(
+        probs: SparseProbabilities,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<UnifiedMetricAnchor>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
         config.validate()?;
         backend.validate_config()?;
+        if !backend.supports_repulsion_kernel(config.repulsion_kernel) {
+            return Err(CoreError::unsupported(format!(
+                "TsNet repulsion backend does not support repulsion_kernel {:?}",
+                config.repulsion_kernel
+            )));
+        }
         validate_sparse_probabilities(&probs)?;
 
         let n = probs.num_nodes();
+        let nnz = probs.indices().len();
+        let has_active_tether = config
+            .stages
+            .iter()
+            .any(|s| s.iterations > 0 && (s.coercive_1hop > 0.0 || s.spring_1hop > 0.0));
+        if let Some(ref tether) = edge_tether {
+            if tether.len() != nnz {
+                return Err(CoreError::dimension_mismatch(
+                    nnz,
+                    tether.len(),
+                    "TsNetSolver::from_probabilities_with_conformal::edge_tether",
+                ));
+            }
+            if let Some((idx, &w)) = tether
+                .iter()
+                .enumerate()
+                .find(|&(_, &w)| !w.is_finite() || w < 0.0)
+            {
+                return Err(CoreError::invalid_input(format!(
+                    "edge_tether[{idx}]={w} must be finite and >= 0.0"
+                )));
+            }
+        } else if has_active_tether && nnz > 0 {
+            return Err(CoreError::invalid_input(
+                "edge_tether must be provided when any active stage enables coercive_1hop or spring_1hop",
+            ));
+        }
+
+        let has_active_metric = config
+            .stages
+            .iter()
+            .any(|s| s.iterations > 0 && s.lambda_metric > 0.0);
+        if let Some(ref anchor) = metric_anchor {
+            if anchor.num_nodes() != n {
+                return Err(CoreError::dimension_mismatch(
+                    n,
+                    anchor.num_nodes(),
+                    "TsNetSolver::from_probabilities_with_conformal::metric_anchor",
+                ));
+            }
+        } else if has_active_metric && n >= 2 {
+            return Err(CoreError::invalid_input(
+                "metric_anchor must be provided when any active stage enables lambda_metric > 0.0",
+            ));
+        }
+
         let total_iterations: usize = config
             .stages
             .iter()
@@ -58,6 +130,11 @@ where
             .ok_or_else(|| CoreError::invalid_input("total stage iterations overflow usize"))?;
 
         let first_active = config.stages.iter().position(|s| s.iterations > 0);
+        let last_nonzero_stage = config
+            .stages
+            .iter()
+            .rposition(|s| s.iterations > 0)
+            .unwrap_or(0);
         let stage_idx = first_active.unwrap_or(0);
         let status = if total_iterations == 0 {
             SolverStatus::Completed
@@ -108,12 +185,15 @@ where
             indptr,
             indices,
             p_vals: values,
+            edge_tether,
+            metric_anchor,
             inv_jacobi,
             status,
             iteration: 0,
             total_iterations,
             stage_idx,
             stage_iter: 0,
+            last_nonzero_stage,
             stage_entered: false,
             prev_stage_lr: base_lr,
             active_stage_lr: initial_stage_lr,

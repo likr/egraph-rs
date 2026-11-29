@@ -11,6 +11,38 @@ use super::t_fdp_step::{
 };
 use super::t_fdp_step3d::{TFdp3dWorkspace, step_3d, validate_3d};
 
+/// Borrowed CSR and attraction parameters passed to [`TFdpRepulsion::try_compute_attraction`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TFdpAttractionParams<'a> {
+    /// CSR row pointer slice (`len == num_nodes + 1`).
+    pub indptr: &'a [u32],
+    /// CSR neighbor index slice (`len == nnz`).
+    pub indices: &'a [u32],
+    /// CSR positive attraction edge weights (`len == nnz`).
+    pub edge_weights: &'a [f32],
+    /// Inverse-square attraction scale $1 / \alpha^2$.
+    pub inv_alpha_sq: f64,
+}
+
+/// Borrowed force buffers and integration parameters passed to [`TFdpRepulsion::try_apply_update`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TFdpUpdateParams<'a> {
+    /// Row-major attractive forces (`len == num_nodes * dims`).
+    pub attr_forces: &'a [f64],
+    /// Row-major repulsive forces (`len == num_nodes * dims`).
+    pub rep_forces: &'a [f64],
+    /// Effective repulsion scale $\rho(t) \cdot \mathrm{rep\_scale}$.
+    pub rho: f64,
+    /// Active iteration learning rate.
+    pub step_lr: f64,
+    /// Heavy-ball momentum coefficient $\beta \in [0, 1)$.
+    pub momentum: f64,
+    /// Per-vertex maximum displacement norm clamp.
+    pub max_step: f64,
+}
+
 /// Open pluggable repulsion backend trait for [`TFdpSolver`](super::TFdpSolver).
 pub trait TFdpRepulsion<L: LayoutStorage + ?Sized> {
     /// Per-solver mutable workspace state owned exclusively by this backend.
@@ -32,6 +64,39 @@ pub trait TFdpRepulsion<L: LayoutStorage + ?Sized> {
         gamma: f64,
         rep_forces: &mut [f64],
     ) -> CoreResult<()>;
+
+    /// Optional hook overriding the built-in single-threaded CSR attraction kernel.
+    ///
+    /// Returning `None` delegates to the built-in single-threaded CSR attraction loop.
+    /// Returning `Some(Ok(()))` indicates `attr_forces` (row-major `layout.len() * dims`) has
+    /// been populated; returning `Some(Err(e))` fails the step immediately without fallback.
+    #[inline]
+    fn try_compute_attraction(
+        &self,
+        _state: &mut Self::State,
+        _layout: &L,
+        _params: &TFdpAttractionParams<'_>,
+        _attr_forces: &mut [f64],
+    ) -> Option<CoreResult<()>> {
+        None
+    }
+
+    /// Optional hook overriding the built-in single-threaded momentum velocity update, coordinate
+    /// integration, and mean-centering kernel.
+    ///
+    /// `vel` holds the persistent row-major velocity buffer (`len == layout.len() * dims`) updated
+    /// in place. Returning `None` delegates to the built-in single-threaded update loop; returning
+    /// `Some(Err(e))` fails the step immediately without fallback.
+    #[inline]
+    fn try_apply_update(
+        &self,
+        _state: &mut Self::State,
+        _layout: &mut L,
+        _vel: &mut [f64],
+        _params: &TFdpUpdateParams<'_>,
+    ) -> Option<CoreResult<()>> {
+        None
+    }
 
     /// Returns telemetry counters from the most recent `IbFft` step, if applicable.
     #[inline]
@@ -95,14 +160,14 @@ impl TFdpWorkspace {
     pub(super) fn capacities(&self) -> (usize, usize, usize, usize) {
         match &self.0 {
             TFdpSpaceKind::Euclidean2d(w) => (
-                w.attr_x.capacity(),
-                w.vel_x.capacity(),
+                w.attr.capacity(),
+                w.vel.capacity(),
                 w.next_x.capacity(),
                 w.rep.capacity(),
             ),
             TFdpSpaceKind::Euclidean3d(w) => (
-                w.attr_x.capacity(),
-                w.vel_x.capacity(),
+                w.attr.capacity(),
+                w.vel.capacity(),
                 w.next_x.capacity(),
                 w.rep.capacity(),
             ),

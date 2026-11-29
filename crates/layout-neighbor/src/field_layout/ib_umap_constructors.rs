@@ -12,7 +12,9 @@ use egraph_neighborhood::{
 use crate::validation::{compute_12hop_alt_distances, validate_sparse_probabilities};
 
 use super::ib_umap::{DEFAULT_MAX_2HOP_PER_NODE, IbUmapSolver};
-use super::ib_umap_config::IbUmapConfig;
+use super::ib_umap_config::{
+    IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta, median_positive_row_sum,
+};
 use super::ib_umap_repulsion::{DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion};
 
 const DEFAULT_SIGMA_ITERS: usize = 64;
@@ -254,19 +256,68 @@ where
         backend: B,
     ) -> CoreResult<Self> {
         let (a, b) = config.resolve_ab()?;
+        let effective_mode = config.effective_hub_damping_mode()?.clone();
+        if let IbUmapHubDamping::Explicit(ref explicit) = effective_mode
+            && explicit.len() != n
+        {
+            return Err(CoreError::dimension_mismatch(
+                n,
+                explicit.len(),
+                "IbUmapConfig::hub_damping_mode::Explicit",
+            ));
+        }
+
+        let mut row_sums = vec![0.0_f64; n];
+        for (i, row_sum) in row_sums.iter_mut().enumerate() {
+            let start = indptr[i] as usize;
+            let end = indptr[i + 1] as usize;
+            let mut sum = 0.0_f64;
+            for pos in start..end {
+                if indices[pos] as usize != i {
+                    let w = edge_weights[pos] as f64;
+                    if w > 0.0 {
+                        sum += w;
+                    }
+                }
+            }
+            *row_sum = sum;
+        }
+        let inv_median_row_sum = if n == 0 {
+            1.0
+        } else {
+            1.0 / median_positive_row_sum(&row_sums)
+        };
+
+        let hub_eta = match effective_mode {
+            IbUmapHubDamping::None => vec![1.0_f64; n],
+            IbUmapHubDamping::InverseDegree => {
+                let mut eta = vec![1.0_f64; n];
+                for (i, eta_out) in eta.iter_mut().enumerate() {
+                    let deg_i = match degrees {
+                        Some(deg) => deg[i],
+                        None => indptr[i + 1] - indptr[i],
+                    };
+                    *eta_out = 1.0 / (deg_i.max(1) as f64);
+                }
+                eta
+            }
+            IbUmapHubDamping::MedianRowSum => compute_median_row_sum_hub_eta(&row_sums),
+            IbUmapHubDamping::InverseDegreePower { exponent } => {
+                let mut eta = vec![1.0_f64; n];
+                for (i, eta_out) in eta.iter_mut().enumerate() {
+                    let deg_i = match degrees {
+                        Some(deg) => deg[i],
+                        None => indptr[i + 1] - indptr[i],
+                    };
+                    *eta_out = (deg_i.max(1) as f64).powf(-exponent);
+                }
+                eta
+            }
+            IbUmapHubDamping::Explicit(values) => values,
+        };
+
         let backend_state = backend.init_state(n)?;
         let space = L::init_ib_umap_workspace(n);
-
-        let mut hub_eta = vec![1.0_f64; n];
-        if config.hub_damping {
-            for (i, eta_out) in hub_eta.iter_mut().enumerate() {
-                let deg_i = match degrees {
-                    Some(deg) => deg[i],
-                    None => indptr[i + 1] - indptr[i],
-                };
-                *eta_out = 1.0 / (deg_i.max(1) as f64);
-            }
-        }
 
         let total_iterations = config.iterations;
         let status = if total_iterations == 0 {
@@ -285,6 +336,7 @@ where
             indices,
             edge_weights,
             hub_eta,
+            inv_median_row_sum,
             rng: DeterministicRng::from_seed_u64(seed),
             iteration: 0,
             total_iterations,

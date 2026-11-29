@@ -181,3 +181,223 @@ fn test_fit_field_euclidean_layout_and_builders() {
         })
     ));
 }
+
+fn brute_force_kernel_kl(
+    layout: &Layout2d<f64>,
+    kernel: FieldRepulsionKernel,
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let n = layout.len();
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for i in 0..n {
+        min_x = min_x.min(layout.x()[i]);
+        max_x = max_x.max(layout.x()[i]);
+        min_y = min_y.min(layout.y()[i]);
+        max_y = max_y.max(layout.y()[i]);
+    }
+    let span = (max_x - min_x).max(max_y - min_y).max(1e-4);
+    let s = kernel.screen_inv_sq_from_span(span);
+
+    let mut kl_x = vec![0.0; n];
+    let mut kl_y = vec![0.0; n];
+    let mut total_z = 0.0;
+    for i in 0..n {
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            let dx = layout.x()[i] - layout.x()[j];
+            let dy = layout.y()[i] - layout.y()[j];
+            let (k1, k2) = kernel.eval_k1_k2(dx * dx + dy * dy, 0.0, s);
+            total_z += k1;
+            kl_x[i] += k2 * dx;
+            kl_y[i] += k2 * dy;
+        }
+    }
+    let denom = total_z.max(1e-12);
+    for i in 0..n {
+        kl_x[i] /= denom;
+        kl_y[i] /= denom;
+    }
+    (kl_x, kl_y, denom)
+}
+
+#[test]
+fn test_field_repulsion_kernel_variational_derivative_and_validation() {
+    let kernels = [
+        FieldRepulsionKernel::Cauchy,
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 1.5 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 2.0 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 2.75 },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.3,
+            min_screen: 1.0,
+        },
+    ];
+    let eps = 1e-6;
+    for kernel in kernels {
+        kernel.validate().unwrap();
+        let s = kernel.screen_inv_sq_from_span(10.0);
+        for &r2 in &[0.05, 0.5, 2.0, 9.0, 36.0] {
+            let (_k1, k2) = kernel.eval_k1_k2(r2, 0.0, s);
+            let (k1_p, _) = kernel.eval_k1_k2(r2 + eps, 0.0, s);
+            let (k1_m, _) = kernel.eval_k1_k2(r2 - eps, 0.0, s);
+            let fd = -(k1_p - k1_m) / (2.0 * eps);
+            assert!(
+                (k2 - fd).abs() <= 1e-8 * (1.0 + k2.abs()),
+                "derivative mismatch for {kernel:?} at r2={r2}: k2={k2}, fd={fd}"
+            );
+        }
+    }
+
+    // Invalid parameters must fail fast.
+    for bad in [
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 0.25 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 0.0 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 6.1 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: f64::NAN },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.0,
+            min_screen: 1.0,
+        },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.3,
+            min_screen: -0.5,
+        },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: f64::INFINITY,
+            min_screen: 1.0,
+        },
+    ] {
+        assert!(matches!(bad.validate(), Err(CoreError::InvalidInput(_))));
+        assert!(matches!(
+            FitField2d::<f64>::new(FitFieldConfig::default().with_repulsion_kernel(bad)),
+            Err(CoreError::InvalidInput(_))
+        ));
+    }
+}
+
+#[test]
+fn test_fit_field_generalized_and_screened_cauchy_match_bruteforce() {
+    let layout = Layout2d::<f64>::init(96, 42, 6.0).unwrap();
+    let kernels = [
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 1.5 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 2.0 },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.35,
+            min_screen: 1.0,
+        },
+    ];
+    for order in [InterpolationOrder::Bilinear, InterpolationOrder::Cubic] {
+        let mut field = FitField2d::<f64>::new(
+            FitFieldConfig::default()
+                .with_order(order)
+                .with_compute_entropy(false),
+        )
+        .unwrap();
+        let mut out = FitFieldOutput::<f64>::new();
+        for kernel in kernels {
+            field.set_repulsion_kernel(kernel).unwrap();
+            field.evaluate(&layout, &mut out).unwrap();
+            let (ref_x, ref_y, ref_z) = brute_force_kernel_kl(&layout, kernel);
+            let rel_z = (out.total_z - ref_z).abs() / ref_z;
+            assert!(
+                rel_z < 3e-2,
+                "Z mismatch for {kernel:?} ({order:?}): rel_z={rel_z}"
+            );
+
+            let mut err_sq = 0.0;
+            let mut ref_sq = 0.0;
+            for i in 0..layout.len() {
+                let ex = out.kl_repulsion_x[i] - ref_x[i];
+                let ey = out.kl_repulsion_y[i] - ref_y[i];
+                err_sq += ex * ex + ey * ey;
+                ref_sq += ref_x[i] * ref_x[i] + ref_y[i] * ref_y[i];
+            }
+            let rel_l2 = (err_sq / ref_sq.max(1e-18)).sqrt();
+            let tol = match order {
+                InterpolationOrder::Bilinear => 4e-2,
+                InterpolationOrder::Cubic => 1.5e-2,
+            };
+            assert!(
+                rel_l2 < tol,
+                "KL force mismatch for {kernel:?} ({order:?}): rel_l2={rel_l2} (tol={tol})"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_fit_field_kernel_adversarial_boundaries_and_extreme_aspect() {
+    // Underflowing min_screen (where 1 / min_screen^2 overflows f64) must fail fast.
+    let underflow_kernel = FieldRepulsionKernel::ScreenedCauchy {
+        screen_frac: 1e-200,
+        min_screen: 1e-200,
+    };
+    assert!(matches!(
+        underflow_kernel.validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
+    // Direct eval_k1_k2 must never produce NaN even at extreme r2 or huge screen_inv_sq.
+    let (k1_zero, k2_zero) = underflow_kernel.eval_k1_k2(0.0, 0.0, 1e100);
+    assert!(k1_zero.is_finite() && k2_zero.is_finite());
+    let (k1_huge, k2_huge) = underflow_kernel.eval_k1_k2(1e250, 0.0, 1e100);
+    assert_eq!((k1_huge, k2_huge), (0.0, 0.0));
+
+    // Extreme 40:1 aspect-ratio strip + gamma boundary values (0.251, 6.0) + min_screen clamp.
+    let n = 60usize;
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    for i in 0..n {
+        xs.push((i as f64) * 0.4); // span ~ 23.6
+        ys.push(((i % 3) as f64 - 1.0) * 0.3); // span ~ 0.6
+    }
+    let strip = Layout2d::<f64>::from_xy(xs, ys).unwrap();
+    let edge_kernels = [
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 0.251 },
+        FieldRepulsionKernel::GeneralizedCauchy { gamma: 6.0 },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 1e-6,
+            min_screen: 0.5,
+        },
+        FieldRepulsionKernel::ScreenedCauchy {
+            screen_frac: 0.2,
+            min_screen: 1.0,
+        },
+    ];
+    let mut field = FitField2d::<f64>::new(
+        FitFieldConfig::default()
+            .with_order(InterpolationOrder::Cubic)
+            .with_compute_entropy(false),
+    )
+    .unwrap();
+    let mut out = FitFieldOutput::<f64>::new();
+    for kernel in edge_kernels {
+        field.set_repulsion_kernel(kernel).unwrap();
+        field.evaluate(&strip, &mut out).unwrap();
+        assert!(out.total_z.is_finite() && out.total_z > 0.0);
+        assert!(out.kl_repulsion_x.iter().all(|v| v.is_finite()));
+        assert!(out.kl_repulsion_y.iter().all(|v| v.is_finite()));
+        let (ref_x, ref_y, ref_z) = brute_force_kernel_kl(&strip, kernel);
+        let rel_z = (out.total_z - ref_z).abs() / ref_z.max(1e-12);
+        assert!(
+            rel_z < 5e-2,
+            "strip Z mismatch for {kernel:?}: rel_z={rel_z}"
+        );
+        let mut err_sq = 0.0;
+        let mut ref_sq = 0.0;
+        for i in 0..n {
+            let ex = out.kl_repulsion_x[i] - ref_x[i];
+            let ey = out.kl_repulsion_y[i] - ref_y[i];
+            err_sq += ex * ex + ey * ey;
+            ref_sq += ref_x[i] * ref_x[i] + ref_y[i] * ref_y[i];
+        }
+        let rel_l2 = (err_sq / ref_sq.max(1e-18)).sqrt();
+        assert!(
+            rel_l2 < 5e-2,
+            "strip KL mismatch for {kernel:?}: rel_l2={rel_l2}"
+        );
+    }
+}

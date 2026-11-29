@@ -14,7 +14,7 @@ mod kernels;
 mod tests;
 mod types;
 
-pub use types::{FitFieldConfig, FitFieldOutput, FitFieldStats};
+pub use types::{FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldStats};
 
 /// Fused C1 (Student-$t$ KL) + C2 (entropy) 2D FFT field evaluator.
 #[derive(Debug, Clone)]
@@ -83,6 +83,13 @@ impl<S: Scalar> FitField2d<S> {
             ));
         }
         self.config.epsilon_r = epsilon_r;
+        Ok(())
+    }
+
+    /// Updates the radial KL repulsion kernel without reallocating workspaces.
+    pub fn set_repulsion_kernel(&mut self, kernel: FieldRepulsionKernel) -> CoreResult<()> {
+        kernel.validate()?;
+        self.config.repulsion_kernel = kernel;
         Ok(())
     }
 

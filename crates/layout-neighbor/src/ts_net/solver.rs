@@ -8,6 +8,7 @@ use egraph_neighborhood::{KnnGraph, SparseProbabilities, TwoHopSamplingMode};
 use egraph_spatial_fft::FitFieldStats;
 
 use super::config::{TsNetConfig, TsNetStage};
+use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetWorkspace};
 
 /// Cooperative, zero-allocation-per-step unified tsNET solver (`Kruiger et al., 2017`) with
@@ -145,6 +146,25 @@ where
     #[inline]
     pub fn from_probabilities(probs: SparseProbabilities, config: TsNetConfig) -> CoreResult<Self> {
         Self::from_probabilities_with_backend(probs, config, B::default())
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from precomputed `probs`, optional 1-hop slack-tether
+    /// weights (length `probs.nnz()`), optional persistent [`UnifiedMetricAnchor`], `config`, and
+    /// `B::default()`.
+    #[inline]
+    pub fn from_probabilities_with_conformal(
+        probs: SparseProbabilities,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<UnifiedMetricAnchor>,
+        config: TsNetConfig,
+    ) -> CoreResult<Self> {
+        Self::from_probabilities_with_conformal_and_backend(
+            probs,
+            edge_tether,
+            metric_anchor,
+            config,
+            B::default(),
+        )
     }
 
     /// Constructs a [`TsNetSolver`] from a validated [`KnnGraph`] and optional per-node
@@ -311,6 +331,18 @@ where
     #[inline]
     pub fn probabilities_csr(&self) -> (&[u32], &[u32], &[f64]) {
         (&self.core.indptr, &self.core.indices, &self.core.p_vals)
+    }
+
+    /// Returns the optional per-edge 1-hop slack-tether weights aligned with `probabilities_csr()`.
+    #[inline]
+    pub fn edge_tether(&self) -> Option<&[f32]> {
+        self.core.edge_tether.as_deref()
+    }
+
+    /// Returns the optional persistent scale-aligned metric skeleton anchor.
+    #[inline]
+    pub fn metric_anchor(&self) -> Option<&UnifiedMetricAnchor> {
+        self.core.metric_anchor.as_ref()
     }
 
     /// Returns the stability-capped learning rate of the current stage.

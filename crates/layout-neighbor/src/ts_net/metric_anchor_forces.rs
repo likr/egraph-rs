@@ -1,0 +1,398 @@
+//! Force evaluation kernels for [`UnifiedMetricAnchor`].
+
+use egraph_core::{CoreResult, RiemannianLayout, Scalar};
+
+use super::metric_anchor::UnifiedMetricAnchor;
+
+impl UnifiedMetricAnchor {
+    /// Updates optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA slices.
+    pub fn update_scale_alpha_2d<S: Scalar>(&mut self, x: &[S], y: &[S]) {
+        let n = self.num_nodes;
+        if n == 0 || x.len() != n || y.len() != n {
+            return;
+        }
+        let mut num = 0.0_f64;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let px = x[pi].to_f64();
+            let py = y[pi].to_f64();
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d > 0.0 && w > 0.0 {
+                    let r = (x[i].to_f64() - px).hypot(y[i].to_f64() - py);
+                    num += w * d * r;
+                }
+            }
+        }
+        let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
+        if alpha.is_finite() {
+            self.scale_alpha = alpha;
+        }
+    }
+
+    /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
+    /// row-major `met` (`len == 2 * num_nodes`), including $O(h^2)$ pivot-to-pivot skeleton forces.
+    pub fn accumulate_forces_2d<S: Scalar>(&self, x: &[S], y: &[S], met: &mut [f64]) {
+        let n = self.num_nodes;
+        if n == 0 || x.len() != n || y.len() != n || met.len() != n * 2 {
+            return;
+        }
+        met.fill(0.0);
+        let h = self.pivots.len();
+        let alpha = self.scale_alpha;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let px = x[pi].to_f64();
+            let py = y[pi].to_f64();
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d_raw = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d_raw <= 0.0 || w <= 0.0 || i == pi {
+                    continue;
+                }
+                let dx = x[i].to_f64() - px;
+                let dy = y[i].to_f64() - py;
+                let r = dx.hypot(dy);
+                if r <= 1e-12 {
+                    continue;
+                }
+                let d = (alpha * d_raw).max(1e-6);
+                let coeff = w * (r - d) / (r * (r + d));
+                let fx = coeff * dx;
+                let fy = coeff * dy;
+                if fx.is_finite() && fy.is_finite() {
+                    met[2 * i] += fx;
+                    met[2 * i + 1] += fy;
+                }
+            }
+        }
+        if h >= 2 {
+            let piv_scale = 1.0 / ((n as f64) * ((h - 1) as f64));
+            for a in 0..h {
+                let pa = self.pivots[a] as usize;
+                for b in (a + 1)..h {
+                    let pb = self.pivots[b] as usize;
+                    let d_ab = self.piv_dists_f32[a * n + pb] as f64;
+                    let d_ba = self.piv_dists_f32[b * n + pa] as f64;
+                    let d_raw = if d_ab > 0.0 && d_ba > 0.0 {
+                        0.5 * (d_ab + d_ba)
+                    } else {
+                        d_ab.max(d_ba)
+                    };
+                    if d_raw <= 0.0 {
+                        continue;
+                    }
+                    let dx = x[pa].to_f64() - x[pb].to_f64();
+                    let dy = y[pa].to_f64() - y[pb].to_f64();
+                    let r = dx.hypot(dy);
+                    if r <= 1e-12 {
+                        continue;
+                    }
+                    let d = (alpha * d_raw).max(1e-6);
+                    let coeff = piv_scale * (r - d) / (r * (r + d));
+                    let fx = coeff * dx;
+                    let fy = coeff * dy;
+                    if fx.is_finite() && fy.is_finite() {
+                        met[2 * pa] += fx;
+                        met[2 * pa + 1] += fy;
+                        met[2 * pb] -= fx;
+                        met[2 * pb + 1] -= fy;
+                    }
+                }
+            }
+        }
+        let nf = n as f64;
+        let mut mx = 0.0_f64;
+        let mut my = 0.0_f64;
+        for i in 0..n {
+            mx += met[2 * i];
+            my += met[2 * i + 1];
+        }
+        mx /= nf;
+        my /= nf;
+        for i in 0..n {
+            met[2 * i] -= mx;
+            met[2 * i + 1] -= my;
+        }
+    }
+
+    /// Updates optimal least-squares scale $\alpha^*$ from 3D SoA slices.
+    pub(super) fn update_scale_alpha_3d<S: Scalar>(&mut self, x: &[S], y: &[S], z: &[S]) {
+        let n = self.num_nodes;
+        if n == 0 || x.len() != n || y.len() != n || z.len() != n {
+            return;
+        }
+        let mut num = 0.0_f64;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let px = x[pi].to_f64();
+            let py = y[pi].to_f64();
+            let pz = z[pi].to_f64();
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d > 0.0 && w > 0.0 {
+                    let dx = x[i].to_f64() - px;
+                    let dy = y[i].to_f64() - py;
+                    let dz = z[i].to_f64() - pz;
+                    num += w * d * (dx * dx + dy * dy + dz * dz).sqrt();
+                }
+            }
+        }
+        let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
+        if alpha.is_finite() {
+            self.scale_alpha = alpha;
+        }
+    }
+
+    /// Accumulates zero-mean-centered 3D Self-Softened BSM anchor forces into row-major `met` (`3*n`).
+    pub(super) fn accumulate_forces_3d<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
+        z: &[S],
+        met: &mut [f64],
+    ) {
+        let n = self.num_nodes;
+        if n == 0 || x.len() != n || y.len() != n || z.len() != n || met.len() != n * 3 {
+            return;
+        }
+        met.fill(0.0);
+        let h = self.pivots.len();
+        let alpha = self.scale_alpha;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let px = x[pi].to_f64();
+            let py = y[pi].to_f64();
+            let pz = z[pi].to_f64();
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d_raw = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d_raw <= 0.0 || w <= 0.0 || i == pi {
+                    continue;
+                }
+                let dx = x[i].to_f64() - px;
+                let dy = y[i].to_f64() - py;
+                let dz = z[i].to_f64() - pz;
+                let r = (dx * dx + dy * dy + dz * dz).sqrt();
+                if r <= 1e-12 {
+                    continue;
+                }
+                let d = (alpha * d_raw).max(1e-6);
+                let coeff = w * (r - d) / (r * (r + d));
+                let fx = coeff * dx;
+                let fy = coeff * dy;
+                let fz = coeff * dz;
+                if fx.is_finite() && fy.is_finite() && fz.is_finite() {
+                    met[3 * i] += fx;
+                    met[3 * i + 1] += fy;
+                    met[3 * i + 2] += fz;
+                }
+            }
+        }
+        if h >= 2 {
+            let piv_scale = 1.0 / ((n as f64) * ((h - 1) as f64));
+            for a in 0..h {
+                let pa = self.pivots[a] as usize;
+                for b in (a + 1)..h {
+                    let pb = self.pivots[b] as usize;
+                    let d_ab = self.piv_dists_f32[a * n + pb] as f64;
+                    let d_ba = self.piv_dists_f32[b * n + pa] as f64;
+                    let d_raw = if d_ab > 0.0 && d_ba > 0.0 {
+                        0.5 * (d_ab + d_ba)
+                    } else {
+                        d_ab.max(d_ba)
+                    };
+                    if d_raw <= 0.0 {
+                        continue;
+                    }
+                    let dx = x[pa].to_f64() - x[pb].to_f64();
+                    let dy = y[pa].to_f64() - y[pb].to_f64();
+                    let dz = z[pa].to_f64() - z[pb].to_f64();
+                    let r = (dx * dx + dy * dy + dz * dz).sqrt();
+                    if r <= 1e-12 {
+                        continue;
+                    }
+                    let d = (alpha * d_raw).max(1e-6);
+                    let coeff = piv_scale * (r - d) / (r * (r + d));
+                    let fx = coeff * dx;
+                    let fy = coeff * dy;
+                    let fz = coeff * dz;
+                    if fx.is_finite() && fy.is_finite() && fz.is_finite() {
+                        met[3 * pa] += fx;
+                        met[3 * pa + 1] += fy;
+                        met[3 * pa + 2] += fz;
+                        met[3 * pb] -= fx;
+                        met[3 * pb + 1] -= fy;
+                        met[3 * pb + 2] -= fz;
+                    }
+                }
+            }
+        }
+        let nf = n as f64;
+        let mut mx = 0.0_f64;
+        let mut my = 0.0_f64;
+        let mut mz = 0.0_f64;
+        for i in 0..n {
+            mx += met[3 * i];
+            my += met[3 * i + 1];
+            mz += met[3 * i + 2];
+        }
+        mx /= nf;
+        my /= nf;
+        mz /= nf;
+        for i in 0..n {
+            met[3 * i] -= mx;
+            met[3 * i + 1] -= my;
+            met[3 * i + 2] -= mz;
+        }
+    }
+
+    /// Updates optimal least-squares scale $\alpha^*$ from any [`RiemannianLayout`].
+    pub(super) fn update_scale_alpha_riemannian<L: RiemannianLayout + ?Sized>(
+        &mut self,
+        layout: &L,
+    ) {
+        let n = self.num_nodes;
+        if n == 0 || layout.len() != n {
+            return;
+        }
+        let mut num = 0.0_f64;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d > 0.0 && w > 0.0 {
+                    let r = layout.distance(i, pi);
+                    if r.is_finite() {
+                        num += w * d * r;
+                    }
+                }
+            }
+        }
+        let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
+        if alpha.is_finite() {
+            self.scale_alpha = alpha;
+        }
+    }
+
+    /// Accumulates Riemannian tangent-space Self-Softened BSM anchor forces into row-major `met`
+    /// (`len == num_nodes * dims`).
+    pub(super) fn accumulate_forces_riemannian<L: RiemannianLayout + ?Sized>(
+        &self,
+        layout: &L,
+        dims: usize,
+        met: &mut [f64],
+        log_buf: &mut [f64],
+        zero_mean: bool,
+    ) -> CoreResult<()> {
+        let n = self.num_nodes;
+        if n == 0 || dims == 0 || layout.len() != n || met.len() != n * dims {
+            return Ok(());
+        }
+        met.fill(0.0);
+        let h = self.pivots.len();
+        let alpha = self.scale_alpha;
+        for (k, &p) in self.pivots.iter().enumerate() {
+            let pi = p as usize;
+            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
+            let w_row = &self.weights[k * n..(k + 1) * n];
+            for i in 0..n {
+                let d_raw = d_row[i] as f64;
+                let w = w_row[i] as f64;
+                if d_raw <= 0.0 || w <= 0.0 || i == pi {
+                    continue;
+                }
+                layout.log_map_into(i, pi, log_buf)?;
+                let mut r2 = 0.0_f64;
+                for &v in &log_buf[..dims] {
+                    r2 += v * v;
+                }
+                let r = r2.sqrt();
+                if r <= 1e-12 {
+                    continue;
+                }
+                let d = (alpha * d_raw).max(1e-6);
+                let coeff = w * (r - d) / (r * (r + d));
+                let i_base = i * dims;
+                for c in 0..dims {
+                    let f = coeff * (-log_buf[c]);
+                    if f.is_finite() {
+                        met[i_base + c] += f;
+                    }
+                }
+            }
+        }
+        if h >= 2 {
+            let piv_scale = 1.0 / ((n as f64) * ((h - 1) as f64));
+            for a in 0..h {
+                let pa = self.pivots[a] as usize;
+                for b in (a + 1)..h {
+                    let pb = self.pivots[b] as usize;
+                    let d_ab = self.piv_dists_f32[a * n + pb] as f64;
+                    let d_ba = self.piv_dists_f32[b * n + pa] as f64;
+                    let d_raw = if d_ab > 0.0 && d_ba > 0.0 {
+                        0.5 * (d_ab + d_ba)
+                    } else {
+                        d_ab.max(d_ba)
+                    };
+                    if d_raw <= 0.0 {
+                        continue;
+                    }
+                    layout.log_map_into(pa, pb, log_buf)?;
+                    let mut r2 = 0.0_f64;
+                    for &v in &log_buf[..dims] {
+                        r2 += v * v;
+                    }
+                    let r = r2.sqrt();
+                    if r <= 1e-12 {
+                        continue;
+                    }
+                    let d = (alpha * d_raw).max(1e-6);
+                    let coeff = piv_scale * (r - d) / (r * (r + d));
+                    let a_base = pa * dims;
+                    for c in 0..dims {
+                        let f = coeff * (-log_buf[c]);
+                        if f.is_finite() {
+                            met[a_base + c] += f;
+                        }
+                    }
+                    layout.log_map_into(pb, pa, log_buf)?;
+                    let b_base = pb * dims;
+                    for c in 0..dims {
+                        let f = coeff * (-log_buf[c]);
+                        if f.is_finite() {
+                            met[b_base + c] += f;
+                        }
+                    }
+                }
+            }
+        }
+        if zero_mean {
+            let nf = n as f64;
+            for c in 0..dims {
+                let mut mean = 0.0_f64;
+                for i in 0..n {
+                    mean += met[i * dims + c];
+                }
+                mean /= nf;
+                for i in 0..n {
+                    met[i * dims + c] -= mean;
+                }
+            }
+        }
+        Ok(())
+    }
+}

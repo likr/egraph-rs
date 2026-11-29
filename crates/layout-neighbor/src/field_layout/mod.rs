@@ -21,15 +21,20 @@ mod tests;
 
 pub use config::{FieldFftStats, RhoSchedule, TFdpConfig};
 pub use ib_umap::{DEFAULT_MAX_2HOP_PER_NODE, IbUmapSolver};
-pub use ib_umap_config::{DEFAULT_IB_UMAP_REPULSIVE_EPS, IbUmapConfig};
-pub use ib_umap_repulsion::{DefaultIbUmapBackend, IbUmapRepulsion};
+pub use ib_umap_config::{
+    DEFAULT_IB_UMAP_REPULSIVE_EPS, IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta,
+    median_positive_row_sum,
+};
+pub use ib_umap_repulsion::{
+    DefaultIbUmapBackend, IbUmapAttractionParams, IbUmapRepulsion, IbUmapUpdateParams,
+};
 #[doc(hidden)]
 pub use ib_umap_repulsion::{IbUmapCore, IbUmapWorkspace};
 #[doc(hidden)]
 pub use ib_umap_repulsion_impls::{
     ExactIbUmapState, IbUmapBackend2dState, IbUmapBarnesHut2dState, IbUmapIbFft2dState,
 };
-pub use repulsion::{DefaultTFdpBackend, TFdpRepulsion};
+pub use repulsion::{DefaultTFdpBackend, TFdpAttractionParams, TFdpRepulsion, TFdpUpdateParams};
 #[doc(hidden)]
 pub use repulsion::{TFdpCore, TFdpWorkspace};
 #[doc(hidden)]

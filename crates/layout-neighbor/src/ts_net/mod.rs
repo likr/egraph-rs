@@ -8,20 +8,30 @@
 mod config;
 mod dim3;
 mod manifold;
+mod metric_anchor;
+mod metric_anchor_forces;
+mod metric_anchor_weighting;
 mod nd;
 mod repulsion;
+mod repulsion_auto;
 mod repulsion_fft;
 mod repulsion_impls;
 mod repulsion_wrappers;
 mod riemannian;
 mod solver;
 mod solver_with_backend;
+mod space;
+mod stage;
 mod step2d;
 #[cfg(test)]
 mod tests;
+mod tether;
 
 pub use config::{TsNetConfig, TsNetStage};
-pub use repulsion::{DefaultTsNetBackend, TsNetRepulsion};
+pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
+pub use repulsion::{
+    DefaultTsNetBackend, TsNetAttractionParams, TsNetRepulsion, TsNetUpdateParams,
+};
 #[doc(hidden)]
 pub use repulsion::{TsNetCore, TsNetWorkspace};
 #[doc(hidden)]
@@ -31,3 +41,4 @@ pub use repulsion_impls::{BarnesHut2dState, BarnesHut3dState, ExactTsNetState};
 #[doc(hidden)]
 pub use repulsion_wrappers::{Auto2dState, Auto3dState, Backend2dState, Backend3dState};
 pub use solver::TsNetSolver;
+pub use tether::extract_1hop_tether_weights;

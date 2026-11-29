@@ -1,23 +1,72 @@
-use egraph_core::{
-    CoreResult, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldLayout2d, RiemannianLayout,
-    Scalar, SolverStatus,
-};
-use egraph_spatial_fft::FitFieldStats;
+use egraph_core::{CoreError, CoreResult, LayoutStorage};
+use egraph_spatial_fft::{FieldRepulsionKernel, FitFieldStats};
 
-use crate::backends::{Auto2d, Auto3d, Exact};
+pub use super::space::DefaultTsNetBackend;
+pub(super) use super::space::TsNetSpaceKind;
+#[doc(hidden)]
+pub use super::space::{TsNetCore, TsNetWorkspace};
 
-use super::config::TsNetConfig;
-use super::dim3::{TsNet3dWorkspace, step_3d, validate_3d};
-use super::manifold::{TsNetManifoldWorkspace, step_manifold, validate_manifold};
-use super::nd::{TsNetNdWorkspace, step_nd, validate_nd};
-use super::riemannian::{TsNetRiemannianWorkspace, step_riemannian, validate_riemannian};
-use super::step2d::{TsNet2dWorkspace, step_2d, validate_2d};
+/// Borrowed CSR and stage parameters passed to [`TsNetRepulsion::try_compute_attraction`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TsNetAttractionParams<'a> {
+    /// CSR row pointer slice (`len == num_nodes + 1`).
+    pub indptr: &'a [u32],
+    /// CSR neighbor index slice (`len == nnz`).
+    pub indices: &'a [u32],
+    /// CSR symmetric joint probabilities (`len == nnz`).
+    pub p_vals: &'a [f64],
+    /// Optional per-edge 1-hop slack-tether weights (`len == nnz` when present).
+    pub edge_tether: Option<&'a [f32]>,
+    /// Active stage early exaggeration multiplier.
+    pub exaggeration: f64,
+    /// Kernel-matched attractive multiplier (`gamma` for `GeneralizedCauchy`, `1.0` otherwise).
+    pub attr_gamma: f64,
+    /// Active stage Pseudo-Huber coercive 1-hop attraction weight (`0.0` disables).
+    pub coercive_1hop: f64,
+    /// Active stage harmonic / slack-tether linear 1-hop spring weight (`0.0` disables).
+    pub spring_1hop: f64,
+    /// Active stage slack-tether deadzone radius $r_0 \ge 0$.
+    pub spring_deadzone: f64,
+}
+
+/// Borrowed force buffers and integration parameters passed to [`TsNetRepulsion::try_apply_update`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TsNetUpdateParams<'a> {
+    /// Row-major attractive forces (`len == num_nodes * tangent_dim`).
+    pub attr_forces: &'a [f64],
+    /// Row-major KL repulsive forces (`len == num_nodes * tangent_dim`).
+    pub rep_forces: &'a [f64],
+    /// Row-major entropy repulsive forces (`len == num_nodes * tangent_dim` when active, else empty).
+    pub ent_forces: &'a [f64],
+    /// Optional row-major metric skeleton anchor forces (`len == num_nodes * tangent_dim` when active).
+    pub metric_forces: Option<&'a [f64]>,
+    /// Precomputed inverse Jacobi factors (`len == num_nodes` when `jacobi_precondition`, else empty).
+    pub inv_jacobi: &'a [f64],
+    /// Whether per-vertex Jacobi preconditioning is enabled.
+    pub jacobi_precondition: bool,
+    /// Whether entropy repulsion is active in the current stage.
+    pub compute_entropy: bool,
+    /// Active stage KL divergence weight.
+    pub lambda_kl: f64,
+    /// Active stage quadratic centering weight.
+    pub lambda_c: f64,
+    /// Active stage entropy repulsion weight.
+    pub lambda_r: f64,
+    /// Active stage persistent metric anchor weight.
+    pub lambda_metric: f64,
+    /// Effective step learning rate (after stage capping and final-stage cosine annealing).
+    pub effective_lr: f64,
+    /// Momentum factor in `[0.0, 1.0)`.
+    pub momentum: f64,
+}
 
 /// Open pluggable repulsion backend trait for [`TsNetSolver`](super::TsNetSolver).
 ///
 /// External crates (such as custom surface or manifold layout modules) can implement
-/// `TsNetRepulsion<MyLayout>` for custom accelerators (e.g., geodesic Barnes-Hut) without
-/// modifying `egraph-layout-neighbor`.
+/// `TsNetRepulsion<MyLayout>` for custom accelerators (e.g., geodesic Barnes-Hut or multi-threaded
+/// attraction/update hooks) without modifying `egraph-layout-neighbor`.
 pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     /// Per-solver mutable workspace state owned exclusively by this backend.
     type State;
@@ -46,6 +95,14 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         Ok(())
     }
 
+    /// Returns whether this backend supports evaluating the given [`FieldRepulsionKernel`].
+    ///
+    /// Defaults to `matches!(kernel, FieldRepulsionKernel::Cauchy)`.
+    #[inline]
+    fn supports_repulsion_kernel(&self, kernel: FieldRepulsionKernel) -> bool {
+        matches!(kernel, FieldRepulsionKernel::Cauchy)
+    }
+
     /// Evaluates KL repulsion $(1/Z) \sum_{j \neq i} (x_i - x_j) / (1 + d_{ij}^2)^2$ into
     /// `rep_forces` and (when `compute_entropy` is true) unnormalized entropy repulsion
     /// $\sum_{j \neq i} (x_i - x_j) / (d_{ij} (d_{ij} + \varepsilon_r))$ into `ent_forces`.
@@ -61,6 +118,71 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         ent_forces: &mut [f64],
     ) -> CoreResult<()>;
 
+    /// Evaluates KL repulsion using an explicit [`FieldRepulsionKernel`] and (when
+    /// `compute_entropy` is true) unnormalized entropy repulsion.
+    ///
+    /// Default implementation delegates [`FieldRepulsionKernel::Cauchy`] to
+    /// [`compute_repulsion`](Self::compute_repulsion) and returns [`CoreError::UnsupportedOperation`]
+    /// for other kernels.
+    #[allow(clippy::too_many_arguments)]
+    fn compute_repulsion_with_kernel(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        kernel: FieldRepulsionKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        match kernel {
+            FieldRepulsionKernel::Cauchy => self.compute_repulsion(
+                state,
+                layout,
+                epsilon_r,
+                compute_entropy,
+                rep_forces,
+                ent_forces,
+            ),
+            other => Err(CoreError::unsupported(format!(
+                "TsNet repulsion backend does not support kernel {other:?}"
+            ))),
+        }
+    }
+
+    /// Optional hook overriding the built-in single-threaded CSR attraction kernel.
+    ///
+    /// Returning `None` delegates to the built-in single-threaded CSR attraction loop.
+    /// Returning `Some(Ok(()))` indicates `attr_forces` (row-major `layout.len() * tangent_dim`)
+    /// has been populated; returning `Some(Err(e))` fails the step immediately without fallback.
+    #[inline]
+    fn try_compute_attraction(
+        &self,
+        _state: &mut Self::State,
+        _layout: &L,
+        _params: &TsNetAttractionParams<'_>,
+        _attr_forces: &mut [f64],
+    ) -> Option<CoreResult<()>> {
+        None
+    }
+
+    /// Optional hook overriding the built-in single-threaded velocity update, coordinate
+    /// integration, and mean-centering kernel.
+    ///
+    /// `vel` holds the persistent row-major velocity buffer (`len == layout.len() * tangent_dim`)
+    /// updated in place. Returning `None` delegates to the built-in single-threaded update loop;
+    /// returning `Some(Err(e))` fails the step immediately without fallback.
+    #[inline]
+    fn try_apply_update(
+        &self,
+        _state: &mut Self::State,
+        _layout: &mut L,
+        _vel: &mut [f64],
+        _params: &TsNetUpdateParams<'_>,
+    ) -> Option<CoreResult<()>> {
+        None
+    }
+
     /// Returns telemetry counters from the most recent FFT field evaluation, if applicable.
     #[inline]
     fn last_fft_stats<'a>(&self, _state: &'a Self::State) -> Option<&'a FitFieldStats> {
@@ -71,245 +193,5 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     #[inline]
     fn total_fft_2d_calls(&self, _state: &Self::State) -> u64 {
         0
-    }
-}
-
-/// Space-independent core state shared across all [`TsNetSolver`](super::TsNetSolver) targets.
-#[doc(hidden)]
-#[derive(Debug, Clone)]
-pub struct TsNetCore {
-    pub(super) config: TsNetConfig,
-    pub(super) num_nodes: usize,
-    pub(super) indptr: Vec<u32>,
-    pub(super) indices: Vec<u32>,
-    pub(super) p_vals: Vec<f64>,
-    pub(super) inv_jacobi: Vec<f64>,
-    pub(super) status: SolverStatus,
-    pub(super) iteration: usize,
-    pub(super) total_iterations: usize,
-    pub(super) stage_idx: usize,
-    pub(super) stage_iter: usize,
-    pub(super) stage_entered: bool,
-    pub(super) prev_stage_lr: f64,
-    pub(super) active_stage_lr: f64,
-}
-
-impl TsNetCore {
-    pub(super) fn advance_stage_counters(&mut self) {
-        self.iteration += 1;
-        self.stage_iter += 1;
-        if self.stage_iter < self.config.stages[self.stage_idx].iterations {
-            self.status = SolverStatus::Running;
-            return;
-        }
-
-        self.stage_iter = 0;
-        self.stage_entered = false;
-        if let Some(rel_next) = self.config.stages[self.stage_idx + 1..]
-            .iter()
-            .position(|s| s.iterations > 0)
-        {
-            self.stage_idx += 1 + rel_next;
-            self.status = SolverStatus::Running;
-        } else {
-            self.status = SolverStatus::Completed;
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(super) enum TsNetSpaceKind {
-    Euclidean2d(TsNet2dWorkspace),
-    Euclidean3d(TsNet3dWorkspace),
-    EuclideanNd(TsNetNdWorkspace),
-    Manifold2d(TsNetManifoldWorkspace),
-    Riemannian(TsNetRiemannianWorkspace),
-}
-
-/// Opaque per-space attraction/velocity/force scratch workspace for [`TsNetSolver`](super::TsNetSolver).
-#[doc(hidden)]
-#[derive(Debug, Clone)]
-pub struct TsNetWorkspace(pub(super) TsNetSpaceKind);
-
-impl TsNetWorkspace {
-    #[cfg(test)]
-    pub(super) fn vel_x_mut(&mut self) -> Option<&mut [f64]> {
-        match &mut self.0 {
-            TsNetSpaceKind::Euclidean2d(w) => Some(&mut w.vel_x),
-            TsNetSpaceKind::Manifold2d(w) => Some(&mut w.vel_x),
-            _ => None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn vel_x(&self) -> Option<&[f64]> {
-        match &self.0 {
-            TsNetSpaceKind::Euclidean2d(w) => Some(&w.vel_x),
-            TsNetSpaceKind::Manifold2d(w) => Some(&w.vel_x),
-            _ => None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn vel_y(&self) -> Option<&[f64]> {
-        match &self.0 {
-            TsNetSpaceKind::Euclidean2d(w) => Some(&w.vel_y),
-            TsNetSpaceKind::Manifold2d(w) => Some(&w.vel_y),
-            _ => None,
-        }
-    }
-}
-
-/// Associates each target layout space with its default [`TsNetRepulsion`] backend.
-///
-/// This trait is open so external [`RiemannianLayout`](egraph_core::RiemannianLayout)
-/// implementations can declare a default backend (such as [`Exact`] or a custom accelerator).
-pub trait DefaultTsNetBackend: LayoutStorage {
-    /// Default repulsion backend used when `B` is omitted on [`TsNetSolver`](super::TsNetSolver).
-    type Backend: TsNetRepulsion<Self>;
-
-    #[doc(hidden)]
-    fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace
-    where
-        Self: Sized,
-    {
-        TsNetWorkspace(TsNetSpaceKind::Riemannian(TsNetRiemannianWorkspace::new(
-            num_nodes,
-            any_entropy,
-        )))
-    }
-
-    #[doc(hidden)]
-    fn validate_tsnet_target(&self, core: &TsNetCore, ws: &TsNetWorkspace) -> CoreResult<()>
-    where
-        Self: RiemannianLayout,
-    {
-        validate_riemannian(core, ws, self)
-    }
-
-    #[doc(hidden)]
-    fn step_tsnet_target<B: TsNetRepulsion<Self>>(
-        &mut self,
-        core: &mut TsNetCore,
-        ws: &mut TsNetWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
-    ) -> CoreResult<()>
-    where
-        Self: RiemannianLayout,
-    {
-        step_riemannian(self, core, ws, backend, backend_state)
-    }
-}
-
-impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
-    type Backend = Auto2d;
-
-    #[inline]
-    fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
-        TsNetWorkspace(TsNetSpaceKind::Euclidean2d(TsNet2dWorkspace::new(
-            num_nodes,
-            any_entropy,
-        )))
-    }
-
-    #[inline]
-    fn validate_tsnet_target(&self, core: &TsNetCore, _ws: &TsNetWorkspace) -> CoreResult<()> {
-        validate_2d(core, self)
-    }
-
-    #[inline]
-    fn step_tsnet_target<B: TsNetRepulsion<Self>>(
-        &mut self,
-        core: &mut TsNetCore,
-        ws: &mut TsNetWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
-    ) -> CoreResult<()> {
-        step_2d(self, core, ws, backend, backend_state)
-    }
-}
-
-impl<S: Scalar> DefaultTsNetBackend for Layout3d<S> {
-    type Backend = Auto3d;
-
-    #[inline]
-    fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
-        TsNetWorkspace(TsNetSpaceKind::Euclidean3d(TsNet3dWorkspace::new(
-            num_nodes,
-            any_entropy,
-        )))
-    }
-
-    #[inline]
-    fn validate_tsnet_target(&self, core: &TsNetCore, _ws: &TsNetWorkspace) -> CoreResult<()> {
-        validate_3d(core, self)
-    }
-
-    #[inline]
-    fn step_tsnet_target<B: TsNetRepulsion<Self>>(
-        &mut self,
-        core: &mut TsNetCore,
-        ws: &mut TsNetWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
-    ) -> CoreResult<()> {
-        step_3d(self, core, ws, backend, backend_state)
-    }
-}
-
-impl<S: Scalar> DefaultTsNetBackend for LayoutNd<S> {
-    type Backend = Exact;
-
-    #[inline]
-    fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
-        let _ = num_nodes;
-        TsNetWorkspace(TsNetSpaceKind::EuclideanNd(TsNetNdWorkspace::new(
-            any_entropy,
-        )))
-    }
-
-    #[inline]
-    fn validate_tsnet_target(&self, core: &TsNetCore, ws: &TsNetWorkspace) -> CoreResult<()> {
-        validate_nd(core, ws, self)
-    }
-
-    #[inline]
-    fn step_tsnet_target<B: TsNetRepulsion<Self>>(
-        &mut self,
-        core: &mut TsNetCore,
-        ws: &mut TsNetWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
-    ) -> CoreResult<()> {
-        step_nd(self, core, ws, backend, backend_state)
-    }
-}
-
-impl<S: Scalar> DefaultTsNetBackend for ManifoldLayout2d<S> {
-    type Backend = Exact;
-
-    #[inline]
-    fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
-        TsNetWorkspace(TsNetSpaceKind::Manifold2d(TsNetManifoldWorkspace::new(
-            num_nodes,
-            any_entropy,
-        )))
-    }
-
-    #[inline]
-    fn validate_tsnet_target(&self, core: &TsNetCore, ws: &TsNetWorkspace) -> CoreResult<()> {
-        validate_manifold(core, ws, self)
-    }
-
-    #[inline]
-    fn step_tsnet_target<B: TsNetRepulsion<Self>>(
-        &mut self,
-        core: &mut TsNetCore,
-        ws: &mut TsNetWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
-    ) -> CoreResult<()> {
-        step_manifold(self, core, ws, backend, backend_state)
     }
 }

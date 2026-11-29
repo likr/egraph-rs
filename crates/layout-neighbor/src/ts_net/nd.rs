@@ -1,7 +1,9 @@
 use egraph_core::{CoreError, CoreResult, LayoutNd, LayoutStorage, Scalar};
 
 use super::config::{MIN_LAMBDA_SUM, TsNetStage};
-use super::repulsion::{TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetWorkspace};
+use super::repulsion::{
+    TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
+};
 
 /// Lazily allocated N-D scratch buffers for [`TsNetSolver`](super::TsNetSolver) on [`LayoutNd`].
 #[derive(Debug, Clone)]
@@ -12,6 +14,8 @@ pub(super) struct TsNetNdWorkspace {
     vel: Vec<f64>,
     rep: Vec<f64>,
     ent: Vec<f64>,
+    met: Vec<f64>,
+    log_buf: Vec<f64>,
     mean: Vec<f64>,
 }
 
@@ -24,6 +28,8 @@ impl TsNetNdWorkspace {
             vel: Vec::new(),
             rep: Vec::new(),
             ent: Vec::new(),
+            met: Vec::new(),
+            log_buf: Vec::new(),
             mean: Vec::new(),
         }
     }
@@ -42,6 +48,7 @@ impl TsNetNdWorkspace {
         if self.any_entropy {
             self.ent.resize(total, 0.0);
         }
+        self.log_buf.resize(dims, 0.0);
         self.mean.resize(dims, 0.0);
         Ok(())
     }
@@ -81,9 +88,20 @@ fn compute_attractions_nd<S: Scalar>(
     ws: &mut TsNetNdWorkspace,
     coords: &[S],
     dims: usize,
-    exaggeration: f64,
+    stage: &TsNetStage,
 ) {
     let n = core.num_nodes;
+    let exag = stage.exaggeration;
+    let attr_gamma = core.config.repulsion_kernel.attr_gamma();
+    let coer = stage.coercive_1hop;
+    let spring = stage.spring_1hop;
+    let dz = stage.spring_deadzone;
+    let tether = if coer > 0.0 || spring > 0.0 {
+        core.edge_tether.as_deref()
+    } else {
+        None
+    };
+
     for i in 0..n {
         let i_base = i * dims;
         ws.attr[i_base..i_base + dims].fill(0.0);
@@ -100,8 +118,17 @@ fn compute_attractions_nd<S: Scalar>(
                 let dx = coords[i_base + d].to_f64() - coords[j_base + d].to_f64();
                 dist_sq += dx * dx;
             }
-            let q_unnorm = 1.0 / (1.0 + dist_sq);
-            let mult = (core.p_vals[pos] * exaggeration) * q_unnorm;
+            let tw = tether.map_or(0.0, |t| t[pos] as f64);
+            let mult = TsNetCore::attraction_edge_mult(
+                core.p_vals[pos],
+                exag,
+                attr_gamma,
+                dist_sq,
+                tw,
+                coer,
+                spring,
+                dz,
+            );
             for d in 0..dims {
                 let dx = coords[i_base + d].to_f64() - coords[j_base + d].to_f64();
                 ws.attr[i_base + d] += mult * dx;
@@ -116,23 +143,26 @@ fn apply_nd_update<S: Scalar>(
     layout: &mut LayoutNd<S>,
     dims: usize,
     stage: &TsNetStage,
+    effective_lr: f64,
+    use_met: bool,
 ) {
     let n = core.num_nodes;
     let n_f64 = n as f64;
     let n_sq_f64 = n_f64 * n_f64;
     let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
-    let stage_lr = core.active_stage_lr;
     let momentum = core.config.momentum;
     let use_jacobi = core.config.jacobi_precondition;
     let compute_entropy = stage.lambda_r > 0.0;
 
     ws.mean.fill(0.0);
     let coords = layout.coords_mut();
-    for (i, &inv_j) in core.inv_jacobi.iter().enumerate().take(n) {
+    // `core.inv_jacobi` is empty when `use_jacobi` is false, so iterating over `0..n` is required.
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..n {
         let lr_i = if use_jacobi {
-            stage_lr * inv_j
+            effective_lr * core.inv_jacobi[i]
         } else {
-            stage_lr
+            effective_lr
         };
         let i_base = i * dims;
         for d in 0..dims {
@@ -146,9 +176,12 @@ fn apply_nd_update<S: Scalar>(
                 0.0
             };
 
-            let raw_g =
+            let mut raw_g =
                 (stage.lambda_kl * grad_kl + stage.lambda_c * grad_c + stage.lambda_r * grad_r)
                     / lambda_sum;
+            if use_met {
+                raw_g += stage.lambda_metric * (4.0 * ws.met[idx]);
+            }
             let g = if raw_g.is_finite() { raw_g } else { 0.0 };
 
             let mut v = momentum * ws.vel[idx] - lr_i * g;
@@ -199,6 +232,7 @@ pub(super) fn step_nd<S: Scalar, B: TsNetRepulsion<LayoutNd<S>>>(
 
     let stage = core.config.stages[core.stage_idx].clone();
     let compute_entropy = stage.lambda_r > 0.0;
+    let use_met = stage.lambda_metric > 0.0 && core.metric_anchor.is_some();
 
     if !core.stage_entered {
         let stage_lr = core.config.compute_stage_lr(&stage, core.num_nodes);
@@ -211,18 +245,83 @@ pub(super) fn step_nd<S: Scalar, B: TsNetRepulsion<LayoutNd<S>>>(
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
         backend.on_stage_enter(backend_state, core.config.epsilon_r, compute_entropy)?;
+        if let Some(ref mut anc) = core.metric_anchor
+            && stage.lambda_metric > 0.0
+        {
+            anc.update_scale_alpha_riemannian(layout);
+        }
         core.stage_entered = true;
+    } else if use_met {
+        let alpha_interval = core.config.alpha_update_interval.max(1);
+        if core.iteration.is_multiple_of(alpha_interval)
+            && let Some(ref mut anc) = core.metric_anchor
+        {
+            anc.update_scale_alpha_riemannian(layout);
+        }
     }
 
-    compute_attractions_nd(core, ws, layout.coords(), dims, stage.exaggeration);
-    backend.compute_repulsion(
+    let attr_params = core.attraction_params(&stage);
+    if let Some(res) =
+        backend.try_compute_attraction(backend_state, layout, &attr_params, &mut ws.attr)
+    {
+        res?;
+        if ws.attr.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TsNetRepulsion::try_compute_attraction::attr_forces",
+            ));
+        }
+    } else {
+        compute_attractions_nd(core, ws, layout.coords(), dims, &stage);
+    }
+
+    backend.compute_repulsion_with_kernel(
         backend_state,
         layout,
+        core.config.repulsion_kernel,
         core.config.epsilon_r,
         compute_entropy,
         &mut ws.rep,
         &mut ws.ent,
     )?;
-    apply_nd_update(core, ws, layout, dims, &stage);
+
+    if use_met {
+        let total = core.num_nodes * dims;
+        if ws.met.len() != total {
+            ws.met.resize(total, 0.0);
+        }
+        if let Some(ref anc) = core.metric_anchor {
+            anc.accumulate_forces_riemannian(layout, dims, &mut ws.met, &mut ws.log_buf, true)?;
+        }
+    }
+
+    let effective_lr = core.effective_step_lr(&stage);
+    let update_params = TsNetUpdateParams {
+        attr_forces: &ws.attr,
+        rep_forces: &ws.rep,
+        ent_forces: &ws.ent,
+        metric_forces: use_met.then_some(ws.met.as_slice()),
+        inv_jacobi: &core.inv_jacobi,
+        jacobi_precondition: core.config.jacobi_precondition,
+        compute_entropy,
+        lambda_kl: stage.lambda_kl,
+        lambda_c: stage.lambda_c,
+        lambda_r: stage.lambda_r,
+        lambda_metric: stage.lambda_metric,
+        effective_lr,
+        momentum: core.config.momentum,
+    };
+    if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
+    {
+        res?;
+        LayoutStorage::validate_finite(layout)?;
+        if ws.vel.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TsNetRepulsion::try_apply_update::vel",
+            ));
+        }
+        return Ok(());
+    }
+
+    apply_nd_update(core, ws, layout, dims, &stage, effective_lr, use_met);
     Ok(())
 }

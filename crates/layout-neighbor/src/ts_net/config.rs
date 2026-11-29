@@ -1,94 +1,9 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::{PerplexityConfig, SymmetrizationMode};
+use egraph_spatial_fft::FieldRepulsionKernel;
 
-pub(super) const MIN_LAMBDA_SUM: f64 = 1e-12;
-
-/// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct TsNetStage {
-    /// Number of gradient descent iterations in this stage (`default: 250`).
-    pub iterations: usize,
-    /// Early exaggeration multiplier applied to high-dimensional probabilities $P_{ij}$ (`default: 1.0`).
-    pub exaggeration: f64,
-    /// Weight of the KL divergence gradient term (`default: 1.0`).
-    pub lambda_kl: f64,
-    /// Weight of the quadratic origin-compression gradient term (`default: 0.0`).
-    pub lambda_c: f64,
-    /// Weight of the repulsive entropy gradient term (`default: 0.0`).
-    pub lambda_r: f64,
-}
-
-impl Default for TsNetStage {
-    fn default() -> Self {
-        Self {
-            iterations: 250,
-            exaggeration: 1.0,
-            lambda_kl: 1.0,
-            lambda_c: 0.0,
-            lambda_r: 0.0,
-        }
-    }
-}
-
-impl TsNetStage {
-    /// Creates a new [`TsNetStage`] initialized with default values.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Sets the number of gradient descent iterations in this stage.
-    pub fn with_iterations(mut self, iterations: usize) -> Self {
-        self.iterations = iterations;
-        self
-    }
-
-    /// Sets the early exaggeration multiplier applied to high-dimensional probabilities $P_{ij}$.
-    pub fn with_exaggeration(mut self, exaggeration: f64) -> Self {
-        self.exaggeration = exaggeration;
-        self
-    }
-
-    /// Sets the weight `lambda_kl` of the KL divergence gradient term.
-    pub fn with_lambda_kl(mut self, lambda_kl: f64) -> Self {
-        self.lambda_kl = lambda_kl;
-        self
-    }
-
-    /// Sets the weight `lambda_c` of the origin-compression gradient term.
-    pub fn with_lambda_c(mut self, lambda_c: f64) -> Self {
-        self.lambda_c = lambda_c;
-        self
-    }
-
-    /// Sets the weight `lambda_r` of the repulsive entropy gradient term.
-    pub fn with_lambda_r(mut self, lambda_r: f64) -> Self {
-        self.lambda_r = lambda_r;
-        self
-    }
-
-    /// Validates stage weights and exaggeration multiplier.
-    pub fn validate(&self) -> CoreResult<()> {
-        if !self.exaggeration.is_finite() || self.exaggeration < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "stage exaggeration must be finite and >= 0.0, got {}",
-                self.exaggeration
-            )));
-        }
-        for (name, val) in [
-            ("lambda_kl", self.lambda_kl),
-            ("lambda_c", self.lambda_c),
-            ("lambda_r", self.lambda_r),
-        ] {
-            if !val.is_finite() || val < 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "stage {name} must be finite and >= 0.0, got {val}"
-                )));
-            }
-        }
-        Ok(())
-    }
-}
+pub use super::stage::TsNetStage;
+pub(super) use super::stage::{MIN_LAMBDA_SUM, compute_stage_lr};
 
 /// Space-independent hyperparameters for [`TsNetSolver`](super::TsNetSolver), defaulting to
 /// the Pure 1+2-Hop adaptive preset.
@@ -125,6 +40,14 @@ pub struct TsNetConfig {
     pub momentum: f64,
     /// Entropy softening constant $\varepsilon_r > 0$ (`0.05`).
     pub epsilon_r: f64,
+    /// Radial repulsion kernel family (`FieldRepulsionKernel::Cauchy` by default).
+    pub repulsion_kernel: FieldRepulsionKernel,
+    /// Cosine learning-rate decay floor factor in `(0.0, 1.0]` applied during the final non-zero
+    /// stage (`1.0` disables annealing, default).
+    pub final_lr_floor: f64,
+    /// Iteration interval between dynamic least-squares metric-anchor scale $\alpha^*$ updates
+    /// (`default: 10`, clamped to `>= 1`).
+    pub alpha_update_interval: usize,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -144,27 +67,21 @@ impl TsNetConfig {
     /// Returns the 3 canonical optimization stages used by Pure 1+2-Hop Fit-tsNET.
     pub fn canonical_stages() -> Vec<TsNetStage> {
         vec![
-            TsNetStage {
-                iterations: 250,
-                exaggeration: 4.0,
-                lambda_kl: 1.0,
-                lambda_c: 0.1,
-                lambda_r: 0.0,
-            },
-            TsNetStage {
-                iterations: 250,
-                exaggeration: 1.0,
-                lambda_kl: 1.0,
-                lambda_c: 0.01,
-                lambda_r: 0.0,
-            },
-            TsNetStage {
-                iterations: 500,
-                exaggeration: 1.0,
-                lambda_kl: 1.0,
-                lambda_c: 0.0,
-                lambda_r: 0.0,
-            },
+            TsNetStage::new()
+                .with_iterations(250)
+                .with_exaggeration(4.0)
+                .with_lambda_kl(1.0)
+                .with_lambda_c(0.1),
+            TsNetStage::new()
+                .with_iterations(250)
+                .with_exaggeration(1.0)
+                .with_lambda_kl(1.0)
+                .with_lambda_c(0.01),
+            TsNetStage::new()
+                .with_iterations(500)
+                .with_exaggeration(1.0)
+                .with_lambda_kl(1.0)
+                .with_lambda_c(0.0),
         ]
     }
 
@@ -184,8 +101,55 @@ impl TsNetConfig {
             jacobi_precondition: true,
             momentum: 0.8,
             epsilon_r: 0.05,
+            repulsion_kernel: FieldRepulsionKernel::Cauchy,
+            final_lr_floor: 1.0,
+            alpha_update_interval: 10,
             seed: 42,
         }
+    }
+
+    /// Zero-gravity rational screened Cauchy + coercive 1-hop + persistent metric skeleton preset.
+    pub fn conformal_screened_preset(
+        screen_frac: f64,
+        coercive_1hop: f64,
+        lambda_metric: f64,
+    ) -> Self {
+        Self::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(150)
+                    .with_exaggeration(2.5)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_lambda_metric(lambda_metric * 1.5)
+                    .with_coercive_1hop(coercive_1hop),
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_lambda_metric(lambda_metric)
+                    .with_coercive_1hop(coercive_1hop),
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_lambda_metric(lambda_metric * 0.75)
+                    .with_coercive_1hop(coercive_1hop * 0.5),
+            ])
+            .with_repulsion_kernel(FieldRepulsionKernel::ScreenedCauchy {
+                screen_frac,
+                min_screen: 2.0,
+            })
+            .with_final_lr_floor(0.25)
+    }
+
+    /// Zero-gravity generalized Box-Cox $\gamma$-Cauchy + coercive 1-hop + persistent metric
+    /// skeleton preset.
+    pub fn conformal_gamma_preset(gamma: f64, coercive_1hop: f64, lambda_metric: f64) -> Self {
+        Self::conformal_screened_preset(0.35, coercive_1hop, lambda_metric)
+            .with_repulsion_kernel(FieldRepulsionKernel::GeneralizedCauchy { gamma })
     }
 
     /// Sets the node-wise 2-hop adaptive perplexity multiplier `perplexity_c`.
@@ -263,6 +227,24 @@ impl TsNetConfig {
     /// Sets the entropy softening constant `epsilon_r`.
     pub fn with_epsilon_r(mut self, epsilon_r: f64) -> Self {
         self.epsilon_r = epsilon_r;
+        self
+    }
+
+    /// Sets the radial KL repulsion kernel family.
+    pub fn with_repulsion_kernel(mut self, repulsion_kernel: FieldRepulsionKernel) -> Self {
+        self.repulsion_kernel = repulsion_kernel;
+        self
+    }
+
+    /// Sets the cosine learning-rate decay floor factor in `(0.0, 1.0]` for the final non-zero stage.
+    pub fn with_final_lr_floor(mut self, final_lr_floor: f64) -> Self {
+        self.final_lr_floor = final_lr_floor;
+        self
+    }
+
+    /// Sets the iteration interval between metric-anchor scale $\alpha^*$ updates.
+    pub fn with_alpha_update_interval(mut self, alpha_update_interval: usize) -> Self {
+        self.alpha_update_interval = alpha_update_interval;
         self
     }
 
@@ -357,6 +339,21 @@ impl TsNetConfig {
                 self.epsilon_r
             )));
         }
+        self.repulsion_kernel.validate()?;
+        if !self.final_lr_floor.is_finite()
+            || self.final_lr_floor <= 0.0
+            || self.final_lr_floor > 1.0
+        {
+            return Err(CoreError::invalid_input(format!(
+                "final_lr_floor must be finite and in (0.0, 1.0], got {}",
+                self.final_lr_floor
+            )));
+        }
+        if self.alpha_update_interval == 0 {
+            return Err(CoreError::invalid_input(
+                "alpha_update_interval must be >= 1",
+            ));
+        }
         Ok(())
     }
 
@@ -367,28 +364,4 @@ impl TsNetConfig {
             .with_sigma_tolerance(self.sigma_tolerance)
             .with_symmetrization(self.symmetrization)
     }
-}
-
-#[inline]
-pub(super) fn compute_stage_lr(
-    stage: &TsNetStage,
-    n: usize,
-    learning_rate: f64,
-    momentum: f64,
-) -> f64 {
-    let n_f64 = n as f64;
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
-    let mut stage_lr = if stage.lambda_c > 0.0 {
-        let max_stable_lr = (1.0 + momentum) * 0.85 * lambda_sum * n_f64 / stage.lambda_c;
-        learning_rate.min(max_stable_lr)
-    } else {
-        learning_rate
-    };
-    if stage.lambda_r > 0.0 {
-        let tsnet_lr_cap = 50.0_f64.min(2.0 * n_f64);
-        stage_lr = stage_lr.min(tsnet_lr_cap);
-    } else if stage.lambda_c == 0.0 || n < 100 {
-        stage_lr = stage_lr.min(2.0 * n_f64);
-    }
-    stage_lr
 }

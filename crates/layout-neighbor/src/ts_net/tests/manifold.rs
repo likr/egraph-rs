@@ -182,10 +182,8 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
 
         let mut delta = [0.0_f64; 2];
         pre_step.log_map_into(0, 0, &mut delta).unwrap();
-        let v_after = [
-            solver.space.vel_x().unwrap()[0],
-            solver.space.vel_y().unwrap()[0],
-        ];
+        let vel_slice = solver.space.vel_x().unwrap();
+        let v_after = [vel_slice[0], vel_slice[1]];
         let norm_after = v_after[0].hypot(v_after[1]);
         assert!(norm_after > 1e-6, "{kind:?}: expected non-zero velocity");
 
@@ -205,12 +203,14 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
             .with_stages(make_stages(1, 0, 0, 0.0));
         let mut s_t =
             TsNetSolver::<ManifoldLayout2d<f64>>::from_probabilities(edgeless_p, cfg_t).unwrap();
-        s_t.space.vel_x_mut().unwrap()[0] = 0.25;
-        if let super::super::repulsion::TsNetSpaceKind::Manifold2d(ref mut m) = s_t.space.0 {
-            m.vel_y[0] = -0.15;
+        {
+            let v_mut = s_t.space.vel_x_mut().unwrap();
+            v_mut[0] = 0.25;
+            v_mut[1] = -0.15;
         }
         s_t.step(&mut edgeless_l).unwrap();
-        let transported_norm = s_t.space.vel_x().unwrap()[0].hypot(s_t.space.vel_y().unwrap()[0]);
+        let v_t = s_t.space.vel_x().unwrap();
+        let transported_norm = v_t[0].hypot(v_t[1]);
         assert!(transported_norm > 0.1 && transported_norm.is_finite());
     }
 
@@ -236,8 +236,9 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
     mixed.log_map_into(0, 1, &mut back_vec).unwrap();
     let back_x = back_vec[0];
     let back_y = back_vec[1];
-    let vx = s_s.space.vel_x().unwrap()[0];
-    let vy = s_s.space.vel_y().unwrap()[0];
+    let v_s = s_s.space.vel_x().unwrap();
+    let vx = v_s[0];
+    let vy = v_s[1];
     assert!(
         (vx + back_x).abs() < 1e-10 && (vy + back_y).abs() < 1e-10,
         "expected transported velocity == -log_q(p): vel=({vx}, {vy}), -back=({}, {})",

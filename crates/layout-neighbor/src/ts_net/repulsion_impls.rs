@@ -1,4 +1,5 @@
 use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, RiemannianLayout, Scalar};
+use egraph_spatial_fft::FieldRepulsionKernel;
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backends::{BarnesHut, Exact};
@@ -87,6 +88,11 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
         Ok(ExactTsNetState::default())
     }
 
+    #[inline]
+    fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
+        true
+    }
+
     fn compute_repulsion(
         &self,
         state: &mut Self::State,
@@ -96,6 +102,28 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
+        self.compute_repulsion_with_kernel(
+            state,
+            layout,
+            FieldRepulsionKernel::Cauchy,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernel(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        kernel: FieldRepulsionKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        kernel.validate()?;
         let n = layout.len();
         let dims = layout.tangent_dim();
         check_force_slices(
@@ -120,6 +148,26 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
             state.ef_buf.resize(dims, 0.0);
         }
 
+        let screen_inv_sq = if matches!(kernel, FieldRepulsionKernel::ScreenedCauchy { .. }) {
+            let mut min_c = vec![0.0_f64; dims];
+            let mut max_c = vec![0.0_f64; dims];
+            for i in 1..n {
+                layout.log_map_into(0, i, &mut state.log_buf)?;
+                for d in 0..dims {
+                    let v = state.log_buf[d];
+                    min_c[d] = min_c[d].min(v);
+                    max_c[d] = max_c[d].max(v);
+                }
+            }
+            let mut span = 1e-4_f64;
+            for d in 0..dims {
+                span = span.max(max_c[d] - min_c[d]);
+            }
+            kernel.screen_inv_sq_from_span(span)
+        } else {
+            0.0
+        };
+
         let mut total_z = 0.0_f64;
         for i in 0..n {
             let i_base = i * dims;
@@ -137,9 +185,8 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
                 for &v in &state.log_buf {
                     dist_sq += v * v;
                 }
-                let w = 1.0 / (1.0 + dist_sq);
-                z_i += w;
-                let w2 = w * w;
+                let (k1, k2) = kernel.eval_k1_k2(dist_sq, 0.0, screen_inv_sq);
+                z_i += k1;
                 let ent_mult = if compute_entropy {
                     let dist = dist_sq.sqrt();
                     if dist > EXACT_ENTROPY_MIN_DIST {
@@ -152,7 +199,7 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
                 };
                 for d in 0..dims {
                     let dx = -state.log_buf[d];
-                    state.rf_buf[d] += w2 * dx;
+                    state.rf_buf[d] += k2 * dx;
                     if let Some(mult) = ent_mult {
                         state.ef_buf[d] += mult * dx;
                     }

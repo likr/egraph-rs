@@ -2,14 +2,14 @@ use egraph_core::{
     CoreError, CoreResult, EuclideanLayout, Layout2d, LayoutNd, LayoutStorage, Scalar,
 };
 
-use super::repulsion::{TFdpCore, TFdpRepulsion, TFdpSpaceKind, TFdpWorkspace};
+use super::repulsion::{
+    TFdpAttractionParams, TFdpCore, TFdpRepulsion, TFdpSpaceKind, TFdpUpdateParams, TFdpWorkspace,
+};
 
 #[derive(Debug, Clone)]
 pub(super) struct TFdp2dWorkspace {
-    pub(super) attr_x: Vec<f64>,
-    pub(super) attr_y: Vec<f64>,
-    pub(super) vel_x: Vec<f64>,
-    pub(super) vel_y: Vec<f64>,
+    pub(super) attr: Vec<f64>,
+    pub(super) vel: Vec<f64>,
     pub(super) next_x: Vec<f64>,
     pub(super) next_y: Vec<f64>,
     pub(super) rep: Vec<f64>,
@@ -18,10 +18,8 @@ pub(super) struct TFdp2dWorkspace {
 impl TFdp2dWorkspace {
     pub(super) fn new(num_nodes: usize) -> Self {
         Self {
-            attr_x: vec![0.0; num_nodes],
-            attr_y: vec![0.0; num_nodes],
-            vel_x: vec![0.0; num_nodes],
-            vel_y: vec![0.0; num_nodes],
+            attr: vec![0.0; num_nodes * 2],
+            vel: vec![0.0; num_nodes * 2],
             next_x: vec![0.0; num_nodes],
             next_y: vec![0.0; num_nodes],
             rep: vec![0.0; num_nodes * 2],
@@ -141,7 +139,23 @@ pub(super) fn step_2d<S: Scalar, B: TFdpRepulsion<Layout2d<S>>>(
     let src_layout = staged.as_ref().unwrap_or(layout);
 
     let inv_alpha_sq = 1.0 / (core.config.alpha * core.config.alpha);
+    let attr_params = TFdpAttractionParams {
+        indptr: &core.indptr,
+        indices: &core.indices,
+        edge_weights: &core.edge_weights,
+        inv_alpha_sq,
+    };
+
+    if let Some(res) =
+        backend.try_compute_attraction(backend_state, src_layout, &attr_params, &mut ws.attr)
     {
+        res?;
+        if ws.attr.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TFdpRepulsion::try_compute_attraction::attr_forces",
+            ));
+        }
+    } else {
         let xs = src_layout.x();
         let ys = src_layout.y();
         for i in 0..n {
@@ -163,79 +177,121 @@ pub(super) fn step_2d<S: Scalar, B: TFdpRepulsion<Layout2d<S>>>(
                 fx -= mult * dx;
                 fy -= mult * dy;
             }
-            ws.attr_x[i] = fx;
-            ws.attr_y[i] = fy;
+            ws.attr[2 * i] = fx;
+            ws.attr[2 * i + 1] = fy;
         }
     }
 
     backend.compute_repulsion(backend_state, src_layout, core.config.gamma, &mut ws.rep)?;
-    if let Some(rng_copy) = next_rng {
-        core.rng = rng_copy;
-    }
 
     let rho = core.current_rho() * core.rep_scale;
     let step_lr = core.config.learning_rate
         * (1.0 - (core.iteration as f64) / (core.total_iterations as f64));
     let momentum = core.config.momentum;
     let max_step = 5.0 * core.config.alpha.max(1.0) * core.config.learning_rate.max(1.0);
+    let update_params = TFdpUpdateParams {
+        attr_forces: &ws.attr,
+        rep_forces: &ws.rep,
+        rho,
+        step_lr,
+        momentum,
+        max_step,
+    };
 
-    let mut mean_x = 0.0_f64;
-    let mut mean_y = 0.0_f64;
+    let mut handled_update = false;
+    if let Some(copy) = staged.as_mut() {
+        if let Some(res) =
+            backend.try_apply_update(backend_state, copy, &mut ws.vel, &update_params)
+        {
+            res?;
+            LayoutStorage::validate_finite(copy)?;
+            if ws.vel.iter().any(|v| !v.is_finite()) {
+                return Err(CoreError::non_finite(
+                    "TFdpRepulsion::try_apply_update::vel",
+                ));
+            }
+            if let Some(updated) = staged.take() {
+                *layout = updated;
+            }
+            handled_update = true;
+        }
+    } else if let Some(res) =
+        backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
     {
-        let xs = src_layout.x();
-        let ys = src_layout.y();
+        res?;
+        LayoutStorage::validate_finite(layout)?;
+        if ws.vel.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TFdpRepulsion::try_apply_update::vel",
+            ));
+        }
+        handled_update = true;
+    }
+
+    if !handled_update {
+        let src_ref = staged.as_ref().unwrap_or(layout);
+        let mut mean_x = 0.0_f64;
+        let mut mean_y = 0.0_f64;
+        {
+            let xs = src_ref.x();
+            let ys = src_ref.y();
+            for i in 0..n {
+                let xi = xs[i].to_f64();
+                let yi = ys[i].to_f64();
+                let raw_fx = ws.attr[2 * i] + rho * ws.rep[2 * i];
+                let raw_fy = ws.attr[2 * i + 1] + rho * ws.rep[2 * i + 1];
+                let fx = if raw_fx.is_finite() { raw_fx } else { 0.0 };
+                let fy = if raw_fy.is_finite() { raw_fy } else { 0.0 };
+
+                let mut vx = momentum * ws.vel[2 * i] + step_lr * fx;
+                let mut vy = momentum * ws.vel[2 * i + 1] + step_lr * fy;
+                if !vx.is_finite() {
+                    vx = 0.0;
+                }
+                if !vy.is_finite() {
+                    vy = 0.0;
+                }
+                let v_norm = vx.hypot(vy);
+                if v_norm > max_step && v_norm > 0.0 {
+                    let scale = max_step / v_norm;
+                    vx *= scale;
+                    vy *= scale;
+                }
+                ws.vel[2 * i] = vx;
+                ws.vel[2 * i + 1] = vy;
+
+                let cand_x = xi + vx;
+                let cand_y = yi + vy;
+                let nx_val = if cand_x.is_finite() { cand_x } else { xi };
+                let ny_val = if cand_y.is_finite() { cand_y } else { yi };
+                ws.next_x[i] = nx_val;
+                ws.next_y[i] = ny_val;
+                mean_x += nx_val;
+                mean_y += ny_val;
+            }
+        }
+
+        let inv_n = 1.0 / (n as f64);
+        mean_x *= inv_n;
+        mean_y *= inv_n;
+        let shift_x = if mean_x.is_finite() { mean_x } else { 0.0 };
+        let shift_y = if mean_y.is_finite() { mean_y } else { 0.0 };
+
+        let (xs_mut, ys_mut) = layout.xy_mut();
         for i in 0..n {
-            let xi = xs[i].to_f64();
-            let yi = ys[i].to_f64();
-            let raw_fx = ws.attr_x[i] + rho * ws.rep[2 * i];
-            let raw_fy = ws.attr_y[i] + rho * ws.rep[2 * i + 1];
-            let fx = if raw_fx.is_finite() { raw_fx } else { 0.0 };
-            let fy = if raw_fy.is_finite() { raw_fy } else { 0.0 };
-
-            let mut vx = momentum * ws.vel_x[i] + step_lr * fx;
-            let mut vy = momentum * ws.vel_y[i] + step_lr * fy;
-            if !vx.is_finite() {
-                vx = 0.0;
+            let cx = S::from_f64(ws.next_x[i] - shift_x);
+            let cy = S::from_f64(ws.next_y[i] - shift_y);
+            if cx.is_finite() {
+                xs_mut[i] = cx;
             }
-            if !vy.is_finite() {
-                vy = 0.0;
+            if cy.is_finite() {
+                ys_mut[i] = cy;
             }
-            let v_norm = vx.hypot(vy);
-            if v_norm > max_step && v_norm > 0.0 {
-                let scale = max_step / v_norm;
-                vx *= scale;
-                vy *= scale;
-            }
-            ws.vel_x[i] = vx;
-            ws.vel_y[i] = vy;
-
-            let cand_x = xi + vx;
-            let cand_y = yi + vy;
-            let nx_val = if cand_x.is_finite() { cand_x } else { xi };
-            let ny_val = if cand_y.is_finite() { cand_y } else { yi };
-            ws.next_x[i] = nx_val;
-            ws.next_y[i] = ny_val;
-            mean_x += nx_val;
-            mean_y += ny_val;
         }
     }
 
-    let inv_n = 1.0 / (n as f64);
-    mean_x *= inv_n;
-    mean_y *= inv_n;
-    let shift_x = if mean_x.is_finite() { mean_x } else { 0.0 };
-    let shift_y = if mean_y.is_finite() { mean_y } else { 0.0 };
-
-    let (xs_mut, ys_mut) = layout.xy_mut();
-    for i in 0..n {
-        let cx = S::from_f64(ws.next_x[i] - shift_x);
-        let cy = S::from_f64(ws.next_y[i] - shift_y);
-        if cx.is_finite() {
-            xs_mut[i] = cx;
-        }
-        if cy.is_finite() {
-            ys_mut[i] = cy;
-        }
+    if let Some(rng_copy) = next_rng {
+        core.rng = rng_copy;
     }
     Ok(())
 }
@@ -277,7 +333,23 @@ pub(super) fn step_nd<S: Scalar, B: TFdpRepulsion<LayoutNd<S>>>(
     let max_step = 5.0 * core.config.alpha.max(1.0) * core.config.learning_rate.max(1.0);
     let inv_alpha_sq = 1.0 / (core.config.alpha * core.config.alpha);
 
+    let attr_params = TFdpAttractionParams {
+        indptr: &core.indptr,
+        indices: &core.indices,
+        edge_weights: &core.edge_weights,
+        inv_alpha_sq,
+    };
+
+    if let Some(res) =
+        backend.try_compute_attraction(backend_state, src_layout, &attr_params, &mut ws.attr)
     {
+        res?;
+        if ws.attr.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TFdpRepulsion::try_compute_attraction::attr_forces",
+            ));
+        }
+    } else {
         let coords = src_layout.coords();
         for i in 0..n {
             let i_base = i * dims;
@@ -305,61 +377,104 @@ pub(super) fn step_nd<S: Scalar, B: TFdpRepulsion<LayoutNd<S>>>(
     }
 
     backend.compute_repulsion(backend_state, src_layout, core.config.gamma, &mut ws.rep)?;
-    if let Some(rng_copy) = next_rng {
-        core.rng = rng_copy;
+
+    let update_params = TFdpUpdateParams {
+        attr_forces: &ws.attr,
+        rep_forces: &ws.rep,
+        rho,
+        step_lr,
+        momentum,
+        max_step,
+    };
+
+    let mut handled_update = false;
+    if let Some(copy) = staged.as_mut() {
+        if let Some(res) =
+            backend.try_apply_update(backend_state, copy, &mut ws.vel, &update_params)
+        {
+            res?;
+            LayoutStorage::validate_finite(copy)?;
+            if ws.vel.iter().any(|v| !v.is_finite()) {
+                return Err(CoreError::non_finite(
+                    "TFdpRepulsion::try_apply_update::vel",
+                ));
+            }
+            if let Some(updated) = staged.take() {
+                *layout = updated;
+            }
+            handled_update = true;
+        }
+    } else if let Some(res) =
+        backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
+    {
+        res?;
+        LayoutStorage::validate_finite(layout)?;
+        if ws.vel.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TFdpRepulsion::try_apply_update::vel",
+            ));
+        }
+        handled_update = true;
     }
 
-    ws.mean.fill(0.0);
-    {
-        let coords = src_layout.coords();
+    if !handled_update {
+        let src_ref = staged.as_ref().unwrap_or(layout);
+        ws.mean.fill(0.0);
+        {
+            let coords = src_ref.coords();
+            for i in 0..n {
+                let i_base = i * dims;
+                let mut v_sq = 0.0_f64;
+                for d in 0..dims {
+                    let idx = i_base + d;
+                    let raw_f = ws.attr[idx] + rho * ws.rep[idx];
+                    let f = if raw_f.is_finite() { raw_f } else { 0.0 };
+                    let mut v = momentum * ws.vel[idx] + step_lr * f;
+                    if !v.is_finite() {
+                        v = 0.0;
+                    }
+                    ws.vel[idx] = v;
+                    v_sq += v * v;
+                }
+                let v_norm = v_sq.sqrt();
+                if v_norm > max_step && v_norm > 0.0 {
+                    let scale = max_step / v_norm;
+                    for d in 0..dims {
+                        ws.vel[i_base + d] *= scale;
+                    }
+                }
+                for d in 0..dims {
+                    let idx = i_base + d;
+                    let xi = coords[idx].to_f64();
+                    let cand = xi + ws.vel[idx];
+                    let nx = if cand.is_finite() { cand } else { xi };
+                    ws.next[idx] = nx;
+                    ws.mean[d] += nx;
+                }
+            }
+        }
+
+        let inv_n = 1.0 / (n as f64);
+        for mean in &mut ws.mean {
+            let m = *mean * inv_n;
+            *mean = if m.is_finite() { m } else { 0.0 };
+        }
+
+        let coords_mut = layout.coords_mut();
         for i in 0..n {
             let i_base = i * dims;
-            let mut v_sq = 0.0_f64;
             for d in 0..dims {
                 let idx = i_base + d;
-                let raw_f = ws.attr[idx] + rho * ws.rep[idx];
-                let f = if raw_f.is_finite() { raw_f } else { 0.0 };
-                let mut v = momentum * ws.vel[idx] + step_lr * f;
-                if !v.is_finite() {
-                    v = 0.0;
+                let centered = S::from_f64(ws.next[idx] - ws.mean[d]);
+                if centered.is_finite() {
+                    coords_mut[idx] = centered;
                 }
-                ws.vel[idx] = v;
-                v_sq += v * v;
-            }
-            let v_norm = v_sq.sqrt();
-            if v_norm > max_step && v_norm > 0.0 {
-                let scale = max_step / v_norm;
-                for d in 0..dims {
-                    ws.vel[i_base + d] *= scale;
-                }
-            }
-            for d in 0..dims {
-                let idx = i_base + d;
-                let xi = coords[idx].to_f64();
-                let cand = xi + ws.vel[idx];
-                let nx = if cand.is_finite() { cand } else { xi };
-                ws.next[idx] = nx;
-                ws.mean[d] += nx;
             }
         }
     }
 
-    let inv_n = 1.0 / (n as f64);
-    for mean in &mut ws.mean {
-        let m = *mean * inv_n;
-        *mean = if m.is_finite() { m } else { 0.0 };
-    }
-
-    let coords_mut = layout.coords_mut();
-    for i in 0..n {
-        let i_base = i * dims;
-        for d in 0..dims {
-            let idx = i_base + d;
-            let centered = S::from_f64(ws.next[idx] - ws.mean[d]);
-            if centered.is_finite() {
-                coords_mut[idx] = centered;
-            }
-        }
+    if let Some(rng_copy) = next_rng {
+        core.rng = rng_copy;
     }
     Ok(())
 }

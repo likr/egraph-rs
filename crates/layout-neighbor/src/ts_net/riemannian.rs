@@ -1,7 +1,9 @@
 use egraph_core::{CoreError, CoreResult, RiemannianLayout};
 
 use super::config::MIN_LAMBDA_SUM;
-use super::repulsion::{TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetWorkspace};
+use super::repulsion::{
+    TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
+};
 
 #[derive(Debug, Clone)]
 pub(super) struct TsNetRiemannianWorkspace {
@@ -11,6 +13,7 @@ pub(super) struct TsNetRiemannianWorkspace {
     vel: Vec<f64>,
     rep: Vec<f64>,
     ent: Vec<f64>,
+    met: Vec<f64>,
     log_buf: Vec<f64>,
     delta_buf: Vec<f64>,
     vel_buf: Vec<f64>,
@@ -26,6 +29,7 @@ impl TsNetRiemannianWorkspace {
             vel: Vec::new(),
             rep: Vec::new(),
             ent: Vec::new(),
+            met: Vec::new(),
             log_buf: Vec::new(),
             delta_buf: Vec::new(),
             vel_buf: Vec::new(),
@@ -107,6 +111,7 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
 
     let stage = core.config.stages[core.stage_idx].clone();
     let compute_entropy = stage.lambda_r > 0.0;
+    let use_met = stage.lambda_metric > 0.0 && core.metric_anchor.is_some();
 
     if !core.stage_entered {
         let stage_lr = core.config.compute_stage_lr(&stage, core.num_nodes);
@@ -119,54 +124,136 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
         backend.on_stage_enter(backend_state, core.config.epsilon_r, compute_entropy)?;
+        if let Some(ref mut anc) = core.metric_anchor
+            && stage.lambda_metric > 0.0
+        {
+            anc.update_scale_alpha_riemannian(layout);
+        }
         core.stage_entered = true;
+    } else if use_met {
+        let alpha_interval = core.config.alpha_update_interval.max(1);
+        if core.iteration.is_multiple_of(alpha_interval)
+            && let Some(ref mut anc) = core.metric_anchor
+        {
+            anc.update_scale_alpha_riemannian(layout);
+        }
     }
 
     let n = core.num_nodes;
-    for i in 0..n {
-        let i_base = i * dims;
-        ws.attr[i_base..i_base + dims].fill(0.0);
-        let start = core.indptr[i] as usize;
-        let end = core.indptr[i + 1] as usize;
-        for pos in start..end {
-            let j = core.indices[pos] as usize;
-            if j == i {
-                continue;
-            }
-            layout.log_map_into(i, j, &mut ws.log_buf)?;
-            let mut dist_sq = 0.0_f64;
-            for &v in &ws.log_buf {
-                dist_sq += v * v;
-            }
-            let q_unnorm = 1.0 / (1.0 + dist_sq);
-            let mult = (core.p_vals[pos] * stage.exaggeration) * q_unnorm;
-            for d in 0..dims {
-                ws.attr[i_base + d] += mult * (-ws.log_buf[d]);
+    let attr_params = core.attraction_params(&stage);
+    if let Some(res) =
+        backend.try_compute_attraction(backend_state, layout, &attr_params, &mut ws.attr)
+    {
+        res?;
+        if ws.attr.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TsNetRepulsion::try_compute_attraction::attr_forces",
+            ));
+        }
+    } else {
+        let attr_gamma = core.config.repulsion_kernel.attr_gamma();
+        let coer = stage.coercive_1hop;
+        let spring = stage.spring_1hop;
+        let dz = stage.spring_deadzone;
+        let tether = if coer > 0.0 || spring > 0.0 {
+            core.edge_tether.as_deref()
+        } else {
+            None
+        };
+        for i in 0..n {
+            let i_base = i * dims;
+            ws.attr[i_base..i_base + dims].fill(0.0);
+            let start = core.indptr[i] as usize;
+            let end = core.indptr[i + 1] as usize;
+            for pos in start..end {
+                let j = core.indices[pos] as usize;
+                if j == i {
+                    continue;
+                }
+                layout.log_map_into(i, j, &mut ws.log_buf)?;
+                let mut dist_sq = 0.0_f64;
+                for &v in &ws.log_buf {
+                    dist_sq += v * v;
+                }
+                let tw = tether.map_or(0.0, |t| t[pos] as f64);
+                let mult = TsNetCore::attraction_edge_mult(
+                    core.p_vals[pos],
+                    stage.exaggeration,
+                    attr_gamma,
+                    dist_sq,
+                    tw,
+                    coer,
+                    spring,
+                    dz,
+                );
+                for d in 0..dims {
+                    ws.attr[i_base + d] += mult * (-ws.log_buf[d]);
+                }
             }
         }
     }
 
-    backend.compute_repulsion(
+    backend.compute_repulsion_with_kernel(
         backend_state,
         layout,
+        core.config.repulsion_kernel,
         core.config.epsilon_r,
         compute_entropy,
         &mut ws.rep,
         &mut ws.ent,
     )?;
 
-    let n_sq_f64 = (n as f64) * (n as f64);
-    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
-    let stage_lr = core.active_stage_lr;
+    if use_met {
+        let total = n * dims;
+        if ws.met.len() != total {
+            ws.met.resize(total, 0.0);
+        }
+        if let Some(ref anc) = core.metric_anchor {
+            anc.accumulate_forces_riemannian(layout, dims, &mut ws.met, &mut ws.log_buf, false)?;
+        }
+    }
+
+    let effective_lr = core.effective_step_lr(&stage);
     let momentum = core.config.momentum;
     let use_jacobi = core.config.jacobi_precondition;
+    let update_params = TsNetUpdateParams {
+        attr_forces: &ws.attr,
+        rep_forces: &ws.rep,
+        ent_forces: &ws.ent,
+        metric_forces: use_met.then_some(ws.met.as_slice()),
+        inv_jacobi: &core.inv_jacobi,
+        jacobi_precondition: use_jacobi,
+        compute_entropy,
+        lambda_kl: stage.lambda_kl,
+        lambda_c: stage.lambda_c,
+        lambda_r: stage.lambda_r,
+        lambda_metric: stage.lambda_metric,
+        effective_lr,
+        momentum,
+    };
+    if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
+    {
+        res?;
+        layout.validate_finite()?;
+        if ws.vel.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TsNetRepulsion::try_apply_update::vel",
+            ));
+        }
+        return Ok(());
+    }
 
-    for (i, &inv_j) in core.inv_jacobi.iter().enumerate().take(n) {
+    let n_sq_f64 = (n as f64) * (n as f64);
+    let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(MIN_LAMBDA_SUM);
+
+    // `core.inv_jacobi` is empty when `use_jacobi` is false, so iterating over `0..n` is required.
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..n {
         let i_base = i * dims;
         let lr_i = if use_jacobi {
-            stage_lr * inv_j
+            effective_lr * core.inv_jacobi[i]
         } else {
-            stage_lr
+            effective_lr
         };
         let mut any_nonzero = false;
         for d in 0..dims {
@@ -177,7 +264,10 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
             } else {
                 0.0
             };
-            let raw_g = (stage.lambda_kl * grad_kl + stage.lambda_r * grad_r) / lambda_sum;
+            let mut raw_g = (stage.lambda_kl * grad_kl + stage.lambda_r * grad_r) / lambda_sum;
+            if use_met {
+                raw_g += stage.lambda_metric * (4.0 * ws.met[idx]);
+            }
             let g = if raw_g.is_finite() { raw_g } else { 0.0 };
             let mut v = momentum * ws.vel[idx] - lr_i * g;
             if !v.is_finite() {

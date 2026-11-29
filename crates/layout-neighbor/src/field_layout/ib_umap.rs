@@ -213,10 +213,16 @@ where
         )
     }
 
-    /// Returns the per-vertex inverse-degree hub damping factors `eta`.
+    /// Returns the per-vertex hub damping factors `eta`.
     #[inline]
     pub fn hub_eta(&self) -> &[f64] {
         &self.core.hub_eta
+    }
+
+    /// Returns `1 / median_positive_row_sum` computed from the CSR affinity rows.
+    #[inline]
+    pub fn inv_median_row_sum(&self) -> f64 {
+        self.core.inv_median_row_sum
     }
 
     /// Returns the cumulative number of `fft_2d` calls executed across all steps.

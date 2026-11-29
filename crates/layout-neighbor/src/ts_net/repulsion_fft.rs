@@ -1,5 +1,7 @@
 use egraph_core::{CoreResult, Layout2d, Scalar};
-use egraph_spatial_fft::{FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats, IbFftConfig};
+use egraph_spatial_fft::{
+    FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats, IbFftConfig,
+};
 
 use crate::backends::{FitFft, LinearFft};
 
@@ -53,24 +55,29 @@ fn stage_enter_fit_state<S: Scalar>(
 ) -> CoreResult<()> {
     let cfg = state.fit_field.config();
     if cfg.compute_entropy != compute_entropy || (cfg.epsilon_r - epsilon_r).abs() > 0.0 {
+        let kernel = cfg.repulsion_kernel;
         state.fit_field = FitField2d::new(
             FitFieldConfig::default()
                 .with_ibfft(state.ibfft.clone())
                 .with_epsilon_r(epsilon_r)
-                .with_compute_entropy(compute_entropy),
+                .with_compute_entropy(compute_entropy)
+                .with_repulsion_kernel(kernel),
         )?;
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn evaluate_fit_state<S: Scalar>(
     state: &mut FitFft2dState<S>,
     layout: &Layout2d<S>,
+    kernel: FieldRepulsionKernel,
     epsilon_r: f64,
     compute_entropy: bool,
     rep_forces: &mut [f64],
     ent_forces: &mut [f64],
 ) -> CoreResult<()> {
+    kernel.validate()?;
     let n = layout.len();
     check_force_slices(
         n,
@@ -88,6 +95,9 @@ fn evaluate_fit_state<S: Scalar>(
         return Ok(());
     }
     stage_enter_fit_state(state, epsilon_r, compute_entropy)?;
+    if state.fit_field.config().repulsion_kernel != kernel {
+        state.fit_field.set_repulsion_kernel(kernel)?;
+    }
     state.fit_field.evaluate(layout, &mut state.fit_out)?;
     state.last_fft_stats = Some(state.fit_out.stats.clone());
     state.total_fft_2d_calls += state.fit_out.stats.total_fft_2d_calls;
@@ -137,6 +147,11 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for FitFft {
         stage_enter_fit_state(state, epsilon_r, compute_entropy)
     }
 
+    #[inline]
+    fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
+        true
+    }
+
     fn compute_repulsion(
         &self,
         state: &mut Self::State,
@@ -149,6 +164,28 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for FitFft {
         evaluate_fit_state(
             state,
             layout,
+            FieldRepulsionKernel::Cauchy,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernel(
+        &self,
+        state: &mut Self::State,
+        layout: &Layout2d<S>,
+        kernel: FieldRepulsionKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        evaluate_fit_state(
+            state,
+            layout,
+            kernel,
             epsilon_r,
             compute_entropy,
             rep_forces,
@@ -199,6 +236,11 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for LinearFft {
         stage_enter_fit_state(state, epsilon_r, compute_entropy)
     }
 
+    #[inline]
+    fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
+        true
+    }
+
     fn compute_repulsion(
         &self,
         state: &mut Self::State,
@@ -211,6 +253,28 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for LinearFft {
         evaluate_fit_state(
             state,
             layout,
+            FieldRepulsionKernel::Cauchy,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernel(
+        &self,
+        state: &mut Self::State,
+        layout: &Layout2d<S>,
+        kernel: FieldRepulsionKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        evaluate_fit_state(
+            state,
+            layout,
+            kernel,
             epsilon_r,
             compute_entropy,
             rep_forces,

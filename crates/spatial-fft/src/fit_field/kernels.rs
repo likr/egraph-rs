@@ -8,14 +8,17 @@ use super::types::FitFieldOutput;
 
 impl<S: Scalar> FitField2d<S> {
     pub(super) fn build_kl_kernel_fft(&mut self, spec: &IbFftGridSpec) -> CoreResult<()> {
-        let base_denom = 1.0 + spec.softening_sq;
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
+        let half_nx = pad_nx / 2;
+        let half_ny = pad_ny / 2;
+        let kernel = self.config.repulsion_kernel;
+        let screen_inv_sq = kernel.screen_inv_sq(spec);
 
         // Pack even real kernels K_1 + i * K_2 into one complex FFT:
         // because both kernels are circularly even, Re(FFT) = FFT(K_1) and Im(FFT) = FFT(K_2).
         for v in 0..pad_ny {
-            let dy = if v < spec.ny {
+            let dy = if v <= half_ny {
                 v as f64 * spec.hy
             } else {
                 (v as f64 - pad_ny as f64) * spec.hy
@@ -23,13 +26,13 @@ impl<S: Scalar> FitField2d<S> {
             let dy_sq = dy * dy;
             let row = v * pad_nx;
             for u in 0..pad_nx {
-                let dx = if u < spec.nx {
+                let dx = if u <= half_nx {
                     u as f64 * spec.hx
                 } else {
                     (u as f64 - pad_nx as f64) * spec.hx
                 };
-                let k1 = 1.0 / (base_denom + dx * dx + dy_sq);
-                self.ibfft.kernel_buf[row + u] = Complex64::new(k1, k1 * k1);
+                let (k1, k2) = kernel.eval_k1_k2(dx * dx + dy_sq, spec.softening_sq, screen_inv_sq);
+                self.ibfft.kernel_buf[row + u] = Complex64::new(k1, k2);
             }
         }
         self.ws
@@ -130,13 +133,16 @@ impl<S: Scalar> FitField2d<S> {
         spec: &IbFftGridSpec,
         out: &mut FitFieldOutput<S>,
     ) {
-        let base_denom = 1.0 + spec.softening_sq;
+        let kernel = self.config.repulsion_kernel;
+        let screen_inv_sq = kernel.screen_inv_sq(spec);
         let mut k1_local = [[0.0_f64; 7]; 7];
         for (du_idx, row) in k1_local.iter_mut().enumerate() {
             let dx = (du_idx as isize - 3) as f64 * spec.hx;
             for (dv_idx, cell) in row.iter_mut().enumerate() {
                 let dy = (dv_idx as isize - 3) as f64 * spec.hy;
-                *cell = 1.0 / (base_denom + dx * dx + dy * dy);
+                *cell = kernel
+                    .eval_k1_k2(dx * dx + dy * dy, spec.softening_sq, screen_inv_sq)
+                    .0;
             }
         }
 
@@ -181,13 +187,15 @@ impl<S: Scalar> FitField2d<S> {
         let denom = total_z.max(1e-12);
         out.total_z = S::from_f64(denom);
 
-        // Normalize by global Z and enforce Cauchy upper bound ||F_rep / Z|| <= 0.5.
+        let max_norm = kernel.max_normalized_repulsion_norm(screen_inv_sq);
+
+        // Normalize by global Z and enforce kernel-specific upper bound on ||F_rep / Z||.
         for i in 0..n {
             let mut fx = out.kl_repulsion_x[i].to_f64() / denom;
             let mut fy = out.kl_repulsion_y[i].to_f64() / denom;
             let norm = fx.hypot(fy);
-            if norm > 0.5 {
-                let scale = 0.5 / norm;
+            if norm > max_norm {
+                let scale = max_norm / norm;
                 fx *= scale;
                 fy *= scale;
             }
