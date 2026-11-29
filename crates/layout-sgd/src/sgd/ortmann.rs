@@ -6,7 +6,7 @@ use super::graph_helpers::{
     build_positive_canonical_csr, compute_mssp_dists, extract_positive_canonical_edges,
 };
 use super::ortmann_build::{
-    HopDistance, build_ortmann_from_pivots_f64, build_ortmann_from_pivots_hop,
+    HopDistance, ProblemPairSink, build_ortmann_from_pivots_f64, build_ortmann_from_pivots_hop,
 };
 use super::ortmann_pivots::{
     select_kmeans_sp_pivots, select_maxmin_random_sp_pivots, select_weighted_maxmin_sp_pivots,
@@ -64,7 +64,7 @@ pub struct OrtmannSparseProblem<S: Scalar = f64> {
     pub schedule_cfg: SgdScheduleConfig,
 }
 
-fn validate_pivots_and_slice_len<W: EdgeWeight>(
+pub(super) fn validate_pivots_and_slice_len<W: EdgeWeight>(
     graph: &Graph<W>,
     pivots: &[u32],
     dist_len: usize,
@@ -130,13 +130,21 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
                 schedule_cfg,
             });
         }
-        build_ortmann_from_pivots_hop(
+        let out = build_ortmann_from_pivots_hop::<S, D, ProblemPairSink<S>>(
             n,
             &positive_edges,
-            pivots.to_vec(),
+            pivots,
             pivot_distances_kn,
+        )?;
+        Ok(Self {
+            num_nodes: n,
+            pivots: pivots.to_vec(),
+            one_sided: out.sink.one_sided,
+            two_sided: out.sink.two_sided,
+            w_min: out.w_min,
+            w_max: out.w_max,
             schedule_cfg,
-        )
+        })
     }
 
     /// Builds a decoupled [`OrtmannSparseProblem`] from preselected `pivots` and a precomputed
@@ -189,13 +197,21 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
             });
         }
 
-        build_ortmann_from_pivots_f64(
+        let out = build_ortmann_from_pivots_f64::<S, ProblemPairSink<S>>(
             n,
             &positive_edges,
-            pivots.to_vec(),
+            pivots,
             pivot_distances_kn,
+        )?;
+        Ok(Self {
+            num_nodes: n,
+            pivots: pivots.to_vec(),
+            one_sided: out.sink.one_sided,
+            two_sided: out.sink.two_sided,
+            w_min: out.w_min,
+            w_max: out.w_max,
             schedule_cfg,
-        )
+        })
     }
 
     /// Builds a decoupled [`OrtmannSparseProblem`] from preselected `pivots` and a precomputed
@@ -314,18 +330,40 @@ pub fn build_ortmann_sparse_problem<W: EdgeWeight, S: Scalar>(
                 &mut piv_dists_u32[k * n..(k + 1) * n],
             )?;
         }
-        return build_ortmann_from_pivots_hop(
+        let out = build_ortmann_from_pivots_hop::<S, u32, ProblemPairSink<S>>(
             n,
             &positive_edges,
-            pivots,
+            &pivots,
             &piv_dists_u32,
+        )?;
+        return Ok(OrtmannSparseProblem {
+            num_nodes: n,
+            pivots,
+            one_sided: out.sink.one_sided,
+            two_sided: out.sink.two_sided,
+            w_min: out.w_min,
+            w_max: out.w_max,
             schedule_cfg,
-        );
+        });
     }
 
     let (pivots, piv_dists) =
         select_ortmann_pivots_and_dists(&sym_graph, target_k, config.pivot_strategy, config.seed)?;
-    build_ortmann_from_pivots_f64(n, &positive_edges, pivots, &piv_dists, schedule_cfg)
+    let out = build_ortmann_from_pivots_f64::<S, ProblemPairSink<S>>(
+        n,
+        &positive_edges,
+        &pivots,
+        &piv_dists,
+    )?;
+    Ok(OrtmannSparseProblem {
+        num_nodes: n,
+        pivots,
+        one_sided: out.sink.one_sided,
+        two_sided: out.sink.two_sided,
+        w_min: out.w_min,
+        w_max: out.w_max,
+        schedule_cfg,
+    })
 }
 
 pub(super) fn ortmann_problem_into_storage<S: Scalar>(

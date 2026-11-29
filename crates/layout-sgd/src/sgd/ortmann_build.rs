@@ -3,9 +3,102 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 pub(super) use super::ortmann_build_f64::build_ortmann_from_pivots_f64;
 pub(super) use super::ortmann_build_hop::build_ortmann_from_pivots_hop;
 use super::pair_buffer::{SgdPairKind, SgdPairRecord};
+use super::pairs::{DirectedPairAccumulator, PairStorage};
 
 pub(super) const TILE_V: usize = 256;
 pub(super) const MAX_LUT_DIST: usize = 4096;
+
+/// Sink collecting two-sided and one-sided Ortmann pairs into either [`OrtmannSparseProblem`]
+/// vectors or directly into a single-pass [`PairStorage`].
+pub(super) trait OrtmannPairSink<S: Scalar> {
+    fn with_capacity(two_sided_cap: usize, one_sided_cap: usize) -> Self;
+    fn reserve_one_sided(&mut self, cap: usize);
+    fn push_two_sided(&mut self, u: u32, v: u32, d_s: S, w_uv_s: S, w_vu_s: S) -> CoreResult<()>;
+    fn push_one_sided(&mut self, p: u32, i: u32, d_s: S, w_s: S) -> CoreResult<()>;
+}
+
+pub(super) struct ProblemPairSink<S: Scalar> {
+    pub(super) one_sided: Vec<SgdPairRecord<S>>,
+    pub(super) two_sided: Vec<SgdPairRecord<S>>,
+}
+
+impl<S: Scalar> OrtmannPairSink<S> for ProblemPairSink<S> {
+    #[inline]
+    fn with_capacity(two_sided_cap: usize, _one_sided_cap: usize) -> Self {
+        Self {
+            one_sided: Vec::new(),
+            two_sided: Vec::with_capacity(two_sided_cap),
+        }
+    }
+
+    #[inline]
+    fn reserve_one_sided(&mut self, cap: usize) {
+        self.one_sided.reserve(cap);
+    }
+
+    #[inline]
+    fn push_two_sided(&mut self, u: u32, v: u32, d_s: S, w_uv_s: S, w_vu_s: S) -> CoreResult<()> {
+        self.two_sided.push(SgdPairRecord::new(
+            u,
+            v,
+            SgdPairKind::Spring,
+            d_s,
+            d_s,
+            w_uv_s,
+            w_vu_s,
+        ));
+        Ok(())
+    }
+
+    #[inline]
+    fn push_one_sided(&mut self, p: u32, i: u32, d_s: S, w_s: S) -> CoreResult<()> {
+        self.one_sided.push(SgdPairRecord::new(
+            p,
+            i,
+            SgdPairKind::Spring,
+            d_s,
+            d_s,
+            S::ZERO,
+            w_s,
+        ));
+        Ok(())
+    }
+}
+
+pub(super) struct StoragePairSink<S: Scalar> {
+    acc: DirectedPairAccumulator<S>,
+}
+
+impl<S: Scalar> StoragePairSink<S> {
+    #[inline]
+    pub(super) fn into_storage(self) -> PairStorage<S> {
+        self.acc.into_storage()
+    }
+}
+
+impl<S: Scalar> OrtmannPairSink<S> for StoragePairSink<S> {
+    #[inline]
+    fn with_capacity(two_sided_cap: usize, one_sided_cap: usize) -> Self {
+        Self {
+            acc: DirectedPairAccumulator::with_capacity(
+                two_sided_cap.saturating_add(one_sided_cap),
+            ),
+        }
+    }
+
+    #[inline]
+    fn reserve_one_sided(&mut self, _cap: usize) {}
+
+    #[inline]
+    fn push_two_sided(&mut self, u: u32, v: u32, d_s: S, w_uv_s: S, w_vu_s: S) -> CoreResult<()> {
+        self.acc.push_s(u, v, d_s, d_s, w_uv_s, w_vu_s)
+    }
+
+    #[inline]
+    fn push_one_sided(&mut self, p: u32, i: u32, d_s: S, w_s: S) -> CoreResult<()> {
+        self.acc.push_s(p, i, d_s, d_s, S::ZERO, w_s)
+    }
+}
 
 /// Sealed internal trait for unsigned integer hop-distance slices (`u32`, `u16`, `u8`)
 /// where `Self::MAX` marks disconnected pairs.
@@ -42,10 +135,10 @@ impl HopDistance for u8 {
     }
 }
 
-pub(super) struct PivotEdgePrep<S: Scalar> {
+pub(super) struct PivotEdgePrep<K> {
     pub(super) pivot_slot: Vec<u32>,
     pub(super) pivot_adj: Vec<Vec<u32>>,
-    pub(super) two_sided: Vec<SgdPairRecord<S>>,
+    pub(super) sink: K,
     pub(super) w_min_raw: f64,
     pub(super) w_max_raw: f64,
 }
@@ -61,11 +154,11 @@ pub(super) fn record_positive_weight<S: Scalar>(w: S, w_min: &mut f64, w_max: &m
 
 /// Builds 1-hop two-sided edge pairs, `pivot_slot`, and `pivot_adj` (only neighbors incident to
 /// pivots) in a single $O(M)$ pass without sorting `edges_1hop` or running binary searches.
-pub(super) fn build_edges_and_pivot_adj<S: Scalar>(
+pub(super) fn build_edges_and_pivot_adj<S: Scalar, K: OrtmannPairSink<S>>(
     n: usize,
     positive_edges: &[(u32, u32, f64)],
     pivots: &[u32],
-) -> CoreResult<PivotEdgePrep<S>> {
+) -> CoreResult<PivotEdgePrep<K>> {
     let h = pivots.len();
     let mut pivot_slot = vec![u32::MAX; n];
     for (k, &p) in pivots.iter().enumerate() {
@@ -74,8 +167,9 @@ pub(super) fn build_edges_and_pivot_adj<S: Scalar>(
     }
 
     let mut pivot_adj: Vec<Vec<u32>> = vec![Vec::new(); h];
-    let mut two_sided: Vec<SgdPairRecord<S>> =
-        Vec::with_capacity(positive_edges.len() + h.saturating_mul(h.saturating_sub(1)) / 2);
+    let two_sided_cap = positive_edges.len() + h.saturating_mul(h.saturating_sub(1)) / 2;
+    let one_sided_cap = h.saturating_mul(n.saturating_sub(h));
+    let mut sink = K::with_capacity(two_sided_cap, one_sided_cap);
     let mut w_min_raw = f64::INFINITY;
     let mut w_max_raw = 0.0_f64;
 
@@ -95,22 +189,14 @@ pub(super) fn build_edges_and_pivot_adj<S: Scalar>(
         if sv != u32::MAX {
             pivot_adj[sv as usize].push(u);
         }
-        two_sided.push(SgdPairRecord::new(
-            u,
-            v,
-            SgdPairKind::Spring,
-            d_s,
-            d_s,
-            w_s,
-            w_s,
-        ));
+        sink.push_two_sided(u, v, d_s, w_s, w_s)?;
         record_positive_weight(w_s, &mut w_min_raw, &mut w_max_raw);
     }
 
     Ok(PivotEdgePrep {
         pivot_slot,
         pivot_adj,
-        two_sided,
+        sink,
         w_min_raw,
         w_max_raw,
     })

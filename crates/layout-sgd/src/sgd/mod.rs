@@ -9,6 +9,7 @@ mod ortmann_build;
 mod ortmann_build_f64;
 mod ortmann_build_hop;
 mod ortmann_pivots;
+mod ortmann_storage;
 mod pair_buffer;
 mod pair_constructors;
 mod pairs;
@@ -38,6 +39,8 @@ mod tests_nd;
 mod tests_nd_edge_cases;
 #[cfg(test)]
 mod tests_ortmann;
+#[cfg(test)]
+mod tests_ortmann_storage;
 #[cfg(test)]
 mod tests_sgd2_and_configs;
 

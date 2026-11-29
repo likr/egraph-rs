@@ -7,11 +7,14 @@ use super::config::{
 use super::graph_helpers::{
     build_symmetric_csr_from_sorted_pairs, extract_canonical_undirected_edges,
 };
-use super::ortmann::{
-    OrtmannSparseProblem, build_ortmann_sparse_problem, ortmann_problem_into_storage,
+use super::ortmann::{OrtmannSparseProblem, ortmann_problem_into_storage};
+use super::ortmann_storage::{
+    build_ortmann_storage, build_ortmann_storage_from_pivots_f64,
+    build_ortmann_storage_from_pivots_hop,
 };
 use super::pairs::{
-    PackedSymPair, compute_eta_bounds, validate_graph_weights, validate_schedule_config,
+    PackedSymPair, PairStorage, compute_eta_bounds, validate_graph_weights,
+    validate_schedule_config,
 };
 use super::solver::{SgdSolver, StreamingState};
 use super::sparse_barrier::{build_sparse_barrier_dog, build_sparse_barrier_from_landmarks};
@@ -157,8 +160,8 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         graph: &Graph<W>,
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
-        let problem = build_ortmann_sparse_problem::<W, L::Scalar>(graph, config.clone())?;
-        Self::ortmann_sparse_stress_from_problem(&problem, config)
+        let built = build_ortmann_storage::<W, L::Scalar>(graph, &config)?;
+        Self::ortmann_solver_from_storage(built.num_nodes, built.pairs, built.schedule_cfg, &config)
     }
 
     /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver directly from a prebuilt
@@ -170,20 +173,28 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     ) -> CoreResult<Self> {
         config.validate()?;
         problem.schedule_cfg.validate()?;
+        let storage = ortmann_problem_into_storage(problem)?;
+        Self::ortmann_solver_from_storage(
+            problem.num_nodes,
+            storage,
+            problem.schedule_cfg.clone(),
+            &config,
+        )
+    }
+
+    fn ortmann_solver_from_storage(
+        num_nodes: usize,
+        storage: PairStorage<L::Scalar>,
+        schedule_cfg: SgdScheduleConfig,
+        config: &OrtmannSparseStressConfig,
+    ) -> CoreResult<Self> {
         let seed = config.seed;
         let eta_max_ovr = config.eta_max;
         let eta_min_ovr = config.eta_min;
         let eps = config.eps;
-        let storage = ortmann_problem_into_storage(problem)?;
         let n_springs = storage.len();
-        let mut solver = Self::from_pair_storage(
-            problem.num_nodes,
-            storage,
-            n_springs,
-            0,
-            problem.schedule_cfg.clone(),
-            seed,
-        )?;
+        let mut solver =
+            Self::from_pair_storage(num_nodes, storage, n_springs, 0, schedule_cfg, seed)?;
         if solver.eta_max > 0.0 {
             if let Some(emax) = eta_max_ovr {
                 solver.eta_max = emax;
@@ -214,13 +225,13 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         pivot_distances_kn: &[f64],
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
-        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots(
+        let built = build_ortmann_storage_from_pivots_f64::<W, L::Scalar>(
             graph,
             pivots,
             pivot_distances_kn,
-            config.clone(),
+            &config,
         )?;
-        Self::ortmann_sparse_stress_from_problem(&problem, config)
+        Self::ortmann_solver_from_storage(built.num_nodes, built.pairs, built.schedule_cfg, &config)
     }
 
     /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
@@ -232,13 +243,14 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         pivot_distances_kn: &[u32],
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
-        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u32(
+        let built = build_ortmann_storage_from_pivots_hop::<W, L::Scalar, u32>(
             graph,
             pivots,
             pivot_distances_kn,
-            config.clone(),
+            &config,
+            "OrtmannSparseProblem::from_pivots_u32",
         )?;
-        Self::ortmann_sparse_stress_from_problem(&problem, config)
+        Self::ortmann_solver_from_storage(built.num_nodes, built.pairs, built.schedule_cfg, &config)
     }
 
     /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
@@ -250,13 +262,14 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         pivot_distances_kn: &[u16],
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
-        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u16(
+        let built = build_ortmann_storage_from_pivots_hop::<W, L::Scalar, u16>(
             graph,
             pivots,
             pivot_distances_kn,
-            config.clone(),
+            &config,
+            "OrtmannSparseProblem::from_pivots_u16",
         )?;
-        Self::ortmann_sparse_stress_from_problem(&problem, config)
+        Self::ortmann_solver_from_storage(built.num_nodes, built.pairs, built.schedule_cfg, &config)
     }
 
     /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
@@ -268,12 +281,13 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         pivot_distances_kn: &[u8],
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
-        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u8(
+        let built = build_ortmann_storage_from_pivots_hop::<W, L::Scalar, u8>(
             graph,
             pivots,
             pivot_distances_kn,
-            config.clone(),
+            &config,
+            "OrtmannSparseProblem::from_pivots_u8",
         )?;
-        Self::ortmann_sparse_stress_from_problem(&problem, config)
+        Self::ortmann_solver_from_storage(built.num_nodes, built.pairs, built.schedule_cfg, &config)
     }
 }

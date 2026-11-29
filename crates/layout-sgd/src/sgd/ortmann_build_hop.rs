@@ -1,30 +1,32 @@
 use egraph_core::{CoreError, CoreResult, Scalar};
 
-use super::config::SgdScheduleConfig;
-use super::ortmann::OrtmannSparseProblem;
 use super::ortmann_build::{
-    HopDistance, MAX_LUT_DIST, PivotEdgePrep, TILE_V, build_edges_and_pivot_adj,
+    HopDistance, MAX_LUT_DIST, OrtmannPairSink, PivotEdgePrep, TILE_V, build_edges_and_pivot_adj,
     build_integer_prefix_lut, lookup_integer_count, record_positive_weight,
 };
-use super::pair_buffer::{SgdPairKind, SgdPairRecord};
+
+pub(super) struct OrtmannSinkOutput<K> {
+    pub(super) sink: K,
+    pub(super) w_min: f64,
+    pub(super) w_max: f64,
+}
 
 /// Fast $O(h N)$ L1-tiled + $O(1)$ pivot-neighbor-mask + $O(1)$ prefix-LUT builder for
 /// unsigned integer hop-distance slices (`u32`, `u16`, `u8`).
-pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
+pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance, K: OrtmannPairSink<S>>(
     n: usize,
     positive_edges: &[(u32, u32, f64)],
-    pivots: Vec<u32>,
+    pivots: &[u32],
     piv_dists: &[D],
-    schedule_cfg: SgdScheduleConfig,
-) -> CoreResult<OrtmannSparseProblem<S>> {
+) -> CoreResult<OrtmannSinkOutput<K>> {
     let h = pivots.len();
     let PivotEdgePrep {
         pivot_slot,
         pivot_adj,
-        mut two_sided,
+        mut sink,
         mut w_min_raw,
         mut w_max_raw,
-    } = build_edges_and_pivot_adj::<S>(n, positive_edges, &pivots)?;
+    } = build_edges_and_pivot_adj::<S, K>(n, positive_edges, pivots)?;
 
     // 1. L1-tiled transpose for incremental Voronoi assignment R(p).
     let mut r_counts = vec![0usize; h];
@@ -130,15 +132,7 @@ pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
                     "pivot pair ({u}, {v}) distance {d} produces non-finite or non-positive spring weight"
                 )));
             }
-            two_sided.push(SgdPairRecord::new(
-                u,
-                v,
-                SgdPairKind::Spring,
-                d_s,
-                d_s,
-                w_uv_s,
-                w_vu_s,
-            ));
+            sink.push_two_sided(u, v, d_s, w_uv_s, w_vu_s)?;
             record_positive_weight(w_uv_s, &mut w_min_raw, &mut w_max_raw);
             record_positive_weight(w_vu_s, &mut w_min_raw, &mut w_max_raw);
         }
@@ -148,7 +142,7 @@ pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
     // L2-resident 1-byte `skip` mask (`2` = pivot, `1` = 1-hop neighbor of pivot k), and
     // L1-resident per-pivot `(d_lut, w_lut)` eliminating float divisions from the O(h * N) loop.
     let mut skip = vec![0u8; n];
-    for &p in &pivots {
+    for &p in pivots {
         skip[p as usize] = 2;
     }
 
@@ -159,7 +153,7 @@ pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
     let mut w_lut: Vec<S> = Vec::with_capacity(global_max_fast + 1);
     let mut wf_lut: Vec<f64> = Vec::with_capacity(global_max_fast + 1);
 
-    let mut one_sided: Vec<SgdPairRecord<S>> = Vec::with_capacity(h * n.saturating_sub(h));
+    sink.reserve_one_sided(h * n.saturating_sub(h));
     for (k, &p_u32) in pivots.iter().enumerate() {
         for &nb in &pivot_adj[k] {
             let nbi = nb as usize;
@@ -228,15 +222,7 @@ pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
                 }
                 (d_s, w_s, w_s.to_f64())
             };
-            one_sided.push(SgdPairRecord::new(
-                p_u32,
-                i as u32,
-                SgdPairKind::Spring,
-                d_s,
-                d_s,
-                S::ZERO,
-                w_s,
-            ));
+            sink.push_one_sided(p_u32, i as u32, d_s, w_s)?;
             w_min_raw = w_min_raw.min(wf);
             w_max_raw = w_max_raw.max(wf);
         }
@@ -254,13 +240,5 @@ pub(super) fn build_ortmann_from_pivots_hop<S: Scalar, D: HopDistance>(
         (0.0, 0.0)
     };
 
-    Ok(OrtmannSparseProblem {
-        num_nodes: n,
-        pivots,
-        one_sided,
-        two_sided,
-        w_min,
-        w_max,
-        schedule_cfg,
-    })
+    Ok(OrtmannSinkOutput { sink, w_min, w_max })
 }
