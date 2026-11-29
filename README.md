@@ -2,18 +2,25 @@
 
 A fast, strictly single-threaded pure-CPU graph drawing and layout library for **Native Rust** (`egraph-rs`), **Python** (`abi3-py310`), **WebAssembly/TypeScript** (pure ESM), and the **`egraph` CLI** (`6.0.0-beta.4`).
 
-## Highlights (v6)
+## Choosing an Algorithm
 
-- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `f64`/`f32` edge weights, no host-object payloads), `Layout2d`, `Layout3d`, `LayoutNd` (`dims`), `ManifoldLayout2d`, and `EdgePolylines`.
-- **Published Layout Engines**: Full-stress, random-pair, Ortmann sparse stress, and Omega SGD (`SgdSolver`), `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `TsNetSolver` (with typed `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, and `Exact` backends), `TFdpSolver` (`IbFft`), `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, `BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`, and `ClusterRefineSolver`.
-- **3D & $N$-Dimensional Engine**: `Layout3d` (`TargetKind.Layout3d` with Barnes–Hut `ArenaOctree3d`), `LayoutNd` (`TargetKind.LayoutNd`, `DynamicKdTree`), and explicit `target`-selected solvers plus `FdebSolver` on `EdgePolylines`.
-- **Non-Euclidean Manifold Engine**: `ManifoldLayout2d` across `ManifoldKind.HyperbolicPoincare` (Poincaré disk), `ManifoldKind.HyperbolicLorentz` (Lorentz hyperboloid + `to_poincare_layout`), `ManifoldKind.Spherical` ($S^2$), and `ManifoldKind.Torus2d` ($T^2$ with `torus_auto_pan`), physical metric scaling (`scale`, `aspect`, `rescale_geodesic`), `TargetKind.Manifold2d` solvers, `geodesic_distortion`, and hyperbolic/spherical/torus geodesic crossings.
-- **Initializers, Overlap Removal, Edge Routing & Constraints**: `LayoutGenerator` initializers (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `SfcLayout`), `EdgePolylines` + `FdebSolver(polylines)`, `PrismOverlapRemoval`, `GTreeOverlapRemoval`, `ForbidOverlapRemoval`, `PfsPrimeOverlapRemoval`, `transitive_reduction`, and `NodeExtents2d` / `PinMask` / `SeparationConstraint`.
-- **Advanced & Experimental Research Extensions**: Optional `egraph-rs` extensions including `TsNetSolver.pure_2hop`, `TsNetSolver.from_graph_row_normalized`, `ChebyshevDogKernel`, `DogVaradhanLandmarks`, `SgdSolver.sparse_barrier_dog`, `PacmapGraphSolver`, `SpatialIntruderRefiner`, `ScreenedPoissonRefiner`, `TwinDeclutterer`, `CoarseBackbone`, and `cluster_area_faithfulness` (`G-CAF`). See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the complete literature correspondence table.
-- **Community Detection (5 Zero-Copy Result Classes)**: `louvain_communities` (`LouvainResult`), `leiden_communities` (`LeidenResult`), `kmeans_plus_plus` (`KMeansResult`), `label_propagation` (`LabelPropagationResult`), and `spectral_clustering` (`SpectralClusteringResult`), plus `coarsen_graph`.
-- **Selective Quality Metrics (`MetricReport`)**: `evaluate_metrics` returning `MetricReport` across 2D, $N$-D, and manifold spaces—including Scale-Normalized Stress (`SNS`), `geodesic_distortion`, Bentley–Ottmann sweep-line crossings, `NP1`/`NP2`, `S_RNG`/`S_GG`, `NOR`, `sprawlter_nn`, and cluster separation baselines.
-- **Linear Algebra, Datasets & Interop**: `CsrMatrix`, `AmgPcgSolver`, `compute_effective_resistances`, `resistance_curvature_flow`, `DijkstraWorkspace`, `classical_mds` / `pivot_mds` / `hde` / `rd_mds`, `list_datasets` + 7 synthetic generators, and `egraph.interop` (`from_scipy_csr`/`to_scipy_csr`, `from_networkx`/`to_networkx`, `from_igraph`/`to_igraph`).
+| Goal | Algorithms |
+|---|---|
+| **Fast algebraic / spectral initialization** | `PivotMds` (Brandes & Pich, 2006), `ClassicalMds` (Torgerson, 1952), `Hde` (Harel & Koren, 2004), `RdMds` (Onoue, 2025), `KorenSpectral` (Koren, 2005) |
+| **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2004), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full` and `random_pair`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `omega`, Onoue, 2025) |
+| **Local neighborhood preservation** | `TsNetSolver` (Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
+| **Force-directed & multilevel** | `ForceAtlas2Solver` (Jacomy et al., 2014), `YifanHuSolver` (Hu, 2005), `FruchtermanReingoldSolver` (Fruchterman & Reingold, 1991), `LinLogSolver` (Noack, 2007), `GemSolver` (Frick et al., 1995), `GripSolver` (Gajer & Kobourov, 2002) |
+| **Communities, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
+| **Post-processing & edge routing** | `PrismOverlapRemoval` (Gansner & Hu, 2010), `GTreeOverlapRemoval` (Nachmanson et al., 2016), `ForbidOverlapRemoval` (Giovannangeli et al., 2023), `PfsPrimeOverlapRemoval` (Hayashi et al., 1998), `EdgePolylines` + `FdebSolver` (Holten & van Wijk, 2009) |
+| **3D, $N$-D & non-Euclidean spaces** | `Layout3d` + `ArenaOctree3d`, `LayoutNd`, `ManifoldLayout2d` (Poincaré disk, Lorentz hyperboloid, sphere $S^2$, flat 2D torus) |
+| **Layout quality evaluation** | `evaluate_metrics` -> `MetricReport` (`SNS`, `geodesic_distortion`, `NP1`/`NP2`, crossings, `S_RNG`/`S_GG`, `DSC`, `Silhouette`, `NOR`, `Sprawlter-NN`) |
+
+## Core Architecture (v6)
+
+- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `f64`/`f32` edge weights), `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
 - **Strictly Single-Threaded & Deterministic**: Pure CPU Rust with explicit `seed=42` defaults, zero `rayon` / `std::thread` / Web Workers / `SharedArrayBuffer`, and cooperative `step()` / `run_steps()` / `run()` execution.
+- **Typed Enums & Ecosystem Interop**: Native typed enum selectors across Rust, Python, and TypeScript, structured error hierarchies, and `egraph.interop` conversions for SciPy CSR, NetworkX, and python-igraph.
+- **Complete Literature Attribution**: See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the one-implementation, one-paper correspondence table.
 
 ## Quick Start (Rust / crates.io)
 
@@ -40,8 +47,11 @@ fn main() -> Result<(), CoreError> {
     )
     .generate()?;
 
-    TFdpSolver::<Layout2d<f64>>::new(&graph, TFdpConfig::new().with_iterations(200).with_seed(42))?
-        .run(&mut layout)?;
+    TFdpSolver::<Layout2d<f64>>::new(
+        &graph,
+        TFdpConfig::new().with_alpha(0.1).with_iterations(200).with_seed(42),
+    )?
+    .run(&mut layout)?;
 
     let report = evaluate_metrics(
         &graph,
@@ -78,10 +88,11 @@ indptr = np.array([0, 2, 4, 6, 8, 10, 12], dtype=np.uint32)
 indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
 graph = eg.CsrGraph.from_csr(indptr, indices)
 
-# Initialize with PivotMDS and optimize with bounded Student-t FDP (Zhong et al., 2023)
+# Initialize with PivotMDS and optimize with bounded Student-t FDP (Zhong et al., 2024)
 layout = eg.PivotMds(graph, num_pivots=6, seed=42).generate()
 solver = eg.TFdpSolver(
     graph,
+    alpha=0.1,
     backend=eg.FieldRepulsionBackend.Auto,
     iterations=200,
     seed=42,
@@ -146,6 +157,7 @@ await init();
 const graph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
 const solver = new TFdpSolver(graph, {
+  alpha: 0.1,
   backend: FieldRepulsionBackend.IbFft,
   iterations: 200,
   seed: 42,
@@ -190,25 +202,25 @@ egraph-rs/
 │   ├── core/                    # egraph-core: CsrGraph, CsrGraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng
 │   ├── dataset/                 # egraph-dataset: Pure-CSR benchmark graphs (opt-in `embedded` feature) & synthetic generators
 │   ├── spatial-trees/           # egraph-spatial-trees: NearestNeighborIndex/SpatialIndex, StaticKdTree, DynamicKdTree, ArenaOctree3d, Delaunay2d
-│   ├── spatial-fft/             # egraph-spatial-fft: FFT, ibFFT, Screened Poisson 2D density field
+│   ├── spatial-fft/             # egraph-spatial-fft: FFT & ibFFT frequency-domain spatial kernels
 │   ├── spatial-crossings/       # egraph-spatial-crossings: Sweep-line, sealed TorusView, torus, spherical, and hyperbolic crossings
 │   ├── linalg/                  # egraph-linalg: LinearOperator, CsrMatrix, Laplacians, DijkstraWorkspace, Chebyshev kernels
 │   ├── edge-routing/            # egraph-edge-routing: FdebSolver<L> operating in place on EdgePolylines<L>
 │   ├── linalg-amg/              # egraph-linalg-amg: AMG-PCG, effective resistances, resistance curvature flow
 │   ├── linalg-mds/              # egraph-linalg-mds: LayoutGenerator structs (ClassicalMds, PivotMds, Hde, RdMds, KorenSpectral)
-│   ├── neighborhood/            # egraph-neighborhood: 1+2-hop CSR, encapsulated KnnGraph/SparseProbabilities/Sparse12HopPairs, DoG/rHGH landmarks
+│   ├── neighborhood/            # egraph-neighborhood: Partial-BFS k-NN, conditional probabilities, fuzzy simplicial sets, row-normalized affinities
 │   ├── clustering/              # egraph-clustering: Louvain, Leiden, Spectral, Label Propagation, K-Means++, coarsening
-│   ├── layout-sgd/              # egraph-layout-sgd: SgdSolver (Full, SgdPairBuffer, SparseBarrierDoG, Ortmann, Omega) and Sgd2Solver
-│   ├── layout-embedding/        # egraph-layout-embedding: PacmapGraphSolver, LargeVisSolver, DrGraphSolver, GraphCneSolver, SnapTFdpSolver
+│   ├── layout-sgd/              # egraph-layout-sgd: SgdSolver (Full, RandomPair, Ortmann sparse stress, Omega)
+│   ├── layout-embedding/        # egraph-layout-embedding: LargeVisSolver, DrGraphSolver, GraphCneSolver, SnapTFdpSolver
 │   ├── layout-neighbor/         # egraph-layout-neighbor: TsNetSolver, GuMapSolver, TFdpSolver, IbUmapSolver with typed repulsion backends
 │   ├── layout-stress/           # egraph-layout-stress: StressMajorizationSolver (EuclideanPcg/GeodesicGradient), KamadaKawaiSolver, MaxentStressSolver
 │   ├── layout-force/            # egraph-layout-force: ForceAtlas2Solver, YifanHuSolver, LinLogSolver, FruchtermanReingoldSolver, GemSolver
-│   ├── layout-constraints/      # egraph-layout-constraints: Layering, VPSC/1D constraints, PRISM/GTree/Forbid, PfsPrime & TwinDeclutterer transforms
-│   ├── layout-multilevel/       # egraph-layout-multilevel: GripSolver, CoarseBackbone, SfcLayout
-│   ├── layout-refine/           # egraph-layout-refine: SpatialIntruderRefiner, ScreenedPoissonRefiner, ClusterRefineSolver
+│   ├── layout-constraints/      # egraph-layout-constraints: Layering, VPSC/1D constraints, PRISM/GTree/Forbid, PfsPrime overlap removal
+│   ├── layout-multilevel/       # egraph-layout-multilevel: GripSolver, SfcLayout, multilevel placement
+│   ├── layout-refine/           # egraph-layout-refine: ClusterRefineSolver and post-layout refinement utilities
 │   ├── layout-composite/        # egraph-layout-composite: BackboneSolver, SelLayoutSolver, GroupInABoxSolver
-│   ├── metrics-geometry/        # egraph-metrics-geometry: SNS, geodesic distortion, crossings, NP1/NP2, S_RNG/S_GG, PRISM, RTA
-│   ├── metrics-cluster/         # egraph-metrics-cluster: G-CAF, Adjusted Patch NIG, Sprawlter, NOR, separation baselines
+│   ├── metrics-geometry/        # egraph-metrics-geometry: SNS, geodesic distortion, crossings, NP1/NP2, S_RNG/S_GG, PRISM distortion
+│   ├── metrics-cluster/         # egraph-metrics-cluster: DSC, DC, CDM, SepMe, Silhouette, ARI/AMI, CQ, Sprawlter-NN, NOR
 │   ├── metrics/                 # egraph-metrics: MetricReport & selective evaluate_metrics dispatcher
 │   ├── egraph/                  # egraph-rs ([lib] name = "egraph"): Public Rust facade crate (re-exporting spatial, edge_routing, linalg, layout, etc.)
 │   ├── ffi/                     # egraph-ffi (publish=false): ErrorKind/FfiError & zero-copy InterleavedLayout2d/3d/EdgePolylines ABI helpers

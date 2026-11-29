@@ -33,7 +33,7 @@ fn main() -> Result<(), CoreError> {
     .generate()?;
     let mut solver = TFdpSolver::<Layout2d<f64>>::new(
         &graph,
-        TFdpConfig::new().with_iterations(200).with_seed(42),
+        TFdpConfig::new().with_alpha(0.1).with_iterations(200).with_seed(42),
     )?;
     solver.run(&mut layout)?;
 
@@ -74,10 +74,10 @@ fn run_3d_and_polylines(graph: &CsrGraph<f64>) -> Result<(), CoreError> {
 | `spatial` | `StaticKdTree`, `DynamicKdTree`, `ArenaOctree3d`, `Delaunay2d`, FFT / ibFFT, sweep-line crossings |
 | `edge-routing` | `EdgePolylines` force-directed edge bundling (`FdebSolver`) |
 | `linalg` | `CsrMatrix`, Laplacians, Chebyshev diffusion kernels, `AmgPcgSolver`, `PivotMds` / `ClassicalMds` / `Hde` / `RdMds` / `KorenSpectral` |
-| `neighborhood` | Exact 1+2-hop CSR, adaptive perplexity, DoG / rHGH Varadhan landmarks, `fuzzy_simplicial_set` |
-| `layout` | `SgdSolver`, `TsNetSolver`, `GuMapSolver`, `TFdpSolver`, `IbUmapSolver`, `ForceAtlas2Solver`, `StressMajorizationSolver`, `PrismOverlapRemoval`, `SpatialIntruderRefiner`, etc. |
+| `neighborhood` | Partial-BFS $k$-NN, conditional-entropy probabilities, row-normalized affinities, `fuzzy_simplicial_set`, and advanced neighborhood helpers |
+| `layout` | `SgdSolver`, `TsNetSolver`, `GuMapSolver`, `TFdpSolver`, `IbUmapSolver`, `ForceAtlas2Solver`, `StressMajorizationSolver`, `PrismOverlapRemoval`, etc. |
 | `clustering` | Louvain, Leiden, Spectral Clustering, Label Propagation, K-Means++, graph coarsening |
-| `metrics` | Selective `MetricReport` / `evaluate_metrics` (SNS, geodesic distortion, NP1/NP2, crossings, G-CAF, RTA, NOR) |
+| `metrics` | Selective `MetricReport` / `evaluate_metrics` (SNS, geodesic distortion, NP1/NP2, crossings, S_RNG/S_GG, NOR, Sprawlter-NN) |
 | `dataset` | Dataset loaders and synthetic graph generators |
 | `dataset-embedded` | Opt-in embedded CSR benchmark fixtures (`karate`, `lesmis`, `1138_bus`, etc.) |
 | `baselines` | Opt-in comparative layout algorithms (`LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, etc.) |

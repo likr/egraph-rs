@@ -15,7 +15,7 @@ npm install egraph
 - **Zero-Copy Linear Memory Views**: `coordsView()` on `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d` (plus `edgeOffsetsView()` / `pointsView()` on `EdgePolylines`, `labelsView()` on all 5 clustering result classes, and `centroidsView()` on `KMeansResult`) returns a cached typed-array view directly over WebAssembly linear memory and automatically refreshes if `memory.grow` detaches the `ArrayBuffer`.
 - **Target-Checked Cooperative Execution & TS Contracts**: TypeScript interfaces (`LayoutStorage`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`), typed `#[wasm_bindgen]` enums (`TargetKind`, `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `FieldRepulsionBackend`, `ForceBackend`, `MetricTarget`, `SolverStatus`, etc.), `step(layout)`, `runSteps(layout, k)`, `run(layout)`, and `runProgressive(solver, layout, onFrame, options?)`.
 - **Strict `camelCase`, `BigInt` Seeds, `.code` Errors & `f32` CSR**: `number | bigint` 64-bit seeds, structured `Error` `.code` (`EgraphErrorCode`), and strict `WeightDtype.Float32` validation on `CsrGraph`.
-- **Comprehensive Layout, 3D & Non-Euclidean Engines**: `SgdSolver` (`full`, `randomPair`, `ortmannSparseStress`, `omega`), `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `TsNetSolver` (`fromKnn`, `fromProbabilities`, `fromGraphPartialBfs`), `TFdpSolver`, `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, `Layout3d` + `ArenaOctree3d`, `DynamicKdTree`, `EdgePolylines` + `FdebSolver(polylines)`, `ManifoldLayout2d` (`ManifoldKind.HyperbolicLorentz`, `toPoincareLayout`, `metric()` (`ManifoldMetricRecord`), `torusAutoPan`, geodesic crossings), `LayoutGenerator`s (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `SfcLayout`), `LayoutTransform`s (`PfsPrimeOverlapRemoval`, `TwinDeclutterer` `.apply()`), `MetricReport` (`toRecord()`), `listDatasets` / synthetic generators, and `DijkstraWorkspace` (plus `egraph-rs` extensions; see [PAPER_MAPPING.md](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md)).
+- **Comprehensive Layout, 3D & Non-Euclidean Engines**: `SgdSolver` (`full`, `randomPair`, `ortmannSparseStress`, `omega`), `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `TsNetSolver` (`fromKnn`, `fromProbabilities`, `fromGraphPartialBfs`), `TFdpSolver`, `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, `Layout3d` + `ArenaOctree3d`, `DynamicKdTree`, `EdgePolylines` + `FdebSolver(polylines)`, `ManifoldLayout2d` (`ManifoldKind.HyperbolicLorentz`, `toPoincareLayout`, `metric()` (`ManifoldMetricRecord`), `torusAutoPan`, geodesic crossings), `LayoutGenerator`s (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `SfcLayout`), `PfsPrimeOverlapRemoval`, `MetricReport` (`toRecord()`), `listDatasets` / synthetic generators, and `DijkstraWorkspace`.
 
 ## Quick Start (Browser / Bundler ESM)
 
@@ -40,8 +40,9 @@ const graph = CsrGraph.fromCsr(indptr, indices);
 // Initialize with normalized PivotMDS (f32 Layout2d)
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
 
-// Run t-FDP (Zhong et al., 2023) progressively in requestAnimationFrame
+// Run t-FDP (Zhong et al., 2024) progressively in requestAnimationFrame
 const solver = new TFdpSolver(graph, {
+  alpha: 0.1,
   backend: FieldRepulsionBackend.IbFft,
   iterations: 200,
   seed: 42,
@@ -78,6 +79,7 @@ await init();
 const graph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
 const solver = new TFdpSolver(graph, {
+  alpha: 0.1,
   backend: FieldRepulsionBackend.IbFft,
   iterations: 200,
   seed: 42,
@@ -90,7 +92,7 @@ console.log(Array.from(xy));
 
 ## Solver & Engine Examples
 
-### Published Neighborhood, Force & Embedding Models
+### Neighborhood, Force & Embedding Models
 
 ```js
 import {
@@ -104,7 +106,7 @@ import {
   TsNetSolver,
 } from "egraph";
 
-// tsNET from Partial BFS k-NN (Kruiger et al., 2017; Meidiana, Hong, & Ma, 2025, arXiv:2509.19785)
+// tsNET from Partial BFS k-NN (Meidiana et al., 2025)
 const tsnet = TsNetSolver.fromGraphPartialBfs(graph, {
   k: 4,
   uniformPerplexity: 3.0,
@@ -113,8 +115,9 @@ const tsnet = TsNetSolver.fromGraphPartialBfs(graph, {
 });
 tsnet.run(layout);
 
-// t-FDP with ibFFT repulsion (Zhong et al., 2023)
+// t-FDP with ibFFT repulsion (Zhong et al., 2024)
 const tfdp = new TFdpSolver(graph, {
+  alpha: 0.1,
   backend: FieldRepulsionBackend.IbFft,
   iterations: 200,
   seed: 42,
@@ -183,7 +186,7 @@ await runProgressive(
 const poincare = lorentz.toPoincareLayout();
 console.log("geodesicDistortion:", geodesicDistortion(graph, poincare));
 
-// Torus layout + optimal boundary auto-pan (Chen et al., 2021)
+// Torus layout + optimal boundary auto-pan (Chen et al., 2020)
 const torus = ManifoldLayout2d.init(ManifoldKind.Torus2d, graph.numNodes(), { seed: 42 });
 SgdSolver.full(graph, { target: TargetKind.Manifold2d, iterations: 60, seed: 42 }).run(torus);
 const panned = torus.torusAutoPan(graph);
