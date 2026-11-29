@@ -126,12 +126,42 @@ def run_cross_target_conformal_and_spectral_parity(
     ts_gamma_py.run(ts_gam_l_py)
     ts_gam_coords_py = ts_gam_l_py.coords(copy=True).ravel()
 
+    # 6. u8 254/255 saturation/unreachable sentinel parity on a disconnected graph.
+    disc_n = 8
+    disc_edges = [(0, 1), (1, 2), (2, 3), (4, 5), (5, 6), (6, 7)]
+    g_disc = eg.CsrGraph.from_edges(disc_n, disc_edges, directed=False, sanitize=True)
+    disc_pivots = [0, 4]
+    disc_u8 = np.array(
+        [
+            [0, 1, 2, 254, 255, 255, 255, 255],
+            [255, 255, 255, 255, 0, 1, 2, 254],
+        ],
+        dtype=np.uint8,
+    )
+    disc_init = eg.Layout2d.init(disc_n, seed=19, dtype=eg.Dtype.Float32)
+    disc_pm_l_py, disc_pm_rep_py = eg.PivotMds.from_pivot_distances(
+        disc_u8, target_std=1.0, seed=42, dtype=eg.Dtype.Float32
+    ).generate_with_report()
+    disc_ort_py = eg.SgdSolver.ortmann_sparse_stress_from_pivots(
+        g_disc, disc_pivots, disc_u8, iterations=10, seed=11, dtype=eg.Dtype.Float32
+    )
+    disc_ort_l_py = disc_init.copy()
+    disc_ort_py.run(disc_ort_l_py)
+    disc_anchor_py = eg.UnifiedMetricAnchor.from_hop_pivots(
+        disc_n, disc_pivots, disc_u8, soft_eps=1e-4
+    )
+
     spec_payload = {
         "n": n,
         "edges": [int(v) for edge in edges for v in edge],
         "pivots": pivots,
         "dist_u16": [int(v) for v in dist_u16.ravel()],
         "init_coords": [float(v) for v in init_l2.coords(copy=True).ravel()],
+        "disc_n": disc_n,
+        "disc_edges": [int(v) for edge in disc_edges for v in edge],
+        "disc_pivots": disc_pivots,
+        "disc_u8": [int(v) for v in disc_u8.ravel()],
+        "disc_init_coords": [float(v) for v in disc_init.coords(copy=True).ravel()],
     }
 
     node_body = """
@@ -209,6 +239,24 @@ const tsGam = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tet
 const tsGamL = initL.copy();
 tsGam.run(tsGamL);
 
+const gDisc = mod.CsrGraph.fromEdgeList(spec.disc_n, new Uint32Array(spec.disc_edges));
+const discPivots = new Uint32Array(spec.disc_pivots);
+const discU8 = new Uint8Array(spec.disc_u8);
+const discInitL = mod.Layout2d.fromCoords(new Float32Array(spec.disc_init_coords));
+const discPmRes = mod.PivotMds.fromPivotDistances(discU8, spec.disc_n, discPivots.length, {
+  targetStd: 1.0,
+  seed: 42,
+}).generateWithReport();
+const discOrt = mod.SgdSolver.ortmannSparseStressFromPivots(gDisc, discPivots, discU8, {
+  iterations: 10,
+  seed: 11,
+});
+const discOrtL = discInitL.copy();
+discOrt.run(discOrtL);
+const discAnchor = mod.UnifiedMetricAnchor.fromHopPivots(spec.disc_n, discPivots, discU8, {
+  softEps: 1e-4,
+});
+
 console.log(JSON.stringify({
   pm_coords: pmCoords,
   pm_eigs: Array.from(pmRep.eigenvalues()),
@@ -226,6 +274,12 @@ console.log(JSON.stringify({
   anchor_sum_wd2: anchor.sumWd2,
   ts_scr_coords: Array.from(tsScrL.coordsView()),
   ts_gam_coords: Array.from(tsGamL.coordsView()),
+  disc_pm_coords: Array.from(discPmRes.layout().coordsView()),
+  disc_pm_eigs: Array.from(discPmRes.report().eigenvalues()),
+  disc_ort_coords: Array.from(discOrtL.coordsView()),
+  disc_anchor_weights: Array.from(discAnchor.weights()),
+  disc_anchor_dists: Array.from(discAnchor.pivotDistances()),
+  disc_anchor_active: discAnchor.activeFraction,
 }));
 """
 
@@ -251,6 +305,38 @@ console.log(JSON.stringify({
     assert abs(float(anchor_py.sum_wd2) - float(wasm_data["anchor_sum_wd2"])) < 1e-9
     check_array_close("xtarget.conformal.ts_screened", ts_scr_coords_py, wasm_data["ts_scr_coords"], tol=1e-3)
     check_array_close("xtarget.conformal.ts_gamma", ts_gam_coords_py, wasm_data["ts_gam_coords"], tol=1e-3)
+
+    check_array_close(
+        "xtarget.u8_sentinel.pmds_coords",
+        disc_pm_l_py.coords(copy=True).ravel(),
+        wasm_data["disc_pm_coords"],
+        tol=1e-4,
+    )
+    check_array_close(
+        "xtarget.u8_sentinel.pmds_eigs",
+        disc_pm_rep_py.eigenvalues,
+        wasm_data["disc_pm_eigs"],
+        tol=1e-9,
+    )
+    check_array_close(
+        "xtarget.u8_sentinel.ortmann_coords",
+        disc_ort_l_py.coords(copy=True).ravel(),
+        wasm_data["disc_ort_coords"],
+        tol=1e-4,
+    )
+    check_array_close(
+        "xtarget.u8_sentinel.anchor_weights",
+        disc_anchor_py.weights,
+        wasm_data["disc_anchor_weights"],
+        tol=1e-6,
+    )
+    check_array_close(
+        "xtarget.u8_sentinel.anchor_dists",
+        disc_anchor_py.pivot_distances,
+        wasm_data["disc_anchor_dists"],
+        tol=1e-6,
+    )
+    assert abs(float(disc_anchor_py.active_fraction) - float(wasm_data["disc_anchor_active"])) < 1e-12
 
     return [
         {
