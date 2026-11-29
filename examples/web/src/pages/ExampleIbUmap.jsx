@@ -7,6 +7,7 @@ import {
   TargetKind,
   partialBfsKnn,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -97,7 +98,7 @@ export function ExampleIbUmap() {
       <DemoHeader
         title="ibUMAP (Interpolation-Based Graph UMAP)"
         targetTag="TargetKind.Layout2d"
-        citation="Chen et al. (2026), arXiv:2610.01445v1"
+        citation={CITATIONS.ibUmap.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

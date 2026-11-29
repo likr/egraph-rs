@@ -10,6 +10,7 @@ export function useProgressiveSolver({ setupFn, onAfterStep, onCompleteMetrics, 
     extra: null,
     ac: null,
     startTime: 0,
+    initialElapsedMs: null,
     loaded: null,
   });
   const [tick, setTick] = useState(0);
@@ -45,7 +46,7 @@ export function useProgressiveSolver({ setupFn, onAfterStep, onCompleteMetrics, 
     (st) => {
       setIsRunning(false);
       setIsFinished(true);
-      const dt = performance.now() - st.startTime;
+      const dt = st.initialElapsedMs ?? performance.now() - st.startTime;
       setElapsedMs(dt);
       if (onCompleteMetrics && st.graph && st.layout) {
         try {
@@ -61,6 +62,22 @@ export function useProgressiveSolver({ setupFn, onAfterStep, onCompleteMetrics, 
           setStatus(`Error: ${err.message}`);
         }
       }
+      // Re-acquire zero-copy WASM views after onCompleteMetrics, because metric evaluation
+      // can allocate inside WebAssembly and trigger memory.grow(), detaching prior views.
+      if (sceneRef.current && st.layout) {
+        sceneRef.current.coords = st.layout.coordsView();
+      }
+      if (
+        sceneRef.current?.bundled &&
+        typeof st.extra?.targetBuffer?.edgeOffsetsView === "function" &&
+        typeof st.extra?.targetBuffer?.pointsView === "function"
+      ) {
+        sceneRef.current.bundled = {
+          offsets: st.extra.targetBuffer.edgeOffsetsView(),
+          points: st.extra.targetBuffer.pointsView(),
+        };
+      }
+      setTick((t) => t + 1);
     },
     [onCompleteMetrics],
   );
@@ -142,6 +159,7 @@ export function useProgressiveSolver({ setupFn, onAfterStep, onCompleteMetrics, 
         st.extra = created.extra ?? null;
         st.loaded = created.loaded ?? null;
         st.startTime = performance.now();
+        st.initialElapsedMs = created.initialElapsedMs ?? null;
         sceneRef.current = created.scene;
         setTick((t) => t + 1);
 

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import { KamadaKawaiSolver, Layout2d, SolverStatus, TargetKind } from "egraph";
+import { KamadaKawaiSolver, PivotMds, SolverStatus, TargetKind } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -9,7 +10,7 @@ import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphU
 export function ExampleKamadaKawai() {
   const [dataset, setDataset] = useState("miserables");
   const [eps, setEps] = useState(1e-3);
-  const [maxIterations, setMaxIterations] = useState(400);
+  const [maxIterations, setMaxIterations] = useState(600);
   const [seed, setSeed] = useState(42);
   const datasets = useMemo(() => getDatasetOptions({ maxNodes: 500 }), []);
 
@@ -20,7 +21,14 @@ export function ExampleKamadaKawai() {
         loaded.graph.free();
         return null;
       }
-      const layout = Layout2d.init(loaded.numNodes, { seed });
+      const mds = new PivotMds({
+        target: TargetKind.Layout2d,
+        numPivots: Math.min(32, loaded.numNodes),
+        seed,
+        targetStd: 1.0,
+      });
+      const layout = mds.generate(loaded.graph);
+      mds.free();
       const solver = KamadaKawaiSolver.fromGraph(loaded.graph, {
         target: TargetKind.Layout2d,
         eps,
@@ -46,7 +54,7 @@ export function ExampleKamadaKawai() {
 
   const onAfterStep = useCallback(({ ctx, layout, scene }) => {
     scene.coords = layout.coordsView();
-    return `Kamada-Kawai: iteration ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
+    return `Kamada–Kawai: iteration ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
   }, []);
 
   const onCompleteMetrics = useCallback(
@@ -64,9 +72,9 @@ export function ExampleKamadaKawai() {
   return (
     <div>
       <DemoHeader
-        title="Kamada-Kawai Spring Layout"
+        title="Kamada–Kawai Spring Layout"
         targetTag="TargetKind.Layout2d"
-        citation="Kamada & Kawai (1989), Inform. Process. Lett."
+        citation={CITATIONS.kamadaKawai.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}
@@ -103,7 +111,7 @@ export function ExampleKamadaKawai() {
             id="kk-iters"
             type="range"
             min="100"
-            max="800"
+            max="1200"
             step="50"
             value={maxIterations}
             onChange={(e) => setMaxIterations(Number(e.target.value))}

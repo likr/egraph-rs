@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { FieldRepulsionBackend, PivotMds, SolverStatus, TFdpSolver, TargetKind } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -7,14 +8,15 @@ import { useProgressiveSolver } from "../components/useProgressiveSolver";
 import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
 
 const BACKEND_OPTIONS = [
-  { value: FieldRepulsionBackend.IbFft, label: "IbFft" },
   { value: FieldRepulsionBackend.BarnesHut, label: "BarnesHut" },
+  { value: FieldRepulsionBackend.IbFft, label: "IbFft" },
   { value: FieldRepulsionBackend.Exact, label: "Exact" },
+  { value: FieldRepulsionBackend.Auto, label: "Auto" },
 ];
 
 export function ExampleTFdp() {
   const [dataset, setDataset] = useState("miserables");
-  const [backend, setBackend] = useState(FieldRepulsionBackend.IbFft);
+  const [backend, setBackend] = useState(FieldRepulsionBackend.BarnesHut);
   const [iterations, setIterations] = useState(200);
   const [alpha, setAlpha] = useState(0.1);
   const [seed, setSeed] = useState(42);
@@ -85,7 +87,7 @@ export function ExampleTFdp() {
       <DemoHeader
         title="t-FDP (Bounded Student-t Force-Directed)"
         targetTag="TargetKind.Layout2d"
-        citation="Zhong et al. (2024), IEEE TVCG"
+        citation={CITATIONS.tFdp.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

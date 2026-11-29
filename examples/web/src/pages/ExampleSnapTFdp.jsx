@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { PivotMds, SnapTFdpSolver, SolverStatus, TargetKind } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -78,7 +79,7 @@ export function ExampleSnapTFdp() {
       <DemoHeader
         title="SNAP-tFDP (Sparse Negative Sampling)"
         targetTag="TargetKind.Layout2d"
-        citation="Chen et al. (2026), arXiv:2608.01907v1"
+        citation={CITATIONS.snapTFdp.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

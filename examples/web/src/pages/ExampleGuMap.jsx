@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { GuMapSolver, PivotMds, SolverStatus, TargetKind, partialBfsKnn } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -62,7 +63,7 @@ export function ExampleGuMap() {
 
   const onAfterStep = useCallback(({ ctx, layout, scene }) => {
     scene.coords = layout.coordsView();
-    return `GuMap (Partial-BFS k-NN): epoch ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
+    return `GUMAP (Partial-BFS k-NN): epoch ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`;
   }, []);
 
   const onCompleteMetrics = useCallback(
@@ -80,9 +81,9 @@ export function ExampleGuMap() {
   return (
     <div>
       <DemoHeader
-        title="GUMAP / SL-GUMAP (Partial-BFS k-NN)"
+        title="GUMAP (Partial-BFS k-NN)"
         targetTag="TargetKind.Layout2d"
-        citation="Meidiana & Hong (2025), arXiv:2509.19703"
+        citation={CITATIONS.gumap.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

@@ -1,8 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import * as d3 from "d3";
 import {
-  BackboneLayoutMode,
-  BackboneSolver,
   GibBoxLayoutMode,
   GibIntraLayoutMode,
   GroupInABoxSolver,
@@ -11,6 +9,7 @@ import {
   SolverStatus,
   leidenCommunities,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -19,12 +18,10 @@ import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphU
 
 const palette = d3.scaleOrdinal(d3.schemeTableau10);
 
-export function ExampleCommunityLayout() {
+export function ExampleGroupInABox() {
   const [dataset, setDataset] = useState("sbm_communities");
-  const [mode, setMode] = useState("gib");
   const [leidenObjective, setLeidenObjective] = useState(LeidenObjective.Modularity);
   const [boxMode, setBoxMode] = useState(GibBoxLayoutMode.SquarifiedTreemap);
-  const [retainRatio, setRetainRatio] = useState(0.35);
   const [seed, setSeed] = useState(42);
   const datasets = useMemo(() => getDatasetOptions({ maxNodes: 1500 }), []);
 
@@ -52,28 +49,12 @@ export function ExampleCommunityLayout() {
       }));
 
       const layout = Layout2d.init(loaded.numNodes, { seed });
-      let solver;
-      let boxes = null;
-      let highlightEdges = null;
-
-      if (mode === "gib") {
-        solver = new GroupInABoxSolver(loaded.graph, labels, {
-          boxMode,
-          intraMode: GibIntraLayoutMode.Fr,
-          seed,
-        });
-        boxes = solver.boxes();
-      } else {
-        solver = new BackboneSolver(loaded.graph, {
-          retainRatio,
-          layoutMode: BackboneLayoutMode.StressMajorization,
-          iterations: 80,
-          seed,
-        });
-        const bbRes = solver.backboneResult();
-        highlightEdges = bbRes.backboneEdges();
-        bbRes.free();
-      }
+      const solver = new GroupInABoxSolver(loaded.graph, labels, {
+        boxMode,
+        intraMode: GibIntraLayoutMode.Fr,
+        seed,
+      });
+      const boxes = solver.boxes();
 
       return {
         graph: loaded.graph,
@@ -87,23 +68,18 @@ export function ExampleCommunityLayout() {
           nodes: coloredNodes,
           links: loaded.links,
           boxes,
-          highlightEdges,
           nodeRadius: loaded.numNodes > 200 ? 2.8 : 5,
         },
       };
     },
-    [dataset, mode, leidenObjective, boxMode, retainRatio, seed],
+    [dataset, leidenObjective, boxMode, seed],
   );
 
-  const onAfterStep = useCallback(
-    ({ ctx, layout, scene, extra }) => {
-      scene.coords = layout.coordsView();
-      const totalStr = ctx.totalIterations != null ? `/${ctx.totalIterations}` : "";
-      const title = mode === "gib" ? "Group-in-a-Box" : "Simmelian Backbone";
-      return `${title} (Leiden k=${extra.numCommunities}, Q=${extra.modularity.toFixed(3)}): step ${ctx.iteration}${totalStr} (${SolverStatus[ctx.status]})`;
-    },
-    [mode],
-  );
+  const onAfterStep = useCallback(({ ctx, layout, scene, extra }) => {
+    scene.coords = layout.coordsView();
+    const totalStr = ctx.totalIterations != null ? `/${ctx.totalIterations}` : "";
+    return `Group-in-a-Box (Leiden k=${extra.numCommunities}, Q=${extra.modularity.toFixed(3)}): step ${ctx.iteration}${totalStr} (${SolverStatus[ctx.status]})`;
+  }, []);
 
   const onCompleteMetrics = useCallback(
     ({ graph, layout, extra }) => {
@@ -123,15 +99,15 @@ export function ExampleCommunityLayout() {
     setupFn,
     onAfterStep,
     onCompleteMetrics,
-    deps: [dataset, mode, leidenObjective, boxMode, retainRatio, seed],
+    deps: [dataset, leidenObjective, boxMode, seed],
   });
 
   return (
     <div>
       <DemoHeader
-        title="Community & Backbone Layouts"
-        targetTag="Leiden + GIB / Backbone"
-        citation="Traag et al. (2019); Rodrigues et al. (2011); Nocaj et al. (2015)"
+        title="Group-in-a-Box (GIB)"
+        targetTag="TargetKind.Layout2d"
+        citation={CITATIONS.groupInABox.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}
@@ -145,23 +121,12 @@ export function ExampleCommunityLayout() {
         playback={playback}
       >
         <div className="control-group">
-          <label className="label is-small mb-1" htmlFor="comm-mode">
-            Layout Mode
-          </label>
-          <div className="select is-small">
-            <select id="comm-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="gib">Group-in-a-Box (GIB)</option>
-              <option value="backbone">Quadrilateral Simmelian Backbone</option>
-            </select>
-          </div>
-        </div>
-        <div className="control-group">
-          <label className="label is-small mb-1" htmlFor="comm-leiden">
+          <label className="label is-small mb-1" htmlFor="gib-leiden">
             Leiden Objective
           </label>
           <div className="select is-small">
             <select
-              id="comm-leiden"
+              id="gib-leiden"
               value={leidenObjective}
               onChange={(e) => setLeidenObjective(Number(e.target.value))}
             >
@@ -170,38 +135,21 @@ export function ExampleCommunityLayout() {
             </select>
           </div>
         </div>
-        {mode === "gib" ? (
-          <div className="control-group">
-            <label className="label is-small mb-1" htmlFor="comm-boxmode">
-              Box Arrangement
-            </label>
-            <div className="select is-small">
-              <select
-                id="comm-boxmode"
-                value={boxMode}
-                onChange={(e) => setBoxMode(Number(e.target.value))}
-              >
-                <option value={GibBoxLayoutMode.SquarifiedTreemap}>SquarifiedTreemap</option>
-                <option value={GibBoxLayoutMode.ForceDirected}>ForceDirected</option>
-              </select>
-            </div>
+        <div className="control-group">
+          <label className="label is-small mb-1" htmlFor="gib-boxmode">
+            Box Arrangement
+          </label>
+          <div className="select is-small">
+            <select
+              id="gib-boxmode"
+              value={boxMode}
+              onChange={(e) => setBoxMode(Number(e.target.value))}
+            >
+              <option value={GibBoxLayoutMode.SquarifiedTreemap}>SquarifiedTreemap</option>
+              <option value={GibBoxLayoutMode.ForceDirected}>ForceDirected</option>
+            </select>
           </div>
-        ) : (
-          <div className="control-group">
-            <label className="label is-small mb-1" htmlFor="comm-retain">
-              Retain Ratio ({retainRatio.toFixed(2)})
-            </label>
-            <input
-              id="comm-retain"
-              type="range"
-              min="0.1"
-              max="0.9"
-              step="0.05"
-              value={retainRatio}
-              onChange={(e) => setRetainRatio(Number(e.target.value))}
-            />
-          </div>
-        )}
+        </div>
       </DemoControls>
       <GraphCanvas sceneRef={sceneRef} tick={tick} />
     </div>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ForceAtlas2Solver, ForceBackend, PivotMds, SolverStatus, TargetKind } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -89,7 +90,7 @@ export function ExampleForceAtlas2() {
       <DemoHeader
         title="ForceAtlas2"
         targetTag="TargetKind.Layout2d"
-        citation="Jacomy et al. (2014), PLOS ONE"
+        citation={CITATIONS.forceAtlas2.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

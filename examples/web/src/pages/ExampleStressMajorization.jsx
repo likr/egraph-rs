@@ -6,6 +6,7 @@ import {
   StressMajorizationSolver,
   TargetKind,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -79,7 +80,7 @@ export function ExampleStressMajorization() {
       <DemoHeader
         title="Stress Majorization"
         targetTag="TargetKind.Layout2d"
-        citation="Gansner, Koren, & North (2004), GD 2004"
+        citation={CITATIONS.stressMajorization.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

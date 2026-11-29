@@ -8,6 +8,7 @@ import {
   TargetKind,
   runProgressive,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
@@ -90,7 +91,7 @@ export function ExampleHyperbolicGeometry() {
       projectLinks(nodes, links, displayR);
       setScene({ nodes, links });
       setStatus(
-        `Hyperbolic Poincare SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
+        `Hyperbolic Poincaré SGD: ${ctx.iteration}/${ctx.totalIterations} (${SolverStatus[ctx.status]})`,
       );
     },
     [displayR],
@@ -233,9 +234,10 @@ export function ExampleHyperbolicGeometry() {
   return (
     <div>
       <DemoHeader
-        title="Hyperbolic Poincare Disk"
+        title="Hyperbolic Poincaré Disk"
         targetTag="TargetKind.Manifold2d"
-        citation="Nickel & Kiela (2017); Drag disk to recenter"
+        hint="Drag disk to recenter"
+        citation={CITATIONS.hyperbolicPoincare.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

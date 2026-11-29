@@ -3,13 +3,16 @@ import * as d3 from "d3";
 import {
   ManifoldKind,
   ManifoldLayout2d,
+  SgdScheduleKind,
   SgdSolver,
   SolverStatus,
   TargetKind,
+  allPairsBfs,
   runProgressive,
   torusLayoutEdgeSegments,
   wrapTorusPoint,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
@@ -51,9 +54,9 @@ export function ExampleTorusGeometry() {
   const size = 1000;
   const stateRef = useRef({ graph: null, manifold: null, solver: null, ac: null, loaded: null, t0: 0 });
   const [dataset, setDataset] = useState("torus_grid");
-  const [iterations, setIterations] = useState(50);
+  const [iterations, setIterations] = useState(100);
   const [autoPan, setAutoPan] = useState(true);
-  const [seed, setSeed] = useState(1);
+  const [seed, setSeed] = useState(42);
   const [restartNonce, setRestartNonce] = useState(0);
   const [scene, setScene] = useState({ nodes: [], links: [] });
   const [offset, setOffset] = useState([0, 0]);
@@ -144,17 +147,48 @@ export function ExampleTorusGeometry() {
           loaded.graph.free();
           return;
         }
-        const manifold = ManifoldLayout2d.torus2d(loaded.numNodes);
-        for (let i = 0; i < loaded.numNodes; i++) {
-          const [wx, wy] = wrapTorusPoint((i * 0.6180339) % 1.0, (i * 0.381966) % 1.0);
-          manifold.setPoint(i, wx, wy);
+        // Scale target shortest-path distances to fit the unit flat torus diameter sqrt(2)/2.
+        const n = loaded.numNodes;
+        const bfs = allPairsBfs(loaded.graph);
+        let maxDist = 0;
+        for (let i = 0; i < bfs.length; i++) {
+          if (Number.isFinite(bfs[i]) && bfs[i] > maxDist) maxDist = bfs[i];
         }
-        const solver = SgdSolver.full(loaded.graph, {
-          target: TargetKind.Manifold2d,
-          iterations,
-          eps: 0.1,
-          seed,
-        });
+        const scale = maxDist > 0 ? Math.SQRT1_2 / maxDist : 0.1;
+        const pairCount = (n * (n - 1)) / 2;
+        const src = new Uint32Array(pairCount);
+        const tgt = new Uint32Array(pairCount);
+        const dij = new Float32Array(pairCount);
+        const wij = new Float32Array(pairCount);
+        let p = 0;
+        for (let i = 0; i < n; i++) {
+          const row = i * n;
+          for (let j = i + 1; j < n; j++) {
+            const rawD = bfs[row + j];
+            if (!Number.isFinite(rawD) || rawD <= 0) continue;
+            const d = rawD * scale;
+            src[p] = i;
+            tgt[p] = j;
+            dij[p] = d;
+            wij[p] = 1.0 / Math.max(d, 1e-4) ** 2;
+            p++;
+          }
+        }
+        const manifold = ManifoldLayout2d.init(ManifoldKind.Torus2d, n, { seed });
+        const solver = SgdSolver.fromPairs(
+          n,
+          src.subarray(0, p),
+          tgt.subarray(0, p),
+          dij.subarray(0, p),
+          {
+            wij: wij.subarray(0, p),
+            target: TargetKind.Manifold2d,
+            iterations,
+            kind: SgdScheduleKind.Linear,
+            eps: 0.1,
+            seed,
+          },
+        );
         const st = stateRef.current;
         st.graph = loaded.graph;
         st.manifold = manifold;
@@ -220,7 +254,8 @@ export function ExampleTorusGeometry() {
       <DemoHeader
         title="Flat 2D Torus Wrapping"
         targetTag="TargetKind.Manifold2d"
-        citation="Chen et al. (2021), CHI; Click a node to recenter torus"
+        hint="Click a node to recenter torus"
+        citation={CITATIONS.torus2d.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

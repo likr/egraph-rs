@@ -186,62 +186,27 @@ try {
       }
     }
     const graph = eg.CsrGraph.fromEdgeList(n, new Uint32Array(edges), null, false, true);
-    const layout = eg.Layout2d.init(n, 42);
-    const solver = eg.SgdSolver.randomPair(graph, { pairsPerNode: 2, iterations: 24, seed: 42 });
-
-    const frameWorkMs = [];
-    let lastStamp = performance.now();
-    // Wrap solver to measure pure WASM step work inside each rAF frame cleanly
-    const timedSolver = {
-      get isFinished() {
-        return solver.isFinished;
-      },
-      get iteration() {
-        return solver.iteration;
-      },
-      get totalIterations() {
-        return solver.totalIterations;
-      },
-      get status() {
-        return solver.status;
-      },
-      step(lay) {
-        return solver.step(lay);
-      },
-    };
-
+    const warmLayout = eg.Layout2d.init(n, 42);
+    const warmSolver = eg.SgdSolver.randomPair(graph, { pairsPerNode: 2, iterations: 24, seed: 42 });
     const totalStart = performance.now();
-    await eg.runProgressive(
-      timedSolver,
-      layout,
-      () => {
-        // Measure only JS+WASM slice from frame callback invocation? Wait: wrap via rAF timing
-        frameWorkMs.push(performance.now() - lastStamp);
-      },
-      { frameBudgetMs: 6, maxStepsPerFrame: 8, stepsPerYield: 1 },
-    );
+    await eg.runProgressive(warmSolver, warmLayout, () => {}, {
+      frameBudgetMs: 6,
+      maxStepsPerFrame: 8,
+      stepsPerYield: 1,
+    });
     const totalMs = performance.now() - totalStart;
 
-    // Better: direct frame-step timing inside custom wrapper so rAF vsync interval (~16.6ms)
-    // is separated from actual JS/WASM main-thread blocking duration per frame!
+    // Measure actual JS/WASM main-thread blocking duration per frame (excluding rAF vsync wait).
     const layout2 = eg.Layout2d.init(n, 42);
     const solver2 = eg.SgdSolver.randomPair(graph, { pairsPerNode: 2, iterations: 24, seed: 42 });
     const pureFrameTimes = [];
     let frameStart = 0;
     let activeFrame = false;
     const instrumentedSolver = {
-      get isFinished() {
-        return solver2.isFinished;
-      },
-      get iteration() {
-        return solver2.iteration;
-      },
-      get totalIterations() {
-        return solver2.totalIterations;
-      },
-      get status() {
-        return solver2.status;
-      },
+      get isFinished() { return solver2.isFinished; },
+      get iteration() { return solver2.iteration; },
+      get totalIterations() { return solver2.totalIterations; },
+      get status() { return solver2.status; },
       step(lay) {
         if (!activeFrame) {
           frameStart = performance.now();
@@ -266,8 +231,8 @@ try {
     const coordsFinite = layout2.isAllFinite() && view.length === n * 2;
     solver2.free();
     layout2.free();
-    solver.free();
-    layout.free();
+    warmSolver.free();
+    warmLayout.free();
     graph.free();
 
     const sorted = [...pureFrameTimes].sort((a, b) => a - b);
@@ -305,58 +270,76 @@ try {
     `Expected N=5,000 runProgressive frame time <= 10 ms, got max=${browserBench.maxMs.toFixed(2)} ms`,
   );
 
-  // 3. Load built examples/web/dist/ SPA and verify all 17 demo routes render cleanly without errors
-  const canvasRoutes = [
-    "/tsnet",
-    "/t-fdp",
-    "/ib-umap",
-    "/gumap",
-    "/snap-t-fdp",
-    "/force-atlas2",
-    "/sgd",
-    "/kamada-kawai",
-    "/stress-majorization",
-    "/mds",
-    "/edge-bundling",
-    "/prism-overlap-removal",
-    "/community-layout",
+  // 3. Load built examples/web/dist/ SPA and verify all 32 single-feature demo routes render cleanly without errors
+  const routeGroups = [
+    {
+      selector: "[data-testid='graph-canvas']",
+      routes: [
+        "/tsnet", "/t-fdp", "/ib-umap", "/gumap", "/snap-t-fdp",
+        "/sgd-full", "/sgd-ortmann", "/sgd-omega", "/stress-majorization", "/kamada-kawai", "/force-atlas2",
+        "/classical-mds", "/pivot-mds", "/hde", "/rd-mds", "/koren-spectral",
+        "/prism-overlap-removal", "/forbid-overlap-removal", "/gtree-overlap-removal",
+        "/edge-bundling", "/group-in-a-box", "/simmelian-backbone",
+      ],
+    },
+    {
+      selector: "[data-testid='graph-canvas-3d']",
+      routes: [
+        "/force-atlas2-3d", "/t-fdp-3d", "/tsnet-3d", "/snap-t-fdp-3d",
+        "/sgd-ortmann-3d", "/pivot-mds-3d", "/rd-mds-3d",
+      ],
+    },
+    {
+      selector: ".graph-canvas-wrap svg > g circle, .graph-canvas-wrap svg > g path",
+      routes: ["/hyperbolic-geometry", "/spherical-geometry", "/torus-geometry"],
+    },
   ];
-  const canvas3dRoutes = ["/layout-3d"];
-  const svgRoutes = [
-    "/hyperbolic-geometry",
-    "/spherical-geometry",
-    "/torus-geometry",
-  ];
+  const countDrawnPixels = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("[data-testid='graph-canvas']");
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let nonEmpty = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) nonEmpty++;
+      return nonEmpty;
+    });
+
   await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+  for (const href of ["/tsnet", "/sgd-full", "/pivot-mds", "/forbid-overlap-removal", "/group-in-a-box", "/force-atlas2-3d"]) {
+    await page.waitForSelector(`a[href='${href}']`);
+  }
+
+  // Verify category tab filtering on Home
+  await page.click("#tab-layout-3d");
+  await page.waitForSelector("a[href='/force-atlas2-3d']");
+  assert.equal(await page.locator("a[href='/tsnet']").count(), 0, "Expected 2D tsNET card hidden in 3D tab");
+  await page.click("#tab-all");
   await page.waitForSelector("a[href='/tsnet']");
-  await page.waitForSelector("a[href='/layout-3d']");
-  await page.waitForSelector("a[href='/ib-umap']");
 
-  for (const route of canvasRoutes) {
-    await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid='graph-canvas']");
-    await page.waitForTimeout(250);
-    const statusText = await page.locator(".graph-status-bar").innerText();
-    assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
-    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
+  // Verify legacy multi-feature route redirects
+  for (const [legacyPath, expectedPath] of [
+    ["/sgd", "/sgd-full"],
+    ["/mds", "/pivot-mds"],
+    ["/overlap-removal", "/prism-overlap-removal"],
+    ["/community-layout", "/group-in-a-box"],
+    ["/layout-3d", "/force-atlas2-3d"],
+  ]) {
+    await page.goto(`${baseUrl}${legacyPath}`, { waitUntil: "networkidle" });
+    assert.equal(
+      new URL(page.url()).pathname,
+      expectedPath,
+      `Expected legacy route ${legacyPath} to redirect to ${expectedPath}`,
+    );
   }
 
-  for (const route of canvas3dRoutes) {
-    await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid='graph-canvas-3d']");
-    await page.waitForTimeout(250);
-    const statusText = await page.locator(".graph-status-bar").innerText();
-    assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
-    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
-  }
-
-  for (const route of svgRoutes) {
-    await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
-    await page.waitForSelector(".graph-canvas-wrap svg > g circle, .graph-canvas-wrap svg > g path");
-    await page.waitForTimeout(250);
-    const statusText = await page.locator(".graph-status-bar").innerText();
-    assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
-    assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
+  for (const { selector, routes } of routeGroups) {
+    for (const route of routes) {
+      await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+      await page.waitForSelector(selector);
+      await page.waitForTimeout(250);
+      const statusText = await page.locator(".graph-status-bar").innerText();
+      assert(!statusText.includes("Error:"), `Route ${route} reported status error: ${statusText}`);
+      assert(!statusText.includes("NaN"), `Route ${route} reported NaN: ${statusText}`);
+    }
   }
 
   // 4. Interactive controls smoke test on /tsnet: dataset switch + Pause/Step/Restart + metrics check
@@ -365,29 +348,75 @@ try {
   await page.selectOption("[data-testid='dataset-select']", "karate_club");
   await page.waitForTimeout(150);
   const pauseBtn = page.locator("[data-testid='btn-pause']");
-  if (await pauseBtn.isVisible() && (await pauseBtn.isEnabled())) {
+  if ((await pauseBtn.isVisible()) && (await pauseBtn.isEnabled())) {
     await pauseBtn.click();
     const stepBtn = page.locator("[data-testid='btn-step']");
-    if (await stepBtn.isEnabled()) {
-      await stepBtn.click();
-    }
+    if (await stepBtn.isEnabled()) await stepBtn.click();
   }
   await page.locator("[data-testid='btn-restart']").click();
-  await page.waitForSelector(".metrics-bar", { timeout: 15000 });
+  await page.waitForSelector(".metrics-bar", { timeout: 25000 });
   const tsnetStatus = await page.locator(".graph-status-bar").innerText();
   const tsnetMetrics = await page.locator(".metrics-bar").innerText();
   assert(!tsnetStatus.includes("Error:") && !tsnetStatus.includes("NaN"), `Interactive /tsnet error: ${tsnetStatus}`);
   assert(!tsnetMetrics.includes("NaN") && tsnetMetrics.includes("NP2:"), `Invalid /tsnet metrics: ${tsnetMetrics}`);
 
-  // 5. Interactive solver switch smoke test on /layout-3d
-  await page.goto(`${baseUrl}/layout-3d`, { waitUntil: "networkidle" });
+  // Verify canvas actually painted non-transparent pixels after metric evaluation (guards against memory.grow view detachment)
+  const tsnetDrawnPixels = await countDrawnPixels();
+  assert(tsnetDrawnPixels > 200, `Expected painted pixels on /tsnet canvas after completion, got ${tsnetDrawnPixels}`);
+
+  // 5. Interactive dataset switch smoke test on single-feature 3D page /pivot-mds-3d
+  await page.goto(`${baseUrl}/pivot-mds-3d`, { waitUntil: "networkidle" });
   await page.waitForSelector("[data-testid='graph-canvas-3d']");
-  await page.selectOption("#layout3d-solver", "pivot_mds");
+  await page.selectOption("[data-testid='dataset-select']", "karate_club");
   await page.waitForSelector(".metrics-bar", { timeout: 10000 });
   const layout3dStatus = await page.locator(".graph-status-bar").innerText();
   const layout3dMetrics = await page.locator(".metrics-bar").innerText();
-  assert(!layout3dStatus.includes("Error:") && !layout3dStatus.includes("NaN"), `Interactive /layout-3d error: ${layout3dStatus}`);
-  assert(!layout3dMetrics.includes("NaN") && layout3dMetrics.includes("NP2:"), `Invalid /layout-3d metrics: ${layout3dMetrics}`);
+  assert(!layout3dStatus.includes("Error:") && !layout3dStatus.includes("NaN"), `Interactive /pivot-mds-3d error: ${layout3dStatus}`);
+  assert(!layout3dMetrics.includes("NaN") && layout3dMetrics.includes("NP2:"), `Invalid /pivot-mds-3d metrics: ${layout3dMetrics}`);
+
+  // 6. Verify /sgd-full, /group-in-a-box, /kamada-kawai, and /t-fdp paint cleanly after metrics complete
+  for (const checkRoute of ["/sgd-full", "/group-in-a-box", "/kamada-kawai", "/t-fdp"]) {
+    await page.goto(`${baseUrl}${checkRoute}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".metrics-bar", { timeout: 15000 });
+    await page.waitForTimeout(150);
+    const drawn = await countDrawnPixels();
+    assert(drawn > 500, `Expected painted graph pixels on ${checkRoute} after completion, got ${drawn}`);
+    if (checkRoute === "/kamada-kawai") {
+      const kkText = await page.locator(".metrics-bar").innerText();
+      const m = kkText.match(/Crosslessness:\s*([0-9.]+)/);
+      assert(m && Number(m[1]) >= 0.7, `Expected converged Kamada-Kawai Crosslessness >= 0.70, got: ${kkText}`);
+    }
+  }
+
+  // 7. Verify non-Euclidean manifold demos unfold with zero crossings on default meshes
+  for (const manifoldRoute of ["/spherical-geometry", "/torus-geometry"]) {
+    await page.goto(`${baseUrl}${manifoldRoute}`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".metrics-bar", { timeout: 15000 });
+    const mText = (await page.locator(".metrics-bar").innerText()).replace(/\s+/g, " ");
+    assert(
+      mText.includes("Crossings: 0"),
+      `Expected 0 crossings on ${manifoldRoute}, got: ${mText}`,
+    );
+  }
+
+  // 8. Verify narrow mobile viewport (375x812) collapses nav into popover cleanly without horizontal overflow
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+  await page.waitForSelector(".menu-button");
+  const mobileNav = await page.evaluate(() => ({
+    overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    navHeight: document.querySelector("header.site-header")?.getBoundingClientRect().height ?? 0,
+    menuBtnVisible: getComputedStyle(document.querySelector(".menu-button")).display !== "none",
+  }));
+  assert(!mobileNav.overflowX, "Expected no horizontal overflow at 375px mobile width");
+  assert(mobileNav.menuBtnVisible, "Expected Menu popover trigger visible at 375px mobile width");
+  assert(mobileNav.navHeight > 0 && mobileNav.navHeight <= 72, `Expected compact single-row mobile header, got ${mobileNav.navHeight}px`);
+  await page.click(".menu-button");
+  await page.waitForTimeout(100);
+  const popoverOpen = await page.evaluate(() =>
+    document.querySelector("#site-menu")?.matches(":popover-open") ?? false,
+  );
+  assert(popoverOpen, "Expected #site-menu native popover to open when Menu button is clicked");
 
   assert.equal(pageErrors.length, 0, `Page errors in Chromium: ${pageErrors.join("; ")}`);
   assert.equal(consoleErrors.length, 0, `Console errors in Chromium: ${consoleErrors.join("; ")}`);

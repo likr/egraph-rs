@@ -1,3 +1,8 @@
+:root {
+  --accent: #0077b6;
+  --accent-focus: #005b8f;
+}
+
 html,
 body {
   margin: 0;
@@ -5,6 +10,295 @@ body {
   background: #f7f9fc;
 }
 
+/* Responsive site navigation (modern-web-guidance: navbar) */
+.site-header {
+  background: var(--accent-focus);
+  color: #ffffff;
+  border-block-end: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.site-header.is-measuring,
+.site-header.is-measuring * {
+  transition: none !important;
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 3.25rem;
+  padding-inline: 1rem;
+}
+
+.site-header-inner > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.site-logo {
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 1.05rem;
+  padding-block: 0.4rem;
+}
+
+.site-logo strong {
+  color: #ffffff;
+}
+
+.site-logo:hover,
+.site-logo:focus-visible {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+}
+
+.menu-button {
+  anchor-name: --menu-button;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.menu-button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.menu-button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.site-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0.4rem;
+  position: fixed;
+  inset: auto;
+  inset-block-start: 3.5rem;
+  inset-block-start: anchor(--menu-button bottom);
+  inset-inline-end: 1rem;
+  inline-size: min(80dvw, 18rem);
+  max-inline-size: calc(100dvw - 2rem);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - 5rem);
+  margin-block-start: 0.4rem;
+  overflow: auto;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #d5dde7;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+
+.site-menu .site-nav-link {
+  position: relative;
+  display: block;
+  padding: 0.6rem 0.85rem;
+  color: #1f2937;
+  text-decoration: none;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.site-menu .site-nav-link:hover {
+  background: #eef4fa;
+  color: var(--accent-focus);
+}
+
+.site-menu .site-nav-link:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: -2px;
+}
+
+.site-menu .site-nav-link[aria-current="page"] {
+  color: var(--accent-focus);
+  font-weight: 700;
+}
+
+.site-menu .site-nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.85rem 0.25rem;
+  border-block-end: 3px solid currentColor;
+}
+
+.site-header.is-wide .menu-button {
+  display: none;
+}
+
+.site-header.is-wide .site-menu {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: auto;
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.site-header.is-wide .site-menu::backdrop {
+  display: none;
+}
+
+.site-header.is-wide .site-menu .site-nav-link {
+  color: #ffffff;
+  padding: 0.65rem 0.75rem;
+  border-radius: 4px;
+}
+
+.site-header.is-wide .site-menu .site-nav-link:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.site-header.is-wide .site-menu .site-nav-link:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+.site-header.is-wide .site-menu .site-nav-link[aria-current="page"] {
+  color: #ffffff;
+}
+
+.site-header.is-wide .site-menu .site-nav-link[aria-current="page"]::after {
+  inset: auto 0.55rem 0.2rem;
+  border-block-end: 3px solid currentColor;
+}
+
+@media (forced-colors: active) {
+  .site-menu .site-nav-link[aria-current="page"]::after {
+    border-block-end: 3px solid CanvasText;
+  }
+}
+
+/* Single-row scrollable category tabs (modern-web-guidance: tabs) */
+.category-tabs-wrap {
+  border-block-end: 1px solid #dce3ec;
+}
+
+.category-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.25rem;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: none;
+}
+
+.category-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.category-tab {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #4a5568;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.category-tab:hover {
+  color: #1a202c;
+}
+
+.category-tab:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.category-tab[aria-selected="true"] {
+  color: var(--accent);
+}
+
+.category-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--accent);
+}
+
+/* Demo header & unified citation */
+.demo-citation {
+  line-height: 1.45;
+}
+
+/* Semantic cards with stretched heading link (modern-web-guidance: card) */
+.demo-card {
+  position: relative;
+  height: 100%;
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.demo-card-title a.card-link {
+  color: #1f2937;
+  text-decoration: none;
+}
+
+.demo-card-title a.card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.demo-card-title a.card-link:focus-visible {
+  outline: none;
+}
+
+.demo-card:has(a.card-link:focus-visible) {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
+}
+
+.demo-card:has(a.card-link:hover) {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  transform: translateY(-1px);
+}
+
+.demo-card:has(a.card-link:hover) .demo-card-title a.card-link {
+  color: var(--accent);
+}
+
+.demo-card .tags {
+  margin-top: auto;
+}
+
+/* Graph canvas & controls */
 .graph-canvas-wrap {
   position: relative;
   width: 100%;
@@ -75,14 +369,4 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 100px;
-}
-
-.demo-card {
-  height: 100%;
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.demo-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  transform: translateY(-1px);
 }

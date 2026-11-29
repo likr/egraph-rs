@@ -6,8 +6,10 @@ import {
   SgdSolver,
   SolverStatus,
   TargetKind,
+  allPairsBfs,
   runProgressive,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { computePublishedMetrics, getDatasetOptions, loadGraph } from "../graphUtils";
@@ -16,8 +18,8 @@ export function ExampleSphericalGeometry() {
   const svgRef = useRef(null);
   const stateRef = useRef({ graph: null, manifold: null, solver: null, ac: null, loaded: null, t0: 0 });
   const [dataset, setDataset] = useState("spherical_icosphere");
-  const [iterations, setIterations] = useState(80);
-  const [seed, setSeed] = useState(4);
+  const [iterations, setIterations] = useState(100);
+  const [seed, setSeed] = useState(42);
   const [restartNonce, setRestartNonce] = useState(0);
   const [rotate, setRotate] = useState([0, 0]);
   const [scene, setScene] = useState({ nodes: [], links: [] });
@@ -101,18 +103,47 @@ export function ExampleSphericalGeometry() {
           loaded.graph.free();
           return;
         }
-        const manifold = ManifoldLayout2d.spherical(loaded.numNodes);
-        for (let i = 0; i < loaded.numNodes; i++) {
-          const lon = (2 * Math.PI * i) / loaded.numNodes;
-          const colat = Math.PI * (0.25 + 0.5 * ((i % 7) / 7));
-          manifold.setPoint(i, lon, colat);
+        // Scale target shortest-path distances so the graph diameter fits the unit sphere diameter pi.
+        const n = loaded.numNodes;
+        const bfs = allPairsBfs(loaded.graph);
+        let maxDist = 0;
+        for (let i = 0; i < bfs.length; i++) {
+          if (Number.isFinite(bfs[i]) && bfs[i] > maxDist) maxDist = bfs[i];
         }
-        const solver = SgdSolver.full(loaded.graph, {
-          target: TargetKind.Manifold2d,
-          iterations,
-          eps: 0.1,
-          seed,
-        });
+        const scale = maxDist > 0 ? Math.PI / maxDist : 0.5;
+        const pairCount = (n * (n - 1)) / 2;
+        const src = new Uint32Array(pairCount);
+        const tgt = new Uint32Array(pairCount);
+        const dij = new Float32Array(pairCount);
+        const wij = new Float32Array(pairCount);
+        let p = 0;
+        for (let i = 0; i < n; i++) {
+          const row = i * n;
+          for (let j = i + 1; j < n; j++) {
+            const rawD = bfs[row + j];
+            if (!Number.isFinite(rawD) || rawD <= 0) continue;
+            const d = rawD * scale;
+            src[p] = i;
+            tgt[p] = j;
+            dij[p] = d;
+            wij[p] = 1.0 / Math.max(d, 1e-3) ** 2;
+            p++;
+          }
+        }
+        const manifold = ManifoldLayout2d.init(ManifoldKind.Spherical, n, { seed });
+        const solver = SgdSolver.fromPairs(
+          n,
+          src.subarray(0, p),
+          tgt.subarray(0, p),
+          dij.subarray(0, p),
+          {
+            wij: wij.subarray(0, p),
+            target: TargetKind.Manifold2d,
+            iterations,
+            eps: 0.1,
+            seed,
+          },
+        );
         const st = stateRef.current;
         st.graph = loaded.graph;
         st.manifold = manifold;
@@ -194,9 +225,10 @@ export function ExampleSphericalGeometry() {
   return (
     <div>
       <DemoHeader
-        title="Spherical S2 Manifold"
+        title="Spherical S² Manifold"
         targetTag="TargetKind.Manifold2d"
-        citation="Riemannian S2 Geodesic SGD; Drag globe to rotate"
+        hint="Drag globe to rotate"
+        citation={CITATIONS.sphericalS2.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

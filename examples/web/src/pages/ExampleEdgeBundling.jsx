@@ -7,6 +7,7 @@ import {
   SolverStatus,
   TargetKind,
 } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -98,7 +99,7 @@ export function ExampleEdgeBundling() {
       <DemoHeader
         title="Force-Directed Edge Bundling (FDEB)"
         targetTag="EdgePolylines"
-        citation="Holten & Van Wijk (2009), CGF"
+        citation={CITATIONS.edgeBundling.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}

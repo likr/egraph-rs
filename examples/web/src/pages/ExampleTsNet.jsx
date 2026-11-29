@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { PivotMds, SolverStatus, TargetKind, TsNetBackend, TsNetSolver } from "egraph";
+import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
 import { GraphCanvas } from "../components/GraphCanvas";
@@ -89,7 +90,7 @@ export function ExampleTsNet() {
       <DemoHeader
         title="tsNET (Partial-BFS k-NN)"
         targetTag="TargetKind.Layout2d"
-        citation="Kruiger et al. (2017); Linderman et al. (2019); Meidiana et al. (2025)"
+        citation={CITATIONS.tsnet.full}
         status={status}
         metrics={metrics}
         elapsedMs={elapsedMs}
