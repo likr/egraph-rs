@@ -19,7 +19,7 @@ This document consolidates the project overview, requirements, and product goals
 - **Algorithms**: Support layout techniques, layering, community detection, edge-bundling, and triangulation.
 - **Geometry**: Draw in Euclidean (2D/nD), Spherical, Hyperbolic, and Torus spaces.
 - **Language Integration**: Maintain PyO3 bindings for Python and wasm-bindgen bindings for WebAssembly/JavaScript.
-- **Modularity**: Implement a modular crate-based workspace design (27 modern `egraph*` crates across 45 total workspace crates).
+- **Modularity**: Implement a modular 28-crate workspace design (`24` publishable library crates plus `4` non-publishable `egraph-ffi`, `egraph-cli`, `egraph-python`, and `egraph-wasm` crates).
 
 ## User Experience Goals
 

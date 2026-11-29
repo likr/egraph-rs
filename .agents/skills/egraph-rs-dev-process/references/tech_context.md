@@ -12,7 +12,7 @@ This reference document outlines the technical environment, folder architecture,
 
 ### Key Directories
 - `crates/` — 28 workspace crates (`24` publishable + `4` `publish = false`: `egraph-ffi`, `egraph-python`, `egraph-wasm`, `egraph-cli`).
-- `scripts/` — Worktree, venv, invariant-check, tiered verification (`verify.sh`, `verify_helpers.py`), and cross-target parity harness (`parity_harness.py`, `parity/*.py` 30 modules) scripts.
+- `scripts/` — Worktree, venv, invariant-check, tiered verification (`verify.sh`, `verify_helpers.py`), and cross-target parity harness (`parity_harness.py`, `parity/*.py` 38 modules) scripts.
 - `docs/` — API freeze spec, migration guide, and archived plans (`docs/V6_API_FREEZE_SPEC.md`, `docs/MIGRATION_V6.md`, `docs/archive/`).
 - `examples/web/` — JavaScript/ESM Vite interactive examples and datasets (`examples/web/dataset/`).
 - `.agents/` — Workspace knowledge index (`AGENTS.md`) and agent skills (`skills/*`).
