@@ -30,7 +30,8 @@ pub(super) struct StreamingState<S: Scalar> {
 /// (*"Graph Drawing by Stochastic Gradient Descent"*, *IEEE TVCG* 2019), and additionally
 /// supports Ortmann, Klimenta, and Brandes (*"A Sparse Stress Model"*, GD 2016) sparse stress
 /// (`ortmann_sparse_stress`, `ortmann_sparse_stress_from_pivots`), Onoue (*"Graph Drawing Stress
-/// Model with Resistance Distances"*, `arXiv:2512.21901`, 2025) spectral-distance SGD (`omega`),
+/// Model with Resistance Distances"*, *IEEE TVCG* 32(6), 4710–4719, 2026) random-pair and
+/// resistance-distance SGD (`random_pair`, `omega`),
 /// 3-tier sparse barrier schedules (`sparse_barrier_dog`, `sparse_barrier_from_landmarks`),
 /// cache-blocked L2-resident shuffling, streaming negative sampling, and zero-copy
 /// [`SgdPairBuffer`] construction.

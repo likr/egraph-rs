@@ -144,8 +144,8 @@ impl<W> Clone for RdMdsSource<'_, W> {
 /// with `eig_eps` guarding, and [`RdMds::from_eigenpairs`] accepts precomputed eigenpairs from
 /// external or shift-invert solvers (such as [`egraph_linalg::smallest_eigenpairs_from_inverse_operator`]).
 ///
-/// Reference: Onoue, Y. (2025), *"Graph Drawing Stress Model with Resistance Distances"*,
-/// `arXiv:2512.21901` (Algorithms 1–2).
+/// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
+/// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719 (Algorithms 1–2).
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct RdMds<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {

@@ -365,6 +365,9 @@ impl<L: RiemannianLayout> SgdSolver<L> {
 
     /// Constructs a random-pair sparse SGD solver combining all 1-hop edges with up to
     /// `pairs_per_node` sampled node pairs per vertex using exact shortest-path distances.
+    ///
+    /// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
+    /// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
     pub fn random_pair<W: EdgeWeight>(
         graph: &CsrGraph<W>,
         pairs_per_node: usize,
@@ -383,8 +386,8 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Constructs an Omega SGD solver using Euclidean distances in a precomputed row-major
     /// `(num_nodes, dims)` spectral embedding for all 1-hop edges and `k` random partners per node.
     ///
-    /// Reference: Onoue, Y. (2025), *"Graph Drawing Stress Model with Resistance Distances"*,
-    /// `arXiv:2512.21901`.
+    /// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
+    /// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
     pub fn omega<W>(
         graph: &CsrGraph<W>,
         embedding_flat: &[f64],

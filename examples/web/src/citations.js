@@ -35,8 +35,8 @@ export const CITATIONS = {
     full: 'Ortmann, M., Klimenta, M., & Brandes, U. (2016). "A Sparse Stress Model." Graph Drawing and Network Visualization (GD 2016), LNCS 9801, 18–32.',
   },
   sgdOmega: {
-    short: "Onoue (2025)",
-    full: 'Onoue, Y. (2025). "Graph Drawing Stress Model with Resistance Distances." arXiv:2512.21901.',
+    short: "Onoue (2026)",
+    full: 'Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." IEEE Transactions on Visualization and Computer Graphics, 32(6), 4710–4719.',
   },
   kamadaKawai: {
     short: "Kamada & Kawai (1989)",
@@ -59,8 +59,8 @@ export const CITATIONS = {
     full: 'Harel, D., & Koren, Y. (2004). "Graph Drawing by High-Dimensional Embedding." Journal of Graph Algorithms and Applications, 8(2), 195–214.',
   },
   rdMds: {
-    short: "Onoue (2025)",
-    full: 'Onoue, Y. (2025). "Graph Drawing Stress Model with Resistance Distances." arXiv:2512.21901.',
+    short: "Onoue (2026)",
+    full: 'Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." IEEE Transactions on Visualization and Computer Graphics, 32(6), 4710–4719.',
   },
   korenSpectral: {
     short: "Koren (2005)",

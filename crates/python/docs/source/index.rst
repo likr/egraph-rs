@@ -33,10 +33,10 @@ Choosing an Algorithm
      - Recommended Algorithms
      - Where to Learn
    * - Fast algebraic / spectral initialization
-     - ``PivotMds`` (Brandes & Pich, 2006), ``ClassicalMds`` (Torgerson, 1952), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2025), ``KorenSpectral`` (Koren, 2005)
+     - ``PivotMds`` (Brandes & Pich, 2006), ``ClassicalMds`` (Torgerson, 1952), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2026), ``KorenSpectral`` (Koren, 2005)
      - :doc:`tutorial/02_initialization_and_stress_layouts`
    * - Global distance & stress preservation
-     - ``StressMajorizationSolver`` (Gansner et al., 2004), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), ``SgdSolver`` (``full`` and ``random_pair``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``omega``, Onoue, 2025)
+     - ``StressMajorizationSolver`` (Gansner et al., 2004), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), ``SgdSolver`` (``full``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``random_pair`` and ``omega``, Onoue, 2026)
      - :doc:`tutorial/02_initialization_and_stress_layouts`
    * - Local neighborhood preservation at scale
      - ``TsNetSolver`` (Kruiger et al., 2017; Meidiana et al., 2025), ``TFdpSolver`` (Zhong et al., 2024), ``IbUmapSolver`` (Chen et al., 2026), ``GuMapSolver`` (Meidiana & Hong, 2025), ``SnapTFdpSolver`` (Chen et al., 2026), ``LargeVisSolver`` (Tang et al., 2016), ``DrGraphSolver`` (Zhu et al., 2021), ``GraphCneSolver`` (Böhm et al., 2022; Böhm et al., 2025)

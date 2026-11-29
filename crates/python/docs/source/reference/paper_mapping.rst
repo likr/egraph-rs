@@ -29,7 +29,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``SgdSolver::random_pair``
      - ``SgdSolver.random_pair``
      - ``SgdSolver.randomPair``
-     - Zheng, J. X., Pawar, S., & Goodman, D. F. M. (2019). "Graph Drawing by Stochastic Gradient Descent." *IEEE Transactions on Visualization and Computer Graphics*, 25(9), 2738–2748.
+     - Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
    * - Ortmann Sparse Stress SGD
      - ``SgdSolver::ortmann_sparse_stress``
      - ``SgdSolver.ortmann_sparse_stress``
@@ -39,7 +39,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``SgdSolver::omega``
      - ``SgdSolver.omega``
      - ``SgdSolver.omega``
-     - Onoue, Y. (2025). "Graph Drawing Stress Model with Resistance Distances." arXiv:2512.21901.
+     - Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
    * - Stress Majorization
      - ``StressMajorizationSolver``
      - ``StressMajorizationSolver``
@@ -222,7 +222,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``RdMds``
      - ``RdMds``
      - ``RdMds``
-     - Onoue, Y. (2025). "Graph Drawing Stress Model with Resistance Distances." arXiv:2512.21901.
+     - Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
    * - Koren Spectral Drawing
      - ``KorenSpectral``
      - ``KorenSpectral``
@@ -414,7 +414,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``compute_resistance_embedding``
      - ``compute_resistance_embedding``
      - ``computeResistanceEmbedding``
-     - Onoue, Y. (2025). "Graph Drawing Stress Model with Resistance Distances." arXiv:2512.21901.
+     - Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
    * - Effective Resistances (``JL`` + Foster)
      - ``compute_effective_resistances``
      - ``compute_effective_resistances``

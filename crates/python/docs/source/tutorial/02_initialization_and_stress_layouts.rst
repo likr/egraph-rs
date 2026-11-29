@@ -11,7 +11,7 @@ Coordinate Initialization (``LayoutGenerator``)
 * **Classical MDS** (:class:`egraph.ClassicalMds`, :func:`egraph.classical_mds_2d`): Exact all-pairs shortest-path MDS for small graphs (Torgerson, 1952).
 * **PivotMDS** (:class:`egraph.PivotMds`, :func:`egraph.pivot_mds_init`): Scalable landmark-based MDS using MaxMin shortest-path pivots (Brandes & Pich, 2006).
 * **High-Dimensional Embedding** (:class:`egraph.Hde`, :func:`egraph.hde`): Projects high-dimensional BFS distances onto principal axes (Harel & Koren, 2004).
-* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding derived from symmetric normalized Laplacian eigenpairs (Onoue, 2025).
+* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding derived from symmetric normalized Laplacian eigenpairs (Onoue, 2026).
 * **Koren Spectral Drawing** (:class:`egraph.KorenSpectral`, :func:`egraph.koren_spectral_init`): Degree-normalized Laplacian eigenvectors (Koren, 2005).
 
 .. testcode:: python
@@ -85,9 +85,9 @@ Stochastic Gradient Descent (``SgdSolver``)
 :class:`egraph.SgdSolver` provides four published SGD stress variants with configurable annealing schedules via :class:`egraph.SgdScheduleKind` (``Exponential``, ``Linear``, ``Quadratic``, ``Reciprocal``, ``Constant``, ``Squared``):
 
 * ``SgdSolver.full(graph, ...)``: Exact all-pairs shortest-path SGD (Zheng et al., 2019).
-* ``SgdSolver.random_pair(graph, pairs_per_node=..., ...)``: Sampled pair SGD for larger graphs.
+* ``SgdSolver.random_pair(graph, pairs_per_node=..., ...)``: Random-pair sparse stress SGD for larger graphs (Onoue, 2026).
 * ``SgdSolver.ortmann_sparse_stress(graph, pivot_strategy=..., ...)``: Sparse pivot-based stress with :class:`egraph.OrtmannPivotStrategy` (``KmeansSp``, ``MaxminRandomSp``, ``MaxminSp``) (Ortmann et al., 2016).
-* ``SgdSolver.omega(graph, embedding, k=..., ...)``: Resistance-distance stress guided by an ``RdMds`` spectral embedding (Onoue, 2025).
+* ``SgdSolver.omega(graph, embedding, k=..., ...)``: Resistance-distance stress guided by an ``RdMds`` spectral embedding (Onoue, 2026).
 
 .. testcode:: python
 
