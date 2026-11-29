@@ -1,7 +1,8 @@
 //! Hayashi et al. (1998) `PFS'` two-pass scan-line node overlap removal transform.
 //!
-//! Implements `PFS'` (*"Layout Adjustment and the Mental Map"*, Misue, Eades, Lai & Sugiyama;
-//! *"A Fast Algorithm for Overlap Removal"*, Hayashi, Inoue, Masuzawa & Fujiwara, GD '98)
+//! Implements `PFS'` (*"Layout Adjustment and the Mental Map"*, Misue, Eades, Lai & Sugiyama,
+//! 1995; *"A Layout Adjustment Problem for Disjoint Rectangles Preserving Orthogonal Order"*,
+//! Hayashi, Inoue, Masuzawa & Fujiwara, *Graph Drawing (GD 1998)*, LNCS 1547, 183–197)
 //! following the authoritative `agorajs/agora-pfsp` two-pass `horizontalScan` + `verticalScan`
 //! equations, augmented with:
 //! 1. Deterministic exact-coincident-point jitter (`dx == 0.0 && dy == 0.0`) bounded strictly

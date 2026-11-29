@@ -1,4 +1,4 @@
-//! Cooperative Gansner-Koren-North (2004) Stress Majorization layout solver bindings.
+//! Cooperative Gansner, Koren, & North (2005) Stress Majorization layout solver bindings.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
 use egraph::layout::{
@@ -22,7 +22,7 @@ use super::stress_majorization_inner::{
     resolve_stress_strategy_pair,
 };
 
-/// Cooperative Gansner-Koren-North (2004) Stress Majorization layout solver.
+/// Cooperative Gansner, Koren, & North (2005) Stress Majorization layout solver.
 #[pyclass(name = "StressMajorizationSolver", module = "egraph._core")]
 pub struct PyStressMajorizationSolver {
     inner: StressMajorizationInner,

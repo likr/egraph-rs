@@ -66,7 +66,7 @@ See also ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standal
      - Paper
    * - Multicriteria :math:`(\mathrm{SGD})^2`
      - Unimplemented
-     - ``Sgd2Solver`` is single-criterion preconditioned stress SGD; joint multi-criteria SGD is unimplemented.
+     - ``SgdSolver`` optimizes single-criterion distance stress; joint multi-criteria SGD is unimplemented.
      - Ahmed, R., De Luca, F., Devkota, S., Kobourov, S., & Li, M. (2022). "Multicriteria Scalable Graph Drawing via Stochastic Gradient Descent, (SGD)^2." *IEEE Transactions on Visualization and Computer Graphics*, 28(6), 2388–2399.
    * - Stress-Plus-X (``SPX``)
      - Unimplemented
@@ -130,7 +130,7 @@ See also ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standal
      - Amid, E., & Warmuth, M. K. (2022). "TriMap: Large-Scale Dimensionality Reduction Using Triplets." arXiv:1910.00204.
    * - PaCMAP Feature-Space Embedding
      - Unimplemented
-     - Feature-space near/mid-near/further pair sampling for tabular data is unimplemented (``PacmapGraphSolver`` is graph-based).
+     - Feature-space near/mid-near/further pair sampling and 3-phase dimensionality reduction for tabular data are unimplemented.
      - Wang, Y., Huang, H., Rudin, C., & Shaposhnik, Y. (2021). "Understanding How Dimension Reduction Tools Work: An Empirical Approach to Deciphering t-SNE, UMAP, TriMap, and PaCMAP for Data Visualization." *Journal of Machine Learning Research*, 22(201), 1–73.
    * - Local MDS
      - Unimplemented
@@ -188,9 +188,9 @@ See also ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standal
      - Unimplemented
      - Gosper-curve hierarchical map regions for clustered graphs are unimplemented.
      - Auber, D., Huet, C., Lambert, A., Renoust, B., Sallaberry, A., & Saulnier, A. (2013). "GosperMap: Using a Gosper Curve for Laying Out Hierarchical Data." *IEEE Transactions on Visualization and Computer Graphics*, 19(11), 1820–1832.
-   * - Enhanced Group-in-a-Box (``FD-GIB``, ``CD-GIB``)
-     - Unimplemented
-     - ``GroupInABoxSolver`` implements Rodrigues et al. (2011); Chaturvedi et al.'s ``CD-GIB`` / ``TR-GIB`` meta-layouts are unimplemented.
+   * - Enhanced Group-in-a-Box (``CD-GIB``)
+     - Partial
+     - ``GroupInABoxSolver`` implements squarified-treemap (``TR-GIB``) and force-directed (``FD-GIB``) modes; Chaturvedi et al.'s Croissant-Doughnut (``CD-GIB``) meta-layout is unimplemented.
      - Chaturvedi, S., Dunne, C., Ashktorab, Z., Zachariah, R., & Shneiderman, B. (2014). "Group-in-a-Box Meta-Layouts for Topological Clusters and Attribute-Based Groups: Space-Efficient Visualizations of Network Communities and Their Ties." *Computer Graphics Forum*, 33(8), 52–68.
    * - Shape-Faithful Graph Drawings
      - Unimplemented

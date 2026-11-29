@@ -1,6 +1,6 @@
 //! True Noack (2007/2009) LinLog and generalized $(a, r)$-PolyLog energy layout solver.
 //!
-//! Implements Noack's $(a, r)$ energy model (`noack2007_linlog`, `noack2009_modularity_layout`):
+//! Implements Noack's $(a, r)$ energy model (Noack, 2007; Noack, 2009):
 //! $$U_{(a, r)}(p) = \sum_{\{u,v\} \in E} w_{\{u,v\}} \frac{\|p_u - p_v\|^{a+1}}{a+1}
 //!     - \sum_{\{u,v\} \subset V} m_u m_v \frac{\|p_u - p_v\|^{r+1}}{r+1}
 //!     + U_{\text{grav}}(p)$$

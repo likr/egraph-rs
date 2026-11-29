@@ -159,7 +159,7 @@ impl PyGibBox {
     }
 }
 
-/// Cooperative Group-in-a-Box (`TR-GIB` / `FD-GIB`, Rodrigues et al., 2011) clustered graph layout solver.
+/// Cooperative Group-in-a-Box (`TR-GIB`, Rodrigues et al., 2011; `FD-GIB`, Chaturvedi et al., 2014) clustered graph layout solver.
 ///
 /// Partitions the canvas into cluster boxes and runs intra-cluster layouts cooperatively across
 /// both `Dtype.Float64` and `Dtype.Float32` `Layout2d` while releasing the Python GIL.

@@ -8,7 +8,7 @@ pub enum GibBoxLayoutMode {
     /// Rodrigues et al. (2011) `TR-GIB`: Bruls et al. (2000) squarified treemap partitioning.
     #[default]
     SquarifiedTreemap,
-    /// `FD-GIB`: force-directed inter-cluster box placement followed by strict overlap removal.
+    /// Chaturvedi et al. (2014) `FD-GIB`: force-directed inter-cluster box placement followed by strict overlap removal.
     ForceDirected,
 }
 

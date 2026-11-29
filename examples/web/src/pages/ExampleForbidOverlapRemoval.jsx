@@ -4,13 +4,12 @@ import { CITATIONS } from "../citations";
 import { OverlapRemovalPage } from "../components/OverlapRemovalPage";
 
 const FORBID_VARIANTS = [
-  { value: ForbidVariant.SparseForbid, label: "SparseForbid" },
   { value: ForbidVariant.Forbid, label: "Forbid" },
   { value: ForbidVariant.ForbidPrime, label: "ForbidPrime" },
 ];
 
 export function ExampleForbidOverlapRemoval() {
-  const [variant, setVariant] = useState(ForbidVariant.SparseForbid);
+  const [variant, setVariant] = useState(ForbidVariant.Forbid);
 
   const createSolver = useCallback(
     ({ radii, padding, seed }) =>

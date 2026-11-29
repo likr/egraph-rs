@@ -46,7 +46,7 @@ Choosing an Algorithm
      - ``ForceAtlas2Solver`` (Jacomy et al., 2014), ``YifanHuSolver`` (Hu, 2005), ``FruchtermanReingoldSolver`` (Fruchterman & Reingold, 1991), ``LinLogSolver`` (Noack, 2007), ``GemSolver`` (Frick et al., 1995), ``GripSolver`` (Gajer & Kobourov, 2002)
      - :doc:`tutorial/03_force_and_neighborhood_layouts`
    * - Communities, backbones & DAGs
-     - ``leiden_communities`` (Traag et al., 2019), ``louvain_communities`` (Blondel et al., 2008), ``GroupInABoxSolver`` (Rodrigues et al., 2011), ``BackboneSolver`` (Nocaj et al., 2015), ``SelLayoutSolver`` (Xue et al., 2025), ``ClusterRefineSolver`` (Cai et al., 2024), DAG layering & VPSC
+     - ``leiden_communities`` (Traag et al., 2019), ``louvain_communities`` (Blondel et al., 2008), ``GroupInABoxSolver`` (Rodrigues et al., 2011; Chaturvedi et al., 2014), ``BackboneSolver`` (Nocaj et al., 2015), ``SelLayoutSolver`` (Xue et al., 2025), ``ClusterRefineSolver`` (Cai et al., 2024), DAG layering & VPSC
      - :doc:`tutorial/04_multilevel_community_and_constrained_layouts`
    * - 3D, :math:`N`-D & non-Euclidean spaces
      - ``Layout3d`` + ``ArenaOctree3d``, ``LayoutNd``, ``ManifoldLayout2d`` (Poincaré, Lorentz, spherical :math:`S^2`, flat 2D torus)

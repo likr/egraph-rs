@@ -21,7 +21,7 @@ Summary of Key Changes
 
 3. **Overlap Removal**: ``OverwrapRemoval`` -> ``PrismOverlapRemoval``, ``GTreeOverlapRemoval``, ``ForbidOverlapRemoval`` & ``PfsPrimeOverlapRemoval``
 
-   Replace legacy ``OverwrapRemoval`` with :class:`egraph.PrismOverlapRemoval` (``from_radii`` or rectangular ``half_widths`` / ``half_heights``), :class:`egraph.GTreeOverlapRemoval`, :class:`egraph.ForbidOverlapRemoval` (default ``variant=eg.ForbidVariant.SparseForbid``), and :class:`egraph.PfsPrimeOverlapRemoval` (``.apply(layout)``), and evaluate fidelity with :func:`egraph.prism_distortion` or :func:`egraph.nor_metrics`.
+   Replace legacy ``OverwrapRemoval`` with :class:`egraph.PrismOverlapRemoval` (``from_radii`` or rectangular ``half_widths`` / ``half_heights``), :class:`egraph.GTreeOverlapRemoval`, :class:`egraph.ForbidOverlapRemoval`, and :class:`egraph.PfsPrimeOverlapRemoval` (``.apply(layout)``), and evaluate fidelity with :func:`egraph.prism_distortion` or :func:`egraph.nor_metrics`.
 
 4. **Unified tsNET**: ``TsNet`` / ``BhTsNet`` / ``FitTsNet`` / ``LTsNet`` -> ``TsNetSolver``
 

@@ -180,12 +180,17 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``SelLayoutSolver``
      - ``SelLayoutSolver``
      - ``SelLayoutSolver``
-     - Xue, M., Chen, L., Wei, C., Hou, S., Cui, L., Deussen, O., & Wang, Y. (2025). "Structural Entropy Based Visualization of Social Networks." *Computer Graphics Forum* (Pacific Graphics 2025).
-   * - Group-in-a-Box
-     - ``GroupInABoxSolver``
-     - ``GroupInABoxSolver``
-     - ``GroupInABoxSolver``
+     - Xue, M., Chen, L., Wei, C., Hou, S., Cui, L., Deussen, O., & Wang, Y. (2025). "Structural Entropy Based Visualization of Social Networks." *Pacific Graphics 2025 Conference Papers*, Eurographics Association.
+   * - Group-in-a-Box (Squarified Treemap, ``TR-GIB``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode::SquarifiedTreemap``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode.SquarifiedTreemap``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode.SquarifiedTreemap``)
      - Rodrigues, E. M., Milić-Frayling, N., Smith, M. A., Shneiderman, B., & Hansen, D. L. (2011). "Group-in-a-Box Layout for Multi-Faceted Analysis of Communities." *IEEE International Conference on Social Computing (SocialCom 2011)*, 354–361.
+   * - Group-in-a-Box (Force-Directed, ``FD-GIB``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode::ForceDirected``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode.ForceDirected``)
+     - ``GroupInABoxSolver`` (``GibBoxLayoutMode.ForceDirected``)
+     - Chaturvedi, S., Dunne, C., Ashktorab, Z., Zachariah, R., & Shneiderman, B. (2014). "Group-in-a-Box Meta-Layouts for Topological Clusters and Attribute-Based Groups: Space-Efficient Visualizations of Network Communities and Their Ties." *Computer Graphics Forum*, 33(8), 52–68.
    * - Cluster-Faithful Refinement
      - ``ClusterRefineSolver``
      - ``ClusterRefineSolver``
@@ -271,7 +276,7 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``ConstraintProjector``
      - ``project_1d``
      - ``project1d``
-     - Dwyer, T., Marriott, K., & Stuckey, P. J. (2007). "Fast Node Overlap Removal—Correction." *Graph Drawing (GD 2006)*, LNCS 4372, 446–447.
+     - Dwyer, T., Marriott, K., & Stuckey, P. J. (2006). "Fast Node Overlap Removal." *Graph Drawing (GD 2005)*, LNCS 3843, 153–164.
    * - 2D Rectangle No-Overlap VPSC Projection
      - ``project_rectangle_no_overlap_2d``
      - ``project_rectangle_no_overlap_2d``
@@ -400,7 +405,7 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``AmgPcgSolver``
      - ``AmgPcgSolver``
      - ``AmgPcgSolver``
-     - Notay, Y. (2010). "An Aggregation-Based Algebraic Multigrid Method." *SIAM Journal on Scientific Computing*, 32(4), 1785–1807.
+     - Notay, Y. (2010). "An Aggregation-Based Algebraic Multigrid Method." *Electronic Transactions on Numerical Analysis*, 37, 123–146.
    * - Graph Laplacians
      - ``laplacian``
      - ``laplacian``
@@ -639,7 +644,7 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``silhouette_score``
      - ``silhouetteScore``
      - Rousseeuw, P. J. (1987). "Silhouettes: A Graphical Aid to the Interpretation and Validation of Cluster Analysis." *Journal of Computational and Applied Mathematics*, 20, 53–65.
-   * - Calinski–Harabasz Index (``CH``)
+   * - Caliński–Harabasz Index (``CH``)
      - ``calinski_harabasz_score``
      - ``calinski_harabasz_score``
      - ``calinskiHarabaszScore``

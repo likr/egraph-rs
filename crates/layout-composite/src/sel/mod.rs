@@ -1,7 +1,7 @@
 //! Structural Entropy Layout (`SEL`) solver.
 //!
 //! Implements Xue et al. (2025), "Structural Entropy Based Visualization of Social Networks"
-//! (*Computer Graphics Forum / Pacific Graphics 2025*) and the reference defaults from
+//! (*Pacific Graphics 2025 Conference Papers*, Eurographics Association) and the reference defaults from
 //! `IDEAS-Laboratory/SEL` (`master`):
 //! - $k$-dimensional coding tree (`mode = 'v2'`, default `tree_depth = 5`, `+1` Laplace smoothing)
 //!   with virtual global root handling for disconnected graphs and isolated vertices.

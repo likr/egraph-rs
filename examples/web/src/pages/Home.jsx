@@ -181,7 +181,7 @@ export const DEMO_CATEGORIES = [
         to: "/forbid-overlap-removal",
         title: "FORBID Overlap Removal",
         summary:
-          "Fast SGD overlap removal with SparseForbid, Forbid, and ForbidPrime variants.",
+          "Fast SGD overlap removal with Forbid and ForbidPrime variants.",
         citation: CITATIONS.forbid.short,
         tags: ["Layout2d", "ForbidVariant"],
       },

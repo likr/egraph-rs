@@ -10,7 +10,7 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 | **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2005), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `random_pair` and `omega`, Onoue, 2026) |
 | **Local neighborhood preservation** | `TsNetSolver` (Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
 | **Force-directed & multilevel** | `ForceAtlas2Solver` (Jacomy et al., 2014), `YifanHuSolver` (Hu, 2005), `FruchtermanReingoldSolver` (Fruchterman & Reingold, 1991), `LinLogSolver` (Noack, 2007), `GemSolver` (Frick et al., 1995), `GripSolver` (Gajer & Kobourov, 2002) |
-| **Communities, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
+| **Communities, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011; Chaturvedi et al., 2014), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
 | **Post-processing & edge routing** | `PrismOverlapRemoval` (Gansner & Hu, 2010), `GTreeOverlapRemoval` (Nachmanson et al., 2016), `ForbidOverlapRemoval` (Giovannangeli et al., 2023), `PfsPrimeOverlapRemoval` (Hayashi et al., 1998), `EdgePolylines` + `FdebSolver` (Holten & van Wijk, 2009) |
 | **3D, $N$-D & non-Euclidean spaces** | `Layout3d` + `ArenaOctree3d`, `LayoutNd`, `ManifoldLayout2d` (Poincaré disk, Lorentz hyperboloid, sphere $S^2$, flat 2D torus) |
 | **Layout quality evaluation** | `evaluate_metrics` -> `MetricReport` (`SNS`, `geodesic_distortion`, `NP1`/`NP2`, crossings, `S_RNG`/`S_GG`, `DSC`, `Silhouette`, `NOR`, `Sprawlter-NN`) |
@@ -183,7 +183,7 @@ See [crates/wasm/README.md](crates/wasm/README.md) for browser, bundler, and Nod
 Build and invoke the single-threaded CLI (`layout`, `metrics`, `cluster`, `bench`):
 
 ```bash
-cargo run --release -p egraph-cli -- layout --dataset karate --method t-fdp --output layout.json
+cargo run --release -p egraph-cli -- layout --dataset karate --method tfdp --output layout.json
 cargo run --release -p egraph-cli -- layout --dataset lesmis --method sgd-full --overlap-removal prism
 cargo run --release -p egraph-cli -- layout --dataset karate --method sgd-full --manifold hyperbolic-lorentz
 cargo run --release -p egraph-cli -- layout --dataset karate --method fa2 --dims 3

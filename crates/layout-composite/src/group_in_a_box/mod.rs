@@ -1,5 +1,5 @@
-//! Group-in-a-Box (GIB) clustered graph layout (`TR-GIB` and `FD-GIB`, Rodrigues et al., 2011)
-//! and Bruls–Huizing–van Wijk (2000) Squarified Treemap partitioning.
+//! Group-in-a-Box (GIB) clustered graph layout (`TR-GIB`, Rodrigues et al., 2011; `FD-GIB`,
+//! Chaturvedi et al., 2014) and Bruls–Huizing–van Wijk (2000) Squarified Treemap partitioning.
 //!
 //! Partitions the 2D canvas into disjoint rectangular regions—one per community—using either
 //! Bruls et al. (2000) squarified treemaps (`GibBoxLayoutMode::SquarifiedTreemap`) or force-directed

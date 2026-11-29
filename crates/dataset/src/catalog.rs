@@ -74,7 +74,7 @@ const DATASET_CATALOG: &[DatasetInfo] = &[
         num_nodes: 590,
         num_edges: 12822,
         source: "Facebook100 (Traud et al., 2012)",
-        description: "Caltech collegiate social network (LCC)",
+        description: "Caltech collegiate social network (dormitory-labeled LCC)",
     },
     DatasetInfo {
         name: "EVA",

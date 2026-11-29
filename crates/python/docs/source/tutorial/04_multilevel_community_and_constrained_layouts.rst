@@ -45,7 +45,7 @@ Use these published solvers to reveal community structure and hairball backbones
 
 * :class:`egraph.BackboneSolver`: Quadrilateral Simmelian backbone layout with :class:`egraph.BackboneLayoutMode` (``StressMajorization``, ``Sgd``) (Nocaj et al., 2015).
 * :class:`egraph.SelLayoutSolver`: Structural Entropy Layout with :class:`egraph.SelWeightMapping` and :class:`egraph.SelLayoutBackend` (Xue et al., 2025).
-* :class:`egraph.GroupInABoxSolver`: Partitions the canvas into cluster boxes using :class:`egraph.GibBoxLayoutMode` (``SquarifiedTreemap``, ``ForceDirected``) and :class:`egraph.GibIntraLayoutMode` (``Fr``, ``SgdFull``, ``YifanHu``) (Rodrigues et al., 2011).
+* :class:`egraph.GroupInABoxSolver`: Partitions the canvas into cluster boxes using :class:`egraph.GibBoxLayoutMode` (``SquarifiedTreemap``, Rodrigues et al., 2011; ``ForceDirected``, Chaturvedi et al., 2014) and :class:`egraph.GibIntraLayoutMode` (``Fr``, ``SgdFull``, ``YifanHu``).
 * :class:`egraph.ClusterRefineSolver`: Post-layout cluster tightening using :class:`egraph.ClusterRefineMethod` (``Kmeans``, ``Hac``) (Cai et al., 2024).
 * :func:`egraph.squarified_treemap`: Standalone squarified treemap rectangle packing (Bruls et al., 2000).
 

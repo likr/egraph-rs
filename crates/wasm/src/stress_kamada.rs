@@ -20,7 +20,7 @@ use crate::stress_majorization_dispatch::{
     StressMajInner, build_stress_from_distances, build_stress_from_graph, parse_stress_options,
 };
 
-/// Cooperative Gansner-Koren-North (2004) Stress Majorization layout solver (`f32`)
+/// Cooperative Gansner, Koren, & North (2005) Stress Majorization layout solver (`f32`)
 /// across `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 #[wasm_bindgen(js_name = StressMajorizationSolver)]
 #[derive(Debug, Clone)]

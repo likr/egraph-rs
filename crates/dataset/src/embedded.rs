@@ -46,8 +46,9 @@ define_embedded_dataset!(
 );
 
 define_embedded_dataset!(
-    /// Loads the `"Caltech36"` graph dataset (Facebook100 collegiate social network LCC, Traud et al.
-    /// 2012; 590 nodes, 12,822 edges) as an undirected [`CsrGraph<f64>`].
+    /// Loads the `"Caltech36"` graph dataset (Facebook100 collegiate social network
+    /// dormitory-labeled LCC, Traud et al. 2012; 590 nodes, 12,822 edges) as an undirected
+    /// [`CsrGraph<f64>`].
     "Caltech36",
     dataset_caltech36,
     "data/Caltech36.csv"
