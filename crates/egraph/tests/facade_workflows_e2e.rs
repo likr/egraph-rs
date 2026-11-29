@@ -371,7 +371,7 @@ fn workflow_multi_dimension_permutation_layout_equivalence() {
 #[cfg(all(feature = "linalg", feature = "layout"))]
 #[test]
 fn workflow_facade_shift_invert_eigenpairs_and_ib_umap_repulsive_eps() {
-    use egraph::layout::{DEFAULT_IB_UMAP_REPULSIVE_EPS, IbUmapConfig, IbUmapSolver};
+    use egraph::layout::{IbUmapConfig, IbUmapSolver};
     use egraph::linalg::{
         AmgPcgConfig, AmgPcgSolver, FnOperator, LanczosEigen, LaplacianKind,
         smallest_eigenpairs_from_inverse_operator, smallest_sym_laplacian_eigenpairs_with_config,
@@ -431,11 +431,13 @@ fn workflow_facade_shift_invert_eigenpairs_and_ib_umap_repulsive_eps() {
         );
     }
 
+    let default_repulsive_eps = IbUmapConfig::default().repulsive_eps();
+    assert_eq!(default_repulsive_eps.to_bits(), 0.05_f64.to_bits());
     let cfg = IbUmapConfig::new()
         .with_iterations(10)
-        .with_repulsive_eps(DEFAULT_IB_UMAP_REPULSIVE_EPS)
+        .with_repulsive_eps(default_repulsive_eps)
         .with_seed(42);
-    assert_eq!(cfg.repulsive_eps, DEFAULT_IB_UMAP_REPULSIVE_EPS);
+    assert_eq!(cfg.repulsive_eps.to_bits(), 0.05_f64.to_bits());
     let mut solver = IbUmapSolver::<Layout2d<f64>>::new(&g_unweighted, cfg).unwrap();
     let mut layout = Layout2d::<f64>::init(n, 7, 1.0).unwrap();
     assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Completed);

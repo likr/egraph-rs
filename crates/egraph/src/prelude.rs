@@ -22,7 +22,7 @@ pub use egraph_edge_routing::{FdebConfig, FdebSolver};
 pub use crate::linalg::{
     AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig,
     GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig, LinearOperator,
-    PivotMds, PivotMdsConfig, PivotMdsReport, RdMds, RdMdsConfig,
+    PivotMds, PivotMdsConfig, PivotMdsReport, RdMds, RdMdsConfig, SpectrumEstimateConfig,
 };
 
 #[cfg(feature = "neighborhood")]
