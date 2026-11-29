@@ -16,7 +16,7 @@ use pyo3::types::PyDict;
 
 use super::matrix::PyCsrMatrix;
 use crate::array_extract::extract_f64_1d_or_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
@@ -165,7 +165,7 @@ pub(super) fn validate_dog_jl_params(degree: usize, jl_dim: usize, eps_psd: f64)
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn spectral_moment_stats(py: Python<'_>, graph: &PyCsrGraph) -> PySpectralMomentStats {
+fn spectral_moment_stats(py: Python<'_>, graph: &PyGraph) -> PySpectralMomentStats {
     let g = graph.inner();
     let stats = py.detach(|| linalg_spectral_moment_stats(&*g));
     PySpectralMomentStats::from_stats(stats)
@@ -181,7 +181,7 @@ fn spectral_moment_stats(py: Python<'_>, graph: &PyCsrGraph) -> PySpectralMoment
 )]
 fn chebyshev_heat_spmv<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     vectors: &Bound<'_, PyAny>,
     t: StrictF64,
     degree: Option<StrictUsize>,
@@ -362,7 +362,7 @@ fn chebyshev_dog_jl_embedding_matrix<'py>(
 )]
 fn chebyshev_dog_jl_embedding<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     t1: Option<StrictF64>,
     t2: Option<StrictF64>,
     alpha: Option<StrictF64>,

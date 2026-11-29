@@ -11,7 +11,7 @@ import numpy.typing as npt
 import egraph
 
 
-def _grid_graph(rows: int, cols: int) -> egraph.CsrGraph:
+def _grid_graph(rows: int, cols: int) -> egraph.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -20,11 +20,11 @@ def _grid_graph(rows: int, cols: int) -> egraph.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return egraph.CsrGraph.from_edges(rows * cols, edges, directed=False)
+    return egraph.Graph.from_edges(rows * cols, edges, directed=False)
 
 
 def _pivot_hop_distances(
-    graph: egraph.CsrGraph, pivots: list[int]
+    graph: egraph.Graph, pivots: list[int]
 ) -> npt.NDArray[np.float64]:
     n = graph.num_nodes
     mat = np.full((len(pivots), n), np.inf, dtype=np.float64)
@@ -135,7 +135,7 @@ class TestIbUmapHubDamping(unittest.TestCase):
     def test_hub_damping_modes_and_eta_accessor(self) -> None:
         # Star-plus-cycle graph with a distinct high-degree hub at node 0.
         edges = [(0, i) for i in range(1, 15)] + [(i, i + 1) for i in range(1, 14)] + [(14, 1)]
-        g = egraph.CsrGraph.from_edges(15, edges, directed=False)
+        g = egraph.Graph.from_edges(15, edges, directed=False)
         probs = egraph.graph_12hop_row_normalized_probabilities(g, max_2hop_per_node=16)
 
         mode_none = egraph.IbUmapHubDamping.none()
@@ -297,7 +297,7 @@ class TestConformalTsNet(unittest.TestCase):
 
 class TestAdversarialInputsAndSentinels(unittest.TestCase):
     def test_single_pass_generators_preserve_row_zero(self) -> None:
-        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        g = egraph.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
         pivots = [0, 3]
         rows_f64 = [[0.0, 1.0, 2.0, 3.0], [3.0, 2.0, 1.0, 0.0]]
         rows_int = [[0, 1, 2, 3], [3, 2, 1, 0]]
@@ -335,7 +335,7 @@ class TestAdversarialInputsAndSentinels(unittest.TestCase):
         np.testing.assert_allclose(ah_gen.weights, ah_list.weights, atol=0.0)
 
     def test_numpy_bool_and_non_sequence_containers_rejected(self) -> None:
-        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        g = egraph.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
         probs = egraph.graph_12hop_row_normalized_probabilities(g)
         stage = egraph.TsNetStage(2)
 
@@ -376,7 +376,7 @@ class TestAdversarialInputsAndSentinels(unittest.TestCase):
                 egraph.UnifiedMetricAnchor.from_f64_pivots(4, [0, 3], bad_rows)
 
     def test_from_f64_pivots_rejects_unsigned_hop_dtypes_and_u8_boundary(self) -> None:
-        g = egraph.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
+        g = egraph.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False)
         pivots = [0, 3]
         d_u8 = np.array([[0, 1, 254, 255], [255, 254, 1, 0]], dtype=np.uint8)
         d_f64 = np.array([[0.0, 1.0, 254.0, np.inf], [np.inf, 254.0, 1.0, 0.0]], dtype=np.float64)
@@ -413,7 +413,7 @@ class TestAdversarialInputsAndSentinels(unittest.TestCase):
 
         # Boundary graphs for AMG Davidson (n=0, n=1, edgeless).
         for n_nodes in (0, 1, 5):
-            g_empty = egraph.CsrGraph.from_edges(n_nodes, [], directed=False)
+            g_empty = egraph.Graph.from_edges(n_nodes, [], directed=False)
             lams, vecs, inv_d, _ = egraph.smallest_sym_laplacian_eigenpairs_amg(g_empty, 3, seed=42)
             self.assertEqual(inv_d.shape, (n_nodes,))
             self.assertEqual(vecs.shape[0], n_nodes)

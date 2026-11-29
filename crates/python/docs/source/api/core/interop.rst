@@ -1,7 +1,7 @@
 Ecosystem Interoperability (``egraph.interop``)
 ===============================================
 
-Convert between :class:`egraph.CsrGraph` (with optional layout coordinates) and SciPy sparse CSR matrices, NetworkX graphs, and python-igraph graphs.
+Convert between :class:`egraph.Graph` (with optional layout coordinates) and SciPy sparse CSR matrices, NetworkX graphs, and python-igraph graphs.
 
 Conversion Functions
 --------------------

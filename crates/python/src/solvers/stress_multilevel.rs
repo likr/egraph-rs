@@ -7,7 +7,7 @@ use egraph::layout::stress::{BarnesHut as MaxentBarnesHut, Exact as MaxentExact}
 use egraph::layout::{MaxentStressConfig, MaxentStressSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -201,7 +201,7 @@ impl PyMaxentStressSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyForceBackend>,
         q: Option<StrictF64>,

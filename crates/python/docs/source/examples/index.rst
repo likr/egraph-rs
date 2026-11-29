@@ -48,7 +48,7 @@ Quick Example
 
     import egraph as eg
 
-    # Create a 4x4 grid graph via CsrGraph.from_edges
+    # Create a 4x4 grid graph via Graph.from_edges
     edges = []
     for r in range(4):
         for c in range(4):
@@ -58,7 +58,7 @@ Quick Example
             if r + 1 < 4:
                 edges.append((u, u + 4))
 
-    graph = eg.CsrGraph.from_edges(16, edges)
+    graph = eg.Graph.from_edges(16, edges)
     layout = eg.pivot_mds_init(graph, num_pivots=8, seed=42)
     eg.TsNetSolver.from_graph_partial_bfs(
         graph,

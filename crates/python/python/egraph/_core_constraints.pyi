@@ -5,7 +5,7 @@ from typing import Any, Sequence, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, LayoutNd
+from ._core_core import Graph, Layout2d, LayoutNd
 from ._core_types import (
     Dtype as Dtype,
     LayeringMethod as LayeringMethod,
@@ -76,10 +76,10 @@ class TwinDeclutterer:
     def __repr__(self) -> str: ...
 
 def assign_layers(
-    graph: CsrGraph, *, method: LayeringMethod | None = None
+    graph: Graph, *, method: LayeringMethod | None = None
 ) -> npt.NDArray[np.uint32]: ...
 
-def cycle_edges(graph: CsrGraph) -> npt.NDArray[np.uint32]: ...
+def cycle_edges(graph: Graph) -> npt.NDArray[np.uint32]: ...
 
 def declutter_twins_2d(
     layout: Layout2d,
@@ -92,7 +92,7 @@ def declutter_twins_2d(
 ) -> int: ...
 
 def generate_layered_constraints(
-    graph: CsrGraph,
+    graph: Graph,
     layers: _IndexArrayLike,
     min_layer_distance: float = 1.0,
 ) -> list[SeparationConstraint]: ...
@@ -121,6 +121,6 @@ def project_rectangle_no_overlap_2d(
     half_heights: _WeightArrayLike,
 ) -> None: ...
 
-def remove_cycles(graph: CsrGraph) -> CsrGraph: ...
+def remove_cycles(graph: Graph) -> Graph: ...
 
-def transitive_reduction(graph: CsrGraph) -> CsrGraph: ...
+def transitive_reduction(graph: Graph) -> Graph: ...

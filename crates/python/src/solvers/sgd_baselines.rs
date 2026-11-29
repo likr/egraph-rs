@@ -3,7 +3,7 @@
 use egraph::layout::{OrtmannSparseStressConfig, SgdSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyOrtmannPivotStrategy, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
@@ -16,7 +16,7 @@ use super::sgd_core::SgdInner;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_ortmann_sparse_stress_solver(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target: PyTargetKind,
     num_pivots: StrictUsize,
     pivot_strategy: PyOrtmannPivotStrategy,
@@ -53,7 +53,7 @@ pub(super) fn build_ortmann_sparse_stress_solver(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_ortmann_sparse_stress_from_pivots_solver(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     pivots: &Bound<'_, PyAny>,
     pivot_distances: &Bound<'_, PyAny>,
     target: PyTargetKind,

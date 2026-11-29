@@ -1,6 +1,6 @@
 //! `PivotMdsReport` and pivot-major source support for Python `PivotMds` bindings.
 
-use egraph::core::{CsrGraph, Layout2d, Layout3d, LayoutNd};
+use egraph::core::{Graph, Layout2d, Layout3d, LayoutNd};
 use egraph::linalg::{PivotMds, PivotMdsConfig, PivotMdsReport};
 use numpy::PyArray1;
 use pyo3::prelude::*;
@@ -70,7 +70,7 @@ impl PyPivotMdsReport {
 }
 
 pub(super) enum PivotSource {
-    Graph(CsrGraph<f64>),
+    Graph(Graph<f64>),
     Distances {
         flat: Vec<f64>,
         num_nodes: usize,

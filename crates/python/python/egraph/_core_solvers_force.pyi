@@ -5,7 +5,7 @@ from typing import Any, Mapping, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, EdgePolylines, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, EdgePolylines, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_types import (
     Dtype as Dtype,
@@ -87,7 +87,7 @@ class FdebSolver:
 class ForceAtlas2Solver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: ForceBackend | None = None,
@@ -159,7 +159,7 @@ class ForceAtlas2Solver:
 class FruchtermanReingoldSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: FrBackend | None = None,
@@ -199,7 +199,7 @@ class FruchtermanReingoldSolver:
 class GemSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         edge_length: float = 128.0,
         gravity: float = 0.0625,
@@ -236,7 +236,7 @@ class GemSolver:
 class LinLogSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: ForceBackend | None = None,
@@ -278,7 +278,7 @@ class LinLogSolver:
 class SelLayoutSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         tree_depth: int = 5,
         pq_max_pops: int = 10,
@@ -314,7 +314,7 @@ class SelLayoutSolver:
 class YifanHuSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: ForceBackend | None = None,

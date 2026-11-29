@@ -7,7 +7,7 @@ import egraph as eg
 import numpy as np
 
 
-def _make_grid(rows: int, cols: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_grid(rows: int, cols: int) -> tuple[eg.Graph, eg.Layout2d]:
     edges: list[tuple[int, int]] = []
     coords: list[list[float]] = []
     for r in range(rows):
@@ -18,7 +18,7 @@ def _make_grid(rows: int, cols: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
                 edges.append((idx, idx + 1))
             if r + 1 < rows:
                 edges.append((idx, idx + cols))
-    g = eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=False)
     return g, eg.Layout2d.from_coords(np.array(coords, dtype=np.float64))
 
 
@@ -247,7 +247,7 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
         adj_pts = np.array([[0.0, 0.0], [1.2, 0.0], [2.5, 0.0], [2.5, 2.0]], dtype=np.float64)
         hw4 = [0.5, 0.5, 0.5, 0.5]
         hh4 = [0.5, 0.5, 0.5, 0.5]
-        g4 = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False, sanitize=True)
+        g4 = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=False, sanitize=True)
 
         l_orig_64 = eg.Layout2d.from_coords(orig_pts)
         l_adj_64 = eg.Layout2d.from_coords(adj_pts)
@@ -313,7 +313,7 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
             ],
             dtype=np.float64,
         )
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             8, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7)], directed=False
         )
         lay = eg.Layout2d.from_coords(coords)

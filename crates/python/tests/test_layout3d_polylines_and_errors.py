@@ -21,7 +21,7 @@ def _to_float_array(
     return arr.astype(np.float32) if dtype_str == "float32" else arr.astype(np.float64)
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -30,7 +30,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 class TestLayout3dPolylinesAndErrors(unittest.TestCase):
@@ -83,7 +83,7 @@ class TestLayout3dPolylinesAndErrors(unittest.TestCase):
             laynd.get(99, 0)
 
         with self.assertRaises(eg.InvalidCsrError):
-            eg.CsrGraph.from_csr([0, 2, 1], [0, 1])
+            eg.Graph.from_csr([0, 2, 1], [0, 1])
 
         with self.assertRaises(eg.NonFiniteValueError):
             eg.Layout3d.from_coords([[0.0, math.nan, 0.0], [1.0, 1.0, 1.0]])

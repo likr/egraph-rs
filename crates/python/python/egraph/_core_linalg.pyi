@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_types import (
     Dtype as Dtype,
     LaplacianKind as LaplacianKind,
@@ -77,7 +77,7 @@ class SpectralMomentStats:
 class ClassicalMds:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         dims: int | None = None,
@@ -118,7 +118,7 @@ class PivotMdsReport:
 class PivotMds:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         dims: int | None = None,
@@ -163,7 +163,7 @@ class PivotMds:
 class Hde:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         dimensions: int = 50,
@@ -186,7 +186,7 @@ class Hde:
 class RdMds:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         dims: int | None = None,
@@ -209,7 +209,7 @@ class RdMds:
 class KorenSpectral:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         dims: int | None = None,
@@ -274,7 +274,7 @@ class CsrMatrix:
     def __repr__(self) -> str: ...
 
 def anisotropic_laplacian(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     alpha: float = 0.5,
     beta: float = 0.0,
@@ -284,31 +284,31 @@ def anisotropic_laplacian(
 ) -> tuple[CsrMatrix, npt.NDArray[np.float64]]: ...
 
 def laplacian(
-    graph: CsrGraph, kind: LaplacianKind | None = None
+    graph: Graph, kind: LaplacianKind | None = None
 ) -> CsrMatrix: ...
 
-def combinatorial_laplacian(graph: CsrGraph) -> CsrMatrix: ...
+def combinatorial_laplacian(graph: Graph) -> CsrMatrix: ...
 
 def symmetric_normalized_laplacian(
-    graph: CsrGraph,
+    graph: Graph,
 ) -> tuple[CsrMatrix, npt.NDArray[np.float64]]: ...
 
-def random_walk_laplacian(graph: CsrGraph) -> CsrMatrix: ...
+def random_walk_laplacian(graph: Graph) -> CsrMatrix: ...
 
 def shifted_normalized_laplacian(
-    l_sym_or_graph: CsrMatrix | CsrGraph,
+    l_sym_or_graph: CsrMatrix | Graph,
     lambda_max: float = 2.0,
 ) -> CsrMatrix: ...
 
 def classical_mds(
-    graph: CsrGraph,
+    graph: Graph,
     dims: int = 2,
     *,
     dtype: _DtypeLike | None = None,
 ) -> LayoutNd: ...
 
 def classical_mds_2d(
-    graph: CsrGraph, *, dtype: _DtypeLike | None = None
+    graph: Graph, *, dtype: _DtypeLike | None = None
 ) -> Layout2d: ...
 
 def classical_mds_from_distances(
@@ -319,7 +319,7 @@ def classical_mds_from_distances(
 ) -> LayoutNd: ...
 
 def compute_diffusion_embedding(
-    graph: CsrGraph,
+    graph: Graph,
     dim: int = 16,
     *,
     p: float = 0.5,
@@ -330,7 +330,7 @@ def compute_diffusion_embedding(
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], float]: ...
 
 def compute_resistance_embedding(
-    graph: CsrGraph,
+    graph: Graph,
     dim: int = 16,
     *,
     tol: float = 1e-4,
@@ -340,7 +340,7 @@ def compute_resistance_embedding(
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]: ...
 
 def hde(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     dimensions: int = 50,
     seed: int = 42,
@@ -352,7 +352,7 @@ def hde(
 ) -> Layout2d: ...
 
 def hde_nd(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     dimensions: int = 50,
     output_dims: int = 2,
@@ -365,7 +365,7 @@ def hde_nd(
 ) -> LayoutNd: ...
 
 def koren_spectral_init(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     target_std: float | None = 1.0,
     tol: float = 1e-4,
@@ -379,7 +379,7 @@ def normalize_layout_2d(
 ) -> None: ...
 
 def pivot_mds(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     num_pivots: int = 50,
     seed: int = 42,
@@ -390,7 +390,7 @@ def pivot_mds(
 ) -> Layout2d: ...
 
 def pivot_mds_init(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     num_pivots: int = 50,
     seed: int = 42,
@@ -408,7 +408,7 @@ def pivot_mds_from_distances(
 ) -> Layout2d: ...
 
 def rd_mds(
-    graph: CsrGraph,
+    graph: Graph,
     dims: int = 2,
     *,
     eig_eps: float = 1e-10,
@@ -435,7 +435,7 @@ def robust_normalize_layout_2d(
 ) -> None: ...
 
 def select_maxmin_sp_pivots(
-    graph: CsrGraph,
+    graph: Graph,
     num_pivots: int = 50,
     *,
     seed: int = 42,
@@ -443,7 +443,7 @@ def select_maxmin_sp_pivots(
 ) -> npt.NDArray[np.uint32]: ...
 
 def smallest_laplacian_eigenpairs(
-    graph: CsrGraph,
+    graph: Graph,
     n_modes: int = 16,
     *,
     tol: float = 1e-4,
@@ -456,7 +456,7 @@ def smallest_laplacian_eigenpairs(
     bool,
 ]: ...
 
-def spectral_moment_stats(graph: CsrGraph) -> SpectralMomentStats: ...
+def spectral_moment_stats(graph: Graph) -> SpectralMomentStats: ...
 
 def symmetric_eigen_jacobi(
     matrix: _MatrixArrayLike,

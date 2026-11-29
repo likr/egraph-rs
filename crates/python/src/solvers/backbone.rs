@@ -10,7 +10,7 @@ use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyBackboneLayoutMode, PyDtype, PySolverStatus};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, pairs_to_u32_array2,
@@ -69,8 +69,8 @@ impl PyBackboneResult {
 
     /// Undirected CSR representation of the active backbone graph.
     #[getter]
-    fn backbone_csr(&self) -> PyCsrGraph {
-        PyCsrGraph::from_csr_graph(self.inner.backbone_csr.clone())
+    fn backbone_csr(&self) -> PyGraph {
+        PyGraph::from_graph(self.inner.backbone_csr.clone())
     }
 
     /// Return field values as a plain Python dictionary.
@@ -139,7 +139,7 @@ impl PyBackboneResult {
 )]
 fn extract_quadrilateral_backbone(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     retain_ratio: StrictF64,
     umst_weight_scale: StrictF64,
     non_backbone_weight_scale: StrictF64,
@@ -189,7 +189,7 @@ impl PyBackboneSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         retain_ratio: StrictF64,
         umst_weight_scale: StrictF64,
         non_backbone_weight_scale: StrictF64,

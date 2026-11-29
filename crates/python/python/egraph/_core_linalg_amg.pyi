@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph
+from ._core_core import Graph
 from ._core_linalg import CsrMatrix
 from ._core_types import (
     AmgLaplacianKind as AmgLaplacianKind,
@@ -152,7 +152,7 @@ class AmgPcgSolver:
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_regularized_laplacian(
-        graph: CsrGraph,
+        graph: Graph,
         gamma: float = 1.0,
         *,
         rel_tol: float = 1e-8,
@@ -172,7 +172,7 @@ class AmgPcgSolver:
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_laplacian(
-        graph: CsrGraph,
+        graph: Graph,
         kind: AmgLaplacianKind | None = None,
         shift: float = 0.0,
         *,
@@ -315,14 +315,14 @@ class ResistanceCurvatureFlowResult:
     def vertex_curvatures(self) -> npt.NDArray[np.float64]: ...
     def link_curvatures(self) -> npt.NDArray[np.float64]: ...
     def step_history(self) -> list[dict[str, Any]]: ...
-    def length_graph(self) -> CsrGraph: ...
-    def conductance_graph(self) -> CsrGraph: ...
+    def length_graph(self) -> Graph: ...
+    def conductance_graph(self) -> Graph: ...
     def to_dict(self) -> dict[str, Any]: ...
     def __len__(self) -> int: ...
     def __repr__(self) -> str: ...
 
 def compute_effective_resistances(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     jl_dim: int = 128,
     seed: int = 42,
@@ -335,7 +335,7 @@ def compute_effective_resistances(
 ) -> EffectiveResistanceResult: ...
 
 def resistance_curvature_flow(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     steps: int = 2,
     eta: float = 0.2,
@@ -355,7 +355,7 @@ def resistance_curvature_flow(
 ) -> ResistanceCurvatureFlowResult: ...
 
 def smallest_sym_laplacian_eigenpairs_amg(
-    graph: CsrGraph,
+    graph: Graph,
     n_modes: int = 16,
     *,
     shift: float = 1e-4,

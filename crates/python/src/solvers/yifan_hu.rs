@@ -7,7 +7,7 @@ use egraph::layout::force::Exact as ForceExact;
 use egraph::layout::{ForceBackend, YifanHuConfig, YifanHuSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -170,7 +170,7 @@ pub struct PyYifanHuSolver {
 
 #[pymethods]
 impl PyYifanHuSolver {
-    /// Construct a `YifanHuSolver` from a `CsrGraph`.
+    /// Construct a `YifanHuSolver` from a `Graph`.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -195,7 +195,7 @@ impl PyYifanHuSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyForceBackend>,
         max_iterations_per_level: StrictUsize,

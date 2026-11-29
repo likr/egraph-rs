@@ -10,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
+def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.Graph:
     n = 2 * clique_size + bridge_len - 1
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -26,7 +26,7 @@ def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
         edges.append((prev, cur))
         prev = cur
     edges.append((prev, offset))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
 def _to_float_array(coords: npt.NDArray[np.float64], dtype_str: str) -> npt.NDArray[np.floating[Any]]:
@@ -110,7 +110,7 @@ class TestClustering(unittest.TestCase):
         np.testing.assert_array_equal(l_large[30:], np.ones(30, dtype=np.uint32))
 
         # Directed graph raises ValueError cleanly
-        g_dir = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=True, sanitize=True)
+        g_dir = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3)], directed=True, sanitize=True)
         self.assert_no_panic_raises((ValueError,), lambda: eg.spectral_clustering(g_dir, k=2))
         self.assert_no_panic_raises((ValueError,), lambda: eg.spectral_clustering(barbell, k=0))
         self.assert_no_panic_raises((ValueError,), lambda: eg.spectral_clustering(barbell, eigen_tol=0.0))
@@ -136,7 +136,7 @@ class TestClustering(unittest.TestCase):
         np.testing.assert_array_equal(lp1[:6], np.zeros(6, dtype=np.uint32))
         np.testing.assert_array_equal(lp1[6:], np.ones(6, dtype=np.uint32))
 
-        g_dir = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True, sanitize=True)
+        g_dir = eg.Graph.from_edges(3, [(0, 1), (1, 2)], directed=True, sanitize=True)
         self.assert_no_panic_raises((ValueError,), lambda: eg.louvain_communities(g_dir))
         self.assert_no_panic_raises((ValueError,), lambda: eg.label_propagation(g_dir))
         self.assert_no_panic_raises((ValueError,), lambda: eg.louvain_communities(barbell, max_passes=0))
@@ -145,7 +145,7 @@ class TestClustering(unittest.TestCase):
 
     def test_coarsen_and_project_clustered_layout_f64_and_f32(self) -> None:
         edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (0, 3), (2, 4)]
-        g = eg.CsrGraph.from_edges(6, edges, directed=False, sanitize=True)
+        g = eg.Graph.from_edges(6, edges, directed=False, sanitize=True)
         # Non-contiguous labels are compacted canonically
         coarse_g, n2c, sizes, num_clusters = eg.coarsen_graph(g, [100, 100, 100, 999, 999, 999])
         self.assertEqual(num_clusters, 2)
@@ -181,7 +181,7 @@ class TestClustering(unittest.TestCase):
             np.testing.assert_allclose(exact.coords(copy=True)[3:], np.tile(coarse_coords[1], (3, 1)))
 
         # Errors
-        g_dir = eg.CsrGraph.from_edges(2, [(0, 1)], directed=True, sanitize=True)
+        g_dir = eg.Graph.from_edges(2, [(0, 1)], directed=True, sanitize=True)
         self.assert_no_panic_raises((ValueError,), lambda: eg.coarsen_graph(g_dir, [0, 1]))
         self.assert_no_panic_raises((ValueError,), lambda: eg.coarsen_graph(g, [0, 1]))
         cl2 = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 1.0]])

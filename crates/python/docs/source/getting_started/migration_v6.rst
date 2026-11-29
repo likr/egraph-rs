@@ -8,9 +8,9 @@ For the full side-by-side Python and WebAssembly/TypeScript before/after guideâ€
 Summary of Key Changes
 ----------------------
 
-1. **Host Object Weights Removed**: ``CsrGraph`` + ``egraph.interop`` + Host-Side Arrays
+1. **Host Object Weights Removed**: ``Graph`` + ``egraph.interop`` + Host-Side Arrays
 
-   Replace ``Graph()`` / ``DiGraph()`` node/edge Python object payloads with ``CsrGraph.from_csr(...)``, ``CsrGraph.from_edges(...)``, or ``egraph.interop`` helpers (``from_scipy_csr``, ``to_scipy_csr``, ``from_networkx``, ``to_networkx``, ``from_igraph``, ``to_igraph``) while keeping labels and metadata in host-side Python lists or NumPy arrays.
+   Replace ``Graph()`` / ``DiGraph()`` node/edge Python object payloads with ``Graph.from_csr(...)``, ``Graph.from_edges(...)``, or ``egraph.interop`` helpers (``from_scipy_csr``, ``to_scipy_csr``, ``from_networkx``, ``to_networkx``, ``from_igraph``, ``to_igraph``) while keeping labels and metadata in host-side Python lists or NumPy arrays.
 
 2. **String Mode Selectors Abolished -> Native Typed Enums**
 

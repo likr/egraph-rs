@@ -59,7 +59,7 @@ class TestScipyInterop(unittest.TestCase):
         assert w is not None
         np.testing.assert_allclose(w, np.array([5.0, 5.0]))
 
-        # Boolean csr_array produces unweighted CsrGraph
+        # Boolean csr_array produces unweighted Graph
         bool_csr = sp.csr_array(
             np.array([[False, True, False], [True, False, True], [False, True, False]])
         )

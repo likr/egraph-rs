@@ -6,7 +6,7 @@ use egraph_ffi::InterleavedLayout2d;
 use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyManifoldKind};
 use crate::errors::{invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{
@@ -216,7 +216,7 @@ impl PyManifoldLayout2d {
     )]
     fn torus_spectral_phase_init(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -322,7 +322,7 @@ impl PyManifoldLayout2d {
 
     /// Return a rigidly panned `Torus2d` layout minimizing boundary-wrapped edges for `graph`.
     #[pyo3(signature = (graph), text_signature = "($self, graph)")]
-    fn torus_auto_pan(&self, py: Python<'_>, graph: &PyCsrGraph) -> PyResult<Self> {
+    fn torus_auto_pan(&self, py: Python<'_>, graph: &PyGraph) -> PyResult<Self> {
         Ok(Self {
             inner: torus_auto_pan_impl(py, &self.inner, graph)?,
         })

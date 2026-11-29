@@ -7,9 +7,9 @@ import egraph as eg
 import numpy as np
 
 
-def _make_cycle(n: int) -> eg.CsrGraph:
+def _make_cycle(n: int) -> eg.Graph:
     edges = [(i, (i + 1) % n) for i in range(n)]
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
 
 
 class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
@@ -87,7 +87,7 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
     def test_1hop_2hop_perplexities_and_knn_builders(self) -> None:
         # Star hub 0 connected to 1..=8, chain 8-9-10-11, isolated 12 (N=13)
         edges = [(0, i) for i in range(1, 9)] + [(8, 9), (9, 10), (10, 11)]
-        g = eg.CsrGraph.from_edges(13, edges, directed=False, sanitize=True)
+        g = eg.Graph.from_edges(13, edges, directed=False, sanitize=True)
 
         hop1, hop2 = eg.extract_1hop_2hop_csr(g)
         self.assertEqual(hop1.num_nodes, 13)
@@ -134,10 +134,10 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         self.assertEqual(pairs_1hop_only.num_1hop, len(edges))
         self.assertEqual(pairs_1hop_only.num_2hop, 0)
 
-        empty_pairs = eg.extract_sparse_1hop_2hop_pairs(eg.CsrGraph.from_edges(0, []))
+        empty_pairs = eg.extract_sparse_1hop_2hop_pairs(eg.Graph.from_edges(0, []))
         self.assertEqual(empty_pairs.num_1hop, 0)
         self.assertEqual(empty_pairs.num_2hop, 0)
-        single_pairs = eg.extract_sparse_1hop_2hop_pairs(eg.CsrGraph.from_edges(1, []))
+        single_pairs = eg.extract_sparse_1hop_2hop_pairs(eg.Graph.from_edges(1, []))
         self.assertEqual(single_pairs.num_1hop, 0)
         self.assertEqual(single_pairs.num_2hop, 0)
 
@@ -149,7 +149,7 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         self.assertEqual(int(np.sum(r0_dist == 2.0)), 1)
 
         # Capped 1+2-hop k-NN constructor & 1+2-hop degree-decayed row-normalized probabilities
-        g_star = eg.CsrGraph.from_edges(50, [(0, i) for i in range(1, 50)], directed=False, sanitize=True)
+        g_star = eg.Graph.from_edges(50, [(0, i) for i in range(1, 50)], directed=False, sanitize=True)
         cres = eg.build_capped_12hop_knn(g_star, max_2hop_per_node=4, seed=42)
         cknn, ck2, cstats = cres.knn, cres.k2_deg, cres.stats
         assert ck2 is not None
@@ -355,13 +355,13 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         self.assertAlmostEqual(lm_no_coarse.beta_eff, 0.05, places=12)
 
         # Empty and singleton landmarks
-        g0 = eg.CsrGraph.from_edges(0, [])
+        g0 = eg.Graph.from_edges(0, [])
         lm0 = eg.compute_regularized_dog_varadhan_landmarks(g0)
         self.assertEqual(lm0.num_nodes, 0)
         self.assertEqual(lm0.table().shape, (0, 0))
         self.assertEqual(len(lm0.alt_distances([], [])), 0)
 
-        g1 = eg.CsrGraph.from_edges(1, [])
+        g1 = eg.Graph.from_edges(1, [])
         lm1 = eg.compute_regularized_dog_varadhan_landmarks(g1)
         self.assertEqual(lm1.num_nodes, 1)
         self.assertEqual(lm1.num_landmarks, 1)
@@ -375,7 +375,7 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         np.testing.assert_array_equal(p_0d_f.values(), p_0d_ref.values())
         np.testing.assert_array_equal(p_0d_i.values(), p_0d_ref.values())
 
-        g13 = eg.CsrGraph.from_edges(13, [(0, i) for i in range(1, 9)] + [(8, 9), (9, 10), (10, 11)])
+        g13 = eg.Graph.from_edges(13, [(0, i) for i in range(1, 9)] + [(8, 9), (9, 10), (10, 11)])
         coords13 = eg.chebyshev_dog_jl_embedding(g13, jl_dim=14, seed=42)
         h_0d = eg.build_hybrid_adaptive_knn(g13, coords13, np.array(3.0), k=4, max_row_k=6).knn
         self.assertEqual(h_0d.num_nodes, 13)

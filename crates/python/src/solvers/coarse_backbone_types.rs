@@ -8,7 +8,7 @@ use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyCoarseDistanceBackend, PyCoarseEdgeLengthMode};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize};
@@ -169,7 +169,7 @@ impl PyCoarseBackboneStats {
 pub struct PyCoarseBackboneResult {
     fine_layout: Py<PyLayout2d>,
     coarse_layout: Py<PyLayout2d>,
-    coarse_graph: Py<PyCsrGraph>,
+    coarse_graph: Py<PyGraph>,
     node_to_coarse: Py<PyArray1<u32>>,
     coarse_sizes: Py<PyArray1<u32>>,
     radii: Py<PyArray1<f64>>,
@@ -181,7 +181,7 @@ impl PyCoarseBackboneResult {
         Ok(Self {
             fine_layout: Py::new(py, PyLayout2d::from_f64_layout(&res.fine_layout))?,
             coarse_layout: Py::new(py, PyLayout2d::from_f64_layout(&res.coarse_layout))?,
-            coarse_graph: Py::new(py, PyCsrGraph::from_csr_graph(res.hierarchy.coarsest.graph))?,
+            coarse_graph: Py::new(py, PyGraph::from_graph(res.hierarchy.coarsest.graph))?,
             node_to_coarse: PyArray1::from_vec(py, res.hierarchy.coarsest.node_to_coarse).unbind(),
             coarse_sizes: PyArray1::from_vec(py, res.hierarchy.coarsest.coarse_sizes).unbind(),
             radii: PyArray1::from_vec(py, res.radii).unbind(),
@@ -193,7 +193,7 @@ impl PyCoarseBackboneResult {
         Ok(Self {
             fine_layout: Py::new(py, PyLayout2d::from_f32_layout(&res.fine_layout))?,
             coarse_layout: Py::new(py, PyLayout2d::from_f32_layout(&res.coarse_layout))?,
-            coarse_graph: Py::new(py, PyCsrGraph::from_csr_graph(res.hierarchy.coarsest.graph))?,
+            coarse_graph: Py::new(py, PyGraph::from_graph(res.hierarchy.coarsest.graph))?,
             node_to_coarse: PyArray1::from_vec(py, res.hierarchy.coarsest.node_to_coarse).unbind(),
             coarse_sizes: PyArray1::from_vec(py, res.hierarchy.coarsest.coarse_sizes).unbind(),
             radii: PyArray1::from_vec(py, res.radii).unbind(),
@@ -213,7 +213,7 @@ impl PyCoarseBackboneResult {
         self.coarse_layout.clone_ref(py)
     }
     #[getter]
-    fn coarse_graph(&self, py: Python<'_>) -> Py<PyCsrGraph> {
+    fn coarse_graph(&self, py: Python<'_>) -> Py<PyGraph> {
         self.coarse_graph.clone_ref(py)
     }
     #[getter]

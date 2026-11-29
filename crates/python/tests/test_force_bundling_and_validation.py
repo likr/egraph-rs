@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -20,7 +20,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np.float64]:
@@ -91,7 +91,7 @@ class TestForceBundlingAndValidation(unittest.TestCase):
                 np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
             # max_displacement caps large displacements and diverges from None while keeping step == run
-            star = eg.CsrGraph.from_edges(5, [(0, 1), (0, 2), (0, 3), (0, 4)], directed=False, sanitize=True)
+            star = eg.Graph.from_edges(5, [(0, 1), (0, 2), (0, 3), (0, 4)], directed=False, sanitize=True)
             wide = _to_float_array(_seeded_coords(5, seed=11, scale=200.0), dt_str)
             l_unbounded = eg.Layout2d.from_coords(wide)
             l_cap_run = eg.Layout2d.from_coords(wide)
@@ -280,7 +280,7 @@ class TestForceBundlingAndValidation(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.cycle_edges(undir))
         self.assert_no_panic_raises((ValueError,), lambda: eg.remove_cycles(undir))
         self.assert_no_panic_raises((ValueError,), lambda: eg.assign_layers(undir))
-        dag = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True)
+        dag = eg.Graph.from_edges(3, [(0, 1), (1, 2)], directed=True)
         self.assert_no_panic_raises(
             (TypeError,), lambda: eg.assign_layers(dag, method="unknown")  # type: ignore[arg-type]
         )

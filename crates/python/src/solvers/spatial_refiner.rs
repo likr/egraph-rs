@@ -5,7 +5,7 @@ use egraph_layout::{SpatialIntruderRefiner, SpatialRefinerConfig};
 use pyo3::prelude::*;
 
 use super::spatial_refiner_stats::{PySpatialRefinerRoundStats, PySpatialRefinerStats};
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::PyLayout2d;
@@ -57,7 +57,7 @@ impl PySpatialIntruderRefiner {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         iterations: StrictUsize,
         k_cap: StrictUsize,
         margin_scale: StrictF64,

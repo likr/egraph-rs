@@ -5,7 +5,7 @@ use egraph::layout::{PacmapGraphConfig, PacmapGraphSolver};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -93,7 +93,7 @@ impl PyPacmapGraphSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         n_neighbors: StrictUsize,
         mn_ratio: StrictF64,
@@ -193,7 +193,7 @@ impl PyPacmapGraphSolver {
     )]
     fn with_landmarks(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         landmarks: &Bound<'_, PyAny>,
         target: Option<PyTargetKind>,
         n_neighbors: StrictUsize,

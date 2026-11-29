@@ -7,7 +7,7 @@ import egraph as eg
 import numpy as np
 
 
-def _three_cluster_chain(big_size: int = 24) -> eg.CsrGraph:
+def _three_cluster_chain(big_size: int = 24) -> eg.Graph:
     small = 6
     n = 2 * small + big_size
     edges: list[tuple[int, int]] = []
@@ -23,10 +23,10 @@ def _three_cluster_chain(big_size: int = 24) -> eg.CsrGraph:
             edges.append((c0 + i, c0 + j))
     edges.append((small - 1, small))
     edges.append((small + big_size - 1, c0))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
-def _grid_graph(rows: int, cols: int) -> eg.CsrGraph:
+def _grid_graph(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -35,7 +35,7 @@ def _grid_graph(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, (r + 1) * cols + c))
             if c + 1 < cols:
                 edges.append((u, r * cols + (c + 1)))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 class TestCoarseBackbone(unittest.TestCase):
@@ -47,7 +47,7 @@ class TestCoarseBackbone(unittest.TestCase):
                 for j in range(i + 1, 5):
                     edges.append((off + i, off + j))
         edges.extend([(4, 5), (9, 10), (14, 15)])
-        g = eg.CsrGraph.from_edges(20, edges, directed=False, sanitize=True)
+        g = eg.Graph.from_edges(20, edges, directed=False, sanitize=True)
 
         h1 = eg.louvain_coarsen(g, max_coarse_nodes=3, seed=42)
         h2 = eg.louvain_coarsen(g, max_coarse_nodes=3, seed=42)
@@ -62,7 +62,7 @@ class TestCoarseBackbone(unittest.TestCase):
         for c in range(4):
             off = c * 3
             disc_edges.extend([(off, off + 1), (off + 1, off + 2), (off, off + 2)])
-        disc = eg.CsrGraph.from_edges(12, disc_edges, directed=False, sanitize=True)
+        disc = eg.Graph.from_edges(12, disc_edges, directed=False, sanitize=True)
         hd = eg.louvain_coarsen(disc, max_coarse_nodes=2, seed=42)
         self.assertEqual(hd["num_clusters"], 4)
         self.assertEqual(hd["coarse_graph"].num_edges, 0)
@@ -98,7 +98,7 @@ class TestCoarseBackbone(unittest.TestCase):
             self.assertTrue(bool(np.all(dists <= 1.0 + 1e-5)))
 
     def test_pivoted_rhgh_landmarks_and_coarse_backbone(self) -> None:
-        path = eg.CsrGraph.from_edges(10, [(i, i + 1) for i in range(9)], directed=False, sanitize=True)
+        path = eg.Graph.from_edges(10, [(i, i + 1) for i in range(9)], directed=False, sanitize=True)
         rhgh_res = eg.compute_pivoted_rhgh_landmarks(path, num_landmarks=10, min_degree=1, num_probes=32, seed=42)
         lm, st = rhgh_res.landmarks, rhgh_res.stats
         self.assertTrue(st["all_converged"])
@@ -154,7 +154,7 @@ class TestCoarseBackbone(unittest.TestCase):
         )
 
     def test_degree_weight_beta_and_pacmap_backbone_fem_grid(self) -> None:
-        star = eg.CsrGraph.from_edges(17, [(0, i) for i in range(1, 17)], directed=False, sanitize=True)
+        star = eg.Graph.from_edges(17, [(0, i) for i in range(1, 17)], directed=False, sanitize=True)
         sgd_beta = eg.SgdSolver.sparse_barrier_dog(
             star,
             num_landmarks=4,
@@ -207,7 +207,7 @@ class TestCoarseBackbone(unittest.TestCase):
             + [(10 + i, 10 + j) for i in range(10) for j in range(i + 1, 10)]
             + [(9, 10)]
         )
-        g = eg.CsrGraph.from_edges(20, edges, directed=False, sanitize=True)
+        g = eg.Graph.from_edges(20, edges, directed=False, sanitize=True)
         for dtype_enum, tol in ((eg.Dtype.Float64, 1e-12), (eg.Dtype.Float32, 1e-5)):
             res = eg.coarse_backbone_init(
                 g,
@@ -234,7 +234,7 @@ class TestCoarseBackbone(unittest.TestCase):
             + [(3, 4), (7, 8)]
         )
         rcf_weights = [1.0] * (len(rcf_edges) - 1) + [0.0]
-        g_zero = eg.CsrGraph.from_edges(
+        g_zero = eg.Graph.from_edges(
             12, rcf_edges, weights=rcf_weights, directed=False, sanitize=True
         )
         res_rcf = eg.coarse_backbone_init(

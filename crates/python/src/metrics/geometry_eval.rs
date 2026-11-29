@@ -4,7 +4,7 @@ use egraph::metrics as egraph_metrics;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d_raw;
-use crate::csr_graph::{PyCsrGraph, extract_flat_edges};
+use crate::csr_graph::{PyGraph, extract_flat_edges};
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::StrictF64;
 use crate::layout_buffers::{Layout2dInner, PyLayout2d, dispatch_layout2d, layout_f32_to_f64};
@@ -34,7 +34,7 @@ fn aspect_ratio(py: Python<'_>, layout: &PyLayout2d) -> PyResult<f64> {
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn angular_resolution(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn angular_resolution(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     let g = graph.inner();
     dispatch_layout2d!(py, layout, |soa| egraph_metrics::angular_resolution(
         &*g, &soa
@@ -135,7 +135,7 @@ fn prism_distortion_with_edges(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn ideal_edge_lengths(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -151,7 +151,7 @@ fn ideal_edge_lengths(
 )]
 fn ideal_edge_lengths_with_unit(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     unit_edge_length: StrictF64,
 ) -> PyResult<f64> {
@@ -171,7 +171,7 @@ fn ideal_edge_lengths_with_unit(
 )]
 fn ideal_edge_lengths_scaled(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     unit_edge_length: StrictF64,
 ) -> PyResult<f64> {
@@ -191,7 +191,7 @@ fn ideal_edge_lengths_scaled(
 )]
 fn ideal_edge_lengths_from_distances(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     distances: &Bound<'_, PyAny>,
 ) -> PyResult<f64> {

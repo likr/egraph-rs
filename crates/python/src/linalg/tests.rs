@@ -1,6 +1,6 @@
 //! Pure-Rust unit tests for linear algebra, spectral, Chebyshev, and AMG helpers.
 
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph::linalg::{LaplacianKind, spectral_moment_stats};
 
 use super::chebyshev::{resolve_dog_r1_defaults, validate_dog_jl_params};
@@ -9,7 +9,7 @@ use crate::enums::{PyAmgLaplacianKind, PyLaplacianKind};
 
 #[test]
 fn test_linalg_spectral_and_amg_helpers() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let stats = spectral_moment_stats(&g);
     assert!(stats.sigma_lambda_sq >= 0.0);
     assert!(stats.sigma_lambda >= 0.0);

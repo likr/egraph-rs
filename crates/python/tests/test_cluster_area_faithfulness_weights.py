@@ -93,7 +93,7 @@ class TestClusterAreaFaithfulnessWeights(unittest.TestCase):
         )
 
         # Lazy non-GCAF evaluation ignores mismatched labels & invalid sigma_cells
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             8, [(i, (i + 1) % 8) for i in range(8)], directed=False, sanitize=True
         )
         sns_only = eg.evaluate_metrics(
@@ -140,7 +140,7 @@ class TestClusterAreaFaithfulnessWeights(unittest.TestCase):
         )
         layout = eg.Layout2d.from_coords(coords)
         labels = [20, 20, 20, 20, 10, 10, 10, 10]  # sorted cluster_ids = [10, 20]
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             8, [(i, (i + 1) % 8) for i in range(8)], directed=False, sanitize=True
         )
         nw = [1.0, 2.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0]  # cluster 10 sum=12, cluster 20 sum=6

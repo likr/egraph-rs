@@ -8,7 +8,7 @@
 //!
 //! # Module Organization
 //!
-//! - `csr_graph`: `CsrGraph` CSR graph bindings backed by `egraph-core` and `egraph-ffi`
+//! - `csr_graph`: `Graph` CSR graph bindings backed by `egraph-core` and `egraph-ffi`
 //! - `layout_buffers`: `Layout2d` interleaved zero-copy coordinate buffer bindings
 //! - `layout_nd`: `LayoutNd` arbitrary-dimensional coordinate buffer bindings
 //! - `metrics`: Layout quality evaluation metrics backed by `egraph-metrics`
@@ -76,7 +76,7 @@ fn pep440_version(semver: &str) -> String {
 
 /// Creates and initializes the `egraph._core` Python extension module.
 ///
-/// Registers core `CsrGraph`, `Layout2d`, `LayoutNd`, `ManifoldLayout2d`, metrics, spatial,
+/// Registers core `Graph`, `Layout2d`, `LayoutNd`, `ManifoldLayout2d`, metrics, spatial,
 /// linear algebra, neighborhood, clustering, and layout solver bindings.
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {

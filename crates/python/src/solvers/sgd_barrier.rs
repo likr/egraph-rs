@@ -4,7 +4,7 @@ use egraph::layout::{SgdSolver, SparseBarrierConfig};
 use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyBarrierSymmetry, PySgdScheduleKind, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
@@ -16,7 +16,7 @@ use super::sgd_core::{SgdInner, build_schedule_config};
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_sparse_barrier_from_landmarks(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     landmarks: &PyDogVaradhanLandmarks,
     pivots: Option<&Bound<'_, PyAny>>,
     target: PyTargetKind,
@@ -117,7 +117,7 @@ pub(super) fn build_sparse_barrier_from_landmarks(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_sparse_barrier_dog(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target: PyTargetKind,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,

@@ -4,7 +4,7 @@ use egraph::core::ManifoldKind;
 use egraph::layout::GuMapSolver;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
@@ -39,7 +39,7 @@ impl PyGuMapSolver {
 
 #[pymethods]
 impl PyGuMapSolver {
-    /// Construct a `GuMapSolver` from a `CsrGraph` using 1+2-hop priority CSR and regularized DoG Varadhan distances.
+    /// Construct a `GuMapSolver` from a `Graph` using 1+2-hop priority CSR and regularized DoG Varadhan distances.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -48,7 +48,7 @@ impl PyGuMapSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
@@ -194,7 +194,7 @@ impl PyGuMapSolver {
         )
     }
 
-    /// Construct a `GuMapSolver` from a `CsrGraph` using 1+2-hop priority CSR and regularized DoG Varadhan distances.
+    /// Construct a `GuMapSolver` from a `Graph` using 1+2-hop priority CSR and regularized DoG Varadhan distances.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -203,7 +203,7 @@ impl PyGuMapSolver {
     )]
     fn from_graph_dog(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
@@ -272,7 +272,7 @@ impl PyGuMapSolver {
     )]
     fn from_landmarks(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         landmarks: &PyDogVaradhanLandmarks,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,

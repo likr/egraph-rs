@@ -1,55 +1,55 @@
-//! Compressed Sparse Row (`CsrGraph`) Python bindings.
+//! Compressed Sparse Row (`Graph`) Python bindings.
 
 use std::borrow::Cow;
 
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 
 pub(crate) use crate::csr_helpers::extract_flat_edges;
-use crate::csr_helpers::{CsrGraphInner, build_csr_inner, build_edges_inner};
+use crate::csr_helpers::{GraphInner, build_csr_inner, build_edges_inner};
 use crate::enums::PyDtype;
 use crate::ffi_convert::{
     ScalarDtype, StrictUsize, core_error_to_py, extract_non_negative_usize,
     extract_optional_weights_1d, extract_u32_1d, pairs_to_u32_array2,
 };
 
-/// Compact `u32`-indexed Compressed Sparse Row (`CsrGraph`) graph representation.
+/// Compact `u32`-indexed Compressed Sparse Row (`Graph`) graph representation.
 ///
 /// Stores vertex neighborhoods in flat CSR arrays with optional `float64` or `float32` edge
 /// weights, supporting undirected/directed graphs, connectivity queries, and LCC extraction.
-#[pyclass(name = "CsrGraph", module = "egraph._core", from_py_object)]
+#[pyclass(name = "Graph", module = "egraph._core", from_py_object)]
 #[derive(Clone)]
-pub struct PyCsrGraph {
-    inner: CsrGraphInner,
+pub struct PyGraph {
+    inner: GraphInner,
 }
 
-impl PyCsrGraph {
-    pub(crate) fn inner(&self) -> Cow<'_, CsrGraph<f64>> {
+impl PyGraph {
+    pub(crate) fn inner(&self) -> Cow<'_, Graph<f64>> {
         self.inner.as_f64_cow()
     }
 
-    pub(crate) fn from_csr_graph(inner: CsrGraph<f64>) -> Self {
+    pub(crate) fn from_graph(inner: Graph<f64>) -> Self {
         Self {
-            inner: CsrGraphInner::F64(inner),
+            inner: GraphInner::F64(inner),
         }
     }
 
-    pub(crate) fn from_unit_csr_graph(inner: CsrGraph<()>) -> egraph::core::CoreResult<Self> {
-        let converted = CsrGraph::<f64>::from_csr(
+    pub(crate) fn from_unit_graph(inner: Graph<()>) -> egraph::core::CoreResult<Self> {
+        let converted = Graph::<f64>::from_csr(
             inner.indptr(),
             inner.indices(),
             None,
             inner.is_directed(),
             false,
         )?;
-        Ok(Self::from_csr_graph(converted))
+        Ok(Self::from_graph(converted))
     }
 }
 
 #[pymethods]
-impl PyCsrGraph {
-    /// Construct a `CsrGraph` from CSR `indptr`, `indices`, and optional `weights`.
+impl PyGraph {
+    /// Construct a `Graph` from CSR `indptr`, `indices`, and optional `weights`.
     #[staticmethod]
     #[pyo3(
         signature = (indptr, indices, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
@@ -81,7 +81,7 @@ impl PyCsrGraph {
         Ok(Self { inner })
     }
 
-    /// Construct a `CsrGraph` from `num_nodes` and an `(M, 2)` edge list with optional `weights`.
+    /// Construct a `Graph` from `num_nodes` and an `(M, 2)` edge list with optional `weights`.
     #[staticmethod]
     #[pyo3(
         signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
@@ -113,7 +113,7 @@ impl PyCsrGraph {
         Ok(Self { inner })
     }
 
-    /// Alias for :meth:`CsrGraph.from_edges` matching WASM `CsrGraph.fromEdgeList`.
+    /// Alias for :meth:`Graph.from_edges` matching WASM `Graph.fromEdgeList`.
     #[staticmethod]
     #[pyo3(
         signature = (num_nodes, edges, weights = None, *, directed = false, sanitize = true, weight_dtype = None),
@@ -143,8 +143,8 @@ impl PyCsrGraph {
     #[getter]
     fn num_nodes(&self) -> usize {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.num_nodes(),
-            CsrGraphInner::F32(g) => g.num_nodes(),
+            GraphInner::F64(g) => g.num_nodes(),
+            GraphInner::F32(g) => g.num_nodes(),
         }
     }
 
@@ -157,8 +157,8 @@ impl PyCsrGraph {
     #[getter]
     fn num_edges(&self) -> usize {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.num_edges(),
-            CsrGraphInner::F32(g) => g.num_edges(),
+            GraphInner::F64(g) => g.num_edges(),
+            GraphInner::F32(g) => g.num_edges(),
         }
     }
 
@@ -166,8 +166,8 @@ impl PyCsrGraph {
     #[getter]
     fn nnz(&self) -> usize {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.nnz(),
-            CsrGraphInner::F32(g) => g.nnz(),
+            GraphInner::F64(g) => g.nnz(),
+            GraphInner::F32(g) => g.nnz(),
         }
     }
 
@@ -175,8 +175,8 @@ impl PyCsrGraph {
     #[getter]
     fn is_directed(&self) -> bool {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.is_directed(),
-            CsrGraphInner::F32(g) => g.is_directed(),
+            GraphInner::F64(g) => g.is_directed(),
+            GraphInner::F32(g) => g.is_directed(),
         }
     }
 
@@ -184,8 +184,8 @@ impl PyCsrGraph {
     #[getter]
     fn is_weighted(&self) -> bool {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.is_weighted(),
-            CsrGraphInner::F32(g) => g.is_weighted(),
+            GraphInner::F64(g) => g.is_weighted(),
+            GraphInner::F32(g) => g.is_weighted(),
         }
     }
 
@@ -199,8 +199,8 @@ impl PyCsrGraph {
     #[pyo3(signature = (u), text_signature = "($self, u)")]
     fn degree(&self, u: StrictUsize) -> PyResult<usize> {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.try_degree(u.0),
-            CsrGraphInner::F32(g) => g.try_degree(u.0),
+            GraphInner::F64(g) => g.try_degree(u.0),
+            GraphInner::F32(g) => g.try_degree(u.0),
         }
         .map_err(core_error_to_py)
     }
@@ -213,8 +213,8 @@ impl PyCsrGraph {
         u: StrictUsize,
     ) -> PyResult<Bound<'py, PyArray1<u32>>> {
         let slice = match &self.inner {
-            CsrGraphInner::F64(g) => g.try_neighbors(u.0),
-            CsrGraphInner::F32(g) => g.try_neighbors(u.0),
+            GraphInner::F64(g) => g.try_neighbors(u.0),
+            GraphInner::F32(g) => g.try_neighbors(u.0),
         }
         .map_err(core_error_to_py)?;
         Ok(PyArray1::from_slice(py, slice))
@@ -223,8 +223,8 @@ impl PyCsrGraph {
     /// Return all logical edge pairs `(u, v)` as a `uint32` NumPy array of shape `(M, 2)`.
     fn edges<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<u32>>> {
         let pairs = py.detach(|| match &self.inner {
-            CsrGraphInner::F64(g) => g.edges(),
-            CsrGraphInner::F32(g) => g.edges(),
+            GraphInner::F64(g) => g.edges(),
+            GraphInner::F32(g) => g.edges(),
         });
         pairs_to_u32_array2(py, pairs)
     }
@@ -233,8 +233,8 @@ impl PyCsrGraph {
     #[pyo3(signature = (u, v), text_signature = "($self, u, v)")]
     fn has_edge(&self, u: StrictUsize, v: StrictUsize) -> PyResult<bool> {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.try_has_edge(u.0, v.0),
-            CsrGraphInner::F32(g) => g.try_has_edge(u.0, v.0),
+            GraphInner::F64(g) => g.try_has_edge(u.0, v.0),
+            GraphInner::F32(g) => g.try_has_edge(u.0, v.0),
         }
         .map_err(core_error_to_py)
     }
@@ -243,8 +243,8 @@ impl PyCsrGraph {
     #[pyo3(signature = (u, v), text_signature = "($self, u, v)")]
     fn edge_weight(&self, u: StrictUsize, v: StrictUsize) -> PyResult<Option<f64>> {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.try_edge_weight(u.0, v.0),
-            CsrGraphInner::F32(g) => g.try_edge_weight(u.0, v.0).map(|opt| opt.map(f64::from)),
+            GraphInner::F64(g) => g.try_edge_weight(u.0, v.0),
+            GraphInner::F32(g) => g.try_edge_weight(u.0, v.0).map(|opt| opt.map(f64::from)),
         }
         .map_err(core_error_to_py)
     }
@@ -252,8 +252,8 @@ impl PyCsrGraph {
     /// Return `True` if the graph is (weakly) connected.
     fn is_connected(&self, py: Python<'_>) -> bool {
         py.detach(|| match &self.inner {
-            CsrGraphInner::F64(g) => g.is_connected(),
-            CsrGraphInner::F32(g) => g.is_connected(),
+            GraphInner::F64(g) => g.is_connected(),
+            GraphInner::F32(g) => g.is_connected(),
         })
     }
 
@@ -263,8 +263,8 @@ impl PyCsrGraph {
         let nodes_vec = extract_u32_1d(nodes, "nodes")?;
         let inner = py
             .detach(|| match &self.inner {
-                CsrGraphInner::F64(g) => g.induced_subgraph(&nodes_vec).map(CsrGraphInner::F64),
-                CsrGraphInner::F32(g) => g.induced_subgraph(&nodes_vec).map(CsrGraphInner::F32),
+                GraphInner::F64(g) => g.induced_subgraph(&nodes_vec).map(GraphInner::F64),
+                GraphInner::F32(g) => g.induced_subgraph(&nodes_vec).map(GraphInner::F32),
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
@@ -273,24 +273,24 @@ impl PyCsrGraph {
     /// Return a `uint32` NumPy copy of the CSR row pointer array of length `num_nodes + 1`.
     fn indptr<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<u32>> {
         match &self.inner {
-            CsrGraphInner::F64(g) => PyArray1::from_slice(py, g.indptr()),
-            CsrGraphInner::F32(g) => PyArray1::from_slice(py, g.indptr()),
+            GraphInner::F64(g) => PyArray1::from_slice(py, g.indptr()),
+            GraphInner::F32(g) => PyArray1::from_slice(py, g.indptr()),
         }
     }
 
     /// Return a `uint32` NumPy copy of the CSR neighbor index array.
     fn indices<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<u32>> {
         match &self.inner {
-            CsrGraphInner::F64(g) => PyArray1::from_slice(py, g.indices()),
-            CsrGraphInner::F32(g) => PyArray1::from_slice(py, g.indices()),
+            GraphInner::F64(g) => PyArray1::from_slice(py, g.indices()),
+            GraphInner::F32(g) => PyArray1::from_slice(py, g.indices()),
         }
     }
 
     /// Return a NumPy copy of edge weights (`float64` or `float32`) aligned with `indices()`, or `None`.
     fn weights<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
         match &self.inner {
-            CsrGraphInner::F64(g) => g.weights().map(|w| PyArray1::from_slice(py, w).into_any()),
-            CsrGraphInner::F32(g) => g.weights().map(|w| PyArray1::from_slice(py, w).into_any()),
+            GraphInner::F64(g) => g.weights().map(|w| PyArray1::from_slice(py, w).into_any()),
+            GraphInner::F32(g) => g.weights().map(|w| PyArray1::from_slice(py, w).into_any()),
         }
     }
 
@@ -300,23 +300,23 @@ impl PyCsrGraph {
         py: Python<'py>,
     ) -> (Self, Bound<'py, PyArray1<u32>>) {
         let (inner, original_node_ids) = py.detach(|| match &self.inner {
-            CsrGraphInner::F64(g) => {
+            GraphInner::F64(g) => {
                 let (sub, ids) = g.largest_connected_component();
-                (CsrGraphInner::F64(sub), ids)
+                (GraphInner::F64(sub), ids)
             }
-            CsrGraphInner::F32(g) => {
+            GraphInner::F32(g) => {
                 let (sub, ids) = g.largest_connected_component();
-                (CsrGraphInner::F32(sub), ids)
+                (GraphInner::F32(sub), ids)
             }
         });
         let ids_array = PyArray1::from_slice(py, &original_node_ids);
         (Self { inner }, ids_array)
     }
 
-    /// Return a concise string representation of the `CsrGraph`.
+    /// Return a concise string representation of the `Graph`.
     fn __repr__(&self) -> String {
         format!(
-            "CsrGraph(num_nodes={}, num_edges={}, directed={})",
+            "Graph(num_nodes={}, num_edges={}, directed={})",
             self.num_nodes(),
             self.num_edges(),
             if self.is_directed() { "True" } else { "False" }
@@ -324,8 +324,8 @@ impl PyCsrGraph {
     }
 }
 
-/// Register `CsrGraph` on the Python extension module.
+/// Register `Graph` on the Python extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<PyCsrGraph>()?;
+    m.add_class::<PyGraph>()?;
     Ok(())
 }

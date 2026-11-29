@@ -4,7 +4,7 @@ use egraph::layout::{GuMapConfig, GuMapSolver};
 use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyTargetKind;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -136,7 +136,7 @@ pub(super) fn build_gumap_from_knn(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_gumap_from_graph_dog(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_2hop_per_node: StrictUsize,
     target: PyTargetKind,
     degree: Option<StrictUsize>,
@@ -208,7 +208,7 @@ pub(super) fn build_gumap_from_graph_dog(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_gumap_from_landmarks(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
     target: PyTargetKind,

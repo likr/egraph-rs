@@ -5,7 +5,7 @@ use egraph::layout::{IbUmapBackend2d, IbUmapSolver};
 use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
 use crate::neighborhood::{PyDogVaradhanLandmarks, PyKnnGraph, PySparseProbabilities};
@@ -85,7 +85,7 @@ impl DualIterativeSolver for IbUmapInner {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_ib_umap_new(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_2hop_per_node: StrictUsize,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
@@ -146,7 +146,7 @@ pub(super) fn build_ib_umap_new(
 
 pub(super) fn build_ib_umap_from_landmarks(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     landmarks: &PyDogVaradhanLandmarks,
     max_2hop_per_node: StrictUsize,
     opts: IbUmapCommonOpts<'_, '_>,

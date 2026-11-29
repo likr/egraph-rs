@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBool;
 
 use crate::array_extract::extract_f64_2d_raw;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{StrictU64, StrictUsize, is_non_sequence_container};
 use crate::manifold::{ManifoldLayout2dInner, PyManifoldLayout2d, build_core_f32, build_core_f64};
@@ -113,7 +113,7 @@ fn extract_stress_pairs(pairs: &Bound<'_, PyAny>) -> PyResult<Vec<(u32, u32, f64
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn scale_normalized_stress(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -128,7 +128,7 @@ fn scale_normalized_stress(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn scale_normalized_stress_detail(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<PyStressEvaluation> {
     let owned = layout.extract_owned()?;
@@ -147,7 +147,7 @@ fn scale_normalized_stress_detail(
 )]
 fn sampled_scale_normalized_stress(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_pivots: StrictUsize,
     seed: StrictU64,
@@ -168,7 +168,7 @@ fn sampled_scale_normalized_stress(
 )]
 fn sampled_scale_normalized_stress_detail(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_pivots: StrictUsize,
     seed: StrictU64,
@@ -277,7 +277,7 @@ fn scale_normalized_stress_from_pairs(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn geodesic_distortion(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &Bound<'_, PyManifoldLayout2d>,
 ) -> PyResult<f64> {
     let borrowed = layout.try_borrow()?;

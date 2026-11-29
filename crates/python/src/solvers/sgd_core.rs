@@ -4,7 +4,7 @@ use egraph::layout::{SgdScheduleConfig, SgdSolver, StreamingNegativeConfig};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PySgdScheduleKind, PyTargetKind};
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::{
@@ -298,7 +298,7 @@ pub(super) fn build_from_pairs_with_hinges(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_full(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target: PyTargetKind,
     iterations: StrictUsize,
     eps: StrictF64,
@@ -332,7 +332,7 @@ pub(super) fn build_full(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_random_pair(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     pairs_per_node: StrictUsize,
     target: PyTargetKind,
     iterations: StrictUsize,
@@ -367,7 +367,7 @@ pub(super) fn build_random_pair(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_omega(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     embedding: &Bound<'_, PyAny>,
     k: StrictUsize,
     min_dist: StrictF64,
@@ -411,7 +411,7 @@ pub(super) fn build_omega(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_streaming_negatives(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target: PyTargetKind,
     negatives_per_node: StrictUsize,
     target_distance: StrictF64,

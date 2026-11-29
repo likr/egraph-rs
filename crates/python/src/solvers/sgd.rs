@@ -5,7 +5,7 @@ use egraph::layout::SparseBarrierStats;
 use egraph::neighborhood::DogVaradhanStats;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{
     PyBarrierSymmetry, PyDtype, PyOrtmannPivotStrategy, PySgdScheduleKind, PySolverStatus,
     PyTargetKind,
@@ -66,7 +66,7 @@ impl PySgdSolver {
 
 #[pymethods]
 impl PySgdSolver {
-    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``CsrGraph``.
+    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``Graph``.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -75,7 +75,7 @@ impl PySgdSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
@@ -244,7 +244,7 @@ impl PySgdSolver {
         )
     }
 
-    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``CsrGraph``.
+    /// Construct a Zheng et al. (2019) full-APSP stress ``SgdSolver`` directly from a ``Graph``.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -253,7 +253,7 @@ impl PySgdSolver {
     )]
     fn full(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,
@@ -286,7 +286,7 @@ impl PySgdSolver {
     )]
     fn sparse_barrier_from_landmarks(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         landmarks: &PyDogVaradhanLandmarks,
         pivots: Option<&Bound<'_, PyAny>>,
         target: Option<PyTargetKind>,
@@ -351,7 +351,7 @@ impl PySgdSolver {
     )]
     fn sparse_barrier_dog(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         degree: Option<StrictUsize>,
         num_landmarks: StrictUsize,
@@ -438,7 +438,7 @@ impl PySgdSolver {
     )]
     fn random_pair(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         pairs_per_node: StrictUsize,
         target: Option<PyTargetKind>,
         iterations: StrictUsize,
@@ -475,7 +475,7 @@ impl PySgdSolver {
     )]
     fn omega(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         embedding: &Bound<'_, PyAny>,
         k: StrictUsize,
         min_dist: StrictF64,
@@ -514,7 +514,7 @@ impl PySgdSolver {
     )]
     fn streaming_negatives(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         negatives_per_node: StrictUsize,
         target_distance: StrictF64,
@@ -546,7 +546,7 @@ impl PySgdSolver {
         )
     }
 
-    /// Construct an Ortmann et al. (2016) pivot-seeded sparse stress `SgdSolver` from a `CsrGraph`.
+    /// Construct an Ortmann et al. (2016) pivot-seeded sparse stress `SgdSolver` from a `Graph`.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -555,7 +555,7 @@ impl PySgdSolver {
     )]
     fn ortmann_sparse_stress(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         num_pivots: StrictUsize,
         pivot_strategy: Option<PyOrtmannPivotStrategy>,
@@ -591,7 +591,7 @@ impl PySgdSolver {
     )]
     fn ortmann_sparse_stress_from_pivots(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         pivots: &Bound<'_, PyAny>,
         pivot_distances: &Bound<'_, PyAny>,
         target: Option<PyTargetKind>,

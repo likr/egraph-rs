@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d
+from ._core_core import Graph, Layout2d
 from ._core_types import (
     DensityFieldKernel as DensityFieldKernel,
     Dtype as Dtype,
@@ -397,7 +397,7 @@ class ScreenedPoissonRefiner:
     ) -> ScreenedPoissonRefiner: ...
     @staticmethod
     def from_graph(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         kernel: DensityFieldKernel | None = None,
         grid_size: int = 512,
@@ -450,7 +450,7 @@ class ScreenedPoissonRefiner:
 class SpatialIntruderRefiner:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         iterations: int = 4,
         k_cap: int = 32,

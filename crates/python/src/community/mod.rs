@@ -24,7 +24,7 @@ use self::results::{
     PySpectralClusteringResult,
 };
 use crate::array_extract::extract_f64_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyLeidenObjective;
 use crate::errors::non_finite_value_err;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
@@ -61,7 +61,7 @@ fn kmeans_plus_plus(
     PyKMeansResult::from_core(py, res)
 }
 
-/// Partition an undirected `CsrGraph` into `k` clusters using Ng-Jordan-Weiss spectral clustering.
+/// Partition an undirected `Graph` into `k` clusters using Ng-Jordan-Weiss spectral clustering.
 ///
 /// Rejects directed graphs with `ValueError` and returns a `SpectralClusteringResult`.
 /// Releases the Python GIL during computation.
@@ -73,7 +73,7 @@ fn kmeans_plus_plus(
 )]
 fn spectral_clustering(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     k: StrictUsize,
     max_eigen_iterations: StrictUsize,
     eigen_tol: StrictF64,
@@ -95,7 +95,7 @@ fn spectral_clustering(
     PySpectralClusteringResult::from_core(py, res)
 }
 
-/// Detect communities on an undirected `CsrGraph` via multi-level Louvain modularity optimization.
+/// Detect communities on an undirected `Graph` via multi-level Louvain modularity optimization.
 ///
 /// Returns a `LouvainResult` with `.labels`, `.num_communities`, `.modularity`, and `.passes`.
 /// Releases the Python GIL during computation.
@@ -106,7 +106,7 @@ fn spectral_clustering(
 )]
 fn louvain_communities(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_passes: StrictUsize,
     resolution: StrictF64,
     min_modularity_gain: StrictF64,
@@ -124,7 +124,7 @@ fn louvain_communities(
     PyLouvainResult::from_core(py, res)
 }
 
-/// Detect communities on an undirected `CsrGraph` using the Leiden algorithm (Traag et al., 2019).
+/// Detect communities on an undirected `Graph` using the Leiden algorithm (Traag et al., 2019).
 ///
 /// Supports `"modularity"` and `"cpm"` objectives while guaranteeing internally connected
 /// communities. Returns a `LeidenResult` with `.labels`, `.num_communities`, `.quality`,
@@ -146,7 +146,7 @@ fn louvain_communities(
 )]
 fn leiden_communities(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     objective: Option<PyLeidenObjective>,
     resolution: StrictF64,
     randomness: StrictF64,
@@ -169,7 +169,7 @@ fn leiden_communities(
     PyLeidenResult::from_core(py, res)
 }
 
-/// Detect communities on an undirected `CsrGraph` via asynchronous deterministic Label Propagation.
+/// Detect communities on an undirected `Graph` via asynchronous deterministic Label Propagation.
 ///
 /// Returns a `LabelPropagationResult` with `.labels`, `.num_communities`, `.iterations`, and
 /// `.converged`. Releases the Python GIL during computation.
@@ -180,7 +180,7 @@ fn leiden_communities(
 )]
 fn label_propagation(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_iterations: StrictUsize,
     seed: StrictU64,
 ) -> PyResult<PyLabelPropagationResult> {
@@ -195,13 +195,13 @@ fn label_propagation(
 }
 
 type CoarsenReturn<'py> = (
-    PyCsrGraph,
+    PyGraph,
     Bound<'py, PyArray1<u32>>,
     Bound<'py, PyArray1<u32>>,
     usize,
 );
 
-/// Coarsen an undirected `CsrGraph` by contracting vertices sharing a cluster label.
+/// Coarsen an undirected `Graph` by contracting vertices sharing a cluster label.
 ///
 /// Returns `(coarse_graph, node_to_coarse, coarse_sizes, num_clusters)`.
 /// Releases the Python GIL during computation.
@@ -209,7 +209,7 @@ type CoarsenReturn<'py> = (
 #[pyo3(signature = (graph, labels), text_signature = "(graph, labels)")]
 fn coarsen_graph<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     labels: &Bound<'py, PyAny>,
 ) -> PyResult<CoarsenReturn<'py>> {
     let labels_vec = extract_u32_1d(labels, "labels")?;
@@ -218,7 +218,7 @@ fn coarsen_graph<'py>(
         .detach(|| clu_coarsen_graph(&*g, &labels_vec))
         .map_err(core_error_to_py)?;
     Ok((
-        PyCsrGraph::from_csr_graph(res.graph),
+        PyGraph::from_graph(res.graph),
         PyArray1::from_vec(py, res.node_to_coarse),
         PyArray1::from_vec(py, res.coarse_sizes),
         res.num_clusters,

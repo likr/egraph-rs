@@ -9,7 +9,7 @@ use numpy::PyArray1;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyManifoldKind, PySuggestedGeometry};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
@@ -205,20 +205,20 @@ impl PyResistanceCurvatureFlowResult {
             .collect()
     }
 
-    /// Build a weighted undirected `CsrGraph` storing the final edge lengths `l_e`.
-    fn length_graph(&self, py: Python<'_>) -> PyResult<PyCsrGraph> {
+    /// Build a weighted undirected `Graph` storing the final edge lengths `l_e`.
+    fn length_graph(&self, py: Python<'_>) -> PyResult<PyGraph> {
         let g = py
             .detach(|| self.inner.to_length_graph())
             .map_err(core_error_to_py)?;
-        Ok(PyCsrGraph::from_csr_graph(g))
+        Ok(PyGraph::from_graph(g))
     }
 
-    /// Build a weighted undirected `CsrGraph` storing the final conductances `w_e = 1 / l_e`.
-    fn conductance_graph(&self, py: Python<'_>) -> PyResult<PyCsrGraph> {
+    /// Build a weighted undirected `Graph` storing the final conductances `w_e = 1 / l_e`.
+    fn conductance_graph(&self, py: Python<'_>) -> PyResult<PyGraph> {
         let g = py
             .detach(|| self.inner.to_conductance_graph())
             .map_err(core_error_to_py)?;
-        Ok(PyCsrGraph::from_csr_graph(g))
+        Ok(PyGraph::from_graph(g))
     }
 
     /// Return scalar curvature, Foster, and geometry diagnostics as a Python dictionary.
@@ -278,7 +278,7 @@ impl PyResistanceCurvatureFlowResult {
 )]
 fn resistance_curvature_flow(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     steps: StrictUsize,
     eta: StrictF64,
     kappa_max: StrictF64,

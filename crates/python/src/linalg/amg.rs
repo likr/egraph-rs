@@ -11,7 +11,7 @@ use super::amg_helpers::{
 };
 use super::amg_results::{PyAmgBatchSolveResult, PyAmgSolveResult};
 use super::matrix::PyCsrMatrix;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyAmgLaplacianKind, PySolverStatus};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
@@ -184,7 +184,7 @@ impl PyAmgPcgSolver {
     )]
     fn from_graph_regularized_laplacian(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         gamma: StrictF64,
         rel_tol: StrictF64,
         abs_tol: StrictF64,
@@ -230,7 +230,7 @@ impl PyAmgPcgSolver {
     )]
     fn from_graph_laplacian(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         kind: Option<PyAmgLaplacianKind>,
         shift: StrictF64,
         rel_tol: StrictF64,

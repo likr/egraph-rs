@@ -13,7 +13,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -22,7 +22,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 def _circle_coords(n: int, radius: float = 1.0) -> npt.NDArray[np.float64]:
@@ -259,7 +259,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
             eg.FieldRepulsionBackend.Exact,
         )
         for n in (0, 1):
-            g_small = eg.CsrGraph.from_edges(n, [], directed=False, sanitize=False)
+            g_small = eg.Graph.from_edges(n, [], directed=False, sanitize=False)
             for backend in backends:
                 s = eg.IbUmapSolver(
                     g_small, backend=backend, iterations=4, dtype=eg.Dtype.Float32
@@ -332,7 +332,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
     def test_force_atlas2_and_linlog_reject_edge_weight_influence_overflow(
         self,
     ) -> None:
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             3,
             [(0, 1), (1, 2)],
             weights=np.array([1e200, 1e200], dtype=np.float64),
@@ -346,7 +346,7 @@ class TestSolverSeamsE2E(unittest.TestCase):
                 g, edge_weight_influence=2.0, repulsion_model=eg.LinLogRepulsion.EdgeRepulsion
             )
 
-        g_sum = eg.CsrGraph.from_edges(
+        g_sum = eg.Graph.from_edges(
             3,
             [(0, 1), (1, 2)],
             weights=np.array([1e308, 1e308], dtype=np.float64),

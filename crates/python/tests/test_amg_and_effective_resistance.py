@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -22,11 +22,11 @@ def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.CsrGraph:
                 edges.append((u, u + cols))
             elif periodic and rows > 2:
                 edges.append((u, c))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 def _dense_symmetric_normalized_laplacian(
-    graph: eg.CsrGraph,
+    graph: eg.Graph,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     n = graph.num_nodes
     indptr = graph.indptr()
@@ -111,7 +111,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
 
         # 3. Hub-dominated graph + singular disconnected + isolated + zero RHS + tiny/huge scale
         hub_edges = [(0, i) for i in range(1, 500)] + [(500, 501), (501, 502)]
-        g_hub = eg.CsrGraph.from_edges(505, hub_edges, directed=False, sanitize=True)
+        g_hub = eg.Graph.from_edges(505, hub_edges, directed=False, sanitize=True)
         s_hub = eg.AmgPcgSolver.from_graph_laplacian(
             g_hub, kind=eg.AmgLaplacianKind.Combinatorial, shift=0.0
         )
@@ -235,7 +235,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         # Star graph K_{1, 30}: L_comb has lambda_max = 31.0 >> 2.0
         n_star = 31
         star_edges = [(0, i) for i in range(1, n_star)]
-        g_star = eg.CsrGraph.from_edges(n_star, star_edges, directed=False, sanitize=True)
+        g_star = eg.Graph.from_edges(n_star, star_edges, directed=False, sanitize=True)
 
         l_comb, ns_comb = eg.anisotropic_laplacian(
             g_star, alpha=0.0, beta=0.0, reweighted_degree_norm=False
@@ -294,7 +294,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             np.testing.assert_allclose(res_sc.solution / scale, x_ref, rtol=1e-7, atol=1e-9)
 
         # Zero matrix fast path
-        g_zero = eg.CsrGraph.from_edges(4, [])
+        g_zero = eg.Graph.from_edges(4, [])
         l_zero, _ = eg.anisotropic_laplacian(g_zero, alpha=0.0, beta=0.0)
         self.assertEqual(l_zero.estimate_lambda_max_lanczos(), 0.0)
         v_z = np.array([1.0, -2.0, 3.0, -4.0])
@@ -307,7 +307,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
     def test_effective_resistance_and_curvature_flow(self) -> None:
         # 1. Complete graph K_8 analytical exact check + Foster's theorem
         k8_edges = [(u, v) for u in range(8) for v in range(u + 1, 8)]
-        g_k8 = eg.CsrGraph.from_edges(8, k8_edges, directed=False, sanitize=True)
+        g_k8 = eg.Graph.from_edges(8, k8_edges, directed=False, sanitize=True)
         er_k8 = eg.compute_effective_resistances(g_k8)
         self.assertTrue(er_k8.used_exact)
         self.assertEqual(er_k8.num_components, 1)
@@ -332,7 +332,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             + [(u + 6, v + 6) for u in range(6) for v in range(u + 1, 6)]
             + [(5, 6)]
         )
-        g_bb = eg.CsrGraph.from_edges(12, bb_edges, directed=False, sanitize=True)
+        g_bb = eg.Graph.from_edges(12, bb_edges, directed=False, sanitize=True)
         flow_bb = eg.resistance_curvature_flow(g_bb, steps=3, eta=0.2, kappa_max=2.0)
         self.assertEqual(len(flow_bb.step_history()), 4)
         self.assertAlmostEqual(float(np.mean(flow_bb.edge_lengths())), 1.0, places=12)
@@ -366,7 +366,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
                 u = r * 8 + c
                 t_edges.append((u, r * 8 + ((c + 1) % 8)))
                 t_edges.append((u, ((r + 1) % 8) * 8 + c))
-        g_t8 = eg.CsrGraph.from_edges(64, t_edges, directed=False, sanitize=True)
+        g_t8 = eg.Graph.from_edges(64, t_edges, directed=False, sanitize=True)
         flow_t8 = eg.resistance_curvature_flow(g_t8, steps=0)
         self.assertEqual(flow_t8.suggested_geometry, eg.SuggestedGeometry.Torus)
         self.assertEqual(flow_t8.suggested_manifold, eg.ManifoldKind.Torus2d)
@@ -378,7 +378,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.resistance_curvature_flow(grid10, eta=-0.1)
         )
-        g_513 = eg.CsrGraph.from_edges(513, [(0, 1)], directed=False, sanitize=True)
+        g_513 = eg.Graph.from_edges(513, [(0, 1)], directed=False, sanitize=True)
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.compute_effective_resistances(g_513, exact=True)
         )

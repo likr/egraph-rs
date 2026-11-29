@@ -19,7 +19,7 @@ Coordinate Initialization (``LayoutGenerator``)
     import egraph as eg
 
     karate = eg.load_dataset("karate")
-    small = eg.CsrGraph.from_edges(8, [(i, i + 1) for i in range(7)])
+    small = eg.Graph.from_edges(8, [(i, i + 1) for i in range(7)])
 
     l_cmds = eg.ClassicalMds(small).generate()
     l_pmds = eg.PivotMds(karate, num_pivots=16, seed=42).generate()
@@ -59,7 +59,7 @@ Iterative stress solvers refine initial coordinates by minimizing weighted graph
     )
     sm.run(layout_sm)
 
-    small = eg.CsrGraph.from_edges(6, [(0, 1), (0, 2), (1, 3), (1, 4), (2, 5)])
+    small = eg.Graph.from_edges(6, [(0, 1), (0, 2), (1, 3), (1, 4), (2, 5)])
     layout_kk = eg.Layout2d.init(small.num_nodes, seed=42)
     eg.KamadaKawaiSolver.from_graph(small).run(layout_kk)
 
@@ -139,7 +139,7 @@ Every iterative solver exposes ``step(layout)``, ``run_steps(layout, steps)``, a
 
     import egraph as eg
 
-    graph = eg.CsrGraph.from_edges(8, [(i, (i + 1) % 8) for i in range(8)])
+    graph = eg.Graph.from_edges(8, [(i, (i + 1) % 8) for i in range(8)])
     layout = eg.Layout2d.init(graph.num_nodes, seed=42)
     sgd = eg.SgdSolver.full(graph, iterations=20, seed=42)
 

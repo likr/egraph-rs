@@ -6,27 +6,24 @@ use pyo3::prelude::*;
 
 use super::types::{PyKnnBuildResult, PyKnnGraph, PySparse12HopPairs};
 use crate::array_extract::{extract_f64_1d, extract_perplexities};
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyTwoHopSamplingMode;
 use crate::errors::dimension_mismatch_err;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_coords_any, extract_u32_1d,
 };
 
-/// Extract disjoint, sorted, self-loop-free unweighted 1-hop and pure 2-hop ``CsrGraph`` instances.
+/// Extract disjoint, sorted, self-loop-free unweighted 1-hop and pure 2-hop ``Graph`` instances.
 ///
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn extract_1hop_2hop_csr(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<(PyCsrGraph, PyCsrGraph)> {
+fn extract_1hop_2hop_csr(py: Python<'_>, graph: &PyGraph) -> PyResult<(PyGraph, PyGraph)> {
     let g = graph.inner();
     let (adj1, adj2) = py
         .detach(|| nb::extract_1hop_2hop_csr(&*g))
         .map_err(core_error_to_py)?;
-    Ok((
-        PyCsrGraph::from_csr_graph(adj1),
-        PyCsrGraph::from_csr_graph(adj2),
-    ))
+    Ok((PyGraph::from_graph(adj1), PyGraph::from_graph(adj2)))
 }
 
 /// Extract canonical undirected 1-hop and hub-safe capped 2-hop vertex pairs ``Sparse12HopPairs``.
@@ -37,7 +34,7 @@ fn extract_1hop_2hop_csr(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<(PyCsrG
 )]
 fn extract_sparse_1hop_2hop_pairs(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_2hop_per_node: StrictUsize,
     seed: StrictU64,
     mode: Option<PyTwoHopSamplingMode>,
@@ -67,7 +64,7 @@ fn extract_sparse_1hop_2hop_pairs(
 /// Build a pure 1+2-hop `KnnGraph` with `{1.0, 2.0}` distances, `k2_deg`, and summary `stats`.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn build_pure_2hop_knn(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyKnnBuildResult> {
+fn build_pure_2hop_knn(py: Python<'_>, graph: &PyGraph) -> PyResult<PyKnnBuildResult> {
     let g = graph.inner();
     let (knn, k2_deg, stats) = py
         .detach(|| nb::build_pure_2hop_knn(&*g))
@@ -83,7 +80,7 @@ fn build_pure_2hop_knn(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyKnnBuil
 )]
 fn build_capped_12hop_knn(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_2hop_per_node: StrictUsize,
     seed: StrictU64,
 ) -> PyResult<PyKnnBuildResult> {
@@ -101,7 +98,7 @@ fn build_capped_12hop_knn(
 #[pyo3(signature = (graph), text_signature = "(graph)")]
 fn compute_2hop_neighborhood_sizes<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
 ) -> Bound<'py, PyArray1<u32>> {
     let g = graph.inner();
     let sizes = py.detach(|| nb::compute_2hop_neighborhood_sizes(&*g));
@@ -116,7 +113,7 @@ fn compute_2hop_neighborhood_sizes<'py>(
 )]
 fn compute_nodewise_2hop_perplexities<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     c: StrictF64,
     min_perplexity: StrictF64,
     max_perplexity: StrictF64,
@@ -138,7 +135,7 @@ fn compute_nodewise_2hop_perplexities<'py>(
 )]
 fn compute_median_2hop_perplexity(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     c: StrictF64,
     min_perplexity: StrictF64,
     max_perplexity: StrictF64,
@@ -159,7 +156,7 @@ fn compute_median_2hop_perplexity(
 )]
 fn build_hybrid_adaptive_knn(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     coords: &Bound<'_, PyAny>,
     perplexities: &Bound<'_, PyAny>,
     k_factor: StrictF64,
@@ -199,7 +196,7 @@ fn build_hybrid_adaptive_knn(
 )]
 fn partial_bfs_knn(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     k: StrictUsize,
     seed: StrictU64,
 ) -> PyResult<PyKnnGraph> {

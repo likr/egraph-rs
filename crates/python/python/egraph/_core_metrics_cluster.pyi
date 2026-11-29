@@ -5,7 +5,7 @@ from typing import Any, Sequence, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_metrics_geometry import RtaEvaluation
 from ._core_types import _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
@@ -268,7 +268,7 @@ def distribution_consistency(
 ) -> float: ...
 
 def landmark_stratified_rta(
-    graph: CsrGraph,
+    graph: Graph,
     layout: _AnyLayout,
     *,
     num_landmarks: int = 64,
@@ -278,7 +278,7 @@ def landmark_stratified_rta(
 ) -> float: ...
 
 def landmark_stratified_rta_detail(
-    graph: CsrGraph,
+    graph: Graph,
     layout: _AnyLayout,
     *,
     num_landmarks: int = 64,
@@ -308,7 +308,7 @@ def nor_metrics(
     half_widths: _WeightArrayLike,
     half_heights: _WeightArrayLike,
     *,
-    graph: CsrGraph | None = None,
+    graph: Graph | None = None,
 ) -> NorMetrics: ...
 
 def pairwise_distance_overlap_error(

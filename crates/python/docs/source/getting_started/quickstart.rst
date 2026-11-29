@@ -1,10 +1,10 @@
 Quick Start
 ===========
 
-This guide shows how to build a ``CsrGraph``, run v6 layout solvers with typed enums, inspect zero-copy NumPy coordinates, and evaluate layout quality metrics.
+This guide shows how to build a ``Graph``, run v6 layout solvers with typed enums, inspect zero-copy NumPy coordinates, and evaluate layout quality metrics.
 
-Your First v6 Graph Layout (``CsrGraph`` + ``TsNetSolver.from_graph_partial_bfs``)
-----------------------------------------------------------------------------------
+Your First v6 Graph Layout (``Graph`` + ``TsNetSolver.from_graph_partial_bfs``)
+-------------------------------------------------------------------------------
 
 Here is a minimal example creating a cycle graph directly from CSR arrays, initializing with PivotMDS, optimizing with ``TsNetSolver.from_graph_partial_bfs``, and evaluating quality metrics:
 
@@ -16,7 +16,7 @@ Here is a minimal example creating a cycle graph directly from CSR arrays, initi
     # Create a 6-node cycle graph (0 - 1 - 2 - 3 - 4 - 5 - 0) from CSR arrays
     indptr = np.array([0, 2, 4, 6, 8, 10, 12], dtype=np.uint32)
     indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
-    graph = eg.CsrGraph.from_csr(indptr, indices)
+    graph = eg.Graph.from_csr(indptr, indices)
 
     # Initialize 2D layout using PivotMDS
     layout = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
@@ -56,14 +56,14 @@ Here is a minimal example creating a cycle graph directly from CSR arrays, initi
 Using ``SgdSolver.ortmann_sparse_stress`` and ``TFdpSolver``
 ------------------------------------------------------------
 
-You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, including ``Dtype.Float32`` for large-scale memory efficiency:
+You can switch solvers on the same ``Graph`` and ``Layout2d`` buffer, including ``Dtype.Float32`` for large-scale memory efficiency:
 
 .. testcode:: python
 
     import egraph as eg
 
     edges = [(i, (i + 1) % 10) for i in range(10)] + [(0, 5), (2, 7)]
-    graph = eg.CsrGraph.from_edges(10, edges, directed=False, sanitize=True)
+    graph = eg.Graph.from_edges(10, edges, directed=False, sanitize=True)
 
     # Ortmann Sparse Stress SGD
     layout_sgd = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
@@ -98,7 +98,7 @@ You can switch solvers on the same ``CsrGraph`` and ``Layout2d`` buffer, includi
 Working with NetworkX and SciPy CSR (``egraph.interop``)
 --------------------------------------------------------
 
-In v6, use ``egraph.interop`` to convert NetworkX graphs, SciPy CSR matrices, or igraph objects directly into ``CsrGraph`` without storing Python objects in Rust:
+In v6, use ``egraph.interop`` to convert NetworkX graphs, SciPy CSR matrices, or igraph objects directly into ``Graph`` without storing Python objects in Rust:
 
 .. testcode:: python
 
@@ -107,7 +107,7 @@ In v6, use ``egraph.interop`` to convert NetworkX graphs, SciPy CSR matrices, or
     import egraph as eg
     from egraph.interop import from_networkx, from_scipy_csr
 
-    # Convert a NetworkX graph to CsrGraph
+    # Convert a NetworkX graph to Graph
     nx_graph = nx.karate_club_graph()
     graph, nodes = from_networkx(nx_graph)
     assert graph.num_nodes == len(nodes) == 34
@@ -152,7 +152,7 @@ Every v6 solver exposes ``step(layout)`` and ``run_steps(layout, steps)`` for pr
 
     import egraph as eg
 
-    graph = eg.CsrGraph.from_edges(8, [(i, (i + 1) % 8) for i in range(8)])
+    graph = eg.Graph.from_edges(8, [(i, (i + 1) % 8) for i in range(8)])
     layout = eg.pivot_mds_init(graph, num_pivots=4, seed=42)
     fa2 = eg.ForceAtlas2Solver(graph, iterations=20, seed=42)
 

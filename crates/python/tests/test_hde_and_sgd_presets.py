@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -20,10 +20,10 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
-def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
+def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.Graph:
     n = 2 * clique_size + bridge_len - 1
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -39,12 +39,12 @@ def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
         edges.append((prev, cur))
         prev = cur
     edges.append((prev, offset))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
-def _make_disconnected_with_isolated() -> eg.CsrGraph:
+def _make_disconnected_with_isolated() -> eg.Graph:
     # Component 0: triangle (0,1,2); Component 1: edge (3,4); Isolated: vertex 5.
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         6,
         [(0, 1), (1, 2), (0, 2), (3, 4)],
         directed=False,
@@ -52,9 +52,9 @@ def _make_disconnected_with_isolated() -> eg.CsrGraph:
     )
 
 
-def _make_directed_reciprocal() -> eg.CsrGraph:
+def _make_directed_reciprocal() -> eg.Graph:
     # Directed graph with reciprocal edges (0,1)+(1,0) and (1,2)+(2,1) plus one-way (2,3).
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         4,
         [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)],
         directed=True,
@@ -186,7 +186,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
     def test_hde_and_hde_nd(self) -> None:
         graph = _make_grid(4, 4)
         n = graph.num_nodes
-        weighted = eg.CsrGraph.from_edges(
+        weighted = eg.Graph.from_edges(
             4, [(0, 1), (1, 2), (2, 3), (3, 0)], weights=[1.0, 2.0, 1.5, 2.5], directed=False
         )
 
@@ -230,17 +230,17 @@ class TestHdeAndSgdPresets(unittest.TestCase):
                 self.assertTrue(nd2.is_all_finite())
 
         # Degenerate topologies
-        empty = eg.CsrGraph.from_edges(0, [], directed=False)
+        empty = eg.Graph.from_edges(0, [], directed=False)
         self.assertEqual(len(eg.hde(empty)), 0)
         self.assertEqual(eg.hde_nd(empty, output_dims=3).coords(copy=False).shape, (0, 3))
 
-        singleton = eg.CsrGraph.from_edges(1, [], directed=False)
+        singleton = eg.Graph.from_edges(1, [], directed=False)
         np.testing.assert_array_equal(eg.hde(singleton).coords(copy=False), np.zeros((1, 2)))
         np.testing.assert_array_equal(
             eg.hde_nd(singleton, output_dims=3).coords(copy=False), np.zeros((1, 3))
         )
 
-        edgeless = eg.CsrGraph.from_edges(5, [], directed=False)
+        edgeless = eg.Graph.from_edges(5, [], directed=False)
         self.assertTrue(eg.hde(edgeless).is_all_finite())
         self.assertTrue(eg.hde(_make_disconnected_with_isolated()).is_all_finite())
         self.assertTrue(eg.hde(_make_directed_reciprocal()).is_all_finite())
@@ -254,7 +254,7 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: eg.hde(graph, max_sweeps=0))
         self.assert_no_panic_raises((ValueError,), lambda: eg.hde(graph, pivots=[]))
         self.assert_no_panic_raises((IndexError,), lambda: eg.hde(graph, pivots=[n]))
-        neg_w = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], weights=[1.0, -0.5], sanitize=False)
+        neg_w = eg.Graph.from_edges(3, [(0, 1), (1, 2)], weights=[1.0, -0.5], sanitize=False)
         self.assert_no_panic_raises((ValueError,), lambda: eg.hde(neg_w))
         self.assert_no_panic_raises((TypeError,), lambda: eg.hde(graph, seed=True))
         self.assert_no_panic_raises((TypeError,), lambda: eg.hde(graph, dimensions=True))
@@ -385,9 +385,9 @@ class TestHdeAndSgdPresets(unittest.TestCase):
 
         # Degenerate graphs and collinear layouts
         for g_deg in (
-            eg.CsrGraph.from_edges(0, [], directed=False),
-            eg.CsrGraph.from_edges(1, [], directed=False),
-            eg.CsrGraph.from_edges(5, [], directed=False),
+            eg.Graph.from_edges(0, [], directed=False),
+            eg.Graph.from_edges(1, [], directed=False),
+            eg.Graph.from_edges(5, [], directed=False),
             _make_disconnected_with_isolated(),
             _make_directed_reciprocal(),
         ):

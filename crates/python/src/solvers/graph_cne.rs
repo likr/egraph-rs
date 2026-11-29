@@ -4,7 +4,7 @@ use egraph::core::ManifoldKind;
 use egraph::layout::{GraphCneConfig, GraphCneSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyGraphCneObjective, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -47,7 +47,7 @@ impl PyGraphCneSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         objective: Option<PyGraphCneObjective>,
         negative_samples: StrictUsize,

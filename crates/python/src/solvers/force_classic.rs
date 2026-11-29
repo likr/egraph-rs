@@ -7,7 +7,7 @@ use egraph::layout::force::{BarnesHut as ForceBarnesHut, Exact as ForceExact};
 use egraph::layout::{ForceBackend, LinLogConfig, LinLogSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyForceBackend, PyLinLogRepulsion, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -191,7 +191,7 @@ pub struct PyLinLogSolver {
 
 #[pymethods]
 impl PyLinLogSolver {
-    /// Construct a `LinLogSolver` from a `CsrGraph`.
+    /// Construct a `LinLogSolver` from a `Graph`.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -216,7 +216,7 @@ impl PyLinLogSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyForceBackend>,
         iterations: StrictUsize,

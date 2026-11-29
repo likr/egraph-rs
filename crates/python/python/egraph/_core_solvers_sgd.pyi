@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Sequence, final
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks
 from ._core_solvers_sgd_variants import (
@@ -54,7 +54,7 @@ __all__ = [
 class SgdSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         iterations: int = 60,
@@ -129,7 +129,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def full(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         iterations: int = 60,
@@ -142,7 +142,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def sparse_barrier_from_landmarks(
-        graph: CsrGraph,
+        graph: Graph,
         landmarks: DogVaradhanLandmarks,
         pivots: _IndexArrayLike | None = None,
         *,
@@ -171,7 +171,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def sparse_barrier_dog(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         degree: int | None = None,
@@ -210,7 +210,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def streaming_negatives(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         negatives_per_node: int = 5,
@@ -227,7 +227,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def random_pair(
-        graph: CsrGraph,
+        graph: Graph,
         pairs_per_node: int = 30,
         *,
         target: TargetKind | None = None,
@@ -241,7 +241,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def omega(
-        graph: CsrGraph,
+        graph: Graph,
         embedding: _MatrixArrayLike | Layout2d | Layout3d | LayoutNd,
         k: int = 30,
         min_dist: float = 1e-3,
@@ -257,7 +257,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def ortmann_sparse_stress(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         num_pivots: int = 100,
@@ -271,7 +271,7 @@ class SgdSolver:
     ) -> SgdSolver: ...
     @staticmethod
     def ortmann_sparse_stress_from_pivots(
-        graph: CsrGraph,
+        graph: Graph,
         pivots: _IndexArrayLike,
         pivot_distances: _MatrixArrayLike | _WeightArrayLike,
         *,

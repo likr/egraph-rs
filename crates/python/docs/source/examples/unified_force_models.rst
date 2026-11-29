@@ -1,7 +1,7 @@
 Unified Force & Neighborhood Models (t-FDP, ibUMAP, GUMAP, SNAP-tFDP, FA2, Yifan Hu)
 ========================================================================================
 
-This example demonstrates the published force-directed and neighborhood-preserving solvers in v6, all sharing the cooperative ``step()`` / ``run_steps()`` / ``run()`` interface over ``CsrGraph`` and ``Layout2d``.
+This example demonstrates the published force-directed and neighborhood-preserving solvers in v6, all sharing the cooperative ``step()`` / ``run_steps()`` / ``run()`` interface over ``Graph`` and ``Layout2d``.
 
 ``TFdpSolver``, ``IbUmapSolver``, ``GuMapSolver``, and ``SnapTFdpSolver``
 -------------------------------------------------------------------------
@@ -11,7 +11,7 @@ This example demonstrates the published force-directed and neighborhood-preservi
     import egraph as eg
 
     edges = [(i, (i + 1) % 12) for i in range(12)] + [(0, 6), (3, 9)]
-    graph = eg.CsrGraph.from_edges(12, edges)
+    graph = eg.Graph.from_edges(12, edges)
 
     # Bounded Student-t FDP (Zhong et al., 2024; ibFFT backend)
     l_tfdp = eg.pivot_mds_init(graph, num_pivots=6, seed=42)
@@ -55,7 +55,7 @@ This example demonstrates the published force-directed and neighborhood-preservi
     import egraph as eg
 
     edges = [(i, (i + 1) % 12) for i in range(12)] + [(0, 6), (3, 9)]
-    graph = eg.CsrGraph.from_edges(12, edges)
+    graph = eg.Graph.from_edges(12, edges)
 
     # ForceAtlas2 (Barnes–Hut)
     l_fa2 = eg.pivot_mds_init(graph, num_pivots=6, seed=42)

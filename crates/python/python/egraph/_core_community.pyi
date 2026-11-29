@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d
+from ._core_core import Graph, Layout2d
 from ._core_neighborhood import RhghLandmarksResult
 from ._core_types import (
     LeidenObjective as LeidenObjective,
@@ -38,7 +38,7 @@ __all__ = [
 @final
 class LouvainCoarsenResult:
     @property
-    def coarse_graph(self) -> CsrGraph: ...
+    def coarse_graph(self) -> Graph: ...
     @property
     def node_to_coarse(self) -> npt.NDArray[np.uint32]: ...
     @property
@@ -134,12 +134,12 @@ def align_clustered_centroids(
 ) -> None: ...
 
 def coarsen_graph(
-    graph: CsrGraph,
+    graph: Graph,
     labels: _IndexArrayLike,
-) -> tuple[CsrGraph, npt.NDArray[np.uint32], npt.NDArray[np.uint32], int]: ...
+) -> tuple[Graph, npt.NDArray[np.uint32], npt.NDArray[np.uint32], int]: ...
 
 def compute_pivoted_rhgh_landmarks(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     gamma: float | None = None,
     p_exp: float | None = None,
@@ -163,14 +163,14 @@ def kmeans_plus_plus(
 ) -> KMeansResult: ...
 
 def label_propagation(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_iterations: int = 100,
     seed: int = 42,
 ) -> LabelPropagationResult: ...
 
 def leiden_communities(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     objective: LeidenObjective | None = None,
     resolution: float = 1.0,
@@ -181,7 +181,7 @@ def leiden_communities(
 ) -> LeidenResult: ...
 
 def louvain_coarsen(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_coarse_nodes: int = 10000,
     resolution: float = 1.0,
@@ -193,7 +193,7 @@ def louvain_coarsen(
 ) -> LouvainCoarsenResult: ...
 
 def louvain_communities(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_passes: int = 100,
     resolution: float = 1.0,
@@ -219,7 +219,7 @@ def project_clustered_layout_with_radii(
 ) -> Layout2d: ...
 
 def spectral_clustering(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     k: int = 2,
     max_eigen_iterations: int = 300,

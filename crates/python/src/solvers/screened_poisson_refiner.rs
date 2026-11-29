@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 
 use super::screened_poisson_field::build_screened_poisson_config;
 use super::screened_poisson_stats::PyScreenedPoissonStats;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDensityFieldKernel, PyDtype, PySolverStatus};
 use crate::errors::dimension_mismatch_err;
 use crate::ffi_convert::{
@@ -210,7 +210,7 @@ impl PyScreenedPoissonRefiner {
     )]
     fn from_graph(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         kernel: Option<PyDensityFieldKernel>,
         grid_size: StrictUsize,
         padding_factor: StrictUsize,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, final
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks
 from ._core_types import (
@@ -100,7 +100,7 @@ class DogVaradhanStats:
 class Sgd2Solver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         iterations: int = 60,
@@ -154,7 +154,7 @@ class Sgd2Solver:
 class PacmapGraphSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         n_neighbors: int = 10,
@@ -172,7 +172,7 @@ class PacmapGraphSolver:
     ) -> PacmapGraphSolver: ...
     @staticmethod
     def with_landmarks(
-        graph: CsrGraph,
+        graph: Graph,
         landmarks: DogVaradhanLandmarks | _MatrixArrayLike,
         *,
         target: TargetKind | None = None,
@@ -215,7 +215,7 @@ class PacmapGraphSolver:
 class LargeVisSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         iterations: int = 200,
@@ -254,7 +254,7 @@ class LargeVisSolver:
 class DrGraphSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         k_order: int = 1,
@@ -298,7 +298,7 @@ class DrGraphSolver:
 class GraphCneSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         objective: GraphCneObjective | None = None,
@@ -338,7 +338,7 @@ class GraphCneSolver:
 class SnapTFdpSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         iterations: int = 200,

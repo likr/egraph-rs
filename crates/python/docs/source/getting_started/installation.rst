@@ -66,7 +66,7 @@ To verify that egraph is installed correctly, run:
 
     import egraph as eg
 
-    g = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2), (2, 0)])
+    g = eg.Graph.from_edges(3, [(0, 1), (1, 2), (2, 0)])
     assert g.num_nodes == 3 and g.num_edges == 3
     print("egraph ready:", g.num_nodes, g.num_edges)
 

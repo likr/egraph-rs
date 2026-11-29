@@ -6,7 +6,7 @@ use egraph_layout::{
 };
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyClusterRefineMethod, PyDtype, PySolverStatus};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d,
@@ -105,7 +105,7 @@ impl PyClusterRefineSolver {
     )]
     fn from_graph(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         labels: &Bound<'_, PyAny>,
         method: Option<PyClusterRefineMethod>,
         max_iterations: StrictUsize,
@@ -260,7 +260,7 @@ fn refine_cluster_layout(
     py: Python<'_>,
     layout: &Bound<'_, PyLayout2d>,
     labels: &Bound<'_, PyAny>,
-    graph: Option<&PyCsrGraph>,
+    graph: Option<&PyGraph>,
     method: Option<PyClusterRefineMethod>,
     max_iterations: StrictUsize,
     kmeans_n_init: StrictUsize,
@@ -285,7 +285,7 @@ fn refine_cluster_layout(
         Layout2dInner::F32(_) => ScalarDtype::F32,
     };
     let mut soa = extract_solver_layout(layout, target_dtype)?;
-    let g_cow = graph.map(PyCsrGraph::inner);
+    let g_cow = graph.map(PyGraph::inner);
     let g_ref = g_cow.as_deref();
     let total_moved = match &mut soa {
         SolverLayout::F64(l64) => py

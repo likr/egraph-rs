@@ -12,7 +12,7 @@ use super::layout_dispatch::{
     DualTargetSolver, SolverAction, execute_target_action, validate_target_space,
 };
 use super::t_fdp_builders::{ResolvedTFdpBackend, TFdpInner, build_t_fdp_config_and_backend};
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{
     InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PySolverStatus, PyTargetKind,
 };
@@ -90,7 +90,7 @@ impl PyTFdpSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyFieldRepulsionBackend>,
         iterations: StrictUsize,

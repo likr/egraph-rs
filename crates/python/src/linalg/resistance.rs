@@ -8,7 +8,7 @@ use numpy::PyArray1;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
 /// Effective edge resistances and Foster's theorem diagnostics for canonical simple undirected edges.
@@ -162,7 +162,7 @@ impl PyEffectiveResistanceResult {
 )]
 fn compute_effective_resistances(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     jl_dim: StrictUsize,
     seed: StrictU64,
     weights_are_lengths: bool,

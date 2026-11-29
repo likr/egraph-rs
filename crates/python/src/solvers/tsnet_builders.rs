@@ -7,7 +7,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_perplexities;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_non_negative_usize,
@@ -106,7 +106,7 @@ macro_rules! dispatch_tsnet_ctor {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_pure_2hop(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target: PyTargetKind,
     backend: PyTsNetBackend,
     perplexity_c: StrictF64,
@@ -287,7 +287,7 @@ pub(super) fn build_from_probabilities_with_stages(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_from_graph_partial_bfs(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     k: StrictUsize,
     uniform_perplexity: StrictF64,
     target: PyTargetKind,
@@ -322,7 +322,7 @@ pub(super) fn build_from_graph_partial_bfs(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_from_graph_row_normalized(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     w2: StrictF64,
     max_2hop_per_node: Option<StrictUsize>,
     degree_beta: StrictF64,

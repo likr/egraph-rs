@@ -1,10 +1,10 @@
 //! `RdMds` and `KorenSpectral` `LayoutGenerator` class bindings.
 
-use egraph::core::{CsrGraph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
+use egraph::core::{Graph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
 use egraph::linalg::{KorenSpectral, KorenSpectralConfig, RdMds, RdMdsConfig};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{core_error_to_py, dimension_mismatch_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -51,7 +51,7 @@ fn resolve_dims(
 /// generator.
 #[pyclass(name = "RdMds", module = "egraph._core")]
 pub struct PyRdMds {
-    graph: CsrGraph<f64>,
+    graph: Graph<f64>,
     target: PyTargetKind,
     dtype: ScalarDtype,
     config: RdMdsConfig,
@@ -79,7 +79,7 @@ impl PyRdMds {
         text_signature = "(graph, *, target=None, dims=None, eig_eps=1e-10, tol=1e-6, max_iters=1000, seed=42, degree_normalize=True, target_std=None, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         eig_eps: StrictF64,
@@ -175,7 +175,7 @@ impl PyRdMds {
 /// Cooperative Koren degree-normalized spectral layout generator (`KorenSpectral`).
 #[pyclass(name = "KorenSpectral", module = "egraph._core")]
 pub struct PyKorenSpectral {
-    graph: CsrGraph<f64>,
+    graph: Graph<f64>,
     target: PyTargetKind,
     dtype: ScalarDtype,
     config: KorenSpectralConfig,
@@ -201,7 +201,7 @@ impl PyKorenSpectral {
         text_signature = "(graph, *, target=None, dims=None, target_std=1.0, tol=1e-4, max_iters=300, seed=42, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         target_std: Option<StrictF64>,

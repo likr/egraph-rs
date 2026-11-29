@@ -6,7 +6,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{StrictU64, StrictUsize, extract_u32_1d, is_non_sequence_container};
 
@@ -183,7 +183,7 @@ fn extract_landmark_dists_flat(obj: &Bound<'_, PyAny>) -> PyResult<Vec<u32>> {
 )]
 fn landmark_stratified_rta(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_landmarks: StrictUsize,
     num_triplets: StrictUsize,
@@ -206,7 +206,7 @@ fn landmark_stratified_rta(
 )]
 fn landmark_stratified_rta_detail(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_landmarks: StrictUsize,
     num_triplets: StrictUsize,

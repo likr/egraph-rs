@@ -10,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -19,7 +19,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np.float64]:
@@ -280,7 +280,7 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
 
     def test_tsnet_solver_jacobi_precondition_star_hub(self) -> None:
         n = 20
-        star = eg.CsrGraph.from_edges(n, [(0, v) for v in range(1, n)], directed=False, sanitize=True)
+        star = eg.Graph.from_edges(n, [(0, v) for v in range(1, n)], directed=False, sanitize=True)
         init_coords = _seeded_coords(n, seed=19, scale=0.5)
         init_coords[0] = [1.0, 0.0]
         init_coords -= init_coords.mean(axis=0, keepdims=True)

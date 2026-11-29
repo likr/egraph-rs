@@ -1,4 +1,4 @@
-"""Interoperability helpers between ``egraph.CsrGraph`` / layouts and Python graph ecosystems."""
+"""Interoperability helpers between ``egraph.Graph`` / layouts and Python graph ecosystems."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from egraph._core import CsrGraph, Layout2d, LayoutNd, ManifoldLayout2d
+from egraph._core import Graph, Layout2d, LayoutNd, ManifoldLayout2d
 
 
 def _import_scipy_sparse() -> Any:
@@ -43,8 +43,8 @@ def from_scipy_csr(
     *,
     directed: bool = False,
     sanitize: bool = True,
-) -> CsrGraph:
-    """Convert a square SciPy sparse matrix/array into an ``egraph.CsrGraph``."""
+) -> Graph:
+    """Convert a square SciPy sparse matrix/array into an ``egraph.Graph``."""
     sp = _import_scipy_sparse()
     if not sp.issparse(matrix):
         raise TypeError(
@@ -70,7 +70,7 @@ def from_scipy_csr(
     else:
         weights = np.asarray(csr.data, dtype=np.float64)
 
-    return CsrGraph.from_csr(
+    return Graph.from_csr(
         indptr,
         indices,
         weights,
@@ -79,10 +79,10 @@ def from_scipy_csr(
     )
 
 
-def to_scipy_csr(graph: CsrGraph) -> Any:
-    """Convert an ``egraph.CsrGraph`` to a ``scipy.sparse.csr_matrix``."""
-    if not isinstance(graph, CsrGraph):
-        raise TypeError(f"expected CsrGraph, got {type(graph).__name__}")
+def to_scipy_csr(graph: Graph) -> Any:
+    """Convert an ``egraph.Graph`` to a ``scipy.sparse.csr_matrix``."""
+    if not isinstance(graph, Graph):
+        raise TypeError(f"expected Graph, got {type(graph).__name__}")
     sp = _import_scipy_sparse()
     n = graph.num_nodes
     indptr = graph.indptr()
@@ -97,8 +97,8 @@ def from_networkx(
     *,
     weight: str | None = "weight",
     sanitize: bool = True,
-) -> tuple[CsrGraph, list[Any]]:
-    """Convert a NetworkX ``Graph``/``DiGraph`` to ``(CsrGraph, node_list)``."""
+) -> tuple[Graph, list[Any]]:
+    """Convert a NetworkX ``Graph``/``DiGraph`` to ``(Graph, node_list)``."""
     nx = _import_networkx()
     if not isinstance(graph, nx.Graph):
         raise TypeError(
@@ -125,7 +125,7 @@ def from_networkx(
 
     edges_arr = np.asarray(edge_pairs, dtype=np.uint32).reshape(-1, 2)
     weights_arr = np.asarray(weight_vals, dtype=np.float64) if has_weights else None
-    csr = CsrGraph.from_edges(
+    csr = Graph.from_edges(
         len(nodes),
         edges_arr,
         weights_arr,
@@ -136,14 +136,14 @@ def from_networkx(
 
 
 def to_networkx(
-    graph: CsrGraph,
+    graph: Graph,
     nodes: Sequence[Any] | None = None,
     *,
     layout: Layout2d | LayoutNd | ManifoldLayout2d | None = None,
 ) -> Any:
-    """Convert an ``egraph.CsrGraph`` to a NetworkX ``Graph`` or ``DiGraph``."""
-    if not isinstance(graph, CsrGraph):
-        raise TypeError(f"expected CsrGraph, got {type(graph).__name__}")
+    """Convert an ``egraph.Graph`` to a NetworkX ``Graph`` or ``DiGraph``."""
+    if not isinstance(graph, Graph):
+        raise TypeError(f"expected Graph, got {type(graph).__name__}")
     nx = _import_networkx()
 
     n = graph.num_nodes
@@ -201,8 +201,8 @@ def from_igraph(
     *,
     weight: str | None = "weight",
     sanitize: bool = True,
-) -> CsrGraph:
-    """Convert an ``igraph.Graph`` into an ``egraph.CsrGraph``."""
+) -> Graph:
+    """Convert an ``igraph.Graph`` into an ``egraph.Graph``."""
     ig = _import_igraph()
     if not isinstance(graph, ig.Graph):
         raise TypeError(f"expected an igraph.Graph, got {type(graph).__name__}")
@@ -225,7 +225,7 @@ def from_igraph(
                 parsed_weights.append(float(raw_w))
         weights_arr = np.asarray(parsed_weights, dtype=np.float64)
 
-    return CsrGraph.from_edges(
+    return Graph.from_edges(
         num_nodes,
         edges_arr,
         weights_arr,
@@ -235,14 +235,14 @@ def from_igraph(
 
 
 def to_igraph(
-    graph: CsrGraph,
+    graph: Graph,
     nodes: Sequence[Any] | None = None,
     *,
     layout: Layout2d | LayoutNd | ManifoldLayout2d | None = None,
 ) -> Any:
-    """Convert an ``egraph.CsrGraph`` to an ``igraph.Graph``."""
-    if not isinstance(graph, CsrGraph):
-        raise TypeError(f"expected CsrGraph, got {type(graph).__name__}")
+    """Convert an ``egraph.Graph`` to an ``igraph.Graph``."""
+    if not isinstance(graph, Graph):
+        raise TypeError(f"expected Graph, got {type(graph).__name__}")
     ig = _import_igraph()
 
     n = graph.num_nodes

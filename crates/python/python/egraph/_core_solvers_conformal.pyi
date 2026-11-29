@@ -5,7 +5,7 @@ from typing import Any, Sequence, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph
+from ._core_core import Graph
 from ._core_neighborhood import SparseProbabilities
 from ._core_types import _IndexArrayLike, _MatrixArrayLike
 
@@ -157,7 +157,7 @@ class TsNetStage:
     def __repr__(self) -> str: ...
 
 def extract_1hop_tether_weights(
-    graph: CsrGraph,
+    graph: Graph,
     probs: SparseProbabilities,
     *,
     degree_exponent: float = 0.0,

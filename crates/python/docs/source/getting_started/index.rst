@@ -24,7 +24,7 @@ Installation
 Quick Start
 -----------
 
-:doc:`quickstart` shows you how to construct a ``CsrGraph``, run v6 layout solvers, and evaluate quality metrics.
+:doc:`quickstart` shows you how to construct a ``Graph``, run v6 layout solvers, and evaluate quality metrics.
 
 Migrating to v6
 ---------------

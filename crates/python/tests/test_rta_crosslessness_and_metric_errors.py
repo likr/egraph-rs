@@ -8,9 +8,9 @@ import egraph as eg
 import numpy as np
 
 
-def _make_path(n: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_path(n: int) -> tuple[eg.Graph, eg.Layout2d]:
     edges = [(i, i + 1) for i in range(n - 1)]
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
     coords = np.array([[float(i), 0.0] for i in range(n)], dtype=np.float64)
     return g, eg.Layout2d.from_coords(coords)
 
@@ -180,7 +180,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
 
     def test_crosslessness_angle_degeneracy_nig_and_rta(self) -> None:
         # K4 square with crossing diagonals: c = 1, c_max = 3.
-        k4 = eg.CsrGraph.from_edges(
+        k4 = eg.Graph.from_edges(
             4, [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)], directed=False, sanitize=True
         )
         sq = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
@@ -193,7 +193,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         )
 
         # Minimum angle A1/A2 with zero-length edge divergence.
-        star = eg.CsrGraph.from_edges(4, [(0, 1), (0, 2), (0, 3)], directed=False, sanitize=True)
+        star = eg.Graph.from_edges(4, [(0, 1), (0, 2), (0, 3)], directed=False, sanitize=True)
         zero_l = eg.Layout2d.from_coords([[0.0, 0.0], [0.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
         ma = eg.minimum_angle_summary(star, zero_l)
         self.assertGreater(ma["a1"], ma["a2"])
@@ -228,7 +228,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         self.assertAlmostEqual(nig_ms["patch_nig_r16"], nig, places=12)
 
         # Landmark-Stratified RTA on a 1D path + precomputed landmark table parity.
-        path = eg.CsrGraph.from_edges(
+        path = eg.Graph.from_edges(
             8, [(i, i + 1) for i in range(7)], directed=False, sanitize=True
         )
         path_l = eg.Layout2d.from_coords([[float(i), 0.0] for i in range(8)])
@@ -255,7 +255,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         self.assertEqual(rta_tbl, rta_det)
 
         # Direct float64/float32/nested-sequence tables with np.inf (disconnected components)
-        disc_g = eg.CsrGraph.from_edges(4, [(0, 1), (2, 3)], directed=False, sanitize=True)
+        disc_g = eg.Graph.from_edges(4, [(0, 1), (2, 3)], directed=False, sanitize=True)
         disc_l = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 0.0], [5.0, 0.0], [6.0, 0.0]])
         disc_apsp = eg.all_pairs_bfs(disc_g, 1.0)
         disc_u32 = np.where(np.isfinite(disc_apsp[[0, 2]]), disc_apsp[[0, 2]], np.iinfo(np.uint32).max).astype(np.uint32)
@@ -325,7 +325,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         )
         self.assertGreaterEqual(rep["landmark_stratified_rta"], 0.0)
 
-        g_comm = eg.CsrGraph.from_edges(
+        g_comm = eg.Graph.from_edges(
             40, [(i, i + 1) for i in range(39)], directed=False, sanitize=True
         )
         rep_comm = eg.evaluate_metrics(
@@ -339,13 +339,13 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
 
     def test_crosslessness_directed_reciprocal_regression(self) -> None:
         # 1. Single reciprocal pair: c_max == 0 -> crosslessness == 1.0.
-        g_pair = eg.CsrGraph.from_edges(2, [(0, 1), (1, 0)], directed=True, sanitize=True)
+        g_pair = eg.Graph.from_edges(2, [(0, 1), (1, 0)], directed=True, sanitize=True)
         l_pair = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 0.0]])
         self.assertEqual(eg.crosslessness(g_pair, l_pair), 1.0)
         self.assertEqual(eg.sampled_crosslessness(g_pair, l_pair, num_samples=32, seed=42), 1.0)
 
         # 2. Reciprocal 3-leaf star: adj_pairs > total_pairs, yet c_max == 0 -> crosslessness == 1.0.
-        g_star = eg.CsrGraph.from_edges(
+        g_star = eg.Graph.from_edges(
             4,
             [(0, 1), (1, 0), (0, 2), (2, 0), (0, 3), (3, 0)],
             directed=True,
@@ -356,7 +356,7 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         self.assertEqual(eg.sampled_crosslessness(g_star, l_star, num_samples=64, seed=42), 1.0)
 
         # 3. 4-node 6-edge directed graph: adj_pairs (16) > total_pairs (15), c_max = 1, c = 1 -> 0.0.
-        g_dir4 = eg.CsrGraph.from_edges(
+        g_dir4 = eg.Graph.from_edges(
             4,
             [(0, 1), (0, 3), (1, 3), (3, 0), (3, 1), (3, 2)],
             directed=True,

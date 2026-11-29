@@ -7,7 +7,7 @@ use numpy::ndarray::Array2;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{index_out_of_bounds_err, invalid_input_err};
 use crate::ffi_convert::core_error_to_py;
 use crate::layout_buffers::{Layout2dInner, PyLayout2d, dispatch_layout2d};
@@ -57,12 +57,12 @@ fn delaunay_triangulation<'py>(
     ))
 }
 
-/// Compute the deterministic 2D Delaunay triangulation of `layout` and return an undirected `CsrGraph`.
+/// Compute the deterministic 2D Delaunay triangulation of `layout` and return an undirected `Graph`.
 #[pyfunction]
 #[pyo3(signature = (layout), text_signature = "(layout)")]
-fn delaunay_to_csr(py: Python<'_>, layout: &PyLayout2d) -> PyResult<PyCsrGraph> {
+fn delaunay_to_csr(py: Python<'_>, layout: &PyLayout2d) -> PyResult<PyGraph> {
     let csr = dispatch_layout2d!(py, layout, |soa| Delaunay2d::triangulate(&soa)?.to_csr())?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Find all strictly overlapping axis-aligned rectangle pairs `(i, j)` (`i < j`) as a `(K, 2)` `uint32` array.

@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use egraph::core::{CsrGraph, LayoutGenerator};
+use egraph::core::{Graph, LayoutGenerator};
 use egraph::layout::{
     CoarseBackbone, CoarseBackboneConfig, PacmapGraphConfig,
     pacmap_graph_with_backbone as layout_pacmap_graph_with_backbone,
 };
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyCoarseDistanceBackend, PyCoarseEdgeLengthMode, PyDtype};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -21,7 +21,7 @@ use super::pacmap_graph::{PacmapGraphInner, PyPacmapGraphSolver};
 /// Coarse Louvain edge-length-first area reservation backbone generator (`LayoutGenerator`).
 #[pyclass(name = "CoarseBackbone", module = "egraph._core")]
 pub struct PyCoarseBackbone {
-    graph: Arc<CsrGraph<f64>>,
+    graph: Arc<Graph<f64>>,
     config: CoarseBackboneConfig,
     dtype: ScalarDtype,
 }
@@ -66,7 +66,7 @@ impl PyCoarseBackbone {
         text_signature = "(graph, *, max_coarse_nodes=10000, resolution=1.0, resolution_decay=0.5, max_passes=100, min_modularity_gain=1e-7, max_outer_rounds=16, edge_length_mode=None, distance_backend=None, alpha=0.75, c0=0.5, kappa=1.0, gamma_w=0.5, gamma_m=0.5, mu_ov=1.0, m_gap=0.1, coarse_pivots=64, coarse_neg_per_node=16, coarse_t_max=80, rhgh_gamma=None, rhgh_p=None, rcf_steps=2, rcf_eta=0.2, jitter_scale=0.5, gamma_tether=0.5, target_std=1.0, robust_quantile=0.95, seed=42, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         max_coarse_nodes: StrictUsize,
         resolution: StrictF64,
         resolution_decay: StrictF64,
@@ -212,7 +212,7 @@ impl PyCoarseBackbone {
 )]
 fn coarse_backbone_init(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_coarse_nodes: StrictUsize,
     resolution: StrictF64,
     resolution_decay: StrictF64,
@@ -298,7 +298,7 @@ fn coarse_backbone_init(
 )]
 fn pacmap_graph_with_backbone(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     n_neighbors: StrictUsize,
     mn_ratio: StrictF64,
     fp_ratio: StrictF64,

@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 use super::mds::validate_euclidean_target_dims;
 use super::pivot_mds_report::{PivotSource, PyPivotMdsReport, run_pivot_mds_with_report};
 use crate::array_extract::extract_f64_2d_raw;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{core_error_to_py, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
@@ -35,7 +35,7 @@ impl PyPivotMds {
         text_signature = "(graph, *, target=None, dims=None, num_pivots=50, seed=42, min_degree=2, target_std=1.0, pivots=None, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         num_pivots: StrictUsize,
@@ -204,7 +204,7 @@ impl PyPivotMds {
 )]
 fn pivot_mds(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     num_pivots: StrictUsize,
     seed: StrictU64,
     min_degree: StrictUsize,
@@ -250,7 +250,7 @@ fn pivot_mds(
 )]
 fn pivot_mds_init(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     num_pivots: StrictUsize,
     seed: StrictU64,
     min_degree: StrictUsize,

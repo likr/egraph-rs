@@ -6,11 +6,11 @@
 
 **Version: 6.0.0-beta.4**
 
-**egraph** is a fast, strictly single-threaded graph drawing and layout library for Python powered by pure CPU Rust (`abi3-py310`). It provides zero-copy Compressed Sparse Row (`CsrGraph`) and Structure-of-Arrays (`Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, `EdgePolylines`) bindings, deterministic seeded execution (`seed=42` default), structured `EgraphError` exceptions, native Rust-backed enum classes (`TargetKind`, `Dtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.), and neighborhood-preserving, force-directed, 3D/$N$-dimensional, and non-Euclidean layouts.
+**egraph** is a fast, strictly single-threaded graph drawing and layout library for Python powered by pure CPU Rust (`abi3-py310`). It provides zero-copy Compressed Sparse Row (`Graph`) and Structure-of-Arrays (`Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, `EdgePolylines`) bindings, deterministic seeded execution (`seed=42` default), structured `EgraphError` exceptions, native Rust-backed enum classes (`TargetKind`, `Dtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.), and neighborhood-preserving, force-directed, 3D/$N$-dimensional, and non-Euclidean layouts.
 
 ## Key Features
 
-- **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`from_csr`, `from_edges` with `Dtype.Float64` / `Dtype.Float32`), `Layout2d`, `Layout3d`, `LayoutNd` (`.dims`), `ManifoldLayout2d`, and `EdgePolylines`.
+- **Zero-Copy CSR & SoA Buffers**: `Graph` (`from_csr`, `from_edges` with `Dtype.Float64` / `Dtype.Float32`), `Layout2d`, `Layout3d`, `LayoutNd` (`.dims`), `ManifoldLayout2d`, and `EdgePolylines`.
 - **3D & $N$-Dimensional Engine**: `Layout3d` (`target=TargetKind.Layout3d` with `ArenaOctree3d` Barnes–Hut), `LayoutNd` (`target=TargetKind.LayoutNd`, `DynamicKdTree`), and explicit `target`-selected solvers (`SgdSolver`, `TsNetSolver`, `GuMapSolver`, `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `FruchtermanReingoldSolver`, `LinLogSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `TFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver`, plus `FdebSolver` on `EdgePolylines`) with $N$-D evaluation metrics.
 - **Non-Euclidean Manifold Engine**: `ManifoldLayout2d` across `ManifoldKind.HyperbolicPoincare` (Poincaré disk), `ManifoldKind.HyperbolicLorentz` (Lorentz hyperboloid + `to_poincare_layout()`), `ManifoldKind.Spherical` ($S^2$), and `ManifoldKind.Torus2d` ($T^2$ with `torus_auto_pan`, `torus_edge_segments`, `torus_layout_edge_segments`), physical metric scaling (`scale`, `aspect`, `set_scale`, `set_torus_extents`, `rescale_geodesic`), `target=TargetKind.Manifold2d` solvers, `geodesic_distortion`, and hyperbolic/spherical/torus geodesic crossings.
 - **Ecosystem Interop (`egraph.interop`)**: Direct conversion helpers `from_scipy_csr`, `to_scipy_csr`, `from_networkx`, `to_networkx(layout=...)`, `from_igraph`, and `to_igraph(layout=...)` supporting `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
@@ -61,7 +61,7 @@ import egraph as eg
 # Build an undirected cycle graph (0 - 1 - 2 - 3 - 4 - 5 - 0) via CSR arrays
 indptr = np.array([0, 2, 4, 6, 8, 10, 12], dtype=np.uint32)
 indices = np.array([1, 5, 0, 2, 1, 3, 2, 4, 3, 5, 4, 0], dtype=np.uint32)
-graph = eg.CsrGraph.from_csr(indptr, indices)
+graph = eg.Graph.from_csr(indptr, indices)
 
 # Initialize layout with PivotMDS and optimize with bounded Student-t FDP
 layout = eg.PivotMds(graph, num_pivots=6, seed=42).generate()
@@ -129,7 +129,7 @@ import numpy as np
 import egraph as eg
 
 edges = [(i, (i + 1) % 12) for i in range(12)] + [(0, 6), (3, 9)]
-graph = eg.CsrGraph.from_edges(12, edges)
+graph = eg.Graph.from_edges(12, edges)
 
 # 2D stress layout + PRISM overlap removal
 layout_2d = eg.PivotMds(graph, num_pivots=8, seed=42).generate()

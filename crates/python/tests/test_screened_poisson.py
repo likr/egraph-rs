@@ -172,7 +172,7 @@ class TestScreenedPoisson(unittest.TestCase):
             self.assertGreater(float(np.ptp(l_run.coords(copy=True)[:, 0])), 1.8)
 
         # Graph anchors + coarse centroid tether + apply_epoch_step.
-        g = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0)], directed=False, sanitize=True)
+        g = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0)], directed=False, sanitize=True)
         l4 = eg.Layout2d.from_coords(np.array([[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1]]))
         coarse = eg.Layout2d.from_coords(np.array([[5.0, 2.0], [-5.0, -2.0]]))
         ref_g = eg.ScreenedPoissonRefiner.from_graph(

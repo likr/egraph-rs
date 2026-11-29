@@ -1,10 +1,10 @@
 //! High-Dimensional Embedding (`HDE`) linear-algebra projection bindings.
 
-use egraph::core::{CsrGraph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
+use egraph::core::{Graph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
 use egraph::linalg::{Hde, HdeConfig};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, invalid_input_err, unsupported_operation_err,
@@ -17,7 +17,7 @@ use crate::layout3d::PyLayout3d;
 /// Cooperative Harel-Koren High-Dimensional Embedding (`Hde`) layout generator.
 #[pyclass(name = "Hde", module = "egraph._core")]
 pub struct PyHde {
-    graph: CsrGraph<f64>,
+    graph: Graph<f64>,
     pivots: Option<Vec<u32>>,
     target: PyTargetKind,
     dtype: ScalarDtype,
@@ -46,7 +46,7 @@ impl PyHde {
         text_signature = "(graph, *, target=None, dimensions=50, output_dims=None, seed=42, tol=1e-3, max_sweeps=100, normalize=True, pivots=None, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         dimensions: StrictUsize,
         output_dims: Option<StrictUsize>,
@@ -182,7 +182,7 @@ impl PyHde {
 )]
 fn hde(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dimensions: StrictUsize,
     seed: StrictU64,
     tol: StrictF64,
@@ -243,7 +243,7 @@ fn hde(
 )]
 fn hde_nd(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dimensions: StrictUsize,
     output_dims: StrictUsize,
     seed: StrictU64,

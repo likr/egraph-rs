@@ -5,7 +5,7 @@ from typing import Sequence, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph
+from ._core_core import Graph
 from ._core_linalg import CsrMatrix, SpectralMomentStats
 from ._core_types import _IndexArrayLike, _VectorArrayLike, _WeightArrayLike
 
@@ -45,7 +45,7 @@ class SpectralFilterProjection:
 class ChebyshevDogKernel:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         t1: float | None = None,
         t2: float | None = None,
@@ -61,7 +61,7 @@ class ChebyshevDogKernel:
     ) -> ChebyshevDogKernel: ...
     @staticmethod
     def build_with_landmarks(
-        graph: CsrGraph,
+        graph: Graph,
         landmarks: _IndexArrayLike,
         *,
         t1: float | None = None,
@@ -119,15 +119,15 @@ class DijkstraWorkspace:
     def __new__(cls, num_nodes: int = 0) -> DijkstraWorkspace: ...
     def ensure_capacity(self, num_nodes: int) -> None: ...
     def dijkstra_from(
-        self, graph: CsrGraph, source: int
+        self, graph: Graph, source: int
     ) -> npt.NDArray[np.float64]: ...
     def __repr__(self) -> str: ...
 
 def dijkstra_single_source(
-    graph: CsrGraph, source: int
+    graph: Graph, source: int
 ) -> npt.NDArray[np.float64]: ...
 
-def all_pairs_dijkstra(graph: CsrGraph) -> npt.NDArray[np.float64]: ...
+def all_pairs_dijkstra(graph: Graph) -> npt.NDArray[np.float64]: ...
 
 def build_dog_terms(
     t1: float, t2: float, alpha: float, *, beta_floor: float = 0.0
@@ -159,7 +159,7 @@ def project_psd_spectral_filter(
 ) -> SpectralFilterProjection: ...
 
 def chebyshev_dog_jl_embedding(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     t1: float | None = None,
     t2: float | None = None,
@@ -188,7 +188,7 @@ def chebyshev_dog_jl_embedding_matrix(
 ) -> npt.NDArray[np.float64]: ...
 
 def chebyshev_heat_spmv(
-    graph: CsrGraph,
+    graph: Graph,
     vectors: _VectorArrayLike,
     t: float,
     *,

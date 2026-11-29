@@ -16,7 +16,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{LayoutAxisArg, PyLayeringMethod};
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{
@@ -261,7 +261,7 @@ fn project_layout_axis(
 )]
 fn generate_layered_constraints(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layers: &Bound<'_, PyAny>,
     min_layer_distance: StrictF64,
 ) -> PyResult<Vec<PySeparationConstraint>> {
@@ -367,12 +367,12 @@ fn project_clustered_rectangle_no_overlap_2d(
     write_back_solver_layout(layout, &soa)
 }
 
-/// Identify back-edges `(u, v)` whose reversal eliminates all directed cycles in a `CsrGraph`.
+/// Identify back-edges `(u, v)` whose reversal eliminates all directed cycles in a `Graph`.
 ///
 /// Returns a `uint32` NumPy array of shape `(M, 2)` and releases the Python GIL.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn cycle_edges<'py>(py: Python<'py>, graph: &PyCsrGraph) -> PyResult<Bound<'py, PyArray2<u32>>> {
+fn cycle_edges<'py>(py: Python<'py>, graph: &PyGraph) -> PyResult<Bound<'py, PyArray2<u32>>> {
     let g = graph.inner();
     let pairs = py
         .detach(|| layout_cycle_edges(&*g))
@@ -387,20 +387,20 @@ fn cycle_edges<'py>(py: Python<'py>, graph: &PyCsrGraph) -> PyResult<Bound<'py, 
     Ok(PyArray2::from_owned_array(py, arr))
 }
 
-/// Return a directed acyclic `CsrGraph` by reversing cycle-closing back-edges.
+/// Return a directed acyclic `Graph` by reversing cycle-closing back-edges.
 ///
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn remove_cycles(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyCsrGraph> {
+fn remove_cycles(py: Python<'_>, graph: &PyGraph) -> PyResult<PyGraph> {
     let g = graph.inner();
     let dag = py
         .detach(|| layout_remove_cycles(&*g))
         .map_err(core_error_to_py)?;
-    PyCsrGraph::from_unit_csr_graph(dag).map_err(core_error_to_py)
+    PyGraph::from_unit_graph(dag).map_err(core_error_to_py)
 }
 
-/// Assign hierarchical layer indices (`0, 1, ...`) to all vertices of a directed `CsrGraph`.
+/// Assign hierarchical layer indices (`0, 1, ...`) to all vertices of a directed `Graph`.
 ///
 /// Supports `LayeringMethod.LongestPath` (default) and `LayeringMethod.NetworkSimplex`.
 /// Returns a `uint32` NumPy array of length `graph.num_nodes` and releases the GIL.
@@ -411,7 +411,7 @@ fn remove_cycles(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyCsrGraph> {
 )]
 fn assign_layers<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     method: Option<PyLayeringMethod>,
 ) -> PyResult<Bound<'py, PyArray1<u32>>> {
     let parsed_method = method.unwrap_or(PyLayeringMethod::LongestPath).to_core();

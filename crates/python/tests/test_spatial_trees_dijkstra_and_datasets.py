@@ -139,7 +139,7 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
         self.assert_no_panic_raises((ValueError,), lambda: kd.within_radius([0.0, 0.0, 0.0], -0.1))
 
     def test_dijkstra_and_csr_graph_methods(self) -> None:
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             4,
             [(0, 1), (1, 2), (2, 3), (0, 3)],
             weights=[1.5, 2.0, 1.0, 10.0],
@@ -158,7 +158,7 @@ class TestSpatialTreesDijkstraAndDatasets(unittest.TestCase):
         self.assertEqual(edges.dtype, np.uint32)
         self.assertEqual(edges.shape, (4, 2))
 
-        g_disc = eg.CsrGraph.from_edges(4, [(0, 1)], directed=False, sanitize=True)
+        g_disc = eg.Graph.from_edges(4, [(0, 1)], directed=False, sanitize=True)
         self.assertFalse(g_disc.is_connected())
 
         d0 = eg.dijkstra_single_source(g, 0)

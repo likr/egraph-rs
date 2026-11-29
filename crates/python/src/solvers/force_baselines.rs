@@ -11,7 +11,7 @@ use numpy::PyArray1;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{
     InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PyFrBackend, PySelLayoutBackend,
     PySelWeightMapping, PySolverStatus,
@@ -60,7 +60,7 @@ impl PyGemSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         edge_length: StrictF64,
         gravity: StrictF64,
         t_init: StrictF64,
@@ -301,7 +301,7 @@ impl PySelLayoutSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         tree_depth: StrictUsize,
         pq_max_pops: StrictUsize,
         mapping: Option<PySelWeightMapping>,

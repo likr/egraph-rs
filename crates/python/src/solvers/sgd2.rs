@@ -4,7 +4,7 @@ use egraph::core::{CoreError, ManifoldKind};
 use egraph::layout::{Sgd2Config, Sgd2Solver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyManifoldKind, PySgdScheduleKind, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -50,7 +50,7 @@ impl PySgd2Solver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         iterations: StrictUsize,
         eps: StrictF64,

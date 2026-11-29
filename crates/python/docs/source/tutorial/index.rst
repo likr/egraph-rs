@@ -21,7 +21,7 @@ Follow these chapters in order to build your understanding:
 
 1. **Graph Basics & Data Structures**
 
-   :doc:`01_graph_basics` - Construct zero-copy ``CsrGraph`` objects, inspect topology, load built-in datasets, and integrate with NetworkX.
+   :doc:`01_graph_basics` - Construct zero-copy ``Graph`` objects, inspect topology, load built-in datasets, and integrate with NetworkX.
 
 2. **Initialization & Stress / Spectral Layouts**
 

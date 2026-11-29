@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d
+from ._core_core import Graph, Layout2d
 from ._core_solvers_sgd import PacmapGraphSolver
 from ._core_types import (
     BackboneLayoutMode as BackboneLayoutMode,
@@ -56,7 +56,7 @@ class BackboneResult:
     @property
     def edge_weights(self) -> npt.NDArray[np.float64]: ...
     @property
-    def backbone_csr(self) -> CsrGraph: ...
+    def backbone_csr(self) -> Graph: ...
     def to_dict(self) -> dict[str, Any]: ...
     def keys(self) -> list[str]: ...
     def __getitem__(self, key: str, /) -> Any: ...
@@ -122,7 +122,7 @@ class CoarseBackboneResult:
     @property
     def coarse_layout(self) -> Layout2d: ...
     @property
-    def coarse_graph(self) -> CsrGraph: ...
+    def coarse_graph(self) -> Graph: ...
     @property
     def node_to_coarse(self) -> npt.NDArray[np.uint32]: ...
     @property
@@ -141,7 +141,7 @@ class CoarseBackboneResult:
 class CoarseBackbone:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         max_coarse_nodes: int = 10000,
         resolution: float = 1.0,
@@ -183,7 +183,7 @@ class CoarseBackbone:
 class BackboneSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         retain_ratio: float = 0.2,
         umst_weight_scale: float = 1.0,
@@ -229,7 +229,7 @@ class ClusterRefineSolver:
     ) -> ClusterRefineSolver: ...
     @staticmethod
     def from_graph(
-        graph: CsrGraph,
+        graph: Graph,
         labels: _IndexArrayLike,
         *,
         method: ClusterRefineMethod | None = None,
@@ -266,7 +266,7 @@ class ClusterRefineSolver:
 class GroupInABoxSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         labels: _IndexArrayLike,
         *,
         box_mode: GibBoxLayoutMode | None = None,
@@ -300,7 +300,7 @@ class GroupInABoxSolver:
     def __repr__(self) -> str: ...
 
 def coarse_backbone_init(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_coarse_nodes: int = 10000,
     resolution: float = 1.0,
@@ -333,7 +333,7 @@ def coarse_backbone_init(
 ) -> CoarseBackboneResult: ...
 
 def pacmap_graph_with_backbone(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     n_neighbors: int = 10,
     mn_ratio: float = 0.5,
@@ -375,7 +375,7 @@ def pacmap_graph_with_backbone(
 ) -> tuple[PacmapGraphSolver, Layout2d, CoarseBackboneResult]: ...
 
 def extract_quadrilateral_backbone(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     retain_ratio: float = 0.2,
     umst_weight_scale: float = 1.0,
@@ -387,7 +387,7 @@ def refine_cluster_layout(
     layout: Layout2d,
     labels: _IndexArrayLike,
     *,
-    graph: CsrGraph | None = None,
+    graph: Graph | None = None,
     method: ClusterRefineMethod | None = None,
     max_iterations: int = 10,
     kmeans_n_init: int = 5,

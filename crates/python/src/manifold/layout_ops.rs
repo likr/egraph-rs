@@ -3,7 +3,7 @@
 use egraph::core::ManifoldLayout2d;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyManifoldKind;
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, ffi_error_to_py,
@@ -88,7 +88,7 @@ pub(super) fn from_layout_scaled_impl(
 
 pub(super) fn torus_spectral_phase_init_impl(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     seed: StrictU64,
     dtype: ScalarDtype,
 ) -> PyResult<ManifoldLayout2dInner> {
@@ -290,7 +290,7 @@ pub(super) fn to_poincare_layout_impl(
 pub(super) fn torus_auto_pan_impl(
     py: Python<'_>,
     inner: &ManifoldLayout2dInner,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
 ) -> PyResult<ManifoldLayout2dInner> {
     let g = graph.inner();
     py.detach(|| match inner {

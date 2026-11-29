@@ -5,7 +5,7 @@ from typing import final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
 from ._core_solvers_neighbor import FieldFftStats
 from ._core_types import (
@@ -57,7 +57,7 @@ class IbUmapHubDamping:
 class IbUmapSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         max_2hop_per_node: int = 30,
@@ -154,7 +154,7 @@ class IbUmapSolver:
     ) -> IbUmapSolver: ...
     @staticmethod
     def from_landmarks(
-        graph: CsrGraph,
+        graph: Graph,
         landmarks: DogVaradhanLandmarks,
         max_2hop_per_node: int = 32,
         *,
@@ -220,7 +220,7 @@ class IbUmapSolver:
 class TFdpSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: FieldRepulsionBackend | None = None,

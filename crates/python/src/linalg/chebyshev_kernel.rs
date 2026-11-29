@@ -19,7 +19,7 @@ use super::chebyshev::PySpectralMomentStats;
 use super::chebyshev_types::PySpectralFilterProjection;
 use super::matrix::PyCsrMatrix;
 use crate::array_extract::extract_f64_1d_or_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{dimension_mismatch_err, invalid_input_err};
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d, is_non_sequence_container,
@@ -91,7 +91,7 @@ impl PyChebyshevDogKernel {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         t1: Option<StrictF64>,
         t2: Option<StrictF64>,
         alpha: Option<StrictF64>,
@@ -133,7 +133,7 @@ impl PyChebyshevDogKernel {
     )]
     fn build_with_landmarks(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         landmarks: &Bound<'_, PyAny>,
         t1: Option<StrictF64>,
         t2: Option<StrictF64>,

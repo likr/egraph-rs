@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 use super::amg_results::{PyAmgBatchSolveResult, PyAmgSolveResult};
 use super::matrix::PyCsrMatrix;
 use crate::array_extract::{extract_f64_1d, extract_f64_2d};
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyAmgLaplacianKind, PySolverStatus};
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
@@ -91,7 +91,7 @@ pub(super) fn create_amg_from_csr_matrix(
 
 pub(super) fn create_amg_from_regularized_laplacian(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     gamma: StrictF64,
     cfg: AmgPcgConfig,
 ) -> PyResult<(AmgPcgSolver, AmgPcgWorkspace)> {
@@ -106,7 +106,7 @@ pub(super) fn create_amg_from_regularized_laplacian(
 
 pub(super) fn create_amg_from_laplacian(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     kind: PyAmgLaplacianKind,
     shift: StrictF64,
     cfg: AmgPcgConfig,

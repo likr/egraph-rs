@@ -4,7 +4,7 @@ use egraph::metrics as egraph_metrics;
 use numpy::PyArray2;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::ffi_convert::{StrictU64, StrictUsize, pairs_to_u32_array2};
 
 use super::nd_manifold_helpers::{MetricLayoutInput, dispatch_owned_metric};
@@ -14,7 +14,7 @@ use super::nd_manifold_helpers::{MetricLayoutInput, dispatch_owned_metric};
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn neighborhood_preservation_1hop(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -29,7 +29,7 @@ fn neighborhood_preservation_1hop(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn neighborhood_preservation_2hop(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -47,7 +47,7 @@ fn neighborhood_preservation_2hop(
 )]
 fn sampled_np1(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_samples: StrictUsize,
     seed: StrictU64,
@@ -68,7 +68,7 @@ fn sampled_np1(
 )]
 fn sampled_np2(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     num_samples: StrictUsize,
     seed: StrictU64,
@@ -86,7 +86,7 @@ fn sampled_np2(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn drng_preservation(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -101,7 +101,7 @@ fn drng_preservation(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn dgg_preservation(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
@@ -116,7 +116,7 @@ fn dgg_preservation(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn gabriel_graph_property(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;

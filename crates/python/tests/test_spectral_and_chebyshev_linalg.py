@@ -18,7 +18,7 @@ except ImportError:
     _sp_linalg = None
 
 
-def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -31,10 +31,10 @@ def _make_grid(rows: int, cols: int, *, periodic: bool = False) -> eg.CsrGraph:
                 edges.append((u, u + cols))
             elif periodic and rows > 2:
                 edges.append((u, c))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
-def _make_barbell(clique_size: int, bridge_len: int) -> eg.CsrGraph:
+def _make_barbell(clique_size: int, bridge_len: int) -> eg.Graph:
     n = 2 * clique_size + bridge_len
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -50,11 +50,11 @@ def _make_barbell(clique_size: int, bridge_len: int) -> eg.CsrGraph:
         edges.append((prev, cur))
         prev = cur
     edges.append((prev, offset))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
 
 
 def _dense_symmetric_normalized_laplacian(
-    graph: eg.CsrGraph,
+    graph: eg.Graph,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     n = graph.num_nodes
     indptr = graph.indptr()
@@ -91,7 +91,7 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
     def test_pivots_pivot_mds_and_koren_init_f64_and_f32(self) -> None:
         # Core path 0..4 with leaves 5..8 attached to ends + isolated node 9
         edges = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (0, 6), (4, 7), (4, 8)]
-        g_core = eg.CsrGraph.from_edges(10, edges, directed=False, sanitize=True)
+        g_core = eg.Graph.from_edges(10, edges, directed=False, sanitize=True)
 
         p1 = eg.select_maxmin_sp_pivots(g_core, 5, seed=42, min_degree=2)
         p2 = eg.select_maxmin_sp_pivots(g_core, 5, seed=42, min_degree=2)
@@ -130,9 +130,9 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         self.assertTrue(l_koren_unnorm.is_all_finite())
 
         # Empty, singleton, and disconnected graphs
-        g0 = eg.CsrGraph.from_edges(0, [])
-        g1 = eg.CsrGraph.from_edges(1, [])
-        g_disc = eg.CsrGraph.from_edges(6, [(0, 1), (1, 2), (3, 4)])
+        g0 = eg.Graph.from_edges(0, [])
+        g1 = eg.Graph.from_edges(1, [])
+        g_disc = eg.Graph.from_edges(6, [(0, 1), (1, 2), (3, 4)])
         for g_edge, exp_n in ((g0, 0), (g1, 1), (g_disc, 6)):
             piv = eg.select_maxmin_sp_pivots(g_edge, 10)
             self.assertEqual(len(piv), min(exp_n, 10))
@@ -239,7 +239,7 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         self.assertEqual(stats["leaf_fraction"], 0.0)
 
         # Empty and singleton
-        g0 = eg.CsrGraph.from_edges(0, [])
+        g0 = eg.Graph.from_edges(0, [])
         l0, v0, d0, ud0 = eg.smallest_laplacian_eigenpairs(g0, 4)
         self.assertEqual(l0.shape, (0,))
         self.assertEqual(v0.shape, (0, 0))
@@ -248,7 +248,7 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         s0 = eg.spectral_moment_stats(g0)
         self.assertEqual(s0["sigma_lambda_sq"], 0.0)
 
-        g1 = eg.CsrGraph.from_edges(1, [])
+        g1 = eg.Graph.from_edges(1, [])
         l1, v1, d1, ud1 = eg.smallest_laplacian_eigenpairs(g1, 4)
         self.assertEqual(l1.shape, (0,))
         self.assertEqual(v1.shape, (1, 0))
@@ -341,11 +341,11 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         np.testing.assert_allclose(emb_norm, emb_plain * inv_sqrt[:, None], atol=1e-12)
 
         # Empty and singleton
-        g0 = eg.CsrGraph.from_edges(0, [])
+        g0 = eg.Graph.from_edges(0, [])
         self.assertEqual(eg.chebyshev_heat_spmv(g0, [], 1.0).shape, (0,))
         self.assertEqual(eg.chebyshev_dog_jl_embedding(g0, jl_dim=8).shape, (0, 8))
 
-        g1 = eg.CsrGraph.from_edges(1, [])
+        g1 = eg.Graph.from_edges(1, [])
         np.testing.assert_allclose(
             eg.chebyshev_heat_spmv(g1, [3.0], 1.0), [3.0 * math.exp(-1.0)], atol=1e-12
         )

@@ -13,7 +13,7 @@ use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{StrictF64, core_error_to_py};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
@@ -73,7 +73,7 @@ fn torus_edge_segments<'py>(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn torus_layout_edge_segments<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: TorusLayoutInput<'py>,
 ) -> PyResult<Vec<Bound<'py, PyArray1<f64>>>> {
     let g = graph.inner();
@@ -122,7 +122,7 @@ fn torus_layout_edge_segments<'py>(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn spherical_crossing_number(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyManifoldLayout2d,
 ) -> PyResult<usize> {
     let g = graph.inner();
@@ -144,7 +144,7 @@ fn spherical_crossing_number(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn crossing_edges_spherical<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyManifoldLayout2d,
 ) -> PyResult<Vec<Bound<'py, PyDict>>> {
     let g = graph.inner();
@@ -168,7 +168,7 @@ fn crossing_edges_spherical<'py>(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn hyperbolic_crossing_number(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyManifoldLayout2d,
 ) -> PyResult<usize> {
     let g = graph.inner();
@@ -190,7 +190,7 @@ fn hyperbolic_crossing_number(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn crossing_edges_hyperbolic<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyManifoldLayout2d,
 ) -> PyResult<Vec<Bound<'py, PyDict>>> {
     let g = graph.inner();

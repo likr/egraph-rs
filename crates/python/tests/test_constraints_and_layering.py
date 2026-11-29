@@ -109,7 +109,7 @@ class TestConstraintsAndLayering(unittest.TestCase):
             eg.project_1d([2.0, 0.0], [eg.SeparationConstraint(0, 1, 1.0)])  # type: ignore[arg-type]
 
         # project_layout_axis + generate_layered_constraints
-        dag = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (0, 3), (3, 2)], directed=True, sanitize=True)
+        dag = eg.Graph.from_edges(4, [(0, 1), (1, 2), (0, 3), (3, 2)], directed=True, sanitize=True)
         layers = eg.assign_layers(dag, method=eg.LayeringMethod.LongestPath)
         layered_cs = eg.generate_layered_constraints(dag, layers, min_layer_distance=2.0)
         self.assertGreaterEqual(len(layered_cs), 4)
@@ -159,7 +159,7 @@ class TestConstraintsAndLayering(unittest.TestCase):
             self.assertTrue(disjoint_x or disjoint_y)
 
     def test_layering_cycle_edges_remove_cycles_and_methods(self) -> None:
-        cyclic = eg.CsrGraph.from_edges(
+        cyclic = eg.Graph.from_edges(
             4, [(0, 1), (1, 2), (2, 0), (1, 3)], weights=[1.0, 2.0, 3.0, 4.0], directed=True, sanitize=True
         )
         ce = eg.cycle_edges(cyclic)
@@ -178,7 +178,7 @@ class TestConstraintsAndLayering(unittest.TestCase):
         # Skip-edge DAG where NetworkSimplex reduces total edge span compared to LongestPath:
         # LongestPath puts 4 at layer 0 (4->3 span=3), whereas NetworkSimplex places 4 at layer 2 (span=1).
         skip_edges = [(0, 1), (1, 2), (2, 3), (4, 3)]
-        skip_dag = eg.CsrGraph.from_edges(5, skip_edges, directed=True, sanitize=True)
+        skip_dag = eg.Graph.from_edges(5, skip_edges, directed=True, sanitize=True)
         lp = eg.assign_layers(skip_dag, method=eg.LayeringMethod.LongestPath)
         ns = eg.assign_layers(skip_dag, method=eg.LayeringMethod.NetworkSimplex)
         self.assertEqual(lp.dtype, np.uint32)

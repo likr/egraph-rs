@@ -1,6 +1,6 @@
 //! Multi-level Louvain coarsening, centroid prolongation, and pivoted RHGH landmark helpers.
 
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph::{clustering as egraph_clustering, core as egraph_core};
 use egraph_clustering::{
     CoarseLouvainConfig, align_clustered_centroids as clu_align_clustered_centroids,
@@ -14,7 +14,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d, ffi_error_to_py,
 };
@@ -29,7 +29,7 @@ use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 )]
 #[derive(Clone)]
 pub struct PyLouvainCoarsenResult {
-    coarse_graph: CsrGraph<f64>,
+    coarse_graph: Graph<f64>,
     node_to_coarse: Vec<u32>,
     coarse_sizes: Vec<u32>,
     num_clusters: usize,
@@ -42,8 +42,8 @@ pub struct PyLouvainCoarsenResult {
 #[pymethods]
 impl PyLouvainCoarsenResult {
     #[getter]
-    fn coarse_graph(&self) -> PyCsrGraph {
-        PyCsrGraph::from_csr_graph(self.coarse_graph.clone())
+    fn coarse_graph(&self) -> PyGraph {
+        PyGraph::from_graph(self.coarse_graph.clone())
     }
 
     #[getter]
@@ -184,7 +184,7 @@ impl PyLouvainCoarsenResult {
 )]
 fn louvain_coarsen(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     max_coarse_nodes: StrictUsize,
     resolution: StrictF64,
     resolution_decay: StrictF64,

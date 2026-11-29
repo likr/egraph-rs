@@ -5,7 +5,7 @@ from typing import Any, final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, LayoutNd
+from ._core_core import Graph, Layout2d, LayoutNd
 from ._core_linalg import CsrMatrix
 from ._core_types import (
     TwoHopSamplingMode as TwoHopSamplingMode,
@@ -256,7 +256,7 @@ def apply_relative_distance_floor(
 ]: ...
 
 def build_capped_12hop_knn(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_2hop_per_node: int = 32,
     seed: int = 42,
@@ -275,7 +275,7 @@ def build_gumap_12hop_priority_csr(
 ) -> KnnGraph: ...
 
 def build_hybrid_adaptive_knn(
-    graph: CsrGraph,
+    graph: Graph,
     coords: _MatrixArrayLike | Layout2d | LayoutNd,
     perplexities: _WeightArrayLike | float,
     *,
@@ -288,7 +288,7 @@ def build_hybrid_adaptive_knn(
 ) -> KnnBuildResult: ...
 
 def build_pure_2hop_knn(
-    graph: CsrGraph,
+    graph: Graph,
 ) -> KnnBuildResult: ...
 
 def build_rerank_knn(
@@ -299,7 +299,7 @@ def build_rerank_knn(
     rerank_factor: int = 16,
 ) -> KnnGraph: ...
 
-def compute_2hop_neighborhood_sizes(graph: CsrGraph) -> npt.NDArray[np.uint32]: ...
+def compute_2hop_neighborhood_sizes(graph: Graph) -> npt.NDArray[np.uint32]: ...
 
 def compute_fuzzy_simplicial_set(
     knn: KnnGraph,
@@ -323,7 +323,7 @@ def compute_knn_probabilities(
 ) -> SparseProbabilities: ...
 
 def compute_median_2hop_perplexity(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     c: float = 1.5,
     min_perplexity: float = 15.0,
@@ -331,7 +331,7 @@ def compute_median_2hop_perplexity(
 ) -> float: ...
 
 def compute_nodewise_2hop_perplexities(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     c: float = 0.9,
     min_perplexity: float = 5.0,
@@ -339,7 +339,7 @@ def compute_nodewise_2hop_perplexities(
 ) -> npt.NDArray[np.float64]: ...
 
 def compute_regularized_dog_varadhan_landmarks(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     degree: int | None = None,
     num_landmarks: int = 64,
@@ -355,7 +355,7 @@ def compute_regularized_dog_varadhan_landmarks(
 ) -> DogVaradhanLandmarks: ...
 
 def compute_regularized_dog_varadhan_landmarks_from_matrix(
-    graph: CsrGraph,
+    graph: Graph,
     matrix: CsrMatrix,
     *,
     lambda_max: float | None = None,
@@ -374,10 +374,10 @@ def compute_regularized_dog_varadhan_landmarks_from_matrix(
     beta_floor: float | None = None,
 ) -> DogVaradhanLandmarks: ...
 
-def extract_1hop_2hop_csr(graph: CsrGraph) -> tuple[CsrGraph, CsrGraph]: ...
+def extract_1hop_2hop_csr(graph: Graph) -> tuple[Graph, Graph]: ...
 
 def extract_sparse_1hop_2hop_pairs(
-    graph: CsrGraph,
+    graph: Graph,
     *,
     max_2hop_per_node: int = 32,
     seed: int = 42,
@@ -388,7 +388,7 @@ def extract_sparse_1hop_2hop_pairs(
 def find_ab_params(min_dist: float = 0.1, spread: float = 1.0) -> tuple[float, float]: ...
 
 def graph_12hop_row_normalized_probabilities(
-    graph: CsrGraph,
+    graph: Graph,
     w2: float = 0.5,
     max_2hop_per_node: int | None = None,
     *,
@@ -399,11 +399,11 @@ def graph_12hop_row_normalized_probabilities(
 ) -> SparseProbabilities: ...
 
 def graph_row_normalized_probabilities(
-    graph: CsrGraph,
+    graph: Graph,
 ) -> SparseProbabilities: ...
 
 def partial_bfs_knn(
-    graph: CsrGraph,
+    graph: Graph,
     k: int = 30,
     *,
     seed: int = 42,

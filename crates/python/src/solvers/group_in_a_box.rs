@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyGibBoxLayoutMode, PyGibIntraLayoutMode, PySolverStatus};
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{
@@ -194,7 +194,7 @@ impl PyGroupInABoxSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         labels: &Bound<'_, PyAny>,
         box_mode: Option<PyGibBoxLayoutMode>,
         intra_mode: Option<PyGibIntraLayoutMode>,

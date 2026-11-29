@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -20,17 +20,17 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
-def _make_star(n: int) -> eg.CsrGraph:
+def _make_star(n: int) -> eg.Graph:
     edges = [(0, i) for i in range(1, n)]
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
-def _make_disconnected_with_isolated() -> eg.CsrGraph:
+def _make_disconnected_with_isolated() -> eg.Graph:
     # Component 0: triangle (0,1,2); Component 1: edge (3,4); Isolated: vertex 5.
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         6,
         [(0, 1), (1, 2), (0, 2), (3, 4)],
         directed=False,
@@ -38,9 +38,9 @@ def _make_disconnected_with_isolated() -> eg.CsrGraph:
     )
 
 
-def _make_directed_reciprocal() -> eg.CsrGraph:
+def _make_directed_reciprocal() -> eg.Graph:
     # Directed graph with reciprocal edges (0,1)+(1,0) and (1,2)+(2,1) plus one-way (2,3).
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         4,
         [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)],
         directed=True,
@@ -136,9 +136,9 @@ class TestMaxentStressSolver(unittest.TestCase):
         np.testing.assert_array_equal(l_disc.coords(copy=False)[5], np.array([12.5, -3.5]))
 
         for g_deg in (
-            eg.CsrGraph.from_edges(0, [], directed=False),
-            eg.CsrGraph.from_edges(1, [], directed=False),
-            eg.CsrGraph.from_edges(5, [], directed=False),
+            eg.Graph.from_edges(0, [], directed=False),
+            eg.Graph.from_edges(1, [], directed=False),
+            eg.Graph.from_edges(5, [], directed=False),
             _make_directed_reciprocal(),
         ):
             m = g_deg.num_nodes

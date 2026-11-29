@@ -9,7 +9,7 @@ use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 use crate::linalg::PyCsrMatrix;
@@ -209,7 +209,7 @@ impl PyDogVaradhanLandmarks {
 )]
 fn compute_regularized_dog_varadhan_landmarks(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     degree: Option<StrictUsize>,
     num_landmarks: StrictUsize,
     seed: StrictU64,
@@ -256,7 +256,7 @@ fn compute_regularized_dog_varadhan_landmarks(
 )]
 fn compute_regularized_dog_varadhan_landmarks_from_matrix(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     matrix: &PyCsrMatrix,
     lambda_max: Option<StrictF64>,
     degree: Option<StrictUsize>,

@@ -8,7 +8,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{dimension_mismatch_err, index_out_of_bounds_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictUsize, extract_u32_1d};
@@ -86,11 +86,7 @@ impl PyEdgePolylines {
     /// Initialize 2-point straight-line edge polylines from `graph` and node positions `layout`.
     #[staticmethod]
     #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-    fn straight_line(
-        py: Python<'_>,
-        graph: &PyCsrGraph,
-        layout: &Bound<'_, PyAny>,
-    ) -> PyResult<Self> {
+    fn straight_line(py: Python<'_>, graph: &PyGraph, layout: &Bound<'_, PyAny>) -> PyResult<Self> {
         Self::straight_line_impl(py, graph, layout)
     }
 
@@ -99,7 +95,7 @@ impl PyEdgePolylines {
     #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
     fn straight_line_from_graph(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         layout: &Bound<'_, PyAny>,
     ) -> PyResult<Self> {
         Self::straight_line_impl(py, graph, layout)

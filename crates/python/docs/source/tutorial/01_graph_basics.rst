@@ -7,7 +7,7 @@ Creating CSR Graphs
 -------------------
 
 egraph v6 uses a single zero-copy Compressed Sparse Row (CSR) graph representation,
-:class:`egraph.CsrGraph`, for both undirected and directed graphs.
+:class:`egraph.Graph`, for both undirected and directed graphs.
 
 Creating an Undirected or Directed Graph
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -17,11 +17,11 @@ Creating an Undirected or Directed Graph
     import egraph as eg
 
     # Create an undirected graph from an edge list
-    graph = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2), (0, 2)])
+    graph = eg.Graph.from_edges(3, [(0, 1), (1, 2), (0, 2)])
     print(f"Undirected: {graph.num_nodes} nodes, {graph.num_edges} edges")
 
     # Create a directed graph
-    digraph = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2), (2, 0)], directed=True)
+    digraph = eg.Graph.from_edges(3, [(0, 1), (1, 2), (2, 0)], directed=True)
     print(f"Directed: {digraph.num_nodes} nodes, {digraph.num_edges} edges")
 
 .. testoutput:: python
@@ -38,7 +38,7 @@ Edges can carry positive scalar weights for stress, shortest-path, and community
 
     import egraph as eg
 
-    weighted = eg.CsrGraph.from_edges(
+    weighted = eg.Graph.from_edges(
         3,
         [(0, 1), (1, 2), (0, 2)],
         weights=[1.0, 2.5, 1.5],
@@ -59,7 +59,7 @@ Adjacency, Degrees, and CSR Arrays
 
     import egraph as eg
 
-    graph = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (1, 3)])
+    graph = eg.Graph.from_edges(4, [(0, 1), (1, 2), (1, 3)])
     print(f"Degree of node 1: {graph.degree(1)}")
     print(f"Neighbors of node 1: {graph.neighbors(1).tolist()}")
 
@@ -75,7 +75,7 @@ Largest Connected Component & Subgraphs
 
     import egraph as eg
 
-    graph = eg.CsrGraph.from_edges(5, [(0, 1), (1, 2), (3, 4)])
+    graph = eg.Graph.from_edges(5, [(0, 1), (1, 2), (3, 4)])
     lcc, orig_ids = graph.largest_connected_component()
     print(f"LCC has {lcc.num_nodes} nodes, {lcc.num_edges} edges")
 
@@ -154,7 +154,7 @@ Built-in Datasets & CSV Parsing
 Best Practices
 --------------
 
-1. **Zero-copy construction**: Use ``CsrGraph.from_edges`` or ``CsrGraph.from_csr`` for compact graph storage.
+1. **Zero-copy construction**: Use ``Graph.from_edges`` or ``Graph.from_csr`` for compact graph storage.
 2. **Input sanitization**: Keep ``sanitize=True`` (the default) when loading raw edge lists that may contain duplicate edges or self-loops.
 3. **Directed mode**: Set ``directed=True`` only when edge direction matters (for DAG layering or directed stress/crossings).
 4. **Ecosystem interoperability**: Use ``egraph.interop`` for NetworkX, igraph, and SciPy conversions.

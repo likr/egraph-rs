@@ -1,8 +1,8 @@
-//! Edge-list extraction and dual-precision (`f64`/`f32`) `CsrGraph` helpers.
+//! Edge-list extraction and dual-precision (`f64`/`f32`) `Graph` helpers.
 
 use std::borrow::Cow;
 
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph_ffi::{build_csr_f32, build_csr_f64, build_edges_f32, build_edges_f64};
 use numpy::{PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
@@ -15,12 +15,12 @@ use crate::ffi_convert::{
 };
 use crate::solver_common::vec_f64_to_f32_checked;
 
-pub(crate) enum CsrGraphInner {
-    F64(CsrGraph<f64>),
-    F32(CsrGraph<f32>),
+pub(crate) enum GraphInner {
+    F64(Graph<f64>),
+    F32(Graph<f32>),
 }
 
-impl Clone for CsrGraphInner {
+impl Clone for GraphInner {
     fn clone(&self) -> Self {
         match self {
             Self::F64(g) => Self::F64(g.clone()),
@@ -29,22 +29,22 @@ impl Clone for CsrGraphInner {
     }
 }
 
-impl CsrGraphInner {
-    pub(crate) fn as_f64_cow(&self) -> Cow<'_, CsrGraph<f64>> {
+impl GraphInner {
+    pub(crate) fn as_f64_cow(&self) -> Cow<'_, Graph<f64>> {
         match self {
             Self::F64(g) => Cow::Borrowed(g),
             Self::F32(g) => {
                 let weights_f64: Option<Vec<f64>> = g
                     .weights()
                     .map(|ws| ws.iter().map(|&v| f64::from(v)).collect());
-                let converted = CsrGraph::from_csr(
+                let converted = Graph::from_csr(
                     g.indptr(),
                     g.indices(),
                     weights_f64.as_deref(),
                     g.is_directed(),
                     false,
                 )
-                .expect("valid CsrGraph<f32> converts losslessly to CsrGraph<f64>");
+                .expect("valid Graph<f32> converts losslessly to Graph<f64>");
                 Cow::Owned(converted)
             }
         }
@@ -65,17 +65,17 @@ pub(crate) fn build_csr_inner(
     directed: bool,
     sanitize: bool,
     weight_dtype: ScalarDtype,
-) -> PyResult<CsrGraphInner> {
+) -> PyResult<GraphInner> {
     match weight_dtype {
         ScalarDtype::F64 => build_csr_f64(indptr, indices, weights, directed, sanitize)
-            .map(CsrGraphInner::F64)
+            .map(GraphInner::F64)
             .map_err(ffi_error_to_py),
         ScalarDtype::F32 => {
             let w32 = weights
                 .map(|ws| vec_f64_to_f32_checked(ws, "weights"))
                 .transpose()?;
             build_csr_f32(indptr, indices, w32.as_deref(), directed, sanitize)
-                .map(CsrGraphInner::F32)
+                .map(GraphInner::F32)
                 .map_err(ffi_error_to_py)
         }
     }
@@ -88,17 +88,17 @@ pub(crate) fn build_edges_inner(
     directed: bool,
     sanitize: bool,
     weight_dtype: ScalarDtype,
-) -> PyResult<CsrGraphInner> {
+) -> PyResult<GraphInner> {
     match weight_dtype {
         ScalarDtype::F64 => build_edges_f64(num_nodes, flat_edges, weights, directed, sanitize)
-            .map(CsrGraphInner::F64)
+            .map(GraphInner::F64)
             .map_err(ffi_error_to_py),
         ScalarDtype::F32 => {
             let w32 = weights
                 .map(|ws| vec_f64_to_f32_checked(ws, "weights"))
                 .transpose()?;
             build_edges_f32(num_nodes, flat_edges, w32.as_deref(), directed, sanitize)
-                .map(CsrGraphInner::F32)
+                .map(GraphInner::F32)
                 .map_err(ffi_error_to_py)
         }
     }

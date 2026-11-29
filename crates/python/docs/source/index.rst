@@ -61,7 +61,7 @@ Choosing an Algorithm
 Core Architecture
 -----------------
 
-* **Zero-copy buffers**: Compact ``u32`` CSR graphs (``CsrGraph``) and Structure-of-Arrays coordinate buffers (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``) exposing zero-copy NumPy views.
+* **Zero-copy buffers**: Compact ``u32`` CSR graphs (``Graph``) and Structure-of-Arrays coordinate buffers (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``) exposing zero-copy NumPy views.
 * **Cooperative deterministic stepping**: Every iterative solver provides ``step()``, ``run_steps(k)``, and ``run()`` with explicit ``seed`` parameters and strictly single-threaded CPU execution.
 * **Typed enums & structured errors**: Native Rust-backed enum classes (``TargetKind``, ``Dtype``, ``ManifoldKind``, ``MetricTarget``, backend enums) and the ``EgraphError(ValueError)`` exception hierarchy catch invalid configurations early.
 * **Ecosystem interop**: Seamless conversion to and from SciPy CSR matrices, NetworkX, and python-igraph via ``egraph.interop``.

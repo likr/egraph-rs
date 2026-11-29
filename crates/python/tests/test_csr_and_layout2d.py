@@ -17,12 +17,13 @@ class TestCsrGraph(unittest.TestCase):
         indices = np.array([0, 1, 1, 2], dtype=np.uint32)
         weights = np.array([9.0, 1.5, 3.5, 2.0], dtype=np.float64)
 
-        g = eg.CsrGraph.from_csr(
+        g = eg.Graph.from_csr(
             indptr, indices, weights=weights, directed=False, sanitize=True
         )
         self.assertEqual(g.num_nodes, 3)
         self.assertEqual(g.num_edges, 2)
         self.assertFalse(g.is_directed)
+        self.assertEqual(repr(g), "Graph(num_nodes=3, num_edges=2, directed=False)")
         np.testing.assert_array_equal(g.indptr(), np.array([0, 1, 3, 4], dtype=np.uint32))
         np.testing.assert_array_equal(g.indices(), np.array([1, 0, 2, 1], dtype=np.uint32))
         w = g.weights()
@@ -30,7 +31,7 @@ class TestCsrGraph(unittest.TestCase):
         np.testing.assert_allclose(w, np.array([3.5, 3.5, 2.0, 2.0], dtype=np.float64))
 
         # Directed CSR from Python lists with sanitization
-        gd = eg.CsrGraph.from_csr(
+        gd = eg.Graph.from_csr(
             [0, 3, 3],
             [0, 1, 1],
             weights=[5.0, 1.0, 4.0],
@@ -40,6 +41,7 @@ class TestCsrGraph(unittest.TestCase):
         self.assertEqual(gd.num_nodes, 2)
         self.assertEqual(gd.num_edges, 1)
         self.assertTrue(gd.is_directed)
+        self.assertEqual(repr(gd), "Graph(num_nodes=2, num_edges=1, directed=True)")
         np.testing.assert_array_equal(gd.indptr(), np.array([0, 1, 1], dtype=np.uint32))
         np.testing.assert_array_equal(gd.indices(), np.array([1], dtype=np.uint32))
         wd = gd.weights()
@@ -51,7 +53,7 @@ class TestCsrGraph(unittest.TestCase):
         sliced = raw[::2, :]
         self.assertFalse(sliced.flags["C_CONTIGUOUS"])
 
-        g = eg.CsrGraph.from_edges(3, sliced, directed=False, sanitize=True)
+        g = eg.Graph.from_edges(3, sliced, directed=False, sanitize=True)
         self.assertEqual(g.num_nodes, 3)
         self.assertEqual(g.num_edges, 2)
         self.assertIsNone(g.weights())
@@ -59,7 +61,7 @@ class TestCsrGraph(unittest.TestCase):
         np.testing.assert_array_equal(g.indices(), np.array([1, 0, 2, 1], dtype=np.uint32))
 
         # Weighted from Python tuple sequence + float32 weights
-        gw = eg.CsrGraph.from_edges(
+        gw = eg.Graph.from_edges(
             3,
             [(0, 1), (1, 2)],
             weights=np.array([1.25, 2.5], dtype=np.float32),
@@ -74,14 +76,14 @@ class TestCsrGraph(unittest.TestCase):
         np.testing.assert_allclose(ww, np.array([1.25, 2.5], dtype=np.float64))
 
         # Empty edge list
-        g_empty = eg.CsrGraph.from_edges(4, np.empty((0, 2), dtype=np.uint32))
+        g_empty = eg.Graph.from_edges(4, np.empty((0, 2), dtype=np.uint32))
         self.assertEqual(g_empty.num_nodes, 4)
         self.assertEqual(g_empty.num_edges, 0)
         self.assertIsNone(g_empty.weights())
 
     def test_largest_connected_component(self) -> None:
         # Component {0, 1} of size 2, component {2, 3, 4, 5} of size 4, isolated node 6
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             7,
             [(0, 1), (2, 3), (3, 4), (4, 5)],
             weights=[1.0, 2.0, 3.0, 4.0],
@@ -102,7 +104,7 @@ class TestCsrGraph(unittest.TestCase):
         )
 
         # Weakly connected component on directed graph
-        gd = eg.CsrGraph.from_edges(5, [(0, 1), (2, 3), (4, 3)], directed=True, sanitize=True)
+        gd = eg.Graph.from_edges(5, [(0, 1), (2, 3), (4, 3)], directed=True, sanitize=True)
         lcc_d, orig_d = gd.largest_connected_component()
         self.assertEqual(lcc_d.num_nodes, 3)
         self.assertEqual(lcc_d.num_edges, 2)
@@ -110,7 +112,7 @@ class TestCsrGraph(unittest.TestCase):
         np.testing.assert_array_equal(orig_d, np.array([2, 3, 4], dtype=np.uint32))
 
         # Empty graph LCC
-        g0 = eg.CsrGraph.from_edges(0, [])
+        g0 = eg.Graph.from_edges(0, [])
         lcc0, orig0 = g0.largest_connected_component()
         self.assertEqual(lcc0.num_nodes, 0)
         self.assertEqual(len(orig0), 0)
@@ -118,54 +120,54 @@ class TestCsrGraph(unittest.TestCase):
     def test_csr_graph_adversarial_errors(self) -> None:
         # Mismatched lengths
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([0, 1, 2], [1, 0], weights=[1.0])
+            eg.Graph.from_csr([0, 1, 2], [1, 0], weights=[1.0])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([0, 1, 1], [1], weights=[1.0, 2.0])
+            eg.Graph.from_csr([0, 1, 1], [1], weights=[1.0, 2.0])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], weights=[1.0])
+            eg.Graph.from_edges(3, [(0, 1), (1, 2)], weights=[1.0])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_edges(3, np.zeros((2, 3), dtype=np.int64))
+            eg.Graph.from_edges(3, np.zeros((2, 3), dtype=np.int64))
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_edges(3, np.zeros((4,), dtype=np.int64))
+            eg.Graph.from_edges(3, np.zeros((4,), dtype=np.int64))
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([], [])
+            eg.Graph.from_csr([], [])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([1, 1], [0])
+            eg.Graph.from_csr([1, 1], [0])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([0, 2, 1], [0])
+            eg.Graph.from_csr([0, 2, 1], [0])
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([0, 1, 2], [1, 0], sanitize=False, weights=[1.0, 2.0])
+            eg.Graph.from_csr([0, 1, 2], [1, 0], sanitize=False, weights=[1.0, 2.0])
 
         # OOB indices -> IndexError
         with self.assertRaises(IndexError):
-            eg.CsrGraph.from_csr([0, 1, 1], [5])
+            eg.Graph.from_csr([0, 1, 1], [5])
         with self.assertRaises(IndexError):
-            eg.CsrGraph.from_edges(3, [(0, 3)])
+            eg.Graph.from_edges(3, [(0, 3)])
 
         # Negative / overflowing indices -> ValueError
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_edges(3, np.array([[-1, 1]], dtype=np.int64))
+            eg.Graph.from_edges(3, np.array([[-1, 1]], dtype=np.int64))
         with self.assertRaises(ValueError):
-            eg.CsrGraph.from_csr([0, -1], [])
+            eg.Graph.from_csr([0, -1], [])
 
         # NaN / Inf weights -> ValueError
         for bad_w in (float("nan"), float("inf"), float("-inf")):
             with self.assertRaises(ValueError):
-                eg.CsrGraph.from_csr([0, 1, 2], [1, 0], weights=[bad_w, 1.0])
+                eg.Graph.from_csr([0, 1, 2], [1, 0], weights=[bad_w, 1.0])
             with self.assertRaises(ValueError):
-                eg.CsrGraph.from_edges(2, [(0, 1)], weights=[bad_w])
+                eg.Graph.from_edges(2, [(0, 1)], weights=[bad_w])
 
         # Wrong types -> TypeError (including bool and float indices)
         with self.assertRaises(TypeError):
-            eg.CsrGraph.from_csr(np.array([0.0, 1.0]), [0])
+            eg.Graph.from_csr(np.array([0.0, 1.0]), [0])
         with self.assertRaises(TypeError):
-            eg.CsrGraph.from_csr([0, 1], [True])
+            eg.Graph.from_csr([0, 1], [True])
         with self.assertRaises(TypeError):
-            eg.CsrGraph.from_edges(3, np.array([[0.0, 1.0]], dtype=np.float64))
+            eg.Graph.from_edges(3, np.array([[0.0, 1.0]], dtype=np.float64))
         with self.assertRaises(TypeError):
-            eg.CsrGraph.from_edges(2, [(0, 1)], weights=[True])
+            eg.Graph.from_edges(2, [(0, 1)], weights=[True])
         with self.assertRaises(TypeError):
-            eg.CsrGraph.from_edges(2, [(0, 1)], weights="bad")  # type: ignore[arg-type]
+            eg.Graph.from_edges(2, [(0, 1)], weights="bad")  # type: ignore[arg-type]
 
 
 class TestLayout2d(unittest.TestCase):
@@ -300,9 +302,11 @@ class TestLayout2d(unittest.TestCase):
 
     def test_package_exports_and_docstrings(self) -> None:
         # CSR/SoA classes and functions are exposed on top-level `egraph`
-        self.assertIs(eg.CsrGraph, eg._core.CsrGraph)
+        self.assertIs(eg.Graph, eg._core.Graph)
+        self.assertFalse(hasattr(eg, "Csr" + "Graph"))
+        self.assertFalse(hasattr(eg._core, "Csr" + "Graph"))
         self.assertIs(eg.Layout2d, eg._core.Layout2d)
-        self.assertTrue((eg.CsrGraph.__doc__ or "").strip())
+        self.assertTrue((eg.Graph.__doc__ or "").strip())
         self.assertTrue((eg.Layout2d.__doc__ or "").strip())
         sig = inspect.signature(eg.Layout2d.zeros)
         self.assertEqual(list(sig.parameters.keys()), ["n", "dtype"])

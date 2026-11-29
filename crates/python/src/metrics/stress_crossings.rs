@@ -9,7 +9,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict};
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err, non_finite_value_err};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, is_non_sequence_container};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d, dispatch_layout2d};
@@ -26,7 +26,7 @@ use super::result_types::{PyCrossingSummary, PyLayoutDegeneracy, PyMinimumAngleS
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn crossing_number(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn crossing_number(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     let g = graph.inner();
     dispatch_layout2d!(py, layout, |soa| {
         egraph_metrics::crossing_number(&*g, &soa).map(|c| c as f64)
@@ -39,7 +39,7 @@ fn crossing_number(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> P
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn crossing_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn crossing_angle(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     let g = graph.inner();
     dispatch_layout2d!(py, layout, |soa| egraph_metrics::crossing_angle(&*g, &soa))
 }
@@ -52,7 +52,7 @@ fn crossing_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> Py
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn crossing_edges(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyLayout2d,
 ) -> PyResult<Vec<Py<PyDict>>> {
     let g = graph.inner();
@@ -120,7 +120,7 @@ fn crossing_angle_from_pairs(pairs: &Bound<'_, PyAny>) -> PyResult<f64> {
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn crosslessness(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn crosslessness(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     let g = graph.inner();
     dispatch_layout2d!(py, layout, |soa| egraph_metrics::crosslessness(&*g, &soa))
 }
@@ -128,7 +128,7 @@ fn crosslessness(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyR
 /// Compute DRGraph Eq. (17) crosslessness `1 - sqrt(c / c_max)` from a precomputed crossing count.
 #[pyfunction]
 #[pyo3(signature = (graph, crossings), text_signature = "(graph, crossings)")]
-fn crosslessness_from_count(graph: &PyCsrGraph, crossings: StrictF64) -> PyResult<f64> {
+fn crosslessness_from_count(graph: &PyGraph, crossings: StrictF64) -> PyResult<f64> {
     let g = graph.inner();
     egraph_metrics::crosslessness_from_count(&*g, crossings.0).map_err(core_error_to_py)
 }
@@ -136,7 +136,7 @@ fn crosslessness_from_count(graph: &PyCsrGraph, crossings: StrictF64) -> PyResul
 /// Compute the exact maximum number of non-adjacent edge pairs `c_max` in `graph`.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn max_crossing_pairs(graph: &PyCsrGraph) -> u128 {
+fn max_crossing_pairs(graph: &PyGraph) -> u128 {
     let g = graph.inner();
     egraph_metrics::max_crossing_pairs(&*g)
 }
@@ -151,7 +151,7 @@ fn max_crossing_pairs(graph: &PyCsrGraph) -> u128 {
 )]
 fn sampled_crosslessness(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyLayout2d,
     num_samples: StrictUsize,
     seed: StrictU64,
@@ -169,7 +169,7 @@ fn sampled_crosslessness(
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn minimum_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn minimum_angle(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     let g = graph.inner();
     dispatch_layout2d!(py, layout, |soa| egraph_metrics::minimum_angle(&*g, &soa))
 }
@@ -181,7 +181,7 @@ fn minimum_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyR
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn minimum_angle_summary(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyLayout2d,
 ) -> PyResult<PyMinimumAngleSummary> {
     let g = graph.inner();
@@ -196,7 +196,7 @@ fn minimum_angle_summary(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn layout_degeneracy(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
 ) -> PyResult<PyLayoutDegeneracy> {
     let owned = layout.extract_owned()?;
@@ -208,14 +208,14 @@ fn layout_degeneracy(
 /// Count exact non-adjacent edge crossings using the `O((|E| + K) log |E|)` sweep-line detector.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn sweep_crossing_number(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn sweep_crossing_number(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     crossing_number(py, graph, layout)
 }
 
 /// Compute the sweep-line crossing-angle penalty `sum cos^2(theta)` over all crossing edge pairs.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
-fn sweep_crossing_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d) -> PyResult<f64> {
+fn sweep_crossing_angle(py: Python<'_>, graph: &PyGraph, layout: &PyLayout2d) -> PyResult<f64> {
     crossing_angle(py, graph, layout)
 }
 
@@ -229,7 +229,7 @@ fn sweep_crossing_angle(py: Python<'_>, graph: &PyCsrGraph, layout: &PyLayout2d)
 )]
 fn sampled_crossing_number(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyLayout2d,
     num_samples: StrictUsize,
     seed: StrictU64,
@@ -244,7 +244,7 @@ fn sampled_crossing_number(
 
 fn find_torus_crossings_impl(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: TorusLayoutInput<'_>,
 ) -> PyResult<Vec<egraph_metrics::TorusCrossing>> {
     let g = graph.inner();
@@ -295,7 +295,7 @@ fn find_torus_crossings_impl(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn torus_crossing_number(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: TorusLayoutInput<'_>,
 ) -> PyResult<f64> {
     let pairs = find_torus_crossings_impl(py, graph, layout)?;
@@ -310,7 +310,7 @@ fn torus_crossing_number(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn crossing_edges_torus(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: TorusLayoutInput<'_>,
 ) -> PyResult<Vec<Py<PyDict>>> {
     let pairs = find_torus_crossings_impl(py, graph, layout)?;
@@ -322,7 +322,7 @@ fn crossing_edges_torus(
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
 fn crossing_summary(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: &PyLayout2d,
 ) -> PyResult<PyCrossingSummary> {
     let g = graph.inner();
@@ -340,7 +340,7 @@ fn crossing_summary(
 )]
 fn all_pairs_bfs<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     unit_edge_length: StrictF64,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let g = graph.inner();
@@ -362,7 +362,7 @@ fn all_pairs_bfs<'py>(
 )]
 fn bfs_single_source<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     source: StrictUsize,
     unit_edge_length: StrictF64,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {

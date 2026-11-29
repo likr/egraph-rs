@@ -8,12 +8,12 @@ import egraph as eg
 import numpy as np
 
 
-def _path_graph(n: int = 8) -> eg.CsrGraph:
+def _path_graph(n: int = 8) -> eg.Graph:
     edges = [(i, i + 1) for i in range(n - 1)]
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
-def _grid_graph(rows: int = 3, cols: int = 3) -> eg.CsrGraph:
+def _grid_graph(rows: int = 3, cols: int = 3) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -22,12 +22,12 @@ def _grid_graph(rows: int = 3, cols: int = 3) -> eg.CsrGraph:
                 edges.append((u, (r + 1) * cols + c))
             if c + 1 < cols:
                 edges.append((u, r * cols + (c + 1)))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 class TestCoreLayoutApiParity(unittest.TestCase):
     def test_csr_graph_parity_methods(self) -> None:
-        g = eg.CsrGraph.from_edges(
+        g = eg.Graph.from_edges(
             5, [(0, 1), (1, 2), (2, 0), (3, 4)], weights=[2.0, 3.0, 4.0, 5.0]
         )
         self.assertEqual(g.nnz, 8)
@@ -41,7 +41,7 @@ class TestCoreLayoutApiParity(unittest.TestCase):
         with self.assertRaises(IndexError):
             g.neighbors(5)
 
-        g_edge_list = eg.CsrGraph.from_edge_list(
+        g_edge_list = eg.Graph.from_edge_list(
             5, [(0, 1), (1, 2), (2, 0), (3, 4)], weights=[2.0, 3.0, 4.0, 5.0]
         )
         np.testing.assert_array_equal(g_edge_list.indptr(), g.indptr())
@@ -173,7 +173,7 @@ class TestDatasetSpatialMetricsApiParity(unittest.TestCase):
         np.testing.assert_array_equal(overlaps, np.array([[0, 1]], dtype=np.uint32))
 
     def test_metrics_parity_functions(self) -> None:
-        g = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)])
+        g = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)])
         layout = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]])
 
         crossings = eg.crossing_edges(g, layout)
@@ -209,7 +209,7 @@ class TestDatasetSpatialMetricsApiParity(unittest.TestCase):
         )
         self.assertGreater(m["ideal_edge_lengths"], 0.0)
 
-        g_w = eg.CsrGraph.from_edges(2, [(0, 1)], weights=[1.0])
+        g_w = eg.Graph.from_edges(2, [(0, 1)], weights=[1.0])
         l_w = eg.Layout2d.from_coords([[0.0, 0.0], [2.5, 0.0]])
         mw = eg.evaluate_metrics(
             g_w, l_w, [eg.MetricTarget.IdealEdgeLengths], ideal_edge_length=2.5

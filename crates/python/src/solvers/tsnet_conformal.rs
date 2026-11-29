@@ -10,7 +10,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{StrictF64, StrictUsize, extract_u32_1d};
 use crate::neighborhood::PySparseProbabilities;
@@ -412,7 +412,7 @@ impl PyUnifiedMetricAnchor {
 )]
 pub fn extract_1hop_tether_weights<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     probs: &PySparseProbabilities,
     degree_exponent: StrictF64,
 ) -> PyResult<Bound<'py, PyArray1<f32>>> {

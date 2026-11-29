@@ -10,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
+def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.Graph:
     n = 2 * clique_size + bridge_len - 1
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -26,12 +26,12 @@ def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
         edges.append((prev, cur))
         prev = cur
     edges.append((prev, offset))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
-def _make_disconnected_with_isolated() -> eg.CsrGraph:
+def _make_disconnected_with_isolated() -> eg.Graph:
     # Component 0: triangle (0,1,2); Component 1: edge (3,4); Isolated: vertex 5.
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         6,
         [(0, 1), (1, 2), (0, 2), (3, 4)],
         directed=False,
@@ -39,9 +39,9 @@ def _make_disconnected_with_isolated() -> eg.CsrGraph:
     )
 
 
-def _make_directed_reciprocal() -> eg.CsrGraph:
+def _make_directed_reciprocal() -> eg.Graph:
     # Directed graph with reciprocal edges (0,1)+(1,0) and (1,2)+(2,1) plus one-way (2,3).
-    return eg.CsrGraph.from_edges(
+    return eg.Graph.from_edges(
         4,
         [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)],
         directed=True,
@@ -383,10 +383,10 @@ class TestGripGemSelPfsSfc(unittest.TestCase):
 
         # Shared degenerate topologies across Grip, Gem, Sel, PfsPrime, Sfc
         for g_deg in (
-            eg.CsrGraph.from_edges(0, [], directed=False),
-            eg.CsrGraph.from_edges(1, [], directed=False),
-            eg.CsrGraph.from_edges(2, [(0, 1)], directed=False),
-            eg.CsrGraph.from_edges(5, [], directed=False),
+            eg.Graph.from_edges(0, [], directed=False),
+            eg.Graph.from_edges(1, [], directed=False),
+            eg.Graph.from_edges(2, [(0, 1)], directed=False),
+            eg.Graph.from_edges(5, [], directed=False),
             _make_disconnected_with_isolated(),
             _make_directed_reciprocal(),
         ):

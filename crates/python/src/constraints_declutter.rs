@@ -8,7 +8,7 @@ use egraph_layout::{
 };
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyDtype;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
@@ -222,17 +222,17 @@ fn declutter_twins_2d(
     Ok(passes)
 }
 
-/// Compute the exact transitive reduction of a directed acyclic `CsrGraph`.
+/// Compute the exact transitive reduction of a directed acyclic `Graph`.
 ///
 /// Rejects undirected or cyclic graphs. Releases the Python GIL during computation.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn transitive_reduction(py: Python<'_>, graph: &PyCsrGraph) -> PyResult<PyCsrGraph> {
+fn transitive_reduction(py: Python<'_>, graph: &PyGraph) -> PyResult<PyGraph> {
     let g = graph.inner();
     let reduced = py
         .detach(|| layout_transitive_reduction(&*g))
         .map_err(core_error_to_py)?;
-    PyCsrGraph::from_unit_csr_graph(reduced).map_err(core_error_to_py)
+    PyGraph::from_unit_graph(reduced).map_err(core_error_to_py)
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

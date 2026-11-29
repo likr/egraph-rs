@@ -8,7 +8,7 @@ use egraph::layout::force::{BarnesHut as ForceBarnesHut, Exact as ForceExact};
 use egraph::layout::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyFrBackend, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -194,7 +194,7 @@ pub struct PyFruchtermanReingoldSolver {
 
 #[pymethods]
 impl PyFruchtermanReingoldSolver {
-    /// Construct a `FruchtermanReingoldSolver` from a `CsrGraph`.
+    /// Construct a `FruchtermanReingoldSolver` from a `Graph`.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -216,7 +216,7 @@ impl PyFruchtermanReingoldSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyFrBackend>,
         iterations: StrictUsize,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Sequence, final
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import DogVaradhanLandmarks, KnnGraph, SparseProbabilities
 from ._core_solvers_conformal import (
@@ -77,7 +77,7 @@ class FieldFftStats:
 class GuMapSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         max_2hop_per_node: int = 32,
         *,
         target: TargetKind | None = None,
@@ -144,7 +144,7 @@ class GuMapSolver:
     ) -> GuMapSolver: ...
     @staticmethod
     def from_landmarks(
-        graph: CsrGraph,
+        graph: Graph,
         landmarks: DogVaradhanLandmarks,
         max_2hop_per_node: int = 32,
         *,
@@ -164,7 +164,7 @@ class GuMapSolver:
     ) -> GuMapSolver: ...
     @staticmethod
     def from_graph_dog(
-        graph: CsrGraph,
+        graph: Graph,
         max_2hop_per_node: int = 32,
         *,
         target: TargetKind | None = None,
@@ -224,7 +224,7 @@ class GuMapSolver:
 class TsNetSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         backend: TsNetBackend | None = None,
         *,
         target: TargetKind | None = None,
@@ -360,7 +360,7 @@ class TsNetSolver:
     ) -> TsNetSolver: ...
     @staticmethod
     def pure_2hop(
-        graph: CsrGraph,
+        graph: Graph,
         backend: TsNetBackend | None = None,
         *,
         target: TargetKind | None = None,
@@ -392,7 +392,7 @@ class TsNetSolver:
     ) -> TsNetSolver: ...
     @staticmethod
     def from_graph_partial_bfs(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         k: int = 15,
         uniform_perplexity: float = 15.0,
@@ -423,7 +423,7 @@ class TsNetSolver:
     ) -> TsNetSolver: ...
     @staticmethod
     def from_graph_row_normalized(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         w2: float = 0.35,
         max_2hop_per_node: int | None = 32,

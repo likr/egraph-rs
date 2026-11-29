@@ -8,7 +8,7 @@ Mental Model: Data vs. Computation
 
 ``egraph`` v6 separates **data containers** from **algorithms** so you can chain initializers, iterative solvers, post-processing passes, and quality metrics on the same zero-copy buffers without conversion overhead:
 
-1. **Graph** (``CsrGraph``): Compact ``uint32`` Compressed Sparse Row topology with optional ``Dtype.Float64`` or ``Dtype.Float32`` edge weights. Import directly from edge lists, NumPy CSR arrays, built-in benchmark datasets, or ``egraph.interop`` (SciPy CSR, NetworkX, python-igraph).
+1. **Graph** (``Graph``): Compact ``uint32`` Compressed Sparse Row topology with optional ``Dtype.Float64`` or ``Dtype.Float32`` edge weights. Import directly from edge lists, NumPy CSR arrays, built-in benchmark datasets, or ``egraph.interop`` (SciPy CSR, NetworkX, python-igraph).
 2. **Coordinate Buffer** (``Layout2d``, ``Layout3d``, ``LayoutNd``, ``ManifoldLayout2d``, ``EdgePolylines``): Contiguous Structure-of-Arrays coordinate memory exposing zero-copy NumPy views via ``coords(copy=False)``.
 3. **Layout Generator** (``generate()``): Fast one-shot algebraic or spectral initializers (``PivotMds``, ``ClassicalMds``, ``Hde``, ``RdMds``, ``KorenSpectral``, ``SfcLayout``) producing a starting layout buffer.
 4. **Iterative Solver** (``step()`` / ``run_steps(k)`` / ``run()``): Cooperative solvers that refine coordinates in place—spanning stress/SGD, force-directed, neighborhood-preserving, multilevel, community/backbone, overlap removal, and edge bundling algorithms.

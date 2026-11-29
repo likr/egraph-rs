@@ -5,7 +5,7 @@ from typing import final
 import numpy as np
 import numpy.typing as npt
 
-from ._core_core import CsrGraph, Layout2d, Layout3d, LayoutNd
+from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_types import (
     Dtype as Dtype,
@@ -39,7 +39,7 @@ __all__ = [
 class GripSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         rounds_min: int = 5,
         rounds_max: int = 30,
@@ -74,7 +74,7 @@ class GripSolver:
 class KamadaKawaiSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         eps: float = 0.01,
@@ -84,7 +84,7 @@ class KamadaKawaiSolver:
     ) -> KamadaKawaiSolver: ...
     @staticmethod
     def from_graph(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         eps: float = 0.01,
@@ -125,7 +125,7 @@ class KamadaKawaiSolver:
 class MaxentStressSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         backend: ForceBackend | None = None,
@@ -171,7 +171,7 @@ class MaxentStressSolver:
 class SfcLayout:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         curve: SfcCurveKind | None = None,
         scale: float = 100.0,
@@ -191,7 +191,7 @@ class SfcLayout:
 class StressMajorizationSolver:
     def __new__(
         cls,
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         strategy: StressMajorizationBackend | None = None,
@@ -205,7 +205,7 @@ class StressMajorizationSolver:
     ) -> StressMajorizationSolver: ...
     @staticmethod
     def from_graph(
-        graph: CsrGraph,
+        graph: Graph,
         *,
         target: TargetKind | None = None,
         strategy: StressMajorizationBackend | None = None,

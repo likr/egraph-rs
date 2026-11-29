@@ -10,7 +10,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyMetricTarget;
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{
@@ -62,7 +62,7 @@ enum ExtractedOriginal {
 #[allow(clippy::too_many_arguments)]
 fn evaluate_metrics(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
     targets: &Bound<'_, PyAny>,
     num_pivots: StrictUsize,

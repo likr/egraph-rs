@@ -234,7 +234,7 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
         self.assertLessEqual(float(det_inf["caf"]), 1.0)
 
         # evaluate_metrics integration ("cluster_area_faithfulness" & "gcaf") + lazy validation.
-        g_imb = eg.CsrGraph.from_edges(
+        g_imb = eg.Graph.from_edges(
             24, [(i, i + 1) for i in range(23)], directed=False, sanitize=True
         )
         rep = eg.evaluate_metrics(

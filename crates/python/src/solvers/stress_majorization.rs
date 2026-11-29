@@ -6,7 +6,7 @@ use egraph::layout::{
 };
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus, PyStressMajorizationBackend, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
@@ -51,7 +51,7 @@ impl PyStressMajorizationSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         strategy: Option<PyStressMajorizationBackend>,
         backend: Option<PyStressMajorizationBackend>,
@@ -97,7 +97,7 @@ impl PyStressMajorizationSolver {
     )]
     fn from_graph(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         strategy: Option<PyStressMajorizationBackend>,
         backend: Option<PyStressMajorizationBackend>,

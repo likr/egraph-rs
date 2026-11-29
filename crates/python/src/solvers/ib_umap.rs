@@ -5,7 +5,7 @@ use egraph::layout::DEFAULT_IB_UMAP_REPULSIVE_EPS;
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{
     InterpolationOrderArg, PyDtype, PyFieldRepulsionBackend, PySolverStatus, PyTargetKind,
 };
@@ -74,7 +74,7 @@ impl PyIbUmapSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         max_2hop_per_node: StrictUsize,
         degree: Option<StrictUsize>,
@@ -166,7 +166,7 @@ impl PyIbUmapSolver {
     )]
     fn from_landmarks(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         landmarks: &PyDogVaradhanLandmarks,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,

@@ -9,7 +9,7 @@ import egraph as eg
 import numpy as np
 
 
-def _make_grid(rows: int, cols: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_grid(rows: int, cols: int) -> tuple[eg.Graph, eg.Layout2d]:
     edges: list[tuple[int, int]] = []
     coords: list[list[float]] = []
     for r in range(rows):
@@ -20,26 +20,26 @@ def _make_grid(rows: int, cols: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
                 edges.append((idx, idx + 1))
             if r + 1 < rows:
                 edges.append((idx, idx + cols))
-    g = eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=False)
     return g, eg.Layout2d.from_coords(np.array(coords, dtype=np.float64))
 
 
-def _make_path(n: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_path(n: int) -> tuple[eg.Graph, eg.Layout2d]:
     edges = [(i, i + 1) for i in range(n - 1)]
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
     coords = np.array([[float(i), 0.0] for i in range(n)], dtype=np.float64)
     return g, eg.Layout2d.from_coords(coords)
 
 
-def _make_cycle(n: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_cycle(n: int) -> tuple[eg.Graph, eg.Layout2d]:
     edges = [(i, (i + 1) % n) for i in range(n)]
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
     angles = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
     coords = np.column_stack([np.cos(angles), np.sin(angles)])
     return g, eg.Layout2d.from_coords(coords)
 
 
-def _make_barbell(clique_size: int, bridge_len: int) -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_barbell(clique_size: int, bridge_len: int) -> tuple[eg.Graph, eg.Layout2d]:
     n = 2 * clique_size + bridge_len
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -56,7 +56,7 @@ def _make_barbell(clique_size: int, bridge_len: int) -> tuple[eg.CsrGraph, eg.La
         prev = cur
     edges.append((prev, offset))
 
-    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=False)
+    g = eg.Graph.from_edges(n, edges, directed=False, sanitize=False)
     coords: list[list[float]] = []
     radius = 0.6
     for i in range(clique_size):
@@ -71,7 +71,7 @@ def _make_barbell(clique_size: int, bridge_len: int) -> tuple[eg.CsrGraph, eg.La
     return g, eg.Layout2d.from_coords(np.array(coords, dtype=np.float64))
 
 
-def _make_karate() -> tuple[eg.CsrGraph, eg.Layout2d]:
+def _make_karate() -> tuple[eg.Graph, eg.Layout2d]:
     karate_edges = [
         (1, 0), (1, 2), (1, 3), (1, 7), (1, 13), (1, 17), (1, 19), (1, 21), (1, 30),
         (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 10), (0, 11),
@@ -85,7 +85,7 @@ def _make_karate() -> tuple[eg.CsrGraph, eg.Layout2d]:
         (22, 33),
     ]
     n = 34
-    csr = eg.CsrGraph.from_edges(n, karate_edges, directed=False, sanitize=True)
+    csr = eg.Graph.from_edges(n, karate_edges, directed=False, sanitize=True)
 
     # Produce a structured stress-optimized embedding with SgdSolver.full.
     layout = eg.Layout2d.init(n, seed=7)
@@ -163,11 +163,11 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
 
     def test_core_geometry_and_crossing_metrics_f64_and_f32(self) -> None:
         # Crossed segments at 90 degrees and K5 pentagram.
-        g_cross = eg.CsrGraph.from_edges(4, [(0, 1), (2, 3)])
+        g_cross = eg.Graph.from_edges(4, [(0, 1), (2, 3)])
         coords_cross = np.array([[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]])
 
         k5_edges = [(u, v) for u in range(5) for v in range(u + 1, 5)]
-        g_k5 = eg.CsrGraph.from_edges(5, k5_edges)
+        g_k5 = eg.Graph.from_edges(5, k5_edges)
         k5_angles = np.linspace(0.0, 2.0 * math.pi, 5, endpoint=False)
         coords_k5 = np.column_stack([np.cos(k5_angles), np.sin(k5_angles)])
 
@@ -178,7 +178,7 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
         grid_g, grid_l64 = _make_grid(4, 4)
 
         # Star graph for angular_resolution.
-        g_star = eg.CsrGraph.from_edges(4, [(0, 1), (0, 2), (0, 3)])
+        g_star = eg.Graph.from_edges(4, [(0, 1), (0, 2), (0, 3)])
         coords_star = np.array(
             [
                 [0.0, 0.0],
@@ -189,7 +189,7 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
         )
 
         # Weighted path for ideal_edge_lengths.
-        g_weighted = eg.CsrGraph.from_edges(
+        g_weighted = eg.Graph.from_edges(
             3, [(0, 1), (1, 2)], weights=[2.0, 3.0], sanitize=False
         )
         coords_w = np.array([[0.0, 0.0], [2.0, 0.0], [5.0, 0.0]])
@@ -332,7 +332,7 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
         edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)]
         coords = np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]], dtype=np.float64)
 
-        csr = eg.CsrGraph.from_edges(4, edges)
+        csr = eg.Graph.from_edges(4, edges)
         layout64 = eg.Layout2d.from_coords(coords)
         layout32 = eg.Layout2d.from_coords(coords.astype(np.float32))
 
@@ -359,7 +359,7 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
             self.assertGreater(eg.ideal_edge_lengths(csr, layout), 0.0)
 
         # Non-perpendicular crossing verifies sum cos^2(theta) > 0.0
-        g_shear = eg.CsrGraph.from_edges(4, [(0, 1), (2, 3)])
+        g_shear = eg.Graph.from_edges(4, [(0, 1), (2, 3)])
         l_shear = eg.Layout2d.from_coords([[0.0, 0.0], [2.0, 2.0], [0.0, 1.0], [2.0, 1.0]])
         pairs_shear = eg.crossing_edges(g_shear, l_shear)
         self.assertEqual(eg.crossing_number_from_pairs(pairs_shear), 1.0)

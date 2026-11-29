@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use egraph::core::{CsrGraph, LayoutGenerator};
+use egraph::core::{Graph, LayoutGenerator};
 use egraph::layout::{SfcConfig, SfcLayout};
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySfcCurveKind};
 use crate::errors::{core_error_to_py, invalid_input_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -22,7 +22,7 @@ use crate::layout_buffers::PyLayout2d;
 /// `Dtype.Float64` and `Dtype.Float32` while releasing the Python GIL.
 #[pyclass(name = "SfcLayout", module = "egraph._core")]
 pub struct PySfcLayout {
-    graph: Arc<CsrGraph<f64>>,
+    graph: Arc<Graph<f64>>,
     config: SfcConfig,
     vertex_order: Vec<u32>,
     dtype: ScalarDtype,
@@ -36,7 +36,7 @@ impl PySfcLayout {
         text_signature = "(graph, *, curve=None, scale=100.0, resolution_order=None, seed=42, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         curve: Option<PySfcCurveKind>,
         scale: StrictF64,
         resolution_order: Option<StrictUsize>,

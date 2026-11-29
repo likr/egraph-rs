@@ -9,7 +9,7 @@ import egraph as eg
 import numpy as np
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -18,7 +18,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
@@ -76,7 +76,7 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         lsegs = eg.torus_layout_edge_segments(g_t, m_pan)
         self.assertGreaterEqual(len(lsegs), g_t.num_edges)
 
-        g_x = eg.CsrGraph.from_edges(4, [(0, 2), (1, 3)], directed=False)
+        g_x = eg.Graph.from_edges(4, [(0, 2), (1, 3)], directed=False)
         m_tx = eg.ManifoldLayout2d.from_coords(
             eg.ManifoldKind.Torus2d, [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
         )
@@ -234,7 +234,7 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertGreater(py, 0.7)
         self.assertAlmostEqual(math.hypot(px, py), 1.0 - 1e-5, places=10)
 
-        g_pair = eg.CsrGraph.from_edges(2, [(0, 1)], directed=False)
+        g_pair = eg.Graph.from_edges(2, [(0, 1)], directed=False)
         ml_extreme = eg.ManifoldLayout2d.from_coords(
             eg.ManifoldKind.HyperbolicLorentz,
             np.array([[1e160, 0.0], [1.0, 0.0]], dtype=np.float64),

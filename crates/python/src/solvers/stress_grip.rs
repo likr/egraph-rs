@@ -3,7 +3,7 @@
 use egraph::layout::{GripConfig, GripSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -44,7 +44,7 @@ impl PyGripSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         rounds_min: StrictUsize,
         rounds_max: StrictUsize,
         local_neighborhood_size: StrictUsize,

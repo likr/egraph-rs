@@ -67,14 +67,14 @@ Node Overlap Removal
 Force-Directed Edge Bundling (``EdgePolylines`` + ``FdebSolver``)
 -----------------------------------------------------------------
 
-:class:`egraph.FdebSolver` operates on :class:`egraph.EdgePolylines` control points constructed from a ``CsrGraph`` and layout:
+:class:`egraph.FdebSolver` operates on :class:`egraph.EdgePolylines` control points constructed from a ``Graph`` and layout:
 
 .. testcode:: python
 
     import egraph as eg
 
     edges = [(0, 4), (0, 5), (1, 4), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5)]
-    graph = eg.CsrGraph.from_edges(6, edges)
+    graph = eg.Graph.from_edges(6, edges)
     layout = eg.Layout2d.from_coords(
         [
             [-1.0, -1.5],

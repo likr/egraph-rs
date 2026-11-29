@@ -6,7 +6,7 @@ use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::edge_polylines::{PolylinePointsArray, PyEdgePolylines};
 use crate::enums::PyTargetKind;
 use crate::errors::{
@@ -232,7 +232,7 @@ impl PyEdgePolylines {
 
     pub(crate) fn straight_line_impl(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         layout: &Bound<'_, PyAny>,
     ) -> PyResult<Self> {
         let g = graph.inner();

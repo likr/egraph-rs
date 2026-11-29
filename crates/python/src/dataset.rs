@@ -6,7 +6,7 @@ use numpy::PyArray1;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_usize_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
 /// Static metadata describing a built-in embedded graph dataset.
@@ -105,32 +105,27 @@ fn dataset_info(name: &str) -> PyResult<PyDatasetInfo> {
 }
 
 /// Load a built-in benchmark dataset (SuiteSparse, SNAP, Facebook100, or classic graph) as an
-/// undirected `CsrGraph`.
+/// undirected `Graph`.
 #[pyfunction]
 #[pyo3(signature = (name), text_signature = "(name)")]
-fn load_dataset(py: Python<'_>, name: &str) -> PyResult<PyCsrGraph> {
+fn load_dataset(py: Python<'_>, name: &str) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::load_dataset(name))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
-/// Parse an edge-list CSV string (`num_nodes,num_edges` header followed by `u,v` or `u,v,w` lines) into a `CsrGraph`.
+/// Parse an edge-list CSV string (`num_nodes,num_edges` header followed by `u,v` or `u,v,w` lines) into a `Graph`.
 #[pyfunction]
 #[pyo3(
     signature = (csv, *, directed = false, sanitize = true),
     text_signature = "(csv, *, directed=False, sanitize=True)"
 )]
-fn parse_csr_csv(
-    py: Python<'_>,
-    csv: &str,
-    directed: bool,
-    sanitize: bool,
-) -> PyResult<PyCsrGraph> {
+fn parse_csr_csv(py: Python<'_>, csv: &str, directed: bool, sanitize: bool) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::parse_csr_csv(csv, directed, sanitize))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a deterministic undirected weighted graph on `num_nodes` vertices.
@@ -146,7 +141,7 @@ fn generate_weighted_graph(
     min_weight: StrictF64,
     max_weight: StrictF64,
     seed: StrictU64,
-) -> PyResult<PyCsrGraph> {
+) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| {
             egraph_dataset::generate_weighted_graph(
@@ -158,7 +153,7 @@ fn generate_weighted_graph(
             )
         })
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a deterministic layered directed acyclic graph (DAG).
@@ -173,7 +168,7 @@ fn generate_layered_dag(
     nodes_per_layer: StrictUsize,
     edge_prob: StrictF64,
     seed: StrictU64,
-) -> PyResult<PyCsrGraph> {
+) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| {
             egraph_dataset::generate_layered_dag(
@@ -184,7 +179,7 @@ fn generate_layered_dag(
             )
         })
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a deterministic Stochastic Block Model graph and ground-truth community labels.
@@ -199,15 +194,12 @@ fn generate_sbm_graph<'py>(
     p_intra: StrictF64,
     p_inter: StrictF64,
     seed: StrictU64,
-) -> PyResult<(PyCsrGraph, Bound<'py, PyArray1<u32>>)> {
+) -> PyResult<(PyGraph, Bound<'py, PyArray1<u32>>)> {
     let sizes = extract_usize_1d(block_sizes, "block_sizes")?;
     let (csr, labels) = py
         .detach(|| egraph_dataset::generate_sbm_graph(&sizes, p_intra.0, p_inter.0, seed.0))
         .map_err(core_error_to_py)?;
-    Ok((
-        PyCsrGraph::from_csr_graph(csr),
-        PyArray1::from_vec(py, labels),
-    ))
+    Ok((PyGraph::from_graph(csr), PyArray1::from_vec(py, labels)))
 }
 
 /// Generate a periodic 2D torus grid graph of size `rows x cols`.
@@ -221,21 +213,21 @@ fn generate_torus_grid(
     rows: StrictUsize,
     cols: StrictUsize,
     triangulated: bool,
-) -> PyResult<PyCsrGraph> {
+) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::generate_torus_grid(rows.0, cols.0, triangulated))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a closed genus-0 triangulated spherical icosphere with `subdivisions` refinements.
 #[pyfunction]
 #[pyo3(signature = (subdivisions = StrictUsize(2)), text_signature = "(subdivisions=2)")]
-fn generate_spherical_icosphere(py: Python<'_>, subdivisions: StrictUsize) -> PyResult<PyCsrGraph> {
+fn generate_spherical_icosphere(py: Python<'_>, subdivisions: StrictUsize) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::generate_spherical_icosphere(subdivisions.0))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a closed UV spherical grid graph with `latitudes` rings of `longitudes` vertices.
@@ -245,11 +237,11 @@ fn generate_spherical_grid(
     py: Python<'_>,
     latitudes: StrictUsize,
     longitudes: StrictUsize,
-) -> PyResult<PyCsrGraph> {
+) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::generate_spherical_grid(latitudes.0, longitudes.0))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Generate a regular hyperbolic branching tree with `branching_factor` and `depth`.
@@ -262,11 +254,11 @@ fn generate_hyperbolic_tree(
     py: Python<'_>,
     branching_factor: StrictUsize,
     depth: StrictUsize,
-) -> PyResult<PyCsrGraph> {
+) -> PyResult<PyGraph> {
     let csr = py
         .detach(|| egraph_dataset::generate_hyperbolic_tree(branching_factor.0, depth.0))
         .map_err(core_error_to_py)?;
-    Ok(PyCsrGraph::from_csr_graph(csr))
+    Ok(PyGraph::from_graph(csr))
 }
 
 /// Register dataset catalog and synthetic graph generator bindings on `egraph._core`.

@@ -8,7 +8,7 @@ use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 
 use super::amg_helpers::build_amg_pcg_config;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize};
 
@@ -53,7 +53,7 @@ type EigenpairsReturn<'py> = (
 )]
 fn smallest_sym_laplacian_eigenpairs_amg<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     n_modes: StrictUsize,
     shift: StrictF64,
     tol: StrictF64,

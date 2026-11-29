@@ -8,7 +8,7 @@ use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{StrictUsize, core_error_to_py};
 
@@ -40,7 +40,7 @@ impl PyDijkstraWorkspace {
     fn dijkstra_from<'py>(
         &mut self,
         py: Python<'py>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         source: StrictUsize,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let g = graph.inner();
@@ -68,7 +68,7 @@ impl PyDijkstraWorkspace {
 #[pyo3(signature = (graph, source), text_signature = "(graph, source)")]
 fn dijkstra_single_source<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     source: StrictUsize,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let g = graph.inner();
@@ -83,7 +83,7 @@ fn dijkstra_single_source<'py>(
 #[pyo3(signature = (graph), text_signature = "(graph)")]
 fn all_pairs_dijkstra<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let g = graph.inner();
     let n = g.num_nodes();

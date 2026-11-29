@@ -18,7 +18,7 @@ use numpy::{PyArray1, PyArray2};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::errors::{core_error_to_py, dimension_mismatch_err, ffi_error_to_py, invalid_input_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
@@ -59,7 +59,7 @@ pub(super) fn validate_koren_params(
 )]
 fn select_maxmin_sp_pivots<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     num_pivots: StrictUsize,
     seed: StrictU64,
     min_degree: StrictUsize,
@@ -79,7 +79,7 @@ fn select_maxmin_sp_pivots<'py>(
 )]
 fn koren_spectral_init(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     target_std: Option<StrictF64>,
     tol: StrictF64,
     max_iterations: StrictUsize,
@@ -122,7 +122,7 @@ type EigenpairsReturn<'py> = (
 )]
 fn smallest_laplacian_eigenpairs<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     n_modes: StrictUsize,
     tol: StrictF64,
     max_iterations: StrictUsize,
@@ -151,7 +151,7 @@ fn smallest_laplacian_eigenpairs<'py>(
 )]
 fn rd_mds(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dims: StrictUsize,
     eig_eps: StrictF64,
     tol: StrictF64,
@@ -258,7 +258,7 @@ type DiffusionEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1
 )]
 fn compute_resistance_embedding<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dim: StrictUsize,
     tol: StrictF64,
     max_iterations: StrictUsize,
@@ -290,7 +290,7 @@ fn compute_resistance_embedding<'py>(
 )]
 fn compute_diffusion_embedding<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dim: StrictUsize,
     p: StrictF64,
     t: Option<StrictF64>,

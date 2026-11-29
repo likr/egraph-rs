@@ -1,11 +1,11 @@
 //! Classical, Pivot, and Representative Multidimensional Scaling (MDS) Python bindings.
 
-use egraph::core::{CsrGraph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
+use egraph::core::{Graph, Layout2d, Layout3d, LayoutGenerator as _, LayoutNd};
 use egraph::linalg::{ClassicalMds, ClassicalMdsConfig};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_2d_raw;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyTargetKind};
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, invalid_input_err, unsupported_operation_err,
@@ -49,7 +49,7 @@ pub(super) fn validate_euclidean_target_dims(
 }
 
 pub(super) enum MdsSource {
-    Graph(CsrGraph<f64>),
+    Graph(Graph<f64>),
     Distances { flat: Vec<f64>, num_nodes: usize },
 }
 
@@ -71,7 +71,7 @@ impl PyClassicalMds {
         text_signature = "(graph, *, target=None, dims=None, eig_eps=1e-12, tol=1e-10, max_sweeps=64, dtype=None)"
     )]
     fn new(
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         dims: Option<StrictUsize>,
         eig_eps: StrictF64,
@@ -313,7 +313,7 @@ impl PyClassicalMds {
 )]
 fn classical_mds(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dims: StrictUsize,
     dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayoutNd> {
@@ -378,7 +378,7 @@ fn classical_mds_from_distances(
 )]
 fn classical_mds_2d(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     dtype: Option<ScalarDtype>,
 ) -> PyResult<PyLayout2d> {
     let dtype = dtype.unwrap_or(ScalarDtype::F64);

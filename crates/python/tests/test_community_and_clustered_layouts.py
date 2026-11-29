@@ -10,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -19,10 +19,10 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
-def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
+def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.Graph:
     n = 2 * clique_size + bridge_len - 1
     edges: list[tuple[int, int]] = []
     for i in range(clique_size):
@@ -38,7 +38,7 @@ def _make_barbell(clique_size: int, bridge_len: int = 1) -> eg.CsrGraph:
         edges.append((prev, cur))
         prev = cur
     edges.append((prev, offset))
-    return eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(n, edges, directed=False, sanitize=True)
 
 
 def _seeded_coords(n: int, seed: int = 42, scale: float = 1.0) -> npt.NDArray[np.float64]:
@@ -147,13 +147,13 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assertAlmostEqual(float(res_cpm_k.modularity), q1_expected, places=12)
 
         # Degenerate empty & edgeless graphs
-        empty = eg.CsrGraph.from_edges(0, [], directed=False)
+        empty = eg.Graph.from_edges(0, [], directed=False)
         res_empty = eg.leiden_communities(empty)
         self.assertEqual(res_empty.num_communities, 0)
         self.assertEqual(len(res_empty.labels), 0)
 
         # Validation guards (including TypeError for legacy string objective)
-        directed = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2)], directed=True)
+        directed = eg.Graph.from_edges(3, [(0, 1), (1, 2)], directed=True)
         self.assert_no_panic_raises((ValueError,), lambda: eg.leiden_communities(directed))
         self.assert_no_panic_raises(
             (TypeError,), lambda: eg.leiden_communities(barbell, objective="modularity")  # type: ignore[arg-type]
@@ -180,7 +180,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assertEqual(bb["backbone_edges"].ndim, 2)
         self.assertEqual(bb["simmelian_weights"].dtype, np.float64)
         self.assertEqual(bb["edge_weights"].dtype, np.float64)
-        self.assertIsInstance(bb["backbone_csr"], eg.CsrGraph)
+        self.assertIsInstance(bb["backbone_csr"], eg.Graph)
         self.assertGreaterEqual(len(bb["backbone_edges"]), len(bb["umst_edges"]))
 
         base = _seeded_coords(g.num_nodes, seed=21, scale=1.0)
@@ -219,7 +219,7 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
         self.assert_no_panic_raises(
             (TypeError,), lambda: eg.BackboneSolver(g, layout_mode="stress")  # type: ignore[arg-type]
         )
-        dg = eg.CsrGraph.from_edges(4, [(0, 1), (1, 2), (2, 3), (0, 3)], directed=True)
+        dg = eg.Graph.from_edges(4, [(0, 1), (1, 2), (2, 3), (0, 3)], directed=True)
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.extract_quadrilateral_backbone(dg)
         )

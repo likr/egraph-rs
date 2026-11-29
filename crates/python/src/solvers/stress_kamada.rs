@@ -4,7 +4,7 @@ use egraph::core::ManifoldKind;
 use egraph::layout::{KamadaKawaiConfig, KamadaKawaiSolver};
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
@@ -34,7 +34,7 @@ impl PyKamadaKawaiSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         eps: StrictF64,
         max_inner_iters: StrictUsize,
@@ -59,7 +59,7 @@ impl PyKamadaKawaiSolver {
     )]
     fn from_graph(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         eps: StrictF64,
         max_inner_iters: StrictUsize,

@@ -9,7 +9,7 @@ use numpy::PyArray1;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PyForceBackend, PySolverStatus, PyTargetKind};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
@@ -182,7 +182,7 @@ pub struct PyForceAtlas2Solver {
 
 #[pymethods]
 impl PyForceAtlas2Solver {
-    /// Construct a `ForceAtlas2Solver` from a `CsrGraph`.
+    /// Construct a `ForceAtlas2Solver` from a `Graph`.
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
@@ -212,7 +212,7 @@ impl PyForceAtlas2Solver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         target: Option<PyTargetKind>,
         backend: Option<PyForceBackend>,
         iterations: StrictUsize,

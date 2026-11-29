@@ -5,7 +5,7 @@ use egraph::metrics as egraph_metrics;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::ffi_convert::{StrictF64, StrictUsize, core_error_to_py, extract_u32_1d};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d, dispatch_layout2d, layout_f32_to_f64};
 use crate::solver_common::vec_f64_to_f32_checked;
@@ -151,11 +151,11 @@ fn nor_metrics(
     adjusted_layout: &PyLayout2d,
     half_widths: &Bound<'_, PyAny>,
     half_heights: &Bound<'_, PyAny>,
-    graph: Option<&PyCsrGraph>,
+    graph: Option<&PyGraph>,
 ) -> PyResult<PyNorMetrics> {
     let hw_f64 = extract_f64_1d(half_widths, "half_widths")?;
     let hh_f64 = extract_f64_1d(half_heights, "half_heights")?;
-    let g_opt = graph.map(PyCsrGraph::inner);
+    let g_opt = graph.map(PyGraph::inner);
     let nor = match (orig_layout.inner(), adjusted_layout.inner()) {
         (Layout2dInner::F64(orig), Layout2dInner::F64(adj)) => {
             let o = orig.to_layout2d();

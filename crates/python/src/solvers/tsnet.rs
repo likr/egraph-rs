@@ -3,7 +3,7 @@
 use egraph::core::ManifoldKind;
 use pyo3::prelude::*;
 
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::{
     InterpolationOrderArg, PyDtype, PySolverStatus, PyTargetKind, PyTsNetBackend,
     PyTwoHopSamplingMode,
@@ -72,7 +72,7 @@ impl PyTsNetSolver {
     )]
     fn new(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         backend: Option<PyTsNetBackend>,
         target: Option<PyTargetKind>,
         perplexity_c: StrictF64,
@@ -145,7 +145,7 @@ impl PyTsNetSolver {
     )]
     fn pure_2hop(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         backend: Option<PyTsNetBackend>,
         target: Option<PyTargetKind>,
         perplexity_c: StrictF64,
@@ -458,7 +458,7 @@ impl PyTsNetSolver {
     )]
     fn from_graph_partial_bfs(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         k: StrictUsize,
         uniform_perplexity: StrictF64,
         target: Option<PyTargetKind>,
@@ -529,7 +529,7 @@ impl PyTsNetSolver {
     )]
     fn from_graph_row_normalized(
         py: Python<'_>,
-        graph: &PyCsrGraph,
+        graph: &PyGraph,
         w2: StrictF64,
         max_2hop_per_node: Option<StrictUsize>,
         degree_beta: StrictF64,

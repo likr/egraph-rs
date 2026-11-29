@@ -9,7 +9,7 @@ import egraph as eg
 import numpy as np
 
 
-def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
+def _make_grid(rows: int, cols: int) -> eg.Graph:
     edges: list[tuple[int, int]] = []
     for r in range(rows):
         for c in range(cols):
@@ -18,7 +18,7 @@ def _make_grid(rows: int, cols: int) -> eg.CsrGraph:
                 edges.append((u, u + 1))
             if r + 1 < rows:
                 edges.append((u, u + cols))
-    return eg.CsrGraph.from_edges(rows * cols, edges, directed=False, sanitize=True)
+    return eg.Graph.from_edges(rows * cols, edges, directed=False, sanitize=True)
 
 
 class TestChebyshevMdsAndDeclutter(unittest.TestCase):
@@ -190,7 +190,7 @@ class TestChebyshevMdsAndDeclutter(unittest.TestCase):
         self.assertGreater(moved, 0)
 
         # Transitive reduction of a chain 0->1->2 with shortcut 0->2 removes 0->2
-        dag = eg.CsrGraph.from_edges(3, [(0, 1), (1, 2), (0, 2)], directed=True, sanitize=True)
+        dag = eg.Graph.from_edges(3, [(0, 1), (1, 2), (0, 2)], directed=True, sanitize=True)
         tr = eg.transitive_reduction(dag)
         self.assertEqual(tr.num_nodes, 3)
         self.assertEqual(tr.num_edges, 2)

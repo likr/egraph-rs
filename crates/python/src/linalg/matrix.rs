@@ -16,7 +16,7 @@ use numpy::ndarray::Array2;
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyLaplacianKind;
 use crate::errors::invalid_input_err;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
@@ -234,7 +234,7 @@ impl PyCsrMatrix {
 )]
 fn anisotropic_laplacian<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     alpha: StrictF64,
     beta: StrictF64,
     degree_reg: StrictF64,
@@ -265,7 +265,7 @@ fn anisotropic_laplacian<'py>(
 )]
 fn laplacian(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     kind: Option<PyLaplacianKind>,
 ) -> PyResult<PyCsrMatrix> {
     let k = kind
@@ -279,7 +279,7 @@ fn laplacian(
 /// Construct the unnormalized combinatorial graph Laplacian `L = D - A`.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn combinatorial_laplacian(py: Python<'_>, graph: &PyCsrGraph) -> PyCsrMatrix {
+fn combinatorial_laplacian(py: Python<'_>, graph: &PyGraph) -> PyCsrMatrix {
     let g = graph.inner();
     let inner = py.detach(|| linalg_combinatorial_laplacian(&*g));
     PyCsrMatrix { inner }
@@ -290,7 +290,7 @@ fn combinatorial_laplacian(py: Python<'_>, graph: &PyCsrGraph) -> PyCsrMatrix {
 #[pyo3(signature = (graph), text_signature = "(graph)")]
 fn symmetric_normalized_laplacian<'py>(
     py: Python<'py>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
 ) -> (PyCsrMatrix, Bound<'py, PyArray1<f64>>) {
     let g = graph.inner();
     let (inner, inv_sqrt_deg) = py.detach(|| linalg_symmetric_normalized_laplacian(&*g));
@@ -300,7 +300,7 @@ fn symmetric_normalized_laplacian<'py>(
 /// Construct the random-walk normalized graph Laplacian `L_rw = D^{-1}(D - A)`.
 #[pyfunction]
 #[pyo3(signature = (graph), text_signature = "(graph)")]
-fn random_walk_laplacian(py: Python<'_>, graph: &PyCsrGraph) -> PyCsrMatrix {
+fn random_walk_laplacian(py: Python<'_>, graph: &PyGraph) -> PyCsrMatrix {
     let g = graph.inner();
     let inner = py.detach(|| linalg_random_walk_laplacian(&*g));
     PyCsrMatrix { inner }
@@ -309,7 +309,7 @@ fn random_walk_laplacian(py: Python<'_>, graph: &PyCsrGraph) -> PyCsrMatrix {
 #[derive(FromPyObject)]
 enum ShiftedLaplacianInput<'py> {
     Matrix(Bound<'py, PyCsrMatrix>),
-    Graph(Bound<'py, PyCsrGraph>),
+    Graph(Bound<'py, PyGraph>),
 }
 
 /// Construct the Chebyshev-scaled shifted Laplacian `(2 / lambda_max) * L_sym - I`.

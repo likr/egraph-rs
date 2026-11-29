@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 
 use super::types::{PyKnnGraph, PySparseProbabilities};
 use crate::array_extract::{extract_f64_1d, extract_perplexities};
-use crate::csr_graph::PyCsrGraph;
+use crate::csr_graph::PyGraph;
 use crate::enums::PyTwoHopSamplingMode;
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 
@@ -49,7 +49,7 @@ fn compute_knn_probabilities(
 #[pyo3(signature = (graph), text_signature = "(graph)")]
 fn graph_row_normalized_probabilities(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
 ) -> PyResult<PySparseProbabilities> {
     let g = graph.inner();
     let probs = py
@@ -67,7 +67,7 @@ fn graph_row_normalized_probabilities(
 )]
 fn graph_12hop_row_normalized_probabilities(
     py: Python<'_>,
-    graph: &PyCsrGraph,
+    graph: &PyGraph,
     w2: StrictF64,
     max_2hop_per_node: Option<StrictUsize>,
     degree_beta: StrictF64,
