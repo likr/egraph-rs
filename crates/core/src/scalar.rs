@@ -16,8 +16,8 @@ mod private {
 
 /// Sealed edge-weight trait implemented strictly for `()`, `f32`, and `f64`.
 ///
-/// Accepting `W: EdgeWeight` on CSR graph algorithms allows unweighted [`crate::CsrGraph<()>`]
-/// inputs alongside weighted [`crate::CsrGraph<f32>`] and [`crate::CsrGraph<f64>`] without
+/// Accepting `W: EdgeWeight` on CSR graph algorithms allows unweighted [`crate::Graph<()>`]
+/// inputs alongside weighted [`crate::Graph<f32>`] and [`crate::Graph<f64>`] without
 /// duplicating `*_unweighted` entry points. Method names avoid collision with [`Scalar`].
 pub trait EdgeWeight: private::WeightSealed + Copy + Debug + Send + Sync + 'static {
     /// Converts the edge weight to `f64` (`1.0` for `()`).

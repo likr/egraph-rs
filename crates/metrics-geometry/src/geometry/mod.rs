@@ -8,9 +8,7 @@ mod tests;
 #[cfg(test)]
 mod tests_spaces;
 
-use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, MetricSpace, RiemannianLayout, Scalar,
-};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, MetricSpace, RiemannianLayout, Scalar};
 
 use crate::extract_unique_edges;
 use crate::spatial_index::validate_graph_layout;
@@ -128,7 +126,7 @@ pub fn aspect_ratio<S: Scalar>(layout: &Layout2d<S>) -> CoreResult<f64> {
 /// Computes the exponential angular-resolution penalty $\sum_{u \in V} \sum_{a < b} \exp(-\theta_{a u b})$
 /// over pairs of incident edges sharing a vertex across any [`RiemannianLayout`].
 pub fn angular_resolution<W, L: RiemannianLayout + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "angular_resolution")?;
@@ -167,7 +165,7 @@ pub fn angular_resolution<W, L: RiemannianLayout + ?Sized>(
 /// Uses `graph.weights()` when `graph.is_weighted()` is true (skipping non-positive/non-finite
 /// weights), and falls back to unit length `1.0` for unweighted graphs.
 pub fn ideal_edge_lengths<W: Scalar, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "ideal_edge_lengths")?;
@@ -206,7 +204,7 @@ pub fn ideal_edge_lengths<W: Scalar, L: MetricSpace + ?Sized>(
 /// Evaluates [`ideal_edge_lengths`] against a uniform `unit_edge_length > 0.0` across any
 /// [`MetricSpace`].
 pub fn ideal_edge_lengths_with_unit<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     unit_edge_length: f64,
 ) -> CoreResult<f64> {
@@ -237,7 +235,7 @@ pub fn ideal_edge_lengths_with_unit<W, L: MetricSpace + ?Sized>(
 /// target length is non-positive or non-finite), and delegates to [`ideal_edge_lengths_with_unit`]
 /// on unweighted graphs.
 pub fn ideal_edge_lengths_scaled<W: Scalar, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     unit_edge_length: f64,
 ) -> CoreResult<f64> {
@@ -287,7 +285,7 @@ pub fn ideal_edge_lengths_scaled<W: Scalar, L: MetricSpace + ?Sized>(
 /// Evaluates [`ideal_edge_lengths`] using a flat row-major `N * N` target distance matrix across
 /// any [`MetricSpace`].
 pub fn ideal_edge_lengths_from_distances<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     distances: &[f64],
 ) -> CoreResult<f64> {

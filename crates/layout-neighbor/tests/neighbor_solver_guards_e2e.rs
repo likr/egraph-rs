@@ -1,13 +1,13 @@
 //! Opaque-box E2E tests for `IbUmapSolver` boundary conditions, configuration validation,
 //! degree mismatches, and non-mutating target guards.
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     BarnesHut, Exact, IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapSolver,
 };
 use egraph_neighborhood::{build_pure_2hop_knn, compute_fuzzy_simplicial_set};
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -21,14 +21,14 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
 fn ib_umap_empty_and_singleton_graphs() {
     let cfg = IbUmapConfig::new().with_iterations(5);
     for n in [0usize, 1] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         for wrapper in [
             IbUmapBackend2d::IbFft(IbFft::new()),
             IbUmapBackend2d::BarnesHut(BarnesHut::new(0.5)),

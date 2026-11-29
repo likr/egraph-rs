@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, EuclideanStorageRef,
+    CoreError, CoreResult, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Graph,
     IterativeSolver, Layout2d, SolverStatus,
 };
 
@@ -59,10 +59,10 @@ enum LinLogSpaceBuf {
 ///   rejects [`BarnesHut`](crate::BarnesHut) and [`ForceBackend`](crate::ForceBackend) at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_force::{BarnesHut, LinLogConfig, LinLogSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _solver = LinLogSolver::<LayoutNd<f64>, BarnesHut>::new(&g, LinLogConfig::new());
 /// ```
 #[derive(Debug)]
@@ -100,13 +100,13 @@ where
     B: LinLogRepulsionBackend<L> + Default,
 {
     /// Constructs a [`LinLogSolver`] with the default backend `B::default()`.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: LinLogConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: LinLogConfig) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
-    /// Constructs a [`LinLogSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored edge
+    /// Constructs a [`LinLogSolver`] from an unweighted [`Graph<W>`] (or ignoring stored edge
     /// weights) with `B::default()`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: LinLogConfig) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: LinLogConfig) -> CoreResult<Self> {
         Self::with_backend_unweighted(graph, config, B::default())
     }
 }
@@ -116,9 +116,9 @@ where
     L: EuclideanLayout + DefaultForceBackend,
     B: LinLogRepulsionBackend<L>,
 {
-    /// Constructs a [`LinLogSolver`] from a [`CsrGraph`], [`LinLogConfig`], and explicit `backend`.
+    /// Constructs a [`LinLogSolver`] from a [`Graph`], [`LinLogConfig`], and explicit `backend`.
     pub fn with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: LinLogConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -129,10 +129,10 @@ where
         Self::from_canonical_edges(n, edges_u, edges_v, raw_weights, config, backend)
     }
 
-    /// Constructs a [`LinLogSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored edge
+    /// Constructs a [`LinLogSolver`] from an unweighted [`Graph<W>`] (or ignoring stored edge
     /// weights) and explicit `backend`, without requiring `W: Scalar`.
     pub fn with_backend_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: LinLogConfig,
         backend: B,
     ) -> CoreResult<Self> {

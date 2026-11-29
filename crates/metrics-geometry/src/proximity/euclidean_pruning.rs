@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, Scalar};
+use egraph_core::{CoreResult, EuclideanLayout, EuclideanStorageRef, Graph, Scalar};
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 
 use crate::extract_unique_edges;
@@ -34,7 +34,7 @@ pub(super) fn gabriel_graph_property_euclidean_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {

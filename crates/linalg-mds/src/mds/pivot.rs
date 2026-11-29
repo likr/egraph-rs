@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, Scalar};
 
 pub use super::pivot_config::PivotMdsConfig;
 use super::pivot_kernel::PivotMdsReport;
@@ -8,7 +8,7 @@ use super::storage::{EuclideanLayoutAlloc, impl_euclidean_layout_generator, reso
 
 #[derive(Debug)]
 pub(super) enum PivotMdsSource<'a, W> {
-    Graph(&'a CsrGraph<W>),
+    Graph(&'a Graph<W>),
     Distances {
         distances_nk: &'a [f64],
         num_nodes: usize,
@@ -116,7 +116,7 @@ impl<L: EuclideanLayout, W> Clone for PivotMds<'_, L, W> {
 
 impl<'a, L: EuclideanLayout, W: EdgeWeight> PivotMds<'a, L, W> {
     /// Creates a [`PivotMds`] generator selecting MaxMin shortest-path pivots on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             source: PivotMdsSource::Graph(graph),
             pivots: None,
@@ -126,7 +126,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> PivotMds<'a, L, W> {
     }
 
     /// Creates a [`PivotMds`] generator on `graph` with an explicit [`PivotMdsConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: PivotMdsConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: PivotMdsConfig) -> Self {
         Self {
             source: PivotMdsSource::Graph(graph),
             pivots: None,

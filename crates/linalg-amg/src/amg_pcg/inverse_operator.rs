@@ -1,6 +1,6 @@
 use std::borrow::Borrow;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::{
     EigenResult, GeneralizedDavidsonEigen, LaplacianKind, LinearOperator,
     smallest_sym_laplacian_eigenpairs_preconditioned,
@@ -42,7 +42,7 @@ impl AmgPcgInverseOperator<AmgPcgSolver> {
     /// Builds a shifted Laplacian [`AmgPcgSolver`] and wraps it directly as a converged inverse
     /// operator representing $(L + \sigma I)^{-1}$.
     pub fn from_shifted_laplacian<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         kind: LaplacianKind,
         shift: f64,
         config: AmgPcgConfig,
@@ -140,7 +140,7 @@ impl AmgPcgSolver {
 /// inexact shift-invert preconditioner while evaluating exact $L_{\mathrm{sym}}$ Rayleigh-Ritz
 /// projections with explicit $v_0 = D^{1/2}\mathbf{1}$ deflation.
 pub fn smallest_sym_laplacian_eigenpairs_amg<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n_modes: usize,
     shift: f64,
     davidson_cfg: &GeneralizedDavidsonEigen,

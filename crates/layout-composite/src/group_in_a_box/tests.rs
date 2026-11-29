@@ -2,7 +2,7 @@ use super::*;
 use egraph_layout_force::{ForceBackend, FrBackend};
 use egraph_spatial_trees::{Rect2d, RectangleOverlapSweep};
 
-fn build_planted_sbm_clusters() -> (CsrGraph<f64>, Vec<u32>) {
+fn build_planted_sbm_clusters() -> (Graph<f64>, Vec<u32>) {
     // 5 clusters of varying sizes: [12, 8, 6, 4, 1] -> 31 nodes total,
     // where cluster 4 is a singleton and cluster 3 has 4 nodes with 0 intra edges.
     let sizes = [12usize, 8, 6, 4, 1];
@@ -35,7 +35,7 @@ fn build_planted_sbm_clusters() -> (CsrGraph<f64>, Vec<u32>) {
     edges.push((offsets[2] as u32, offsets[3] as u32));
     edges.push((offsets[3] as u32, offsets[4] as u32));
 
-    let graph = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let graph = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     (graph, labels)
 }
 
@@ -235,13 +235,13 @@ fn test_gib_treemap_and_fd_modes_and_step_equivalence() {
 
 #[test]
 fn test_gib_degenerate_and_validation() {
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut l0 = Layout2d::<f64>::zeros(0);
     let mut s0 = GroupInABoxSolver::<f64>::new(&g0, &[], GroupInABoxConfig::default()).unwrap();
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
     assert!(s0.boxes().is_empty());
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut l1 = Layout2d::<f64>::zeros(1);
     let mut s1 = GroupInABoxSolver::<f64>::new(&g1, &[9], GroupInABoxConfig::default()).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
@@ -249,9 +249,9 @@ fn test_gib_degenerate_and_validation() {
     assert!((l1.x()[0] - 50.0).abs() < 1e-12);
     assert!((l1.y()[0] - 50.0).abs() < 1e-12);
 
-    // Unweighted CsrGraph<()> + FD-GIB + YifanHu Exact + zero-step validation
+    // Unweighted Graph<()> + FD-GIB + YifanHu Exact + zero-step validation
     let g_unw =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (1, 3)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (1, 3)], false, false)
             .unwrap();
     let cfg_unw = GroupInABoxConfig::new()
         .with_box_mode(GibBoxLayoutMode::ForceDirected)
@@ -272,7 +272,7 @@ fn test_gib_degenerate_and_validation() {
     verify_boxes_disjoint_and_nodes_inside(s_unw.boxes(), &l_unw, &[0, 0, 1, 1]);
 
     // Validation errors
-    let g2 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     assert!(matches!(
         GroupInABoxSolver::<f64>::new(&g2, &[0], GroupInABoxConfig::default()),
         Err(CoreError::DimensionMismatch { .. })

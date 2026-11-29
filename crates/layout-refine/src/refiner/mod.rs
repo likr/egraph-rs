@@ -20,7 +20,7 @@ pub use config::{SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerS
 
 #[cfg(doc)]
 use egraph_core::IterativeSolver;
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, Scalar, SolverStatus, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, Scalar, SolverStatus, VisitStamp};
 #[cfg(doc)]
 use egraph_layout_sgd::SgdPairBuffer;
 use egraph_neighborhood::extract_sparse_1hop_2hop_pairs;
@@ -43,10 +43,10 @@ pub struct SpatialIntruderRefiner<S: Scalar = f64> {
     num_nodes: usize,
     u1: Vec<u32>,
     v1: Vec<u32>,
-    adj1: CsrGraph<()>,
+    adj1: Graph<()>,
     deg: Vec<usize>,
     non_hub_thresh: usize,
-    adj2: Option<CsrGraph<()>>,
+    adj2: Option<Graph<()>>,
     u2_hub: Vec<u32>,
     v2_hub: Vec<u32>,
     k_cap_capacity: usize,
@@ -74,7 +74,7 @@ pub struct SpatialIntruderRefiner<S: Scalar = f64> {
 
 impl<S: Scalar> SpatialIntruderRefiner<S> {
     /// Precomputes canonical undirected 1-hop topology and hub-safe 2-hop structures from `graph`.
-    pub fn new<W>(graph: &CsrGraph<W>, config: SpatialRefinerConfig) -> CoreResult<Self> {
+    pub fn new<W>(graph: &Graph<W>, config: SpatialRefinerConfig) -> CoreResult<Self> {
         config.validate()?;
         let n = graph.num_nodes();
         if u32::try_from(n).is_err() {

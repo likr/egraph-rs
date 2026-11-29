@@ -2,7 +2,7 @@ use super::super::overlap::{count_disk_overlaps, resolve_residual_disk_overlaps}
 use super::super::*;
 use super::{make_three_cluster_chain, make_unequal_clusters_graph};
 use egraph_clustering::CoarseLouvainConfig;
-use egraph_core::{CsrGraph, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{Graph, Layout2d, LayoutGenerator, Scalar};
 
 #[test]
 fn test_mass_scaled_hinges_and_non_edge_clearance() {
@@ -43,7 +43,7 @@ fn test_mass_scaled_hinges_and_non_edge_clearance() {
             }
         }
     }
-    let g_disc = CsrGraph::<f64>::from_edges(48, &disc_edges, None, false, false).unwrap();
+    let g_disc = Graph::<f64>::from_edges(48, &disc_edges, None, false, false).unwrap();
     let cfg_disc = CoarseBackboneConfig::new()
         .with_louvain(CoarseLouvainConfig::new().with_max_coarse_nodes(4))
         .with_c0(0.8)

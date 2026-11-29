@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 
 use crate::backend::{BarnesHut, Exact};
@@ -18,7 +18,7 @@ fn seeded_layout<S: Scalar>(n: usize, seed: u64) -> Layout2d<S> {
     Layout2d::from_xy(x, y).unwrap()
 }
 
-fn planted_asymmetric_clusters(small_k: usize, large_k: usize) -> CsrGraph<f64> {
+fn planted_asymmetric_clusters(small_k: usize, large_k: usize) -> Graph<f64> {
     let n = small_k + large_k;
     let mut edges = Vec::new();
     for i in 0..small_k {
@@ -32,7 +32,7 @@ fn planted_asymmetric_clusters(small_k: usize, large_k: usize) -> CsrGraph<f64> 
         }
     }
     edges.push(((small_k - 1) as u32, small_k as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn cluster_compactness_and_separation(
@@ -260,7 +260,7 @@ fn test_linlog_step_vs_run_bit_exact_unweighted_and_v6_contract() {
     }
 
     let unit_mixed =
-        CsrGraph::<()>::from_unweighted_edges(5, &[(0, 1), (1, 2), (2, 0)], false, false).unwrap();
+        Graph::<()>::from_unweighted_edges(5, &[(0, 1), (1, 2), (2, 0)], false, false).unwrap();
     let mut l_mixed = Layout2d::<f64>::zeros(5);
     let mut s_mixed =
         LinLogSolver::<Layout2d<f64>>::new_unweighted(&unit_mixed, cfg.clone()).unwrap();

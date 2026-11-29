@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::super::*;
 use super::fixtures::{
@@ -71,7 +71,7 @@ fn test_leiden_barbell_ring_and_weighted_f32() {
     }
     w_edges.push((3, 4));
     w_vals.push(0.1_f32);
-    let wg = CsrGraph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
+    let wg = Graph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
 
     let w_res = leiden(&wg, &LeidenConfig::default()).unwrap();
     assert_canonical_and_connected(&wg, &w_res);

@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::f64::consts::TAU;
 
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d};
 
 use super::super::exact_predicates::{cross_abs_cmp, euclidean_diameter_2d, orient2d};
 use super::super::*;
@@ -150,8 +150,7 @@ fn test_regression_rng_tiny_witness_sector_pruning_soundness() {
     assert_eq!(got_cocirc, exp_cocirc);
 
     let g_cocirc =
-        CsrGraph::<f64>::from_edges(7, &[(0, 1), (1, 2), (2, 0), (3, 6)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(7, &[(0, 1), (1, 2), (2, 0), (3, 6)], None, false, false).unwrap();
     assert_eq!(
         relative_neighborhood_preservation(&g_cocirc, &l_cocirc)
             .unwrap()
@@ -212,7 +211,7 @@ fn test_regression_gg_large_offset_midpoint_cancellation() {
         );
 
         let edges: Vec<(u32, u32)> = (0..(n as u32 - 1)).map(|i| (i, i + 1)).collect();
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
         assert_eq!(
             gabriel_graph_preservation(&g, &layout).unwrap().to_bits(),
             mean_jaccard_graph_vs_edges(&g, &exp_gg).to_bits()

@@ -1,11 +1,11 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, LayoutStorage,
-    ManifoldKind, ManifoldLayout2d, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, LayoutStorage, ManifoldKind,
+    ManifoldLayout2d, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
 };
 
 use super::*;
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -19,7 +19,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn init_manifold<S: Scalar>(kind: ManifoldKind, n: usize, seed: u64) -> ManifoldLayout2d<S> {
@@ -95,7 +95,7 @@ fn test_fr_manifold_degenerates_and_validation() {
     let graph = grid_graph(2, 2);
 
     for n in [0usize, 1, 4] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         for kind in [
             ManifoldKind::HyperbolicPoincare,
             ManifoldKind::HyperbolicLorentz,
@@ -232,7 +232,7 @@ impl FrRepulsion<CustomRiemannianRing> for CustomRingBackend {
 
 #[test]
 fn test_fr_custom_riemannian_layout_exact_and_external_backend_work() {
-    let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 
     let mut ring = CustomRiemannianRing {
         angles: vec![0.1, 0.2, 2.5],

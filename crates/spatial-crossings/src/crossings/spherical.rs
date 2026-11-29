@@ -1,7 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, ManifoldKind, ManifoldLayout2d, Scalar, spherical_to_cartesian,
+    CoreError, CoreResult, Graph, ManifoldKind, ManifoldLayout2d, Scalar, spherical_to_cartesian,
 };
 
 use super::CrossingPair;
@@ -160,7 +160,7 @@ fn sphere_arcs_cross(a: &SphereArc, b: &SphereArc) -> Option<(Option<f64>, f64)>
 }
 
 fn build_sphere_arcs<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
     context: &'static str,
 ) -> CoreResult<Vec<SphereArc>> {
@@ -208,7 +208,7 @@ fn build_sphere_arcs<W, S: Scalar>(
 /// Safely handles shared endpoints, coincident vertices, antipodal endpoints, and coplanar
 /// great circles without `NaN` or panics.
 pub fn spherical_crossing_number<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> CoreResult<usize> {
     let arcs = build_sphere_arcs(graph, layout, "spherical_crossing_number")?;
@@ -238,7 +238,7 @@ pub fn spherical_crossing_number<W, S: Scalar>(
 /// Finds all shortest great-circle geodesic arc crossing pairs on [`ManifoldKind::Spherical`],
 /// sorted by `(edge_a, edge_b)` with spherical tangent intersection angles.
 pub fn crossing_edges_spherical<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> CoreResult<Vec<CrossingPair>> {
     let arcs = build_sphere_arcs(graph, layout, "crossing_edges_spherical")?;

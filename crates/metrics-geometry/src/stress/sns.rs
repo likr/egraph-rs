@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, MetricSpace, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, MetricSpace, Scalar};
 use egraph_linalg::DijkstraWorkspace;
 
 use crate::spatial_index::validate_graph_layout;
@@ -68,7 +68,7 @@ pub(super) fn finalize_moments(m: &SnsMoments) -> Option<StressEvaluation> {
 /// distances on weighted graphs, matching [`scale_normalized_stress`]. Evaluates undirected pairs
 /// `i < j` or directed pairs `i != j` with `0 < D_{ij} < inf`, returning `0.0` when $|P| = 0$.
 pub fn geodesic_distortion<W: Scalar, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "geodesic_distortion")?;
@@ -131,7 +131,7 @@ pub fn geodesic_distortion<W: Scalar, L: MetricSpace + ?Sized>(
 /// Uses unweighted BFS hop distances (`1.0` per edge) with stress weights $w_{ij} = d_{ij}^{-2}$,
 /// $O(N)$ scratch memory via [`BfsScratch`], and `f64` accumulation across any [`MetricSpace`].
 pub fn scale_normalized_stress<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     Ok(scale_normalized_stress_detail(graph, layout)?.normalized_stress)
@@ -139,7 +139,7 @@ pub fn scale_normalized_stress<W, L: MetricSpace + ?Sized>(
 
 /// Computes full [`StressEvaluation`] details for closed-form `SNS` over `graph` and `layout`.
 pub fn scale_normalized_stress_detail<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<StressEvaluation> {
     validate_graph_layout(graph, layout, "scale_normalized_stress")?;

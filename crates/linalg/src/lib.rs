@@ -1,6 +1,6 @@
 //! Single-threaded, pure-Rust linear algebra, spectral diffusion, and pivot primitives for `egraph-rs`.
 //!
-//! `egraph-linalg` provides flat `CsrGraph`-based workspaces and matrix-free [`LinearOperator`]
+//! `egraph-linalg` provides flat `Graph`-based workspaces and matrix-free [`LinearOperator`]
 //! abstractions targeting Native Rust, Python (PyO3), and WebAssembly (`wasm32-unknown-unknown`)
 //! without BLAS/LAPACK FFI or threading dependencies:
 //! - Sparse CSR matrices & Laplacians: `f64` [`CsrMatrix`] with SpMV/SpMM, normalized,

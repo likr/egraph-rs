@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d};
+use egraph_core::{Graph, IterativeSolver, Layout2d};
 use egraph_neighborhood::{DogVaradhanConfig, compute_regularized_dog_varadhan_landmarks};
 
 use crate::test_support::{circle_layout, grid_graph};
@@ -13,7 +13,7 @@ fn test_pacmap_graph_max_1hop_degree_weight_and_external_landmarks() {
             clique_edges.push((u, v));
         }
     }
-    let clique = CsrGraph::<f64>::from_edges(n_clique, &clique_edges, None, false, false).unwrap();
+    let clique = Graph::<f64>::from_edges(n_clique, &clique_edges, None, false, false).unwrap();
     let cfg_all = PacmapGraphConfig::new()
         .with_n_neighbors(4)
         .with_mn_ratio(0.0)
@@ -30,7 +30,7 @@ fn test_pacmap_graph_max_1hop_degree_weight_and_external_landmarks() {
 
     let mut hub_edges: Vec<(u32, u32)> = (1..=30).map(|v| (0, v)).collect();
     hub_edges.extend([(30, 31), (31, 32), (32, 33), (33, 34)]);
-    let g_hub = CsrGraph::<f64>::from_edges(35, &hub_edges, None, false, false).unwrap();
+    let g_hub = Graph::<f64>::from_edges(35, &hub_edges, None, false, false).unwrap();
     let cfg_unweighted = PacmapGraphConfig::new()
         .with_n_neighbors(6)
         .with_keep_all_1hop(true)
@@ -155,7 +155,7 @@ fn test_pacmap_graph_2hop_prefers_low_degree_bridges_and_adamic_adar() {
     edges.extend([(t_hub, 101), (t_hub, 102), (t_hub, 103)]);
     edges.extend([(50, t_bridge), (51, t_bridge), (50, 104), (51, 105)]);
     let n1 = (next_leaf as usize).max(106);
-    let g1 = CsrGraph::<f64>::from_edges(n1, &edges, None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(n1, &edges, None, false, false).unwrap();
     let cfg1 = PacmapGraphConfig::new()
         .with_n_neighbors(6)
         .with_mn_ratio(0.0)
@@ -184,7 +184,7 @@ fn test_pacmap_graph_2hop_prefers_low_degree_bridges_and_adamic_adar() {
         edges2.push((151, k));
     }
     let n2 = 165usize;
-    let g2 = CsrGraph::<f64>::from_edges(n2, &edges2, None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(n2, &edges2, None, false, false).unwrap();
     let cfg2 = PacmapGraphConfig::new()
         .with_n_neighbors(10)
         .with_mn_ratio(0.0)
@@ -205,7 +205,7 @@ fn test_pacmap_graph_2hop_suppresses_super_hubs_and_star_safety() {
     for leaf in 2..=100u32 {
         edges.push((1, leaf));
     }
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let cfg = PacmapGraphConfig::new()
         .with_n_neighbors(4)
         .with_mn_ratio(0.0)
@@ -236,7 +236,7 @@ fn test_pacmap_graph_2hop_suppresses_super_hubs_and_star_safety() {
 
     let n_star = 100usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star as u32).map(|v| (0, v)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
     let mut star_solver =
         PacmapGraphSolver::<Layout2d<f64>>::new(&star, PacmapGraphConfig::default()).unwrap();
     assert_eq!(star_solver.nb_pairs().len(), 99);

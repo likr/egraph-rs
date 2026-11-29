@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, Layout2d, LayoutGenerator, LayoutNd};
+use egraph_core::{Graph, Layout2d, LayoutGenerator, LayoutNd};
 use egraph_linalg::{select_maxmin_sp_pivots, symmetric_eigen_jacobi};
 
 use super::tests_mds::isotropic_std;
@@ -29,7 +29,7 @@ pub(super) fn isotropic_std_nd(layout: &LayoutNd<f64>) -> f64 {
 
 /// Independent brute-force Floyd-Warshall + O(m^2 n) covariance PCA oracle for HDE.
 pub(super) fn hde_naive_oracle(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     pivots: &[u32],
     output_dims: usize,
 ) -> Vec<Vec<f64>> {
@@ -206,7 +206,7 @@ fn test_hde_dense_naive_oracle() {
         (4, 9),
         (0, 7),
     ];
-    let g_unw = CsrGraph::<f64>::from_edges(10, &asym_edges, None, false, false).unwrap();
+    let g_unw = Graph::<f64>::from_edges(10, &asym_edges, None, false, false).unwrap();
     let pivots = vec![0, 4, 7, 2];
     let cfg = HdeConfig::default()
         .with_dimensions(4)
@@ -247,7 +247,7 @@ fn test_hde_dense_naive_oracle() {
         (3, 7),
     ];
     let weights = vec![0.5, 1.3, 2.7, 0.9, 3.4, 1.1, 2.2, 4.0, 1.7, 0.8, 2.9];
-    let g_w = CsrGraph::<f64>::from_edges(8, &w_edges, Some(&weights), false, false).unwrap();
+    let g_w = Graph::<f64>::from_edges(8, &w_edges, Some(&weights), false, false).unwrap();
     let w_pivots = select_maxmin_sp_pivots(&g_w, 5, 11, 1).unwrap();
     let cfg_w = HdeConfig::default()
         .with_dimensions(5)
@@ -284,7 +284,7 @@ fn test_hde_dense_naive_oracle() {
             }
         }
     }
-    let grid = CsrGraph::<f64>::from_edges(20, &grid_edges, None, false, false).unwrap();
+    let grid = Graph::<f64>::from_edges(20, &grid_edges, None, false, false).unwrap();
     let gp = select_maxmin_sp_pivots(&grid, 8, 42, 1).unwrap();
     let grid_cfg = HdeConfig::default()
         .with_dimensions(8)
@@ -308,7 +308,7 @@ fn test_hde_dense_naive_oracle() {
 fn test_hde_topologies_path_tree_grid_cycle() {
     // 1. Path P_8: rank-1 -> y identically 0.0 for both normalize=false and normalize=true
     let p8_edges: Vec<(u32, u32)> = (0..7).map(|i| (i, i + 1)).collect();
-    let p8 = CsrGraph::<f64>::from_edges(8, &p8_edges, None, false, false).unwrap();
+    let p8 = Graph::<f64>::from_edges(8, &p8_edges, None, false, false).unwrap();
     for normalize in [false, true] {
         let lay: Layout2d<f64> = Hde::new(&p8)
             .with_pivots(&[0, 7])
@@ -334,7 +334,7 @@ fn test_hde_topologies_path_tree_grid_cycle() {
 
     // 2. Tree with pivot-free subtree (Harel & Koren §4 Fig. 8):
     // Edges: 0-1, 1-2, 1-3, 0-4, 4-5; pivots=[0, 4] -> leaves 2 and 3 collapse identically.
-    let tree = CsrGraph::<f64>::from_edges(
+    let tree = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (1, 3), (0, 4), (4, 5)],
         None,
@@ -348,7 +348,7 @@ fn test_hde_topologies_path_tree_grid_cycle() {
 
     // 3. Cycle C_12
     let c12_edges: Vec<(u32, u32)> = (0..12).map(|i| (i, (i + 1) % 12)).collect();
-    let c12 = CsrGraph::<f64>::from_edges(12, &c12_edges, None, false, false).unwrap();
+    let c12 = Graph::<f64>::from_edges(12, &c12_edges, None, false, false).unwrap();
     let c12_lay: Layout2d<f64> = Hde::new(&c12).generate().unwrap();
     assert!(c12_lay.is_all_finite());
     assert!((isotropic_std(&c12_lay) - 1.0).abs() < 1e-12);
@@ -383,7 +383,7 @@ fn test_hde_topologies_path_tree_grid_cycle() {
             }
         }
     }
-    let grid8 = CsrGraph::<f64>::from_edges(64, &grid_edges, None, false, false).unwrap();
+    let grid8 = Graph::<f64>::from_edges(64, &grid_edges, None, false, false).unwrap();
     let g8_lay: Layout2d<f64> = Hde::new(&grid8).generate().unwrap();
     assert_eq!(g8_lay.len(), 64);
     assert!(g8_lay.is_all_finite());

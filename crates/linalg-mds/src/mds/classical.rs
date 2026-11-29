@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, Layout2d};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, symmetric_eigen_jacobi};
 
 use super::storage::{
@@ -66,7 +66,7 @@ impl ClassicalMdsConfig {
 
 #[derive(Debug)]
 enum ClassicalMdsSource<'a, W> {
-    Graph(&'a CsrGraph<W>),
+    Graph(&'a Graph<W>),
     Distances {
         distances_nn: &'a [f64],
         num_nodes: usize,
@@ -114,7 +114,7 @@ impl<L: EuclideanLayout, W> Clone for ClassicalMds<'_, L, W> {
 
 impl<'a, L: EuclideanLayout, W: EdgeWeight> ClassicalMds<'a, L, W> {
     /// Creates a [`ClassicalMds`] generator computing all-pairs shortest paths on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             source: ClassicalMdsSource::Graph(graph),
             config: ClassicalMdsConfig::default(),
@@ -123,7 +123,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> ClassicalMds<'a, L, W> {
     }
 
     /// Creates a [`ClassicalMds`] generator on `graph` with an explicit [`ClassicalMdsConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: ClassicalMdsConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: ClassicalMdsConfig) -> Self {
         Self {
             source: ClassicalMdsSource::Graph(graph),
             config,

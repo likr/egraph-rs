@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, RiemannianLayout, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, RiemannianLayout, Scalar};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 
 use super::config::SgdScheduleConfig;
@@ -11,7 +11,7 @@ use super::pairs::{
 use super::solver::SgdSolver;
 
 pub(super) fn build_full_pair_storage<W: EdgeWeight, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<PairStorage<S>> {
     let n = graph.num_nodes();
     if n <= 1 {
@@ -73,7 +73,7 @@ pub(super) fn build_full_pair_storage<W: EdgeWeight, S: Scalar>(
 }
 
 pub(super) fn build_random_pair_storage<W: EdgeWeight, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     pairs_per_node: usize,
     seed: u64,
 ) -> CoreResult<PairStorage<S>> {
@@ -350,7 +350,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Constructs a full all-pairs shortest-path SGD solver using [`BfsWorkspace`] for
     /// unweighted graphs and [`DijkstraWorkspace`] for weighted graphs.
     pub fn full<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         schedule: SgdScheduleConfig,
         seed: u64,
     ) -> CoreResult<Self> {
@@ -369,7 +369,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
     /// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
     pub fn random_pair<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pairs_per_node: usize,
         schedule: SgdScheduleConfig,
         seed: u64,
@@ -389,7 +389,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
     /// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
     pub fn omega<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         embedding_flat: &[f64],
         dims: usize,
         k: usize,

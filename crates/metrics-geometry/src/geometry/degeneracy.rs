@@ -2,7 +2,7 @@ use std::any::Any;
 use std::cmp::Ordering;
 
 use egraph_core::{
-    CoreResult, CsrGraph, EuclideanLayout, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d,
+    CoreResult, EuclideanLayout, Graph, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d,
     MetricSpace, Scalar,
 };
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
@@ -146,7 +146,7 @@ fn count_row_duplicates(
 ///
 /// Canonicalizes `-0.0` to `+0.0` before bitwise key comparison on coordinate spaces.
 pub fn layout_degeneracy<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<LayoutDegeneracy> {
     validate_graph_layout(graph, layout, "layout_degeneracy")?;
@@ -184,7 +184,7 @@ pub fn layout_degeneracy_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<LayoutDegeneracy> {
@@ -194,7 +194,7 @@ pub fn layout_degeneracy_with_index<
 }
 
 fn layout_degeneracy_euclidean_core<W, L: EuclideanLayout + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     prebuilt: Option<&dyn NearestNeighborIndex>,
 ) -> CoreResult<LayoutDegeneracy> {
@@ -318,7 +318,7 @@ fn layout_degeneracy_euclidean_core<W, L: EuclideanLayout + ?Sized>(
 }
 
 fn layout_degeneracy_manifold_core<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> LayoutDegeneracy {
     let n = layout.len();
@@ -408,7 +408,7 @@ fn layout_degeneracy_manifold_core<W, S: Scalar>(
 }
 
 fn layout_degeneracy_metric_core<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> LayoutDegeneracy {
     let n = layout.len();

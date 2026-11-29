@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, Scalar};
 use egraph_linalg::{LanczosEigen, smallest_sym_laplacian_eigenpairs_with_config};
 
 use super::normalize::normalize_euclidean_layout;
@@ -102,7 +102,7 @@ impl RdMdsConfig {
 
 #[derive(Debug)]
 enum RdMdsSource<'a, W> {
-    Graph(&'a CsrGraph<W>),
+    Graph(&'a Graph<W>),
     Eigenpairs {
         lambdas: &'a [f64],
         vectors_nm: &'a [f64],
@@ -166,7 +166,7 @@ impl<L: EuclideanLayout, W> Clone for RdMds<'_, L, W> {
 
 impl<'a, L: EuclideanLayout, W: EdgeWeight> RdMds<'a, L, W> {
     /// Creates a new [`RdMds`] generator with default parameters on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             source: RdMdsSource::Graph(graph),
             config: RdMdsConfig::default(),
@@ -175,7 +175,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> RdMds<'a, L, W> {
     }
 
     /// Creates a new [`RdMds`] generator on `graph` with an explicit [`RdMdsConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: RdMdsConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: RdMdsConfig) -> Self {
         Self {
             source: RdMdsSource::Graph(graph),
             config,

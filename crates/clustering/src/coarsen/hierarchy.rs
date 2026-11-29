@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 use super::config::{
     CoarseLouvainConfig, CoarsenedGraph, CoarsenedHierarchy, CoarsenedHierarchyLevel,
@@ -9,7 +9,7 @@ use crate::louvain::{LouvainConfig, louvain};
 /// Runs multi-level Louvain coarsening with resolution decay until
 /// `coarsest.num_clusters <= config.max_coarse_nodes` or the connected-component floor is reached.
 pub fn louvain_coarsen<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &CoarseLouvainConfig,
 ) -> CoreResult<CoarsenedHierarchy> {
     config.validate()?;

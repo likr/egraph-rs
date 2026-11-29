@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d, Layout3d, SolverStatus};
+use egraph_core::{Graph, IterativeSolver, Layout2d, Layout3d, SolverStatus};
 use egraph_layout_sgd::{
     BarrierSymmetry, OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig,
     Sgd2Config, Sgd2Solver, SgdPairBuffer, SgdPairKind, SgdPairRecord, SgdScheduleConfig,
@@ -36,8 +36,7 @@ fn root_reexports_and_pair_buffer_contract_compile_and_run() {
     assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Completed);
     assert!(layout.is_all_finite());
 
-    let tri =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2), (0, 2)], None, false, false).unwrap();
+    let tri = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2), (0, 2)], None, false, false).unwrap();
     let mut sgd_3d = SgdSolver::<Layout3d<f64>>::full(&tri, SgdScheduleConfig::new(8), 7).unwrap();
     let mut l3d = Layout3d::<f64>::init(3, 11, 1.0).unwrap();
     assert_eq!(sgd_3d.run(&mut l3d).unwrap(), SolverStatus::Completed);
@@ -69,7 +68,7 @@ fn pair_buffer_iter_schedule_evaluate_and_solver_accessors_smoke() {
         _ => unreachable!(),
     }
 
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (0, 2)],
         Some(&[1.0, 2.0, 1.5, 3.0]),

@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph};
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 use crate::operator::LinearOperator;
@@ -325,7 +325,7 @@ impl GeneralizedDavidsonEigen {
 /// inexact `AmgPcgInverseOperator`, or an external parallel `apply_block` preconditioner) can be
 /// supplied directly without coupling `egraph-linalg` to linear-solver crates.
 pub fn smallest_sym_laplacian_eigenpairs_preconditioned<W, P>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     precond: &mut P,
     n_modes: usize,
     config: &GeneralizedDavidsonEigen,

@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, EdgePolylines, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
+    CoreError, EdgePolylines, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
 };
 
 use super::*;
@@ -46,8 +46,7 @@ fn test_fdeb_config_builders_and_validation() {
 #[test]
 fn test_fdeb_short_edge_and_dense_bundle_stability_caps() {
     // 1. Short compatible edges where naive alpha * kp = 0.5 * 1.0 / (1 * 1e-3) = 500.0 >> 0.5.
-    let g_short =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let g_short = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
     let layout_short = Layout2d::from_xy(
         vec![0.0_f64, 1e-3, 0.0, 1e-3],
         vec![0.0_f64, 0.0, 2e-4, 2e-4],
@@ -85,8 +84,7 @@ fn test_fdeb_short_edge_and_dense_bundle_stability_caps() {
     let edges: Vec<(u32, u32)> = (0..num_edges)
         .map(|i| ((2 * i) as u32, (2 * i + 1) as u32))
         .collect();
-    let g_dense =
-        CsrGraph::<()>::from_unweighted_edges(num_edges * 2, &edges, false, false).unwrap();
+    let g_dense = Graph::<()>::from_unweighted_edges(num_edges * 2, &edges, false, false).unwrap();
     let mut xs = Vec::with_capacity(num_edges * 2);
     let mut ys = Vec::with_capacity(num_edges * 2);
     for i in 0..num_edges {

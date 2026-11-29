@@ -1,12 +1,12 @@
 //! Opaque-box E2E tests for `SgdScheduleConfig::evaluate` parity and boundary contracts.
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d};
 use egraph_layout_sgd::{
     Sgd2Config, Sgd2Solver, SgdPairBuffer, SgdScheduleConfig, SgdScheduleKind, SgdSolver,
 };
 
-fn triangle_graph() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(
+fn triangle_graph() -> Graph<f64> {
+    Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)],
         Some(&[1.0, 2.0, 1.5, 3.0, 1.0]),

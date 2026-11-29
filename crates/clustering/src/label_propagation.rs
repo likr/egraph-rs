@@ -1,6 +1,6 @@
 //! Pure-Rust asynchronous Label Propagation using `DeterministicRng` and `VisitStamp`.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar, VisitStamp};
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
 
@@ -113,13 +113,13 @@ impl LabelPropagation {
     }
 
     /// Runs asynchronous Label Propagation and returns the specialized [`LabelPropagationResult`].
-    pub fn run<W: Scalar>(&self, graph: &CsrGraph<W>) -> CoreResult<LabelPropagationResult> {
+    pub fn run<W: Scalar>(&self, graph: &Graph<W>) -> CoreResult<LabelPropagationResult> {
         label_propagation(graph, &self.config)
     }
 }
 
 impl<W: Scalar> CommunityDetector<W> for LabelPropagation {
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         self.run(graph).map(Into::into)
     }
 }
@@ -140,13 +140,13 @@ fn canonicalize_labels(labels: &mut [u32], n: usize) -> usize {
     next_id as usize
 }
 
-/// Detects communities on an undirected [`CsrGraph`] via asynchronous Label Propagation.
+/// Detects communities on an undirected [`Graph`] via asynchronous Label Propagation.
 ///
 /// Each sweep shuffles vertices via Fisher-Yates (`DeterministicRng::shuffle`) and counts
 /// neighbor label votes in a flat `VisitStamp`-guarded accumulator without hash maps.
 /// Convergence stops early once every vertex already holds a maximum-vote neighbor label.
 pub fn label_propagation<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &LabelPropagationConfig,
 ) -> CoreResult<LabelPropagationResult> {
     if graph.is_directed() {
@@ -306,7 +306,7 @@ mod tests {
             }
         }
         edges.push((4, 5));
-        let barbell = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+        let barbell = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
 
         let cfg = LabelPropagationConfig {
             max_iterations: 100,
@@ -334,7 +334,7 @@ mod tests {
         }
         w_edges.push((3, 4));
         w_vals.push(0.2_f32);
-        let wg = CsrGraph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
+        let wg = Graph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
         let wr = label_propagation(&wg, &cfg).unwrap();
         assert_eq!(wr.num_communities, 2);
         assert!(wr.converged);
@@ -352,7 +352,7 @@ mod tests {
                 edges.push((4 + i, 4 + j));
             }
         }
-        let disc = CsrGraph::<f64>::from_edges(8, &edges, None, false, false).unwrap();
+        let disc = Graph::<f64>::from_edges(8, &edges, None, false, false).unwrap();
         let res = label_propagation(&disc, &LabelPropagationConfig::default()).unwrap();
         assert_eq!(res.num_communities, 2);
         assert!(res.converged);
@@ -377,35 +377,34 @@ mod tests {
     fn test_label_propagation_degenerate_and_errors() {
         let cfg = LabelPropagationConfig::default();
 
-        let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+        let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
         let r_empty = label_propagation(&empty, &cfg).unwrap();
         assert!(r_empty.labels.is_empty());
         assert_eq!(r_empty.num_communities, 0);
         assert_eq!(r_empty.iterations, 0);
         assert!(r_empty.converged);
 
-        let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+        let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
         let r_single = label_propagation(&single, &cfg).unwrap();
         assert_eq!(r_single.labels, vec![0]);
         assert_eq!(r_single.num_communities, 1);
         assert_eq!(r_single.iterations, 0);
         assert!(r_single.converged);
 
-        let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+        let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
         let r_edgeless = label_propagation(&edgeless, &cfg).unwrap();
         assert_eq!(r_edgeless.labels, vec![0, 1, 2, 3]);
         assert_eq!(r_edgeless.num_communities, 4);
         assert_eq!(r_edgeless.iterations, 1);
         assert!(r_edgeless.converged);
 
-        let directed =
-            CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+        let directed = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
         assert!(matches!(
             label_propagation(&directed, &cfg),
             Err(CoreError::InvalidInput(_))
         ));
 
-        let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
         assert!(matches!(
             label_propagation(
                 &g,
@@ -428,7 +427,7 @@ mod tests {
             }
         }
         edges.push((3, 4));
-        let g = CsrGraph::<f32>::from_edges(8, &edges, None, false, false).unwrap();
+        let g = Graph::<f32>::from_edges(8, &edges, None, false, false).unwrap();
 
         let cfg = LabelPropagationConfig::new()
             .with_max_iterations(50)

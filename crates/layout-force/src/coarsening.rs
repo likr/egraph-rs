@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
 pub(crate) struct CoarsenMapping {
     pub(crate) coarse_n: usize,
@@ -8,7 +8,7 @@ pub(crate) struct CoarsenMapping {
     pub(crate) cluster_counts: Vec<u32>,
 }
 
-pub(crate) fn ec_coarsen(graph: &CsrGraph<f64>) -> CoarsenMapping {
+pub(crate) fn ec_coarsen(graph: &Graph<f64>) -> CoarsenMapping {
     let n = graph.num_nodes();
     let mut order: Vec<u32> = (0..n as u32).collect();
     order.sort_unstable_by_key(|&u| (graph.degree(u as usize), u));
@@ -58,7 +58,7 @@ pub(crate) fn ec_coarsen(graph: &CsrGraph<f64>) -> CoarsenMapping {
     }
 }
 
-pub(crate) fn mivs_coarsen(graph: &CsrGraph<f64>) -> CoarsenMapping {
+pub(crate) fn mivs_coarsen(graph: &Graph<f64>) -> CoarsenMapping {
     let n = graph.num_nodes();
     let mut order: Vec<u32> = (0..n as u32).collect();
     order.sort_unstable_by_key(|&u| (graph.degree(u as usize), u));
@@ -124,12 +124,12 @@ pub(crate) fn mivs_coarsen(graph: &CsrGraph<f64>) -> CoarsenMapping {
 }
 
 pub(crate) fn build_coarse_csr(
-    fine: &CsrGraph<f64>,
+    fine: &Graph<f64>,
     coarse_n: usize,
     coarse_of: &[u32],
     cluster_counts: &[u32],
     stamp: &mut VisitStamp,
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     let fine_n = fine.num_nodes();
     let mut group_indptr = Vec::with_capacity(coarse_n + 1);
     group_indptr.push(0usize);
@@ -221,5 +221,5 @@ pub(crate) fn build_coarse_csr(
         write_pos[cv] = (p_cv + 1) as u32;
     }
 
-    CsrGraph::from_csr(&out_indptr, &out_indices, Some(&out_weights), false, false)
+    Graph::from_csr(&out_indptr, &out_indices, Some(&out_weights), false, false)
 }

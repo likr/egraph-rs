@@ -7,7 +7,7 @@ mod tests;
 #[cfg(test)]
 mod tests_spaces;
 
-use egraph_core::{CoreResult, CsrGraph, EuclideanLayout, MetricSpace, VisitStamp};
+use egraph_core::{CoreResult, EuclideanLayout, Graph, MetricSpace, VisitStamp};
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 
 use crate::build_undirected_adjacency;
@@ -53,7 +53,7 @@ pub(super) fn k_nearest_metric_excluding_self_into<L: MetricSpace + ?Sized>(
 /// Uses a spatial KD-tree automatically for Euclidean layouts and falls back to exact pairwise
 /// [`MetricSpace::distance`] otherwise. Returns `0.0` for empty or edgeless graphs.
 pub fn neighborhood_preservation_1hop<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "neighborhood_preservation_1hop")?;
@@ -73,7 +73,7 @@ pub fn neighborhood_preservation_1hop_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {
@@ -87,7 +87,7 @@ pub fn neighborhood_preservation_1hop_with_index<
 }
 
 fn np1_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n: usize,
     index: &I,
 ) -> CoreResult<f64> {
@@ -137,10 +137,7 @@ fn np1_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
     }
 }
 
-fn np1_metric_inner<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
-    layout: &L,
-) -> CoreResult<f64> {
+fn np1_metric_inner<W, L: MetricSpace + ?Sized>(graph: &Graph<W>, layout: &L) -> CoreResult<f64> {
     let n = layout.len();
     let directed_adj = if graph.is_directed() {
         Some(build_undirected_adjacency(graph))
@@ -195,7 +192,7 @@ fn np1_metric_inner<W, L: MetricSpace + ?Sized>(
 /// $|N_G(u, 2) \cap N_D(u, 2)| / |N_G(u, 2) \cup N_D(u, 2)|$ (defined as `1.0` when
 /// $N_G(u, 2) = \emptyset$, and `0.0` when `n == 0`).
 pub fn neighborhood_preservation_2hop<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "neighborhood_preservation_2hop")?;
@@ -215,7 +212,7 @@ pub fn neighborhood_preservation_2hop_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {
@@ -229,7 +226,7 @@ pub fn neighborhood_preservation_2hop_with_index<
 }
 
 fn collect_2hop_count<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     directed_adj: Option<&[Vec<u32>]>,
     i: usize,
     in_ng2: &mut VisitStamp,
@@ -261,7 +258,7 @@ fn collect_2hop_count<W>(
 }
 
 fn np2_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n: usize,
     index: &I,
 ) -> CoreResult<f64> {
@@ -297,10 +294,7 @@ fn np2_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
     Ok(sum_jaccard / n as f64)
 }
 
-fn np2_metric_inner<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
-    layout: &L,
-) -> CoreResult<f64> {
+fn np2_metric_inner<W, L: MetricSpace + ?Sized>(graph: &Graph<W>, layout: &L) -> CoreResult<f64> {
     let n = layout.len();
     let directed_adj = if graph.is_directed() {
         Some(build_undirected_adjacency(graph))

@@ -13,8 +13,7 @@ pub use config::ScreenedPoissonRefinerConfig;
 
 use egraph_clustering::align_clustered_centroids;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Scalar,
-    SolverStatus,
+    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_spatial_fft::{
     DensityFieldKernel, ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats,
@@ -75,7 +74,7 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
     /// Creates a [`ScreenedPoissonRefiner`] storing canonical undirected 1-hop edges from `graph`
     /// for optional anchor-spring preservation (`anchor_weight > 0`).
     pub fn with_graph<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ScreenedPoissonRefinerConfig,
     ) -> CoreResult<Self> {
         let mut refiner = Self::new(graph.num_nodes(), config)?;

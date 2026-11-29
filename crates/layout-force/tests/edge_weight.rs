@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d};
+use egraph_core::{Graph, IterativeSolver, Layout2d};
 use egraph_layout_force::{
     Exact, ForceAtlas2Config, ForceAtlas2Solver, YifanHuConfig, YifanHuSolver,
 };
@@ -8,7 +8,7 @@ use egraph_layout_force::{
     LinLogSolver,
 };
 
-fn make_grid_graphs(rows: usize, cols: usize) -> (CsrGraph<()>, CsrGraph<f64>, CsrGraph<f32>) {
+fn make_grid_graphs(rows: usize, cols: usize) -> (Graph<()>, Graph<f64>, Graph<f32>) {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -22,10 +22,10 @@ fn make_grid_graphs(rows: usize, cols: usize) -> (CsrGraph<()>, CsrGraph<f64>, C
             }
         }
     }
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let w_f32 = vec![1.0_f32; edges.len()];
-    let g_f32 = CsrGraph::<f32>::from_edges(n, &edges, Some(&w_f32), false, false).unwrap();
+    let g_f32 = Graph::<f32>::from_edges(n, &edges, Some(&w_f32), false, false).unwrap();
     (g_unit, g_f64, g_f32)
 }
 

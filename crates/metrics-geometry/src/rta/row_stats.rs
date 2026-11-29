@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, MetricSpace};
+use egraph_core::{CoreResult, Graph, MetricSpace};
 use egraph_linalg::BfsWorkspace;
 
 #[inline]
@@ -213,7 +213,7 @@ pub(super) fn counting_sort_row(row: &[u32], scratch: &mut RowScratch) -> [usize
 
 pub(super) enum RowProvider<'a, W> {
     Graph {
-        graph: &'a CsrGraph<W>,
+        graph: &'a Graph<W>,
         ws: BfsWorkspace,
         buf: Vec<u32>,
     },

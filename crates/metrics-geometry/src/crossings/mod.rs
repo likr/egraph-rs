@@ -1,6 +1,6 @@
 //! Edge-crossing metrics built on `egraph-spatial-crossings`'s sweep-line and sampling primitives.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Layout2d, Scalar};
 use egraph_spatial_crossings::{
     SweepLineCrossings, sampled_crossing_number_edges, torus_crossing_edges_from_edges,
 };
@@ -18,10 +18,7 @@ use crate::spatial_index::validate_graph_layout;
 mod tests;
 
 /// Counts the exact number of non-adjacent crossing edge pairs in `graph` under `layout`.
-pub fn crossing_number<W, S: Scalar>(
-    graph: &CsrGraph<W>,
-    layout: &Layout2d<S>,
-) -> CoreResult<usize> {
+pub fn crossing_number<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> CoreResult<usize> {
     validate_graph_layout(graph, layout, "crossing_number")?;
     SweepLineCrossings::count(graph, layout)
 }
@@ -29,13 +26,13 @@ pub fn crossing_number<W, S: Scalar>(
 /// Computes the crossing-angle penalty $\sum \cos^2(\theta)$ over all crossing edge pairs.
 ///
 /// Lower values indicate crossings closer to perpendicular (`0.0` = all perpendicular crossings).
-pub fn crossing_angle<W, S: Scalar>(graph: &CsrGraph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
+pub fn crossing_angle<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
     Ok(crossing_summary(graph, layout)?.angle_cos_sq_sum)
 }
 
 /// Computes both exact crossing count and crossing-angle statistics in a single sweep pass.
 pub fn crossing_summary<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
 ) -> CoreResult<CrossingSummary> {
     validate_graph_layout(graph, layout, "crossing_summary")?;
@@ -44,7 +41,7 @@ pub fn crossing_summary<W, S: Scalar>(
 
 /// Returns all non-adjacent crossing edge pairs in `graph` under `layout`.
 pub fn crossing_edges<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
 ) -> CoreResult<Vec<CrossingPair>> {
     validate_graph_layout(graph, layout, "crossing_edges")?;
@@ -66,7 +63,7 @@ pub fn crossing_angle_from_pairs(pairs: &[CrossingPair]) -> f64 {
 /// Finds all crossing edge sub-segment pairs for `graph` laid out on a 2D torus
 /// (accepting `&TorusView<'_, S>` or `&ManifoldLayout2d<S>` of kind [`egraph_core::ManifoldKind::Torus2d`]).
 pub fn crossing_edges_torus<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<Vec<TorusCrossing>> {
     let coords = layout.torus_layout()?;
@@ -86,7 +83,7 @@ pub fn crossing_edges_torus_from_edges<S: Scalar, L: TorusLayoutView<S> + ?Sized
 
 /// Estimates total edge crossings in $O(\text{num\_samples})$ time using deterministic sampling.
 pub fn sampled_crossing_number<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
     num_samples: usize,
     seed: u64,
@@ -97,7 +94,7 @@ pub fn sampled_crossing_number<W, S: Scalar>(
 
 /// RNG-injecting variant of [`sampled_crossing_number`].
 pub fn sampled_crossing_number_with_rng<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
     num_samples: usize,
     rng: &mut DeterministicRng,
@@ -156,7 +153,7 @@ pub(super) fn max_crossing_pairs_from_edges(num_nodes: usize, edges: &[(u32, u32
 /// Computes the exact maximum number of non-adjacent edge pairs $c_{\max}$ in `graph`
 /// using `u128` combinatorics (safe on 32-bit `wasm32` and accounting for reciprocal/parallel
 /// edges while ignoring self-loops).
-pub fn max_crossing_pairs<W>(graph: &CsrGraph<W>) -> u128 {
+pub fn max_crossing_pairs<W>(graph: &Graph<W>) -> u128 {
     let edges = extract_unique_edges(graph);
     max_crossing_pairs_from_edges(graph.num_nodes(), &edges)
 }
@@ -173,7 +170,7 @@ fn crosslessness_from_cmax(crossings: f64, c_max: u128) -> f64 {
 /// Computes DRGraph Eq. (17) crosslessness $1 - \sqrt{c / c_{\max}} \in [0.0, 1.0]$ from a
 /// precomputed crossing count `crossings` without re-running sweep-line detection.
 #[inline]
-pub fn crosslessness_from_count<W>(graph: &CsrGraph<W>, crossings: f64) -> CoreResult<f64> {
+pub fn crosslessness_from_count<W>(graph: &Graph<W>, crossings: f64) -> CoreResult<f64> {
     if !crossings.is_finite() {
         return Err(CoreError::non_finite("crosslessness_from_count::crossings"));
     }
@@ -187,7 +184,7 @@ pub fn crosslessness_from_count<W>(graph: &CsrGraph<W>, crossings: f64) -> CoreR
 /// Computes exact DRGraph Eq. (17) crosslessness $1 - \sqrt{c / c_{\max}} \in [0.0, 1.0]$.
 ///
 /// Returns `1.0` when $c_{\max} = 0$ (e.g., graphs with $< 2$ edges, stars, or triangles).
-pub fn crosslessness<W, S: Scalar>(graph: &CsrGraph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
+pub fn crosslessness<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "crosslessness")?;
     let c_max = max_crossing_pairs(graph);
     if c_max == 0 {
@@ -200,7 +197,7 @@ pub fn crosslessness<W, S: Scalar>(graph: &CsrGraph<W>, layout: &Layout2d<S>) ->
 /// Estimates DRGraph Eq. (17) crosslessness $1 - \sqrt{\hat{c} / c_{\max}} \in [0.0, 1.0]$
 /// using deterministic edge-pair sampling (`sampled_crossing_number`).
 pub fn sampled_crosslessness<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
     num_samples: usize,
     seed: u64,

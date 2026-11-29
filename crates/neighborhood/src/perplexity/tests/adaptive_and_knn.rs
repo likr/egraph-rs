@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::super::*;
 use crate::knn::KnnGraph;
@@ -8,7 +8,7 @@ fn test_2hop_adaptive_perplexity_nodewise_and_median() {
     // Hub 0 connected to 1..=15; chain 15-16-17; isolated 18, 19 (N=20).
     let mut edges: Vec<(u32, u32)> = (1..=15).map(|i| (0, i)).collect();
     edges.extend([(15, 16), (16, 17)]);
-    let g = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
 
     let sizes = compute_2hop_neighborhood_sizes(&g);
     assert_eq!(sizes[0], 16); // 1..=15 (1-hop) + 16 (2-hop)
@@ -36,7 +36,7 @@ fn test_2hop_adaptive_perplexity_nodewise_and_median() {
     assert!((med - upper).abs() < 1e-12);
 
     // Small N=0..=3 safety
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert!(
         compute_nodewise_2hop_perplexities(&empty, 0.9, 5.0, 1200.0)
             .unwrap()
@@ -46,7 +46,7 @@ fn test_2hop_adaptive_perplexity_nodewise_and_median() {
         compute_median_2hop_perplexity(&empty, 1.5, 15.0, 1200.0).unwrap(),
         1.0
     );
-    let tiny3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let tiny3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     assert_eq!(
         compute_nodewise_2hop_perplexities(&tiny3, 0.9, 5.0, 1200.0).unwrap(),
         vec![1.0, 1.0, 1.0]
@@ -94,8 +94,7 @@ fn test_compute_knn_probabilities_entropy_symmetry_and_row_normalized() {
 
     // Verify RowNormalized graph probabilities P = (D^{-1} A + A^T D^{-1}) / (2N)
     let star =
-        CsrGraph::<f64>::from_edges(5, &[(0, 1), (0, 2), (0, 3), (0, 4)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(5, &[(0, 1), (0, 2), (0, 3), (0, 4)], None, false, false).unwrap();
     let p_graph = graph_row_normalized_probabilities(&star).unwrap();
     // For leaf 1 -> hub 0: a_{1->0} = 1.0, a_{0->1} = 0.25 => P_{01} = (1 + 0.25) / 10 = 0.125.
     let (r0, v0) = p_graph.row(0);
@@ -205,7 +204,7 @@ fn test_partial_bfs_knn_determinism_and_tiers() {
             }
         }
     }
-    let g = CsrGraph::<f64>::from_edges(25, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(25, &edges, None, false, false).unwrap();
 
     let k1 = partial_bfs_knn(&g, 6, 42).unwrap();
     let k2 = partial_bfs_knn(&g, 6, 42).unwrap();
@@ -225,7 +224,7 @@ fn test_partial_bfs_knn_determinism_and_tiers() {
 #[test]
 fn test_perplexity_disconnected_singleton_and_nan_rejection() {
     // Two disconnected components (0-1-2 and 3-4) + isolated node 5
-    let g = CsrGraph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap();
     let knn = partial_bfs_knn(&g, 4, 7).unwrap();
     // Isolated node 5 has 0 reachable neighbors; component {3,4} reaches only 1 neighbor.
     assert_eq!(knn.row(5).0.len(), 0);
@@ -236,7 +235,7 @@ fn test_perplexity_disconnected_singleton_and_nan_rejection() {
     assert_eq!(probs.num_nodes(), 6);
     assert!(probs.values().iter().all(|v| v.is_finite() && *v > 0.0));
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(partial_bfs_knn(&single, 5, 1).unwrap().nnz(), 0);
     assert!(
         compute_knn_probabilities(

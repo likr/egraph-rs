@@ -3,13 +3,13 @@
 use std::time::Instant;
 
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d, SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d, SolverStatus,
 };
 use egraph_layout_force::{
     BarnesHut, Exact, ForceAtlas2Config, ForceAtlas2Solver, YifanHuConfig, YifanHuSolver,
 };
 
-fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_csr(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::with_capacity(2 * n);
     for r in 0..rows {
@@ -23,7 +23,7 @@ fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout(n: usize, seed: u64) -> Layout2d<f64> {
@@ -127,7 +127,7 @@ fn test_yifan_hu_weighted_undirected_coarse_symmetry_and_3d_bit_exact() {
                 }
             }
         }
-        let graph = CsrGraph::<f64>::from_edges(n, &edges, Some(&weights), false, false).unwrap();
+        let graph = Graph::<f64>::from_edges(n, &edges, Some(&weights), false, false).unwrap();
 
         let mut s64_run = YifanHuSolver::<Layout2d<f64>>::new(&graph, cfg_n40.clone()).unwrap();
         let mut s64_step = YifanHuSolver::<Layout2d<f64>>::new(&graph, cfg_n40.clone()).unwrap();
@@ -163,7 +163,7 @@ fn test_yifan_hu_weighted_undirected_coarse_symmetry_and_3d_bit_exact() {
         }
     }
 
-    let neg_g = CsrGraph::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
+    let neg_g = Graph::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
     assert!(matches!(
         ForceAtlas2Solver::<Layout2d<f64>>::new(&neg_g, ForceAtlas2Config::new()),
         Err(CoreError::InvalidInput(_))

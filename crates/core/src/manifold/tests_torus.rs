@@ -1,8 +1,8 @@
 use super::*;
-use crate::csr::CsrGraph;
+use crate::csr::Graph;
 use crate::error::CoreError;
 
-fn torus_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn torus_grid_csr(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::with_capacity(2 * n);
     for r in 0..rows {
@@ -14,7 +14,7 @@ fn torus_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
             edges.push((u, down));
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn count_wrapped_edges_1d(coords: &[f64], edges: &[(u32, u32)]) -> usize {
@@ -48,12 +48,12 @@ fn brute_force_min_wrapped_1d(coords: &[f64], edges: &[(u32, u32)]) -> usize {
 #[test]
 fn test_torus_spectral_phase_init_small_and_large() {
     // Empty and singleton boundary cases.
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let m0 = ManifoldLayout2d::<f64>::torus_spectral_phase_init(&g0, 42).unwrap();
     assert_eq!(m0.len(), 0);
     assert_eq!(m0.kind(), ManifoldKind::Torus2d);
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let m1 = ManifoldLayout2d::<f64>::torus_spectral_phase_init(&g1, 42).unwrap();
     assert_eq!(m1.len(), 1);
 
@@ -80,8 +80,7 @@ fn test_torus_spectral_phase_init_small_and_large() {
 fn test_torus_auto_pan_optimal_cut_and_isometry() {
     // Cluster split across the periodic boundary x=0 and y=0 can be unwrapped to 0 wrapped edges.
     let g_split =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false).unwrap();
     let mut ml_split = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.88, 0.94, 0.06, 0.12],
@@ -149,7 +148,7 @@ fn test_torus_auto_pan_optimal_cut_and_isometry() {
     ));
 
     // Directed graph with reciprocal edges + isolated node works cleanly.
-    let g_dir = CsrGraph::<f64>::from_edges(
+    let g_dir = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (1, 0), (1, 2), (2, 1), (2, 3), (3, 0)],
         None,

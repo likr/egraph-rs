@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, Scalar, VisitStamp};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 
 use super::config::{SgdScheduleConfig, SgdScheduleKind};
@@ -19,7 +19,7 @@ use super::pairs::{
 use super::variant_config::{OrtmannPivotStrategy, OrtmannSparseStressConfig};
 
 pub(super) fn select_ortmann_pivots_and_dists(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     target_k: usize,
     strategy: OrtmannPivotStrategy,
     seed: u64,
@@ -65,7 +65,7 @@ pub struct OrtmannSparseProblem<S: Scalar = f64> {
 }
 
 fn validate_pivots_and_slice_len<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     pivots: &[u32],
     dist_len: usize,
     config: &OrtmannSparseStressConfig,
@@ -106,7 +106,7 @@ fn validate_pivots_and_slice_len<W: EdgeWeight>(
 
 impl<S: Scalar> OrtmannSparseProblem<S> {
     fn from_pivots_hop_impl<W: EdgeWeight, D: HopDistance>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[D],
         config: OrtmannSparseStressConfig,
@@ -146,7 +146,7 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
     /// Validates unique in-bounds `pivots`, exact slice length `pivots.len() * num_nodes`, and
     /// non-NaN non-negative distances (`+f64::INFINITY` denotes unreachable pairs).
     pub fn from_pivots<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[f64],
         config: OrtmannSparseStressConfig,
@@ -202,7 +202,7 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
     /// pivot-major `(pivots.len(), num_nodes)` `u32` hop-distance slice (`u32::MAX` denotes
     /// unreachable pairs), avoiding `f64` table expansion from CPU/GPU MS-BFS outputs.
     pub fn from_pivots_u32<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u32],
         config: OrtmannSparseStressConfig,
@@ -220,7 +220,7 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
     /// pivot-major `(pivots.len(), num_nodes)` `u16` hop-distance slice (`u16::MAX` denotes
     /// unreachable pairs).
     pub fn from_pivots_u16<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u16],
         config: OrtmannSparseStressConfig,
@@ -238,7 +238,7 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
     /// pivot-major `(pivots.len(), num_nodes)` `u8` hop-distance slice (`u8::MAX` denotes
     /// unreachable pairs).
     pub fn from_pivots_u8<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u8],
         config: OrtmannSparseStressConfig,
@@ -259,7 +259,7 @@ impl<S: Scalar> OrtmannSparseProblem<S> {
 /// non-edge pivot-pivot pairs (`two_sided`), preserving 1-hop edge precedence and Voronoi region
 /// weights $w'_{ip} = |\{j \in R(p) : 2 d_{jp} \le d_{ip}\}| / d_{ip}^2$.
 pub fn build_ortmann_sparse_problem<W: EdgeWeight, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: OrtmannSparseStressConfig,
 ) -> CoreResult<OrtmannSparseProblem<S>> {
     config.validate()?;

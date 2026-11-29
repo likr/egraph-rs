@@ -1,13 +1,13 @@
-//! Opaque-box E2E tests for `CsrGraph::permute_nodes` and `Layout{2d,3d,Nd}::{permute, unpermute}`.
+//! Opaque-box E2E tests for `Graph::permute_nodes` and `Layout{2d,3d,Nd}::{permute, unpermute}`.
 
-use egraph_core::{CoreError, CsrGraph, Layout2d, Layout3d, LayoutNd, MetricSpace};
+use egraph_core::{CoreError, Graph, Layout2d, Layout3d, LayoutNd, MetricSpace};
 
 #[test]
 fn csr_permute_nodes_undirected_weighted_and_unweighted_preserves_sorted_rows() {
     let edges = [(0, 1), (1, 2), (2, 3), (0, 3), (1, 3)];
     let weights = [1.5_f64, 2.5, 3.5, 4.5, 5.5];
-    let gw = CsrGraph::<f64>::from_edges(4, &edges, Some(&weights), false, false).unwrap();
-    let gu = CsrGraph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
+    let gw = Graph::<f64>::from_edges(4, &edges, Some(&weights), false, false).unwrap();
+    let gu = Graph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
 
     let perm = [2_u32, 0, 3, 1];
     let gw_p = gw.permute_nodes(&perm).unwrap();
@@ -38,7 +38,7 @@ fn csr_permute_nodes_undirected_weighted_and_unweighted_preserves_sorted_rows() 
 fn csr_permute_nodes_directed_preserves_asymmetric_edges_and_weights() {
     let edges = [(0, 1), (2, 0), (2, 3)];
     let weights = [1.5_f32, 3.5, 7.25];
-    let dg = CsrGraph::<f32>::from_edges(4, &edges, Some(&weights), true, false).unwrap();
+    let dg = Graph::<f32>::from_edges(4, &edges, Some(&weights), true, false).unwrap();
     let perm = [3_u32, 2, 0, 1];
     let dg_p = dg.permute_nodes(&perm).unwrap();
 
@@ -108,7 +108,7 @@ fn layout_2d_3d_nd_permute_unpermute_roundtrip_bit_exact() {
 fn permutation_preserves_pairwise_distances_and_weighted_adjacency() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (0, 2)];
     let weights = [1.0, 2.0, 1.5, 2.5, 3.0, 4.0];
-    let g = CsrGraph::<f64>::from_edges(5, &edges, Some(&weights), false, false).unwrap();
+    let g = Graph::<f64>::from_edges(5, &edges, Some(&weights), false, false).unwrap();
     let l2 = Layout2d::<f64>::init(5, 29, 10.0).unwrap();
     let perm = [4_u32, 2, 0, 3, 1];
 
@@ -126,8 +126,7 @@ fn permutation_preserves_pairwise_distances_and_weighted_adjacency() {
 
 #[test]
 fn identity_and_cycle_permutations_restore_original_state() {
-    let g =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
     let id = [0_u32, 1, 2, 3];
     assert_eq!(g.permute_nodes(&id).unwrap(), g);
 
@@ -148,7 +147,7 @@ fn identity_and_cycle_permutations_restore_original_state() {
 
 #[test]
 fn permute_empty_and_singleton_graphs_and_layouts() {
-    let g_empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g_empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(g_empty.permute_nodes(&[]).unwrap(), g_empty);
 
     let l2 = Layout2d::<f64>::zeros(0);
@@ -164,7 +163,7 @@ fn permute_empty_and_singleton_graphs_and_layouts() {
     assert_eq!(lnd.unpermute(&[]).unwrap(), lnd);
 
     // n = 1 singleton graph and layouts
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(g1.permute_nodes(&[0]).unwrap(), g1);
     assert!(matches!(
         g1.permute_nodes(&[1]),
@@ -228,7 +227,7 @@ fn permute_empty_and_singleton_graphs_and_layouts() {
 
 #[test]
 fn permute_length_mismatch_returns_dimension_mismatch() {
-    let g = CsrGraph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
     assert!(matches!(
         g.permute_nodes(&[0, 1]),
         Err(CoreError::DimensionMismatch {
@@ -264,7 +263,7 @@ fn permute_length_mismatch_returns_dimension_mismatch() {
 #[test]
 fn permute_duplicate_index_returns_invalid_input() {
     let dup = [1_u32, 1, 2];
-    let g = CsrGraph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
     assert!(matches!(
         g.permute_nodes(&dup),
         Err(CoreError::InvalidInput(_))
@@ -292,7 +291,7 @@ fn permute_duplicate_index_returns_invalid_input() {
 
 #[test]
 fn permute_out_of_bounds_index_returns_invalid_input() {
-    let g = CsrGraph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
     let l2 = Layout2d::<f64>::zeros(3);
     let l3 = Layout3d::<f64>::zeros(3);
     let lnd = LayoutNd::<f64>::zeros(3, 2).unwrap();
@@ -372,7 +371,7 @@ fn permute_preserves_non_finite_coordinates_bit_exact() {
 fn permute_isolated_vertices_and_arbitrary_nd_dims() {
     // Nodes 1 and 3 are isolated in a 5-node graph.
     let g =
-        CsrGraph::<f64>::from_edges(5, &[(0, 2), (2, 4)], Some(&[2.0, 3.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(5, &[(0, 2), (2, 4)], Some(&[2.0, 3.0]), false, false).unwrap();
     let perm = [4_u32, 0, 3, 2, 1];
     let gp = g.permute_nodes(&perm).unwrap();
     assert_eq!(gp.neighbors(0), &[]);

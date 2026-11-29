@@ -1,11 +1,11 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar, VisitStamp};
 use egraph_layout_sgd::SgdPairBuffer;
 
 pub(super) const MAX_WEIGHT_RATIO: f64 = 8100.0;
 
 pub(super) fn build_canonical_undirected_1hop<W>(
-    graph: &CsrGraph<W>,
-) -> CoreResult<(CsrGraph<()>, Vec<u32>, Vec<u32>)> {
+    graph: &Graph<W>,
+) -> CoreResult<(Graph<()>, Vec<u32>, Vec<u32>)> {
     let n = graph.num_nodes();
     let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); n];
     for (u, bucket) in buckets.iter_mut().enumerate() {
@@ -48,12 +48,12 @@ pub(super) fn build_canonical_undirected_1hop<W>(
         indptr.push(ptr);
     }
 
-    let adj1 = CsrGraph::from_unweighted_csr(&indptr, &indices, false, false)?;
+    let adj1 = Graph::from_unweighted_csr(&indptr, &indices, false, false)?;
     Ok((adj1, u1, v1))
 }
 
 pub(super) fn compute_capped_2hop_sizes(
-    adj_1hop: &CsrGraph<()>,
+    adj_1hop: &Graph<()>,
     deg: &[usize],
     k_cap: usize,
 ) -> Vec<usize> {
@@ -122,15 +122,15 @@ pub(super) fn non_hub_degree_threshold(n_nodes: usize) -> usize {
 }
 
 pub(super) fn build_nonhub_2hop_csr_and_k_arr(
-    adj1: &CsrGraph<()>,
+    adj1: &Graph<()>,
     deg: &[usize],
     non_hub_thresh: usize,
     k_eff: usize,
-) -> CoreResult<(CsrGraph<()>, Vec<usize>)> {
+) -> CoreResult<(Graph<()>, Vec<usize>)> {
     let n = adj1.num_nodes();
     if n == 0 || adj1.nnz() == 0 {
         let indptr2 = vec![0u32; n + 1];
-        let adj2 = CsrGraph::from_unweighted_csr(&indptr2, &[], false, false)?;
+        let adj2 = Graph::from_unweighted_csr(&indptr2, &[], false, false)?;
         return Ok((adj2, vec![0usize; n]));
     }
 
@@ -185,7 +185,7 @@ pub(super) fn build_nonhub_2hop_csr_and_k_arr(
         k_arr.push(ku.min(k_eff));
     }
 
-    let adj2 = CsrGraph::from_unweighted_csr(&indptr2, &indices2, false, false)?;
+    let adj2 = Graph::from_unweighted_csr(&indptr2, &indices2, false, false)?;
     Ok((adj2, k_arr))
 }
 

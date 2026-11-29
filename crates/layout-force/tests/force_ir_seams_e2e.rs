@@ -2,12 +2,10 @@
 //! `with_node_radii`, multi-space (`Layout2d`/`Layout3d`/`LayoutNd`, `f64`/`f32`),
 //! and fail-fast validation.
 
-use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
-};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus};
 use egraph_layout_force::{BarnesHut, Exact, ForceAtlas2Config, ForceAtlas2Solver};
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -21,7 +19,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -73,7 +71,7 @@ fn force_atlas2_edges_masses_and_outbound_attraction_formula() {
     }
 
     // Weighted graph with non-unit edge_weight_influence + outbound_attraction_distribution.
-    let gw = CsrGraph::<f64>::from_edges(
+    let gw = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (0, 2)],
         Some(&[2.0, 3.0, 4.0, 1.5]),
@@ -104,7 +102,7 @@ fn force_atlas2_edges_masses_and_outbound_attraction_formula() {
 
 #[test]
 fn force_atlas2_edge_weight_influence_zero_vs_two() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[2.0, 3.0, 4.0]),
@@ -133,7 +131,7 @@ fn force_atlas2_edge_weight_influence_zero_vs_two() {
 
 #[test]
 fn force_atlas2_new_unweighted_with_node_radii_and_spaces_f64_f32() {
-    let gw = CsrGraph::<f64>::from_edges(
+    let gw = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0)],
         Some(&[2.5, 5.0, 7.5, 10.0]),
@@ -141,9 +139,8 @@ fn force_atlas2_new_unweighted_with_node_radii_and_spaces_f64_f32() {
         false,
     )
     .unwrap();
-    let gu =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
-            .unwrap();
+    let gu = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        .unwrap();
     let radii = [0.5, 1.0, 1.5, 2.0];
     let cfg = ForceAtlas2Config::new()
         .with_iterations(4)
@@ -186,20 +183,20 @@ fn force_atlas2_new_unweighted_with_node_radii_and_spaces_f64_f32() {
 
 #[test]
 fn force_atlas2_empty_singleton_and_isolated_node_ir() {
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s0 = ForceAtlas2Solver::<Layout2d<f64>>::new(&g0, ForceAtlas2Config::new()).unwrap();
     assert!(s0.edges().0.is_empty());
     assert!(s0.edges().1.is_empty());
     assert!(s0.edges().2.is_empty());
     assert!(s0.masses().is_empty());
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let s1 = ForceAtlas2Solver::<Layout2d<f64>>::new(&g1, ForceAtlas2Config::new()).unwrap();
     assert!(s1.edges().0.is_empty());
     assert_eq!(s1.masses(), &[1.0]);
 
     // Node 2 is isolated.
-    let g_iso = CsrGraph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
+    let g_iso = Graph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
     let mut s_iso = ForceAtlas2Solver::<Layout2d<f64>, Exact>::with_backend(
         &g_iso,
         ForceAtlas2Config::new().with_iterations(3),
@@ -291,13 +288,13 @@ fn force_atlas2_invalid_configs_radii_weights_and_targets_fail_fast() {
         Err(CoreError::NonFiniteValue { .. })
     ));
 
-    let g_neg = CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
+    let g_neg = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
     assert!(matches!(
         ForceAtlas2Solver::<Layout2d<f64>>::new(&g_neg, ForceAtlas2Config::new()),
         Err(CoreError::InvalidInput(_))
     ));
     assert!(matches!(
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false),
+        Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false),
         Err(CoreError::NonFiniteValue { .. })
     ));
 

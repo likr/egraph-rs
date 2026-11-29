@@ -1,7 +1,7 @@
 use egraph::prelude::*;
 
-fn grid_2x3() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(
+fn grid_2x3() -> Graph<f64> {
+    Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (3, 4), (4, 5), (0, 3), (1, 4), (2, 5)],
         None,
@@ -44,7 +44,7 @@ fn core_manifold_metric_lorentz_and_torus_smoke() {
 #[cfg(feature = "spatial")]
 #[test]
 fn spatial_non_euclidean_crossings_smoke() {
-    let g4 = CsrGraph::<f64>::from_edges(4, &[(0, 2), (1, 3)], None, false, false).expect("g4");
+    let g4 = Graph::<f64>::from_edges(4, &[(0, 2), (1, 3)], None, false, false).expect("g4");
     let mut torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.1, 0.1, 0.4, 0.4],
@@ -155,7 +155,7 @@ fn run_windowed_sgd(mut solver: SgdSolver<ManifoldLayout2d<f64>>, kind: Manifold
 #[cfg(feature = "layout")]
 fn build_sgd_mode_smoke(
     mode: usize,
-    g: &CsrGraph<f64>,
+    g: &Graph<f64>,
     landmarks: &egraph::neighborhood::DogVaradhanLandmarks,
     emb: &[f64],
     sched: SgdScheduleConfig,

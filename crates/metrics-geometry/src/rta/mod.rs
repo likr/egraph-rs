@@ -11,7 +11,7 @@ mod tests;
 #[cfg(test)]
 mod tests_spaces;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, MetricSpace};
+use egraph_core::{CoreError, CoreResult, Graph, MetricSpace};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 
 use crate::spatial_index::validate_graph_layout;
@@ -39,7 +39,7 @@ pub struct RtaEvaluation {
 /// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
 /// across any [`MetricSpace`], returning detailed evaluation metadata ([`RtaEvaluation`]).
 pub fn landmark_stratified_rta_detail<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_landmarks: usize,
     num_triplets: usize,
@@ -70,7 +70,7 @@ pub fn landmark_stratified_rta_detail<W, L: MetricSpace + ?Sized>(
 /// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
 /// across any [`MetricSpace`].
 pub fn landmark_stratified_rta<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_landmarks: usize,
     num_triplets: usize,

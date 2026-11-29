@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 use egraph_linalg::{
     GeneralizedDavidsonEigen, LanczosEigen, LaplacianKind, LinearOperator,
     smallest_eigenpairs_from_inverse_operator, smallest_sym_laplacian_eigenpairs,
@@ -9,7 +9,7 @@ use super::{
     AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, smallest_sym_laplacian_eigenpairs_amg,
 };
 
-fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> CsrGraph<()> {
+fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -27,7 +27,7 @@ fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, true).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, true).unwrap()
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn test_amg_inverse_operator_validation_and_degenerate_graphs() {
     ));
 
     // Edgeless & singleton graphs succeed cleanly.
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(6, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(6, &[], false, false).unwrap();
     let r_iso = smallest_sym_laplacian_eigenpairs_amg(
         &edgeless,
         3,
@@ -191,7 +191,7 @@ fn test_amg_inverse_operator_validation_and_degenerate_graphs() {
     .unwrap();
     assert_eq!(r_iso.lambdas, vec![1.0, 1.0, 1.0]);
 
-    let single = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let single = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let r_one = smallest_sym_laplacian_eigenpairs_amg(
         &single,
         2,
@@ -213,7 +213,7 @@ fn test_amg_davidson_adversarial_disconnected_isolated_weighted_and_extreme_shif
             edges.push((base + i, base + ((i + 1) % 8)));
         }
     }
-    let disc = CsrGraph::<()>::from_unweighted_edges(26, &edges, false, false).unwrap();
+    let disc = Graph::<()>::from_unweighted_edges(26, &edges, false, false).unwrap();
     let ref_disc = smallest_sym_laplacian_eigenpairs(&disc, 5, 1e-9, 300, 42).unwrap();
     let amg_disc = smallest_sym_laplacian_eigenpairs_amg(
         &disc,
@@ -250,7 +250,7 @@ fn test_amg_davidson_adversarial_disconnected_isolated_weighted_and_extreme_shif
             }
         }
     }
-    let wg = CsrGraph::<f64>::from_edges(36, &w_edges, Some(&weights), false, false).unwrap();
+    let wg = Graph::<f64>::from_edges(36, &w_edges, Some(&weights), false, false).unwrap();
     let ref_w = smallest_sym_laplacian_eigenpairs(&wg, 4, 1e-9, 400, 7).unwrap();
     let amg_w = smallest_sym_laplacian_eigenpairs_amg(
         &wg,

@@ -1,4 +1,4 @@
-//! Zero-copy `u32`-indexed Compressed Sparse Row (`CsrGraph`) representation.
+//! Zero-copy `u32`-indexed Compressed Sparse Row (`Graph`) representation.
 
 mod builders;
 mod components;
@@ -9,7 +9,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-pub use graph_builder::CsrGraphBuilder;
+pub use graph_builder::GraphBuilder;
 
 use crate::error::{CoreError, CoreResult};
 use builders::build_undirected_unweighted_from_pairs;
@@ -21,7 +21,7 @@ use builders::build_undirected_unweighted_from_pairs;
 /// disallow self-loops and parallel edges.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct CsrGraph<W = f64> {
+pub struct Graph<W = f64> {
     num_nodes: usize,
     directed: bool,
     indptr: Vec<u32>,
@@ -29,7 +29,7 @@ pub struct CsrGraph<W = f64> {
     weights: Option<Vec<W>>,
 }
 
-impl<W> CsrGraph<W> {
+impl<W> Graph<W> {
     /// Returns the number of vertices in the graph.
     #[inline]
     pub fn num_nodes(&self) -> usize {
@@ -97,14 +97,14 @@ impl<W> CsrGraph<W> {
         &self.indices[start..end]
     }
 
-    /// Fallible variant of [`CsrGraph::neighbors`] returning [`CoreError::IndexOutOfBounds`].
+    /// Fallible variant of [`Graph::neighbors`] returning [`CoreError::IndexOutOfBounds`].
     #[inline]
     pub fn try_neighbors(&self, node: usize) -> CoreResult<&[u32]> {
         if node >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 node,
                 self.num_nodes,
-                "CsrGraph::try_neighbors",
+                "Graph::try_neighbors",
             ));
         }
         Ok(self.neighbors(node))
@@ -122,14 +122,14 @@ impl<W> CsrGraph<W> {
         self.weights.as_ref().map(|w| &w[start..end])
     }
 
-    /// Fallible variant of [`CsrGraph::neighbor_weights`].
+    /// Fallible variant of [`Graph::neighbor_weights`].
     #[inline]
     pub fn try_neighbor_weights(&self, node: usize) -> CoreResult<Option<&[W]>> {
         if node >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 node,
                 self.num_nodes,
-                "CsrGraph::try_neighbor_weights",
+                "Graph::try_neighbor_weights",
             ));
         }
         Ok(self.neighbor_weights(node))
@@ -145,14 +145,14 @@ impl<W> CsrGraph<W> {
         (self.indptr[node + 1] - self.indptr[node]) as usize
     }
 
-    /// Fallible variant of [`CsrGraph::degree`].
+    /// Fallible variant of [`Graph::degree`].
     #[inline]
     pub fn try_degree(&self, node: usize) -> CoreResult<usize> {
         if node >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 node,
                 self.num_nodes,
-                "CsrGraph::try_degree",
+                "Graph::try_degree",
             ));
         }
         Ok(self.degree(node))
@@ -202,8 +202,8 @@ impl<W> CsrGraph<W> {
     }
 
     /// Converts any graph (directed or undirected, weighted or unweighted) into a clean,
-    /// sorted, loopless, duplicate-free undirected unweighted [`CsrGraph<()>`].
-    pub fn to_undirected_simple(&self) -> CoreResult<CsrGraph<()>> {
+    /// sorted, loopless, duplicate-free undirected unweighted [`Graph<()>`].
+    pub fn to_undirected_simple(&self) -> CoreResult<Graph<()>> {
         let pairs = self.canonical_undirected_edges();
         build_undirected_unweighted_from_pairs(self.num_nodes, pairs.into_iter(), true)
     }
@@ -229,21 +229,21 @@ impl<W> CsrGraph<W> {
         self.find_neighbor_pos(u, v).is_some()
     }
 
-    /// Fallible variant of [`CsrGraph::has_edge`] returning [`CoreError::IndexOutOfBounds`].
+    /// Fallible variant of [`Graph::has_edge`] returning [`CoreError::IndexOutOfBounds`].
     #[inline]
     pub fn try_has_edge(&self, u: usize, v: usize) -> CoreResult<bool> {
         if u >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 u,
                 self.num_nodes,
-                "CsrGraph::try_has_edge",
+                "Graph::try_has_edge",
             ));
         }
         if v >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 v,
                 self.num_nodes,
-                "CsrGraph::try_has_edge",
+                "Graph::try_has_edge",
             ));
         }
         Ok(self.has_edge(u, v))
@@ -261,7 +261,7 @@ impl<W> CsrGraph<W> {
         Some(weights[pos])
     }
 
-    /// Fallible variant of [`CsrGraph::edge_weight`] returning [`CoreError::IndexOutOfBounds`].
+    /// Fallible variant of [`Graph::edge_weight`] returning [`CoreError::IndexOutOfBounds`].
     #[inline]
     pub fn try_edge_weight(&self, u: usize, v: usize) -> CoreResult<Option<W>>
     where
@@ -271,14 +271,14 @@ impl<W> CsrGraph<W> {
             return Err(CoreError::index_out_of_bounds(
                 u,
                 self.num_nodes,
-                "CsrGraph::try_edge_weight",
+                "Graph::try_edge_weight",
             ));
         }
         if v >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 v,
                 self.num_nodes,
-                "CsrGraph::try_edge_weight",
+                "Graph::try_edge_weight",
             ));
         }
         Ok(self.edge_weight(u, v))
@@ -295,7 +295,7 @@ impl<W> CsrGraph<W> {
             return Err(CoreError::dimension_mismatch(
                 n,
                 old_to_new.len(),
-                "CsrGraph::permute_nodes",
+                "Graph::permute_nodes",
             ));
         }
         let mut new_to_old = vec![u32::MAX; n];
@@ -303,7 +303,7 @@ impl<W> CsrGraph<W> {
             let idx = new_u as usize;
             if idx >= n || new_to_old[idx] != u32::MAX {
                 return Err(CoreError::invalid_input(format!(
-                    "CsrGraph::permute_nodes: permutation must be a bijection on 0..{n}"
+                    "Graph::permute_nodes: permutation must be a bijection on 0..{n}"
                 )));
             }
             new_to_old[idx] = old_u as u32;

@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn test_np1_and_np2_exact_and_edge_cases() {
     // 3-node path on a line: NP1 == 1.0, NP2 == 1.0.
-    let path3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let path3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let line3 = Layout2d::from_xy(vec![0.0_f32, 1.0, 2.0], vec![0.0, 0.0, 0.0]).unwrap();
     assert!((neighborhood_preservation_1hop(&path3, &line3).unwrap() - 1.0).abs() < 1e-12);
     assert!((neighborhood_preservation_2hop(&path3, &line3).unwrap() - 1.0).abs() < 1e-12);
@@ -28,14 +28,14 @@ fn test_np1_and_np2_exact_and_edge_cases() {
             }
         }
     }
-    let grid = CsrGraph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
+    let grid = Graph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
     let grid_layout = Layout2d::from_xy(gx, gy).unwrap();
     assert!((neighborhood_preservation_1hop(&grid, &grid_layout).unwrap() - 1.0).abs() < 1e-12);
     // On a unit grid, 2-hop graph radius is 2 (Manhattan <= 2), which matches Euclidean radius <= sqrt(2) < 2.
     assert!((neighborhood_preservation_2hop(&grid, &grid_layout).unwrap() - 1.0).abs() < 1e-12);
 
     // Empty and edgeless graphs: safe against 0 division.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_l = Layout2d::<f64>::zeros(0);
     assert_eq!(
         neighborhood_preservation_1hop(&empty, &empty_l).unwrap(),
@@ -46,7 +46,7 @@ fn test_np1_and_np2_exact_and_edge_cases() {
         0.0
     );
 
-    let edgeless = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let edgeless_l = Layout2d::<f64>::zeros(5);
     assert_eq!(
         neighborhood_preservation_1hop(&edgeless, &edgeless_l).unwrap(),
@@ -58,7 +58,7 @@ fn test_np1_and_np2_exact_and_edge_cases() {
     );
 
     // Isolated node mixed with an edge: no panic, finite in [0, 1].
-    let mixed = CsrGraph::<f64>::from_edges(4, &[(0, 1)], None, false, false).unwrap();
+    let mixed = Graph::<f64>::from_edges(4, &[(0, 1)], None, false, false).unwrap();
     let mixed_l = Layout2d::from_xy(vec![0.0, 1.0, 5.0, 8.0], vec![0.0, 0.0, 0.0, 0.0]).unwrap();
     let np1 = neighborhood_preservation_1hop(&mixed, &mixed_l).unwrap();
     let np2 = neighborhood_preservation_2hop(&mixed, &mixed_l).unwrap();
@@ -94,7 +94,7 @@ fn test_np1_and_np2_brute_force_parity_and_directed() {
             edges.push((u, v));
         }
     }
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, true, true).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, true, true).unwrap();
     let xs: Vec<f64> = (0..n)
         .map(|_| (rng.gen_range_usize(7) as f64) * 0.5)
         .collect();
@@ -181,8 +181,8 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
             edges.push((u, v));
         }
     }
-    let g_undir = CsrGraph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
-    let g_dir = CsrGraph::<f32>::from_edges(n, &edges, None, true, true).unwrap();
+    let g_undir = Graph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
+    let g_dir = Graph::<f32>::from_edges(n, &edges, None, true, true).unwrap();
     let xs64: Vec<f64> = (0..n).map(|_| rng.next_f64() * 10.0).collect();
     let ys64: Vec<f64> = (0..n).map(|_| rng.next_f64() * 10.0).collect();
     let l64 = Layout2d::from_xy(xs64.clone(), ys64.clone()).unwrap();
@@ -256,7 +256,7 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
     }
 
     // 3. Edge cases: n == 0, n == 1, edgeless, and disconnected graphs with isolated vertices.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_l = Layout2d::<f64>::zeros(0);
     assert_eq!(
         sampled_neighborhood_preservation_1hop(&empty, &empty_l, 10, 42).unwrap(),
@@ -267,7 +267,7 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
         0.0
     );
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let single_l = Layout2d::<f64>::zeros(1);
     assert_eq!(
         sampled_neighborhood_preservation_1hop(&single, &single_l, 10, 42).unwrap(),
@@ -278,7 +278,7 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
         1.0
     );
 
-    let edgeless = CsrGraph::<f64>::from_edges(8, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(8, &[], None, false, false).unwrap();
     let edgeless_l = Layout2d::<f64>::zeros(8);
     assert_eq!(
         sampled_neighborhood_preservation_1hop(&edgeless, &edgeless_l, 4, 42).unwrap(),
@@ -291,7 +291,7 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
 
     // Disconnected graph where vertices 2..20 are isolated: find a seed sampling only
     // isolated vertices (num_samples=2) to verify no 0/0 NaN in sampled NP1 and 1.0 in NP2.
-    let mostly_isolated = CsrGraph::<f64>::from_edges(20, &[(0, 1)], None, false, false).unwrap();
+    let mostly_isolated = Graph::<f64>::from_edges(20, &[(0, 1)], None, false, false).unwrap();
     let mostly_l = Layout2d::from_xy((0..20).map(|i| i as f64).collect(), vec![0.0; 20]).unwrap();
     let mut isolated_seed = None;
     for s in 0..200u64 {
@@ -325,7 +325,7 @@ fn test_sampled_np1_and_np2_determinism_exact_parity_and_edge_cases() {
         Err(CoreError::DimensionMismatch { .. })
     ));
     let bad_l = Layout2d::from_xy(vec![0.0, f64::NAN, 1.0], vec![0.0; 3]).unwrap();
-    let path3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let path3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     assert!(matches!(
         sampled_neighborhood_preservation_2hop(&path3, &bad_l, 2, 42),
         Err(CoreError::NonFiniteValue { .. })

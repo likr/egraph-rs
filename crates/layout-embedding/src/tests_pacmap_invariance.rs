@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, DeterministicRng, IterativeSolver, Layout2d};
+use egraph_core::{DeterministicRng, Graph, IterativeSolver, Layout2d};
 use egraph_neighborhood::extract_1hop_2hop_csr;
 
 use crate::test_support::circle_layout;
@@ -101,7 +101,7 @@ fn test_pacmap_graph_1hop_and_2hop_vertex_permutation_invariance() {
     }
 
     let n = next_id as usize;
-    let g_base = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g_base = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let cfg = PacmapGraphConfig::new()
         .with_n_neighbors(5)
         .with_mn_ratio(0.0)
@@ -127,7 +127,7 @@ fn test_pacmap_graph_1hop_and_2hop_vertex_permutation_invariance() {
             .iter()
             .map(|&(u, v)| (perm[u as usize], perm[v as usize]))
             .collect();
-        let g_perm = CsrGraph::<f64>::from_edges(n, &perm_edges, None, false, false).unwrap();
+        let g_perm = Graph::<f64>::from_edges(n, &perm_edges, None, false, false).unwrap();
         let s_perm = PacmapGraphSolver::<Layout2d<f64>>::new(&g_perm, cfg.clone()).unwrap();
 
         let mut expected: Vec<(u32, u32)> = s_base
@@ -159,7 +159,7 @@ fn test_pacmap_graph_non_hub_2hop_and_fp_fallback_on_hub_and_small_graphs() {
     for v in 181..255u32 {
         edges.push((v, v + 1));
     }
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let (adj1, adj2) = extract_1hop_2hop_csr(&g).unwrap();
     let cfg = PacmapGraphConfig::new()
         .with_n_neighbors(4)
@@ -209,12 +209,12 @@ fn test_pacmap_graph_non_hub_2hop_and_fp_fallback_on_hub_and_small_graphs() {
             k10_edges.push((u, v));
         }
     }
-    let k10 = CsrGraph::<f64>::from_edges(10, &k10_edges, None, false, false).unwrap();
+    let k10 = Graph::<f64>::from_edges(10, &k10_edges, None, false, false).unwrap();
     let s_k10 = PacmapGraphSolver::<Layout2d<f64>>::new(&k10, small_cfg.clone()).unwrap();
     assert!(s_k10.fp_pairs().is_empty());
 
     let s20_edges: Vec<(u32, u32)> = (1..20u32).map(|v| (0, v)).collect();
-    let s20 = CsrGraph::<f64>::from_edges(20, &s20_edges, None, false, false).unwrap();
+    let s20 = Graph::<f64>::from_edges(20, &s20_edges, None, false, false).unwrap();
     let s_s20 = PacmapGraphSolver::<Layout2d<f64>>::new(&s20, small_cfg.clone()).unwrap();
     let mut s20_fp_per_u: Vec<Vec<u32>> = vec![Vec::new(); 20];
     for &(u, v) in s_s20.fp_pairs() {
@@ -231,7 +231,7 @@ fn test_pacmap_graph_non_hub_2hop_and_fp_fallback_on_hub_and_small_graphs() {
     }
 
     let c10_edges: Vec<(u32, u32)> = (0..10u32).map(|u| (u, (u + 1) % 10)).collect();
-    let c10 = CsrGraph::<f64>::from_edges(10, &c10_edges, None, false, false).unwrap();
+    let c10 = Graph::<f64>::from_edges(10, &c10_edges, None, false, false).unwrap();
     let s_c10 = PacmapGraphSolver::<Layout2d<f64>>::new(&c10, small_cfg).unwrap();
     let mut c10_fp_per_u: Vec<Vec<u32>> = vec![Vec::new(); 10];
     for &(u, v) in s_c10.fp_pairs() {

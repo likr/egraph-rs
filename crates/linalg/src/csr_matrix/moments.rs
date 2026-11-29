@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 /// Exact $O(|E|)$ spectral variance and degree summary statistics of the unweighted
 /// simple-graph symmetric normalized Laplacian $L_{\mathrm{sym}}$.
@@ -17,7 +17,7 @@ pub struct SpectralMomentStats {
     pub leaf_fraction: f64,
 }
 
-fn is_fast_undirected_unweighted_clean<W>(graph: &CsrGraph<W>) -> bool {
+fn is_fast_undirected_unweighted_clean<W>(graph: &Graph<W>) -> bool {
     if graph.is_directed() {
         return false;
     }
@@ -67,9 +67,9 @@ fn degree_summary(deg: &[usize]) -> (f64, f64, f64) {
 /// Computes exact $O(|E|)$ spectral variance and degree summary statistics of the unweighted
 /// simple-graph symmetric normalized Laplacian $L_{\mathrm{sym}}$ without eigensolvers.
 ///
-/// Works on unweighted [`CsrGraph<()>`](CsrGraph) as well as any arbitrary weight type `<W>`
+/// Works on unweighted [`Graph<()>`](Graph) as well as any arbitrary weight type `<W>`
 /// using purely topological adjacency.
-pub fn spectral_moment_stats<W>(graph: &CsrGraph<W>) -> SpectralMomentStats {
+pub fn spectral_moment_stats<W>(graph: &Graph<W>) -> SpectralMomentStats {
     let n = graph.num_nodes();
     if n == 0 {
         return SpectralMomentStats {

@@ -1,6 +1,6 @@
 //! Exact 2-hop neighborhood size counting and node-wise / median adaptive perplexity sizing.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
 use crate::knn::canonical_unweighted_1hop;
 
@@ -8,7 +8,7 @@ use crate::knn::canonical_unweighted_1hop;
 /// vertex in `graph` using a single reusable `VisitStamp` (`O(1)` clear per vertex).
 ///
 /// Directed inputs are treated as undirected simple adjacency.
-pub fn compute_2hop_neighborhood_sizes<W>(graph: &CsrGraph<W>) -> Vec<u32> {
+pub fn compute_2hop_neighborhood_sizes<W>(graph: &Graph<W>) -> Vec<u32> {
     let n = graph.num_nodes();
     if n == 0 {
         return Vec::new();
@@ -88,7 +88,7 @@ fn validate_adaptive_perplexity_params(
 ///
 /// Recommended defaults: `c = 0.9`, `min_perplexity = 5.0`, `max_perplexity = 1200.0`.
 pub fn compute_nodewise_2hop_perplexities<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     c: f64,
     min_perplexity: f64,
     max_perplexity: f64,
@@ -124,7 +124,7 @@ pub fn compute_nodewise_2hop_perplexities<W>(
 ///
 /// Recommended defaults: `c = 1.5`, `min_perplexity = 15.0`, `max_perplexity = 1200.0`.
 pub fn compute_median_2hop_perplexity<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     c: f64,
     min_perplexity: f64,
     max_perplexity: f64,

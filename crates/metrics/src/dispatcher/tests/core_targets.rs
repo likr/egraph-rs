@@ -9,7 +9,7 @@ use crate::{
     sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_2hop,
     sampled_scale_normalized_stress, scale_normalized_stress,
 };
-use egraph_core::{CoreError, CsrGraph, Layout2d};
+use egraph_core::{CoreError, Graph, Layout2d};
 
 fn build_test_cfg() -> MetricConfig {
     MetricConfig::new()
@@ -33,7 +33,7 @@ fn build_test_cfg() -> MetricConfig {
 
 #[test]
 fn test_selective_dispatcher_computes_only_requested_targets() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)],
         None,
@@ -232,9 +232,9 @@ fn test_f32_unit_graph_and_weighted_gcaf_targets() {
     let cfg = build_test_cfg();
     let communities = [0_u32, 0, 1, 1];
 
-    // Verify CsrGraph<()> (unweighted unit graph) and f32 layouts work uniformly.
+    // Verify Graph<()> (unweighted unit graph) and f32 layouts work uniformly.
     let g_unit =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
             .unwrap();
     let l32 =
         Layout2d::from_xy(vec![0.0_f32, 1.0, 1.0, 0.0], vec![0.0_f32, 0.0, 1.0, 1.0]).unwrap();
@@ -262,7 +262,7 @@ fn test_f32_unit_graph_and_weighted_gcaf_targets() {
     assert!(rep_unit32.cluster_area_faithfulness.unwrap().is_finite());
 
     // Weighted G-CAF via evaluate_metrics_with_community_weights + lazy weight validation.
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)],
         None,
@@ -339,7 +339,7 @@ fn test_f32_unit_graph_and_weighted_gcaf_targets() {
 
     // Weighted graphs scale edge weights by MetricConfig::ideal_edge_length.
     let g_weighted =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[1.0, 2.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[1.0, 2.0]), false, false).unwrap();
     let l_weighted = Layout2d::from_xy(vec![0.0, 2.5, 7.5], vec![0.0, 0.0, 0.0]).unwrap();
     let scaled_cfg = cfg.clone().with_ideal_edge_length(2.5);
     let rep_scaled = evaluate_metrics(

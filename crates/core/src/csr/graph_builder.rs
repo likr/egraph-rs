@@ -1,10 +1,10 @@
-use super::CsrGraph;
+use super::Graph;
 use crate::error::{CoreError, CoreResult};
 use crate::scalar::Scalar;
 
-/// Incremental graph builder producing a compact [`CsrGraph<W>`] without external graph crates.
+/// Incremental graph builder producing a compact [`Graph<W>`] without external graph crates.
 #[derive(Debug, Clone)]
-pub struct CsrGraphBuilder<W = f64> {
+pub struct GraphBuilder<W = f64> {
     num_nodes: usize,
     directed: bool,
     edges: Vec<(u32, u32)>,
@@ -12,7 +12,7 @@ pub struct CsrGraphBuilder<W = f64> {
     has_unweighted: bool,
 }
 
-impl<W> CsrGraphBuilder<W> {
+impl<W> GraphBuilder<W> {
     /// Creates an empty incremental builder.
     pub fn new(directed: bool) -> Self {
         Self {
@@ -86,19 +86,19 @@ impl<W> CsrGraphBuilder<W> {
             return Err(CoreError::index_out_of_bounds(
                 u as usize,
                 self.num_nodes,
-                "CsrGraphBuilder::add_edge",
+                "GraphBuilder::add_edge",
             ));
         }
         if (v as usize) >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 v as usize,
                 self.num_nodes,
-                "CsrGraphBuilder::add_edge",
+                "GraphBuilder::add_edge",
             ));
         }
         if self.weights.is_some() {
             return Err(CoreError::invalid_input(
-                "cannot mix unweighted add_edge and weighted add_weighted_edge in CsrGraphBuilder",
+                "cannot mix unweighted add_edge and weighted add_weighted_edge in GraphBuilder",
             ));
         }
         self.has_unweighted = true;
@@ -106,18 +106,18 @@ impl<W> CsrGraphBuilder<W> {
         Ok(())
     }
 
-    /// Builds an unweighted [`CsrGraph<W>`] (e.g., `CsrGraph<()>` or unweighted `CsrGraph<f64>`).
-    pub fn build_unweighted(&self, sanitize: bool) -> CoreResult<CsrGraph<W>> {
+    /// Builds an unweighted [`Graph<W>`] (e.g., `Graph<()>` or unweighted `Graph<f64>`).
+    pub fn build_unweighted(&self, sanitize: bool) -> CoreResult<Graph<W>> {
         if self.weights.is_some() {
             return Err(CoreError::invalid_input(
                 "cannot call build_unweighted after add_weighted_edge",
             ));
         }
-        CsrGraph::from_unweighted_edges(self.num_nodes, &self.edges, self.directed, sanitize)
+        Graph::from_unweighted_edges(self.num_nodes, &self.edges, self.directed, sanitize)
     }
 }
 
-impl<W: Scalar> CsrGraphBuilder<W> {
+impl<W: Scalar> GraphBuilder<W> {
     /// Appends a weighted edge `(u, v)` with finite scalar `weight`.
     ///
     /// Rejects out-of-bounds endpoints, non-finite weights, and mixing weighted and unweighted
@@ -127,22 +127,22 @@ impl<W: Scalar> CsrGraphBuilder<W> {
             return Err(CoreError::index_out_of_bounds(
                 u as usize,
                 self.num_nodes,
-                "CsrGraphBuilder::add_weighted_edge",
+                "GraphBuilder::add_weighted_edge",
             ));
         }
         if (v as usize) >= self.num_nodes {
             return Err(CoreError::index_out_of_bounds(
                 v as usize,
                 self.num_nodes,
-                "CsrGraphBuilder::add_weighted_edge",
+                "GraphBuilder::add_weighted_edge",
             ));
         }
         if !weight.is_finite() {
-            return Err(CoreError::non_finite("CsrGraphBuilder::add_weighted_edge"));
+            return Err(CoreError::non_finite("GraphBuilder::add_weighted_edge"));
         }
         if self.has_unweighted {
             return Err(CoreError::invalid_input(
-                "cannot mix unweighted add_edge and weighted add_weighted_edge in CsrGraphBuilder",
+                "cannot mix unweighted add_edge and weighted add_weighted_edge in GraphBuilder",
             ));
         }
         self.weights.get_or_insert_with(Vec::new).push(weight);
@@ -150,9 +150,9 @@ impl<W: Scalar> CsrGraphBuilder<W> {
         Ok(())
     }
 
-    /// Builds the [`CsrGraph<W>`] from all accumulated edges and optional weights.
-    pub fn build(&self, sanitize: bool) -> CoreResult<CsrGraph<W>> {
-        CsrGraph::from_edges(
+    /// Builds the [`Graph<W>`] from all accumulated edges and optional weights.
+    pub fn build(&self, sanitize: bool) -> CoreResult<Graph<W>> {
+        Graph::from_edges(
             self.num_nodes,
             &self.edges,
             self.weights.as_deref(),

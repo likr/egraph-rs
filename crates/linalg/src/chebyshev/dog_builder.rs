@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 use crate::csr_matrix::{spectral_moment_stats, symmetric_normalized_laplacian};
 use crate::shortest_path::select_maxmin_sp_pivots;
@@ -13,13 +13,13 @@ use super::workspace_kernels::CHEBYSHEV_TILE_COLS;
 
 impl ChebyshevDogKernel {
     /// Builds a regularized DoG kernel from `graph` using Core-First MaxMin landmarks.
-    pub fn build<W: Scalar>(graph: &CsrGraph<W>, config: &ChebyshevDogConfig) -> CoreResult<Self> {
+    pub fn build<W: Scalar>(graph: &Graph<W>, config: &ChebyshevDogConfig) -> CoreResult<Self> {
         Self::build_internal(graph, config, None)
     }
 
     /// Builds a regularized DoG kernel using explicitly provided `landmarks`.
     pub fn build_with_landmarks<W: Scalar>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: &ChebyshevDogConfig,
         landmarks: &[u32],
     ) -> CoreResult<Self> {
@@ -27,7 +27,7 @@ impl ChebyshevDogKernel {
     }
 
     fn build_internal<W: Scalar>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: &ChebyshevDogConfig,
         explicit_landmarks: Option<&[u32]>,
     ) -> CoreResult<Self> {

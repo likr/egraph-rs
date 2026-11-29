@@ -1,7 +1,7 @@
 //! Conditional entropy binary search (`compute_knn_probabilities`) and Partial BFS $k$-NN
 //! graph construction (`partial_bfs_knn`).
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, VisitStamp};
 
 use crate::knn::KnnGraph;
 
@@ -249,7 +249,7 @@ pub fn compute_knn_probabilities(
 
 /// Computes a $k$-NN graph via Partial BFS in $O(N \cdot k \cdot \bar{d})$ time using a single
 /// reusable `VisitStamp` and deterministic Fisher-Yates tie-breaking at boundary hop shells.
-pub fn partial_bfs_knn<W>(graph: &CsrGraph<W>, k: usize, seed: u64) -> CoreResult<KnnGraph> {
+pub fn partial_bfs_knn<W>(graph: &Graph<W>, k: usize, seed: u64) -> CoreResult<KnnGraph> {
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));

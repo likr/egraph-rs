@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 use super::laplacians::{canonical_undirected_adjacency, is_fast_undirected_clean};
 use super::matrix::CsrMatrix;
@@ -85,7 +85,7 @@ pub struct AnisotropicLaplacianResult {
     pub outer_scale: Vec<f64>,
 }
 
-fn is_fast_undirected_clean_loopless<W: Scalar>(graph: &CsrGraph<W>) -> bool {
+fn is_fast_undirected_clean_loopless<W: Scalar>(graph: &Graph<W>) -> bool {
     if !is_fast_undirected_clean(graph) {
         return false;
     }
@@ -109,7 +109,7 @@ fn is_fast_undirected_clean_loopless<W: Scalar>(graph: &CsrGraph<W>) -> bool {
 /// - `(alpha, beta=-0.5, reweighted_degree_norm=true)`: Coifman-Lafon symmetric normalized
 ///   operator with spectrum strictly bounded in $[0, 2]$.
 pub fn anisotropic_laplacian<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: AnisotropicLaplacianConfig,
 ) -> CoreResult<AnisotropicLaplacianResult> {
     if !config.alpha.is_finite() {

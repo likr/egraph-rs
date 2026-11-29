@@ -105,14 +105,14 @@ fn brute_force_simmelian_prefix_jaccard(g: &SimpleUndirectedGraph, q_edge: &[u64
 #[test]
 fn test_quadrangle_counts_known_graphs_and_brute_force_oracle() {
     // 1. C_4: each edge belongs to 1 quadrangle.
-    let c4 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-        .unwrap();
+    let c4 =
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false).unwrap();
     let s_c4 = build_simple_undirected_graph(&c4).unwrap();
     assert_eq!(count_quadrangles(&s_c4), vec![1, 1, 1, 1]);
 
     // 2. K_4: each of the 6 edges belongs to 2 quadrangles.
     let k4_edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
-    let k4 = CsrGraph::<f64>::from_edges(4, &k4_edges, None, false, false).unwrap();
+    let k4 = Graph::<f64>::from_edges(4, &k4_edges, None, false, false).unwrap();
     let s_k4 = build_simple_undirected_graph(&k4).unwrap();
     assert_eq!(count_quadrangles(&s_k4), vec![2; 6]);
 
@@ -122,7 +122,7 @@ fn test_quadrangle_counts_known_graphs_and_brute_force_oracle() {
         k24_edges.push((0, b));
         k24_edges.push((1, b));
     }
-    let k24 = CsrGraph::<f64>::from_edges(6, &k24_edges, None, false, false).unwrap();
+    let k24 = Graph::<f64>::from_edges(6, &k24_edges, None, false, false).unwrap();
     let s_k24 = build_simple_undirected_graph(&k24).unwrap();
     assert_eq!(count_quadrangles(&s_k24), vec![3; 8]);
 
@@ -138,7 +138,7 @@ fn test_quadrangle_counts_known_graphs_and_brute_force_oracle() {
                     }
                 }
             }
-            let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+            let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
             let sg = build_simple_undirected_graph(&g).unwrap();
             let fast = count_quadrangles(&sg);
             let oracle = brute_force_quadrangles(n, &sg.edges);
@@ -159,7 +159,7 @@ fn test_quadrangle_counts_known_graphs_and_brute_force_oracle() {
 fn test_simmelian_weights_and_tie_invariant_umst_symmetry() {
     // K_4: all 6 edges are structurally identical -> identical Simmelian weights (0.5) and all 6 in UMST.
     let k4_edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
-    let k4 = CsrGraph::<f64>::from_edges(4, &k4_edges, None, false, false).unwrap();
+    let k4 = Graph::<f64>::from_edges(4, &k4_edges, None, false, false).unwrap();
     let res = extract_quadrilateral_backbone(
         &k4,
         &BackboneConfig {
@@ -191,7 +191,7 @@ fn test_simmelian_weights_and_tie_invariant_umst_symmetry() {
         }
     }
     barbell.push((3, 4));
-    let g = CsrGraph::<f64>::from_edges(8, &barbell, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(8, &barbell, None, false, false).unwrap();
     let b_res = extract_quadrilateral_backbone(
         &g,
         &BackboneConfig {
@@ -224,7 +224,7 @@ fn test_retain_ratio_and_custom_edge_weights() {
     }
     edges.push((0, 6));
     edges.push((1, 7));
-    let g = CsrGraph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
     let m = g.num_edges();
 
     // retain_ratio = 0.2, umst_weight_scale = 2.0, non_backbone_weight_scale = 0.1

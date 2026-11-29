@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d, LayoutGenerator, LayoutNd};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, LayoutGenerator, LayoutNd};
 
 use super::normalize::next_gaussian_pair;
 use super::*;
@@ -59,7 +59,7 @@ fn test_pivot_mds_std_and_disconnected_safety() {
             }
         }
     }
-    let grid = CsrGraph::<f64>::from_edges(64, &edges, None, false, false).unwrap();
+    let grid = Graph::<f64>::from_edges(64, &edges, None, false, false).unwrap();
     let layout: Layout2d<f64> = PivotMds::new(&grid).generate().unwrap();
     assert_eq!(layout.len(), 64);
     assert!(layout.is_all_finite());
@@ -70,7 +70,7 @@ fn test_pivot_mds_std_and_disconnected_safety() {
     );
 
     // Disconnected graph: two 4-cycles + 2 isolated vertices
-    let disc = CsrGraph::<f64>::from_edges(
+    let disc = Graph::<f64>::from_edges(
         10,
         &[
             (0, 1),
@@ -92,11 +92,11 @@ fn test_pivot_mds_std_and_disconnected_safety() {
     assert!((isotropic_std(&disc_layout) - 1.0).abs() < 1e-5);
 
     // Empty and singleton
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_layout: Layout2d<f64> = PivotMds::new(&empty).generate().unwrap();
     assert_eq!(empty_layout.len(), 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let s_lay: Layout2d<f64> = PivotMds::new(&single).generate().unwrap();
     assert_eq!(s_lay.x(), &[0.0]);
     assert_eq!(s_lay.y(), &[0.0]);
@@ -106,7 +106,7 @@ fn test_pivot_mds_std_and_disconnected_safety() {
 fn test_koren_spectral_init_and_rd_and_classical_mds() {
     // Cycle C_20 embeds cleanly on a circle under Koren spectral init
     let edges: Vec<(u32, u32)> = (0..20).map(|i| (i, (i + 1) % 20)).collect();
-    let cycle = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let cycle = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
 
     let koren: Layout2d<f64> = KorenSpectral::new(&cycle)
         .with_target_std(Some(1.0))
@@ -131,7 +131,7 @@ fn test_koren_spectral_init_and_rd_and_classical_mds() {
     }
 
     // RdMds on disconnected graph must remain finite (zero-eigenvalue guard)
-    let disc = CsrGraph::<f64>::from_edges(
+    let disc = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
         None,
@@ -184,7 +184,7 @@ fn test_koren_spectral_init_and_rd_and_classical_mds() {
     assert!(cmds_disc.is_all_finite());
 
     // Weighted PivotMds + f32 Layout2d output + RdMds builder ergonomics
-    let wg = CsrGraph::<f32>::from_edges(
+    let wg = Graph::<f32>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0)],
         Some(&[1.0_f32, 2.0, 1.0, 2.0]),
@@ -207,7 +207,7 @@ fn test_koren_spectral_init_and_rd_and_classical_mds() {
     assert!(rd_2d.is_all_finite());
 
     // Edgeless graph under KorenSpectral with target_std=Some(1.0) hits finite fallback
-    let iso = CsrGraph::<f64>::from_edges(8, &[], None, false, false).unwrap();
+    let iso = Graph::<f64>::from_edges(8, &[], None, false, false).unwrap();
     let k_iso: Layout2d<f64> = KorenSpectral::new(&iso)
         .with_target_std(Some(1.0))
         .with_tol(1e-6)
@@ -305,7 +305,7 @@ fn test_robust_normalize_layout_2d_outliers_fallbacks_and_edge_cases() {
 #[test]
 fn test_pivot_mds_streaming_matches_all_pivots_classical_mds() {
     let edges = vec![(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (0, 2)];
-    let g = CsrGraph::<f64>::from_edges(5, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(5, &edges, None, false, false).unwrap();
     let all_pivots: Vec<u32> = (0..5).collect();
     let pmds: Layout2d<f64> = PivotMds::new(&g)
         .with_pivots(&all_pivots)
@@ -328,7 +328,7 @@ fn test_pivot_mds_from_pivot_distances_bit_identical_and_validation() {
     use egraph_linalg::BfsWorkspace;
 
     let edges = vec![(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 3)];
-    let g = CsrGraph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
     let pivots = [0u32, 2, 4];
     let n = g.num_nodes();
     let k = pivots.len();
@@ -417,13 +417,13 @@ fn test_all_mds_generators_unit_graph_and_rd_mds_from_eigenpairs() {
             }
         }
     }
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(100, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(100, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(100, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(100, &edges, None, false, false).unwrap();
 
-    // All 5 generators support CsrGraph<()> and match CsrGraph<f64> bit-for-bit
+    // All 5 generators support Graph<()> and match Graph<f64> bit-for-bit
     let small_edges = vec![(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)];
-    let s_unit = CsrGraph::<()>::from_unweighted_edges(4, &small_edges, false, false).unwrap();
-    let s_f64 = CsrGraph::<f64>::from_edges(4, &small_edges, None, false, false).unwrap();
+    let s_unit = Graph::<()>::from_unweighted_edges(4, &small_edges, false, false).unwrap();
+    let s_f64 = Graph::<f64>::from_edges(4, &small_edges, None, false, false).unwrap();
     assert_eq!(
         ClassicalMds::<Layout2d<f64>, _>::new(&s_unit)
             .generate()

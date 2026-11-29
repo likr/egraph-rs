@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, DeterministicRng, Layout2d};
+use egraph_core::{DeterministicRng, Graph, Layout2d};
 
 use super::super::SweepLineCrossings;
 use super::super::geometry::build_segments;
@@ -192,8 +192,8 @@ fn test_streaming_sweep_dense_high_crossing_and_bounded_memory() {
             "random_dense_seed_{seed}: active band ({peak}) must stay << total crossings ({c})"
         );
 
-        // Also verify CsrGraph entrypoints count() and summarize() match find_crossings().
-        let csr = CsrGraph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
+        // Also verify Graph entrypoints count() and summarize() match find_crossings().
+        let csr = Graph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
         let csr_pairs = SweepLineCrossings::find_crossings(&csr, &layout).unwrap();
         let csr_count = SweepLineCrossings::count(&csr, &layout).unwrap();
         let csr_summary = SweepLineCrossings::summarize(&csr, &layout).unwrap();

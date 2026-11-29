@@ -1,5 +1,5 @@
 use super::*;
-use crate::csr::CsrGraph;
+use crate::csr::Graph;
 use crate::error::CoreError;
 
 #[test]
@@ -52,7 +52,7 @@ fn test_edge_polylines_parts_validation_and_accessors() {
 
 #[test]
 fn test_edge_polylines_straight_line_and_subdivision_2d_3d_nd() {
-    let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 
     // 2D
     let l2 = Layout2d::from_xy(vec![0.0, 2.0, 4.0], vec![0.0, 2.0, 0.0]).unwrap();

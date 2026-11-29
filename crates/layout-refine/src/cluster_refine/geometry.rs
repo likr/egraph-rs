@@ -1,9 +1,9 @@
-use egraph_core::{CoreResult, CsrGraph};
+use egraph_core::{CoreResult, Graph};
 use egraph_spatial_trees::StaticKdTree;
 
 pub(super) const GEOM_EPS: f64 = 1e-12;
 
-pub(super) fn extract_unique_undirected_edges<W>(graph: &CsrGraph<W>) -> Vec<(u32, u32)> {
+pub(super) fn extract_unique_undirected_edges<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     let mut edges = Vec::new();
     if !graph.is_directed() {

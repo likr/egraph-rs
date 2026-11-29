@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, VisitStamp};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
 
 pub(super) const WEIGHT_TIE_EPS: f64 = 1e-12;
 
@@ -12,7 +12,7 @@ pub(super) struct SimpleUndirectedGraph {
 }
 
 pub(super) fn build_simple_undirected_graph<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<SimpleUndirectedGraph> {
     if graph.is_directed() {
         return Err(CoreError::invalid_input(
@@ -77,7 +77,7 @@ pub(super) fn build_simple_undirected_graph<W: EdgeWeight>(
 }
 
 pub(super) fn build_simple_undirected_graph_unweighted<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<SimpleUndirectedGraph> {
     if graph.is_directed() {
         return Err(CoreError::invalid_input(
@@ -92,7 +92,7 @@ pub(super) fn build_simple_undirected_graph_unweighted<W>(
     build_simple_undirected_from_edges(n, edges, None)
 }
 
-fn collect_unweighted_simple_edges<W>(graph: &CsrGraph<W>, n: usize) -> Vec<(u32, u32)> {
+fn collect_unweighted_simple_edges<W>(graph: &Graph<W>, n: usize) -> Vec<(u32, u32)> {
     let mut edges: Vec<(u32, u32)> = Vec::with_capacity(graph.num_edges());
     for u in 0..n {
         let u32_u = u as u32;

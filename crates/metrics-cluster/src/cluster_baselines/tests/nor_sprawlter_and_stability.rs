@@ -1,7 +1,7 @@
 use super::super::space_dispatch::metric_diameter;
 use super::super::sprawlter::rect_union_area;
 use super::*;
-use egraph_core::{CsrGraph, DeterministicRng, NodeExtents2d, NodeShape2d};
+use egraph_core::{DeterministicRng, Graph, NodeExtents2d, NodeShape2d};
 
 #[test]
 fn test_fixture_d_nor_and_sprawlter_nn_exact_parity() {
@@ -9,8 +9,8 @@ fn test_fixture_d_nor_and_sprawlter_nn_exact_parity() {
     let adj_d = layout_from_pairs(&[(0.0, 0.0), (1.2, 0.4), (3.0, 0.1), (3.2, 2.0)]);
     let hw_d = [0.5, 0.5, 0.4, 0.6];
     let hh_d = [0.4, 0.4, 0.3, 0.5];
-    let g_d = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (0, 2)], None, false, false)
-        .unwrap();
+    let g_d =
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (0, 2)], None, false, false).unwrap();
 
     let ext_d = NodeExtents2d::new(&hw_d, &hh_d).unwrap();
     let nor = nor_metrics(&g_d, &orig_d, &adj_d, ext_d).unwrap();
@@ -203,7 +203,7 @@ fn test_nor_metrics_zero_extent() {
     let orig = layout_from_pairs(&[(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (2.0, 2.0)]);
     let adj = layout_from_pairs(&[(0.0, 0.0), (4.0, 0.0), (0.0, 4.0), (4.0, 4.0)]);
     let zero_ext = NodeExtents2d::uniform(4, 0.0_f64, 0.0).unwrap();
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (0, 2), (1, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (0, 2), (1, 3)], None, false, false).unwrap();
 
     let m = nor_metrics(&g, &orig, &adj, zero_ext).unwrap();
     assert_close(m.oo_nni, 0.0, 1e-12, "zero_ext.oo_nni");

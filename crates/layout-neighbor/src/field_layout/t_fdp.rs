@@ -2,8 +2,8 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, EuclideanLayout,
-    IterativeSolver, Layout2d, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, EuclideanLayout, Graph, IterativeSolver,
+    Layout2d, SolverStatus,
 };
 use egraph_neighborhood::KnnGraph;
 
@@ -26,26 +26,26 @@ use super::t_fdp_edges::{extract_symmetric_csr_edges, symmetrize_pair_list};
 /// # Compile-time Space/Backend Guards
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{IbFft, TFdpConfig, TFdpSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = TFdpSolver::<Layout3d<f64>, IbFft>::new(&g, TFdpConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{BarnesHut, TFdpConfig, TFdpSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = TFdpSolver::<LayoutNd<f64>, BarnesHut>::new(&g, TFdpConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{IbFft, TFdpConfig, TFdpSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = TFdpSolver::<LayoutNd<f64>, IbFft>::new(&g, TFdpConfig::new());
 /// ```
 pub struct TFdpSolver<
@@ -97,9 +97,9 @@ where
     L: EuclideanLayout + DefaultTFdpBackend,
     B: TFdpRepulsion<L> + Default,
 {
-    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`CsrGraph`] using `B::default()`.
+    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] using `B::default()`.
     #[inline]
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: TFdpConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: TFdpConfig) -> CoreResult<Self> {
         Self::new_with_backend(graph, config, B::default())
     }
 
@@ -116,10 +116,10 @@ where
     L: EuclideanLayout + DefaultTFdpBackend,
     B: TFdpRepulsion<L>,
 {
-    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`CsrGraph`] with an explicit
+    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] with an explicit
     /// repulsion `backend`.
     pub fn new_with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: TFdpConfig,
         backend: B,
     ) -> CoreResult<Self> {

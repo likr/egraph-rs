@@ -1,5 +1,5 @@
 use egraph_core::{
-    CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d,
+    Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d,
     MetricSpace, SolverStatus, cartesian_to_spherical, spherical_to_cartesian,
 };
 
@@ -118,7 +118,7 @@ fn test_sgd2_and_squared_schedule_convergence_and_bit_exact() {
     assert!(big_l.is_all_finite());
 
     // Weighted triangle shortest-path check (0-1-2 = 3.0 vs 0-2 = 10.0).
-    let wg = CsrGraph::<f64>::from_edges(
+    let wg = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (0, 2)],
         Some(&[1.0, 2.0, 10.0]),
@@ -133,8 +133,8 @@ fn test_sgd2_and_squared_schedule_convergence_and_bit_exact() {
     assert!((d02 - 3.0).abs() < 0.25, "expected dist ~3.0, got {d02}");
 
     // Validation & edge-case guards.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         Sgd2Solver::<Layout2d<f64>>::new(&empty, cfg.clone())
             .unwrap()
@@ -163,7 +163,7 @@ fn test_sgd2_and_squared_schedule_convergence_and_bit_exact() {
 #[test]
 fn test_sgd2_manifold_so2_tangent_frame_rotation_invariance() {
     // Asymmetric 5-node graph so each vertex sees anisotropic pair directions.
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (0, 2), (0, 3), (1, 4), (2, 4)],
         None,
@@ -260,8 +260,7 @@ fn test_sgd2_manifold_so2_tangent_frame_rotation_invariance() {
 
     // Also verify Sgd2Solver reduces manifold geodesic stress on Poincare disk.
     let tree =
-        CsrGraph::<f64>::from_edges(5, &[(0, 1), (0, 2), (1, 3), (1, 4)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(5, &[(0, 1), (0, 2), (1, 3), (1, 4)], None, false, false).unwrap();
     let mut ml = ManifoldLayout2d::from_xy(
         ManifoldKind::HyperbolicPoincare,
         base_x.to_vec(),

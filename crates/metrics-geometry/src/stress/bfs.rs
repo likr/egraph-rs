@@ -1,6 +1,6 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
-/// Reusable scratch buffers for allocation-free repeated single-source BFS over [`CsrGraph`].
+/// Reusable scratch buffers for allocation-free repeated single-source BFS over [`Graph`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct BfsScratch {
@@ -52,7 +52,7 @@ impl BfsScratch {
 ///
 /// Unreachable vertices hold `f64::INFINITY`. Returns a slice referencing `scratch.distances()`.
 pub fn bfs_single_source<'a, W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     source: usize,
     unit_edge_length: f64,
     scratch: &'a mut BfsScratch,
@@ -100,7 +100,7 @@ pub fn bfs_single_source<'a, W>(
 /// Computes an all-pairs shortest-path (APSP) distance matrix via repeated single-source BFS
 /// into a reusable flat row-major `out` buffer of length `N * N`.
 pub fn all_pairs_bfs_into<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     unit_edge_length: f64,
     out: &mut Vec<f64>,
     scratch: &mut BfsScratch,
@@ -130,7 +130,7 @@ pub fn all_pairs_bfs_into<W>(
 }
 
 /// Computes an all-pairs shortest-path (APSP) flat row-major `N * N` distance matrix using BFS.
-pub fn all_pairs_bfs<W>(graph: &CsrGraph<W>, unit_edge_length: f64) -> CoreResult<Vec<f64>> {
+pub fn all_pairs_bfs<W>(graph: &Graph<W>, unit_edge_length: f64) -> CoreResult<Vec<f64>> {
     let n = graph.num_nodes();
     let mut out = Vec::new();
     let mut scratch = BfsScratch::new(n);

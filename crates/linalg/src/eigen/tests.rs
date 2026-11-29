@@ -1,8 +1,8 @@
 use super::*;
 use crate::csr_matrix::symmetric_normalized_laplacian;
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
-fn make_grid_2d(rows: usize, cols: usize, periodic: bool) -> CsrGraph<f64> {
+fn make_grid_2d(rows: usize, cols: usize, periodic: bool) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -20,7 +20,7 @@ fn make_grid_2d(rows: usize, cols: usize, periodic: bool) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, true).unwrap()
+    Graph::from_edges(n, &edges, None, false, true).unwrap()
 }
 
 /// Computes minimum principal-angle cosine between column spaces of two (n x k) row-major bases.
@@ -185,13 +185,13 @@ fn test_lanczos_40x40_grid_tight_spectral_gaps() {
 
 #[test]
 fn test_eigen_edge_cases_empty_singleton_edgeless_disconnected() {
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let re = smallest_sym_laplacian_eigenpairs(&empty, 4, 1e-6, 100, 42).unwrap();
     assert_eq!(re.num_modes, 0);
     assert!(re.used_dense_fallback);
     assert_eq!(re.iterations, 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let rs = smallest_sym_laplacian_eigenpairs(&single, 4, 1e-6, 100, 42).unwrap();
     assert_eq!(rs.num_modes, 0);
     assert_eq!(rs.iterations, 0);
@@ -203,7 +203,7 @@ fn test_eigen_edge_cases_empty_singleton_edgeless_disconnected() {
     assert_eq!(r_small.iterations, 0);
 
     // Large edgeless graph (triggers Lanczos invariant-subspace recovery for L_sym = I)
-    let edgeless = CsrGraph::<f64>::from_edges(60, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(60, &[], None, false, false).unwrap();
     let r_iso = smallest_sym_laplacian_eigenpairs(&edgeless, 3, 1e-6, 100, 42).unwrap();
     assert!(!r_iso.used_dense_fallback);
     assert!(r_iso.iterations >= 1);
@@ -218,7 +218,7 @@ fn test_eigen_edge_cases_empty_singleton_edgeless_disconnected() {
         edges.push((i, (i + 1) % 30));
         edges.push((30 + i, 30 + ((i + 1) % 30)));
     }
-    let disc = CsrGraph::<f64>::from_edges(60, &edges, None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(60, &edges, None, false, false).unwrap();
     let rd = smallest_sym_laplacian_eigenpairs(&disc, 3, 1e-6, 300, 42).unwrap();
     assert!(rd.lambdas[0] < 1e-10);
     assert!(rd.lambdas[1] > 1e-3);
@@ -290,7 +290,7 @@ fn test_lanczos_operator_largest_smallest_and_builders() {
 fn test_smallest_sym_laplacian_with_config_unit_graph_and_shift_invert() {
     use crate::operator::FnOperator;
 
-    // CsrGraph<()> works directly for Laplacians and smallest_sym_laplacian_eigenpairs_with_config
+    // Graph<()> works directly for Laplacians and smallest_sym_laplacian_eigenpairs_with_config
     let mut edges = Vec::new();
     let rows = 10usize;
     let cols = 10usize;
@@ -305,8 +305,8 @@ fn test_smallest_sym_laplacian_with_config_unit_graph_and_shift_invert() {
             }
         }
     }
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(100, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(100, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(100, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(100, &edges, None, false, false).unwrap();
 
     let cfg = LanczosEigen::default()
         .with_tol(1e-7)

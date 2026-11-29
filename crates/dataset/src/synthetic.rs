@@ -1,9 +1,9 @@
 //! Deterministic procedural synthetic graph and manifold-mesh generators.
 //!
-//! All generators rely solely on `egraph_core` (`CsrGraph`, `DeterministicRng`) and work
+//! All generators rely solely on `egraph_core` (`Graph`, `DeterministicRng`) and work
 //! identically with `--no-default-features` across Native Rust, Python, and WebAssembly.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph};
 
 #[inline]
 fn canonical_edge(u: u32, v: u32) -> (u32, u32) {
@@ -34,7 +34,7 @@ pub fn generate_weighted_graph(
     min_weight: f64,
     max_weight: f64,
     seed: u64,
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     if u32::try_from(num_nodes).is_err() {
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
     }
@@ -50,7 +50,7 @@ pub fn generate_weighted_graph(
         )));
     }
     if num_nodes <= 1 || avg_degree == 0 {
-        return CsrGraph::from_unweighted_edges(num_nodes, &[], false, false);
+        return Graph::from_unweighted_edges(num_nodes, &[], false, false);
     }
 
     let mut rng = DeterministicRng::from_seed_u64(seed);
@@ -88,7 +88,7 @@ pub fn generate_weighted_graph(
     let weights: Vec<f64> = (0..edges.len())
         .map(|_| min_weight + span * rng.next_f64())
         .collect();
-    CsrGraph::from_edges(num_nodes, &edges, Some(&weights), false, false)
+    Graph::from_edges(num_nodes, &edges, Some(&weights), false, false)
 }
 
 /// Generates a deterministic layered Directed Acyclic Graph (DAG) with `num_layers * nodes_per_layer`
@@ -98,7 +98,7 @@ pub fn generate_layered_dag(
     nodes_per_layer: usize,
     edge_prob: f64,
     seed: u64,
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     validate_unit_prob(edge_prob, "generate_layered_dag::edge_prob")?;
     let num_nodes = num_layers
         .checked_mul(nodes_per_layer)
@@ -107,7 +107,7 @@ pub fn generate_layered_dag(
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
     }
     if num_layers <= 1 || nodes_per_layer == 0 {
-        return CsrGraph::from_unweighted_edges(num_nodes, &[], true, false);
+        return Graph::from_unweighted_edges(num_nodes, &[], true, false);
     }
 
     let mut rng = DeterministicRng::from_seed_u64(seed);
@@ -126,17 +126,17 @@ pub fn generate_layered_dag(
             }
         }
     }
-    CsrGraph::from_unweighted_edges(num_nodes, &edges, true, false)
+    Graph::from_unweighted_edges(num_nodes, &edges, true, false)
 }
 
 /// Generates a deterministic Stochastic Block Model (SBM) undirected graph alongside its
-/// ground-truth community labels (`(CsrGraph<f64>, Vec<u32>)`).
+/// ground-truth community labels (`(Graph<f64>, Vec<u32>)`).
 pub fn generate_sbm_graph(
     block_sizes: &[usize],
     p_intra: f64,
     p_inter: f64,
     seed: u64,
-) -> CoreResult<(CsrGraph<f64>, Vec<u32>)> {
+) -> CoreResult<(Graph<f64>, Vec<u32>)> {
     validate_unit_prob(p_intra, "generate_sbm_graph::p_intra")?;
     validate_unit_prob(p_inter, "generate_sbm_graph::p_inter")?;
 
@@ -157,7 +157,7 @@ pub fn generate_sbm_graph(
         labels.resize(labels.len() + sz, bid);
     }
     if num_nodes <= 1 {
-        let g = CsrGraph::from_unweighted_edges(num_nodes, &[], false, false)?;
+        let g = Graph::from_unweighted_edges(num_nodes, &[], false, false)?;
         return Ok((g, labels));
     }
 
@@ -173,17 +173,13 @@ pub fn generate_sbm_graph(
             }
         }
     }
-    let graph = CsrGraph::from_unweighted_edges(num_nodes, &edges, false, false)?;
+    let graph = Graph::from_unweighted_edges(num_nodes, &edges, false, false)?;
     Ok((graph, labels))
 }
 
 /// Generates a periodic 2D torus mesh of size `rows x cols` (`rows >= 3`, `cols >= 3`),
 /// either 4-regular (`triangulated = false`) or 6-regular triangulated (`triangulated = true`).
-pub fn generate_torus_grid(
-    rows: usize,
-    cols: usize,
-    triangulated: bool,
-) -> CoreResult<CsrGraph<f64>> {
+pub fn generate_torus_grid(rows: usize, cols: usize, triangulated: bool) -> CoreResult<Graph<f64>> {
     if rows < 3 || cols < 3 {
         return Err(CoreError::invalid_input(format!(
             "torus grid requires rows >= 3 and cols >= 3 to stay simple, got {rows}x{cols}"
@@ -212,12 +208,12 @@ pub fn generate_torus_grid(
     }
     edges.sort_unstable();
     edges.dedup();
-    CsrGraph::from_unweighted_edges(num_nodes, &edges, false, false)
+    Graph::from_unweighted_edges(num_nodes, &edges, false, false)
 }
 
 /// Generates a closed genus-0 triangulated spherical icosphere by subdividing a regular
 /// icosahedron `subdivisions` times ($V = 10 \cdot 4^k + 2$, $E = 3V - 6$, capped at `k <= 7`).
-pub fn generate_spherical_icosphere(subdivisions: usize) -> CoreResult<CsrGraph<f64>> {
+pub fn generate_spherical_icosphere(subdivisions: usize) -> CoreResult<Graph<f64>> {
     if subdivisions > 7 {
         return Err(CoreError::invalid_input(format!(
             "subdivisions must be <= 7 to avoid excessive memory usage, got {subdivisions}"
@@ -293,12 +289,12 @@ pub fn generate_spherical_icosphere(subdivisions: usize) -> CoreResult<CsrGraph<
     }
     edges.sort_unstable();
     edges.dedup();
-    CsrGraph::from_unweighted_edges(num_nodes as usize, &edges, false, false)
+    Graph::from_unweighted_edges(num_nodes as usize, &edges, false, false)
 }
 
 /// Generates a closed UV spherical grid mesh with north/south poles and `latitudes` intermediate
 /// rings of `longitudes` vertices (`latitudes >= 1`, `longitudes >= 3`).
-pub fn generate_spherical_grid(latitudes: usize, longitudes: usize) -> CoreResult<CsrGraph<f64>> {
+pub fn generate_spherical_grid(latitudes: usize, longitudes: usize) -> CoreResult<Graph<f64>> {
     if latitudes == 0 || longitudes < 3 {
         return Err(CoreError::invalid_input(format!(
             "spherical grid requires latitudes >= 1 and longitudes >= 3, got {latitudes}x{longitudes}"
@@ -338,15 +334,12 @@ pub fn generate_spherical_grid(latitudes: usize, longitudes: usize) -> CoreResul
     }
     edges.sort_unstable();
     edges.dedup();
-    CsrGraph::from_unweighted_edges(num_nodes, &edges, false, false)
+    Graph::from_unweighted_edges(num_nodes, &edges, false, false)
 }
 
 /// Generates a deterministic regular hyperbolic branching tree with `branching_factor` children
 /// per internal node up to `depth` levels (`depth = 0` yields a single root vertex).
-pub fn generate_hyperbolic_tree(
-    branching_factor: usize,
-    depth: usize,
-) -> CoreResult<CsrGraph<f64>> {
+pub fn generate_hyperbolic_tree(branching_factor: usize, depth: usize) -> CoreResult<Graph<f64>> {
     if branching_factor == 0 && depth > 0 {
         return Err(CoreError::invalid_input(
             "branching_factor must be >= 1 when depth > 0",
@@ -366,7 +359,7 @@ pub fn generate_hyperbolic_tree(
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
     }
     if total == 1 {
-        return CsrGraph::from_unweighted_edges(1, &[], false, false);
+        return Graph::from_unweighted_edges(1, &[], false, false);
     }
 
     let mut edges = Vec::with_capacity(total - 1);
@@ -379,5 +372,5 @@ pub fn generate_hyperbolic_tree(
             next_child += 1;
         }
     }
-    CsrGraph::from_unweighted_edges(total, &edges, false, false)
+    Graph::from_unweighted_edges(total, &edges, false, false)
 }

@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, MetricSpace, RiemannianLayout,
+    CoreError, CoreResult, DeterministicRng, Graph, Layout2d, MetricSpace, RiemannianLayout,
     Scalar, VisitStamp,
 };
 use egraph_neighborhood::DogVaradhanLandmarks;
@@ -86,7 +86,7 @@ fn run_coarse_pairwise_sgd<S: Scalar>(
     layout.validate_finite()
 }
 
-fn coarse_connected_components<W>(cg: &CsrGraph<W>, n_l: usize) -> (Vec<usize>, Vec<Vec<usize>>) {
+fn coarse_connected_components<W>(cg: &Graph<W>, n_l: usize) -> (Vec<usize>, Vec<Vec<usize>>) {
     let mut comp_id = vec![usize::MAX; n_l];
     let mut comp_nodes: Vec<Vec<usize>> = Vec::new();
     let cg_indptr = cg.indptr();
@@ -124,7 +124,7 @@ fn coarse_connected_components<W>(cg: &CsrGraph<W>, n_l: usize) -> (Vec<usize>, 
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn optimize_coarse_stress_and_barrier<W, S: Scalar>(
-    cg: &CsrGraph<W>,
+    cg: &Graph<W>,
     coarse_sizes: &[u32],
     n_l: usize,
     meta: &CoarseMetaEdges,

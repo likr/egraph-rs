@@ -1,7 +1,7 @@
 //! Hub-safe capped 1+2-hop pair extraction (`Sparse12HopPairs`) and capped 1+2-hop [`KnnGraph`]
 //! construction in $O(|E| + N \cdot \mathrm{cap})$ time.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, VisitStamp};
 
 use super::graph::{KnnGraph, KnnStats, Sparse12HopPairs};
 use super::two_hop::canonical_unweighted_1hop;
@@ -33,7 +33,7 @@ pub enum TwoHopSamplingMode {
 /// whenever all expanded bridges satisfy `deg(w) <= max_2hop_per_node` and truncation does not
 /// split a tied-degree tier.
 pub fn extract_sparse_1hop_2hop_pairs<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     seed: u64,
 ) -> CoreResult<Sparse12HopPairs> {
@@ -44,7 +44,7 @@ pub fn extract_sparse_1hop_2hop_pairs<W>(
 /// Extracts canonical undirected 1-hop (`u < v`) and capped 2-hop (`u < v`) node pairs using the
 /// specified [`TwoHopSamplingMode`] and optional `max_bridge_degree` cap on intermediate vertices.
 pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     mode: TwoHopSamplingMode,
     max_bridge_degree: Option<usize>,
@@ -75,7 +75,7 @@ fn super_hub_degree_threshold(n_nodes: usize) -> usize {
 }
 
 #[inline]
-fn collect_1hop_pairs(adj1: &CsrGraph<f64>) -> (Vec<u32>, Vec<u32>) {
+fn collect_1hop_pairs(adj1: &Graph<f64>) -> (Vec<u32>, Vec<u32>) {
     let n = adj1.num_nodes();
     let mut u1 = Vec::with_capacity(adj1.num_edges());
     let mut v1 = Vec::with_capacity(adj1.num_edges());
@@ -109,7 +109,7 @@ fn finish_2hop_pairs(
 }
 
 pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, usize)> {
@@ -117,7 +117,7 @@ pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
 }
 
 fn extract_sparse_1hop_2hop_pairs_degree_ordered<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     max_bridge_degree: Option<usize>,
     seed: u64,
@@ -225,7 +225,7 @@ fn extract_sparse_1hop_2hop_pairs_degree_ordered<W>(
 }
 
 fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     max_bridge_degree: Option<usize>,
     seed: u64,
@@ -308,7 +308,7 @@ fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
 /// per-node neighborhood sizes `k2_deg`, and summary [`KnnStats`] in $O(|E| + N \cdot \mathrm{cap})$
 /// time via [`extract_sparse_1hop_2hop_pairs`] and a 2-way lexicographic merge scatter.
 pub fn build_capped_12hop_knn<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     max_2hop_per_node: usize,
     seed: u64,
 ) -> CoreResult<(KnnGraph, Vec<u32>, KnnStats)> {

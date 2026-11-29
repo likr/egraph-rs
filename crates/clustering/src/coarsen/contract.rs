@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 use super::config::CoarsenedGraph;
 
@@ -68,13 +68,13 @@ fn compact_cluster_labels(labels: &[u32]) -> (Vec<u32>, Vec<u32>, usize) {
     (node_to_coarse, coarse_sizes, num_clusters)
 }
 
-/// Coarsens an undirected [`CsrGraph`] by contracting vertices sharing a cluster label.
+/// Coarsens an undirected [`Graph`] by contracting vertices sharing a cluster label.
 ///
 /// Arbitrary `labels` values are canonically compacted to `0..num_clusters` in ascending
 /// order of first appearance. Parallel inter-cluster edges are summed into a single
 /// weighted undirected edge in `CoarsenedGraph::graph`, and intra-cluster edges are omitted.
 pub fn coarsen_graph<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     labels: &[u32],
 ) -> CoreResult<CoarsenedGraph> {
     if graph.is_directed() {
@@ -91,7 +91,7 @@ pub fn coarsen_graph<W: EdgeWeight>(
         ));
     }
     if n == 0 {
-        let empty = CsrGraph::from_csr(&[0], &[], None, false, false)?;
+        let empty = Graph::from_csr(&[0], &[], None, false, false)?;
         return Ok(CoarsenedGraph {
             graph: empty,
             node_to_coarse: Vec::new(),
@@ -158,7 +158,7 @@ pub fn coarsen_graph<W: EdgeWeight>(
         }
     }
 
-    let coarse_graph = CsrGraph::from_edges(
+    let coarse_graph = Graph::from_edges(
         num_clusters,
         &coarse_pairs,
         Some(&coarse_weights),

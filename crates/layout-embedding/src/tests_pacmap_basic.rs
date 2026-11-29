@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
+    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
     ManifoldLayout2d, SolverStatus,
 };
 use egraph_linalg_mds::PivotMds;
@@ -161,7 +161,7 @@ fn test_pacmap_graph_three_tier_three_phase_and_bit_exact() {
     assert!(compute_np2(&barbell20, &bb_layout) >= 0.85);
 
     // Weighted and directed graph paths work cleanly.
-    let dwg = CsrGraph::<f64>::from_edges(
+    let dwg = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)],
         Some(&[1.0, 2.0, 1.5, 1.0, 2.5, 0.8]),
@@ -197,8 +197,8 @@ fn test_pacmap_graph_three_tier_three_phase_and_bit_exact() {
     }
 
     // Edge cases, run_steps(0) validation, and invalid configs.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         PacmapGraphSolver::<Layout2d<f64>>::new(&empty, cfg.clone())
             .unwrap()
@@ -249,9 +249,9 @@ fn test_pacmap_graph_keep_all_1hop_and_fp_2hop_exclusion() {
     let mut edges: Vec<(u32, u32)> = (1..=20).map(|v| (0, v)).collect();
     edges.extend([(20, 21), (21, 22), (22, 23), (23, 24), (24, 25)]);
     let n = 26usize;
-    let unweighted = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let unweighted = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let weights: Vec<f64> = (0..edges.len()).map(|i| 1.0 + 0.1 * (i as f64)).collect();
-    let weighted = CsrGraph::<f64>::from_edges(n, &edges, Some(&weights), false, false).unwrap();
+    let weighted = Graph::<f64>::from_edges(n, &edges, Some(&weights), false, false).unwrap();
 
     let (adj1, adj2) = extract_1hop_2hop_csr(&unweighted).unwrap();
     let cfg_trunc = PacmapGraphConfig::new()
@@ -326,7 +326,7 @@ fn test_pacmap_graph_keep_all_1hop_and_fp_2hop_exclusion() {
     for v in 10..69u32 {
         nh_edges.push((v, v + 1));
     }
-    let g_nh = CsrGraph::<f64>::from_edges(70, &nh_edges, None, false, false).unwrap();
+    let g_nh = Graph::<f64>::from_edges(70, &nh_edges, None, false, false).unwrap();
     let (nh_adj1, nh_adj2) = extract_1hop_2hop_csr(&g_nh).unwrap();
     let nh_cfg_trunc = PacmapGraphConfig::new()
         .with_n_neighbors(4)

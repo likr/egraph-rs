@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph};
+use egraph_core::{CoreError, CoreResult, Graph};
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 use crate::operator::{FnOperator, LinearOperator};
@@ -9,7 +9,7 @@ use super::{
     symmetric_eigen_jacobi,
 };
 
-pub(super) fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> CsrGraph<()> {
+pub(super) fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -27,7 +27,7 @@ pub(super) fn make_grid_unit(rows: usize, cols: usize, periodic: bool) -> CsrGra
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, true).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, true).unwrap()
 }
 
 pub(super) struct BlockCountingOp<O> {
@@ -75,7 +75,7 @@ pub(super) struct ExactShiftInvertOp {
 }
 
 impl ExactShiftInvertOp {
-    pub(super) fn from_graph(graph: &CsrGraph<()>, sigma: f64) -> (Self, Vec<f64>) {
+    pub(super) fn from_graph(graph: &Graph<()>, sigma: f64) -> (Self, Vec<f64>) {
         let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(graph);
         let n = graph.num_nodes();
         let dense = l_sym.to_dense().unwrap();
@@ -183,7 +183,7 @@ fn test_lanczos_and_shift_invert_invoke_apply_block_and_deflate_v0() {
     }
 
     // 3. Minimal connected graph n=2: v0 deflation solves in 1 subspace dim.
-    let g2 = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+    let g2 = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
     let (mut inv2, isd2) = ExactShiftInvertOp::from_graph(&g2, 0.1);
     let r2 = smallest_eigenpairs_from_inverse_operator(
         &mut inv2,
@@ -197,7 +197,7 @@ fn test_lanczos_and_shift_invert_invoke_apply_block_and_deflate_v0() {
     assert!((r2.lambdas[0] - 2.0).abs() < 1e-10);
 
     // 4. Edgeless graph: L_sym = I, no v0 nullspace.
-    let g_iso = CsrGraph::<()>::from_unweighted_edges(6, &[], false, false).unwrap();
+    let g_iso = Graph::<()>::from_unweighted_edges(6, &[], false, false).unwrap();
     let (mut inv_iso, isd_iso) = ExactShiftInvertOp::from_graph(&g_iso, 0.1);
     let r_iso = smallest_eigenpairs_from_inverse_operator(
         &mut inv_iso,
@@ -274,7 +274,7 @@ fn test_generalized_davidson_matches_jacobi_on_grid_torus_and_disconnected() {
         edges.push((i, (i + 1) % 12));
         edges.push((12 + i, 12 + ((i + 1) % 12)));
     }
-    let disc = CsrGraph::<()>::from_unweighted_edges(26, &edges, false, false).unwrap();
+    let disc = Graph::<()>::from_unweighted_edges(26, &edges, false, false).unwrap();
     let (mut disc_precond, _) = ExactShiftInvertOp::from_graph(&disc, 0.05);
     let res_disc = smallest_sym_laplacian_eigenpairs_preconditioned(
         &disc,

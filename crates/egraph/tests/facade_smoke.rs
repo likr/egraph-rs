@@ -2,13 +2,12 @@ use egraph::prelude::*;
 
 #[test]
 fn facade_core_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("valid cycle graph");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("valid cycle graph");
     assert_eq!(graph.num_nodes(), 4);
     assert_eq!(graph.num_edges(), 4);
 
-    let mut builder = CsrGraphBuilder::<()>::new(false);
+    let mut builder = GraphBuilder::<()>::new(false);
     let a = builder.add_node().expect("add_node a");
     let b = builder.add_node().expect("add_node b");
     let c = builder.add_node().expect("add_node c");
@@ -33,7 +32,7 @@ fn facade_core_smoke() {
 #[cfg(feature = "linalg")]
 #[test]
 fn facade_amg_pcg_smoke() {
-    let graph = CsrGraph::<f64>::from_edges(
+    let graph = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)],
         None,
@@ -53,7 +52,7 @@ fn facade_amg_pcg_smoke() {
 #[cfg(feature = "layout")]
 #[test]
 fn facade_layout_and_typed_backends_smoke() {
-    let graph = CsrGraph::<f64>::from_edges(
+    let graph = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3)],
         None,
@@ -121,7 +120,7 @@ fn facade_layout_and_typed_backends_smoke() {
 #[test]
 fn facade_edge_routing_polylines_smoke() {
     let graph =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
             .expect("cycle");
     let layout = Layout2d::<f64>::from_xy(vec![0.0, 1.0, 1.0, 0.0], vec![0.0, 0.0, 1.0, 1.0])
         .expect("layout");
@@ -216,7 +215,7 @@ fn facade_resistance_curvature_manifold_smoke() {
         }
     }
     edges.push((4, 5));
-    let barbell = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).expect("barbell");
+    let barbell = Graph::<f64>::from_edges(10, &edges, None, false, false).expect("barbell");
     let flow_hyp = egraph::linalg::resistance_curvature_flow(
         &barbell,
         &egraph::linalg::ResistanceCurvatureConfig::new()
@@ -262,7 +261,7 @@ fn facade_resistance_curvature_manifold_smoke() {
             t_edges.push((u, ((r + 1) % 8) * 8 + c));
         }
     }
-    let torus = CsrGraph::<f64>::from_edges(64, &t_edges, None, false, true).expect("torus");
+    let torus = Graph::<f64>::from_edges(64, &t_edges, None, false, true).expect("torus");
     let flow_tor = egraph::linalg::resistance_curvature_flow(
         &torus,
         &egraph::linalg::ResistanceCurvatureConfig::new().with_steps(1),
@@ -387,7 +386,7 @@ fn facade_baselines_smoke() {
 #[cfg(all(feature = "linalg", feature = "layout"))]
 #[test]
 fn facade_hde_and_embedding_solvers_smoke() {
-    let graph = CsrGraph::<f64>::from_edges(
+    let graph = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3)],
         None,

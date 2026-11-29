@@ -135,7 +135,7 @@ mod tests {
         let cases: Vec<CoreError> = vec![
             CoreError::invalid_input("bad parameter"),
             CoreError::dimension_mismatch(4, 3, "Layout2d::from_xy"),
-            CoreError::index_out_of_bounds(5, 4, "CsrGraph::neighbors"),
+            CoreError::index_out_of_bounds(5, 4, "Graph::neighbors"),
             CoreError::invalid_csr("indptr must start at 0"),
             CoreError::non_finite("Layout2d::center_and_normalize_std"),
             CoreError::unsupported("directed graph unsupported"),

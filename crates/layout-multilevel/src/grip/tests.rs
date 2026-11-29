@@ -1,6 +1,6 @@
 use super::*;
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -14,14 +14,14 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn path_graph(n: usize) -> CsrGraph<f64> {
+fn path_graph(n: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (0..n.saturating_sub(1))
         .map(|i| (i as u32, (i + 1) as u32))
         .collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -111,9 +111,9 @@ fn test_grip_step_run_bit_exact_f64_and_f32() {
 fn test_grip_edge_cases_n0_n1_n2_edgeless_disconnected_directed_and_unweighted() {
     let cfg = GripConfig::default();
 
-    // Unweighted CsrGraph<()>
+    // Unweighted Graph<()>
     let g_unit =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
             .unwrap();
     let mut s_unit = GripSolver::<f64>::new(&g_unit, cfg.clone()).unwrap();
     let mut l_unit = Layout2d::<f64>::zeros(4);
@@ -121,13 +121,13 @@ fn test_grip_edge_cases_n0_n1_n2_edgeless_disconnected_directed_and_unweighted()
     assert!(l_unit.is_all_finite());
 
     // N = 0
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = GripSolver::<f64>::new(&g0, cfg.clone()).unwrap();
     let mut l0 = Layout2d::<f64>::zeros(0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
     // N = 1
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = GripSolver::<f64>::new(&g1, cfg.clone()).unwrap();
     let mut l1 = Layout2d::<f64>::from_xy(vec![3.5], vec![-1.2]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
@@ -149,7 +149,7 @@ fn test_grip_edge_cases_n0_n1_n2_edgeless_disconnected_directed_and_unweighted()
     assert!(l3.is_all_finite());
 
     // Edgeless graph (N = 5) packed without overlap
-    let ge = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let ge = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let mut se = GripSolver::<f64>::new(&ge, cfg.clone()).unwrap();
     let mut le = Layout2d::<f64>::zeros(5);
     assert_eq!(se.run(&mut le).unwrap(), SolverStatus::Completed);
@@ -169,14 +169,14 @@ fn test_grip_edge_cases_n0_n1_n2_edgeless_disconnected_directed_and_unweighted()
     for i in 6..11 {
         edges.push((i, i + 1));
     }
-    let gd = CsrGraph::<f64>::from_edges(13, &edges, None, false, false).unwrap();
+    let gd = Graph::<f64>::from_edges(13, &edges, None, false, false).unwrap();
     let mut sd = GripSolver::<f64>::new(&gd, cfg.clone()).unwrap();
     let mut ld = Layout2d::<f64>::zeros(13);
     assert_eq!(sd.run(&mut ld).unwrap(), SolverStatus::Completed);
     assert!(ld.is_all_finite());
 
     // Directed graph with reciprocal edges
-    let gdir = CsrGraph::<f64>::from_edges(
+    let gdir = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 0)],
         Some(&[1.0, 2.0, 1.5, 1.0, 1.0]),

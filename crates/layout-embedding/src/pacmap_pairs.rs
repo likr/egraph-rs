@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, DeterministicRng, VisitStamp};
+use egraph_core::{DeterministicRng, Graph, VisitStamp};
 
 use crate::sampling_utils::has_common_neighbor_non_hub;
 
@@ -46,7 +46,7 @@ pub(crate) struct PacmapTierPairs {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn collect_pacmap_tier_pairs(
-    sym_graph: &CsrGraph<f64>,
+    sym_graph: &Graph<f64>,
     adj_indptr: &[u32],
     weighted_rows: Option<&[Vec<(f64, u32)>]>,
     lm_table: &LandmarkTable<'_>,

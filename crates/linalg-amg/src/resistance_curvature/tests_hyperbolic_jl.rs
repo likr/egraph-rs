@@ -1,13 +1,13 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::*;
 use crate::amg_pcg::AmgPcgConfig;
 
 /// Builds a finite `{3, 7}` hyperbolic triangulation ball of `layers` rings around vertex `0`.
 /// For `layers = 5`, this produces `N = 617` vertices and `M = 1463` edges.
-fn make_hyperbolic_3_7_tessellation(layers: usize) -> CsrGraph<f64> {
+fn make_hyperbolic_3_7_tessellation(layers: usize) -> Graph<f64> {
     if layers == 0 {
-        return CsrGraph::from_edges(1, &[], None, false, false).unwrap();
+        return Graph::from_edges(1, &[], None, false, false).unwrap();
     }
     let mut edges: Vec<(u32, u32)> = Vec::new();
     let mut next_id = 1u32;
@@ -47,13 +47,13 @@ fn make_hyperbolic_3_7_tessellation(layers: usize) -> CsrGraph<f64> {
         ring = next_ring;
     }
 
-    CsrGraph::from_edges(next_id as usize, &edges, None, false, true).unwrap()
+    Graph::from_edges(next_id as usize, &edges, None, false, true).unwrap()
 }
 
 /// Builds a hyperbolic fan mesh with `sectors` branches of `branching`-ary expansion over `depth`
 /// concentric ring layers (`N = 1 + sectors * (branching^depth - 1) / (branching - 1)`,
 /// `M = 2 * N - 2`).
-fn make_hyperbolic_fan_mesh(sectors: usize, branching: usize, depth: usize) -> CsrGraph<f64> {
+fn make_hyperbolic_fan_mesh(sectors: usize, branching: usize, depth: usize) -> Graph<f64> {
     let mut edges: Vec<(u32, u32)> = Vec::new();
     let mut next_id = 1u32;
     let mut layer: Vec<u32> = Vec::with_capacity(sectors);
@@ -83,10 +83,10 @@ fn make_hyperbolic_fan_mesh(sectors: usize, branching: usize, depth: usize) -> C
         layer = next_layer;
     }
 
-    CsrGraph::from_edges(next_id as usize, &edges, None, false, true).unwrap()
+    Graph::from_edges(next_id as usize, &edges, None, false, true).unwrap()
 }
 
-fn make_open_grid(rows: usize, cols: usize, triangulated: bool) -> CsrGraph<f64> {
+fn make_open_grid(rows: usize, cols: usize, triangulated: bool) -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -102,7 +102,7 @@ fn make_open_grid(rows: usize, cols: usize, triangulated: bool) -> CsrGraph<f64>
             }
         }
     }
-    CsrGraph::from_edges(rows * cols, &edges, None, false, false).unwrap()
+    Graph::from_edges(rows * cols, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -255,8 +255,7 @@ fn test_open_24x24_quad_uv_sphere_and_per_component_foster_normalization() {
         }
     }
     let uv_sphere =
-        CsrGraph::<f64>::from_edges(2 + lat_rings * lon_segs, &uv_edges, None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(2 + lat_rings * lon_segs, &uv_edges, None, false, false).unwrap();
     assert_eq!(uv_sphere.num_nodes(), 326);
     assert_eq!(uv_sphere.num_edges(), 666);
     for seed in 40..=47u64 {
@@ -287,7 +286,7 @@ fn test_open_24x24_quad_uv_sphere_and_per_component_foster_normalization() {
             multi_edges.push((u, v));
         }
     }
-    let g_multi = CsrGraph::<f64>::from_edges(289, &multi_edges, None, false, false).unwrap();
+    let g_multi = Graph::<f64>::from_edges(289, &multi_edges, None, false, false).unwrap();
     let raw_er = compute_effective_resistances(&g_multi, &default_cfg.resistance).unwrap();
     assert!(!raw_er.used_exact);
     assert_eq!(raw_er.num_components, 5);

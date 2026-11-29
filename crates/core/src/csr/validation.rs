@@ -38,7 +38,7 @@ pub(super) fn validate_csr_topology(indptr: &[u32], indices: &[u32]) -> CoreResu
             return Err(CoreError::index_out_of_bounds(
                 v as usize,
                 num_nodes,
-                "CsrGraph::indices",
+                "Graph::indices",
             ));
         }
     }
@@ -56,11 +56,11 @@ pub(super) fn validate_csr_structure<W: Scalar>(
             return Err(CoreError::dimension_mismatch(
                 indices.len(),
                 w.len(),
-                "CsrGraph::weights",
+                "Graph::weights",
             ));
         }
         if w.iter().any(|val| !val.is_finite()) {
-            return Err(CoreError::non_finite("CsrGraph::weights"));
+            return Err(CoreError::non_finite("Graph::weights"));
         }
     }
     Ok(num_nodes)
@@ -79,11 +79,11 @@ pub(super) fn validate_edge_inputs<W: Scalar>(
             return Err(CoreError::dimension_mismatch(
                 num_edges,
                 w.len(),
-                "CsrGraph::weights",
+                "Graph::weights",
             ));
         }
         if w.iter().any(|val| !val.is_finite()) {
-            return Err(CoreError::non_finite("CsrGraph::weights"));
+            return Err(CoreError::non_finite("Graph::weights"));
         }
     }
     Ok(())

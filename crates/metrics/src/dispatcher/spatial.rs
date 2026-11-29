@@ -1,7 +1,7 @@
 use std::any::Any;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, Layout2d, Layout3d,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Graph, Layout2d, Layout3d,
     LayoutNd, ManifoldLayout2d, MetricSpace, Scalar,
 };
 use egraph_metrics_geometry::{
@@ -104,7 +104,7 @@ pub(super) fn try_build_spatial_index<S: Scalar>(
 
 #[inline]
 fn degeneracy_scalar<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     deg: egraph_metrics_geometry::LayoutDegeneracy,
 ) -> f64 {
@@ -120,7 +120,7 @@ fn degeneracy_scalar<W, L: MetricSpace + 'static>(
 }
 
 fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &E,
     index: &dyn NearestNeighborIndex,
     flags: &RequestedFlags,
@@ -179,7 +179,7 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
 }
 
 fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     flags: &RequestedFlags,
     config: &MetricConfig,
@@ -230,7 +230,7 @@ fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
 }
 
 pub(super) fn evaluate_spatial_and_degeneracy_targets<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     space: &SpaceClass<'_, L::Scalar>,
     spatial_index: Option<&dyn NearestNeighborIndex>,
@@ -261,9 +261,9 @@ pub(super) fn evaluate_spatial_and_degeneracy_targets<W, L: MetricSpace + 'stati
     evaluate_metric_spatial_targets(graph, layout, flags, config, report)
 }
 
-/// Evaluates unweighted BFS geodesic distortion for `CsrGraph<W>` without `W: Scalar`.
+/// Evaluates unweighted BFS geodesic distortion for `Graph<W>` without `W: Scalar`.
 pub(super) fn geodesic_distortion_unweighted<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     if graph.is_weighted() {

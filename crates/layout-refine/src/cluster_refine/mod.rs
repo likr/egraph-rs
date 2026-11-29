@@ -24,9 +24,7 @@ mod tests;
 pub use config::{ClusterRefineConfig, ClusterRefineMethod};
 
 use egraph_clustering::{KMeansConfig, kmeans_plus_plus};
-use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus,
-};
+use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus};
 use geometry::{
     GEOM_EPS, canonicalize_labels, compute_cluster_centroids, compute_hac_step_scale,
     deterministic_unit_vector, extract_unique_undirected_edges, voronoi_cell_exit,
@@ -65,7 +63,7 @@ impl<S: Scalar> ClusterRefineSolver<S> {
     /// Constructs a [`ClusterRefineSolver`] with graph topology for computing mean edge length
     /// $\ell$ during [`ClusterRefineMethod::Hac`] shifts.
     pub fn from_graph<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         config: ClusterRefineConfig,
     ) -> CoreResult<Self> {
@@ -339,7 +337,7 @@ impl<S: Scalar> IterativeSolver for ClusterRefineSolver<S> {
 pub fn refine_cluster_layout<S: Scalar, W>(
     layout: &mut Layout2d<S>,
     labels: &[u32],
-    graph: Option<&CsrGraph<W>>,
+    graph: Option<&Graph<W>>,
     config: &ClusterRefineConfig,
 ) -> CoreResult<usize> {
     let mut solver = match graph {

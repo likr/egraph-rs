@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d};
 
 use super::sampled::select_degree_stratified_pivots;
 use super::*;
@@ -16,17 +16,17 @@ fn random_layout(n: usize, seed: u64, scale: f64) -> Layout2d<f64> {
     Layout2d::from_xy(x, y).unwrap()
 }
 
-fn make_path(n: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
+fn make_path(n: usize) -> (Graph<f64>, Layout2d<f64>) {
     let edges: Vec<(u32, u32)> = (0..n - 1).map(|i| (i as u32, (i + 1) as u32)).collect();
-    let g = CsrGraph::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::from_edges(n, &edges, None, false, false).unwrap();
     let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
     let y = vec![0.0; n];
     (g, Layout2d::from_xy(x, y).unwrap())
 }
 
-fn make_cycle(n: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
+fn make_cycle(n: usize) -> (Graph<f64>, Layout2d<f64>) {
     let edges: Vec<(u32, u32)> = (0..n).map(|i| (i as u32, ((i + 1) % n) as u32)).collect();
-    let g = CsrGraph::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::from_edges(n, &edges, None, false, false).unwrap();
     let x: Vec<f64> = (0..n)
         .map(|i| (i as f64 * std::f64::consts::TAU / n as f64).cos())
         .collect();
@@ -36,7 +36,7 @@ fn make_cycle(n: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
     (g, Layout2d::from_xy(x, y).unwrap())
 }
 
-fn make_grid(rows: usize, cols: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
+fn make_grid(rows: usize, cols: usize) -> (Graph<f64>, Layout2d<f64>) {
     let n = rows * cols;
     let mut edges = Vec::new();
     let mut x = Vec::with_capacity(n);
@@ -54,11 +54,11 @@ fn make_grid(rows: usize, cols: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
             }
         }
     }
-    let g = CsrGraph::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::from_edges(n, &edges, None, false, false).unwrap();
     (g, Layout2d::from_xy(x, y).unwrap())
 }
 
-fn make_barbell(clique_size: usize, bridge_len: usize) -> (CsrGraph<f64>, Layout2d<f64>) {
+fn make_barbell(clique_size: usize, bridge_len: usize) -> (Graph<f64>, Layout2d<f64>) {
     let n = 2 * clique_size + bridge_len;
     let mut edges = Vec::new();
     for i in 0..clique_size {
@@ -80,7 +80,7 @@ fn make_barbell(clique_size: usize, bridge_len: usize) -> (CsrGraph<f64>, Layout
     }
     edges.push((prev, offset as u32));
 
-    let g = CsrGraph::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::from_edges(n, &edges, None, false, false).unwrap();
     let mut x = Vec::with_capacity(n);
     let mut y = Vec::with_capacity(n);
     let radius = 0.6;
@@ -102,7 +102,7 @@ fn make_barbell(clique_size: usize, bridge_len: usize) -> (CsrGraph<f64>, Layout
     (g, Layout2d::from_xy(x, y).unwrap())
 }
 
-fn make_karate() -> (CsrGraph<f64>, Layout2d<f64>) {
+fn make_karate() -> (Graph<f64>, Layout2d<f64>) {
     const KARATE_EDGES: &[(u32, u32)] = &[
         (1, 0),
         (1, 2),
@@ -184,7 +184,7 @@ fn make_karate() -> (CsrGraph<f64>, Layout2d<f64>) {
         (22, 33),
     ];
     let n = 34usize;
-    let g = CsrGraph::from_edges(n, KARATE_EDGES, None, false, true).unwrap();
+    let g = Graph::from_edges(n, KARATE_EDGES, None, false, true).unwrap();
     let apsp = all_pairs_bfs(&g, 1.0).unwrap();
     // Deterministic stress-SGD embedding from circular initialization.
     let mut xs: Vec<f64> = (0..n)
@@ -221,8 +221,8 @@ fn make_karate() -> (CsrGraph<f64>, Layout2d<f64>) {
 
 #[test]
 fn test_bfs_scratch_reuse_and_apsp() {
-    let g = CsrGraph::<f64>::from_edges(6, &[(0, 1), (1, 2), (2, 3), (4, 5)], None, false, false)
-        .unwrap();
+    let g =
+        Graph::<f64>::from_edges(6, &[(0, 1), (1, 2), (2, 3), (4, 5)], None, false, false).unwrap();
     let mut scratch = BfsScratch::new(6);
     let d0 = bfs_single_source(&g, 0, 2.0, &mut scratch)
         .unwrap()
@@ -260,7 +260,7 @@ fn test_bfs_scratch_reuse_and_apsp() {
 
 #[test]
 fn test_scale_invariance_and_zero_inversion_against_random() {
-    let fixtures: Vec<(&str, CsrGraph<f64>, Layout2d<f64>)> = vec![
+    let fixtures: Vec<(&str, Graph<f64>, Layout2d<f64>)> = vec![
         {
             let (g, l) = make_path(16);
             ("path", g, l)
@@ -340,7 +340,7 @@ fn test_sns_degeneracies_and_error_cases() {
     assert!(eval.raw_stress.is_finite());
 
     // Edgeless graph -> no positive-distance pairs -> 0.0.
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     assert_eq!(
         scale_normalized_stress(&edgeless, &Layout2d::<f64>::zeros(4)).unwrap(),
         0.0
@@ -403,7 +403,7 @@ fn test_degree_stratified_pivot_coverage_and_exact_parity() {
     edges.push((5, 85));
     // Nodes 100..140 remain isolated (deg == 0).
     let n = 140usize;
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
 
     let pivots = select_degree_stratified_pivots(&g, 20, 42);
     assert_eq!(pivots.len(), 20);

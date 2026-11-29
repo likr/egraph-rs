@@ -1,9 +1,9 @@
 mod backends_and_normalization;
 mod overlap_and_scaling;
 
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
-pub(super) fn make_three_cluster_chain(big_size: usize) -> CsrGraph<f64> {
+pub(super) fn make_three_cluster_chain(big_size: usize) -> Graph<f64> {
     // Cluster A: 6-clique {0..6}, Cluster B: big_size-clique {6..6+big_size},
     // Cluster C: 6-clique {6+big_size..12+big_size}, linked only by A-B and B-C bridges.
     let small = 6usize;
@@ -27,7 +27,7 @@ pub(super) fn make_three_cluster_chain(big_size: usize) -> CsrGraph<f64> {
     }
     edges.push(((small - 1) as u32, small as u32));
     edges.push(((small + big_size - 1) as u32, c0 as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 pub(super) fn make_unequal_clusters_graph(
@@ -36,7 +36,7 @@ pub(super) fn make_unequal_clusters_graph(
     n_small: usize,
     small_size: usize,
     topology: &str,
-) -> CsrGraph<f64> {
+) -> Graph<f64> {
     let mut offsets = Vec::with_capacity(n_big + n_small);
     let mut cur = 0usize;
     for _ in 0..n_big {
@@ -106,5 +106,5 @@ pub(super) fn make_unequal_clusters_graph(
         "disconnected" => {}
         other => panic!("unknown topology: {other}"),
     }
-    CsrGraph::from_edges(n_total, &edges, None, false, false).unwrap()
+    Graph::from_edges(n_total, &edges, None, false, false).unwrap()
 }

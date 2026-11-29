@@ -1,10 +1,10 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 /// Extracts canonical sorted loopless undirected edges `(edges_u, edges_v, edges_w)` and
-/// per-vertex degrees from a weighted or unweighted [`CsrGraph<W>`].
+/// per-vertex degrees from a weighted or unweighted [`Graph<W>`].
 #[allow(clippy::type_complexity)]
 pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     context: &'static str,
 ) -> CoreResult<(usize, Vec<u32>, Vec<u32>, Vec<f64>, Vec<usize>)> {
     let n = graph.num_nodes();
@@ -89,10 +89,10 @@ pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
 }
 
 /// Extracts canonical loopless undirected edges with unit weights (`1.0`), ignoring any stored
-/// edge weights so `CsrGraph<()>` and arbitrary `W` types are supported without `W: Scalar`.
+/// edge weights so `Graph<()>` and arbitrary `W` types are supported without `W: Scalar`.
 #[allow(clippy::type_complexity)]
 pub(crate) fn extract_canonical_undirected_unweighted_edges<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<(usize, Vec<u32>, Vec<u32>, Vec<f64>, Vec<usize>)> {
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {

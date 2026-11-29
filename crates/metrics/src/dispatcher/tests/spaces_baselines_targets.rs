@@ -5,7 +5,7 @@ use crate::{
     sepme_gong, sepme_knng, sepme_rng, silhouette_score,
 };
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
+    CoreError, CoreResult, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
     ManifoldLayout2d, MetricSpace, Scalar,
 };
 
@@ -36,8 +36,8 @@ fn baseline_test_cfg() -> MetricConfig {
         .with_baseline_config(ClusterBaselineConfig::new())
 }
 
-fn make_sample_graph_6() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(
+fn make_sample_graph_6() -> Graph<f64> {
+    Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (2, 3)],
         None,
@@ -48,7 +48,7 @@ fn make_sample_graph_6() -> CsrGraph<f64> {
 }
 
 fn assert_general_baseline_parity<L: MetricSpace + 'static>(
-    g: &CsrGraph<f64>,
+    g: &Graph<f64>,
     layout: &L,
     labels: &[u32],
     cfg: &MetricConfig,

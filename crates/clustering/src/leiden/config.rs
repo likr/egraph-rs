@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
 
@@ -207,13 +207,13 @@ impl Leiden {
     }
 
     /// Runs Leiden community detection and returns the specialized [`LeidenResult`].
-    pub fn run<W: Scalar>(&self, graph: &CsrGraph<W>) -> CoreResult<LeidenResult> {
+    pub fn run<W: Scalar>(&self, graph: &Graph<W>) -> CoreResult<LeidenResult> {
         leiden(graph, &self.config)
     }
 }
 
 impl<W: Scalar> CommunityDetector<W> for Leiden {
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         self.run(graph).map(Into::into)
     }
 }

@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar};
+use egraph_core::{CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, Scalar};
 use egraph_layout_force::{
     ForceBackend, FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver, YifanHuConfig,
     YifanHuSolver,
@@ -117,10 +117,10 @@ pub(super) fn canonical_cluster_groups(
 }
 
 pub(super) fn build_unweighted_induced_subgraph<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     nodes: &[u32],
     remap: &mut [u32],
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     for (local_idx, &old_u) in nodes.iter().enumerate() {
         remap[old_u as usize] = local_idx as u32;
     }
@@ -138,11 +138,11 @@ pub(super) fn build_unweighted_induced_subgraph<W>(
     for &old_u in nodes {
         remap[old_u as usize] = u32::MAX;
     }
-    CsrGraph::<f64>::from_unweighted_edges(nodes.len(), &sub_edges, directed, true)
+    Graph::<f64>::from_unweighted_edges(nodes.len(), &sub_edges, directed, true)
 }
 
 pub(super) fn build_intra_solver<W: EdgeWeight>(
-    sub_g: &CsrGraph<W>,
+    sub_g: &Graph<W>,
     m: usize,
     has_edges: bool,
     cluster_idx: usize,

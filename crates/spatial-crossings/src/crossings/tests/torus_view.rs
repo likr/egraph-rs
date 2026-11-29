@@ -1,8 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, Layout2d, ManifoldKind, ManifoldLayout2d,
-};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, ManifoldKind, ManifoldLayout2d};
 
 use super::super::{
     CrossingPair, CrossingSummary, SweepLineCrossings, TorusCrossing, TorusLayoutView, TorusView,
@@ -25,7 +23,7 @@ fn test_torus_view_validation_and_extents() {
     assert_eq!(view.torus_layout().unwrap().len(), 4);
 
     // Physical crossing angle matches ManifoldLayout2d with (2.0, 1.0) extents.
-    let g = CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
     let crossings = torus_crossing_edges(&g, &view).unwrap();
     assert_eq!(crossings.len(), 1);
     assert!((crossings[0].cos_sq - 0.36).abs() < 1e-12);
@@ -80,9 +78,9 @@ fn test_torus_view_validation_and_extents() {
 #[test]
 fn test_unweighted_csr_unit_weight_and_clone_crossing_structs() {
     let edges = [(0, 1), (2, 3)];
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
 
-    // 1. Euclidean SweepLineCrossings and sampling with CsrGraph<()>.
+    // 1. Euclidean SweepLineCrossings and sampling with Graph<()>.
     let euc = Layout2d::from_xy(vec![-1.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, -1.0, 1.0]).unwrap();
     assert_eq!(SweepLineCrossings::count(&g_unit, &euc).unwrap(), 1);
 
@@ -101,7 +99,7 @@ fn test_unweighted_csr_unit_weight_and_clone_crossing_structs() {
     let sampled = sampled_crossing_number(&g_unit, &euc, 10, &mut rng).unwrap();
     assert_eq!(sampled, 1.0);
 
-    // 2. Torus crossing functions with CsrGraph<()> and TorusView<f32>.
+    // 2. Torus crossing functions with Graph<()> and TorusView<f32>.
     let tor_layout32 =
         Layout2d::<f32>::from_xy(vec![0.9, 0.1, 0.9, 0.1], vec![0.1, 0.9, 0.9, 0.1]).unwrap();
     let tor_view32 = TorusView::new(&tor_layout32, 1.5, 1.5).unwrap();
@@ -121,7 +119,7 @@ fn test_unweighted_csr_unit_weight_and_clone_crossing_structs() {
             .is_empty()
     );
 
-    // 3. Spherical & Hyperbolic crossing functions with CsrGraph<()>.
+    // 3. Spherical & Hyperbolic crossing functions with Graph<()>.
     let sph = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Spherical,
         vec![0.0, 1.0, 0.5, 0.5],

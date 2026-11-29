@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph};
 use egraph_linalg::LinearOperator;
 
 use crate::amg_pcg::AmgPcgSolver;
@@ -14,7 +14,7 @@ pub fn compute_effective_resistances_with_operator<
     W: EdgeWeight,
     O: LinearOperator<f64> + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     solver: &AmgPcgSolver,
     op: &mut O,
     config: &EffectiveResistanceConfig,

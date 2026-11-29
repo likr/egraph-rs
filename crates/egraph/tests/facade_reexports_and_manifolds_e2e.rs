@@ -5,7 +5,7 @@
 use egraph::prelude::*;
 
 #[cfg(feature = "layout")]
-fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_csr(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -19,7 +19,7 @@ fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[cfg(all(feature = "layout", feature = "metrics", feature = "spatial"))]

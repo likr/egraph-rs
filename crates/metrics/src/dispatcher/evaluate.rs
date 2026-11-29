@@ -1,6 +1,6 @@
 use std::any::Any;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, ManifoldKind, MetricSpace, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, ManifoldKind, MetricSpace, Scalar};
 use egraph_metrics_cluster::{adjusted_patch_nig, cluster_area_faithfulness_with_weights};
 use egraph_metrics_geometry::{
     angular_resolution, aspect_ratio, crossing_angle_from_pairs, crossing_edges,
@@ -33,7 +33,7 @@ use super::spatial::{
 /// narrower geometry (such as 2D-only crossing/area metrics, `Torus2d` crossings, or
 /// `ManifoldLayout2d` geodesic distortion).
 pub fn evaluate_metrics<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     targets: &[MetricTarget],
     config: &MetricConfig,
@@ -46,7 +46,7 @@ pub fn evaluate_metrics<W: 'static, L: MetricSpace + 'static>(
 /// (required when [`MetricTarget::AdjustedPatchNig`], [`MetricTarget::ClusterAreaFaithfulness`],
 /// or labeled `eval-baselines` targets are requested).
 pub fn evaluate_metrics_with_communities<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     targets: &[MetricTarget],
     config: &MetricConfig,
@@ -60,7 +60,7 @@ pub fn evaluate_metrics_with_communities<W: 'static, L: MetricSpace + 'static>(
 /// optional positive finite G-CAF target weights (`node_weights` or `cluster_weights`,
 /// mutually exclusive, evaluated lazily when [`MetricTarget::ClusterAreaFaithfulness`] is requested).
 pub fn evaluate_metrics_with_community_weights<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     targets: &[MetricTarget],
     config: &MetricConfig,
@@ -79,7 +79,7 @@ pub fn evaluate_metrics_with_community_weights<W: 'static, L: MetricSpace + 'sta
 /// (`labels`, `node_weights`, `cluster_weights`, `original_layout`, `sprawlter_extents`),
 /// validating inputs lazily per requested target.
 pub fn evaluate_metrics_with_inputs<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     targets: &[MetricTarget],
     config: &MetricConfig,
@@ -295,7 +295,7 @@ fn first_2d_only_target(flags: &RequestedFlags) -> Option<&'static str> {
 }
 
 fn evaluate_2d_crossings_and_geometry<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<L::Scalar>,
     flags: &RequestedFlags,
     config: &MetricConfig,
@@ -404,7 +404,7 @@ fn evaluate_2d_crossings_and_geometry<W, L: MetricSpace + 'static>(
 }
 
 fn eval_angular_resolution<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     space: &SpaceClass<'_, S>,
 ) -> CoreResult<f64> {
     match space {
@@ -419,29 +419,29 @@ fn eval_angular_resolution<W, S: Scalar>(
 }
 
 fn eval_geodesic_distortion<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     let any_g: &dyn Any = graph;
-    if let Some(g64) = any_g.downcast_ref::<CsrGraph<f64>>() {
+    if let Some(g64) = any_g.downcast_ref::<Graph<f64>>() {
         return geodesic_distortion(g64, layout);
     }
-    if let Some(g32) = any_g.downcast_ref::<CsrGraph<f32>>() {
+    if let Some(g32) = any_g.downcast_ref::<Graph<f32>>() {
         return geodesic_distortion(g32, layout);
     }
     geodesic_distortion_unweighted(graph, layout)
 }
 
 fn eval_ideal_edge_lengths<W: 'static, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     unit_edge_length: f64,
 ) -> CoreResult<f64> {
     let any_g: &dyn Any = graph;
-    if let Some(g64) = any_g.downcast_ref::<CsrGraph<f64>>() {
+    if let Some(g64) = any_g.downcast_ref::<Graph<f64>>() {
         return ideal_edge_lengths_scaled(g64, layout, unit_edge_length);
     }
-    if let Some(g32) = any_g.downcast_ref::<CsrGraph<f32>>() {
+    if let Some(g32) = any_g.downcast_ref::<Graph<f32>>() {
         return ideal_edge_lengths_scaled(g32, layout, unit_edge_length);
     }
     if graph.is_weighted() {

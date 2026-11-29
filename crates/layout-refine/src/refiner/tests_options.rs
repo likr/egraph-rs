@@ -79,7 +79,7 @@ fn test_refiner_w_anchor2_and_hub_fallback() {
     let mut edges: Vec<(u32, u32)> = (1..n_star as u32).map(|v| (0, v)).collect();
     edges.extend([(399, 400), (400, 401), (401, 402)]);
     let n_hub = 403usize;
-    let g_hub = CsrGraph::<()>::from_unweighted_edges(n_hub, &edges, false, false).unwrap();
+    let g_hub = Graph::<()>::from_unweighted_edges(n_hub, &edges, false, false).unwrap();
     let mut hxs = vec![0.0_f64; n_hub];
     let mut hys = vec![0.0_f64; n_hub];
     for i in 1..n_star {

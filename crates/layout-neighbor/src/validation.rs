@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph};
+use egraph_core::{CoreError, CoreResult, Graph};
 use egraph_neighborhood::{
     DogVaradhanLandmarks, Sparse12HopPairs, SparseProbabilities, extract_sparse_1hop_2hop_pairs,
 };
@@ -72,7 +72,7 @@ pub(crate) fn validate_sparse_probabilities(probs: &SparseProbabilities) -> Core
 }
 
 pub(crate) fn compute_12hop_alt_distances<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     landmarks: &DogVaradhanLandmarks,
     max_2hop_per_node: usize,
     seed: u64,

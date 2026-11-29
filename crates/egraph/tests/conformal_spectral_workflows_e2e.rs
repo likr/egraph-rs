@@ -1,8 +1,6 @@
 #![cfg(all(feature = "linalg", feature = "layout", feature = "neighborhood"))]
 
-use egraph::core::{
-    CoreResult, CsrGraph, IterativeSolver, Layout2d, LayoutGenerator, SolverStatus,
-};
+use egraph::core::{CoreResult, Graph, IterativeSolver, Layout2d, LayoutGenerator, SolverStatus};
 use egraph::layout::{
     FieldRepulsionKernel, FitFft, ForceAtlas2Config, ForceAtlas2Solver, GraphCneConfig,
     GraphCneSolver, IbUmapConfig, IbUmapHubDamping, IbUmapSolver, MetricAnchorWeighting,
@@ -18,7 +16,7 @@ use egraph::linalg::{
 };
 use egraph::neighborhood::graph_12hop_row_normalized_probabilities;
 
-fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid_unit(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -32,12 +30,12 @@ fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
 #[test]
 fn facade_end_to_end_u32_pivots_amg_eigen_edge_weight_and_conformal_tsnet() -> CoreResult<()> {
-    let g = make_grid_unit(8, 5); // 40 nodes, CsrGraph<()>
+    let g = make_grid_unit(8, 5); // 40 nodes, Graph<()>
     let n = g.num_nodes();
 
     // 1) Shared u32 BFS pivots -> PivotMds::from_pivot_distances_u32 + generate_with_report (rho_2D)
@@ -130,7 +128,7 @@ fn facade_end_to_end_u32_pivots_amg_eigen_edge_weight_and_conformal_tsnet() -> C
     .generate()?;
     assert!(rd_layout.is_all_finite());
 
-    // 3) Unified CsrGraph<()> across embedding, force, stress, and sgd2 solvers.
+    // 3) Unified Graph<()> across embedding, force, stress, and sgd2 solvers.
     let mut l_fa2 = init_layout.clone();
     ForceAtlas2Solver::<Layout2d<f64>>::new(&g, ForceAtlas2Config::new().with_iterations(3))?
         .run(&mut l_fa2)?;
@@ -210,8 +208,7 @@ fn facade_unit_edge_weight_multilevel_and_pacmap_backbone() -> CoreResult<()> {
     let g_unit = make_grid_unit(6, 5);
     let edges: Vec<(u32, u32)> = g_unit.canonical_undirected_edges();
     let unit_w = vec![1.0_f64; edges.len()];
-    let g_f64 =
-        CsrGraph::<f64>::from_edges(g_unit.num_nodes(), &edges, Some(&unit_w), false, false)?;
+    let g_f64 = Graph::<f64>::from_edges(g_unit.num_nodes(), &edges, Some(&unit_w), false, false)?;
 
     let cb_cfg = CoarseBackboneConfig::new().with_seed(42);
     let r_unit = CoarseBackbone::<f64, ()>::from_config(&g_unit, cb_cfg.clone()).generate()?;
@@ -248,7 +245,7 @@ fn facade_unit_edge_weight_sfc_and_composite_baselines() -> CoreResult<()> {
     let n = g_unit.num_nodes();
     let edges = g_unit.canonical_undirected_edges();
     let unit_w = vec![1.0_f64; edges.len()];
-    let g_f64 = CsrGraph::<f64>::from_edges(n, &edges, Some(&unit_w), false, false)?;
+    let g_f64 = Graph::<f64>::from_edges(n, &edges, Some(&unit_w), false, false)?;
 
     // SfcLayout
     let sfc_cfg = SfcConfig::new().with_seed(7);

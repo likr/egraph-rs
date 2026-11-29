@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::csr::CsrGraph;
+use crate::csr::Graph;
 use crate::error::CoreResult;
 use crate::layout::Layout2d;
 use crate::scalar::Scalar;
@@ -18,7 +18,7 @@ struct SymLaplacianCsr {
 }
 
 impl SymLaplacianCsr {
-    fn from_graph<W: Scalar>(graph: &CsrGraph<W>) -> Self {
+    fn from_graph<W: Scalar>(graph: &Graph<W>) -> Self {
         let n = graph.num_nodes();
         if n == 0 {
             return Self {
@@ -148,10 +148,7 @@ impl<S: Scalar> ManifoldLayout2d<S> {
     /// modes exist) using dense cyclic Jacobi for small graphs (`n <= 48`) and block thick-restart
     /// Lanczos for larger graphs, then maps each vertex to
     /// `((atan2(v1, v0) / TAU).rem_euclid(1.0), (atan2(v3, v2) / TAU).rem_euclid(1.0))` in `[0, 1)^2`.
-    pub fn torus_spectral_phase_init<W: Scalar>(
-        graph: &CsrGraph<W>,
-        seed: u64,
-    ) -> CoreResult<Self> {
+    pub fn torus_spectral_phase_init<W: Scalar>(graph: &Graph<W>, seed: u64) -> CoreResult<Self> {
         let n = graph.num_nodes();
         if n <= 1 {
             return Ok(Self::zeros(ManifoldKind::Torus2d, n));

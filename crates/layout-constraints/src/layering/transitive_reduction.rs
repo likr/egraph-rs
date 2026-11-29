@@ -1,13 +1,13 @@
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar, VisitStamp};
 
 fn compute_transitive_reduction_positions<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<Vec<(u32, u32, usize)>> {
     if !graph.is_directed() {
         return Err(CoreError::unsupported(
-            "transitive_reduction requires a directed CsrGraph",
+            "transitive_reduction requires a directed Graph",
         ));
     }
     let n = graph.num_nodes();
@@ -114,27 +114,25 @@ fn compute_transitive_reduction_positions<W>(
     Ok(retained)
 }
 
-/// Computes the exact unweighted transitive reduction of a directed acyclic [`CsrGraph<W>`].
+/// Computes the exact unweighted transitive reduction of a directed acyclic [`Graph<W>`].
 ///
 /// Retains every directed edge `(u, v)` for which no directed path $u \leadsto w \to v$ of
-/// length $\ge 2$ exists, preserving `num_nodes` and returning [`CsrGraph<()>`]. Rejects
+/// length $\ge 2$ exists, preserving `num_nodes` and returning [`Graph<()>`]. Rejects
 /// undirected graphs with [`CoreError::UnsupportedOperation`] and cyclic graphs with
 /// [`CoreError::InvalidInput`].
-pub fn transitive_reduction<W>(graph: &CsrGraph<W>) -> CoreResult<CsrGraph<()>> {
+pub fn transitive_reduction<W>(graph: &Graph<W>) -> CoreResult<Graph<()>> {
     let retained = compute_transitive_reduction_positions(graph)?;
     let reduced_edges: Vec<(u32, u32)> = retained.into_iter().map(|(u, v, _)| (u, v)).collect();
-    CsrGraph::from_unweighted_edges(graph.num_nodes(), &reduced_edges, true, false)
+    Graph::from_unweighted_edges(graph.num_nodes(), &reduced_edges, true, false)
 }
 
-/// Computes the exact transitive reduction of a directed acyclic [`CsrGraph<W>`], preserving
+/// Computes the exact transitive reduction of a directed acyclic [`Graph<W>`], preserving
 /// original edge weights when `graph` is weighted.
 ///
 /// Retains every directed edge `(u, v)` for which no directed path $u \leadsto w \to v$ of
 /// length $\ge 2$ exists. Rejects undirected graphs with [`CoreError::UnsupportedOperation`] and
 /// cyclic graphs with [`CoreError::InvalidInput`].
-pub fn transitive_reduction_weighted<W: Scalar + Copy>(
-    graph: &CsrGraph<W>,
-) -> CoreResult<CsrGraph<W>> {
+pub fn transitive_reduction_weighted<W: Scalar + Copy>(graph: &Graph<W>) -> CoreResult<Graph<W>> {
     let retained = compute_transitive_reduction_positions(graph)?;
     let weights = graph.weights();
     let mut reduced_edges: Vec<(u32, u32)> = Vec::with_capacity(retained.len());
@@ -145,7 +143,7 @@ pub fn transitive_reduction_weighted<W: Scalar + Copy>(
             w_dst.push(w_src[pos]);
         }
     }
-    CsrGraph::from_edges(
+    Graph::from_edges(
         graph.num_nodes(),
         &reduced_edges,
         reduced_weights.as_deref(),
@@ -160,7 +158,7 @@ mod tests {
     use crate::layering::remove_cycles;
     use egraph_core::DeterministicRng;
 
-    fn reachability_matrix<W>(g: &CsrGraph<W>) -> Vec<Vec<bool>> {
+    fn reachability_matrix<W>(g: &Graph<W>) -> Vec<Vec<bool>> {
         let n = g.num_nodes();
         let mut reach = vec![vec![false; n]; n];
         let mut stack = Vec::new();
@@ -187,7 +185,7 @@ mod tests {
     #[test]
     fn test_transitive_reduction_chain_and_diamond_with_weights() {
         // Chain 0 -> 1 -> 2 -> 3 plus shortcuts 0 -> 2, 0 -> 3, 1 -> 3.
-        let g = CsrGraph::<f64>::from_edges(
+        let g = Graph::<f64>::from_edges(
             4,
             &[(0, 1), (1, 2), (2, 3), (0, 2), (0, 3), (1, 3)],
             Some(&[1.5, 2.5, 3.5, 9.0, 9.0, 9.0]),
@@ -196,18 +194,18 @@ mod tests {
         )
         .unwrap();
 
-        let tr_unweighted: CsrGraph<()> = transitive_reduction(&g).unwrap();
+        let tr_unweighted: Graph<()> = transitive_reduction(&g).unwrap();
         assert_eq!(tr_unweighted.num_nodes(), 4);
         assert_eq!(tr_unweighted.edges(), vec![(0, 1), (1, 2), (2, 3)]);
         assert!(!tr_unweighted.is_weighted());
 
-        let tr_weighted: CsrGraph<f64> = transitive_reduction_weighted(&g).unwrap();
+        let tr_weighted: Graph<f64> = transitive_reduction_weighted(&g).unwrap();
         assert_eq!(tr_weighted.num_nodes(), 4);
         assert_eq!(tr_weighted.edges(), vec![(0, 1), (1, 2), (2, 3)]);
         assert_eq!(tr_weighted.weights().unwrap(), &[1.5, 2.5, 3.5]);
 
         // Diamond 0 -> 1 -> 3, 0 -> 2 -> 3, plus transitive shortcut 0 -> 3.
-        let diamond = CsrGraph::<f64>::from_edges(
+        let diamond = Graph::<f64>::from_edges(
             4,
             &[(0, 1), (0, 2), (1, 3), (2, 3), (0, 3)],
             None,
@@ -224,26 +222,26 @@ mod tests {
 
     #[test]
     fn test_transitive_reduction_unweighted_and_remove_cycles_pipeline() {
-        let unweighted = CsrGraph::<()>::from_unweighted_edges(
+        let unweighted = Graph::<()>::from_unweighted_edges(
             4,
             &[(0, 1), (1, 2), (2, 3), (0, 2), (0, 3), (1, 3)],
             true,
             false,
         )
         .unwrap();
-        let reduced_unweighted: CsrGraph<()> = transitive_reduction(&unweighted).unwrap();
+        let reduced_unweighted: Graph<()> = transitive_reduction(&unweighted).unwrap();
         assert_eq!(reduced_unweighted.num_nodes(), 4);
         assert_eq!(reduced_unweighted.edges(), vec![(0, 1), (1, 2), (2, 3)]);
 
-        let cyclic = CsrGraph::<()>::from_unweighted_edges(
+        let cyclic = Graph::<()>::from_unweighted_edges(
             5,
             &[(0, 1), (1, 2), (2, 0), (0, 2), (2, 3), (3, 4), (2, 4)],
             true,
             false,
         )
         .unwrap();
-        let dag: CsrGraph<()> = remove_cycles(&cyclic).unwrap();
-        let reduced_dag: CsrGraph<()> = transitive_reduction(&dag).unwrap();
+        let dag: Graph<()> = remove_cycles(&cyclic).unwrap();
+        let reduced_dag: Graph<()> = transitive_reduction(&dag).unwrap();
         assert_eq!(reachability_matrix(&dag), reachability_matrix(&reduced_dag));
         assert!(reduced_dag.num_edges() <= dag.num_edges());
     }
@@ -264,7 +262,7 @@ mod tests {
                     }
                 }
             }
-            let g = CsrGraph::<f64>::from_edges(n, &edges, Some(&weights), true, false).unwrap();
+            let g = Graph::<f64>::from_edges(n, &edges, Some(&weights), true, false).unwrap();
             let tr = transitive_reduction(&g).unwrap();
             let tr_w = transitive_reduction_weighted(&g).unwrap();
             assert_eq!(tr.edges(), tr_w.edges());
@@ -284,7 +282,7 @@ mod tests {
                 let pruned_edges: Vec<(u32, u32)> =
                     tr_edges.iter().copied().filter(|&e| e != (u, v)).collect();
                 let pruned =
-                    CsrGraph::<()>::from_unweighted_edges(n, &pruned_edges, true, false).unwrap();
+                    Graph::<()>::from_unweighted_edges(n, &pruned_edges, true, false).unwrap();
                 assert_ne!(
                     reachability_matrix(&tr),
                     reachability_matrix(&pruned),
@@ -296,28 +294,26 @@ mod tests {
 
     #[test]
     fn test_transitive_reduction_rejects_undirected_cyclic_and_handles_empty() {
-        let undir =
-            CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+        let undir = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
         assert!(matches!(
             transitive_reduction(&undir),
             Err(CoreError::UnsupportedOperation(_))
         ));
 
         let cyclic =
-            CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2), (2, 0)], true, false)
-                .unwrap();
+            Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2), (2, 0)], true, false).unwrap();
         assert!(matches!(
             transitive_reduction(&cyclic),
             Err(CoreError::InvalidInput(_))
         ));
 
-        let empty_unweighted = CsrGraph::<()>::from_unweighted_edges(0, &[], true, false).unwrap();
+        let empty_unweighted = Graph::<()>::from_unweighted_edges(0, &[], true, false).unwrap();
         let tr_empty_unweighted = transitive_reduction(&empty_unweighted).unwrap();
         assert_eq!(tr_empty_unweighted.num_nodes(), 0);
         assert!(!tr_empty_unweighted.is_weighted());
         assert!(tr_empty_unweighted.is_directed());
 
-        let empty_weighted = CsrGraph::<f64>::from_edges(0, &[], Some(&[]), true, false).unwrap();
+        let empty_weighted = Graph::<f64>::from_edges(0, &[], Some(&[]), true, false).unwrap();
         let tr_empty_w = transitive_reduction_weighted(&empty_weighted).unwrap();
         assert_eq!(tr_empty_w.num_nodes(), 0);
         assert!(tr_empty_w.is_weighted());

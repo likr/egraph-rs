@@ -2,9 +2,8 @@ use egraph::prelude::*;
 
 #[test]
 fn core_parity_and_no_default_features_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("valid cycle graph");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("valid cycle graph");
     assert_eq!(graph.edges().len(), 4);
     assert!(graph.has_edge(0, 1));
     assert_eq!(graph.edge_weight(0, 1), None);
@@ -47,9 +46,8 @@ fn spatial_screened_poisson_and_index_smoke() {
 #[cfg(feature = "linalg")]
 #[test]
 fn linalg_primitives_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("graph");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("graph");
     let mut dws = egraph::linalg::DijkstraWorkspace::new(4);
     let d0 = egraph::linalg::dijkstra_single_source(&graph, 0).expect("dijkstra_single_source");
     assert_eq!(d0.len(), 4);
@@ -130,7 +128,7 @@ fn linalg_primitives_smoke() {
 #[cfg(feature = "neighborhood")]
 #[test]
 fn neighborhood_exports_smoke() {
-    let graph = CsrGraph::<f64>::from_edges(
+    let graph = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)],
         None,
@@ -174,9 +172,8 @@ fn neighborhood_exports_smoke() {
 #[cfg(feature = "clustering")]
 #[test]
 fn clustering_result_types_and_traits_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("graph");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("graph");
     let lp: egraph::clustering::LabelPropagationResult = egraph::clustering::label_propagation(
         &graph,
         &egraph::clustering::LabelPropagationConfig::default(),
@@ -254,13 +251,13 @@ fn layout_twin_declutter_and_transitive_reduction_smoke() {
     declutterer.apply(&mut layout).expect("apply");
 
     let dag_unweighted =
-        CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2), (0, 2)], true, false)
+        Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2), (0, 2)], true, false)
             .expect("unweighted dag");
-    let reduced_u: CsrGraph<()> =
+    let reduced_u: Graph<()> =
         egraph::layout::transitive_reduction(&dag_unweighted).expect("transitive_reduction");
     assert_eq!(reduced_u.num_edges(), 2);
 
-    let dag_weighted = CsrGraph::<f64>::from_edges(
+    let dag_weighted = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (0, 2)],
         Some(&[1.5, 2.5, 9.0]),
@@ -268,7 +265,7 @@ fn layout_twin_declutter_and_transitive_reduction_smoke() {
         false,
     )
     .expect("weighted dag");
-    let reduced_w: CsrGraph<f64> = egraph::layout::transitive_reduction_weighted(&dag_weighted)
+    let reduced_w: Graph<f64> = egraph::layout::transitive_reduction_weighted(&dag_weighted)
         .expect("transitive_reduction_weighted");
     assert_eq!(reduced_w.num_edges(), 2);
     assert_eq!(reduced_w.weights().expect("weights"), &[1.5, 2.5]);
@@ -295,8 +292,8 @@ fn layout_twin_declutter_and_transitive_reduction_smoke() {
     );
     assert_eq!(solver.iter_pairs().collect::<Vec<_>>(), recs);
 
-    let path = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false)
-        .expect("path");
+    let path =
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).expect("path");
     let ortmann: egraph::layout::OrtmannSparseProblem<f64> =
         egraph::layout::build_ortmann_sparse_problem(
             &path,
@@ -312,9 +309,8 @@ fn layout_twin_declutter_and_transitive_reduction_smoke() {
 #[cfg(feature = "metrics")]
 #[test]
 fn metrics_exports_and_inputs_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("graph");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("graph");
     let layout = Layout2d::<f64>::from_xy(vec![0.0, 1.0, 0.0, 1.0], vec![0.0, 1.0, 1.0, 0.0])
         .expect("layout");
     let orig = Layout2d::<f64>::init(4, 1, 1.0).expect("orig");

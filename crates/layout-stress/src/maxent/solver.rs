@@ -3,7 +3,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, IterativeSolver, Layout2d,
+    CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, IterativeSolver, Layout2d,
     SolverStatus,
 };
 use egraph_linalg::CsrMatrix;
@@ -58,10 +58,10 @@ pub(super) struct MaxentCoreState {
 /// fails at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_stress::{BarnesHut, MaxentStressConfig, MaxentStressSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _solver = MaxentStressSolver::<LayoutNd<f64>, BarnesHut>::new(
 ///     &g,
 ///     MaxentStressConfig::default(),
@@ -72,10 +72,10 @@ pub(super) struct MaxentCoreState {
 /// [`Exact`](super::Exact):
 ///
 /// ```
-/// use egraph_core::{CsrGraph, IterativeSolver, LayoutNd};
+/// use egraph_core::{Graph, IterativeSolver, LayoutNd};
 /// use egraph_layout_stress::{MaxentStressConfig, MaxentStressSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let mut solver =
 ///     MaxentStressSolver::<LayoutNd<f64>>::new(&g, MaxentStressConfig::default()).unwrap();
 /// let mut layout = LayoutNd::<f64>::zeros(2, 4).unwrap();
@@ -133,24 +133,24 @@ where
     /// weights $w_{ij} = d_{ij}^{-2}$. Zero-weight edges and self-loops are skipped; directed
     /// reciprocal edges are canonicalized using the minimum positive edge length.
     #[inline]
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: MaxentStressConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: MaxentStressConfig) -> CoreResult<Self> {
         Self::from_graph_with_backend(graph, config, B::default())
     }
 
     /// Constructs a [`MaxentStressSolver`] for `graph` using `config` and `B::default()`.
     #[inline]
     pub fn from_graph<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: MaxentStressConfig,
     ) -> CoreResult<Self> {
         Self::from_graph_with_backend(graph, config, B::default())
     }
 
-    /// Constructs a [`MaxentStressSolver`] from an unweighted [`CsrGraph`] (ignoring edge
-    /// weights and accepting `CsrGraph<()>` directly) using `B::default()`.
+    /// Constructs a [`MaxentStressSolver`] from an unweighted [`Graph`] (ignoring edge
+    /// weights and accepting `Graph<()>` directly) using `B::default()`.
     #[inline]
     pub fn from_unweighted_graph<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: MaxentStressConfig,
     ) -> CoreResult<Self> {
         Self::from_unweighted_graph_with_backend(graph, config, B::default())
@@ -165,7 +165,7 @@ where
     /// Constructs a [`MaxentStressSolver`] for `graph` with an explicit repulsion backend.
     #[inline]
     pub fn new_with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: MaxentStressConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -174,7 +174,7 @@ where
 
     /// Constructs a [`MaxentStressSolver`] for `graph` with an explicit repulsion backend.
     pub fn from_graph_with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: MaxentStressConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -205,10 +205,10 @@ where
         Self::build_from_raw_edges(n, raw_edges, config, backend)
     }
 
-    /// Constructs a [`MaxentStressSolver`] from an unweighted [`CsrGraph`] with an explicit
+    /// Constructs a [`MaxentStressSolver`] from an unweighted [`Graph`] with an explicit
     /// repulsion backend.
     pub fn from_unweighted_graph_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: MaxentStressConfig,
         backend: B,
     ) -> CoreResult<Self> {

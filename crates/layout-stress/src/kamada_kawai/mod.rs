@@ -12,7 +12,7 @@ mod tests_nd;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, RiemannianLayout,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, RiemannianLayout,
     SolverStatus,
 };
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
@@ -98,17 +98,17 @@ pub struct KamadaKawaiSolver<L: RiemannianLayout = Layout2d<f64>> {
 }
 
 impl<L: RiemannianLayout> KamadaKawaiSolver<L> {
-    /// Constructs a [`KamadaKawaiSolver`] from a [`CsrGraph`] using [`BfsWorkspace`]
+    /// Constructs a [`KamadaKawaiSolver`] from a [`Graph`] using [`BfsWorkspace`]
     /// (unweighted) or [`DijkstraWorkspace`] (weighted).
     #[inline]
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: KamadaKawaiConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: KamadaKawaiConfig) -> CoreResult<Self> {
         Self::from_graph(graph, config)
     }
 
-    /// Constructs a [`KamadaKawaiSolver`] from a [`CsrGraph`] using [`BfsWorkspace`]
+    /// Constructs a [`KamadaKawaiSolver`] from a [`Graph`] using [`BfsWorkspace`]
     /// (unweighted) or [`DijkstraWorkspace`] (weighted).
     pub fn from_graph<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: KamadaKawaiConfig,
     ) -> CoreResult<Self> {
         config.validate()?;
@@ -150,10 +150,10 @@ impl<L: RiemannianLayout> KamadaKawaiSolver<L> {
         Self::from_distance_matrix(n, &dists_flat, config)
     }
 
-    /// Constructs a [`KamadaKawaiSolver`] from an unweighted [`CsrGraph`] (ignoring edge
-    /// weights and accepting `CsrGraph<()>` directly) via [`BfsWorkspace`].
+    /// Constructs a [`KamadaKawaiSolver`] from an unweighted [`Graph`] (ignoring edge
+    /// weights and accepting `Graph<()>` directly) via [`BfsWorkspace`].
     pub fn from_unweighted_graph<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: KamadaKawaiConfig,
     ) -> CoreResult<Self> {
         config.validate()?;

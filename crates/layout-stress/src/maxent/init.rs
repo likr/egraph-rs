@@ -1,20 +1,20 @@
 use egraph_core::{
-    CoreResult, CsrGraph, DeterministicRng, EuclideanLayout, EuclideanStorageMut, Layout2d,
-    Layout3d, LayoutGenerator, LayoutNd, Scalar,
+    CoreResult, DeterministicRng, EuclideanLayout, EuclideanStorageMut, Graph, Layout2d, Layout3d,
+    LayoutGenerator, LayoutNd, Scalar,
 };
 use egraph_linalg_mds::{Hde, HdeConfig, PivotMds, PivotMdsConfig};
 
 use super::graph_prep::is_layout_collapsed_euclidean;
 use super::solver::MaxentCoreState;
 
-fn build_init_graph(core: &MaxentCoreState) -> CoreResult<CsrGraph<f64>> {
+fn build_init_graph(core: &MaxentCoreState) -> CoreResult<Graph<f64>> {
     let n = core.num_nodes;
     let edge_pairs: Vec<(u32, u32)> = core.edges.iter().map(|e| (e.u, e.v)).collect();
     if core.all_unit_edges {
-        CsrGraph::<f64>::from_unweighted_edges(n, &edge_pairs, false, false)
+        Graph::<f64>::from_unweighted_edges(n, &edge_pairs, false, false)
     } else {
         let edge_dists: Vec<f64> = core.edges.iter().map(|e| e.d).collect();
-        CsrGraph::<f64>::from_edges(n, &edge_pairs, Some(&edge_dists), false, false)
+        Graph::<f64>::from_edges(n, &edge_pairs, Some(&edge_dists), false, false)
     }
 }
 

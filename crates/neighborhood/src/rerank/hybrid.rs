@@ -1,6 +1,6 @@
 //! Hybrid 1+2-hop + 2-stage spectral rerank $k$-NN builder with strict margin separation.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 use egraph_spatial_trees::KdQueryScratch;
 
 use crate::knn::{KnnGraph, KnnStats, extract_1hop_2hop_csr};
@@ -116,7 +116,7 @@ fn apply_margin_gap(d_raw: &mut [f64], d_2hop_max: f64, margin_gap: f64) {
 /// [`egraph_spatial_trees::StaticKdTree`] + full-$D$ reranking, and enforces
 /// $\max(d_{1,2\text{-hop}}) < \min(d_{\text{non-2}})$ when `config.margin_gap > 0.0`.
 pub fn build_hybrid_adaptive_knn<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     coords_row_major: &[f64],
     dim: usize,
     perplexities: &[f64],

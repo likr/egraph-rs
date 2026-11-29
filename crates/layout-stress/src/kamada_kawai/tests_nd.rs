@@ -1,10 +1,10 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, LayoutNd, Scalar, SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, LayoutNd, Scalar, SolverStatus,
 };
 
 use super::{KamadaKawaiConfig, KamadaKawaiSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -18,7 +18,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_nd_layout<S: Scalar>(n: usize, dims: usize, scale: f64, seed: u64) -> LayoutNd<S> {
@@ -131,23 +131,23 @@ fn test_kamada_kawai_nd_edge_cases_and_singular_fallbacks() {
     let cfg = KamadaKawaiConfig::default();
 
     // n=0, n=1, edgeless
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = KamadaKawaiSolver::<LayoutNd<f64>>::from_graph(&empty, cfg.clone()).unwrap();
     let mut l0 = LayoutNd::<f64>::zeros(0, 3).unwrap();
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = KamadaKawaiSolver::<LayoutNd<f64>>::from_graph(&single, cfg.clone()).unwrap();
     let mut l1 = LayoutNd::from_flat(1, 3, &[1.0, 2.0, 3.0]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut se = KamadaKawaiSolver::<LayoutNd<f64>>::from_graph(&edgeless, cfg.clone()).unwrap();
     let mut le = seeded_nd_layout::<f64>(4, 3, 1.0, 5);
     assert_eq!(se.run(&mut le).unwrap(), SolverStatus::Converged);
 
     // Disconnected graph
-    let disc = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc = KamadaKawaiSolver::<LayoutNd<f64>>::from_graph(&disc, cfg.clone()).unwrap();
     let mut l_disc = LayoutNd::from_flat(
         4,
@@ -159,7 +159,7 @@ fn test_kamada_kawai_nd_edge_cases_and_singular_fallbacks() {
     assert!(l_disc.is_all_finite());
 
     // Coincident points in 3D
-    let g3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut s_coin = KamadaKawaiSolver::<LayoutNd<f64>>::from_graph(&g3, cfg.clone()).unwrap();
     let mut l_coin = LayoutNd::<f64>::zeros(3, 3).unwrap();
     assert!(s_coin.run(&mut l_coin).unwrap().is_finished());

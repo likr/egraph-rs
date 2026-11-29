@@ -1,7 +1,7 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 pub(super) fn extract_symmetric_csr_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<(Vec<u32>, Vec<u32>, Vec<f32>)> {
     let n = graph.num_nodes();
     if n == 0 {

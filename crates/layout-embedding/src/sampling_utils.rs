@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, RiemannianLayout, VisitStamp,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, RiemannianLayout, VisitStamp,
 };
 
 pub(crate) const MAX_PACKED_NODES: usize = 1usize << 31;
@@ -86,7 +86,7 @@ impl AliasTable {
 }
 
 pub(crate) fn validate_graph_weights<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     ctx: &'static str,
 ) -> CoreResult<()> {
     if let Some(ws) = graph.weights() {
@@ -225,7 +225,7 @@ pub(crate) fn build_symmetric_csr_from_sorted_pairs(
 
 /// Extracts canonical deduplicated undirected 1-hop edges `(u, v, weight)` (`u < v`) from `graph`.
 pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> Vec<(u32, u32, f64)> {
     let n = graph.num_nodes();
     if n <= 1 || graph.nnz() == 0 {
@@ -290,10 +290,10 @@ pub(crate) fn extract_canonical_undirected_edges<W: EdgeWeight>(
     out
 }
 
-pub(crate) type CanonicalPositiveGraph = (CsrGraph<f64>, Vec<(u32, u32, f64)>);
+pub(crate) type CanonicalPositiveGraph = (Graph<f64>, Vec<(u32, u32, f64)>);
 
 pub(crate) fn build_positive_canonical_csr<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<CanonicalPositiveGraph> {
     let n = graph.num_nodes();
     let raw_edges = extract_canonical_undirected_edges(graph);
@@ -316,7 +316,7 @@ pub(crate) fn build_positive_canonical_csr<W: EdgeWeight>(
     } else {
         None
     };
-    let sym_graph = CsrGraph::<f64>::from_edges(n, &pair_uv, weights_opt, false, false)?;
+    let sym_graph = Graph::<f64>::from_edges(n, &pair_uv, weights_opt, false, false)?;
     Ok((sym_graph, positive_edges))
 }
 

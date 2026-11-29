@@ -1,7 +1,7 @@
 //! Opaque-box E2E tests for zero-copy Problem IR accessors across `TsNetSolver`,
 //! `TFdpSolver`, `IbUmapSolver`, and `GuMapSolver`.
 
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     Exact, GuMapConfig, GuMapSolver, IbUmapConfig, IbUmapSolver, TFdpConfig, TFdpSolver,
     TsNetConfig, TsNetSolver, TsNetStage,
@@ -11,7 +11,7 @@ use egraph_neighborhood::{
     compute_knn_probabilities,
 };
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -25,7 +25,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn assert_csr_monotone_and_positive_f32(
@@ -255,7 +255,7 @@ fn gumap_edges_ab_params_and_pointer_stability() {
 #[test]
 fn neighbor_solvers_empty_and_singleton_ir_accessors() {
     for n in [0usize, 1] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let ts = TsNetSolver::<Layout2d<f64>>::pure_2hop(
             &g,
             TsNetConfig::pure_2hop().with_stages(vec![TsNetStage::new().with_iterations(1)]),
@@ -292,7 +292,7 @@ fn neighbor_solvers_empty_and_singleton_ir_accessors() {
 #[test]
 fn neighbor_solvers_isolated_vertex_ir_invariants() {
     // Node 3 is completely isolated in a 4-node graph.
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (0, 2)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (0, 2)], None, false, false).unwrap();
 
     let ts = TsNetSolver::<Layout2d<f64>>::pure_2hop(
         &g,

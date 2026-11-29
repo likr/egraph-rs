@@ -1,8 +1,8 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 
 use super::*;
 
-fn make_barbell(clique_size: usize) -> CsrGraph<f64> {
+fn make_barbell(clique_size: usize) -> Graph<f64> {
     let n = clique_size * 2;
     let mut edges = Vec::new();
     for i in 0..clique_size {
@@ -12,7 +12,7 @@ fn make_barbell(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn test_spectral_recovers_barbell_and_three_cliques() {
     edges.push((0, 5));
     edges.push((6, 10));
     edges.push((11, 1));
-    let tri_clique = CsrGraph::<f64>::from_edges(15, &edges, None, false, false).unwrap();
+    let tri_clique = Graph::<f64>::from_edges(15, &edges, None, false, false).unwrap();
     let cfg3 = SpectralClusteringConfig {
         k: 3,
         ..Default::default()
@@ -60,7 +60,7 @@ fn test_spectral_disconnected_cliques_and_seed_determinism() {
             edges.push((5 + i, 5 + j));
         }
     }
-    let disc = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
     let cfg = SpectralClusteringConfig {
         k: 2,
         seed: 77,
@@ -81,7 +81,7 @@ fn test_spectral_disconnected_cliques_and_seed_determinism() {
             large_edges.push((30 + i, 30 + j));
         }
     }
-    let large_disc = CsrGraph::<f64>::from_edges(60, &large_edges, None, false, false).unwrap();
+    let large_disc = Graph::<f64>::from_edges(60, &large_edges, None, false, false).unwrap();
     let r_large = spectral_clustering(&large_disc, &cfg).unwrap();
     assert_eq!(r_large.num_clusters, 2);
     assert!(r_large.eigen_iterations >= 1);
@@ -114,7 +114,7 @@ fn test_spectral_lanczos_large_barbell_and_weighted_f32() {
     }
     edges.push((3, 4));
     weights.push(0.05_f32);
-    let wg = CsrGraph::from_edges(8, &edges, Some(&weights), false, false).unwrap();
+    let wg = Graph::from_edges(8, &edges, Some(&weights), false, false).unwrap();
     let wr = spectral_clustering(&wg, &SpectralClusteringConfig::default()).unwrap();
     assert_eq!(wr.num_clusters, 2);
     assert_eq!(wr.labels[..4], [0, 0, 0, 0]);
@@ -125,19 +125,19 @@ fn test_spectral_lanczos_large_barbell_and_weighted_f32() {
 fn test_spectral_degenerate_and_error_cases() {
     let cfg = SpectralClusteringConfig::default();
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let r_empty = spectral_clustering(&empty, &cfg).unwrap();
     assert!(r_empty.labels.is_empty());
     assert_eq!(r_empty.num_clusters, 0);
     assert_eq!(r_empty.eigen_iterations, 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let r_single = spectral_clustering(&single, &cfg).unwrap();
     assert_eq!(r_single.labels, vec![0]);
     assert_eq!(r_single.num_clusters, 1);
     assert_eq!(r_single.eigen_iterations, 0);
 
-    let edgeless = CsrGraph::<f64>::from_edges(6, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(6, &[], None, false, false).unwrap();
     let r_edgeless = spectral_clustering(&edgeless, &cfg).unwrap();
     assert_eq!(r_edgeless.labels.len(), 6);
     assert!(r_edgeless.num_clusters >= 1 && r_edgeless.num_clusters <= 2);
@@ -148,7 +148,7 @@ fn test_spectral_degenerate_and_error_cases() {
             .all(|&l| (l as usize) < r_edgeless.num_clusters)
     );
 
-    let directed = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+    let directed = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
     assert!(matches!(
         spectral_clustering(&directed, &cfg),
         Err(CoreError::InvalidInput(_))

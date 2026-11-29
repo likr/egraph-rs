@@ -2,7 +2,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
 };
 use egraph_neighborhood::{KnnGraph, SparseProbabilities, TwoHopSamplingMode};
 use egraph_spatial_fft::FitFieldStats;
@@ -33,50 +33,50 @@ use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetWork
 /// Unsupported `(L, B)` pairs fail to compile:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{FitFft, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<Layout3d<f64>, FitFft>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{LinearFft, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<Layout3d<f64>, LinearFft>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{Auto2d, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<Layout3d<f64>, Auto2d>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{BarnesHut, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<LayoutNd<f64>, BarnesHut>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, ManifoldLayout2d};
+/// use egraph_core::{Graph, ManifoldLayout2d};
 /// use egraph_layout_neighbor::{BarnesHut, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<ManifoldLayout2d<f64>, BarnesHut>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout2d};
+/// use egraph_core::{Graph, Layout2d};
 /// use egraph_layout_neighbor::{Auto3d, TsNetConfig, TsNetSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<Layout2d<f64>, Auto3d>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 pub struct TsNetSolver<
@@ -128,16 +128,16 @@ where
     L: RiemannianLayout + DefaultTsNetBackend,
     B: TsNetRepulsion<L> + Default,
 {
-    /// Constructs a [`TsNetSolver`] directly from a [`CsrGraph`] using the Pure 1+2-Hop
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the Pure 1+2-Hop
     /// adaptive perplexity preset (`TsNetConfig::pure_2hop()`) and `B::default()`.
     #[inline]
-    pub fn new<W>(graph: &CsrGraph<W>, config: TsNetConfig) -> CoreResult<Self> {
+    pub fn new<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
         Self::new_with_backend(graph, config, B::default())
     }
 
     /// Alias for [`from_graph_pure_2hop`](Self::from_graph_pure_2hop) using `B::default()`.
     #[inline]
-    pub fn pure_2hop<W>(graph: &CsrGraph<W>, config: TsNetConfig) -> CoreResult<Self> {
+    pub fn pure_2hop<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
         Self::from_graph_pure_2hop(graph, config)
     }
 
@@ -182,7 +182,7 @@ where
     /// Constructs a [`TsNetSolver`] directly from a graph using Pure 1+2-Hop CSR (`{1.0, 2.0}`),
     /// node-wise 2-hop adaptive perplexities (`clip(c * k2, min_p, max_p)`), and `B::default()`.
     #[inline]
-    pub fn from_graph_pure_2hop<W>(graph: &CsrGraph<W>, config: TsNetConfig) -> CoreResult<Self> {
+    pub fn from_graph_pure_2hop<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
         Self::from_graph_pure_2hop_with_backend(graph, config, B::default())
     }
 
@@ -190,7 +190,7 @@ where
     /// affinities $P = (D_{\mathrm{row}}^{-1} A + A^T D_{\mathrm{row}}^{-1}) / (2 N)$ and `B::default()`.
     #[inline]
     pub fn from_graph_row_normalized<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         config: TsNetConfig,
@@ -208,7 +208,7 @@ where
     /// affinities with symmetric degree decay $(d_i d_j)^{-\mathrm{degree\_beta}}$ and `B::default()`.
     #[inline]
     pub fn from_graph_row_normalized_with_degree_decay<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         degree_beta: f64,
@@ -229,7 +229,7 @@ where
     /// symmetric degree decay, and `B::default()`.
     #[inline]
     pub fn from_graph_row_normalized_with_options<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         degree_beta: f64,
@@ -253,7 +253,7 @@ where
     /// uniform perplexity, and `B::default()`.
     #[inline]
     pub fn from_graph_partial_bfs<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         k: usize,
         uniform_perplexity: f64,
         config: TsNetConfig,

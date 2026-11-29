@@ -3,13 +3,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus};
 use egraph_layout_sgd::{
     OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig, SgdPairKind,
     SgdPairRecord, SgdSolver, build_ortmann_sparse_problem,
 };
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -23,10 +23,10 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_barbell(clique: usize) -> CsrGraph<f64> {
+fn make_barbell(clique: usize) -> Graph<f64> {
     let n = 2 * clique;
     let mut edges = Vec::new();
     for i in 0..clique {
@@ -36,12 +36,12 @@ fn make_barbell(clique: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique - 1) as u32, clique as u32));
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_star(leaves: usize) -> CsrGraph<f64> {
+fn make_star(leaves: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (1..=leaves).map(|v| (0, v as u32)).collect();
-    CsrGraph::<f64>::from_edges(leaves + 1, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(leaves + 1, &edges, None, false, false).unwrap()
 }
 
 fn canonical_pair_keys<S: Scalar>(
@@ -120,7 +120,7 @@ fn ortmann_pivot_read_only_invariant_all_strategies() {
 
 #[test]
 fn ortmann_pivot_pivot_pairs_merged_into_two_sided() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
         None,
@@ -162,7 +162,7 @@ fn ortmann_pivot_pivot_pairs_merged_into_two_sided() {
 fn ortmann_one_hop_edges_precedence_and_weights() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)];
     let weights = [1.0_f64, 2.0, 0.5, 3.0, 1.5];
-    let gw = CsrGraph::<f64>::from_edges(6, &edges, Some(&weights), false, false).unwrap();
+    let gw = Graph::<f64>::from_edges(6, &edges, Some(&weights), false, false).unwrap();
     let cfg = OrtmannSparseStressConfig::new()
         .with_num_pivots(3)
         .with_pivot_strategy(OrtmannPivotStrategy::MaxMinSp)
@@ -261,7 +261,7 @@ fn ortmann_deterministic_reproducibility_f32_and_f64() {
 fn ortmann_empty_singleton_edgeless_and_zero_weight_graphs() {
     let cfg = OrtmannSparseStressConfig::new().with_num_pivots(4);
     for n in [0usize, 1, 5] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let prob = build_ortmann_sparse_problem::<f64, f64>(&g, cfg.clone()).unwrap();
         assert_eq!(prob.num_nodes, n);
         assert!(prob.one_sided.is_empty());
@@ -274,7 +274,7 @@ fn ortmann_empty_singleton_edgeless_and_zero_weight_graphs() {
 
     // All-zero-weight edges produce an empty positive-edge problem without division by zero.
     let g_zero =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 0.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 0.0]), false, false).unwrap();
     let prob_zero = build_ortmann_sparse_problem::<f64, f64>(&g_zero, cfg.clone()).unwrap();
     assert!(prob_zero.one_sided.is_empty());
     assert!(prob_zero.two_sided.is_empty());
@@ -284,7 +284,7 @@ fn ortmann_empty_singleton_edgeless_and_zero_weight_graphs() {
 
     // Mixed zero-weight and positive-weight edges skip only zero-weight edges.
     let g_mixed =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 2.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 2.0]), false, false).unwrap();
     let prob_mixed = build_ortmann_sparse_problem::<f64, f64>(&g_mixed, cfg).unwrap();
     assert_eq!(prob_mixed.two_sided.len(), 1);
     assert_eq!(
@@ -295,7 +295,7 @@ fn ortmann_empty_singleton_edgeless_and_zero_weight_graphs() {
 
 #[test]
 fn ortmann_directed_graph_canonicalizes_and_converges() {
-    let dg = CsrGraph::<f64>::from_edges(
+    let dg = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 4), (4, 5)],
         Some(&[3.0, 1.5, 2.0, 1.0, 2.5, 1.0]),
@@ -327,7 +327,7 @@ fn ortmann_directed_graph_canonicalizes_and_converges() {
 #[test]
 fn ortmann_disconnected_components_skip_unreachable_pairs() {
     // Two disjoint triangles: 0-1-2 and 3-4-5.
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)],
         None,
@@ -391,14 +391,14 @@ fn ortmann_invalid_config_and_bad_graph_weights_fail_fast() {
         Err(CoreError::NonFiniteValue { .. })
     ));
 
-    let g_neg = CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
+    let g_neg = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
     assert!(matches!(
         build_ortmann_sparse_problem::<f64, f64>(&g_neg, OrtmannSparseStressConfig::new()),
         Err(CoreError::InvalidInput(_))
     ));
 
     assert!(matches!(
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false),
+        Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false),
         Err(CoreError::NonFiniteValue { .. })
     ));
 }

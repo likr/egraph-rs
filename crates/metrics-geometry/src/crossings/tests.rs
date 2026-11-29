@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn test_crossings_exact_summary_torus_and_sampled() {
     // Right-angle crossing between (0, 1) and (2, 3).
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let layout = Layout2d::from_xy(vec![-1.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, -1.0, 1.0]).unwrap();
     assert_eq!(crossing_number(&g, &layout).unwrap(), 1);
     assert!(crossing_angle(&g, &layout).unwrap().abs() < 1e-12);
@@ -23,7 +23,7 @@ fn test_crossings_exact_summary_torus_and_sampled() {
             k5_edges.push((u, v));
         }
     }
-    let k5 = CsrGraph::<f64>::from_edges(5, &k5_edges, None, false, false).unwrap();
+    let k5 = Graph::<f64>::from_edges(5, &k5_edges, None, false, false).unwrap();
     let k5_x: Vec<f64> = (0..5)
         .map(|i| (i as f64 * std::f64::consts::TAU / 5.0).cos())
         .collect();
@@ -44,15 +44,15 @@ fn test_crossings_exact_summary_torus_and_sampled() {
     let torus_crossings = crossing_edges_torus(&g, &torus_view).unwrap();
     assert!(!torus_crossings.is_empty());
 
-    // Unweighted CsrGraph<()> works for crossing metrics.
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    // Unweighted Graph<()> works for crossing metrics.
+    let g_unit = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
     assert_eq!(crossing_number(&g_unit, &layout).unwrap(), 1);
 }
 
 #[test]
 fn test_crossings_validation_isolated_mismatch_and_nan() {
     // Node 4 is isolated, so SweepLineCrossings edge bounds alone would miss len mismatch.
-    let g = CsrGraph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let short_layout = Layout2d::<f64>::zeros(4);
     let short_view = TorusView::new(&short_layout, 1.0, 1.0).unwrap();
     assert!(matches!(
@@ -96,10 +96,7 @@ fn test_crossings_validation_isolated_mismatch_and_nan() {
     ));
 }
 
-fn brute_cmax_and_crossings<W, S: Scalar>(
-    graph: &CsrGraph<W>,
-    layout: &Layout2d<S>,
-) -> (u128, usize) {
+fn brute_cmax_and_crossings<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> (u128, usize) {
     let edges = extract_unique_edges(graph);
     let m = edges.len();
     let mut c_max = 0_u128;
@@ -124,7 +121,7 @@ fn brute_cmax_and_crossings<W, S: Scalar>(
 #[test]
 fn test_crosslessness_brute_force_oracle_and_degeneracies() {
     // 1. Star K_{1,5} and triangle K3 have c_max == 0 -> crosslessness == 1.0.
-    let star = CsrGraph::<f64>::from_edges(
+    let star = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5)],
         None,
@@ -144,13 +141,13 @@ fn test_crosslessness_brute_force_oracle_and_degeneracies() {
         1.0
     );
 
-    let k3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let k3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let k3_layout = Layout2d::from_xy(vec![0.0, 1.0, 0.5], vec![0.0, 0.0, 1.0]).unwrap();
     assert_eq!(max_crossing_pairs(&k3), 0);
     assert_eq!(crosslessness(&k3, &k3_layout).unwrap(), 1.0);
 
     // 2. K4 square with crossing diagonals: c = 1, c_max = C(6,2) - 4*C(3,2) = 15 - 12 = 3.
-    let k4 = CsrGraph::<f64>::from_edges(
+    let k4 = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)],
         None,
@@ -166,8 +163,8 @@ fn test_crosslessness_brute_force_oracle_and_degeneracies() {
     assert!((crosslessness_from_count(&k4, 1.0).unwrap() - expected_k4).abs() < 1e-12);
 
     // 3. Directed graph with reciprocal pair (0,1)/(1,0) and disjoint (2,3) (plus self-loop stripped via sanitize=true).
-    let dir = CsrGraph::<f64>::from_edges(4, &[(0, 0), (0, 1), (1, 0), (2, 3)], None, true, true)
-        .unwrap();
+    let dir =
+        Graph::<f64>::from_edges(4, &[(0, 0), (0, 1), (1, 0), (2, 3)], None, true, true).unwrap();
     let (brute_cmax, brute_c) = brute_cmax_and_crossings(&dir, &sq);
     assert_eq!(brute_cmax, 2);
     assert_eq!(max_crossing_pairs(&dir), brute_cmax);
@@ -187,7 +184,7 @@ fn test_crosslessness_brute_force_oracle_and_degeneracies() {
                 edges.push((u, v));
             }
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, directed, true).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, directed, true).unwrap();
         let xs: Vec<f64> = (0..n).map(|_| rng.next_f64() * 10.0 - 5.0).collect();
         let ys: Vec<f64> = (0..n).map(|_| rng.next_f64() * 10.0 - 5.0).collect();
         let l64 = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
@@ -221,14 +218,14 @@ fn test_crosslessness_brute_force_oracle_and_degeneracies() {
 #[test]
 fn test_max_crossing_pairs_directed_reciprocal_and_parallel_oracles() {
     // 1. Single reciprocal pair: c_max == 0, crosslessness == 1.0.
-    let recip_pair = CsrGraph::<f64>::from_edges(2, &[(0, 1), (1, 0)], None, true, true).unwrap();
+    let recip_pair = Graph::<f64>::from_edges(2, &[(0, 1), (1, 0)], None, true, true).unwrap();
     let l2 = Layout2d::from_xy(vec![0.0, 1.0], vec![0.0, 0.0]).unwrap();
     assert_eq!(max_crossing_pairs(&recip_pair), 0);
     assert_eq!(crosslessness(&recip_pair, &l2).unwrap(), 1.0);
     assert_eq!(crosslessness_from_count(&recip_pair, 0.0).unwrap(), 1.0);
 
     // 2. Reciprocal 3-leaf star: adj_pairs > total_pairs, yet c_max == 0.
-    let recip_star = CsrGraph::<f64>::from_edges(
+    let recip_star = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 0), (0, 2), (2, 0), (0, 3), (3, 0)],
         None,
@@ -247,7 +244,7 @@ fn test_max_crossing_pairs_directed_reciprocal_and_parallel_oracles() {
 
     // 3. 4-node 6-edge simple directed graph with adj_pairs (16) > total_pairs (15):
     //    only {(0,1), (3,2)} are vertex-disjoint -> c_max = 1, c = 1, crosslessness = 0.0.
-    let dir_4 = CsrGraph::<f64>::from_edges(
+    let dir_4 = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (0, 3), (1, 3), (3, 0), (3, 1), (3, 2)],
         None,
@@ -298,7 +295,7 @@ fn test_max_crossing_pairs_directed_reciprocal_and_parallel_oracles() {
 
 #[test]
 fn crossings_torus_view_and_non_euclidean_geodesic_crossings() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let l2 = Layout2d::from_xy(vec![0.1, 0.4, 0.1, 0.4], vec![0.1, 0.4, 0.4, 0.1]).unwrap();
     let view = TorusView::new(&l2, 1.0, 1.0).unwrap();
     let cx2 = crossing_edges_torus(&g, &view).unwrap();

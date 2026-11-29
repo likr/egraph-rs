@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, Scalar};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 
 use crate::stress::all_pairs_bfs;
@@ -7,7 +7,7 @@ use super::row_stats::{RowScratch, counting_sort_row};
 use super::*;
 
 fn brute_force_all_comparable_rta<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
     landmark_ids: &[u32],
 ) -> (f64, usize) {
@@ -54,7 +54,7 @@ fn brute_force_all_comparable_rta<W, S: Scalar>(
 fn test_rta_exact_oracle_similarity_invariance_and_stratified_sampling() {
     // 1. Path graph laid out cleanly on x-axis -> RTA == 1.0, exact fallback.
     let path_edges: Vec<(u32, u32)> = (0..11).map(|i| (i, i + 1)).collect();
-    let path = CsrGraph::<f64>::from_edges(12, &path_edges, None, false, false).unwrap();
+    let path = Graph::<f64>::from_edges(12, &path_edges, None, false, false).unwrap();
     let path_x: Vec<f64> = (0..12).map(|i| i as f64).collect();
     let path_y = vec![0.0; 12];
     let path_l = Layout2d::from_xy(path_x.clone(), path_y.clone()).unwrap();
@@ -124,7 +124,7 @@ fn test_rta_exact_oracle_similarity_invariance_and_stratified_sampling() {
             }
         }
     }
-    let grid = CsrGraph::<f64>::from_edges(64, &g_edges, None, false, false).unwrap();
+    let grid = Graph::<f64>::from_edges(64, &g_edges, None, false, false).unwrap();
     let grid_l64 = Layout2d::from_xy(gx.clone(), gy.clone()).unwrap();
     let grid_l32 = Layout2d::from_xy(
         gx.iter().map(|&v| v as f32).collect(),
@@ -159,7 +159,7 @@ fn test_rta_exact_oracle_similarity_invariance_and_stratified_sampling() {
 
 #[test]
 fn test_rta_validation_errors() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let l = Layout2d::from_xy(vec![0.0, 1.0, 2.0, 3.0], vec![0.0; 4]).unwrap();
     assert!(matches!(
         landmark_stratified_rta(&g, &l, 0, 100, 1, 42),

@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::f64::consts::FRAC_PI_2;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, Scalar};
 
 use super::cross_pred::CrossPred;
 use super::double_double::dd_div;
@@ -295,7 +295,7 @@ pub(super) fn crossing_angle_metrics(a: &Seg, b: &Seg) -> (Option<f64>, f64) {
     (Some(acute), cos_val * cos_val)
 }
 
-pub(super) fn extract_csr_edges<W>(graph: &CsrGraph<W>) -> Vec<(u32, u32)> {
+pub(super) fn extract_csr_edges<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     let directed = graph.is_directed();
     let mut edges = Vec::with_capacity(graph.num_edges());

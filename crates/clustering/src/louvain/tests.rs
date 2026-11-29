@@ -1,8 +1,8 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 
 use super::*;
 
-fn make_two_cliques_barbell(clique_size: usize) -> CsrGraph<f64> {
+fn make_two_cliques_barbell(clique_size: usize) -> Graph<f64> {
     let n = clique_size * 2;
     let mut edges = Vec::new();
     for i in 0..clique_size {
@@ -12,7 +12,7 @@ fn make_two_cliques_barbell(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn test_louvain_recovers_two_cliques_and_multilevel_ring() {
         let next_base = ((c + 1) % 8) * 5;
         edges.push((base + 4, next_base));
     }
-    let ring = CsrGraph::<f64>::from_edges(40, &edges, None, false, false).unwrap();
+    let ring = Graph::<f64>::from_edges(40, &edges, None, false, false).unwrap();
     let res_ring = louvain(&ring, &LouvainConfig::default()).unwrap();
     assert_eq!(res_ring.num_communities, 8);
     assert!(res_ring.modularity > 0.7);
@@ -63,7 +63,7 @@ fn test_louvain_recovers_two_cliques_and_multilevel_ring() {
     }
     w_edges.push((3, 4));
     w_vals.push(0.1_f32);
-    let wg = CsrGraph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
+    let wg = Graph::from_edges(8, &w_edges, Some(&w_vals), false, false).unwrap();
     let w_res = louvain(&wg, &LouvainConfig::default()).unwrap();
     assert_eq!(w_res.num_communities, 2);
     assert_eq!(w_res.labels[..4], [0; 4]);
@@ -102,18 +102,18 @@ fn test_louvain_determinism_and_degenerate_cases() {
         louvain(&barbell, &cfg).unwrap()
     );
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let re = louvain(&empty, &cfg).unwrap();
     assert!(re.labels.is_empty());
     assert_eq!(re.num_communities, 0);
     assert_eq!(re.modularity, 0.0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let rs = louvain(&single, &cfg).unwrap();
     assert_eq!(rs.labels, vec![0]);
     assert_eq!(rs.num_communities, 1);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let ri = louvain(&edgeless, &cfg).unwrap();
     assert_eq!(ri.labels, vec![0, 1, 2, 3]);
     assert_eq!(ri.num_communities, 4);
@@ -123,7 +123,7 @@ fn test_louvain_determinism_and_degenerate_cases() {
 #[test]
 fn test_louvain_directed_and_invalid_config_errors() {
     let cfg = LouvainConfig::default();
-    let directed = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+    let directed = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
     assert!(matches!(
         louvain(&directed, &cfg),
         Err(CoreError::InvalidInput(_))
@@ -196,7 +196,7 @@ fn test_louvain_struct_builders_trait_and_convergence() {
         let next_base = ((c + 1) % 8) * 5;
         edges.push((base + 4, next_base));
     }
-    let ring = CsrGraph::<f64>::from_edges(40, &edges, None, false, false).unwrap();
+    let ring = Graph::<f64>::from_edges(40, &edges, None, false, false).unwrap();
     let limited = Louvain::default()
         .with_max_passes(1)
         .with_resolution(0.2)

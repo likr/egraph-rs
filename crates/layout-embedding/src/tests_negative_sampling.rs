@@ -1,6 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d,
-    SolverStatus,
+    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d, SolverStatus,
 };
 
 use crate::test_support::{
@@ -282,7 +281,7 @@ fn test_negative_sampling_solvers_parity_and_edge_cases() {
 
     // 7. Degenerate graphs: N=0, N=1, edgeless, disconnected + isolated, collinear,
     //    weighted directed with reciprocal edges & self-loop.
-    let dir_w = CsrGraph::<f64>::from_edges(
+    let dir_w = Graph::<f64>::from_edges(
         6,
         &[(0, 0), (0, 1), (1, 0), (1, 2), (2, 0), (3, 4)],
         Some(&[1.0, 2.5, 1.5, 3.0, 4.0, 0.5]),
@@ -291,10 +290,10 @@ fn test_negative_sampling_solvers_parity_and_edge_cases() {
     )
     .unwrap();
     let deg_cases = vec![
-        CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(7, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(5, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(7, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap(),
         dir_w,
     ];
     for g in deg_cases {
@@ -440,7 +439,7 @@ fn test_negative_sampling_ir_getters_and_hierarchy_invariants() {
     assert_eq!(dr.current_level(), 0);
 
     // Edgeless graph returns None for alias tables.
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let lv_empty =
         LargeVisSolver::<Layout2d<f64>>::new(&edgeless, LargeVisConfig::default()).unwrap();
     assert_eq!(lv_empty.edges(), (&[][..], &[][..]));

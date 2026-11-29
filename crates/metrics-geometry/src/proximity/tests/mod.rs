@@ -3,7 +3,7 @@ mod parity_and_boundaries;
 mod regressions;
 mod spaces;
 
-use egraph_core::{CsrGraph, Layout2d, Scalar};
+use egraph_core::{Graph, Layout2d, Scalar};
 
 use crate::extract_unique_edges;
 use crate::spatial_index::build_spatial_index;
@@ -73,7 +73,7 @@ pub(super) fn brute_rng_edges(layout: &Layout2d<f64>) -> Vec<(u32, u32)> {
     out
 }
 
-pub(super) fn brute_gabriel_graph_property<W>(graph: &CsrGraph<W>, layout: &Layout2d<f64>) -> f64 {
+pub(super) fn brute_gabriel_graph_property<W>(graph: &Graph<W>, layout: &Layout2d<f64>) -> f64 {
     let n = layout.len();
     let xs = layout.x();
     let ys = layout.y();
@@ -133,7 +133,7 @@ pub(super) fn brute_node_resolution(layout: &Layout2d<f64>) -> f64 {
 }
 
 pub(super) fn assert_proximity_determinism_and_tree_parity<W: Scalar, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
 ) {
     let tree = build_spatial_index(layout).unwrap();

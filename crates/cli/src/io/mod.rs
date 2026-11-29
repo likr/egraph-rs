@@ -9,7 +9,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
 use egraph::dataset::parse_csr_csv;
-use egraph::prelude::{CoreError, CsrGraph, Layout2d};
+use egraph::prelude::{CoreError, Graph, Layout2d};
 use serde::Serialize;
 
 mod formats;
@@ -77,17 +77,17 @@ impl From<CoreError> for CliError {
 /// Result alias for CLI operations.
 pub type CliResult<T> = Result<T, CliError>;
 
-/// Loads one of the built-in benchmark datasets as an undirected [`CsrGraph<f64>`].
-pub fn load_dataset(name: &str) -> CliResult<CsrGraph<f64>> {
+/// Loads one of the built-in benchmark datasets as an undirected [`Graph<f64>`].
+pub fn load_dataset(name: &str) -> CliResult<Graph<f64>> {
     egraph::dataset::load_dataset(name).map_err(|err| CliError::InvalidInput(err.to_string()))
 }
 
-/// Loads a [`CsrGraph<f64>`] and optional embedded initial [`Layout2d<f64>`] from `.json`,
+/// Loads a [`Graph<f64>`] and optional embedded initial [`Layout2d<f64>`] from `.json`,
 /// `.mtx`, or `.csv` files.
 pub fn load_graph_from_path(
     path: &Path,
     directed_override: Option<bool>,
-) -> CliResult<(CsrGraph<f64>, Option<Layout2d<f64>>)> {
+) -> CliResult<(Graph<f64>, Option<Layout2d<f64>>)> {
     let content = fs::read_to_string(path)?;
     let ext = path
         .extension()
@@ -119,7 +119,7 @@ pub fn resolve_graph(
     input: Option<&Path>,
     dataset: Option<&str>,
     directed_override: Option<bool>,
-) -> CliResult<(CsrGraph<f64>, Option<Layout2d<f64>>, String)> {
+) -> CliResult<(Graph<f64>, Option<Layout2d<f64>>, String)> {
     match (input, dataset) {
         (Some(path), None) => {
             let (graph, init_layout) = load_graph_from_path(path, directed_override)?;

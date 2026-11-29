@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d};
+use egraph_core::{Graph, IterativeSolver, Layout2d};
 use egraph_layout_sgd::{OrtmannSparseProblem, OrtmannSparseStressConfig, SgdSolver};
 use egraph_linalg::BfsWorkspace;
 
@@ -6,7 +6,7 @@ use egraph_linalg::BfsWorkspace;
 fn ortmann_hop_distances_f32_scalar_u16_sentinel_directed_self_loops_and_u32_overflow_boundary() {
     // 1. f32 scalar path matches across f64/u32/u16/u8 inputs including u16::MAX disconnected.
     let g_disc =
-        CsrGraph::<()>::from_unweighted_edges(6, &[(0, 1), (1, 2), (3, 4), (4, 5)], false, false)
+        Graph::<()>::from_unweighted_edges(6, &[(0, 1), (1, 2), (3, 4), (4, 5)], false, false)
             .unwrap();
     let pivots = [0u32, 3u32];
     let mut bfs = BfsWorkspace::new(6);
@@ -73,7 +73,7 @@ fn ortmann_hop_distances_f32_scalar_u16_sentinel_directed_self_loops_and_u32_ove
     assert!(l_u16.is_all_finite());
 
     // 2. Directed graph with self-loops matches between f64 and u32 builders.
-    let g_dir = CsrGraph::<()>::from_unweighted_edges(
+    let g_dir = Graph::<()>::from_unweighted_edges(
         5,
         &[(0, 0), (0, 1), (1, 2), (2, 3), (3, 4), (4, 4)],
         true,
@@ -91,7 +91,7 @@ fn ortmann_hop_distances_f32_scalar_u16_sentinel_directed_self_loops_and_u32_ove
 
     // 3. Asymmetric pivot distances (including one-way unreachable) match f64 oracle.
     let g_path =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
     let asym_u32 = [0u32, 1, 2, 3, u32::MAX, 2, 1, 0];
     let asym_f64: Vec<f64> = asym_u32
         .iter()

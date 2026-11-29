@@ -29,7 +29,7 @@ mod rta;
 mod spatial_index;
 mod stress;
 
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 pub use crossings::{
     CrossingPair, CrossingSummary, TorusCrossing, TorusLayoutView, TorusView, crossing_angle,
@@ -72,7 +72,7 @@ pub use stress::{
 };
 
 /// Builds a deduplicated undirected adjacency list (`adj[u]` sorted, self-loops removed).
-pub(crate) fn build_undirected_adjacency<W>(graph: &CsrGraph<W>) -> Vec<Vec<u32>> {
+pub(crate) fn build_undirected_adjacency<W>(graph: &Graph<W>) -> Vec<Vec<u32>> {
     let n = graph.num_nodes();
     let mut adj = vec![Vec::new(); n];
     for u in 0..n {
@@ -97,7 +97,7 @@ pub(crate) fn build_undirected_adjacency<W>(graph: &CsrGraph<W>) -> Vec<Vec<u32>
 ///
 /// For undirected graphs, returns canonical pairs with `u < v`. For directed graphs,
 /// returns every stored `(u, v)` edge (ignoring self-loops).
-pub(crate) fn extract_unique_edges<W>(graph: &CsrGraph<W>) -> Vec<(u32, u32)> {
+pub(crate) fn extract_unique_edges<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     let directed = graph.is_directed();
     let mut edges = Vec::with_capacity(graph.num_edges());

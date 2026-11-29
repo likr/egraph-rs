@@ -1,10 +1,10 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, ManifoldKind, ManifoldLayout2d, Scalar, SolverStatus,
+    CoreError, Graph, IterativeSolver, ManifoldKind, ManifoldLayout2d, Scalar, SolverStatus,
 };
 
 use super::{KamadaKawaiConfig, KamadaKawaiSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -18,7 +18,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn init_manifold<S: Scalar>(kind: ManifoldKind, n: usize, seed: u64) -> ManifoldLayout2d<S> {
@@ -205,32 +205,32 @@ fn test_kamada_kawai_manifold_singular_fallback_edge_cases_and_lock() {
     assert!(compute_kk_energy_manifold(&s_col, &l_col) < e_before);
 
     // n=0, n=1, edgeless, disconnected, coincident.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 =
         KamadaKawaiSolver::<ManifoldLayout2d<f64>>::from_graph(&empty, cfg.clone()).unwrap();
     let mut l0 = ManifoldLayout2d::<f64>::zeros(ManifoldKind::Spherical, 0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 =
         KamadaKawaiSolver::<ManifoldLayout2d<f64>>::from_graph(&single, cfg.clone()).unwrap();
     let mut l1 = ManifoldLayout2d::from_xy(ManifoldKind::Torus2d, vec![0.2], vec![0.7]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut se =
         KamadaKawaiSolver::<ManifoldLayout2d<f64>>::from_graph(&edgeless, cfg.clone()).unwrap();
     let mut le = init_manifold::<f64>(ManifoldKind::HyperbolicPoincare, 4, 5);
     assert_eq!(se.run(&mut le).unwrap(), SolverStatus::Converged);
 
-    let disc = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc =
         KamadaKawaiSolver::<ManifoldLayout2d<f64>>::from_graph(&disc, cfg.clone()).unwrap();
     let mut l_disc = init_manifold::<f64>(ManifoldKind::Spherical, 4, 13);
     assert!(s_disc.run(&mut l_disc).unwrap().is_finished());
     assert!(l_disc.validate_finite().is_ok());
 
-    let g3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut s_coin =
         KamadaKawaiSolver::<ManifoldLayout2d<f64>>::from_graph(&g3, cfg.clone()).unwrap();
     let mut l_coin = ManifoldLayout2d::<f64>::zeros(ManifoldKind::Torus2d, 3);

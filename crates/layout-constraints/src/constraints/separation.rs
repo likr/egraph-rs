@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 /// One-dimensional separation constraint enforcing `coord[left] + gap <= coord[right]`.
 #[non_exhaustive]
@@ -71,13 +71,13 @@ impl<S: Scalar> SeparationConstraint<S> {
 /// Generates hierarchical vertical separation constraints `y[u] + gap <= y[v]` for edges `(u, v)`
 /// spanning layers `layers[u] < layers[v]`, where `gap = min_layer_distance * (layers[v] - layers[u])`.
 pub fn generate_layered_constraints<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layers: &[u32],
     min_layer_distance: S,
 ) -> CoreResult<Vec<SeparationConstraint<S>>> {
     if !graph.is_directed() {
         return Err(CoreError::unsupported(
-            "generate_layered_constraints requires a directed CsrGraph",
+            "generate_layered_constraints requires a directed Graph",
         ));
     }
     let n = graph.num_nodes();

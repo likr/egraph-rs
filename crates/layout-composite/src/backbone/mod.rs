@@ -23,7 +23,7 @@ mod umst;
 pub use umst::{extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted};
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_layout_sgd::{SgdPairBuffer, SgdScheduleConfig, SgdSolver};
 use egraph_layout_stress::{EuclideanPcg, StressMajorizationConfig, StressMajorizationSolver};
@@ -188,7 +188,7 @@ pub struct BackboneResult {
     pub edge_weights: Vec<f64>,
     /// Undirected CSR representation of the active backbone graph (unweighted when all active
     /// edges have unit weight `1.0`, weighted otherwise; omits zero-weight edges).
-    pub backbone_csr: CsrGraph<f64>,
+    pub backbone_csr: Graph<f64>,
 }
 
 impl BackboneResult {
@@ -222,7 +222,7 @@ impl BackboneResult {
 
     /// Replaces `backbone_csr` on this [`BackboneResult`].
     #[inline]
-    pub fn with_backbone_csr(mut self, backbone_csr: CsrGraph<f64>) -> Self {
+    pub fn with_backbone_csr(mut self, backbone_csr: Graph<f64>) -> Self {
         self.backbone_csr = backbone_csr;
         self
     }
@@ -244,7 +244,7 @@ pub struct BackboneSolver<S: Scalar = f64> {
     inner: BackboneInnerSolver<S>,
 }
 
-fn build_apsp_distance_matrix(backbone_csr: &CsrGraph<f64>) -> CoreResult<Vec<f64>> {
+fn build_apsp_distance_matrix(backbone_csr: &Graph<f64>) -> CoreResult<Vec<f64>> {
     let n = backbone_csr.num_nodes();
     let total = n
         .checked_mul(n)
@@ -274,7 +274,7 @@ fn build_apsp_distance_matrix(backbone_csr: &CsrGraph<f64>) -> CoreResult<Vec<f6
         }
         inv_w.push(len);
     }
-    let length_graph = CsrGraph::from_csr(
+    let length_graph = Graph::from_csr(
         backbone_csr.indptr(),
         backbone_csr.indices(),
         Some(&inv_w),
@@ -290,16 +290,16 @@ fn build_apsp_distance_matrix(backbone_csr: &CsrGraph<f64>) -> CoreResult<Vec<f6
 
 impl<S: Scalar> BackboneSolver<S> {
     /// Extracts the quadrilateral Simmelian backbone from `graph` and initializes the layout solver.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: BackboneConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: BackboneConfig) -> CoreResult<Self> {
         config.validate()?;
         let n = graph.num_nodes();
         let backbone = extract_quadrilateral_backbone(graph, &config)?;
         Self::from_backbone(n, backbone, config)
     }
 
-    /// Extracts the quadrilateral Simmelian backbone from an unweighted [`CsrGraph<W>`] (or
+    /// Extracts the quadrilateral Simmelian backbone from an unweighted [`Graph<W>`] (or
     /// ignoring stored edge weights) without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: BackboneConfig) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: BackboneConfig) -> CoreResult<Self> {
         config.validate()?;
         let n = graph.num_nodes();
         let backbone = extract_quadrilateral_backbone_unweighted(graph, &config)?;

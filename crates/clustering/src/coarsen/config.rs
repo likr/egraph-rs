@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph};
+use egraph_core::{CoreError, CoreResult, Graph};
 
 /// Configuration for multi-level Louvain coarsening up to a coarse-node budget.
 #[non_exhaustive]
@@ -166,7 +166,7 @@ pub struct CoarsenedHierarchy {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoarsenedGraph {
     /// Weighted undirected super-graph over `0..num_clusters`.
-    pub graph: CsrGraph<f64>,
+    pub graph: Graph<f64>,
     /// Compacted cluster ID in `0..num_clusters` for each original vertex.
     pub node_to_coarse: Vec<u32>,
     /// Number of original vertices belonging to each coarse cluster.

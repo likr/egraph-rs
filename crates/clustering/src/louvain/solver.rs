@@ -1,16 +1,16 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, VisitStamp};
 
 use super::level_graph::{WeightedLevelGraph, canonicalize_labels};
 use super::{LouvainConfig, LouvainResult};
 
-/// Runs two-phase multi-level Louvain community detection on an undirected [`CsrGraph`].
+/// Runs two-phase multi-level Louvain community detection on an undirected [`Graph`].
 ///
 /// Phase 1 sweeps vertices in deterministic shuffled order (via `DeterministicRng`) and
 /// accumulates neighbor community weights using a `VisitStamp` epoch array and flat `Vec`
 /// scratch buffers. Phase 2 contracts communities into a super-graph without hash maps.
 /// `LouvainResult::modularity` reports $Q_\gamma$ evaluated with `config.resolution`.
 pub fn louvain<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &LouvainConfig,
 ) -> CoreResult<LouvainResult> {
     if graph.is_directed() {

@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 
 use super::super::*;
 use crate::knn::{extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs};
@@ -8,7 +8,7 @@ fn test_graph_12hop_row_normalized_probabilities_exact_and_capped() {
     // Asymmetric barbell-like graph with star hub + tail so 1-hop and 2-hop degrees vary.
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
     edges.extend([(6, 7), (7, 8), (8, 9), (1, 2)]);
-    let g = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
     let n = g.num_nodes();
 
     // 1. Uncapped (None): algebraically equal to symmetrize_row_normalized(A1 + w2 * A2).
@@ -91,14 +91,14 @@ fn test_graph_12hop_row_normalized_probabilities_exact_and_capped() {
     }
 
     // 4. Edge cases & validation errors.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(
         graph_12hop_row_normalized_probabilities(&empty, 0.5, None, 42)
             .unwrap()
             .nnz(),
         0
     );
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         graph_12hop_row_normalized_probabilities(&single, 0.5, Some(4), 42)
             .unwrap()
@@ -120,7 +120,7 @@ fn test_graph_12hop_row_normalized_degree_decay_and_underflow_guard() {
     // Asymmetric hub + chain graph
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
     edges.extend([(6, 7), (7, 8), (8, 9), (1, 2)]);
-    let g = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
     let n = g.num_nodes();
     let beta = 0.4;
     let w2 = 0.5;
@@ -234,7 +234,7 @@ fn test_graph_12hop_row_normalized_probabilities_suppresses_superhub_barrel_mass
     for v in 121..129u32 {
         edges.push((v, v + 1));
     }
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     let p = graph_12hop_row_normalized_probabilities(&g, 0.5, Some(32), 42).unwrap();
     assert!((p.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
@@ -309,7 +309,7 @@ fn test_sparse_probabilities_from_csr_validation_and_rw_options() {
     // graph_12hop_row_normalized_probabilities_with_options with TwoStepRandomWalk
     let mut edges: Vec<(u32, u32)> = (1..=20u32).map(|v| (0, v)).collect();
     edges.extend([(0, 21), (21, 22), (22, 23)]);
-    let g = CsrGraph::<f64>::from_edges(24, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(24, &edges, None, false, false).unwrap();
     let p_rw = graph_12hop_row_normalized_probabilities_with_options(
         &g,
         0.5,
@@ -338,8 +338,8 @@ fn test_sparse_probabilities_from_csr_validation_and_rw_options() {
 fn test_graph_12hop_row_normalized_supports_unit_weight_csr_graph() {
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
     edges.extend([(6, 7), (7, 8), (8, 9), (1, 2)]);
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(10, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(10, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
 
     let p_unit = graph_12hop_row_normalized_probabilities(&g_unit, 0.5, None, 42).unwrap();
     let p_f64 = graph_12hop_row_normalized_probabilities(&g_f64, 0.5, None, 42).unwrap();

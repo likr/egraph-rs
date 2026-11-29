@@ -1,18 +1,18 @@
 use super::*;
 use crate::eigen::symmetric_eigen_jacobi;
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
-fn path_graph(n: usize) -> CsrGraph<f64> {
+fn path_graph(n: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (0..n.saturating_sub(1))
         .map(|i| (i as u32, (i + 1) as u32))
         .collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
 fn test_laplacians_and_spmv_spmm() {
     // 4-node graph with isolated node 3: triangle 0-1-2 + isolated 3
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let (l_sym, inv_sqrt) = symmetric_normalized_laplacian(&g);
     assert_eq!(l_sym.num_nodes(), 4);
     assert_eq!(l_sym.diagonal(), &[1.0, 1.0, 1.0, 1.0]);
@@ -68,7 +68,7 @@ fn test_laplacians_and_spmv_spmm() {
 #[test]
 fn test_weighted_and_filtered_laplacian() {
     // Negative / zero / non-positive weights are ignored cleanly
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (0, 2)],
         Some(&[4.0, 0.0, -2.0]),
@@ -110,7 +110,7 @@ fn test_spectral_moment_stats_exact_frobenius_identity() {
 #[test]
 fn test_spectral_moment_stats_unit_weight_and_directed_topology() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)];
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
     let g_f64 = path_graph(6);
     assert_eq!(
         spectral_moment_stats(&g_unit),
@@ -119,7 +119,7 @@ fn test_spectral_moment_stats_unit_weight_and_directed_topology() {
 
     // Directed graph with reverse edges matches simple undirected stats.
     let dir_edges = [(0, 1), (1, 0), (1, 2), (2, 3), (3, 4), (4, 5)];
-    let g_dir = CsrGraph::<()>::from_unweighted_edges(6, &dir_edges, true, false).unwrap();
+    let g_dir = Graph::<()>::from_unweighted_edges(6, &dir_edges, true, false).unwrap();
     assert_eq!(
         spectral_moment_stats(&g_dir),
         spectral_moment_stats(&g_unit)
@@ -136,23 +136,23 @@ fn test_spectral_moment_stats_unit_weight_and_directed_topology() {
         (4, 5),
         (5, 5),
     ];
-    let g_dir_sanitized = CsrGraph::<()>::from_unweighted_edges(6, &dir_dirty, true, true).unwrap();
+    let g_dir_sanitized = Graph::<()>::from_unweighted_edges(6, &dir_dirty, true, true).unwrap();
     assert_eq!(
         spectral_moment_stats(&g_dir_sanitized),
         spectral_moment_stats(&g_unit)
     );
 
     // Empty and singleton unit-weight graphs
-    let empty_unit = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let empty_unit = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     assert_eq!(spectral_moment_stats(&empty_unit).sigma_lambda_sq, 0.0);
-    let single_unit = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let single_unit = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     assert_eq!(spectral_moment_stats(&single_unit).mean_degree, 0.0);
     assert_eq!(spectral_moment_stats(&single_unit).sigma_lambda_sq, 0.0);
 }
 
 #[test]
 fn test_empty_and_singleton_csr_matrix() {
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let (l_empty, inv_empty) = symmetric_normalized_laplacian(&empty);
     assert_eq!(l_empty.num_nodes(), 0);
     assert_eq!(l_empty.nnz(), 0);
@@ -161,7 +161,7 @@ fn test_empty_and_singleton_csr_matrix() {
     assert_eq!(empty_stats.sigma_lambda_sq, 0.0);
     assert!((empty_stats.sigma_lambda - 1e-3).abs() < 1e-12);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let (l_single, inv_single) = symmetric_normalized_laplacian(&single);
     assert_eq!(l_single.num_nodes(), 1);
     assert_eq!(l_single.diagonal(), &[1.0]);
@@ -209,7 +209,7 @@ fn test_is_symmetric_and_symmetrize() {
 #[test]
 fn test_anisotropic_laplacian_special_cases_and_psd() {
     // Weighted graph with hub and isolated vertex 4
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (0, 2), (0, 3), (1, 2), (2, 3)],
         Some(&[2.0, 1.0, 3.0, 1.5, 0.5]),
@@ -383,7 +383,7 @@ fn test_spectrum_estimation_gershgorin_power_lanczos_and_trace() {
         0.0
     );
 
-    let edgeless = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let zero_lap = combinatorial_laplacian(&edgeless);
     assert_eq!(zero_lap.trace(), 0.0);
     assert_eq!(zero_lap.gershgorin_spectral_bound(), 0.0);
@@ -396,7 +396,7 @@ fn test_spectrum_estimation_gershgorin_power_lanczos_and_trace() {
     // Star graph K_{1, 50}: L_comb has exact lambda_max = 51.0, trace = 100.0
     let n_star = 51usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star).map(|i| (0, i as u32)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
     let l_star = combinatorial_laplacian(&star);
     assert!((l_star.trace() - 100.0).abs() < 1e-12);
     let gersh = l_star.gershgorin_spectral_bound();
@@ -407,7 +407,7 @@ fn test_spectrum_estimation_gershgorin_power_lanczos_and_trace() {
     assert!(lanc >= 51.0 && lanc <= (1.05_f64 * 51.0 + 1e-9).min(gersh));
 
     // 2-node graph (tests constant-vector Rademacher edge case!)
-    let g2 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let l2 = combinatorial_laplacian(&g2);
     assert!((l2.estimate_lambda_max_lanczos(16, 1.05, 42).unwrap() - 2.0).abs() < 1e-12);
     assert!(l2.estimate_lambda_max(10, 1.02, 42).unwrap() >= 2.0 - 1e-12);

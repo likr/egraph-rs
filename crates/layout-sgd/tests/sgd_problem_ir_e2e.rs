@@ -1,14 +1,14 @@
 //! Opaque-box E2E tests for `SgdSolver` Problem IR accessors, blocking threshold,
 //! and pair-buffer construction boundaries.
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_sgd::{
     SgdPairBuffer, SgdPairKind, SgdScheduleConfig, SgdScheduleKind, SgdSolver, SparseBarrierConfig,
     StreamingNegativeConfig,
 };
 use egraph_neighborhood::DogVaradhanConfig;
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -22,7 +22,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn solver_reset_schedule_updates_config_and_eta_bounds() {
 #[test]
 fn solver_empty_and_singleton_graphs_have_zero_pairs_and_bounds() {
     for n in [0usize, 1, 4] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let solver = SgdSolver::<Layout2d<f64>>::full(&g, SgdScheduleConfig::new(5), 7).unwrap();
         assert_eq!(solver.iter_pairs().count(), 0);
         assert_eq!(solver.eta_bounds(), (0.0, 0.0));

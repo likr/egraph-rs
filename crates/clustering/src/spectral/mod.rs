@@ -1,8 +1,8 @@
-//! Pure-Rust Ng-Jordan-Weiss spectral clustering on undirected `CsrGraph` instances.
+//! Pure-Rust Ng-Jordan-Weiss spectral clustering on undirected `Graph` instances.
 
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar, VisitStamp};
 use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
@@ -206,13 +206,13 @@ impl SpectralClustering {
     }
 
     /// Runs Ng-Jordan-Weiss spectral clustering and returns [`SpectralClusteringResult`].
-    pub fn run<W: Scalar>(&self, graph: &CsrGraph<W>) -> CoreResult<SpectralClusteringResult> {
+    pub fn run<W: Scalar>(&self, graph: &Graph<W>) -> CoreResult<SpectralClusteringResult> {
         spectral_clustering(graph, &self.config)
     }
 }
 
 impl<W: Scalar> CommunityDetector<W> for SpectralClustering {
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         self.run(graph).map(Into::into)
     }
 }
@@ -271,7 +271,7 @@ fn orthogonalize_against_basis(
 /// component indicators $D^{1/2}\mathbf{1}_{C}$ to find an orthogonal complement so no
 /// component collapses to the origin.
 fn find_missing_nullspace_mode<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     inv_sqrt_deg: &[f64],
     vectors: &[f64],
     num_modes: usize,
@@ -358,7 +358,7 @@ fn find_missing_nullspace_mode<W: Scalar>(
     None
 }
 
-/// Performs Ng-Jordan-Weiss spectral clustering on an undirected [`CsrGraph`].
+/// Performs Ng-Jordan-Weiss spectral clustering on an undirected [`Graph`].
 ///
 /// Computes the smallest eigenpairs of the symmetric normalized Laplacian
 /// $L_{\mathrm{sym}} = I - D^{-1/2} A D^{-1/2}$ via
@@ -367,7 +367,7 @@ fn find_missing_nullspace_mode<W: Scalar>(
 /// [`kmeans_plus_plus`], and returns a [`SpectralClusteringResult`] with canonical `0..c`
 /// cluster labels.
 pub fn spectral_clustering<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &SpectralClusteringConfig,
 ) -> CoreResult<SpectralClusteringResult> {
     if graph.is_directed() {

@@ -1,11 +1,11 @@
-use egraph_core::{CoreError, CsrGraph, Layout2d};
+use egraph_core::{CoreError, Graph, Layout2d};
 
 use super::*;
 
 #[test]
 fn test_coarsen_and_project_roundtrip() {
     // Two triangles {0, 1, 2} and {3, 4, 5} linked by two edges (0, 3) and (2, 4).
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[
             (0, 1),
@@ -54,7 +54,7 @@ fn test_coarsen_and_project_roundtrip() {
     assert_eq!(exact.y(), &[1.0, 1.0, 1.0, -1.0, -1.0, -1.0]);
 
     // Weighted f32 coarsening + singleton cluster preservation in f32 projection.
-    let wg = CsrGraph::from_edges(
+    let wg = Graph::from_edges(
         4,
         &[(0, 1), (0, 2), (1, 2), (2, 3)],
         Some(&[2.0_f32, 3.0, 4.0, 1.5]),
@@ -78,20 +78,20 @@ fn test_coarsen_and_project_roundtrip() {
 
 #[test]
 fn test_coarsen_and_project_errors_and_empty() {
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let ce = coarsen_graph(&empty, &[]).unwrap();
     assert_eq!(ce.num_clusters, 0);
     assert_eq!(ce.graph.num_nodes(), 0);
     let pe = project_clustered_layout(&Layout2d::<f32>::zeros(0), &[], 0.1_f32, 1).unwrap();
     assert!(pe.is_empty());
 
-    let directed = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, true, false).unwrap();
+    let directed = Graph::<f64>::from_edges(2, &[(0, 1)], None, true, false).unwrap();
     assert!(matches!(
         coarsen_graph(&directed, &[0, 1]),
         Err(CoreError::InvalidInput(_))
     ));
 
-    let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     assert!(matches!(
         coarsen_graph(&g, &[0]),
         Err(CoreError::DimensionMismatch { .. })
@@ -130,7 +130,7 @@ fn test_louvain_coarsen_hierarchy_and_disconnected_floor() {
         }
     }
     edges.extend([(4, 5), (9, 10), (14, 15)]);
-    let g = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
 
     let cfg = CoarseLouvainConfig::new()
         .with_max_coarse_nodes(3)
@@ -155,7 +155,7 @@ fn test_louvain_coarsen_hierarchy_and_disconnected_floor() {
         let off = (c * 3) as u32;
         disc_edges.extend([(off, off + 1), (off + 1, off + 2), (off, off + 2)]);
     }
-    let disc = CsrGraph::<f64>::from_edges(12, &disc_edges, None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(12, &disc_edges, None, false, false).unwrap();
     let disc_cfg = CoarseLouvainConfig {
         max_coarse_nodes: 2,
         ..CoarseLouvainConfig::default()
@@ -165,12 +165,12 @@ fn test_louvain_coarsen_hierarchy_and_disconnected_floor() {
     assert_eq!(hd.coarsest.graph.num_edges(), 0);
 
     // Empty and edgeless edge cases.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(
         louvain_coarsen(&empty, &cfg).unwrap().coarsest.num_clusters,
         0
     );
-    let edgeless = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     assert_eq!(
         louvain_coarsen(&edgeless, &cfg)
             .unwrap()

@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d,
     RiemannianLayout, SolverStatus,
 };
 
@@ -35,7 +35,7 @@ pub struct LargeVisSolver<L: RiemannianLayout = Layout2d<f64>> {
 impl<L: RiemannianLayout> LargeVisSolver<L> {
     /// Constructs a `LargeVisSolver` using Vose alias tables over positive edges and
     /// $d_j^{\alpha}$-weighted vertices.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: LargeVisConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: LargeVisConfig) -> CoreResult<Self> {
         config.validate()?;
         validate_graph_weights(graph, "LargeVisSolver::new")?;
 

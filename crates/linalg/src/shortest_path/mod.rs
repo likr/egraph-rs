@@ -4,9 +4,9 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, VisitStamp};
 
-/// Reusable zero-per-call-allocation Breadth-First Search workspace over [`CsrGraph`].
+/// Reusable zero-per-call-allocation Breadth-First Search workspace over [`Graph`].
 #[derive(Debug, Clone)]
 pub struct BfsWorkspace {
     visited: VisitStamp,
@@ -39,7 +39,7 @@ impl BfsWorkspace {
     /// (`f64::INFINITY` for unreachable nodes) with zero heap allocations once sized.
     pub fn bfs_from<W>(
         &mut self,
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         source: usize,
         dist_out: &mut [f64],
     ) -> CoreResult<()> {
@@ -49,7 +49,7 @@ impl BfsWorkspace {
     /// Runs single-source BFS with uniform edge step `unit_edge_length` (`> 0`, finite).
     pub fn bfs_from_scaled<W>(
         &mut self,
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         source: usize,
         unit_edge_length: f64,
         dist_out: &mut [f64],
@@ -107,7 +107,7 @@ impl BfsWorkspace {
     /// `dist_out` (`u32::MAX` for unreachable nodes) with zero heap allocations once sized.
     pub fn bfs_from_u32<W>(
         &mut self,
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         source: usize,
         dist_out: &mut [u32],
     ) -> CoreResult<()> {
@@ -228,7 +228,7 @@ impl DijkstraWorkspace {
     /// every edge as length `1.0`.
     pub fn dijkstra_from<W: EdgeWeight>(
         &mut self,
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         source: usize,
         dist_out: &mut [f64],
     ) -> CoreResult<()> {
@@ -331,7 +331,7 @@ impl Default for DijkstraWorkspace {
 /// Unweighted graphs treat every edge as length `1.0`. Rejects negative or non-finite
 /// edge weights and out-of-bounds `source`.
 pub fn dijkstra_single_source<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     source: usize,
 ) -> CoreResult<Vec<f64>> {
     let n = graph.num_nodes();
@@ -344,7 +344,7 @@ pub fn dijkstra_single_source<W: EdgeWeight>(
 /// Computes an all-pairs shortest-path (APSP) distance matrix via repeated single-source
 /// Dijkstra into a reusable flat row-major `out` buffer of length `N * N`.
 pub fn all_pairs_dijkstra_into<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     out: &mut Vec<f64>,
     ws: &mut DijkstraWorkspace,
 ) -> CoreResult<()> {
@@ -362,7 +362,7 @@ pub fn all_pairs_dijkstra_into<W: EdgeWeight>(
 
 /// Computes an all-pairs shortest-path (APSP) flat row-major `N * N` distance matrix using
 /// repeated single-source Dijkstra (`f64::INFINITY` for unreachable pairs).
-pub fn all_pairs_dijkstra<W: EdgeWeight>(graph: &CsrGraph<W>) -> CoreResult<Vec<f64>> {
+pub fn all_pairs_dijkstra<W: EdgeWeight>(graph: &Graph<W>) -> CoreResult<Vec<f64>> {
     let n = graph.num_nodes();
     let mut out = Vec::new();
     let mut ws = DijkstraWorkspace::new(n);
@@ -376,7 +376,7 @@ pub fn all_pairs_dijkstra<W: EdgeWeight>(graph: &CsrGraph<W>) -> CoreResult<Vec<
 /// first instead of degree-1 leaves, falling back cleanly to non-isolated vertices and
 /// finally isolated vertices when fewer core nodes exist.
 pub fn select_maxmin_sp_pivots<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     num_pivots: usize,
     seed: u64,
     min_degree: usize,

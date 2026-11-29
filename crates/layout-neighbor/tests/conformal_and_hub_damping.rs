@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
 };
 use egraph_layout_neighbor::{
     Auto2d, BarnesHut, Exact, FitFft, IbUmapConfig, IbUmapHubDamping, IbUmapSolver,
@@ -11,7 +11,7 @@ use egraph_layout_neighbor::{
 };
 use egraph_neighborhood::graph_12hop_row_normalized_probabilities;
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -25,10 +25,10 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
-fn make_hub_and_grid() -> CsrGraph<()> {
+fn make_hub_and_grid() -> Graph<()> {
     let n = 17;
     let mut edges = Vec::new();
     for r in 0..4usize {
@@ -43,10 +43,10 @@ fn make_hub_and_grid() -> CsrGraph<()> {
             edges.push((16, u));
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
-fn bfs_u32(g: &CsrGraph<()>, src: usize) -> Vec<u32> {
+fn bfs_u32(g: &Graph<()>, src: usize) -> Vec<u32> {
     let n = g.num_nodes();
     let mut dist = vec![u32::MAX; n];
     let mut q = VecDeque::new();
@@ -190,7 +190,7 @@ fn conformal_tsnet_tether_metric_anchor_kernels_and_fail_fast_guards() -> CoreRe
     assert!(tw2.iter().any(|&w| (w - 0.25).abs() < 1e-6));
     assert!(tw2.iter().any(|&w| (w - (4.0 / 9.0)).abs() < 1e-6));
 
-    let dir_g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], true, false)?;
+    let dir_g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], true, false)?;
     let dir_p = graph_12hop_row_normalized_probabilities(&dir_g, 0.25, None, 1)?;
     let dir_tw = extract_1hop_tether_weights(&dir_g, &dir_p, 0.0)?;
     let dir_tw2 = extract_1hop_tether_weights(&dir_g, &dir_p, 2.0)?;

@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d};
 
 use super::super::{
     SweepLineCrossings, TorusView, sampled_crossing_number_edges, torus_crossing_edges,
@@ -196,7 +196,7 @@ fn test_sweep_line_degeneracies_horizontal_vertical_collinear_and_shared_coords(
 fn test_sweep_line_angles_csr_torus_and_sampling() {
     // Right-angle crossing gives cos_sq == 0 and min_angle == PI/2.
     let layout = Layout2d::from_xy(vec![-1.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, -1.0, 1.0]).unwrap();
-    let csr = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let csr = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let summary = SweepLineCrossings::summarize(&csr, &layout).unwrap();
     assert_eq!(summary.count, 1);
     assert!(summary.angle_cos_sq_sum.abs() < 1e-12);
@@ -206,7 +206,7 @@ fn test_sweep_line_angles_csr_torus_and_sampling() {
     let torus_layout =
         Layout2d::from_xy(vec![0.9, 0.1, 0.9, 0.1], vec![0.1, 0.9, 0.9, 0.1]).unwrap();
     let torus_view = TorusView::new(&torus_layout, 1.0, 1.0).unwrap();
-    let torus_csr = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let torus_csr = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let torus_crossings = torus_crossing_edges(&torus_csr, &torus_view).unwrap();
     assert!(!torus_crossings.is_empty());
 

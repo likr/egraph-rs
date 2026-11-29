@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, DeterministicRng, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     ManifoldKind, ManifoldLayout2d, MetricSpace,
 };
 use egraph_spatial_trees::StaticKdTree;
@@ -113,7 +113,7 @@ fn brute_rng_edges_flat(layout: &LayoutNd<f64>) -> Vec<(u32, u32)> {
     out
 }
 
-fn brute_gabriel_property_flat<W>(graph: &CsrGraph<W>, layout: &LayoutNd<f64>) -> f64 {
+fn brute_gabriel_property_flat<W>(graph: &Graph<W>, layout: &LayoutNd<f64>) -> f64 {
     let n = layout.num_nodes();
     let dims = layout.dims();
     let coords = layout.coords();
@@ -172,8 +172,8 @@ fn brute_node_resolution_flat(layout: &LayoutNd<f64>) -> f64 {
 #[test]
 fn test_proximity_2d_3d_nd_custom_metric_parity() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 2)];
-    let g = CsrGraph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
     let l2 = Layout2d::from_xy(
         vec![0.0, 2.0, 1.0, 1.1, 3.0, 4.0],
         vec![0.0, 0.0, 1.5, 0.2, 0.5, 0.0],
@@ -303,8 +303,7 @@ fn test_proximity_brute_oracle_across_dims_ties_and_coincident() {
             node_resolution_with_index(&layout, &idx).unwrap().to_bits()
         );
 
-        let g =
-            CsrGraph::<f64>::from_edges(n, &gg[..gg.len().min(30)], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &gg[..gg.len().min(30)], None, false, false).unwrap();
         let gp = gabriel_graph_property(&g, &layout).unwrap();
         let gp_exp = brute_gabriel_property_flat(&g, &layout);
         assert!((gp - gp_exp).abs() < 1e-10);
@@ -346,7 +345,7 @@ fn test_proximity_brute_oracle_across_dims_ties_and_coincident() {
     let cube_rng = relative_neighborhood_edges(&cube).unwrap();
     assert_eq!(cube_gg.len(), 12);
     assert_eq!(cube_rng.len(), 12);
-    let g_cube = CsrGraph::<f64>::from_edges(8, &cube_gg, None, false, false).unwrap();
+    let g_cube = Graph::<f64>::from_edges(8, &cube_gg, None, false, false).unwrap();
     assert!((gabriel_graph_preservation(&g_cube, &cube).unwrap() - 1.0).abs() < 1e-12);
     assert!((relative_neighborhood_preservation(&g_cube, &cube).unwrap() - 1.0).abs() < 1e-12);
 }
@@ -359,8 +358,7 @@ fn test_proximity_3d_f32_and_manifold_kinds() {
         vec![0.0_f32, 0.0, 0.0, 1.0],
     )
     .unwrap();
-    let g32 =
-        CsrGraph::<f32>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
+    let g32 = Graph::<f32>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
     assert_eq!(gabriel_graph_edges(&l32_corner).unwrap().len(), 3);
     assert_eq!(relative_neighborhood_edges(&l32_corner).unwrap().len(), 3);
     assert!((gabriel_graph_preservation(&g32, &l32_corner).unwrap() - 1.0).abs() < 1e-12);
@@ -381,7 +379,7 @@ fn test_proximity_3d_f32_and_manifold_kinds() {
         let gg = gabriel_graph_edges(&ml).unwrap();
         assert!(!rng.is_empty());
         assert!(!gg.is_empty());
-        let g = CsrGraph::<f64>::from_edges(14, &gg, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(14, &gg, None, false, false).unwrap();
         assert!((gabriel_graph_preservation(&g, &ml).unwrap() - 1.0).abs() < 1e-12);
         assert!(gabriel_graph_property(&g, &ml).unwrap() < 1e-12);
         let srng = relative_neighborhood_preservation(&g, &ml).unwrap();
@@ -389,7 +387,7 @@ fn test_proximity_3d_f32_and_manifold_kinds() {
     }
 
     // Collinear triple on Torus2d -> Gabriel violation = 0.15^2
-    let g_col = CsrGraph::<f64>::from_edges(3, &[(0, 2)], None, false, false).unwrap();
+    let g_col = Graph::<f64>::from_edges(3, &[(0, 2)], None, false, false).unwrap();
     let torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.1, 0.25, 0.4],

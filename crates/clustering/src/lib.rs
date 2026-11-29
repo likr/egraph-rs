@@ -2,7 +2,7 @@
 //!
 //! `egraph-clustering` provides deterministic clustering algorithms (`KMeansPlusPlus`,
 //! `SpectralClustering`, `Leiden`, `Louvain`, `LabelPropagation`, and coarsening) over flat
-//! `CsrGraph` and `egraph-linalg` primitives across Native Rust, Python (PyO3), and
+//! `Graph` and `egraph-linalg` primitives across Native Rust, Python (PyO3), and
 //! WebAssembly targets.
 
 mod clusterer;

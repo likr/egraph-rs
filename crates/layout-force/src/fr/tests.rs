@@ -1,13 +1,12 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d, Scalar,
-    SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d, Scalar, SolverStatus,
 };
 
 use crate::backend::{BarnesHut, Exact, FrBackend, Grid};
 
 use super::*;
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -21,7 +20,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout<S: Scalar>(n: usize, seed: u64) -> Layout2d<S> {
@@ -87,7 +86,7 @@ fn test_fr_backends_exact_barnes_hut_and_grid_cutoff() {
         assert!((l_exact.y()[i] - l_bh0.y()[i]).abs() < 1e-8);
     }
 
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(3, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(3, &[], false, false).unwrap();
     let mut l_grid_cutoff = Layout2d::from_xy(vec![0.0, 1.5, 10.0], vec![0.0, 0.0, 0.0]).unwrap();
     let mut s_grid = FruchtermanReingoldSolver::<Layout2d<f64>, Grid>::new_unweighted(
         &edgeless,
@@ -104,7 +103,7 @@ fn test_fr_backends_exact_barnes_hut_and_grid_cutoff() {
     assert_eq!(l_grid_cutoff.y()[2], 0.0);
 
     let mut l_diag = Layout2d::from_xy(vec![0.1, 1.9], vec![0.1, 1.9]).unwrap();
-    let edgeless2 = CsrGraph::<()>::from_unweighted_edges(2, &[], false, false).unwrap();
+    let edgeless2 = Graph::<()>::from_unweighted_edges(2, &[], false, false).unwrap();
     let mut s_diag = FruchtermanReingoldSolver::<Layout2d<f64>, Grid>::new_unweighted(
         &edgeless2,
         FruchtermanReingoldConfig::new()
@@ -195,7 +194,7 @@ fn test_fr_step_vs_run_bit_exact_3d_and_v6_contract() {
         }
     }
 
-    let far_g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let far_g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let mut far_l = Layout2d::from_xy(vec![-1e9, 1e9], vec![-1e9, 1e9]).unwrap();
     let mut far_s = FruchtermanReingoldSolver::<Layout2d<f64>, Grid>::new(
         &far_g,
@@ -226,7 +225,7 @@ fn test_fr_step_vs_run_bit_exact_3d_and_v6_contract() {
     assert_eq!(s_err.status(), SolverStatus::Initialized);
 
     // Non-finite f32 overflow during step transitions to SolverStatus::Failed.
-    let edgeless = CsrGraph::<f64>::from_edges(2, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(2, &[], None, false, false).unwrap();
     let mut s_fail = FruchtermanReingoldSolver::<Layout2d<f32>>::new(
         &edgeless,
         FruchtermanReingoldConfig::new()

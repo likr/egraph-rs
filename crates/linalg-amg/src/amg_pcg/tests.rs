@@ -1,9 +1,9 @@
-use egraph_core::{CsrGraph, SolverStatus};
+use egraph_core::{Graph, SolverStatus};
 use egraph_linalg::{CsrMatrix, FnOperator, LanczosEigen, LaplacianKind, LinearOperator};
 
 use super::*;
 
-fn make_grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -16,10 +16,10 @@ fn make_grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(rows * cols, &edges, None, false, true).unwrap()
+    Graph::from_edges(rows * cols, &edges, None, false, true).unwrap()
 }
 
-fn make_power_law_hub_graph(num_hubs: usize, hub_deg: usize) -> CsrGraph<f64> {
+fn make_power_law_hub_graph(num_hubs: usize, hub_deg: usize) -> Graph<f64> {
     // Construct a synthetic web-Stanford-like multi-hub graph with thousands of degree-1
     // leaves and interconnected high-degree hubs.
     let mut edges = Vec::new();
@@ -45,7 +45,7 @@ fn make_power_law_hub_graph(num_hubs: usize, hub_deg: usize) -> CsrGraph<f64> {
             next_node += 2;
         }
     }
-    CsrGraph::from_edges(next_node, &edges, None, false, true).unwrap()
+    Graph::from_edges(next_node, &edges, None, false, true).unwrap()
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn test_spd_regularized_laplacians_and_shifted_combinatorial() {
 #[test]
 fn test_singular_disconnected_isolated_empty_singleton_and_zero_rhs() {
     // 1. Empty graph (n = 0)
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s0 = AmgPcgSolver::from_laplacian(
         &g0,
         LaplacianKind::Combinatorial,
@@ -99,7 +99,7 @@ fn test_singular_disconnected_isolated_empty_singleton_and_zero_rhs() {
     assert_eq!(r0.iterations, 0);
 
     // 2. Singleton graph (n = 1) unshifted L = [0]
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let s1 = AmgPcgSolver::from_laplacian(
         &g1,
         LaplacianKind::Combinatorial,
@@ -117,7 +117,7 @@ fn test_singular_disconnected_isolated_empty_singleton_and_zero_rhs() {
     assert!((r1_bad.residual_norm - 3.0).abs() < 1e-12);
 
     // 3. Edgeless graph (n = 32) unshifted L = 0
-    let g_edgeless = CsrGraph::<f64>::from_edges(32, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(32, &[], None, false, false).unwrap();
     let s_edgeless = AmgPcgSolver::from_laplacian(
         &g_edgeless,
         LaplacianKind::Combinatorial,
@@ -147,7 +147,7 @@ fn test_singular_disconnected_isolated_empty_singleton_and_zero_rhs() {
         edges.push((i, i + 1));
     }
     // Nodes 90, 91, 92 are isolated (zero rows in combinatorial L)
-    let g_multi = CsrGraph::<f64>::from_edges(93, &edges, None, false, true).unwrap();
+    let g_multi = Graph::<f64>::from_edges(93, &edges, None, false, true).unwrap();
     let s_multi = AmgPcgSolver::from_laplacian(
         &g_multi,
         LaplacianKind::Combinatorial,

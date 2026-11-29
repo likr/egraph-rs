@@ -1,7 +1,7 @@
 use std::f64::consts::FRAC_PI_2;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar,
+    CoreError, CoreResult, Graph, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar,
     clamp_poincare_point, poincare_log_map,
 };
 
@@ -125,7 +125,7 @@ fn hyperbolic_crossing_angle(
 /// Maps Poincaré geodesics bijectively to Euclidean chords in the Beltrami-Klein unit disk,
 /// handling diameter geodesics, boundary clamping, and shared endpoints identically.
 pub fn hyperbolic_crossing_number<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> CoreResult<usize> {
     let proj = to_poincare_and_klein(layout)?;
@@ -137,7 +137,7 @@ pub fn hyperbolic_crossing_number<W, S: Scalar>(
 /// [`ManifoldKind::HyperbolicLorentz`], sorted by `(edge_a, edge_b)` with conformal Poincaré
 /// tangent intersection angles.
 pub fn crossing_edges_hyperbolic<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> CoreResult<Vec<CrossingPair>> {
     let proj = to_poincare_and_klein(layout)?;

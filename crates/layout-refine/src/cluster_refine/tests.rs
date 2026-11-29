@@ -75,7 +75,7 @@ fn test_cluster_kmeans_and_hac_improve_planted_overlapping_clusters() {
             }
         }
     }
-    let graph = CsrGraph::<()>::from_unweighted_edges(30, &edges, false, false).unwrap();
+    let graph = Graph::<()>::from_unweighted_edges(30, &edges, false, false).unwrap();
 
     let orig = Layout2d::from_xy(xs, ys).unwrap();
     let orig_cq_km = kmeans_cq(&orig, &labels, 3);
@@ -138,7 +138,7 @@ fn test_cluster_kmeans_and_hac_improve_planted_overlapping_clusters() {
     // Cluster-HAC without graph (1-NN Euclidean distance fallback) also improves CQ.
     let mut hac_no_graph = orig.clone();
     let moved_no_graph =
-        refine_cluster_layout(&mut hac_no_graph, &labels, None::<&CsrGraph<()>>, &hac_cfg).unwrap();
+        refine_cluster_layout(&mut hac_no_graph, &labels, None::<&Graph<()>>, &hac_cfg).unwrap();
     assert!(moved_no_graph > 0);
     assert!(hac_cq(&hac_no_graph, &labels, 3) > orig_cq_hac);
 
@@ -162,7 +162,7 @@ fn test_cluster_kmeans_and_hac_improve_planted_overlapping_clusters() {
     let moved = refine_cluster_layout(
         &mut convenience_layout,
         &labels,
-        None::<&CsrGraph<()>>,
+        None::<&Graph<()>>,
         &km_cfg,
     )
     .unwrap();

@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, DeterministicRng, EdgeWeight, VisitStamp};
+use egraph_core::{CoreResult, DeterministicRng, EdgeWeight, Graph, VisitStamp};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 use egraph_neighborhood::Sparse12HopPairs;
 
@@ -43,7 +43,7 @@ pub(super) fn build_symmetric_csr_from_sorted_pairs(
 
 /// Extracts canonical deduplicated undirected 1-hop edge pairs `(u, v)` (`u < v`) from `graph`
 /// without requiring `W: Scalar`.
-pub(super) fn extract_canonical_undirected_edge_pairs<W>(graph: &CsrGraph<W>) -> Vec<(u32, u32)> {
+pub(super) fn extract_canonical_undirected_edge_pairs<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     if n <= 1 || graph.nnz() == 0 {
         return Vec::new();
@@ -96,7 +96,7 @@ pub(super) fn extract_canonical_undirected_edge_pairs<W>(graph: &CsrGraph<W>) ->
 
 /// Extracts canonical deduplicated undirected 1-hop edges `(u, v, weight)` (`u < v`) from `graph`.
 pub(super) fn extract_canonical_undirected_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> Vec<(u32, u32, f64)> {
     let n = graph.num_nodes();
     if n <= 1 || graph.nnz() == 0 {
@@ -164,7 +164,7 @@ pub(super) fn extract_canonical_undirected_edges<W: EdgeWeight>(
 /// Collects sorted deduplicated pairs `(u, v)` (`u < v`) combining all 1-hop edges and
 /// `k` deterministically sampled random partners per node.
 pub(super) fn sample_edges_and_random_pairs<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     k: usize,
     seed: u64,
 ) -> Vec<(u32, u32)> {
@@ -343,10 +343,10 @@ pub(super) fn sample_non2hop_pairs(
     (u3, v3)
 }
 
-pub(super) type CanonicalPositiveGraph = (CsrGraph<f64>, Vec<(u32, u32, f64)>);
+pub(super) type CanonicalPositiveGraph = (Graph<f64>, Vec<(u32, u32, f64)>);
 
 pub(super) fn extract_positive_canonical_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> Vec<(u32, u32, f64)> {
     let mut raw_edges = extract_canonical_undirected_edges(graph);
     if graph.is_weighted() {
@@ -356,7 +356,7 @@ pub(super) fn extract_positive_canonical_edges<W: EdgeWeight>(
 }
 
 pub(super) fn build_positive_canonical_csr<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<CanonicalPositiveGraph> {
     let n = graph.num_nodes();
     let weighted = graph.is_weighted();
@@ -372,11 +372,11 @@ pub(super) fn build_positive_canonical_csr<W: EdgeWeight>(
     } else {
         None
     };
-    let sym_graph = CsrGraph::<f64>::from_edges(n, &pair_uv, weights_opt, false, false)?;
+    let sym_graph = Graph::<f64>::from_edges(n, &pair_uv, weights_opt, false, false)?;
     Ok((sym_graph, positive_edges))
 }
 
-pub(super) fn compute_mssp_dists(graph: &CsrGraph<f64>, pivots: &[u32]) -> CoreResult<Vec<f64>> {
+pub(super) fn compute_mssp_dists(graph: &Graph<f64>, pivots: &[u32]) -> CoreResult<Vec<f64>> {
     let n = graph.num_nodes();
     let h = pivots.len();
     let mut piv_dists = vec![f64::INFINITY; h * n];

@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::f64::consts::TAU;
 
 use egraph_core::{
-    CsrGraph, IterativeSolver, Layout2d, LayoutNd, ManifoldKind, ManifoldLayout2d,
-    RiemannianLayout, Scalar, SolverStatus,
+    Graph, IterativeSolver, Layout2d, LayoutNd, ManifoldKind, ManifoldLayout2d, RiemannianLayout,
+    Scalar, SolverStatus,
 };
 use egraph_neighborhood::extract_1hop_2hop_csr;
 
@@ -14,7 +14,7 @@ pub(crate) const ALL_MANIFOLDS: [ManifoldKind; 4] = [
     ManifoldKind::Torus2d,
 ];
 
-pub(crate) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+pub(crate) fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -28,10 +28,10 @@ pub(crate) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-pub(crate) fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+pub(crate) fn barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for offset in [0, clique_size] {
@@ -42,7 +42,7 @@ pub(crate) fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 pub(crate) fn circle_layout<S: Scalar>(n: usize, radius: f64) -> Layout2d<S> {
@@ -67,7 +67,7 @@ pub(crate) fn layout_2d_to_nd<S: Scalar>(l2: &Layout2d<S>) -> LayoutNd<S> {
     LayoutNd::from_flat(n, 2, &flat).unwrap()
 }
 
-pub(crate) fn compute_np2<S: Scalar>(graph: &CsrGraph<f64>, layout: &Layout2d<S>) -> f64 {
+pub(crate) fn compute_np2<S: Scalar>(graph: &Graph<f64>, layout: &Layout2d<S>) -> f64 {
     let (adj1, adj2) = extract_1hop_2hop_csr(graph).unwrap();
     let n = graph.num_nodes();
     let mut total = 0.0_f64;

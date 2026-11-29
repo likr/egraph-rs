@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::*;
 
@@ -10,7 +10,7 @@ fn test_two_step_random_walk_exact_when_pot_leq_cap_and_leaf_filter() {
     // wasting draws on dead-end leaves.
     let mut edges: Vec<(u32, u32)> = (1..=20u32).map(|v| (0, v)).collect();
     edges.extend([(0, 21), (21, 22), (22, 23)]);
-    let g = CsrGraph::<f64>::from_edges(24, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(24, &edges, None, false, false).unwrap();
 
     let p_rw = extract_sparse_1hop_2hop_pairs_with_mode(
         &g,
@@ -71,7 +71,7 @@ fn test_two_step_random_walk_pot_gt_cap_and_max_bridge_degree() {
     let mut edges: Vec<(u32, u32)> = (1..=30u32).map(|v| (0, v)).collect();
     edges.extend([(30, 31), (30, 32), (30, 33), (30, 34)]);
     edges.extend([(31, 32), (32, 33), (33, 34), (34, 31)]);
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     // Without max_bridge_degree: vertex 31 can traverse bridge 30 (deg=5) or ring neighbors.
     let p_rw1 = extract_sparse_1hop_2hop_pairs_with_mode(
@@ -144,7 +144,7 @@ fn test_two_step_random_walk_pot_gt_cap_and_max_bridge_degree() {
 
 #[test]
 fn test_two_step_random_walk_boundary_graphs() {
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let pe = extract_sparse_1hop_2hop_pairs_with_mode(
         &empty,
         8,
@@ -155,7 +155,7 @@ fn test_two_step_random_walk_boundary_graphs() {
     .unwrap();
     assert!(pe.is_empty());
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let ps = extract_sparse_1hop_2hop_pairs_with_mode(
         &single,
         8,
@@ -166,8 +166,7 @@ fn test_two_step_random_walk_boundary_graphs() {
     .unwrap();
     assert!(ps.is_empty());
 
-    let path =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let path = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let p0 = extract_sparse_1hop_2hop_pairs_with_mode(
         &path,
         0,

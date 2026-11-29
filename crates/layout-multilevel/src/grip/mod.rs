@@ -19,8 +19,7 @@ mod forces;
 mod tests;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Scalar,
-    SolverStatus,
+    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_spatial_trees::squarified_treemap;
 
@@ -205,10 +204,10 @@ pub struct GripSolver<S: Scalar = f64> {
 }
 
 impl<S: Scalar> GripSolver<S> {
-    /// Constructs an unweighted [`GripSolver`] from a [`CsrGraph`] and [`GripConfig`].
+    /// Constructs an unweighted [`GripSolver`] from a [`Graph`] and [`GripConfig`].
     ///
     /// Edge weights on `graph` are ignored because GRIP operates on unweighted BFS graph distances.
-    pub fn new<W>(graph: &CsrGraph<W>, config: GripConfig) -> CoreResult<Self> {
+    pub fn new<W>(graph: &Graph<W>, config: GripConfig) -> CoreResult<Self> {
         config.validate()?;
         let n = graph.num_nodes();
         if u32::try_from(n).is_err() {

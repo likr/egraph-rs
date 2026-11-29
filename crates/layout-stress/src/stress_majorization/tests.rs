@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d,
+    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d,
     LayoutStorage, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
 };
 
@@ -8,7 +8,7 @@ use super::{
     StressMajorizationSolver,
 };
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -22,7 +22,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout<S: Scalar>(n: usize, scale: f64, seed: u64) -> Layout2d<S> {
@@ -117,9 +117,9 @@ fn test_stress_majorization_step_vs_run_bit_exact_f64_f32_and_3d() {
         assert_eq!(l32_run.y()[i].to_bits(), l32_step.y()[i].to_bits());
     }
 
-    // Layout3d bit-exact check + unweighted CsrGraph<()>
+    // Layout3d bit-exact check + unweighted Graph<()>
     let unweighted =
-        CsrGraph::<()>::from_unweighted_csr(grid.indptr(), grid.indices(), false, false).unwrap();
+        Graph::<()>::from_unweighted_csr(grid.indptr(), grid.indices(), false, false).unwrap();
     let mut s3d_run =
         StressMajorizationSolver::<Layout3d<f64>>::from_unweighted_graph(&unweighted, cfg.clone())
             .unwrap();
@@ -146,13 +146,13 @@ fn test_stress_majorization_disconnected_weighted_singleton_empty_and_errors() {
     let cfg = StressMajorizationConfig::default();
 
     // Empty and singleton graphs
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 =
         StressMajorizationSolver::<Layout2d<f64>>::from_graph(&empty, cfg.clone()).unwrap();
     let mut l0 = Layout2d::<f64>::zeros(0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 =
         StressMajorizationSolver::<Layout2d<f64>>::from_graph(&single, cfg.clone()).unwrap();
     let mut l1 = Layout2d::from_xy(vec![3.0], vec![-4.0]).unwrap();
@@ -161,7 +161,7 @@ fn test_stress_majorization_disconnected_weighted_singleton_empty_and_errors() {
     assert_eq!(l1.y(), &[-4.0]);
 
     // Disconnected components + isolated vertex remain finite and minimize component stress.
-    let disc = CsrGraph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc =
         StressMajorizationSolver::<Layout2d<f64>>::from_graph(&disc, cfg.clone()).unwrap();
     let mut l_disc = Layout2d::from_xy(
@@ -180,7 +180,7 @@ fn test_stress_majorization_disconnected_weighted_singleton_empty_and_errors() {
     assert_eq!(l_disc.y()[4], 2.0);
 
     // Weighted graph via DijkstraWorkspace
-    let wg = CsrGraph::<f64>::from_edges(
+    let wg = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (0, 2)],
         Some(&[1.0, 2.0, 10.0]),
@@ -277,7 +277,7 @@ fn test_stress_majorization_fatal_breakdown_transitions_to_failed() {
         type Strategy = GeodesicGradient;
     }
 
-    let g = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
     let mut solver = StressMajorizationSolver::<FailingRiemannian>::from_unweighted_graph(
         &g,
         StressMajorizationConfig::new(),

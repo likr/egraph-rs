@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CsrGraph, Layout2d, LayoutGenerator};
+use egraph_core::{CoreError, Graph, Layout2d, LayoutGenerator};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 
 use super::{PivotMds, PivotMdsReport};
 
-fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid_unit(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -17,10 +17,10 @@ fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
-fn make_hypercube_unit(dims: usize) -> CsrGraph<()> {
+fn make_hypercube_unit(dims: usize) -> Graph<()> {
     let n = 1usize << dims;
     let mut edges = Vec::new();
     for u in 0..n {
@@ -31,7 +31,7 @@ fn make_hypercube_unit(dims: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn test_pivot_mds_from_pivot_distances_u32_u16_u8_match_f64_and_graph() {
 
 #[test]
 fn test_pivot_mds_generate_into_overwrites_stale_coords_on_trivial_and_low_rank_inputs() {
-    let g1 = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     for target_std in [Some(1.0), None] {
         let mut lay_graph = Layout2d::<f64>::from_xy(vec![99.0], vec![-42.0]).unwrap();
         let rep_graph = PivotMds::<Layout2d<f64>, ()>::new(&g1)
@@ -149,7 +149,7 @@ fn test_pivot_mds_generate_into_overwrites_stale_coords_on_trivial_and_low_rank_
     assert_eq!(dirty.y(), &[0.0, 0.0, 0.0]);
 
     // Graph with k = 1 explicit pivot also matches generate_with_report bit-for-bit.
-    let g3 = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+    let g3 = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
     let mut dirty_g = Layout2d::<f64>::from_xy(vec![1.0, 2.0, 3.0], vec![4.0, 5.0, 6.0]).unwrap();
     let (fresh_g, rep_fg) = PivotMds::<Layout2d<f64>, ()>::new(&g3)
         .with_pivots(&[0])
@@ -202,7 +202,7 @@ fn test_pivot_mds_embeddability_2d_distinguishes_planar_grid_from_hypercube() {
 #[test]
 fn test_pivot_mds_u32_disconnected_and_fail_fast_validation() {
     // Disconnected graph: two 4-cycles, unreachable encoded as u32::MAX.
-    let g = CsrGraph::<()>::from_unweighted_edges(
+    let g = Graph::<()>::from_unweighted_edges(
         8,
         &[
             (0, 1),

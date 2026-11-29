@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, VisitStamp};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
 use egraph_linalg::CsrMatrix;
 
 pub(super) struct CanonicalEdges {
@@ -11,7 +11,7 @@ pub(super) struct CanonicalEdges {
 }
 
 pub(super) fn extract_canonical_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     weights_are_lengths: bool,
 ) -> CoreResult<CanonicalEdges> {
     let n = graph.num_nodes();
@@ -19,7 +19,7 @@ pub(super) fn extract_canonical_edges<W: EdgeWeight>(
         for &w in ws {
             let wf = w.weight_to_f64();
             if !wf.is_finite() {
-                return Err(CoreError::non_finite("CsrGraph::weights"));
+                return Err(CoreError::non_finite("Graph::weights"));
             }
             if wf <= 0.0 {
                 return Err(CoreError::invalid_input(format!(
@@ -361,9 +361,9 @@ pub(super) fn build_canonical_graph_f64(
     edge_u: &[u32],
     edge_v: &[u32],
     weights: &[f64],
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     let edges: Vec<(u32, u32)> = edge_u.iter().copied().zip(edge_v.iter().copied()).collect();
-    CsrGraph::<f64>::from_edges(num_nodes, &edges, Some(weights), false, false)
+    Graph::<f64>::from_edges(num_nodes, &edges, Some(weights), false, false)
 }
 
 pub(super) fn build_canonical_graph_f32(
@@ -371,7 +371,7 @@ pub(super) fn build_canonical_graph_f32(
     edge_u: &[u32],
     edge_v: &[u32],
     weights: &[f64],
-) -> CoreResult<CsrGraph<f32>> {
+) -> CoreResult<Graph<f32>> {
     let edges: Vec<(u32, u32)> = edge_u.iter().copied().zip(edge_v.iter().copied()).collect();
     let weights_f32: Vec<f32> = weights
         .iter()
@@ -386,5 +386,5 @@ pub(super) fn build_canonical_graph_f32(
             }
         })
         .collect();
-    CsrGraph::<f32>::from_edges(num_nodes, &edges, Some(&weights_f32), false, false)
+    Graph::<f32>::from_edges(num_nodes, &edges, Some(&weights_f32), false, false)
 }

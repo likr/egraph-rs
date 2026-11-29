@@ -1,10 +1,10 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
 
 use crate::backend::{BarnesHut, Exact, ForceBackend};
 
 use super::*;
 
-fn planted_clusters_nd() -> CsrGraph<f64> {
+fn planted_clusters_nd() -> Graph<f64> {
     let mut edges = Vec::new();
     for i in 0..4usize {
         for j in (i + 1)..4 {
@@ -17,13 +17,13 @@ fn planted_clusters_nd() -> CsrGraph<f64> {
         }
     }
     edges.push((3, 4));
-    CsrGraph::from_edges(10, &edges, None, false, false).unwrap()
+    Graph::from_edges(10, &edges, None, false, false).unwrap()
 }
 
 fn assert_step_eq_run_3d<S: Scalar>(
     cfg: LinLogConfig,
     backend: ForceBackend,
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: &Layout3d<S>,
 ) {
     let mut s_run = LinLogSolver::<Layout3d<S>, ForceBackend>::with_backend(
@@ -61,7 +61,7 @@ fn assert_step_eq_run_3d<S: Scalar>(
     }
 }
 
-fn assert_step_eq_run_nd<S: Scalar>(cfg: LinLogConfig, graph: &CsrGraph<f64>, init: &LayoutNd<S>) {
+fn assert_step_eq_run_nd<S: Scalar>(cfg: LinLogConfig, graph: &Graph<f64>, init: &LayoutNd<S>) {
     let mut s_run = LinLogSolver::<LayoutNd<S>>::new(graph, cfg.clone()).unwrap();
     let mut s_step = LinLogSolver::<LayoutNd<S>, Exact>::new(graph, cfg).unwrap();
     let mut l_run = init.clone();
@@ -156,7 +156,7 @@ fn test_linlog_3d_octree_nd_exact_and_unified_energy() {
 
 #[test]
 fn test_linlog_nd_fail_fast_construction_and_energy_guards() {
-    let disc = CsrGraph::<f64>::from_edges(6, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(6, &[(0, 1), (2, 3)], None, false, false).unwrap();
 
     // Invalid BarnesHut theta fails fast at construction.
     let err = LinLogSolver::<Layout3d<f64>, BarnesHut>::with_backend(

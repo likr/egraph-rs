@@ -1,4 +1,4 @@
-//! Directed graph cycle detection, cycle removal, and hierarchical layer assignment on `CsrGraph`.
+//! Directed graph cycle detection, cycle removal, and hierarchical layer assignment on `Graph`.
 //!
 //! Provides iterative DFS cycle breaking (preventing recursion stack overflow on deep graphs),
 //! $O(V + E)$ Kahn topological `LongestPath` layering, and Gansner et al. (1993)
@@ -9,7 +9,7 @@ mod transitive_reduction;
 
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph};
+use egraph_core::{CoreError, CoreResult, Graph};
 
 use network_simplex::network_simplex_on_dag;
 pub use transitive_reduction::{transitive_reduction, transitive_reduction_weighted};
@@ -25,11 +25,9 @@ pub enum LayeringMethod {
     NetworkSimplex,
 }
 
-fn find_back_edge_positions<W>(graph: &CsrGraph<W>) -> CoreResult<Vec<bool>> {
+fn find_back_edge_positions<W>(graph: &Graph<W>) -> CoreResult<Vec<bool>> {
     if !graph.is_directed() {
-        return Err(CoreError::unsupported(
-            "layering requires a directed CsrGraph",
-        ));
+        return Err(CoreError::unsupported("layering requires a directed Graph"));
     }
     let n = graph.num_nodes();
     let indptr = graph.indptr();
@@ -76,7 +74,7 @@ fn find_back_edge_positions<W>(graph: &CsrGraph<W>) -> CoreResult<Vec<bool>> {
 /// Identifies back-edges `(u, v)` whose reversal eliminates all directed cycles in `graph`.
 ///
 /// Uses an iterative 3-color DFS in $O(V + E)$ time without recursion.
-pub fn cycle_edges<W>(graph: &CsrGraph<W>) -> CoreResult<Vec<(u32, u32)>> {
+pub fn cycle_edges<W>(graph: &Graph<W>) -> CoreResult<Vec<(u32, u32)>> {
     let is_back = find_back_edge_positions(graph)?;
     let n = graph.num_nodes();
     let indptr = graph.indptr();
@@ -96,11 +94,11 @@ pub fn cycle_edges<W>(graph: &CsrGraph<W>) -> CoreResult<Vec<(u32, u32)>> {
     Ok(result)
 }
 
-/// Constructs an unweighted directed acyclic [`CsrGraph<()>`] by reversing cycle-closing
+/// Constructs an unweighted directed acyclic [`Graph<()>`] by reversing cycle-closing
 /// back-edges.
 ///
 /// Cleanly deduplicates any parallel edges created when reversing a 2-cycle.
-pub fn remove_cycles<W>(graph: &CsrGraph<W>) -> CoreResult<CsrGraph<()>> {
+pub fn remove_cycles<W>(graph: &Graph<W>) -> CoreResult<Graph<()>> {
     let is_back = find_back_edge_positions(graph)?;
     let n = graph.num_nodes();
     let indptr = graph.indptr();
@@ -122,12 +120,12 @@ pub fn remove_cycles<W>(graph: &CsrGraph<W>) -> CoreResult<CsrGraph<()>> {
         }
     }
 
-    CsrGraph::from_unweighted_edges(n, &edges, true, true)
+    Graph::from_unweighted_edges(n, &edges, true, true)
 }
 
 /// Builds a deduplicated directed acyclic CSR adjacency `(dag_indptr, dag_indices)`
 /// from `graph` by internally reversing back-edges.
-fn build_internal_dag<W>(graph: &CsrGraph<W>) -> CoreResult<(Vec<u32>, Vec<u32>)> {
+fn build_internal_dag<W>(graph: &Graph<W>) -> CoreResult<(Vec<u32>, Vec<u32>)> {
     let is_back = find_back_edge_positions(graph)?;
     let n = graph.num_nodes();
     let indptr = graph.indptr();
@@ -198,17 +196,15 @@ fn longest_path_on_dag(n: usize, dag_indptr: &[u32], dag_indices: &[u32]) -> Vec
     layers
 }
 
-/// Assigns hierarchical layers (`0, 1, ...`) to all vertices of a directed [`CsrGraph`].
+/// Assigns hierarchical layers (`0, 1, ...`) to all vertices of a directed [`Graph`].
 ///
 /// Cycles are handled gracefully by internally reversing back-edges, and disconnected or
 /// sourceless components are all assigned valid layers with `layer[v] >= layer[u] + 1`
 /// for every DAG edge `(u, v)` and `min(layer) == 0` for non-empty graphs.
-pub fn assign_layers<W>(graph: &CsrGraph<W>, method: LayeringMethod) -> CoreResult<Vec<u32>> {
+pub fn assign_layers<W>(graph: &Graph<W>, method: LayeringMethod) -> CoreResult<Vec<u32>> {
     let n = graph.num_nodes();
     if !graph.is_directed() {
-        return Err(CoreError::unsupported(
-            "layering requires a directed CsrGraph",
-        ));
+        return Err(CoreError::unsupported("layering requires a directed Graph"));
     }
     if n == 0 {
         return Ok(Vec::new());

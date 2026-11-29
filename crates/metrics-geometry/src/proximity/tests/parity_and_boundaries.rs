@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d};
 
 use crate::extract_unique_edges;
 use crate::spatial_index::build_spatial_index;
@@ -31,7 +31,7 @@ fn test_planar_crystalline_s_rng_and_s_gg_equal_one() {
             }
         }
     }
-    let grid = CsrGraph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
+    let grid = Graph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
     let grid_layout = Layout2d::from_xy(gx, gy).unwrap();
     assert!((relative_neighborhood_preservation(&grid, &grid_layout).unwrap() - 1.0).abs() < 1e-12);
     assert!((gabriel_graph_preservation(&grid, &grid_layout).unwrap() - 1.0).abs() < 1e-12);
@@ -99,14 +99,14 @@ fn test_planar_crystalline_s_rng_and_s_gg_equal_one() {
             }
         }
     }
-    let tri = CsrGraph::<f64>::from_edges(rows * cols, &tri_edges, None, false, false).unwrap();
+    let tri = Graph::<f64>::from_edges(rows * cols, &tri_edges, None, false, false).unwrap();
     let tri_layout = Layout2d::from_xy(tx, ty).unwrap();
     assert!((relative_neighborhood_preservation(&tri, &tri_layout).unwrap() - 1.0).abs() < 1e-12);
     assert!((gabriel_graph_preservation(&tri, &tri_layout).unwrap() - 1.0).abs() < 1e-12);
 
     // 3. Regular 10-cycle.
     let c_edges: Vec<(u32, u32)> = (0..10u32).map(|i| (i, (i + 1) % 10)).collect();
-    let cycle = CsrGraph::<f64>::from_edges(10, &c_edges, None, false, false).unwrap();
+    let cycle = Graph::<f64>::from_edges(10, &c_edges, None, false, false).unwrap();
     let cx: Vec<f64> = (0..10).map(|i| (i as f64 * TAU / 10.0).cos()).collect();
     let cy: Vec<f64> = (0..10).map(|i| (i as f64 * TAU / 10.0).sin()).collect();
     let cycle_layout = Layout2d::from_xy(cx, cy).unwrap();
@@ -176,7 +176,7 @@ fn test_kdtree_gg_rng_and_diameter_exact_brute_force_parity() {
     );
 
     let collapsed = Layout2d::<f64>::zeros(6);
-    let k6 = CsrGraph::<f64>::from_edges(
+    let k6 = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
         None,
@@ -214,8 +214,8 @@ fn test_kdtree_gg_rng_and_diameter_exact_brute_force_parity() {
 
 #[test]
 fn test_gabriel_property_and_node_resolution_brute_force_parity() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (0, 2)], None, false, false)
-        .unwrap();
+    let g =
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (0, 2)], None, false, false).unwrap();
     let layout =
         Layout2d::<f64>::from_xy(vec![0.0, 4.0, 2.0, 1.9], vec![0.0, 0.0, 1.0, 0.2]).unwrap();
     let gg_prop = gabriel_graph_property(&g, &layout).unwrap();
@@ -256,7 +256,7 @@ fn test_gabriel_property_and_node_resolution_brute_force_parity() {
 #[test]
 fn test_empty_and_singleton_boundaries_all_12_functions() {
     // N = 0 (empty graph & empty layout)
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let l0 = Layout2d::<f64>::zeros(0);
     let t0 = build_spatial_index(&l0).unwrap();
     assert_eq!(gabriel_graph_property(&g0, &l0).unwrap(), 0.0);
@@ -287,7 +287,7 @@ fn test_empty_and_singleton_boundaries_all_12_functions() {
     assert_proximity_determinism_and_tree_parity(&g0, &l0);
 
     // N = 1 (singleton graph & layout): S_RNG = 1.0, S_GG = 1.0 (0/0 convention).
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let l1 = Layout2d::from_xy(vec![3.5], vec![-2.25]).unwrap();
     let t1 = build_spatial_index(&l1).unwrap();
     assert_eq!(gabriel_graph_property(&g1, &l1).unwrap(), 0.0);
@@ -318,7 +318,7 @@ fn test_empty_and_singleton_boundaries_all_12_functions() {
     assert_proximity_determinism_and_tree_parity(&g1, &l1);
 
     // f32 singleton check.
-    let g1_32 = CsrGraph::<f32>::from_edges(1, &[], None, false, false).unwrap();
+    let g1_32 = Graph::<f32>::from_edges(1, &[], None, false, false).unwrap();
     let l1_32 = Layout2d::from_xy(vec![1.25_f32], vec![-0.5_f32]).unwrap();
     assert_proximity_determinism_and_tree_parity(&g1_32, &l1_32);
 }
@@ -326,7 +326,7 @@ fn test_empty_and_singleton_boundaries_all_12_functions() {
 #[test]
 fn test_edgeless_disconnected_and_isolated_vertex_cases() {
     // 1. Edgeless graph (|E| = 0, N = 4) with non-collocated layout.
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l_square = Layout2d::from_xy(vec![0.0, 2.0, 2.0, 0.0], vec![0.0, 0.0, 2.0, 2.0]).unwrap();
     assert_eq!(gabriel_graph_property(&g_edgeless, &l_square).unwrap(), 0.0);
     assert_eq!(
@@ -350,7 +350,7 @@ fn test_edgeless_disconnected_and_isolated_vertex_cases() {
 
     // 2. Two disjoint triangles: inter-component GG/RNG bridges lower S_RNG/S_GG < 1.0,
     // and an inter-component node placed inside a Gabriel disk contributes to gabriel_graph_property.
-    let g_disjoint = CsrGraph::<f64>::from_edges(
+    let g_disjoint = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
         None,
@@ -389,8 +389,7 @@ fn test_edgeless_disconnected_and_isolated_vertex_cases() {
 
     // 3. Connected triangle (0,1,2) + isolated degree-0 vertex (3):
     // (a) Separated isolated vertex has spatial neighbors (deg_p >= 1) so it scores 0.0.
-    let g_iso =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let g_iso = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let l_iso_sep = Layout2d::from_xy(
         vec![0.0, 2.0, 1.0, 10.0],
         vec![0.0, 0.0, 3.0_f64.sqrt(), 0.0],

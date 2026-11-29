@@ -1,11 +1,11 @@
 use std::collections::VecDeque;
 
-use egraph_core::{CsrGraph, Scalar};
+use egraph_core::{Graph, Scalar};
 pub(super) use egraph_dataset::{dataset_1138_bus, dataset_karate, dataset_lesmis};
 
 use super::super::*;
 
-pub(super) fn make_two_cliques_barbell(clique_size: usize) -> CsrGraph<f64> {
+pub(super) fn make_two_cliques_barbell(clique_size: usize) -> Graph<f64> {
     let n = clique_size * 2;
     let mut edges = Vec::new();
     for i in 0..clique_size {
@@ -15,10 +15,10 @@ pub(super) fn make_two_cliques_barbell(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-pub(super) fn make_ring_of_cliques(num_cliques: usize, clique_size: usize) -> CsrGraph<f64> {
+pub(super) fn make_ring_of_cliques(num_cliques: usize, clique_size: usize) -> Graph<f64> {
     let mut edges = Vec::new();
     for c in 0..num_cliques {
         let base = (c * clique_size) as u32;
@@ -30,11 +30,11 @@ pub(super) fn make_ring_of_cliques(num_cliques: usize, clique_size: usize) -> Cs
         let next_base = (((c + 1) % num_cliques) * clique_size) as u32;
         edges.push((base + clique_size as u32 - 1, next_base));
     }
-    CsrGraph::from_edges(num_cliques * clique_size, &edges, None, false, false).unwrap()
+    Graph::from_edges(num_cliques * clique_size, &edges, None, false, false).unwrap()
 }
 
 pub(super) fn oracle_quality_and_modularity<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     labels: &[u32],
     num_communities: usize,
     objective: LeidenObjective,
@@ -97,7 +97,7 @@ pub(super) fn oracle_quality_and_modularity<W: Scalar>(
     (quality, modularity)
 }
 
-pub(super) fn assert_canonical_and_connected<W: Scalar>(graph: &CsrGraph<W>, res: &LeidenResult) {
+pub(super) fn assert_canonical_and_connected<W: Scalar>(graph: &Graph<W>, res: &LeidenResult) {
     let n = graph.num_nodes();
     assert_eq!(res.labels.len(), n);
     if n == 0 {

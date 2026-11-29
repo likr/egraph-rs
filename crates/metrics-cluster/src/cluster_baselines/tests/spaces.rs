@@ -1,7 +1,7 @@
 use super::super::space_dispatch::build_spatial_index;
 use super::*;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout3d, LayoutNd, LayoutStorage, MetricSpace, NodeExtents2d,
+    CoreError, CoreResult, Graph, Layout3d, LayoutNd, LayoutStorage, MetricSpace, NodeExtents2d,
 };
 use egraph_spatial_trees::{DynamicKdTree, StaticKdTree};
 
@@ -323,7 +323,7 @@ fn test_custom_metric_space_and_unit_graph_nor() {
     ));
 
     let g_unit =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
     let orig = layout_from_pairs(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0)]);
     let adj = layout_from_pairs(&[(0.0, 0.0), (2.0, 0.0), (4.0, 0.0), (6.0, 0.0)]);
     let nor = nor_metrics(

@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 use super::matrix::CsrMatrix;
 
@@ -17,7 +17,7 @@ pub enum LaplacianKind {
 /// Extracts canonical undirected simple adjacency rows `(col, weight)` and vertex degrees,
 /// filtering self-loops and non-positive or non-finite edge weights.
 pub(super) fn canonical_undirected_adjacency<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     binarize: bool,
 ) -> (Vec<Vec<(u32, f64)>>, Vec<f64>) {
     let n = graph.num_nodes();
@@ -73,9 +73,9 @@ pub(super) fn canonical_undirected_adjacency<W: EdgeWeight>(
     (rows, degrees)
 }
 
-/// Checks whether an undirected `CsrGraph` can be streamed in a single zero-bucket pass
+/// Checks whether an undirected `Graph` can be streamed in a single zero-bucket pass
 /// (already sorted rows and strictly positive finite weights).
-pub(super) fn is_fast_undirected_clean<W: EdgeWeight>(graph: &CsrGraph<W>) -> bool {
+pub(super) fn is_fast_undirected_clean<W: EdgeWeight>(graph: &Graph<W>) -> bool {
     if graph.is_directed() {
         return false;
     }
@@ -101,7 +101,7 @@ pub(super) fn is_fast_undirected_clean<W: EdgeWeight>(graph: &CsrGraph<W>) -> bo
 ///
 /// Edge weights are filtered to strictly positive finite values (`> 0.0`); unweighted graphs use
 /// unit strength `1.0`. Isolated vertices receive `inv_sqrt_deg[i] = 0.0` and `L_sym[i, i] = 1.0`.
-pub fn symmetric_normalized_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> (CsrMatrix, Vec<f64>) {
+pub fn symmetric_normalized_laplacian<W: EdgeWeight>(graph: &Graph<W>) -> (CsrMatrix, Vec<f64>) {
     let n = graph.num_nodes();
     if n == 0 {
         return (
@@ -201,7 +201,7 @@ pub fn symmetric_normalized_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> (Cs
 }
 
 /// Constructs the combinatorial (unnormalized) graph Laplacian $L = D - A$.
-pub fn combinatorial_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> CsrMatrix {
+pub fn combinatorial_laplacian<W: EdgeWeight>(graph: &Graph<W>) -> CsrMatrix {
     let n = graph.num_nodes();
     if n == 0 {
         return CsrMatrix::from_validated_parts(0, vec![0], Vec::new(), Vec::new(), Vec::new());
@@ -284,7 +284,7 @@ pub fn combinatorial_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> CsrMatrix 
 /// Constructs the random-walk normalized graph Laplacian $L_{\mathrm{rw}} = D^{-1}(D - A)$.
 ///
 /// Isolated nodes (`deg == 0`) have zero rows and zero diagonal entries.
-pub fn random_walk_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> CsrMatrix {
+pub fn random_walk_laplacian<W: EdgeWeight>(graph: &Graph<W>) -> CsrMatrix {
     let n = graph.num_nodes();
     if n == 0 {
         return CsrMatrix::from_validated_parts(0, vec![0], Vec::new(), Vec::new(), Vec::new());
@@ -326,7 +326,7 @@ pub fn random_walk_laplacian<W: EdgeWeight>(graph: &CsrGraph<W>) -> CsrMatrix {
 }
 
 /// Constructs a CSR graph Laplacian of the requested [`LaplacianKind`].
-pub fn laplacian<W: EdgeWeight>(graph: &CsrGraph<W>, kind: LaplacianKind) -> CsrMatrix {
+pub fn laplacian<W: EdgeWeight>(graph: &Graph<W>, kind: LaplacianKind) -> CsrMatrix {
     match kind {
         LaplacianKind::Combinatorial => combinatorial_laplacian(graph),
         LaplacianKind::SymmetricNormalized => symmetric_normalized_laplacian(graph).0,

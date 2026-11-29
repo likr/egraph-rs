@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar};
 
 use super::config::{LeidenConfig, LeidenObjective, LeidenResult};
 use super::level_graph::{LeidenLevelGraph, canonicalize_labels};
@@ -9,7 +9,7 @@ use super::refine::refine_partition;
 
 /// Splits any disconnected community into its positive-weight connected components in $O(V + E)$
 /// and returns the canonical community count `0..num_communities`.
-fn split_disconnected_communities<W: Scalar>(graph: &CsrGraph<W>, labels: &mut [u32]) -> usize {
+fn split_disconnected_communities<W: Scalar>(graph: &Graph<W>, labels: &mut [u32]) -> usize {
     let n = graph.num_nodes();
     if n == 0 {
         return 0;
@@ -58,7 +58,7 @@ fn split_disconnected_communities<W: Scalar>(graph: &CsrGraph<W>, labels: &mut [
 
 /// Computes exact `(quality, modularity)` directly on the base graph for canonical `labels`.
 fn evaluate_base_partition<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     labels: &[u32],
     num_communities: usize,
     objective: LeidenObjective,
@@ -144,13 +144,13 @@ fn evaluate_base_partition<W: Scalar>(
     (quality, modularity)
 }
 
-/// Runs multi-level Leiden community detection on an undirected [`CsrGraph`] following
+/// Runs multi-level Leiden community detection on an undirected [`Graph`] following
 /// Traag, Waltman, and van Eck (2019), Algorithm A.2.
 ///
 /// Supports both [`LeidenObjective::Modularity`] and [`LeidenObjective::Cpm`], guarantees that
 /// every returned community's positive-weight induced subgraph is internally connected, and
 /// returns canonical `0..num_communities` labels in first-appearance vertex order.
-pub fn leiden<W: Scalar>(graph: &CsrGraph<W>, config: &LeidenConfig) -> CoreResult<LeidenResult> {
+pub fn leiden<W: Scalar>(graph: &Graph<W>, config: &LeidenConfig) -> CoreResult<LeidenResult> {
     if graph.is_directed() {
         return Err(CoreError::invalid_input(
             "leiden requires an undirected graph",

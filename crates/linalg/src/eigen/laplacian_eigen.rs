@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 use crate::operator::{DeflatedOperator, LinearOperator};
@@ -50,7 +50,7 @@ fn validate_eigenpair_config(n_modes: usize, config: &LanczosEigen) -> CoreResul
 /// and SpMV-only block thick-restart [`LanczosEigen`] on the shifted operator
 /// $M v = 2.5 v - L_{\mathrm{sym}} v$ for larger graphs.
 pub fn smallest_sym_laplacian_eigenpairs_with_config<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n_modes: usize,
     config: &LanczosEigen,
 ) -> CoreResult<EigenResult> {
@@ -131,7 +131,7 @@ pub fn smallest_sym_laplacian_eigenpairs_with_config<W: EdgeWeight>(
 /// Convenience wrapper around [`smallest_sym_laplacian_eigenpairs_with_config`] using
 /// `LanczosEigen::new(tol, max_iters, seed)`.
 pub fn smallest_sym_laplacian_eigenpairs<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n_modes: usize,
     tol: f64,
     max_iters: usize,

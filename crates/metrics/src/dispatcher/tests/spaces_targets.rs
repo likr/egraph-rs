@@ -8,7 +8,7 @@ use crate::{
     sampled_scale_normalized_stress, scale_normalized_stress,
 };
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
+    CoreError, CoreResult, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
     ManifoldLayout2d, MetricSpace, Scalar,
 };
 
@@ -48,8 +48,8 @@ fn test_cfg() -> MetricConfig {
         .with_cluster_area(ClusterAreaConfig::new())
 }
 
-fn make_sample_graph_6() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(
+fn make_sample_graph_6() -> Graph<f64> {
+    Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (2, 3)],
         None,
@@ -60,7 +60,7 @@ fn make_sample_graph_6() -> CsrGraph<f64> {
 }
 
 fn assert_general_targets_parity<W: Scalar, L: MetricSpace + 'static>(
-    g: &CsrGraph<W>,
+    g: &Graph<W>,
     layout: &L,
     cfg: &MetricConfig,
 ) {
@@ -289,8 +289,8 @@ fn test_manifold_layouts_all_kinds_and_torus_crossings() {
         assert_general_targets_parity(&g, &m32, &cfg);
     }
 
-    // Unweighted CsrGraph<()> works for GeodesicDistortion as well.
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(
+    // Unweighted Graph<()> works for GeodesicDistortion as well.
+    let g_unit = Graph::<()>::from_unweighted_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (2, 3)],
         false,
@@ -306,7 +306,7 @@ fn test_manifold_layouts_all_kinds_and_torus_crossings() {
     );
 
     // Torus crossings and aspect sensitivity.
-    let g_cross = CsrGraph::<f64>::from_edges(4, &[(0, 2), (1, 3)], None, false, false).unwrap();
+    let g_cross = Graph::<f64>::from_edges(4, &[(0, 2), (1, 3)], None, false, false).unwrap();
     let mut torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.1, 0.1, 0.4, 0.4],
@@ -415,13 +415,13 @@ fn test_external_metric_space_impl_and_boundaries() {
     }
 
     // Empty (n=0), singleton (n=1), edgeless (n=4), mismatch, and NaN boundaries.
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s0 = SurfaceLayoutStub { coords: vec![] };
     let r0 = evaluate_metrics(&g0, &s0, &GENERAL_METRIC_TARGETS, &cfg).unwrap();
     assert_eq!(r0.scale_normalized_stress, Some(0.0));
     assert_eq!(r0.layout_degeneracy, Some(0.0));
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let s1 = SurfaceLayoutStub {
         coords: vec![[1.0, 2.0, 3.0]],
     };
@@ -429,7 +429,7 @@ fn test_external_metric_space_impl_and_boundaries() {
     assert_eq!(r1.scale_normalized_stress, Some(0.0));
     assert_eq!(r1.layout_degeneracy, Some(0.0));
 
-    let g4 = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g4 = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l4 = Layout3d::<f64>::init(4, 42, 1.0).unwrap();
     let r4 = evaluate_metrics(&g4, &l4, &GENERAL_METRIC_TARGETS, &cfg).unwrap();
     assert!(r4.scale_normalized_stress.unwrap().is_finite());

@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, RiemannianLayout, SolverStatus};
+use egraph_core::{CoreError, CoreResult, Graph, RiemannianLayout, SolverStatus};
 use egraph_neighborhood::{
     KnnGraph, SparseProbabilities, TwoHopSamplingMode, build_pure_2hop_knn,
     compute_knn_probabilities, compute_nodewise_2hop_perplexities,
@@ -19,11 +19,11 @@ where
     L: RiemannianLayout + DefaultTsNetBackend,
     B: TsNetRepulsion<L>,
 {
-    /// Constructs a [`TsNetSolver`] directly from a [`CsrGraph`] using Pure 1+2-Hop adaptive
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using Pure 1+2-Hop adaptive
     /// perplexity and an explicit repulsion `backend`.
     #[inline]
     pub fn new_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -33,7 +33,7 @@ where
     /// Alias for [`from_graph_pure_2hop_with_backend`](Self::from_graph_pure_2hop_with_backend).
     #[inline]
     pub fn pure_2hop_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -244,7 +244,7 @@ where
     /// Constructs a [`TsNetSolver`] directly from a graph using Pure 1+2-Hop CSR (`{1.0, 2.0}`),
     /// node-wise 2-hop adaptive perplexities, and an explicit repulsion `backend`.
     pub fn from_graph_pure_2hop_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -263,7 +263,7 @@ where
     /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
     /// affinities and an explicit repulsion `backend`.
     pub fn from_graph_row_normalized_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         config: TsNetConfig,
@@ -282,7 +282,7 @@ where
     /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
     /// affinities with symmetric degree decay and an explicit repulsion `backend`.
     pub fn from_graph_row_normalized_with_degree_decay_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         degree_beta: f64,
@@ -306,7 +306,7 @@ where
     /// symmetric degree decay, and an explicit repulsion `backend`.
     #[allow(clippy::too_many_arguments)]
     pub fn from_graph_row_normalized_with_options_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         w2: f64,
         max_2hop_per_node: Option<usize>,
         degree_beta: f64,
@@ -332,7 +332,7 @@ where
     /// Constructs a [`TsNetSolver`] from a graph using Partial BFS $k$-NN (`config.seed`), a
     /// uniform perplexity, and an explicit repulsion `backend`.
     pub fn from_graph_partial_bfs_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         k: usize,
         uniform_perplexity: f64,
         config: TsNetConfig,

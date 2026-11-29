@@ -1,7 +1,7 @@
 //! Exact $O((|E|+K)\log|E|)$ sweep-line edge-crossing analysis, non-Euclidean geodesic
 //! crossings (torus, spherical, hyperbolic), and $O(M)$ deterministic edge-pair sampling.
 
-use egraph_core::{CoreResult, CsrGraph, Layout2d, Scalar};
+use egraph_core::{CoreResult, Graph, Layout2d, Scalar};
 
 mod active_tree;
 mod band;
@@ -88,14 +88,14 @@ pub struct SweepLineCrossings;
 
 impl SweepLineCrossings {
     /// Counts all crossing edge pairs in `graph` under `layout`.
-    pub fn count<W, S: Scalar>(graph: &CsrGraph<W>, layout: &Layout2d<S>) -> CoreResult<usize> {
+    pub fn count<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> CoreResult<usize> {
         let edges = extract_csr_edges(graph);
         Self::count_edges(&edges, layout)
     }
 
     /// Computes crossing count and crossing angle statistics in `graph` under `layout`.
     pub fn summarize<W, S: Scalar>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         layout: &Layout2d<S>,
     ) -> CoreResult<CrossingSummary> {
         let edges = extract_csr_edges(graph);
@@ -104,7 +104,7 @@ impl SweepLineCrossings {
 
     /// Finds all crossing edge pairs in `graph` under `layout`, sorted deterministically.
     pub fn find_crossings<W, S: Scalar>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         layout: &Layout2d<S>,
     ) -> CoreResult<Vec<CrossingPair>> {
         let edges = extract_csr_edges(graph);

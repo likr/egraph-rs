@@ -1,6 +1,6 @@
 //! Degree-normalized 1-hop slack-tether extraction for conformal [`TsNetSolver`](super::TsNetSolver).
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 use egraph_neighborhood::SparseProbabilities;
 
 use crate::validation::validate_sparse_probabilities;
@@ -13,10 +13,10 @@ use crate::validation::validate_sparse_probabilities;
 /// - For `degree_exponent > 0.0` (e.g., `2.0`), degree-2 filament/ribbon edges receive full weight
 ///   `1.0` while high-degree hub edges and dense mesh interiors smoothly attenuate toward `0.0`.
 ///
-/// Works on both sorted and unsorted, directed and undirected [`CsrGraph<W>`] inputs without
+/// Works on both sorted and unsorted, directed and undirected [`Graph<W>`] inputs without
 /// requiring `W: Scalar`.
 pub fn extract_1hop_tether_weights<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     probs: &SparseProbabilities,
     degree_exponent: f64,
 ) -> CoreResult<Vec<f32>> {

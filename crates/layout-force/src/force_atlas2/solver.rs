@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, EuclideanStorageRef,
+    CoreError, CoreResult, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Graph,
     IterativeSolver, Layout2d, SolverStatus,
 };
 
@@ -55,10 +55,10 @@ enum Fa2SpaceBuf {
 ///   rejects [`BarnesHut`](crate::BarnesHut) and [`ForceBackend`](crate::ForceBackend) at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_force::{BarnesHut, ForceAtlas2Config, ForceAtlas2Solver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _solver = ForceAtlas2Solver::<LayoutNd<f64>, BarnesHut>::new(&g, ForceAtlas2Config::new());
 /// ```
 #[derive(Debug)]
@@ -97,29 +97,29 @@ where
 {
     /// Constructs a [`ForceAtlas2Solver`] with the default backend `B::default()` using
     /// `config.default_node_radius`.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) with `B::default()` and `config.default_node_radius`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
         Self::with_backend_unweighted(graph, config, B::default())
     }
 
     /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and `B::default()`.
     pub fn with_node_radii<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],
     ) -> CoreResult<Self> {
         Self::with_node_radii_and_backend(graph, config, node_radii, B::default())
     }
 
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`CsrGraph<W>`] with explicit
+    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] with explicit
     /// per-node radii and `B::default()`, without requiring `W: Scalar`.
     pub fn with_node_radii_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],
     ) -> CoreResult<Self> {
@@ -135,7 +135,7 @@ where
     /// Constructs a [`ForceAtlas2Solver`] with an explicit repulsion `backend` using
     /// `config.default_node_radius`.
     pub fn with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         backend: B,
     ) -> CoreResult<Self> {
@@ -146,10 +146,10 @@ where
         Self::with_node_radii_and_backend(graph, config, &radii, backend)
     }
 
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) with an explicit repulsion `backend`, without requiring `W: Scalar`.
     pub fn with_backend_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         backend: B,
     ) -> CoreResult<Self> {
@@ -162,7 +162,7 @@ where
 
     /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and an explicit `backend`.
     pub fn with_node_radii_and_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],
         backend: B,
@@ -184,10 +184,10 @@ where
         )
     }
 
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`CsrGraph<W>`] with explicit
+    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] with explicit
     /// per-node radii and an explicit `backend`, without requiring `W: Scalar`.
     pub fn with_node_radii_and_backend_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: ForceAtlas2Config,
         node_radii: &[f64],
         backend: B,

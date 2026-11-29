@@ -26,7 +26,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, RiemannianLayout,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, RiemannianLayout,
     SolverStatus,
 };
 
@@ -47,10 +47,10 @@ use graph_prep::{apsp_from_unweighted_graph, apsp_from_weighted_graph, build_dis
 /// Attempting to pair a non-Euclidean manifold layout with [`EuclideanPcg`] fails at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, ManifoldLayout2d};
+/// use egraph_core::{Graph, ManifoldLayout2d};
 /// use egraph_layout_stress::{EuclideanPcg, StressMajorizationConfig, StressMajorizationSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _solver = StressMajorizationSolver::<ManifoldLayout2d<f64>, EuclideanPcg>::from_graph(
 ///     &g,
 ///     StressMajorizationConfig::default(),
@@ -61,10 +61,10 @@ use graph_prep::{apsp_from_unweighted_graph, apsp_from_weighted_graph, build_dis
 /// selects [`GeodesicGradient`]:
 ///
 /// ```
-/// use egraph_core::{CsrGraph, IterativeSolver, ManifoldKind, ManifoldLayout2d};
+/// use egraph_core::{Graph, IterativeSolver, ManifoldKind, ManifoldLayout2d};
 /// use egraph_layout_stress::{StressMajorizationConfig, StressMajorizationSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let mut solver = StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_graph(
 ///     &g,
 ///     StressMajorizationConfig::default(),
@@ -138,7 +138,7 @@ where
     /// shortest paths via `BfsWorkspace` (unweighted) or `DijkstraWorkspace` (weighted).
     #[inline]
     pub fn new<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
         Self::from_graph_with_strategy(graph, config, B::default())
@@ -148,17 +148,17 @@ where
     /// shortest paths via `BfsWorkspace` (unweighted) or `DijkstraWorkspace` (weighted).
     #[inline]
     pub fn from_graph<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
         Self::from_graph_with_strategy(graph, config, B::default())
     }
 
-    /// Constructs a [`StressMajorizationSolver`] from an unweighted [`CsrGraph`] (ignoring edge
-    /// weights and accepting `CsrGraph<()>` directly) using `B::default()`.
+    /// Constructs a [`StressMajorizationSolver`] from an unweighted [`Graph`] (ignoring edge
+    /// weights and accepting `Graph<()>` directly) using `B::default()`.
     #[inline]
     pub fn from_unweighted_graph<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
         Self::from_unweighted_graph_with_strategy(graph, config, B::default())
@@ -188,7 +188,7 @@ where
     /// all-pairs shortest paths via `BfsWorkspace` or `DijkstraWorkspace`.
     #[inline]
     pub fn new_with_strategy<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
         strategy: B,
     ) -> CoreResult<Self> {
@@ -198,7 +198,7 @@ where
     /// Constructs a [`StressMajorizationSolver`] with an explicit strategy `strategy` by computing
     /// all-pairs shortest paths via `BfsWorkspace` or `DijkstraWorkspace`.
     pub fn from_graph_with_strategy<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
         strategy: B,
     ) -> CoreResult<Self> {
@@ -207,10 +207,10 @@ where
         Self::from_distance_matrix_with_strategy(n, &dists_flat, config, strategy)
     }
 
-    /// Constructs a [`StressMajorizationSolver`] from an unweighted [`CsrGraph`] with an explicit
+    /// Constructs a [`StressMajorizationSolver`] from an unweighted [`Graph`] with an explicit
     /// strategy `strategy`.
     pub fn from_unweighted_graph_with_strategy<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
         strategy: B,
     ) -> CoreResult<Self> {
@@ -260,7 +260,7 @@ where
     /// [`GeodesicGradient`].
     #[inline]
     pub fn from_graph_riemannian<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
         Self::from_graph_with_strategy(graph, config, GeodesicGradient::new())
@@ -271,7 +271,7 @@ where
     /// [`GeodesicGradient`].
     #[inline]
     pub fn from_unweighted_graph_riemannian<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: StressMajorizationConfig,
     ) -> CoreResult<Self> {
         Self::from_unweighted_graph_with_strategy(graph, config, GeodesicGradient::new())

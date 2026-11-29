@@ -1,10 +1,8 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 pub(crate) type SnapEdgeBuffers = (Vec<u32>, Vec<u32>, Option<Vec<f32>>);
 
-pub(crate) fn extract_snap_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
-) -> CoreResult<SnapEdgeBuffers> {
+pub(crate) fn extract_snap_edges<W: EdgeWeight>(graph: &Graph<W>) -> CoreResult<SnapEdgeBuffers> {
     let n = graph.num_nodes();
     if n <= 1 || graph.nnz() == 0 {
         return Ok((Vec::new(), Vec::new(), None));

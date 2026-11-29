@@ -15,7 +15,7 @@ pub use config::{SfcConfig, SfcCurveKind};
 use std::marker::PhantomData;
 
 use config::MAX_SFC_ORDER;
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, Layout2d, LayoutGenerator, Scalar};
 use ordering::{canonical_undirected_graph, compute_community_vertex_order};
 
 /// One-shot community-ordered Space-Filling Curve (`SFC`) layout generator implementing
@@ -27,7 +27,7 @@ use ordering::{canonical_undirected_graph, compute_community_vertex_order};
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct SfcLayout<'a, S: Scalar = f64, W = f64> {
-    graph: &'a CsrGraph<W>,
+    graph: &'a Graph<W>,
     config: SfcConfig,
     vertex_order: Vec<u32>,
     _scalar: PhantomData<fn() -> S>,
@@ -46,7 +46,7 @@ impl<S: Scalar, W> Clone for SfcLayout<'_, S, W> {
 
 impl<'a, S: Scalar, W: EdgeWeight> SfcLayout<'a, S, W> {
     /// Creates an [`SfcLayout`] generator with default [`SfcConfig`] on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             graph,
             config: SfcConfig::default(),
@@ -56,7 +56,7 @@ impl<'a, S: Scalar, W: EdgeWeight> SfcLayout<'a, S, W> {
     }
 
     /// Creates an [`SfcLayout`] generator on `graph` with an explicit [`SfcConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: SfcConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: SfcConfig) -> Self {
         Self {
             graph,
             config,

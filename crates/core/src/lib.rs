@@ -18,7 +18,7 @@ mod scalar;
 mod solver;
 mod visit_stamp;
 
-pub use csr::{CsrGraph, CsrGraphBuilder};
+pub use csr::{Graph, GraphBuilder};
 pub use error::{CoreError, CoreResult};
 pub use extents::{NodeExtents2d, NodeShape2d};
 pub use geometry::{
@@ -49,8 +49,8 @@ mod serde_tests {
 
     #[test]
     fn test_optional_serde_bounds() {
-        assert_serde::<CsrGraph<f64>>();
-        assert_serde::<CsrGraph<()>>();
+        assert_serde::<Graph<f64>>();
+        assert_serde::<Graph<()>>();
         assert_serde::<Layout2d<f64>>();
         assert_serde::<Layout3d<f32>>();
         assert_serde::<LayoutNd<f64>>();

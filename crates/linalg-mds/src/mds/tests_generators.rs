@@ -1,12 +1,12 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
+    CoreError, DeterministicRng, Graph, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
 };
 
 use super::normalize::next_gaussian_pair;
 use super::tests_hde_oracle::isotropic_std_nd;
 use super::*;
 
-fn grid_3x3_graph() -> CsrGraph<f64> {
+fn grid_3x3_graph() -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..3 {
         for c in 0..3 {
@@ -19,7 +19,7 @@ fn grid_3x3_graph() -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(9, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(9, &edges, None, false, false).unwrap()
 }
 
 fn isotropic_std_3d(layout: &Layout3d<f64>) -> f64 {
@@ -435,7 +435,7 @@ fn test_from_distances_validation_and_disconnected_infinity() {
             .generate(),
         Err(CoreError::InvalidInput(_))
     ));
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(
         PivotMds::<Layout2d<f64>>::new(&empty)
             .with_pivots(&[])

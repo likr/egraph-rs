@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, DeterministicRng, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     ManifoldKind, ManifoldLayout2d, MetricSpace,
 };
 use egraph_spatial_trees::StaticKdTree;
@@ -42,8 +42,8 @@ impl MetricSpace for CustomMetricPoints {
 #[test]
 fn test_neighborhood_2d_3d_nd_custom_metric_parity_and_unit_graph() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 2), (3, 5)];
-    let g = CsrGraph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(6, &edges, false, false).unwrap();
     let l2 = Layout2d::from_xy(
         vec![0.0, 1.0, 2.1, 3.3, 4.4, 5.6],
         vec![0.0, 0.5, -0.3, 0.2, 0.8, 0.1],
@@ -139,7 +139,7 @@ fn test_neighborhood_2d_3d_nd_custom_metric_parity_and_unit_graph() {
             .to_bits()
     );
 
-    let g32 = CsrGraph::<f32>::from_edges(6, &edges, None, false, false).unwrap();
+    let g32 = Graph::<f32>::from_edges(6, &edges, None, false, false).unwrap();
     let lnd32 =
         LayoutNd::from_flat(6, 2, &flat.iter().map(|&v| v as f32).collect::<Vec<_>>()).unwrap();
     assert!(
@@ -163,9 +163,9 @@ fn test_neighborhood_multi_dims_and_brute_force_oracle() {
         (0, 3),
         (2, 5),
     ];
-    let g = CsrGraph::<f64>::from_edges(8, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(8, &edges, None, false, false).unwrap();
 
-    let g_p8 = CsrGraph::<f64>::from_edges(
+    let g_p8 = Graph::<f64>::from_edges(
         8,
         &(0..7).map(|i| (i, i + 1)).collect::<Vec<_>>(),
         None,
@@ -232,7 +232,7 @@ fn test_neighborhood_multi_dims_and_brute_force_oracle() {
 #[test]
 fn test_neighborhood_spaces_boundaries_and_errors() {
     for n in [0usize, 1] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let l = LayoutNd::<f64>::zeros(n, 3).unwrap();
         assert_eq!(neighborhood_preservation_1hop(&g, &l).unwrap(), 0.0);
         assert_eq!(
@@ -250,7 +250,7 @@ fn test_neighborhood_spaces_boundaries_and_errors() {
         );
     }
 
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l4 = LayoutNd::<f64>::init(4, 10, 9, 1.0).unwrap();
     assert_eq!(
         neighborhood_preservation_1hop(&g_edgeless, &l4).unwrap(),
@@ -261,7 +261,7 @@ fn test_neighborhood_spaces_boundaries_and_errors() {
         1.0
     );
 
-    let g2 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let l_nan = LayoutNd::from_flat(2, 3, &[0.0, f64::NAN, 0.0, 1.0, 0.0, 0.0]).unwrap();
     assert!(matches!(
         neighborhood_preservation_1hop(&g2, &l_nan),
@@ -286,7 +286,7 @@ fn test_neighborhood_spaces_boundaries_and_errors() {
 
 #[test]
 fn neighborhood_manifold_torus_aspect_and_all_kinds() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.1, 0.1, 0.25, 0.25],
@@ -307,7 +307,7 @@ fn neighborhood_manifold_torus_aspect_and_all_kinds() {
         1.0
     );
 
-    let gp = CsrGraph::<f64>::from_edges(
+    let gp = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
         None,

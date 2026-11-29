@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d, NodeExtents2d};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, NodeExtents2d};
 use egraph_layout_constraints::{
     ConstraintProjector, LayeringMethod, SeparationConstraint, assign_layers, cycle_edges,
     generate_layered_constraints, project_clustered_rectangle_no_overlap_2d,
@@ -157,7 +157,7 @@ fn test_project_rectangle_no_overlap_2d_and_clustered_f64_f32() {
 #[test]
 fn test_generate_layered_constraints() {
     let dag =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (0, 3)], true, false).unwrap();
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (0, 3)], true, false).unwrap();
     let layers: Vec<u32> = assign_layers(&dag, LayeringMethod::LongestPath).unwrap();
     let constraints = generate_layered_constraints(&dag, &layers, 2.5_f64).unwrap();
     assert_eq!(constraints.len(), 3);
@@ -179,7 +179,7 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
     // 1. Graph where NetworkSimplex strictly beats LongestPath total edge span:
     // Long chain 0->1->2->3->4, plus node 5 with 1 incoming (0->5) and 2 outgoing (5->3, 5->4).
     // LongestPath: r[5]=1 (spans: 1+2+3=6). NetworkSimplex: r[5]=2 (spans: 2+1+2=5).
-    let g = CsrGraph::<()>::from_unweighted_edges(
+    let g = Graph::<()>::from_unweighted_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 3), (5, 4)],
         true,
@@ -224,7 +224,7 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
             }
         }
     }
-    let rand_dag = CsrGraph::<()>::from_unweighted_edges(n_rand, &dag_edges, true, false).unwrap();
+    let rand_dag = Graph::<()>::from_unweighted_edges(n_rand, &dag_edges, true, false).unwrap();
     let rand_lp = assign_layers(&rand_dag, LayeringMethod::LongestPath).unwrap();
     let rand_ns = assign_layers(&rand_dag, LayeringMethod::NetworkSimplex).unwrap();
     let rand_span = |layers: &[u32]| -> u64 {
@@ -239,8 +239,8 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
     };
     assert!(rand_span(&rand_ns) <= rand_span(&rand_lp));
 
-    // 3. Cycle removal + sourceless / disconnected components (returns unweighted CsrGraph<()>).
-    let cyclic = CsrGraph::<f64>::from_edges(
+    // 3. Cycle removal + sourceless / disconnected components (returns unweighted Graph<()>).
+    let cyclic = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 3)], // 2 disconnected pure cycles + isolated node 5
         Some(&[1.0, 2.0, 3.0, 4.0, 5.0]),
@@ -250,7 +250,7 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
     .unwrap();
     let back = cycle_edges(&cyclic).unwrap();
     assert_eq!(back.len(), 2);
-    let dag: CsrGraph<()> = remove_cycles(&cyclic).unwrap();
+    let dag: Graph<()> = remove_cycles(&cyclic).unwrap();
     assert!(cycle_edges(&dag).unwrap().is_empty());
 
     let cyc_lp = assign_layers(&cyclic, LayeringMethod::LongestPath).unwrap();
@@ -269,14 +269,14 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
     let deep_edges: Vec<(u32, u32)> = (0..(deep_n - 1))
         .map(|i| (i as u32, (i + 1) as u32))
         .collect();
-    let deep = CsrGraph::<()>::from_unweighted_edges(deep_n, &deep_edges, true, false).unwrap();
+    let deep = Graph::<()>::from_unweighted_edges(deep_n, &deep_edges, true, false).unwrap();
     assert!(cycle_edges(&deep).unwrap().is_empty());
     let deep_layers = assign_layers(&deep, LayeringMethod::LongestPath).unwrap();
     assert_eq!(deep_layers[0], 0);
     assert_eq!(deep_layers[deep_n - 1], (deep_n - 1) as u32);
 
     // 5. Undirected graph rejected cleanly across layering and layered constraint generation.
-    let undir = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+    let undir = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
     assert!(matches!(
         cycle_edges(&undir),
         Err(CoreError::UnsupportedOperation(_))
@@ -286,12 +286,12 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
         Err(CoreError::UnsupportedOperation(_))
     ));
 
-    // 6. Unweighted CsrGraph<()> transitive_reduction after remove_cycles and weighted preservation.
-    let tr_from_removed: CsrGraph<()> = transitive_reduction(&dag).unwrap();
+    // 6. Unweighted Graph<()> transitive_reduction after remove_cycles and weighted preservation.
+    let tr_from_removed: Graph<()> = transitive_reduction(&dag).unwrap();
     assert_eq!(tr_from_removed.num_nodes(), dag.num_nodes());
     assert!(cycle_edges(&tr_from_removed).unwrap().is_empty());
 
-    let weighted_dag = CsrGraph::<f64>::from_edges(
+    let weighted_dag = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (0, 2), (0, 3)],
         Some(&[1.0, 2.0, 3.0, 9.0, 9.0]),
@@ -299,8 +299,8 @@ fn test_layering_longest_path_network_simplex_and_cycles() {
         false,
     )
     .unwrap();
-    let tr_unweighted: CsrGraph<()> = transitive_reduction(&weighted_dag).unwrap();
+    let tr_unweighted: Graph<()> = transitive_reduction(&weighted_dag).unwrap();
     assert_eq!(tr_unweighted.edges(), vec![(0, 1), (1, 2), (2, 3)]);
-    let tr_weighted: CsrGraph<f64> = transitive_reduction_weighted(&weighted_dag).unwrap();
+    let tr_weighted: Graph<f64> = transitive_reduction_weighted(&weighted_dag).unwrap();
     assert_eq!(tr_weighted.weights().unwrap(), &[1.0, 2.0, 3.0]);
 }

@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use egraph_core::{CsrGraph, DeterministicRng, Layout2d, ManifoldKind, ManifoldLayout2d};
+use egraph_core::{DeterministicRng, Graph, Layout2d, ManifoldKind, ManifoldLayout2d};
 
 use super::super::SweepLineCrossings;
 use super::super::euclidean_geom::cmp_slope_euclidean;
@@ -69,7 +69,7 @@ fn has_non_gap_copy(tor: &ManifoldLayout2d<f64>, e1: (u32, u32), e2: (u32, u32))
 
 fn assert_torus_all_apis_match_oracle(label: &str, edges: &[(u32, u32)], xs: &[f64], ys: &[f64]) {
     let n = xs.len();
-    let g = CsrGraph::<f64>::from_edges(n, edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, edges, None, false, false).unwrap();
     let lay =
         ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs.to_vec(), ys.to_vec()).unwrap();
     let pairs = assert_torus_matches_oracle(label, edges, &lay);
@@ -111,7 +111,7 @@ fn test_steep_slope_and_vertical_segment_torus_and_euclidean() {
     let ys = vec![0.0, 0.4, 0.1, 0.3];
 
     assert_torus_all_apis_match_oracle("steep_vs_vertical_minimal", &edges, &xs, &ys);
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
     let tor =
         ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs.clone(), ys.clone()).unwrap();
     assert_eq!(torus_crossing_number(&g, &tor).unwrap(), 1);
@@ -161,7 +161,7 @@ fn test_final_ulp_steep_crossing_count_matches_edges() {
     let xs_a = vec![0.5 - 2.0_f64.powi(-54), 0.1, x1_a, x1_a, x2_a];
     let ys_a = vec![0.1, 2.0_f64.powi(-1011), 0.1, 2.0_f64.powi(-998), 0.25];
     assert_torus_all_apis_match_oracle("final_ulp_steep_norm", &edges_a, &xs_a, &ys_a);
-    let g_a = CsrGraph::<f64>::from_edges(5, &edges_a, None, false, false).unwrap();
+    let g_a = Graph::<f64>::from_edges(5, &edges_a, None, false, false).unwrap();
     let tor_a = ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs_a, ys_a).unwrap();
     assert_eq!(torus_crossing_number(&g_a, &tor_a).unwrap(), 2);
     assert_eq!(torus_crossing_edges(&g_a, &tor_a).unwrap().len(), 2);
@@ -178,7 +178,7 @@ fn test_final_ulp_steep_crossing_count_matches_edges() {
     let xs_b = vec![0.5 - 2.0_f64.powi(-54), 0.1, 0.0, 0.0, x2_b];
     let ys_b = vec![0.1, 2.0_f64.powi(-1011), 0.1, 2.0_f64.powi(-998), 0.25];
     assert_torus_all_apis_match_oracle("final_ulp_steep_subnormal", &edges_b, &xs_b, &ys_b);
-    let g_b = CsrGraph::<f64>::from_edges(5, &edges_b, None, false, false).unwrap();
+    let g_b = Graph::<f64>::from_edges(5, &edges_b, None, false, false).unwrap();
     let tor_b = ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs_b, ys_b).unwrap();
     assert_eq!(torus_crossing_number(&g_b, &tor_b).unwrap(), 2);
     assert_eq!(torus_crossing_edges(&g_b, &tor_b).unwrap().len(), 2);
@@ -195,7 +195,7 @@ fn test_deep_exponent_gap_intersection_ordering_and_commutativity() {
     let ys = vec![p_m200, 0.5, 0.5, TORUS_MAX, p_m200, p_m200, p_m500];
 
     assert_torus_all_apis_match_oracle("deep_exponent_447bit_gap", &edges, &xs, &ys);
-    let g = CsrGraph::<f64>::from_edges(7, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(7, &edges, None, false, false).unwrap();
     let tor = ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs, ys).unwrap();
     assert_eq!(torus_crossing_number(&g, &tor).unwrap(), 2);
     assert_eq!(
@@ -333,7 +333,7 @@ fn test_colocated_multi_ending_sweep_fixed_point_torus_and_euclidean() {
         &xs_tor,
         &ys_tor,
     );
-    let g_tor = CsrGraph::<f64>::from_edges(16, &edges_tor, None, false, false).unwrap();
+    let g_tor = Graph::<f64>::from_edges(16, &edges_tor, None, false, false).unwrap();
     let tor = ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs_tor, ys_tor).unwrap();
     assert_eq!(torus_crossing_number(&g_tor, &tor).unwrap(), 5);
     assert_eq!(torus_crossing_edges(&g_tor, &tor).unwrap().len(), 5);

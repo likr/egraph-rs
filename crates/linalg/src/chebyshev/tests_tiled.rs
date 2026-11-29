@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 
@@ -11,7 +11,7 @@ fn test_tiled_apply_batch_dual_and_shifted_jl_norms() {
         .map(|i| (i, i + 1))
         .chain([(0, 15), (0, 8), (4, 12), (2, 10)])
         .collect();
-    let g = CsrGraph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
     let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(&g);
     let l_tilde = crate::csr_matrix::shifted_normalized_laplacian(&l_sym, 2.0).unwrap();
 
@@ -172,7 +172,7 @@ fn test_effective_chebyshev_len_tail_truncation_and_16_col_tiling() {
         .map(|i| (i, i + 1))
         .chain([(0, 19), (0, 10), (5, 15)])
         .collect();
-    let g = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
     let (l_sym, _) = symmetric_normalized_laplacian(&g);
     let l_tilde = crate::csr_matrix::shifted_normalized_laplacian(&l_sym, 2.0).unwrap();
 
@@ -249,7 +249,7 @@ fn test_adaptive_degree_scaled_and_dynamic_spectrum_star_graph() {
     assert!(adaptive_chebyshev_degree_scaled(2.0, 100.0) > adaptive_chebyshev_degree(2.0));
 
     // Zero-matrix fast path (edgeless graph under combinatorial Laplacian)
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l_zero = crate::csr_matrix::combinatorial_laplacian(&edgeless);
     let mut ws = ChebyshevWorkspace::new();
     let v_zero = vec![1.0, -2.0, 3.0, -4.0];
@@ -293,7 +293,7 @@ fn test_adaptive_degree_scaled_and_dynamic_spectrum_star_graph() {
     // Star graph K_{1, 50}: L_comb has lambda_max = 51.0 >> 2.0
     let n_star = 51usize;
     let edges: Vec<(u32, u32)> = (1..n_star).map(|i| (0, i as u32)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &edges, None, false, false).unwrap();
     let l_star = crate::csr_matrix::combinatorial_laplacian(&star);
     let l_dense = l_star.to_dense().unwrap();
     let (evals, evecs) = crate::eigen::symmetric_eigen_jacobi(&l_dense, n_star, 64, 1e-12).unwrap();

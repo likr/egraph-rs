@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 use crate::operator::FnOperator;
@@ -11,7 +11,7 @@ use super::{
 
 #[test]
 fn test_generalized_davidson_edge_cases_and_fail_fast_validation() {
-    let empty = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let empty = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let mut p0 = FnOperator::new(0, |_: &[f64], _: &mut [f64]| Ok(()));
     let r0 = smallest_sym_laplacian_eigenpairs_preconditioned(
         &empty,
@@ -22,7 +22,7 @@ fn test_generalized_davidson_edge_cases_and_fail_fast_validation() {
     .unwrap();
     assert_eq!(r0.num_modes, 0);
 
-    let single = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let single = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let mut p1 = FnOperator::new(1, |x: &[f64], y: &mut [f64]| {
         y.copy_from_slice(x);
         Ok(())
@@ -36,7 +36,7 @@ fn test_generalized_davidson_edge_cases_and_fail_fast_validation() {
     .unwrap();
     assert_eq!(r1.num_modes, 0);
 
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(5, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(5, &[], false, false).unwrap();
     let mut p5 = FnOperator::new(5, |x: &[f64], y: &mut [f64]| {
         y.copy_from_slice(x);
         Ok(())

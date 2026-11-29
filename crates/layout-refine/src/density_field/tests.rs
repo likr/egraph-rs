@@ -96,9 +96,8 @@ fn test_refiner_deterministic_seed_on_coincident_zero_layout() {
 
 #[test]
 fn test_refiner_with_graph_anchors_and_coarse_tether() {
-    let g =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, true)
-            .unwrap();
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, true)
+        .unwrap();
     let mut layout = Layout2d::from_xy(vec![0.0, 0.1, 0.1, 0.0], vec![0.0, 0.0, 0.1, 0.1]).unwrap();
     let coarse = Layout2d::from_xy(vec![5.0, -5.0], vec![2.0, -2.0]).unwrap();
     let n2c = [0u32, 0u32, 1u32, 1u32];

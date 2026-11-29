@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::*;
 
@@ -7,7 +7,7 @@ fn test_extract_1hop_2hop_and_pure_2hop_knn_exact_disjoint_and_asymmetric() {
     // Star hub 0 connected to 1..=6, plus chain 6-7-8-9 and isolated node 10.
     let mut edges = vec![(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6)];
     edges.extend([(6, 7), (7, 8), (8, 9)]);
-    let g = CsrGraph::<f64>::from_edges(11, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(11, &edges, None, false, false).unwrap();
 
     let (adj1, adj2) = extract_1hop_2hop_csr(&g).unwrap();
     assert_eq!(adj1.neighbors(0), &[1, 2, 3, 4, 5, 6]);
@@ -34,7 +34,7 @@ fn test_extract_1hop_2hop_and_pure_2hop_knn_exact_disjoint_and_asymmetric() {
     assert_eq!(row0_dist, &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0]);
 
     // Directed asymmetric CSR must be symmetrized cleanly without self-loops.
-    let dg = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, true, false).unwrap();
+    let dg = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, true, false).unwrap();
     let (d1, d2) = extract_1hop_2hop_csr(&dg).unwrap();
     assert_eq!(d1.neighbors(1), &[0, 2]);
     assert_eq!(d2.neighbors(0), &[2]);
@@ -46,7 +46,7 @@ fn test_extract_sparse_12hop_pairs_hub_safe_and_deterministic() {
     // Star graph on 500 nodes: naive 2-hop has 499*498/2 = 124,251 pairs; hub-safe caps it.
     let n = 500;
     let edges: Vec<(u32, u32)> = (1..n as u32).map(|i| (0, i)).collect();
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     let p1 = extract_sparse_1hop_2hop_pairs(&g, 8, 42).unwrap();
     let p2 = extract_sparse_1hop_2hop_pairs(&g, 8, 42).unwrap();
@@ -88,7 +88,7 @@ fn test_gumap_12hop_priority_csr_and_validation() {
 
 #[test]
 fn test_knn_empty_and_singleton_non_panic() {
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let (e1, e2) = extract_1hop_2hop_csr(&empty).unwrap();
     assert_eq!(e1.num_nodes(), 0);
     assert_eq!(e2.num_nodes(), 0);
@@ -97,7 +97,7 @@ fn test_knn_empty_and_singleton_non_panic() {
     assert!(deg_e.is_empty());
     assert_eq!(se.nnz, 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let (ks, deg_s, ss) = build_pure_2hop_knn(&single).unwrap();
     assert_eq!(ks.num_nodes(), 1);
     assert_eq!(deg_s, vec![0]);
@@ -110,7 +110,7 @@ fn test_build_capped_12hop_knn_star_cap_and_ordering() {
     let n = 102;
     let mut edges: Vec<(u32, u32)> = (1..=100).map(|i| (0, i)).collect();
     edges.push((100, 101));
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     let (knn1, k2_1, stats1) = build_capped_12hop_knn(&g, 8, 42).unwrap();
     let (knn2, k2_2, stats2) = build_capped_12hop_knn(&g, 8, 42).unwrap();
@@ -134,13 +134,13 @@ fn test_build_capped_12hop_knn_star_cap_and_ordering() {
     assert!(stats_0.n_truncated_2hop > 0);
 
     // Empty and singleton
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let (ke, deg_e, se) = build_capped_12hop_knn(&empty, 8, 42).unwrap();
     assert_eq!(ke.num_nodes(), 0);
     assert!(deg_e.is_empty());
     assert_eq!(se.nnz, 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let (ks, deg_s, ss) = build_capped_12hop_knn(&single, 8, 42).unwrap();
     assert_eq!(ks.num_nodes(), 1);
     assert_eq!(deg_s, vec![0]);
@@ -170,7 +170,7 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
         (127, 128),
         (128, 129),
     ]);
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let cap = 8usize;
     let (p_base, n_trunc) = extract_sparse_1hop_2hop_pairs_inner(&g, cap, 42).unwrap();
     assert!(n_trunc >= 115);
@@ -205,7 +205,7 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
             .iter()
             .map(|&(u, v)| (perm[u as usize], perm[v as usize]))
             .collect();
-        let g_perm = CsrGraph::<f64>::from_edges(n, &perm_edges, None, false, false).unwrap();
+        let g_perm = Graph::<f64>::from_edges(n, &perm_edges, None, false, false).unwrap();
         let p_perm = extract_sparse_1hop_2hop_pairs(&g_perm, cap, 42).unwrap();
 
         let map_pairs = |us: &[u32], vs: &[u32]| -> Vec<(u32, u32)> {
@@ -256,7 +256,7 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
     for v in 91..=94u32 {
         edges.push((90, v));
     }
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let (p1, trunc1) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
     let (p2, trunc2) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
     assert_eq!(p1, p2);
@@ -304,7 +304,7 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
     let edges_64: Vec<(u32, u32)> = std::iter::once((0, 1))
         .chain((2..=64u32).map(|v| (1, v)))
         .collect();
-    let g_64 = CsrGraph::<f64>::from_edges(n, &edges_64, None, false, false).unwrap();
+    let g_64 = Graph::<f64>::from_edges(n, &edges_64, None, false, false).unwrap();
     let p_64 = extract_sparse_1hop_2hop_pairs(&g_64, 8, 42).unwrap();
     assert!(
         p_64.u2()
@@ -317,7 +317,7 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
     let edges_65: Vec<(u32, u32)> = std::iter::once((0, 1))
         .chain((2..=65u32).map(|v| (1, v)))
         .collect();
-    let g_65 = CsrGraph::<f64>::from_edges(n, &edges_65, None, false, false).unwrap();
+    let g_65 = Graph::<f64>::from_edges(n, &edges_65, None, false, false).unwrap();
     let (p_65, trunc_65) = extract_sparse_1hop_2hop_pairs_inner(&g_65, 8, 42).unwrap();
     assert!(
         p_65.u2().is_empty(),

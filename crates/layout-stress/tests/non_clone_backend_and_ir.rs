@@ -1,6 +1,4 @@
-use egraph_core::{
-    CoreResult, CsrGraph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
-};
+use egraph_core::{CoreResult, Graph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus};
 #[cfg(feature = "baselines")]
 use egraph_core::{LayoutStorage, RepulsionBackend};
 #[cfg(feature = "baselines")]
@@ -104,7 +102,7 @@ impl<L: LayoutStorage + ?Sized> MaxentRepulsion<L> for NonCloneMaxentBackend {
 
 #[test]
 fn non_clone_stress_strategy_state_compiles_and_runs() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let mut solver = StressMajorizationSolver::<Layout2d<f64>, _>::from_graph_with_strategy(
         &g,
         StressMajorizationConfig::new().with_max_iterations(3),
@@ -127,7 +125,7 @@ fn non_clone_stress_strategy_state_compiles_and_runs() {
 #[test]
 fn stress_majorization_distances_and_weights_getters() {
     let g =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
     let solver =
         StressMajorizationSolver::<Layout2d<f64>>::from_graph(&g, StressMajorizationConfig::new())
             .unwrap();
@@ -154,7 +152,7 @@ fn stress_majorization_distances_and_weights_getters() {
 #[test]
 fn non_clone_maxent_evaluator_and_ir_getters() {
     // Disconnected graph: triangle (0, 1, 2) + edge (3, 4) + isolated node 5.
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (0, 2), (3, 4)],
         Some(&[1.0, 2.0, 1.5, 4.0]),

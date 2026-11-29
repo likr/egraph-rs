@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout3d, LayoutNd, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout3d, LayoutNd, SolverStatus};
 
 use super::{BarnesHut, Exact, MaxentStressConfig, MaxentStressSolver};
 use crate::{StressMajorizationConfig, StressMajorizationSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -17,7 +17,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -150,18 +150,18 @@ fn test_maxent_nd_edge_cases_and_degenerate_geometries() {
     let cfg_exact = MaxentStressConfig::new();
 
     // n=0 and n=1
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = MaxentStressSolver::<LayoutNd<f64>>::new(&g0, cfg_exact.clone()).unwrap();
     let mut l0 = LayoutNd::zeros(0, 3).unwrap();
     assert_eq!(s0.step(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = MaxentStressSolver::<LayoutNd<f64>>::new(&g1, cfg_exact.clone()).unwrap();
     let mut l1 = LayoutNd::zeros(1, 3).unwrap();
     assert_eq!(s1.step(&mut l1).unwrap(), SolverStatus::Converged);
 
     // Edgeless graph (n=4, dims=3)
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut s_edgeless =
         MaxentStressSolver::<LayoutNd<f64>>::new(&g_edgeless, cfg_exact.clone()).unwrap();
     let mut l_edgeless = LayoutNd::zeros(4, 3).unwrap();
@@ -170,8 +170,7 @@ fn test_maxent_nd_edge_cases_and_degenerate_geometries() {
 
     // Disconnected graph + isolated vertices
     let g_disc =
-        CsrGraph::<f64>::from_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false).unwrap();
     let mut s_disc = MaxentStressSolver::<LayoutNd<f64>>::new(&g_disc, cfg_exact.clone()).unwrap();
     let mut l_disc = LayoutNd::from_flat(
         8,
@@ -194,7 +193,7 @@ fn test_maxent_nd_edge_cases_and_degenerate_geometries() {
     assert_eq!(l_disc.node(7).unwrap(), &[-4.0, -8.0, -2.0]);
 
     // Coincident, collinear-in-3D, planar-in-3D, and dims=1 / dims=2 layouts
-    let g3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut s_coin = MaxentStressSolver::<LayoutNd<f64>>::new(&g3, cfg_exact.clone()).unwrap();
     let mut l_coin = LayoutNd::zeros(3, 3).unwrap();
     assert!(s_coin.run(&mut l_coin).unwrap().is_finished());

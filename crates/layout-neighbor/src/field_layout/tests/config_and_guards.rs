@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_neighborhood::{
     DogVaradhanConfig, DogVaradhanLandmarks, SparseProbabilities,
     compute_regularized_dog_varadhan_landmarks,
@@ -52,7 +52,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
     let dog_cfg = DogVaradhanConfig::default();
 
     // Empty and singleton graphs for both t-FDP and ibUMAP
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut se_fdp = TFdpSolver::<Layout2d<f64>>::new(&empty, tfdp_cfg.clone()).unwrap();
     let mut se_umap =
         IbUmapSolver::<Layout2d<f64>>::from_graph_dog(&empty, 16, &dog_cfg, ib_cfg.clone())
@@ -61,7 +61,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
     assert_eq!(se_fdp.run(&mut le).unwrap(), SolverStatus::Converged);
     assert_eq!(se_umap.run(&mut le).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut ss_fdp = TFdpSolver::<Layout2d<f64>>::new(&single, tfdp_cfg.clone()).unwrap();
     let mut ss_umap =
         IbUmapSolver::<Layout2d<f64>>::from_graph_dog(&single, 16, &dog_cfg, ib_cfg.clone())
@@ -73,7 +73,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
     assert_eq!(ls.y(), &[-2.5]);
 
     // Disconnected graph with isolated vertices runs cleanly
-    let disc = CsrGraph::<f64>::from_edges(6, &[(0, 1), (3, 4)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(6, &[(0, 1), (3, 4)], None, false, false).unwrap();
     let mut sd_fdp =
         TFdpSolver::<Layout2d<f64>>::new(&disc, tfdp_cfg.clone().with_iterations(15)).unwrap();
     let mut sd_umap = IbUmapSolver::<Layout2d<f64>>::from_graph_dog(
@@ -200,8 +200,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
     ));
 
     // Negative edge weight in TFdpSolver
-    let neg_w_graph =
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
+    let neg_w_graph = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
     assert!(matches!(
         TFdpSolver::<Layout2d<f64>>::new(&neg_w_graph, tfdp_cfg),
         Err(CoreError::InvalidInput(_))
@@ -229,9 +228,8 @@ fn test_ib_umap_from_landmarks_bit_exact_and_validation() {
         assert_eq!(l_dog.y()[i].to_bits(), l_lm.y()[i].to_bits());
     }
 
-    // Unweighted CsrGraph<()> works with from_landmarks
-    let g_unit =
-        CsrGraph::<()>::from_unweighted_csr(g.indptr(), g.indices(), false, false).unwrap();
+    // Unweighted Graph<()> works with from_landmarks
+    let g_unit = Graph::<()>::from_unweighted_csr(g.indptr(), g.indices(), false, false).unwrap();
     let mut s_unit =
         IbUmapSolver::<Layout2d<f64>>::from_landmarks(&g_unit, &landmarks, 32, cfg.clone())
             .unwrap();
@@ -261,7 +259,7 @@ fn test_ib_umap_and_tfdp_unit_weight_csr_graph_parity() {
     let g_f64 = grid_graph(4, 4);
     let n = g_f64.num_nodes();
     let g_unit =
-        CsrGraph::<()>::from_unweighted_csr(g_f64.indptr(), g_f64.indices(), false, false).unwrap();
+        Graph::<()>::from_unweighted_csr(g_f64.indptr(), g_f64.indices(), false, false).unwrap();
     let dog_cfg = DogVaradhanConfig::default();
     let ib_cfg = IbUmapConfig::new().with_iterations(12).with_seed(42);
     let tf_cfg = TFdpConfig::new().with_iterations(12).with_seed(42);

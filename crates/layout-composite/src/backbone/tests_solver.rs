@@ -26,7 +26,7 @@ fn test_backbone_solver_step_vs_run_bit_exact_modes_and_dtypes() {
         }
     }
     edges.push((4, 5));
-    let g = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
 
     for mode in [
         BackboneLayoutMode::StressMajorization,
@@ -84,7 +84,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     let cfg = BackboneConfig::default();
 
     // Empty graph
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let res0 = extract_quadrilateral_backbone(&empty, &cfg).unwrap();
     assert!(res0.simmelian_weights.is_empty());
     assert!(res0.backbone_edges.is_empty());
@@ -93,7 +93,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     assert!(s0.run(&mut l0).unwrap().is_finished());
 
     // Singleton graph
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = BackboneSolver::<f64>::new(&single, cfg.clone()).unwrap();
     let mut l1 = Layout2d::from_xy(vec![2.0], vec![-3.0]).unwrap();
     assert!(s1.run(&mut l1).unwrap().is_finished());
@@ -101,14 +101,14 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     assert_eq!(l1.y(), &[-3.0]);
 
     // Edgeless + disconnected + isolated vertices
-    let disc = CsrGraph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc = BackboneSolver::<f64>::new(&disc, cfg.clone()).unwrap();
     let mut l_disc = seeded_layout::<f64>(5, 1.0, 5);
     assert!(s_disc.run(&mut l_disc).unwrap().is_finished());
     assert!(l_disc.is_all_finite());
 
     // Directed graphs are rejected, while undirected self-loops and parallel edges are deduplicated.
-    let undir = CsrGraph::<f64>::from_edges(
+    let undir = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)],
         None,
@@ -116,7 +116,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
         false,
     )
     .unwrap();
-    let undir_dup = CsrGraph::<f64>::from_edges(
+    let undir_dup = Graph::<f64>::from_edges(
         4,
         &[
             (0, 0),
@@ -134,7 +134,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
         true,
     )
     .unwrap();
-    let dir = CsrGraph::<f64>::from_edges(
+    let dir = Graph::<f64>::from_edges(
         4,
         &[
             (0, 0),
@@ -217,7 +217,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     }
 
     // Negative input weights rejected
-    let neg_w = CsrGraph::from_csr(&[0, 1, 2], &[1, 0], Some(&[-1.0, -1.0]), false, false).unwrap();
+    let neg_w = Graph::from_csr(&[0, 1, 2], &[1, 0], Some(&[-1.0, -1.0]), false, false).unwrap();
     assert!(extract_quadrilateral_backbone(&neg_w, &cfg).is_err());
 
     // Layout dimension mismatch and NaN validation on zero-step run_steps
@@ -236,9 +236,9 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
         Err(CoreError::NonFiniteValue { .. })
     ));
 
-    // Unweighted CsrGraph<()> support + builder construction
+    // Unweighted Graph<()> support + builder construction
     let unweighted =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
             .unwrap();
     let cfg_builder = BackboneConfig::new()
         .with_retain_ratio(0.5)
@@ -258,7 +258,7 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     // Weighted K_4 with one weak edge: `use_weights: true` prioritizes heavier edges while
     // `use_weights: false` preserves unweighted symmetry.
     let k4_edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
-    let k4_w = CsrGraph::from_edges(
+    let k4_w = Graph::from_edges(
         4,
         &k4_edges,
         Some(&[0.1, 10.0, 10.0, 10.0, 10.0, 10.0]),

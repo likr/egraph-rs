@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, NodeExtents2d,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, NodeExtents2d,
 };
 use egraph_layout_constraints::project_rectangle_no_overlap_2d;
 use egraph_layout_force::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
@@ -35,7 +35,7 @@ pub(super) fn build_treemap_boxes(
 }
 
 pub(super) fn compute_force_directed_boxes<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     canon_of_node: &[u32],
     orig_cluster_ids: &[u32],
     counts: &[usize],
@@ -92,7 +92,7 @@ pub(super) fn compute_force_directed_boxes<W: EdgeWeight>(
 }
 
 pub(super) fn compute_force_directed_boxes_unweighted<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     canon_of_node: &[u32],
     orig_cluster_ids: &[u32],
     counts: &[usize],
@@ -143,7 +143,7 @@ pub(super) fn compute_force_directed_boxes_unweighted<W>(
 fn aggregate_inter_cluster_graph(
     k: usize,
     mut raw_inter: Vec<((u32, u32), f64)>,
-) -> CoreResult<CsrGraph<f64>> {
+) -> CoreResult<Graph<f64>> {
     raw_inter.sort_unstable_by_key(|a| a.0);
 
     let mut inter_edges = Vec::new();
@@ -161,11 +161,11 @@ fn aggregate_inter_cluster_graph(
         inter_weights.push(w_sum);
     }
 
-    CsrGraph::from_edges(k, &inter_edges, Some(&inter_weights), false, false)
+    Graph::from_edges(k, &inter_edges, Some(&inter_weights), false, false)
 }
 
 fn layout_cluster_boxes(
-    inter_graph: &CsrGraph<f64>,
+    inter_graph: &Graph<f64>,
     orig_cluster_ids: &[u32],
     counts: &[usize],
     cluster_weights: &[f64],

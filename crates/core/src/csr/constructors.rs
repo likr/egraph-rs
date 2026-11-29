@@ -1,4 +1,4 @@
-use super::CsrGraph;
+use super::Graph;
 use super::builders::{
     build_directed_from_pairs, build_directed_unweighted_from_pairs, build_undirected_from_pairs,
     build_undirected_unweighted_from_pairs, sanitize_directed_csr,
@@ -11,8 +11,8 @@ use super::validation::{
 use crate::error::{CoreError, CoreResult};
 use crate::scalar::Scalar;
 
-impl<W> CsrGraph<W> {
-    /// Constructs an unweighted `CsrGraph<W>` (including `CsrGraph<()>`) from raw CSR arrays.
+impl<W> Graph<W> {
+    /// Constructs an unweighted `Graph<W>` (including `Graph<()>`) from raw CSR arrays.
     pub fn from_unweighted_csr(
         indptr: &[u32],
         indices: &[u32],
@@ -46,7 +46,7 @@ impl<W> CsrGraph<W> {
         }
     }
 
-    /// Constructs an unweighted `CsrGraph<W>` (including `CsrGraph<()>`) from edge pairs `[(u, v)]`.
+    /// Constructs an unweighted `Graph<W>` (including `Graph<()>`) from edge pairs `[(u, v)]`.
     pub fn from_unweighted_edges(
         num_nodes: usize,
         edges: &[(u32, u32)],
@@ -61,14 +61,14 @@ impl<W> CsrGraph<W> {
                 return Err(CoreError::index_out_of_bounds(
                     u as usize,
                     num_nodes,
-                    "CsrGraph::from_unweighted_edges",
+                    "Graph::from_unweighted_edges",
                 ));
             }
             if (v as usize) >= num_nodes {
                 return Err(CoreError::index_out_of_bounds(
                     v as usize,
                     num_nodes,
-                    "CsrGraph::from_unweighted_edges",
+                    "Graph::from_unweighted_edges",
                 ));
             }
         }
@@ -79,7 +79,7 @@ impl<W> CsrGraph<W> {
         }
     }
 
-    /// Constructs an unweighted `CsrGraph<W>` (including `CsrGraph<()>`) from flat `[u0, v0, ...]` endpoints.
+    /// Constructs an unweighted `Graph<W>` (including `Graph<()>`) from flat `[u0, v0, ...]` endpoints.
     pub fn from_unweighted_flat_edges(
         num_nodes: usize,
         edges: &[u32],
@@ -90,7 +90,7 @@ impl<W> CsrGraph<W> {
             return Err(CoreError::dimension_mismatch(
                 edges.len() + 1,
                 edges.len(),
-                "CsrGraph::from_unweighted_flat_edges",
+                "Graph::from_unweighted_flat_edges",
             ));
         }
         if u32::try_from(num_nodes).is_err() {
@@ -101,7 +101,7 @@ impl<W> CsrGraph<W> {
                 return Err(CoreError::index_out_of_bounds(
                     endpoint as usize,
                     num_nodes,
-                    "CsrGraph::from_unweighted_flat_edges",
+                    "Graph::from_unweighted_flat_edges",
                 ));
             }
         }
@@ -114,8 +114,8 @@ impl<W> CsrGraph<W> {
     }
 }
 
-impl<W: Scalar> CsrGraph<W> {
-    /// Constructs a `CsrGraph` from raw CSR arrays (`indptr`, `indices`, optional `weights`).
+impl<W: Scalar> Graph<W> {
+    /// Constructs a `Graph` from raw CSR arrays (`indptr`, `indices`, optional `weights`).
     ///
     /// When `sanitize == false`, strictly validates CSR offsets, vertex bounds, finite weights,
     /// absence of self-loops and duplicate edges, and (when `directed == false`) exact symmetry.
@@ -162,7 +162,7 @@ impl<W: Scalar> CsrGraph<W> {
         }
     }
 
-    /// Constructs a `CsrGraph` from an edge list `[(u, v)]` with optional weights.
+    /// Constructs a `Graph` from an edge list `[(u, v)]` with optional weights.
     ///
     /// When `sanitize == false`, rejects self-loops and duplicate edges (including reverse
     /// duplicates `(u, v)` / `(v, u)` in undirected mode). When `sanitize == true`, drops
@@ -183,14 +183,14 @@ impl<W: Scalar> CsrGraph<W> {
                 return Err(CoreError::index_out_of_bounds(
                     u as usize,
                     num_nodes,
-                    "CsrGraph::from_edges",
+                    "Graph::from_edges",
                 ));
             }
             if (v as usize) >= num_nodes {
                 return Err(CoreError::index_out_of_bounds(
                     v as usize,
                     num_nodes,
-                    "CsrGraph::from_edges",
+                    "Graph::from_edges",
                 ));
             }
         }
@@ -218,7 +218,7 @@ impl<W: Scalar> CsrGraph<W> {
         }
     }
 
-    /// Constructs a `CsrGraph` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
+    /// Constructs a `Graph` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
     pub fn from_flat_edges(
         num_nodes: usize,
         edges: &[u32],
@@ -233,7 +233,7 @@ impl<W: Scalar> CsrGraph<W> {
             return Err(CoreError::dimension_mismatch(
                 edges.len() + 1,
                 edges.len(),
-                "CsrGraph::from_flat_edges",
+                "Graph::from_flat_edges",
             ));
         }
         let num_edges = edges.len() / 2;
@@ -243,7 +243,7 @@ impl<W: Scalar> CsrGraph<W> {
                 return Err(CoreError::index_out_of_bounds(
                     endpoint as usize,
                     num_nodes,
-                    "CsrGraph::from_flat_edges",
+                    "Graph::from_flat_edges",
                 ));
             }
         }

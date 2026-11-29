@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_sgd::{
     OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig, Sgd2Config, Sgd2Solver,
     SgdScheduleConfig, SgdSolver, SparseBarrierConfig, StreamingNegativeConfig,
@@ -7,7 +7,7 @@ use egraph_layout_sgd::{
 use egraph_linalg::BfsWorkspace;
 use egraph_neighborhood::DogVaradhanConfig;
 
-fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid_unit(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -21,10 +21,10 @@ fn make_grid_unit(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
-fn make_grid_f64(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_f64(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -38,7 +38,7 @@ fn make_grid_f64(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn ortmann_from_pivots_and_from_problem_match_single_call_bit_for_bit() {
 #[test]
 fn ortmann_from_pivots_handles_disconnected_infinity_and_validation_errors() {
     // Disconnected graph: two triangles (0,1,2) and (3,4,5) with +inf across components.
-    let disc = CsrGraph::<()>::from_unweighted_edges(
+    let disc = Graph::<()>::from_unweighted_edges(
         6,
         &[(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)],
         false,
@@ -232,12 +232,12 @@ fn ortmann_from_pivots_handles_disconnected_infinity_and_validation_errors() {
     }
 
     // Empty / singleton / edgeless graphs.
-    let g0 = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let g0 = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let p0 = OrtmannSparseProblem::<f64>::from_pivots(&g0, &[], &[], cfg.clone()).unwrap();
     assert_eq!(p0.num_nodes, 0);
     assert!(p0.one_sided.is_empty() && p0.two_sided.is_empty());
 
-    let g1 = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let p1 = OrtmannSparseProblem::<f64>::from_pivots(&g1, &[0], &[0.0], cfg.clone()).unwrap();
     assert_eq!(p1.num_nodes, 1);
     assert_eq!(p1.pivots, vec![0]);
@@ -399,8 +399,7 @@ fn ortmann_from_pivots_u32_u16_u8_multitile_and_large_pivot_count_match_f64_bit_
 #[test]
 fn ortmann_from_pivots_beyond_lut_and_fractional_weighted_distances_match_oracle() {
     // 1. Distances exceeding MAX_LUT_DIST (4096) exercise partition_point fallback cleanly.
-    let g =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
     let cfg = OrtmannSparseStressConfig::new().with_iterations(5);
     let d_u32 = [0u32, 3000, 5000, 7000, 7000, 4000, 2000, 0];
     let d_f64: Vec<f64> = d_u32.iter().map(|&d| f64::from(d)).collect();
@@ -418,7 +417,7 @@ fn ortmann_from_pivots_beyond_lut_and_fractional_weighted_distances_match_oracle
     assert!((p02.w_vu - 1.0 / (5000.0 * 5000.0)).abs() < 1e-18);
 
     // 2. Fractional weighted f64 distances bypass integer LUT cleanly.
-    let wg = CsrGraph::<f64>::from_edges(
+    let wg = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[1.25, 0.75, 1.5]),
@@ -438,7 +437,7 @@ fn ortmann_from_pivots_beyond_lut_and_fractional_weighted_distances_match_oracle
     assert!((w02.w_vu - 0.25).abs() < 1e-15);
 
     // 3. Disconnected u32::MAX & u16::MAX & u8::MAX validation.
-    let disc = CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let disc = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
     let disc_u8 = [0u8, 1, u8::MAX, u8::MAX, u8::MAX, u8::MAX, 0, 1];
     let disc_u32 = [0u32, 1, u32::MAX, u32::MAX, u32::MAX, u32::MAX, 0, 1];
     let p_du8 =

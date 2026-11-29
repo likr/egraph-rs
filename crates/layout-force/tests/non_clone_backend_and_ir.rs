@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, LayoutStorage, SolverStatus,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, LayoutStorage, SolverStatus,
 };
 #[cfg(feature = "baselines")]
 use egraph_core::{DeterministicRng, MetricSpace, RiemannianLayout};
@@ -170,7 +170,7 @@ struct NonCloneLayoutMarker {
     _phantom: PhantomData<NonCloneState>,
 }
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -184,7 +184,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -315,7 +315,7 @@ fn fa2_and_yifan_hu_ir_getters_expose_full_state() {
 #[cfg(feature = "baselines")]
 #[test]
 fn fr_and_linlog_ir_getters_expose_edges_temperature_and_masses() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[1.0, 2.0, 3.0]),

@@ -1,11 +1,11 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, ManifoldKind, ManifoldLayout2d, Scalar, SolverStatus,
+    CoreError, Graph, IterativeSolver, ManifoldKind, ManifoldLayout2d, Scalar, SolverStatus,
 };
 use egraph_neighborhood::DogVaradhanConfig;
 
 use super::{GuMapConfig, GuMapSolver};
 
-fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+fn barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for c in 0..2 {
@@ -17,10 +17,10 @@ fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push((0, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -34,7 +34,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn init_manifold<S: Scalar>(kind: ManifoldKind, n: usize, seed: u64) -> ManifoldLayout2d<S> {
@@ -159,19 +159,19 @@ fn test_gumap_manifold_all_kinds_bit_exact_and_separation() {
 fn test_gumap_manifold_edge_cases_and_kind_lock() {
     let cfg = GuMapConfig::new().with_iterations(10);
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = GuMapSolver::<ManifoldLayout2d<f64>>::new(&empty, cfg.clone()).unwrap();
     let mut l0 = ManifoldLayout2d::<f64>::zeros(ManifoldKind::Spherical, 0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = GuMapSolver::<ManifoldLayout2d<f64>>::new(&single, cfg.clone()).unwrap();
     let mut l1 = ManifoldLayout2d::from_xy(ManifoldKind::Torus2d, vec![0.2], vec![0.8]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
     assert_eq!(l1.x(), &[0.2]);
     assert_eq!(l1.y(), &[0.8]);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut se = GuMapSolver::<ManifoldLayout2d<f64>>::new(&edgeless, cfg.clone()).unwrap();
     let mut le = init_manifold::<f64>(ManifoldKind::HyperbolicPoincare, 4, 9);
     let before = le.clone();

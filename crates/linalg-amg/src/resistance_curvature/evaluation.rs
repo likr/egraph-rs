@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::symmetric_eigen_jacobi;
 
 use crate::amg_pcg::AmgPcgSolver;
@@ -35,7 +35,7 @@ pub(super) struct CurvatureEval {
 
 /// Computes effective edge resistances $R_e$ and Foster's theorem diagnostics for `graph`.
 pub fn compute_effective_resistances<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &EffectiveResistanceConfig,
 ) -> CoreResult<EffectiveResistanceResult> {
     config.validate()?;

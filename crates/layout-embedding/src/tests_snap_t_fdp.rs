@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
+    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
     ManifoldLayout2d, SolverStatus,
 };
 use egraph_linalg_mds::PivotMds;
@@ -129,7 +129,7 @@ fn test_snap_t_fdp_bit_exact_compact_memory_and_convergence() {
     big_edges.sort_unstable();
     big_edges.dedup();
     assert!(big_edges.len() > BLOCK_SHUFFLE_THRESHOLD);
-    let big_g = CsrGraph::<f64>::from_edges(n_big, &big_edges, None, false, false).unwrap();
+    let big_g = Graph::<f64>::from_edges(n_big, &big_edges, None, false, false).unwrap();
     let big_cfg = cfg.clone().with_iterations(3).with_negatives_per_edge(2);
     let mut b_run = SnapTFdpSolver::<Layout2d<f64>>::new(&big_g, big_cfg.clone()).unwrap();
     let mut b_step = SnapTFdpSolver::<Layout2d<f64>>::new(&big_g, big_cfg).unwrap();
@@ -145,7 +145,7 @@ fn test_snap_t_fdp_bit_exact_compact_memory_and_convergence() {
     }
 
     // Weighted directed graph works cleanly and allocates f32 weights only when weighted.
-    let dwg = CsrGraph::<f64>::from_edges(
+    let dwg = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 0), (1, 2), (2, 3)],
         Some(&[2.0, 1.0, 1.5, 0.5]),
@@ -173,8 +173,8 @@ fn test_snap_t_fdp_bit_exact_compact_memory_and_convergence() {
     }
 
     // Validation & edge-case guards (including run_steps(0)).
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         SnapTFdpSolver::<Layout2d<f64>>::new(&empty, cfg.clone())
             .unwrap()
@@ -227,7 +227,7 @@ fn test_snap_t_fdp_bit_exact_compact_memory_and_convergence() {
 fn test_snap_t_fdp_degree_beta_and_bounded_attraction() {
     let n_star = 17usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star).map(|i| (0u32, i as u32)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
 
     let cfg_zero = SnapTFdpConfig::new()
         .with_iterations(1)
@@ -268,7 +268,7 @@ fn test_snap_t_fdp_degree_beta_and_bounded_attraction() {
         "expected degree_beta=0.5 to attenuate pull (mean_r_beta={mean_r_beta} <= mean_r_zero={mean_r_zero})"
     );
 
-    let pair_g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let pair_g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let mut s_bounded = SnapTFdpSolver::<Layout2d<f64>>::new(
         &pair_g,
         SnapTFdpConfig::new()
@@ -332,7 +332,7 @@ fn test_snap_t_fdp_degree_beta_and_bounded_attraction() {
         );
     }
 
-    let dwg = CsrGraph::<f64>::from_edges(
+    let dwg = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 0), (1, 2), (2, 3)],
         Some(&[2.0, 1.0, 1.5, 0.5]),

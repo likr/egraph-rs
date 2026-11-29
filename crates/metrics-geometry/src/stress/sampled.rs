@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, MetricSpace};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, MetricSpace};
 
 use crate::spatial_index::validate_graph_layout;
 
@@ -9,7 +9,7 @@ use super::sns::{SnsMoments, finalize_moments};
 /// Computes $O(kN)$ pivot-sampled Scale-Normalized Stress (`SNS`) from `num_pivots`
 /// deterministic [`DeterministicRng`] source vertices across any [`MetricSpace`].
 pub fn sampled_scale_normalized_stress<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_pivots: usize,
     seed: u64,
@@ -26,7 +26,7 @@ pub fn sampled_scale_normalized_stress<W, L: MetricSpace + ?Sized>(
 /// up with isolated vertices if `non_isolated_count < min(num_pivots, n)`), guaranteeing
 /// exact parity with [`super::scale_normalized_stress`].
 pub(super) fn select_degree_stratified_pivots<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     num_pivots: usize,
     seed: u64,
 ) -> Vec<usize> {
@@ -75,7 +75,7 @@ pub(super) fn select_degree_stratified_pivots<W>(
 
 /// Computes full [`StressEvaluation`] details for $O(kN)$ pivot-sampled `SNS` across any [`MetricSpace`].
 pub fn sampled_scale_normalized_stress_detail<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_pivots: usize,
     seed: u64,

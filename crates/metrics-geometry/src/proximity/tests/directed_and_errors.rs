@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, Scalar};
 use egraph_spatial_trees::StaticKdTree;
 
 use super::super::exact_predicates::euclidean_diameter_2d;
@@ -53,7 +53,7 @@ fn test_signed_zero_diameter_colocated_pass2b_and_gabriel_property_colocation() 
     );
 
     // 3. gabriel_graph_property with zero-length edge and co-located 3rd vertex.
-    let g_zero_edge = CsrGraph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
+    let g_zero_edge = Graph::<f64>::from_edges(3, &[(0, 1)], None, false, false).unwrap();
     let l_zero_edge = Layout2d::from_xy(vec![1.0, 1.0, 1.0], vec![2.0, 2.0, 2.0]).unwrap();
     assert_eq!(
         gabriel_graph_property(&g_zero_edge, &l_zero_edge).unwrap(),
@@ -75,15 +75,15 @@ fn test_signed_zero_diameter_colocated_pass2b_and_gabriel_property_colocation() 
 #[test]
 fn test_directed_reciprocal_and_sanitized_self_loop_parallel_edges() {
     let base_edges = [(0_u32, 1_u32), (1, 2), (2, 3), (3, 0), (0, 2)];
-    let g_undir = CsrGraph::<f64>::from_edges(4, &base_edges, None, false, false).unwrap();
+    let g_undir = Graph::<f64>::from_edges(4, &base_edges, None, false, false).unwrap();
 
     let mut recip_edges = Vec::new();
     for &(u, v) in &base_edges {
         recip_edges.push((u, v));
         recip_edges.push((v, u));
     }
-    let g_dir_recip = CsrGraph::<f64>::from_edges(4, &recip_edges, None, true, false).unwrap();
-    let g_dir_oneway = CsrGraph::<f64>::from_edges(4, &base_edges, None, true, false).unwrap();
+    let g_dir_recip = Graph::<f64>::from_edges(4, &recip_edges, None, true, false).unwrap();
+    let g_dir_oneway = Graph::<f64>::from_edges(4, &base_edges, None, true, false).unwrap();
 
     let layout = Layout2d::from_xy(vec![0.0, 4.0, 2.0, 1.9], vec![0.0, 0.0, 1.0, 0.2]).unwrap();
 
@@ -142,9 +142,8 @@ fn test_directed_reciprocal_and_sanitized_self_loop_parallel_edges() {
         (0, 2),
         (2, 0),
     ];
-    let g_sanitized_undir =
-        CsrGraph::<f64>::from_edges(4, &dirty_edges, None, false, true).unwrap();
-    let g_sanitized_dir = CsrGraph::<f64>::from_edges(4, &dirty_edges, None, true, true).unwrap();
+    let g_sanitized_undir = Graph::<f64>::from_edges(4, &dirty_edges, None, false, true).unwrap();
+    let g_sanitized_dir = Graph::<f64>::from_edges(4, &dirty_edges, None, true, true).unwrap();
 
     assert_eq!(
         relative_neighborhood_preservation(&g_sanitized_undir, &layout)
@@ -188,7 +187,7 @@ fn test_directed_reciprocal_and_sanitized_self_loop_parallel_edges() {
 }
 
 fn assert_all_12_reject_non_finite<W: Scalar, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     bad_layout: &Layout2d<S>,
     valid_tree_same_len: &StaticKdTree<2, f64>,
 ) {
@@ -245,7 +244,7 @@ fn assert_all_12_reject_non_finite<W: Scalar, S: Scalar>(
 #[test]
 fn test_non_finite_extreme_overflow_and_dimension_mismatch_all_12() {
     // 1. Non-finite (NaN, +Inf, -Inf) at N = 1 and N = 2 for f64 and f32 across all 12 functions.
-    let g1_64 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1_64 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let t1 = StaticKdTree::<2, f64>::from_layout(&Layout2d::<f64>::zeros(1)).unwrap();
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let lx = Layout2d::from_xy(vec![bad], vec![0.0]).unwrap();
@@ -254,15 +253,15 @@ fn test_non_finite_extreme_overflow_and_dimension_mismatch_all_12() {
         assert_all_12_reject_non_finite(&g1_64, &ly, &t1);
     }
 
-    let g2_64 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2_64 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let t2 = StaticKdTree::<2, f64>::from_layout(&Layout2d::<f64>::zeros(2)).unwrap();
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let l = Layout2d::from_xy(vec![0.0, bad], vec![0.0, 1.0]).unwrap();
         assert_all_12_reject_non_finite(&g2_64, &l, &t2);
     }
 
-    let g1_32 = CsrGraph::<f32>::from_edges(1, &[], None, false, false).unwrap();
-    let g2_32 = CsrGraph::<f32>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g1_32 = Graph::<f32>::from_edges(1, &[], None, false, false).unwrap();
+    let g2_32 = Graph::<f32>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let l1 = Layout2d::from_xy(vec![bad], vec![0.0_f32]).unwrap();
         let l2 = Layout2d::from_xy(vec![0.0_f32, 1.0], vec![0.0_f32, bad]).unwrap();
@@ -271,8 +270,7 @@ fn test_non_finite_extreme_overflow_and_dimension_mismatch_all_12() {
     }
 
     // 2. Extreme finite coordinates (1e200): must never panic or hang across all 12 functions.
-    let g3_64 =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let g3_64 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let l_huge = Layout2d::from_xy(vec![0.0, 1e200, -1e200], vec![0.0, 1e200, 0.0]).unwrap();
     let t_huge = StaticKdTree::<2, f64>::from_layout(&l_huge).unwrap();
     for res in [
@@ -336,7 +334,7 @@ fn test_non_finite_extreme_overflow_and_dimension_mismatch_all_12() {
     ));
 
     // Graph (4) & layout (4) vs tree (3).
-    let g4_64 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g4_64 = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2)], None, false, false).unwrap();
     assert!(matches!(
         gabriel_graph_property_with_index(&g4_64, &l4, &t3),
         Err(CoreError::DimensionMismatch { .. })

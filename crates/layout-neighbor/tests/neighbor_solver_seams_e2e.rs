@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     BarnesHut, DEFAULT_IB_UMAP_REPULSIVE_EPS, DefaultIbUmapBackend, Exact, IbFft, IbUmapBackend2d,
     IbUmapConfig, IbUmapRepulsion, IbUmapSolver, TFdpConfig, TFdpRepulsion, TFdpSolver,
@@ -15,7 +15,7 @@ use egraph_neighborhood::{
     compute_regularized_dog_varadhan_landmarks,
 };
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -29,7 +29,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn assert_default_ib_umap_backend<L: DefaultIbUmapBackend>() {}

@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use egraph_core::{CoreResult, CsrGraph, Layout2d, Scalar};
+use egraph_core::{CoreResult, Graph, Layout2d, Scalar};
 
 use crate::build_undirected_adjacency;
 use crate::spatial_index::validate_graph_layout;
@@ -20,7 +20,7 @@ pub struct MinimumAngleSummary {
 /// Vertices with effective undirected degree `< 2` receive score `1.0`, while empty graphs
 /// (`N == 0`) return `MinimumAngleSummary { a1: 0.0, a2: 0.0 }`.
 pub fn minimum_angle_summary<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
 ) -> CoreResult<MinimumAngleSummary> {
     validate_graph_layout(graph, layout, "minimum_angle_summary")?;
@@ -98,6 +98,6 @@ pub fn minimum_angle_summary<W, S: Scalar>(
 /// Computes DRGraph Eq. (19) strict minimum-angle resolution (`A2`) in `[0.0, 1.0]`.
 ///
 /// Equivalent to `minimum_angle_summary(graph, layout)?.a2`.
-pub fn minimum_angle<W, S: Scalar>(graph: &CsrGraph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
+pub fn minimum_angle<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> CoreResult<f64> {
     Ok(minimum_angle_summary(graph, layout)?.a2)
 }

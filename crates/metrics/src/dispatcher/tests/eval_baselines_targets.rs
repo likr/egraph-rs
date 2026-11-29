@@ -5,11 +5,11 @@ use crate::{
     nor_metrics, pairwise_distance_overlap_error, sepme_gab, sepme_gong, sepme_knng, sepme_rng,
     silhouette_score, sprawlter_nn, sprawlter_nn_radii,
 };
-use egraph_core::{CoreError, CsrGraph, Layout2d, NodeExtents2d, NodeShape2d};
+use egraph_core::{CoreError, Graph, Layout2d, NodeExtents2d, NodeShape2d};
 
 #[test]
 fn test_eval_baselines_dispatcher_targets_and_extents() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (2, 3)],
         None,

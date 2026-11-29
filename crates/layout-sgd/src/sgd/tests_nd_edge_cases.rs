@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, LayoutNd, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, LayoutNd, SolverStatus};
 use egraph_neighborhood::{DogVaradhanConfig, compute_regularized_dog_varadhan_landmarks};
 
 use super::super::sgd::{
@@ -11,11 +11,11 @@ use super::tests_nd::{assert_step_eq_run_nd, build_mode_pair};
 #[test]
 fn test_nd_edge_cases_degenerate_zero_step_and_breakdown_guards() {
     let deg_graphs = [
-        CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(
+        Graph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(5, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4)], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(
             4,
             &[(0, 1), (1, 0), (1, 2)],
             Some(&[1.0, 2.0, 1.5]),

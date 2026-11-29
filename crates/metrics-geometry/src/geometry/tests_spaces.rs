@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
+    CoreError, CoreResult, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
     ManifoldLayout2d, MetricSpace, RiemannianLayout,
 };
 
@@ -74,12 +74,11 @@ impl RiemannianLayout for CustomRiemannianSpace {
 #[test]
 fn test_geometry_2d_3d_nd_custom_riemannian_parity_and_unit_graph() {
     let g_unw =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false).unwrap();
     let g_unit =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], false, false)
             .unwrap();
-    let g_w = CsrGraph::<f64>::from_edges(
+    let g_w = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0)],
         Some(&[1.0, 2.0, 1.5, 2.5]),
@@ -154,7 +153,7 @@ fn test_geometry_2d_3d_nd_custom_riemannian_parity_and_unit_graph() {
         ],
     };
     let g_star =
-        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (0, 2), (0, 3)], false, false).unwrap();
+        Graph::<()>::from_unweighted_edges(4, &[(0, 1), (0, 2), (0, 3)], false, false).unwrap();
     assert!(ideal_edge_lengths_with_unit(&g_star, &l3_ortho, 1.0).unwrap() < 1e-12);
     assert!(ideal_edge_lengths_with_unit(&g_star, &custom, 1.0).unwrap() < 1e-12);
     assert!(
@@ -171,7 +170,7 @@ fn test_geometry_2d_3d_nd_custom_riemannian_parity_and_unit_graph() {
 
 #[test]
 fn test_geometry_multi_dims_degeneracy_and_ideal_lengths() {
-    let g3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let l1d = LayoutNd::from_flat(3, 1, &[0.0, 2.0, 5.0]).unwrap();
     let deg1 = layout_degeneracy(&g3, &l1d).unwrap();
     assert_eq!(deg1.bbox_width, 5.0);
@@ -185,7 +184,7 @@ fn test_geometry_multi_dims_degeneracy_and_ideal_lengths() {
         vec![0.0, 0.0, 0.0, 0.0],
     )
     .unwrap();
-    let g4 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g4 = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let deg_flat_z = layout_degeneracy(&g4, &l3d_flat_z).unwrap();
     assert!(deg_flat_z.is_bbox_degenerate);
     assert_eq!(deg_flat_z.bbox_width, 10.0);
@@ -202,7 +201,7 @@ fn test_geometry_multi_dims_degeneracy_and_ideal_lengths() {
     }
     coords[4 * dims + 9] = 3.0;
 
-    let g5 = CsrGraph::<f64>::from_edges(5, &[(0, 2), (0, 3), (3, 4)], None, false, false).unwrap();
+    let g5 = Graph::<f64>::from_edges(5, &[(0, 2), (0, 3), (3, 4)], None, false, false).unwrap();
     let l10 = LayoutNd::from_flat(5, dims, &coords).unwrap();
     let deg10 = layout_degeneracy(&g5, &l10).unwrap();
     assert_eq!(deg10.duplicate_nodes_f64, 2);
@@ -215,7 +214,7 @@ fn test_geometry_multi_dims_degeneracy_and_ideal_lengths() {
 
 #[test]
 fn geometry_manifold_ideal_edge_lengths_and_degeneracy() {
-    let g_unw = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g_unw = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.0, 0.25, 0.5],
@@ -228,14 +227,14 @@ fn geometry_manifold_ideal_edge_lengths_and_degeneracy() {
     assert!(ideal_edge_lengths_scaled(&g_unw, &torus, 1.0).unwrap() < 1e-12);
 
     let g_w =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 2.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 2.0]), false, false).unwrap();
     assert!((ideal_edge_lengths(&g_w, &torus).unwrap() - 0.5).abs() < 1e-12);
     assert!((ideal_edge_lengths_scaled(&g_w, &torus, 0.5).unwrap()).abs() < 1e-12);
 
     let dists = vec![0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     assert!(ideal_edge_lengths_from_distances(&g_unw, &torus, &dists).unwrap() < 1e-12);
 
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let sph = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Spherical,
         vec![0.1, 1.7, 0.5, 0.5],
@@ -249,7 +248,7 @@ fn geometry_manifold_ideal_edge_lengths_and_degeneracy() {
     assert!((deg.zero_length_edge_ratio - 2.0 / 3.0).abs() < 1e-12);
     assert!((deg.near_collision_ratio - 1.0).abs() < 1e-12);
 
-    let g2 = CsrGraph::<f64>::from_edges(3, &[(0, 2)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(3, &[(0, 2)], None, false, false).unwrap();
     let torus_wrap = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.0, 1.0 - 1e-9, 0.5],

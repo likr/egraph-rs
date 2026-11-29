@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, RiemannianLayout, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, RiemannianLayout, Scalar};
 use egraph_neighborhood::{DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanStats};
 
 use super::config::{
@@ -21,7 +21,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Constructs a 3-tier Sparse Barrier SGD solver directly from precomputed regularized DoG
     /// Varadhan landmark tables.
     pub fn sparse_barrier_from_landmarks<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         pivots: Option<&[u32]>,
         config: &SparseBarrierConfig,
@@ -41,7 +41,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// Computes regularized Chebyshev DoG Varadhan landmarks and constructs a 3-tier Sparse
     /// Barrier SGD solver in one call.
     pub fn sparse_barrier_dog<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         dog_config: &DogVaradhanConfig,
         barrier_config: &SparseBarrierConfig,
     ) -> CoreResult<(Self, SparseBarrierStats, DogVaradhanStats)> {
@@ -61,7 +61,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// sampling $O(|V| \cdot \mathrm{negatives\_per\_node})$ non-edge negative updates on-the-fly
     /// each step without preallocating negative pair buffers.
     pub fn streaming_negatives<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         neg_config: StreamingNegativeConfig,
         schedule: SgdScheduleConfig,
         seed: u64,
@@ -154,7 +154,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// partitioning $R(p)$ (breaking distance ties in favor of the smallest current $|R(p)|$)
     /// and directional region-adapted weights $w'_{ip} = |\{j \in R(p) : 2 d_{jp} \le d_{ip}\}| / d_{ip}^2$.
     pub fn ortmann_sparse_stress<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: OrtmannSparseStressConfig,
     ) -> CoreResult<Self> {
         let problem = build_ortmann_sparse_problem::<W, L::Scalar>(graph, config.clone())?;
@@ -209,7 +209,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// a precomputed row-major `(pivots.len(), num_nodes)` pivot-to-all-nodes distance slice
     /// (`pivot_distances_kn[k * num_nodes + j]`).
     pub fn ortmann_sparse_stress_from_pivots<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[f64],
         config: OrtmannSparseStressConfig,
@@ -227,7 +227,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u32` hop-distance slice
     /// (`u32::MAX` denotes unreachable pairs), avoiding `f64` distance table expansion.
     pub fn ortmann_sparse_stress_from_pivots_u32<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u32],
         config: OrtmannSparseStressConfig,
@@ -245,7 +245,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u16` hop-distance slice
     /// (`u16::MAX` denotes unreachable pairs).
     pub fn ortmann_sparse_stress_from_pivots_u16<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u16],
         config: OrtmannSparseStressConfig,
@@ -263,7 +263,7 @@ impl<L: RiemannianLayout> SgdSolver<L> {
     /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u8` hop-distance slice
     /// (`u8::MAX` denotes unreachable pairs).
     pub fn ortmann_sparse_stress_from_pivots_u8<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         pivot_distances_kn: &[u8],
         config: OrtmannSparseStressConfig,

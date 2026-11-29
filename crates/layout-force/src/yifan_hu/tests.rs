@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d, LayoutNd, Scalar,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, Scalar,
     SolverStatus,
 };
 
@@ -7,7 +7,7 @@ use crate::backend::{BarnesHut, Exact};
 
 use super::{YifanHuConfig, YifanHuSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -21,7 +21,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout<S: Scalar>(n: usize, seed: u64) -> Layout2d<S> {
@@ -141,9 +141,9 @@ fn test_yifan_hu_2d_3d_nd_and_unweighted_csr() {
         assert_eq!(l3_run.z()[i].to_bits(), l3_step.z()[i].to_bits());
     }
 
-    // N-D exact repulsion + unweighted CsrGraph<()> + zero-step validation.
+    // N-D exact repulsion + unweighted Graph<()> + zero-step validation.
     let unit_g =
-        CsrGraph::<()>::from_unweighted_csr(g_small.indptr(), g_small.indices(), false, false)
+        Graph::<()>::from_unweighted_csr(g_small.indptr(), g_small.indices(), false, false)
             .unwrap();
     let mut s_nd = YifanHuSolver::<LayoutNd<f64>>::new_unweighted(
         &unit_g,

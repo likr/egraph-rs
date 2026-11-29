@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, DeterministicRng};
+use egraph_core::{DeterministicRng, Graph};
 
 use super::*;
 use crate::knn::extract_1hop_2hop_csr;
@@ -6,7 +6,7 @@ use crate::knn::extract_1hop_2hop_csr;
 #[test]
 fn test_resistance_and_diffusion_embeddings() {
     let edges: Vec<(u32, u32)> = (0..20).map(|i| (i, (i + 1) % 20)).collect();
-    let cycle = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let cycle = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
 
     let (res_coords, res_lams) =
         compute_resistance_embedding(&cycle, 8, 1e-6, 300, 42, 1e-10).unwrap();
@@ -22,7 +22,7 @@ fn test_resistance_and_diffusion_embeddings() {
     assert!(diff_coords.iter().all(|v| v.is_finite()));
 
     // Disconnected graph: zero eigenvalue mode filtered cleanly in resistance embedding.
-    let disc = CsrGraph::<f64>::from_edges(
+    let disc = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
         None,
@@ -35,7 +35,7 @@ fn test_resistance_and_diffusion_embeddings() {
     assert_eq!(rc_disc.len(), 6 * 3);
 
     // Edgeless graph -> zero nonzero eigenvalues -> empty coords.
-    let iso = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let iso = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let (rc_iso, rl_iso) = compute_resistance_embedding(&iso, 3, 1e-6, 100, 42, 1.5).unwrap();
     assert!(rl_iso.is_empty());
     assert!(rc_iso.is_empty());
@@ -76,7 +76,7 @@ fn test_hybrid_adaptive_knn_preserves_12hop_and_margin_gap() {
     // Hub 0 connected to 1..=12; chain 12-13-...-24; isolated 25 (N=26).
     let mut edges: Vec<(u32, u32)> = (1..=12).map(|i| (0, i)).collect();
     edges.extend((12..24).map(|i| (i, i + 1)));
-    let g = CsrGraph::<f64>::from_edges(26, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(26, &edges, None, false, false).unwrap();
 
     let (coords, _) = compute_resistance_embedding(&g, 12, 1e-6, 300, 42, 1e-10).unwrap();
     let dim = coords.len() / 26;
@@ -114,7 +114,7 @@ fn test_hybrid_adaptive_knn_preserves_12hop_and_margin_gap() {
     assert_eq!(knn.row(25).0.len(), 12);
 
     // Twin nodes with d_2hop_max == 0.0 still enforce min_non2 > 0.
-    let tri_chain = CsrGraph::<f64>::from_edges(
+    let tri_chain = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (0, 2), (3, 4), (4, 5)],
         None,
@@ -151,7 +151,7 @@ fn test_rerank_and_hybrid_empty_singleton_and_nan_rejection() {
 
     assert!(build_rerank_knn(&[0.0, f64::NAN, 1.0, 2.0], 2, 2, 1, 2, 2).is_err());
 
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let bad_coords = vec![0.0, 0.0, 1.0, f64::NAN, 2.0, 0.0, 3.0, 0.0];
     assert!(
         build_hybrid_adaptive_knn(&g, &bad_coords, 2, &[2.0; 4], &HybridKnnConfig::default())

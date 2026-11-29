@@ -1,7 +1,7 @@
 //! Directly row-normalized 1+2-hop joint probabilities with optional hub-safe capping,
 //! configurable 2-hop sampling mode, and symmetric degree decay.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph};
+use egraph_core::{CoreError, CoreResult, Graph};
 
 use crate::knn::{
     Sparse12HopPairs, TwoHopSamplingMode, canonical_unweighted_1hop, extract_1hop_2hop_csr,
@@ -18,7 +18,7 @@ use super::symmetrize::scatter_symmetric_pairs;
 /// [`extract_1hop_2hop_csr`] are used; when `Some(cap)`, 2-hop pairs are hub-safely
 /// capped via [`extract_sparse_1hop_2hop_pairs`] using `seed`.
 pub fn graph_12hop_row_normalized_probabilities<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     w2: f64,
     max_2hop_per_node: Option<usize>,
     seed: u64,
@@ -39,7 +39,7 @@ pub fn graph_12hop_row_normalized_probabilities<W>(
 /// $A_{ij} = c_{ij} \cdot (\max(\deg_1(i), 1) \cdot \max(\deg_1(j), 1))^{-\beta}$, where
 /// $c_{ij} = 1$ for 1-hop edges and $c_{ij} = w_2$ for pure 2-hop edges.
 pub fn graph_12hop_row_normalized_probabilities_with_degree_decay<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     w2: f64,
     max_2hop_per_node: Option<usize>,
     degree_beta: f64,
@@ -60,7 +60,7 @@ pub fn graph_12hop_row_normalized_probabilities_with_degree_decay<W>(
 /// [`TwoHopSamplingMode`], optional `max_bridge_degree`, and symmetric degree decay
 /// $(d_i d_j)^{-\beta}$.
 pub fn graph_12hop_row_normalized_probabilities_with_options<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     w2: f64,
     max_2hop_per_node: Option<usize>,
     degree_beta: f64,
@@ -138,7 +138,7 @@ fn sym_row_norm_val(w_uv: f64, ru: f64, rv: f64) -> Option<f64> {
 
 fn build_1hop_only_rn(
     n: usize,
-    adj1: &CsrGraph<f64>,
+    adj1: &Graph<f64>,
     degree_beta: f64,
 ) -> CoreResult<SparseProbabilities> {
     if adj1.nnz() == 0 {
@@ -194,8 +194,8 @@ fn build_1hop_only_rn(
 
 fn build_uncapped_12hop_rn(
     n: usize,
-    adj1: &CsrGraph<f64>,
-    adj2: &CsrGraph<f64>,
+    adj1: &Graph<f64>,
+    adj2: &Graph<f64>,
     w2: f64,
     degree_beta: f64,
 ) -> CoreResult<SparseProbabilities> {

@@ -1,23 +1,23 @@
-use egraph_core::{CsrGraph, ManifoldKind};
+use egraph_core::{Graph, ManifoldKind};
 
 use super::*;
 
-fn make_complete_graph(n: usize) -> CsrGraph<f64> {
+fn make_complete_graph(n: usize) -> Graph<f64> {
     let mut edges = Vec::new();
     for u in 0..n {
         for v in (u + 1)..n {
             edges.push((u as u32, v as u32));
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_cycle_graph(n: usize) -> CsrGraph<f64> {
+fn make_cycle_graph(n: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (0..n).map(|i| (i as u32, ((i + 1) % n) as u32)).collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_torus_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_torus_graph(rows: usize, cols: usize) -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -28,15 +28,15 @@ fn make_torus_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             edges.push((u, d_next));
         }
     }
-    CsrGraph::from_edges(rows * cols, &edges, None, false, true).unwrap()
+    Graph::from_edges(rows * cols, &edges, None, false, true).unwrap()
 }
 
-fn make_star_graph(n: usize) -> CsrGraph<f64> {
+fn make_star_graph(n: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (1..n).map(|i| (0, i as u32)).collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+fn make_barbell_graph(clique_size: usize) -> Graph<f64> {
     let mut edges = Vec::new();
     for u in 0..clique_size {
         for v in (u + 1)..clique_size {
@@ -50,7 +50,7 @@ fn make_barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, off as u32));
-    CsrGraph::from_edges(2 * clique_size, &edges, None, false, false).unwrap()
+    Graph::from_edges(2 * clique_size, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn test_exact_analytical_resistances_and_curvatures() {
     // Weighted tree: R_e = l_e, w_e * R_e = 1
     let tree_edges = vec![(0, 1), (1, 2), (1, 3), (3, 4)];
     let tree_lengths = vec![2.0_f64, 0.5, 4.0, 1.5];
-    let tree = CsrGraph::from_edges(5, &tree_edges, Some(&tree_lengths), false, false).unwrap();
+    let tree = Graph::from_edges(5, &tree_edges, Some(&tree_lengths), false, false).unwrap();
     let er_tree = compute_effective_resistances(
         &tree,
         &EffectiveResistanceConfig {
@@ -181,7 +181,7 @@ fn test_jl_amg_pcg_foster_and_multicc_isolated() {
             }
         }
     }
-    let g100 = CsrGraph::<f64>::from_edges(100, &grid_edges, None, false, false).unwrap();
+    let g100 = Graph::<f64>::from_edges(100, &grid_edges, None, false, false).unwrap();
     let cfg = EffectiveResistanceConfig {
         jl_dim: 64,
         seed: 42,
@@ -227,8 +227,7 @@ fn test_jl_amg_pcg_foster_and_multicc_isolated() {
         }
     }
     // Isolated vertices: 76..80 (4 isolated nodes) => c_cc = 1 + 1 + 4 = 6
-    let g_multi =
-        CsrGraph::from_edges(80, &multi_edges, Some(&multi_weights), false, false).unwrap();
+    let g_multi = Graph::from_edges(80, &multi_edges, Some(&multi_weights), false, false).unwrap();
     let flow_multi = resistance_curvature_flow(
         &g_multi,
         &ResistanceCurvatureConfig {
@@ -307,7 +306,7 @@ fn test_barbell_curvature_flow_separates_bridge_and_cliques() {
 
 #[test]
 fn test_adversarial_edge_cases_and_validation() {
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let r0 = resistance_curvature_flow(&g0, &ResistanceCurvatureConfig::default()).unwrap();
     assert_eq!(r0.num_nodes, 0);
     assert_eq!(r0.num_edges, 0);
@@ -315,14 +314,14 @@ fn test_adversarial_edge_cases_and_validation() {
     assert_eq!(r0.foster_sum, 0.0);
     assert_eq!(r0.suggested_geometry, SuggestedGeometry::Euclidean);
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let r1 = resistance_curvature_flow(&g1, &ResistanceCurvatureConfig::default()).unwrap();
     assert_eq!(r1.num_nodes, 1);
     assert_eq!(r1.num_components, 1);
     assert!((r1.vertex_curvatures[0] - 1.0).abs() < 1e-12);
     assert_eq!(r1.suggested_geometry, SuggestedGeometry::Euclidean);
 
-    let g_edgeless = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let r_edgeless =
         resistance_curvature_flow(&g_edgeless, &ResistanceCurvatureConfig::default()).unwrap();
     assert_eq!(r_edgeless.num_components, 5);
@@ -330,7 +329,7 @@ fn test_adversarial_edge_cases_and_validation() {
     assert_eq!(r_edgeless.foster_sum, 0.0);
 
     // Directed input graph with self-loop and parallel edge should sanitize cleanly
-    let g_dir = CsrGraph::from_edges(
+    let g_dir = Graph::from_edges(
         3,
         &[(0, 0), (0, 1), (1, 0), (1, 2), (1, 2)],
         Some(&[1.0, 2.0, 1.0, 3.0, 4.0]),
@@ -343,14 +342,14 @@ fn test_adversarial_edge_cases_and_validation() {
     assert_eq!(r_dir.num_edges, 2);
     assert!(r_dir.foster_rel_err < 1e-12);
 
-    // Invalid weights: zero, negative (and NaN rejected by CsrGraph)
+    // Invalid weights: zero, negative (and NaN rejected by Graph)
     for bad_w in [0.0, -1.0] {
-        let g_bad = CsrGraph::from_edges(2, &[(0, 1)], Some(&[bad_w]), false, false).unwrap();
+        let g_bad = Graph::from_edges(2, &[(0, 1)], Some(&[bad_w]), false, false).unwrap();
         assert!(
             compute_effective_resistances(&g_bad, &EffectiveResistanceConfig::default()).is_err()
         );
     }
-    assert!(CsrGraph::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false).is_err());
+    assert!(Graph::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false).is_err());
 
     // Invalid config parameters
     assert!(
@@ -395,7 +394,7 @@ fn test_adversarial_edge_cases_and_validation() {
     );
 
     // exact = Some(true) cap at 512 nodes
-    let g_513 = CsrGraph::<f64>::from_edges(513, &[(0, 1)], None, false, false).unwrap();
+    let g_513 = Graph::<f64>::from_edges(513, &[(0, 1)], None, false, false).unwrap();
     assert!(
         compute_effective_resistances(
             &g_513,
@@ -427,7 +426,7 @@ fn test_effective_resistance_with_operator_equivalence_and_builders() {
             }
         }
     }
-    let g = CsrGraph::from_edges(64, &edges, Some(&weights), false, false).unwrap();
+    let g = Graph::from_edges(64, &edges, Some(&weights), false, false).unwrap();
     let mut l_mat = combinatorial_laplacian(&g);
 
     // 1. Converged JL path equivalence (fast path reusing b_rhs).

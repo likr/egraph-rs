@@ -1,14 +1,14 @@
 //! Integration tests for Force-Directed Edge Bundling (`FdebSolver`) over `EdgePolylines`.
 
 use egraph_core::{
-    CoreError, CsrGraph, EdgePolylines, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
+    CoreError, EdgePolylines, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
 };
 use egraph_edge_routing::{FdebConfig, FdebSolver};
 
 #[test]
 fn test_fdeb_2d_step_vs_run_subdivision_and_bundling() {
     // Two parallel close edges bundle closer together, plus collinear antiparallel and zero-length edges.
-    let graph = CsrGraph::<()>::from_unweighted_edges(
+    let graph = Graph::<()>::from_unweighted_edges(
         8,
         &[
             (0, 1), // horizontal y = 0
@@ -126,7 +126,7 @@ fn test_fdeb_2d_step_vs_run_subdivision_and_bundling() {
 #[test]
 fn test_fdeb_3d_and_nd_bundling_and_blanket_dispatch() {
     let graph =
-        CsrGraph::<()>::from_unweighted_edges(8, &[(0, 1), (2, 3), (4, 5), (6, 7)], true, false)
+        Graph::<()>::from_unweighted_edges(8, &[(0, 1), (2, 3), (4, 5), (6, 7)], true, false)
             .unwrap();
     let layout3d_64 = Layout3d::from_xyz(
         vec![0.0_f64, 10.0, 0.0, 10.0, 10.0, 0.0, 5.0, 5.0],
@@ -240,7 +240,7 @@ fn test_fdeb_3d_and_nd_bundling_and_blanket_dispatch() {
 fn test_fdeb_boundaries_validation_and_zero_step_guards() {
     // 1. Empty (N=0, E=0) and edgeless (N=5, E=0) graphs.
     for n in [0usize, 5] {
-        let g = CsrGraph::<()>::from_unweighted_edges(n, &[], false, false).unwrap();
+        let g = Graph::<()>::from_unweighted_edges(n, &[], false, false).unwrap();
         let l3 = Layout3d::<f64>::zeros(n);
         let mut poly = EdgePolylines::straight_line_from_graph(&g, &l3).unwrap();
         let mut solver = FdebSolver::new(&poly, FdebConfig::new()).unwrap();
@@ -255,7 +255,7 @@ fn test_fdeb_boundaries_validation_and_zero_step_guards() {
     }
 
     // 2. Single edge (E=1) remains straight across cycles.
-    let g_single = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+    let g_single = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
     let l_single = Layout2d::from_xy(vec![0.0, 4.0], vec![1.0, 5.0]).unwrap();
     let mut poly_single = EdgePolylines::straight_line_from_graph(&g_single, &l_single).unwrap();
     let mut s_single = FdebSolver::new(
@@ -275,7 +275,7 @@ fn test_fdeb_boundaries_validation_and_zero_step_guards() {
     }
 
     // 3. Zero-iteration configs (`cycles=0`, `steps_per_cycle=0`) start Completed and leave target intact.
-    let g_two = CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let g_two = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
     let l_two = Layout2d::from_xy(vec![0.0, 5.0, 0.0, 5.0], vec![0.0, 0.0, 0.5, 0.5]).unwrap();
     let poly_two = EdgePolylines::straight_line_from_graph(&g_two, &l_two).unwrap();
     for cfg in [

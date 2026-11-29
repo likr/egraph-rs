@@ -1,20 +1,20 @@
 //! Canonical unweighted 1-hop adjacency, single-pass `VisitStamp` 1+2-hop CSR extraction,
 //! and uncapped pure 1+2-hop [`KnnGraph`] construction.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
 use super::graph::{KnnGraph, KnnStats};
 
-/// Canonicalizes any [`CsrGraph<W>`] into a self-loop-free, sorted, simple symmetric unweighted
-/// [`CsrGraph<f64>`] (`weights: None`).
-pub(crate) fn canonical_unweighted_1hop<W>(graph: &CsrGraph<W>) -> CoreResult<CsrGraph<f64>> {
+/// Canonicalizes any [`Graph<W>`] into a self-loop-free, sorted, simple symmetric unweighted
+/// [`Graph<f64>`] (`weights: None`).
+pub(crate) fn canonical_unweighted_1hop<W>(graph: &Graph<W>) -> CoreResult<Graph<f64>> {
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
     }
 
     // Fast path when the input is already undirected with strictly ascending rows (no self-loops
-    // or duplicates are permitted in clean undirected CsrGraph instances).
+    // or duplicates are permitted in clean undirected Graph instances).
     if !graph.is_directed() {
         let mut all_sorted_simple = true;
         for u in 0..n {
@@ -26,7 +26,7 @@ pub(crate) fn canonical_unweighted_1hop<W>(graph: &CsrGraph<W>) -> CoreResult<Cs
             }
         }
         if all_sorted_simple {
-            return CsrGraph::from_csr(graph.indptr(), graph.indices(), None, false, false);
+            return Graph::from_csr(graph.indptr(), graph.indices(), None, false, false);
         }
     }
 
@@ -62,18 +62,18 @@ pub(crate) fn canonical_unweighted_1hop<W>(graph: &CsrGraph<W>) -> CoreResult<Cs
         indptr.push(ptr);
     }
 
-    CsrGraph::from_csr(&indptr, &indices, None, false, false)
+    Graph::from_csr(&indptr, &indices, None, false, false)
 }
 
 /// Extracts disjoint, self-loop-free, sorted simple symmetric unweighted 1-hop and pure 2-hop
-/// `CsrGraph<f64>` graphs (`N_2(u) \setminus (\{u\} \cup N_1(u))`) using a single reusable
+/// `Graph<f64>` graphs (`N_2(u) \setminus (\{u\} \cup N_1(u))`) using a single reusable
 /// `VisitStamp` without dense matrices or per-row `HashMap`s.
-pub fn extract_1hop_2hop_csr<W>(graph: &CsrGraph<W>) -> CoreResult<(CsrGraph<f64>, CsrGraph<f64>)> {
+pub fn extract_1hop_2hop_csr<W>(graph: &Graph<W>) -> CoreResult<(Graph<f64>, Graph<f64>)> {
     let adj1 = canonical_unweighted_1hop(graph)?;
     let n = adj1.num_nodes();
     if n == 0 || adj1.nnz() == 0 {
         let indptr2 = vec![0u32; n + 1];
-        let adj2 = CsrGraph::from_csr(&indptr2, &[], None, false, false)?;
+        let adj2 = Graph::from_csr(&indptr2, &[], None, false, false)?;
         return Ok((adj1, adj2));
     }
 
@@ -106,7 +106,7 @@ pub fn extract_1hop_2hop_csr<W>(graph: &CsrGraph<W>) -> CoreResult<(CsrGraph<f64
         indptr2.push(ptr);
     }
 
-    let adj2 = CsrGraph::from_csr(&indptr2, &indices2, None, false, false)?;
+    let adj2 = Graph::from_csr(&indptr2, &indices2, None, false, false)?;
     Ok((adj1, adj2))
 }
 
@@ -115,7 +115,7 @@ pub fn extract_1hop_2hop_csr<W>(graph: &CsrGraph<W>) -> CoreResult<(CsrGraph<f64
 ///
 /// Neighbors within each row are merged in strictly ascending vertex index order without any
 /// `>= 3`-hop fill.
-pub fn build_pure_2hop_knn<W>(graph: &CsrGraph<W>) -> CoreResult<(KnnGraph, Vec<u32>, KnnStats)> {
+pub fn build_pure_2hop_knn<W>(graph: &Graph<W>) -> CoreResult<(KnnGraph, Vec<u32>, KnnStats)> {
     let (adj1, adj2) = extract_1hop_2hop_csr(graph)?;
     let n = adj1.num_nodes();
     let n_1hop = adj1.nnz();

@@ -1,11 +1,11 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar,
+    CoreError, Graph, IterativeSolver, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar,
     SolverStatus,
 };
 
 use super::{GeodesicGradient, StressMajorizationConfig, StressMajorizationSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -19,7 +19,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn init_manifold<S: Scalar>(kind: ManifoldKind, n: usize, seed: u64) -> ManifoldLayout2d<S> {
@@ -131,7 +131,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     let cfg = StressMajorizationConfig::default();
 
     // n=0, n=1, edgeless, disconnected, coincident.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_graph_riemannian(
         &empty,
         cfg.clone(),
@@ -141,7 +141,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
     assert_eq!(s0.compute_stress(&l0).unwrap(), 0.0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_graph_riemannian(
         &single,
         cfg.clone(),
@@ -152,7 +152,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     assert_eq!(l1.x(), &[0.5]);
     assert_eq!(l1.y(), &[1.0]);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut se = StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_graph_riemannian(
         &edgeless,
         cfg.clone(),
@@ -163,7 +163,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     assert_eq!(se.run(&mut le).unwrap(), SolverStatus::Converged);
     assert_eq!(le, le_orig);
 
-    let disc = CsrGraph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc = StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_graph_riemannian(
         &disc,
         cfg.clone(),
@@ -177,7 +177,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     assert_eq!(l_disc.x()[4], iso_x);
     assert_eq!(l_disc.y()[4], iso_y);
 
-    // Distance-matrix Riemannian constructor + unweighted CsrGraph<()> Riemannian constructor.
+    // Distance-matrix Riemannian constructor + unweighted Graph<()> Riemannian constructor.
     let dists = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     let mut s_dm =
         StressMajorizationSolver::<ManifoldLayout2d<f64>>::from_distance_matrix_riemannian(
@@ -190,8 +190,7 @@ fn test_stress_majorization_manifold_edge_cases_and_lock() {
     assert!(s_dm.run(&mut l_coin).unwrap().is_finished());
     assert!(l_coin.validate_finite().is_ok());
 
-    let g3_unit =
-        CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+    let g3_unit = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
     let mut s_unit =
         StressMajorizationSolver::<Layout2d<f64>, GeodesicGradient>::from_unweighted_graph(
             &g3_unit,

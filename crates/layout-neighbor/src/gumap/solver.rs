@@ -2,7 +2,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d,
     SolverStatus,
 };
 use egraph_neighborhood::{
@@ -172,10 +172,10 @@ impl<L: GuMapTarget> GuMapSolver<L> {
         (n, bucket_offsets, edge_src, edge_tgt, edge_weight)
     }
 
-    /// Constructs a [`GuMapSolver`] directly from a [`CsrGraph`] using default regularized DoG
+    /// Constructs a [`GuMapSolver`] directly from a [`Graph`] using default regularized DoG
     /// Varadhan landmark ALT distances and `DEFAULT_MAX_2HOP_PER_NODE`.
     #[inline]
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: GuMapConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: GuMapConfig) -> CoreResult<Self> {
         Self::from_graph_dog(
             graph,
             DEFAULT_MAX_2HOP_PER_NODE,
@@ -256,11 +256,11 @@ impl<L: GuMapTarget> GuMapSolver<L> {
         Self::from_fuzzy_set(probs, config)
     }
 
-    /// Constructs a [`GuMapSolver`] from a [`CsrGraph`] and precomputed
+    /// Constructs a [`GuMapSolver`] from a [`Graph`] and precomputed
     /// [`DogVaradhanLandmarks`] using $O(|E|)$ hub-safe 1+2-hop pairs, landmark ALT
     /// distances, `eps_dist` flooring, 1+2-hop priority CSR, and fuzzy simplicial sets.
     pub fn from_landmarks<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         max_2hop_per_node: usize,
         config: GuMapConfig,
@@ -283,11 +283,11 @@ impl<L: GuMapTarget> GuMapSolver<L> {
         Self::finish_from_pairs(n, pairs, d1, d2, config)
     }
 
-    /// Constructs a [`GuMapSolver`] from a [`CsrGraph`] using $O(|E|)$ hub-safe 1+2-hop pairs,
+    /// Constructs a [`GuMapSolver`] from a [`Graph`] using $O(|E|)$ hub-safe 1+2-hop pairs,
     /// regularized Chebyshev DoG Varadhan landmark ALT distances, `eps_dist` distance flooring,
     /// 1+2-hop priority CSR construction, and fuzzy simplicial set computation.
     pub fn from_graph_dog<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         max_2hop_per_node: usize,
         dog_config: &DogVaradhanConfig,
         config: GuMapConfig,

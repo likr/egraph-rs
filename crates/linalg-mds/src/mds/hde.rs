@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, Layout2d, VisitStamp,
+    CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, VisitStamp,
 };
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
 
@@ -94,7 +94,7 @@ impl HdeConfig {
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct Hde<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {
-    graph: &'a CsrGraph<W>,
+    graph: &'a Graph<W>,
     pivots: Option<&'a [u32]>,
     config: HdeConfig,
     _layout: PhantomData<fn() -> L>,
@@ -113,7 +113,7 @@ impl<L: EuclideanLayout, W> Clone for Hde<'_, L, W> {
 
 impl<'a, L: EuclideanLayout, W: EdgeWeight> Hde<'a, L, W> {
     /// Creates an [`Hde`] generator with default configuration on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             graph,
             pivots: None,
@@ -123,7 +123,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> Hde<'a, L, W> {
     }
 
     /// Creates an [`Hde`] generator on `graph` with an explicit [`HdeConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: HdeConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: HdeConfig) -> Self {
         Self {
             graph,
             pivots: None,
@@ -307,7 +307,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> Hde<'_, L, W> {
 impl_euclidean_layout_generator!(Hde);
 
 fn compute_hde_projection<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     unique_pivots: &[u32],
     total: usize,
     output_dims: usize,

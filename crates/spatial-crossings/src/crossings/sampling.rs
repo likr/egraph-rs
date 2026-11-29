@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Layout2d, Scalar};
 
 use super::euclidean_geom::segments_cross;
 use super::geometry::{Seg, build_segments, extract_csr_edges};
@@ -8,7 +8,7 @@ use super::geometry::{Seg, build_segments, extract_csr_edges};
 /// When the total number of distinct edge pairs $\binom{|E|}{2}$ is at most `num_samples`,
 /// evaluates all pairs deterministically and returns the exact crossing count in $O(|E|^2) \le O(M)$.
 pub fn sampled_crossing_number<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &Layout2d<S>,
     num_samples: usize,
     rng: &mut DeterministicRng,

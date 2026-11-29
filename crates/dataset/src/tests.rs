@@ -59,7 +59,7 @@ fn test_parse_csr_csv_valid_and_errors() {
 #[test]
 fn test_parse_csr_csv_f32() {
     let csv = "4,3\n0,1\n1,2\n2,3\n";
-    let g: CsrGraph<f32> = parse_csr_csv::<f32>(csv, false, false).unwrap();
+    let g: Graph<f32> = parse_csr_csv::<f32>(csv, false, false).unwrap();
     assert_eq!(g.num_nodes(), 4);
     assert_eq!(g.num_edges(), 3);
     assert!(!g.is_directed());
@@ -224,7 +224,7 @@ fn test_generate_weighted_graph_canonical_wrap_edge_and_seeds() {
 #[test]
 fn test_parse_unweighted_csr_csv_unit_and_errors() {
     let csv = "4,3\n0,1\r\n1,2\n2,3\n";
-    let g: CsrGraph<()> = parse_unweighted_csr_csv(csv, false, false).unwrap();
+    let g: Graph<()> = parse_unweighted_csr_csv(csv, false, false).unwrap();
     assert_eq!(g.num_nodes(), 4);
     assert_eq!(g.num_edges(), 3);
     assert!(!g.is_directed());
@@ -236,12 +236,12 @@ fn test_parse_unweighted_csr_csv_unit_and_errors() {
     assert_eq!(empty.num_nodes(), 0);
     assert_eq!(empty.num_edges(), 0);
 
-    let dg: CsrGraph<()> = parse_unweighted_csr_csv("3,2\n0,1\n1,0\n", true, false).unwrap();
+    let dg: Graph<()> = parse_unweighted_csr_csv("3,2\n0,1\n1,0\n", true, false).unwrap();
     assert!(dg.is_directed());
     assert_eq!(dg.num_edges(), 2);
 
     let dirty = "3,3\n0,1\n1,0\n0,0\n";
-    let clean: CsrGraph<()> = parse_unweighted_csr_csv(dirty, false, true).unwrap();
+    let clean: Graph<()> = parse_unweighted_csr_csv(dirty, false, true).unwrap();
     assert_eq!(clean.num_nodes(), 3);
     assert_eq!(clean.num_edges(), 1);
     assert_eq!(clean.neighbors(0), &[1]);
@@ -334,7 +334,7 @@ fn test_unweighted_synthetic_generators_have_no_weights() {
 #[cfg(feature = "embedded")]
 #[test]
 fn test_all_embedded_datasets_match_catalog_counts() {
-    let cases: [(&str, CsrGraph<f64>); 35] = [
+    let cases: [(&str, Graph<f64>); 35] = [
         ("1138_bus", dataset_1138_bus()),
         ("3elt", dataset_3_elt()),
         ("Caltech36", dataset_caltech36()),

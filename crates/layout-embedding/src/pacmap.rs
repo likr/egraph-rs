@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, RiemannianLayout,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, RiemannianLayout,
     SolverStatus,
 };
 use egraph_neighborhood::DogVaradhanLandmarks;
@@ -35,14 +35,14 @@ pub struct PacmapGraphSolver<L: RiemannianLayout = Layout2d<f64>> {
 impl<L: RiemannianLayout> PacmapGraphSolver<L> {
     /// Constructs a 3-tier `PaCMAP-Graph` solver (`NB` 1+2-hop, `MN` mid-near, `FP` further)
     /// using internal Core-First MaxMin BFS landmarks for Mid-Near (`MN`) ranking.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: PacmapGraphConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: PacmapGraphConfig) -> CoreResult<Self> {
         Self::new_inner(graph, config, None)
     }
 
     /// Constructs a 3-tier `PaCMAP-Graph` solver using precomputed [`DogVaradhanLandmarks`]
     /// for Mid-Near (`MN`) proximity ranking instead of internal BFS landmarks.
     pub fn with_landmarks<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         config: PacmapGraphConfig,
     ) -> CoreResult<Self> {
@@ -52,7 +52,7 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
     /// Constructs a 3-tier `PaCMAP-Graph` solver using an externally supplied row-major
     /// `(num_nodes, num_landmarks)` landmark distance table for Mid-Near (`MN`) ranking.
     pub fn with_landmark_distances<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmark_distances: &[f64],
         num_landmarks: usize,
         config: PacmapGraphConfig,
@@ -68,7 +68,7 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
     }
 
     fn new_inner<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: PacmapGraphConfig,
         ext_landmarks: Option<PacmapExternalLandmarks<'_>>,
     ) -> CoreResult<Self> {

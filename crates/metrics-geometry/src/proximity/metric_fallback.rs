@@ -1,7 +1,7 @@
 use std::any::Any;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, ManifoldKind, ManifoldLayout2d, MetricSpace, Scalar,
+    CoreError, CoreResult, Graph, ManifoldKind, ManifoldLayout2d, MetricSpace, Scalar,
     lorentz_distance, lorentz_exp_map, lorentz_log_map, poincare_distance, poincare_exp_map,
     poincare_log_map, spherical_distance, spherical_exp_map, spherical_log_map, torus_delta,
     wrap_torus_point,
@@ -89,7 +89,7 @@ pub(super) fn node_resolution_metric<L: MetricSpace + ?Sized>(layout: &L) -> f64
 }
 
 pub(super) fn gabriel_graph_property_metric<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     let any: &dyn Any = layout;
@@ -136,7 +136,7 @@ pub(super) fn gabriel_graph_property_metric<W, L: MetricSpace + 'static>(
 }
 
 fn gabriel_graph_property_manifold_impl<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &ManifoldLayout2d<S>,
 ) -> CoreResult<f64> {
     let n = layout.len();

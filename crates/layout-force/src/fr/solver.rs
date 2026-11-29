@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d,
     RiemannianLayout, SolverStatus,
 };
 
@@ -81,26 +81,26 @@ impl FrState {
 ///   [`Grid`](crate::Grid) / [`FrBackend`](crate::FrBackend) at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_force::{BarnesHut, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _s = FruchtermanReingoldSolver::<LayoutNd<f64>, BarnesHut>::new(&g, FruchtermanReingoldConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, ManifoldLayout2d};
+/// use egraph_core::{Graph, ManifoldLayout2d};
 /// use egraph_layout_force::{BarnesHut, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _s = FruchtermanReingoldSolver::<ManifoldLayout2d<f64>, BarnesHut>::new(&g, FruchtermanReingoldConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_force::{FruchtermanReingoldConfig, FruchtermanReingoldSolver, Grid};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _s = FruchtermanReingoldSolver::<LayoutNd<f64>, Grid>::new(&g, FruchtermanReingoldConfig::new());
 /// ```
 #[derive(Debug)]
@@ -137,16 +137,16 @@ where
 {
     /// Constructs a [`FruchtermanReingoldSolver`] with the default backend `B::default()`.
     pub fn new<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: FruchtermanReingoldConfig,
     ) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
-    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring
+    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`Graph<W>`] (or ignoring
     /// stored edge weights) with `B::default()`, without requiring `W: Scalar`.
     pub fn new_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: FruchtermanReingoldConfig,
     ) -> CoreResult<Self> {
         Self::with_backend_unweighted(graph, config, B::default())
@@ -158,10 +158,10 @@ where
     L: RiemannianLayout + DefaultFrBackend,
     B: FrRepulsion<L>,
 {
-    /// Constructs a [`FruchtermanReingoldSolver`] from a [`CsrGraph`], [`FruchtermanReingoldConfig`],
+    /// Constructs a [`FruchtermanReingoldSolver`] from a [`Graph`], [`FruchtermanReingoldConfig`],
     /// and explicit `backend`.
     pub fn with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: FruchtermanReingoldConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -172,10 +172,10 @@ where
         Self::from_canonical_edges(n, edges_u, edges_v, edges_w, config, backend)
     }
 
-    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring
+    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`Graph<W>`] (or ignoring
     /// stored edge weights) and explicit `backend`, without requiring `W: Scalar`.
     pub fn with_backend_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: FruchtermanReingoldConfig,
         backend: B,
     ) -> CoreResult<Self> {

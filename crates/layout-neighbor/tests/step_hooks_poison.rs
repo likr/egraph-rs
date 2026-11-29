@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     ManifoldKind, ManifoldLayout2d, MetricSpace, RiemannianLayout, SolverStatus,
 };
 use egraph_layout_neighbor::{
@@ -10,7 +10,7 @@ use egraph_layout_neighbor::{
 };
 use egraph_neighborhood::graph_12hop_row_normalized_probabilities;
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -24,7 +24,7 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
 #[derive(Debug, Clone)]

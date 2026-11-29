@@ -9,7 +9,7 @@ mod sector_pruning;
 #[cfg(test)]
 mod tests;
 
-use egraph_core::{CoreResult, CsrGraph, EuclideanLayout, MetricSpace, VisitStamp};
+use egraph_core::{CoreResult, EuclideanLayout, Graph, MetricSpace, VisitStamp};
 use egraph_spatial_trees::NearestNeighborIndex;
 
 use crate::build_undirected_adjacency;
@@ -33,7 +33,7 @@ use sector_pruning::ProximityMode;
 /// every stored directed edge `(u, v)` is evaluated independently, and zero-length edges are
 /// skipped.
 pub fn gabriel_graph_property<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "gabriel_graph_property")?;
@@ -47,7 +47,7 @@ pub fn gabriel_graph_property<W, L: MetricSpace + 'static>(
 }
 
 fn gabriel_graph_property_metric_or_euclidean<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &dyn NearestNeighborIndex,
 ) -> CoreResult<f64> {
@@ -79,7 +79,7 @@ pub fn gabriel_graph_property_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {
@@ -219,7 +219,7 @@ pub fn gabriel_graph_edges_with_index<
 /// degree-constrained `dcRNG`. Input graphs are deduplicated as undirected simple neighborhoods.
 /// Returns `0.0` for `N == 0`, and scores `N == 1` or mutually isolated vertices as `1.0`.
 pub fn relative_neighborhood_preservation<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "relative_neighborhood_preservation")?;
@@ -236,7 +236,7 @@ pub fn relative_neighborhood_preservation_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {
@@ -267,7 +267,7 @@ pub fn relative_neighborhood_preservation_with_index<
 /// degree-constrained `dcGG`. Input graphs are deduplicated as undirected simple neighborhoods.
 /// Returns `0.0` for `N == 0`, and scores `N == 1` or mutually isolated vertices as `1.0`.
 pub fn gabriel_graph_preservation<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<f64> {
     validate_graph_layout(graph, layout, "gabriel_graph_preservation")?;
@@ -284,7 +284,7 @@ pub fn gabriel_graph_preservation_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
 ) -> CoreResult<f64> {
@@ -299,10 +299,7 @@ pub fn gabriel_graph_preservation_with_index<
 
 /// Eades et al. (2017) Eq. (2) unweighted Mean Jaccard Similarity (`MJS`) between graph 1-hop
 /// and proximity edges.
-pub(super) fn mean_jaccard_graph_vs_edges<W>(
-    graph: &CsrGraph<W>,
-    prox_edges: &[(u32, u32)],
-) -> f64 {
+pub(super) fn mean_jaccard_graph_vs_edges<W>(graph: &Graph<W>, prox_edges: &[(u32, u32)]) -> f64 {
     let n = graph.num_nodes();
     if n == 0 {
         return 0.0;

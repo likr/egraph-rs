@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 
-use egraph_core::{CsrGraph, Layout2d, ManifoldLayout2d, Scalar};
+use egraph_core::{Graph, Layout2d, ManifoldLayout2d, Scalar};
 use egraph_linalg::BfsWorkspace;
 use egraph_neighborhood::extract_1hop_2hop_csr;
 
-pub(super) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+pub(super) fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -19,10 +19,10 @@ pub(super) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-pub(super) fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+pub(super) fn barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for offset in [0, clique_size] {
@@ -33,7 +33,7 @@ pub(super) fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((clique_size - 1) as u32, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 pub(super) fn circle_layout<S: Scalar>(n: usize, radius: f64) -> Layout2d<S> {
@@ -48,7 +48,7 @@ pub(super) fn circle_layout<S: Scalar>(n: usize, radius: f64) -> Layout2d<S> {
     Layout2d::from_xy(x, y).unwrap()
 }
 
-pub(super) fn euclidean_apsp_stress<S: Scalar>(graph: &CsrGraph<f64>, layout: &Layout2d<S>) -> f64 {
+pub(super) fn euclidean_apsp_stress<S: Scalar>(graph: &Graph<f64>, layout: &Layout2d<S>) -> f64 {
     let n = graph.num_nodes();
     let mut ws = BfsWorkspace::new(n);
     let mut dist = vec![0.0_f64; n];
@@ -68,7 +68,7 @@ pub(super) fn euclidean_apsp_stress<S: Scalar>(graph: &CsrGraph<f64>, layout: &L
     stress
 }
 
-pub(super) fn compute_np2<S: Scalar>(graph: &CsrGraph<f64>, layout: &Layout2d<S>) -> f64 {
+pub(super) fn compute_np2<S: Scalar>(graph: &Graph<f64>, layout: &Layout2d<S>) -> f64 {
     let (adj1, adj2) = extract_1hop_2hop_csr(graph).unwrap();
     let n = graph.num_nodes();
     let mut total = 0.0_f64;

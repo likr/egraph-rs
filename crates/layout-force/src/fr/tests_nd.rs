@@ -1,10 +1,10 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
 
 use crate::backend::{BarnesHut, Exact, FrBackend};
 
 use super::*;
 
-fn grid_3d(nx: usize, ny: usize, nz: usize) -> CsrGraph<f64> {
+fn grid_3d(nx: usize, ny: usize, nz: usize) -> Graph<f64> {
     let n = nx * ny * nz;
     let mut edges = Vec::new();
     for z in 0..nz {
@@ -23,13 +23,13 @@ fn grid_3d(nx: usize, ny: usize, nz: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn assert_step_eq_run_3d<S: Scalar>(
     cfg: FruchtermanReingoldConfig,
     backend: FrBackend,
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: &Layout3d<S>,
 ) {
     let mut s_run = FruchtermanReingoldSolver::<Layout3d<S>, FrBackend>::with_backend(
@@ -70,7 +70,7 @@ fn assert_step_eq_run_3d<S: Scalar>(
 
 fn assert_step_eq_run_nd<S: Scalar>(
     cfg: FruchtermanReingoldConfig,
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: &LayoutNd<S>,
 ) {
     let mut s_run = FruchtermanReingoldSolver::<LayoutNd<S>>::new(graph, cfg.clone()).unwrap();
@@ -150,7 +150,7 @@ fn test_fr_3d_backends_and_nd_exact() {
     }
 
     // 3D Grid backend strictly enforces d < 2k across forward 3D cell neighbors.
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(4, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(4, &[], false, false).unwrap();
     let mut l_grid3 = Layout3d::from_xyz(
         vec![0.1, 0.1, 1.9, 10.0],
         vec![0.1, 0.1, 1.9, 10.0],
@@ -178,7 +178,7 @@ fn test_fr_3d_backends_and_nd_exact() {
 
 #[test]
 fn test_fr_nd_fail_fast_validation_and_dimension_lock() {
-    let disc = CsrGraph::<f64>::from_edges(6, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(6, &[(0, 1), (2, 3)], None, false, false).unwrap();
 
     // Invalid BarnesHut theta fails fast at construction on Layout3d.
     let err = FruchtermanReingoldSolver::<Layout3d<f64>, BarnesHut>::with_backend(

@@ -8,7 +8,7 @@ Core zero-copy CSR graph, layout, and Riemannian geometry primitives for `egraph
 
 Provides strictly single-threaded, pure-Rust foundational types shared across all `egraph-rs` crates:
 
-- `CsrGraph` and `CsrGraphBuilder` (`u32` CSR topology + optional `f64`/`f32` weights)
+- `Graph` and `GraphBuilder` (`u32` CSR topology + optional `f64`/`f32` weights)
 - Contiguous SoA layout buffers: `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, `EdgePolylines`
 - Geometry and solver traits: `LayoutStorage`, `MetricSpace`, `RiemannianLayout`, `EuclideanLayout`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`, `RepulsionBackend`
 - Deterministic seeded PRNG wrapper (`DeterministicRng`) and error hierarchy (`CoreError`, `CoreResult`)

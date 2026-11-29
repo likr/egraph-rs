@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d, LayoutGenerator};
+use egraph_core::{Graph, IterativeSolver, Layout2d, LayoutGenerator};
 use egraph_linalg_mds::PivotMds;
 use egraph_neighborhood::{DogVaradhanConfig, DogVaradhanLandmarks};
 
@@ -12,8 +12,7 @@ use super::test_support::{barbell_graph, circle_layout, compute_np2, grid_graph}
 #[test]
 fn test_sparse_barrier_from_landmarks_parity_and_star_safety() {
     let path =
-        CsrGraph::<f64>::from_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], None, false, false).unwrap();
     let landmarks =
         DogVaradhanLandmarks::new_validated(5, vec![0], vec![0.0, 1.0, 2.0, 3.0, 4.0], None)
             .unwrap();
@@ -63,9 +62,9 @@ fn test_sparse_barrier_from_landmarks_parity_and_star_safety() {
     let expected_gamma = 3.0 * (5.0_f64 / 8.0_f64).sqrt();
     assert!((stats_ht.gamma_eff - expected_gamma).abs() < 1e-12);
 
-    // Also verifies unweighted CsrGraph<()> works directly without W: Scalar.
+    // Also verifies unweighted Graph<()> works directly without W: Scalar.
     let unweighted =
-        CsrGraph::<()>::from_unweighted_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], false, false)
+        Graph::<()>::from_unweighted_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], false, false)
             .unwrap();
     let (u_solver, u_stats) = SgdSolver::<Layout2d<f64>>::sparse_barrier_from_landmarks(
         &unweighted,
@@ -80,7 +79,7 @@ fn test_sparse_barrier_from_landmarks_parity_and_star_safety() {
     // Star graph on 1000 nodes: hub-safe cap keeps pairs O(N * cap).
     let n_star = 1000usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star as u32).map(|v| (0, v)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
     let star_cfg = SparseBarrierConfig::default()
         .with_max_2hop_per_node(16)
         .with_num_pivots(16);
@@ -154,7 +153,7 @@ fn test_streaming_negatives_separates_non_edges_and_converges() {
     let sep = (c0x - c1x).hypot(c0y - c1y);
     assert!(sep > 1.5, "expected separated clique centroids, got {sep}");
 
-    let disc = CsrGraph::<f64>::from_edges(2, &[], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(2, &[], None, false, false).unwrap();
     let neg_spring = StreamingNegativeConfig::default()
         .with_negatives_per_node(3)
         .with_target_distance(3.0)
@@ -176,8 +175,8 @@ fn test_streaming_negatives_separates_non_edges_and_converges() {
 fn test_streaming_negatives_unsorted_csr_never_repels_1hop_edges() {
     let indptr = vec![0u32, 3, 5, 8, 9, 10];
     let indices = vec![3, 2, 1, 2, 0, 4, 1, 0, 0, 2];
-    let g_unsorted = CsrGraph::<f64>::from_csr(&indptr, &indices, None, false, false).unwrap();
-    let g_sorted = CsrGraph::<f64>::from_csr(&indptr, &indices, None, false, true).unwrap();
+    let g_unsorted = Graph::<f64>::from_csr(&indptr, &indices, None, false, false).unwrap();
+    let g_sorted = Graph::<f64>::from_csr(&indptr, &indices, None, false, true).unwrap();
 
     let neg_cfg = StreamingNegativeConfig::default()
         .with_negatives_per_node(8)
@@ -235,7 +234,7 @@ fn test_streaming_negatives_unsorted_csr_never_repels_1hop_edges() {
 fn test_sparse_barrier_degree_weight_beta_and_guards() {
     let n_star = 17usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star as u32).map(|v| (0, v)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
     let d_dog: Vec<f64> = (0..n_star)
         .flat_map(|i| if i == 0 { [0.0, 1.0] } else { [1.0, 2.0] })
         .collect();

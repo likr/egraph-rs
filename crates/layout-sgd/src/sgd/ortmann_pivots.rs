@@ -1,10 +1,10 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
 
 use super::graph_helpers::compute_mssp_dists;
 
 pub(super) fn select_weighted_maxmin_sp_pivots(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     num_pivots: usize,
     seed: u64,
     min_degree: usize,
@@ -100,7 +100,7 @@ pub(super) fn select_weighted_maxmin_sp_pivots(
 }
 
 pub(super) fn select_maxmin_random_sp_pivots(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     target_k: usize,
     seed: u64,
 ) -> CoreResult<(Vec<u32>, Vec<f64>)> {
@@ -210,7 +210,7 @@ pub(super) fn select_maxmin_random_sp_pivots(
 }
 
 pub(super) fn select_kmeans_sp_pivots(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     target_k: usize,
     seed: u64,
 ) -> CoreResult<(Vec<u32>, Vec<f64>)> {

@@ -1,6 +1,6 @@
 use egraph_clustering::coarsen_graph;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, SolverStatus, VisitStamp,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, SolverStatus, VisitStamp,
 };
 use egraph_linalg::DijkstraWorkspace;
 use egraph_neighborhood::graph_row_normalized_probabilities;
@@ -33,7 +33,7 @@ pub(crate) struct BuiltDrGraphHierarchy {
 }
 
 pub(crate) fn compute_drgraph_similarities(
-    sym_graph: &CsrGraph<f64>,
+    sym_graph: &Graph<f64>,
     k_order: usize,
 ) -> CoreResult<(Vec<u32>, Vec<u32>, Vec<f64>)> {
     let n = sym_graph.num_nodes();
@@ -193,7 +193,7 @@ fn build_level_reps(num_nodes: usize, levels: &[DrGraphLevel]) -> Vec<Vec<u32>> 
 }
 
 pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &DrGraphConfig,
 ) -> CoreResult<BuiltDrGraphHierarchy> {
     config.validate()?;
@@ -255,7 +255,7 @@ pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
             v1.push(v);
         }
         let (indptr, indices) = build_symmetric_csr_from_sorted_pairs(n, &u1, &v1);
-        CsrGraph::<f64>::from_unweighted_csr(&indptr, &indices, false, false)?
+        Graph::<f64>::from_unweighted_csr(&indptr, &indices, false, false)?
     };
 
     let mut level_graphs = vec![unweighted_base];

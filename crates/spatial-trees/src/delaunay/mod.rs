@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, Scalar};
 use spade::{DelaunayTriangulation, HasPosition, Point2, Triangulation};
 
 #[cfg(test)]
@@ -205,14 +205,14 @@ impl Delaunay2d {
         self.edges
     }
 
-    /// Converts the triangulation edges into an unweighted undirected [`CsrGraph<f64>`].
-    pub fn to_csr(&self) -> CoreResult<CsrGraph<f64>> {
-        CsrGraph::from_edges(self.num_nodes, &self.edges, None, false, false)
+    /// Converts the triangulation edges into an unweighted undirected [`Graph<f64>`].
+    pub fn to_csr(&self) -> CoreResult<Graph<f64>> {
+        Graph::from_edges(self.num_nodes, &self.edges, None, false, false)
     }
 
-    /// Converts the triangulation edges into an unweighted undirected [`CsrGraph<()>`].
-    pub fn to_unweighted_csr(&self) -> CoreResult<CsrGraph<()>> {
-        CsrGraph::from_unweighted_edges(self.num_nodes, &self.edges, false, false)
+    /// Converts the triangulation edges into an unweighted undirected [`Graph<()>`].
+    pub fn to_unweighted_csr(&self) -> CoreResult<Graph<()>> {
+        Graph::from_unweighted_edges(self.num_nodes, &self.edges, false, false)
     }
 }
 

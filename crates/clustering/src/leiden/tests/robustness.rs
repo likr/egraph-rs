@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph};
+use egraph_core::{CoreError, Graph};
 
 use super::super::*;
 use super::fixtures::{
@@ -31,7 +31,7 @@ fn test_leiden_adversarial_bridge_connectivity_across_seeds_and_single_pass() {
     weights[len - 3] = 2.0;
     weights[len - 2] = 2.0;
     weights[len - 1] = 2.0;
-    let bridge_graph = CsrGraph::from_edges(14, &edges, Some(&weights), false, false).unwrap();
+    let bridge_graph = Graph::from_edges(14, &edges, Some(&weights), false, false).unwrap();
 
     for seed in 0..20u64 {
         for max_passes in [1usize, 100] {
@@ -85,8 +85,8 @@ fn test_leiden_log_sum_exp_extreme_weights_and_scales() {
     weights_large.push(1e6_f64);
     weights_small.push(1e-12_f64);
 
-    let g_large = CsrGraph::from_edges(8, &edges, Some(&weights_large), false, false).unwrap();
-    let g_small = CsrGraph::from_edges(8, &edges, Some(&weights_small), false, false).unwrap();
+    let g_large = Graph::from_edges(8, &edges, Some(&weights_large), false, false).unwrap();
+    let g_small = Graph::from_edges(8, &edges, Some(&weights_small), false, false).unwrap();
 
     for (g, cpm_gamma, cpm_theta, min_gain) in [
         (&g_large, 1e8_f64, 1e-6_f64, 1e-7_f64),
@@ -137,7 +137,7 @@ fn test_leiden_determinism_degenerate_and_disconnected_cases() {
         leiden(&barbell, &cfg).unwrap()
     );
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let re = leiden(&empty, &cfg).unwrap();
     assert!(re.labels.is_empty());
     assert_eq!(re.num_communities, 0);
@@ -145,14 +145,14 @@ fn test_leiden_determinism_degenerate_and_disconnected_cases() {
     assert_eq!(re.modularity, 0.0);
     assert_eq!(re.passes, 0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let rs = leiden(&single, &cfg).unwrap();
     assert_eq!(rs.labels, vec![0]);
     assert_eq!(rs.num_communities, 1);
     assert_eq!(rs.quality, 0.0);
     assert_eq!(rs.modularity, 0.0);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let ri = leiden(&edgeless, &cfg).unwrap();
     assert_eq!(ri.labels, vec![0, 1, 2, 3]);
     assert_eq!(ri.num_communities, 4);
@@ -160,15 +160,14 @@ fn test_leiden_determinism_degenerate_and_disconnected_cases() {
     assert_eq!(ri.modularity, 0.0);
 
     // Zero-weight edges behave identically to edgeless.
-    let zero_w =
-        CsrGraph::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 0.0]), false, false).unwrap();
+    let zero_w = Graph::from_edges(3, &[(0, 1), (1, 2)], Some(&[0.0, 0.0]), false, false).unwrap();
     let rz = leiden(&zero_w, &cfg).unwrap();
     assert_eq!(rz.labels, vec![0, 1, 2]);
     assert_eq!(rz.num_communities, 3);
     assert_eq!(rz.modularity, 0.0);
 
     // Disconnected two triangles + isolated node: never merge even at resolution = 0.0.
-    let disc = CsrGraph::<f64>::from_edges(
+    let disc = Graph::<f64>::from_edges(
         7,
         &[(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)],
         None,
@@ -199,7 +198,7 @@ fn test_leiden_determinism_degenerate_and_disconnected_cases() {
 #[test]
 fn test_leiden_validation_errors() {
     let cfg = LeidenConfig::default();
-    let directed = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+    let directed = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
     assert!(matches!(
         leiden(&directed, &cfg),
         Err(CoreError::InvalidInput(_))
@@ -266,7 +265,7 @@ fn test_leiden_validation_errors() {
         ));
     }
 
-    let neg_w = CsrGraph::from_edges(2, &[(0, 1)], Some(&[-1.0_f64]), false, false).unwrap();
+    let neg_w = Graph::from_edges(2, &[(0, 1)], Some(&[-1.0_f64]), false, false).unwrap();
     assert!(matches!(
         leiden(&neg_w, &cfg),
         Err(CoreError::InvalidInput(_))
@@ -275,7 +274,7 @@ fn test_leiden_validation_errors() {
 
 #[test]
 fn test_leiden_extreme_weights_never_return_nan_or_inf() {
-    let g_subnormal = CsrGraph::from_edges(
+    let g_subnormal = Graph::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[1e-312_f64; 3]),
@@ -305,7 +304,7 @@ fn test_leiden_extreme_weights_never_return_nan_or_inf() {
         assert_eq!(res_sub_cpm.num_communities, expected_comms);
     }
 
-    let g_overflow = CsrGraph::from_edges(
+    let g_overflow = Graph::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[1e308_f64; 3]),
@@ -326,7 +325,7 @@ fn test_leiden_extreme_weights_never_return_nan_or_inf() {
 
     // Single edge of 1e308 overflows total_weight_2m = 2e308 even when each degree is 1e308.
     let g_pair_overflow =
-        CsrGraph::from_edges(2, &[(0, 1)], Some(&[1e308_f64]), false, false).unwrap();
+        Graph::from_edges(2, &[(0, 1)], Some(&[1e308_f64]), false, false).unwrap();
     for objective in [LeidenObjective::Modularity, LeidenObjective::Cpm] {
         let res = leiden(
             &g_pair_overflow,
@@ -339,7 +338,7 @@ fn test_leiden_extreme_weights_never_return_nan_or_inf() {
     }
 
     // Huge resolution on small total_weight_2m overflows gamma_eff cleanly without NaN.
-    let g_tiny_normal = CsrGraph::from_edges(
+    let g_tiny_normal = Graph::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3)],
         Some(&[1e-305_f64; 3]),

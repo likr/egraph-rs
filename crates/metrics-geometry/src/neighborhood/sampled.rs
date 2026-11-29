@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EuclideanLayout, MetricSpace, VisitStamp,
+    CoreError, CoreResult, DeterministicRng, EuclideanLayout, Graph, MetricSpace, VisitStamp,
 };
 use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 
@@ -54,7 +54,7 @@ pub(super) fn sample_distinct_vertices(n: usize, k: usize, seed: u64) -> Vec<usi
 /// with [`super::neighborhood_preservation_1hop`]. Returns `0.0` for empty, single-vertex, or
 /// edgeless graphs, or when all sampled vertices are isolated.
 pub fn sampled_neighborhood_preservation_1hop<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_samples: usize,
     seed: u64,
@@ -79,7 +79,7 @@ pub fn sampled_neighborhood_preservation_1hop_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
     num_samples: usize,
@@ -106,7 +106,7 @@ pub fn sampled_neighborhood_preservation_1hop_with_index<
 }
 
 fn sampled_np1_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n: usize,
     index: &I,
     num_samples: usize,
@@ -179,7 +179,7 @@ fn sampled_np1_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
 }
 
 fn sampled_np1_metric_inner<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_samples: usize,
     seed: u64,
@@ -258,7 +258,7 @@ fn sampled_np1_metric_inner<W, L: MetricSpace + ?Sized>(
 /// When `num_samples >= n`, all `0..n` vertices are evaluated in order for bit-exact parity
 /// with [`super::neighborhood_preservation_2hop`].
 pub fn sampled_neighborhood_preservation_2hop<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_samples: usize,
     seed: u64,
@@ -283,7 +283,7 @@ pub fn sampled_neighborhood_preservation_2hop_with_index<
     L: EuclideanLayout + ?Sized,
     I: NearestNeighborIndex + ?Sized,
 >(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     index: &I,
     num_samples: usize,
@@ -310,7 +310,7 @@ pub fn sampled_neighborhood_preservation_2hop_with_index<
 }
 
 fn sampled_np2_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     n: usize,
     index: &I,
     num_samples: usize,
@@ -370,7 +370,7 @@ fn sampled_np2_with_index_inner<W, I: NearestNeighborIndex + ?Sized>(
 }
 
 fn sampled_np2_metric_inner<W, L: MetricSpace + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     num_samples: usize,
     seed: u64,

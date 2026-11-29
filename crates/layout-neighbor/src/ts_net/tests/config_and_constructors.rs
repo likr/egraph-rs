@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, Layout3d, SolverStatus};
 use egraph_neighborhood::{
     SparseProbabilities, SymmetrizationMode, TwoHopSamplingMode, build_pure_2hop_knn,
     compute_knn_probabilities, compute_nodewise_2hop_perplexities,
@@ -146,9 +146,9 @@ fn test_constructors_from_knn_probabilities_and_partial_bfs() {
         assert_eq!(l1.y()[i].to_bits(), l4.y()[i].to_bits());
     }
 
-    // Unweighted CsrGraph<()> works directly without W: Scalar bounds.
+    // Unweighted Graph<()> works directly without W: Scalar bounds.
     let grid_unit =
-        CsrGraph::<()>::from_unweighted_csr(grid.indptr(), grid.indices(), false, false).unwrap();
+        Graph::<()>::from_unweighted_csr(grid.indptr(), grid.indices(), false, false).unwrap();
     let mut s_unit = TsNetSolver::<Layout2d<f64>, FitFft>::new(&grid_unit, cfg.clone()).unwrap();
     let mut l_unit = seeded_layout::<f64>(9, 0.5, 77);
     s_unit.run(&mut l_unit).unwrap();
@@ -192,7 +192,7 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
     ] {
         let cfg = TsNetConfig::pure_2hop().with_stages(make_stages(5, 5, 5, 0.6));
 
-        let g0 = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+        let g0 = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
         let mut s0 =
             TsNetSolver::<Layout2d<f64>, TsNetBackend2d>::from_graph_pure_2hop_with_backend(
                 &g0,
@@ -203,7 +203,7 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
         let mut l0 = Layout2d::<f64>::zeros(0);
         assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-        let g1 = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+        let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
         let mut s1 =
             TsNetSolver::<Layout2d<f64>, TsNetBackend2d>::from_graph_pure_2hop_with_backend(
                 &g1,
@@ -216,7 +216,7 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
         assert_eq!(l1.x(), &[3.5]);
         assert_eq!(l1.y(), &[-2.0]);
 
-        let g2 = CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
+        let g2 = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
         let mut s2 =
             TsNetSolver::<Layout2d<f64>, TsNetBackend2d>::from_graph_pure_2hop_with_backend(
                 &g2, cfg, backend,
@@ -228,7 +228,7 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
     }
 
     // Zero total iterations finishes immediately and validates run_steps(target, 0).
-    let g2 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let cfg_zero = TsNetConfig::pure_2hop().with_stages(make_stages(0, 0, 0, 0.0));
     let mut s_zero = TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(&g2, cfg_zero).unwrap();
     assert_eq!(s_zero.status(), SolverStatus::Completed);
@@ -383,7 +383,7 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
         TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized(&grid, -0.5, None, cfg.clone()),
         Err(CoreError::InvalidInput(_))
     ));
-    let empty = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let empty = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let mut s_empty =
         TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized(&empty, 0.5, None, cfg.clone())
             .unwrap();

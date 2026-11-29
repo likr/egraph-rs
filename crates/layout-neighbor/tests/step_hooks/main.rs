@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     Exact, FieldRepulsionKernel, IbUmapConfig, IbUmapHubDamping, IbUmapSolver,
     MetricAnchorWeighting, TFdpConfig, TFdpSolver, TsNetConfig, TsNetSolver, TsNetStage,
@@ -13,7 +13,7 @@ use egraph_layout_neighbor::{
 };
 use egraph_neighborhood::graph_12hop_row_normalized_probabilities;
 
-fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
+fn make_grid(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -27,10 +27,10 @@ fn make_grid(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
-fn bfs_u32(g: &CsrGraph<()>, src: usize) -> Vec<u32> {
+fn bfs_u32(g: &Graph<()>, src: usize) -> Vec<u32> {
     let n = g.num_nodes();
     let mut dist = vec![u32::MAX; n];
     let mut q = VecDeque::new();

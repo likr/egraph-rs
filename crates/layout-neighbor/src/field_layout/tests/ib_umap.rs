@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_neighborhood::{DogVaradhanConfig, SparseProbabilities};
 
 use crate::backends::{BarnesHut, Exact, IbFft, IbUmapBackend2d};
@@ -262,7 +262,7 @@ fn test_ib_umap_hub_damping_tau_clipping_and_ir_accessors() {
     );
 
     // Empty graph CSR invariant on IbUmapSolver::edge_csr / hub_eta.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s_empty = IbUmapSolver::<Layout2d<f64>>::new(&empty, IbUmapConfig::new()).unwrap();
     let (e_indptr, e_indices, e_weights) = s_empty.edge_csr();
     assert_eq!(e_indptr, &[0]);

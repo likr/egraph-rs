@@ -1,51 +1,51 @@
-//! Slice-based `CsrGraph` constructors for Python NumPy and WASM `TypedArray` slices.
+//! Slice-based `Graph` constructors for Python NumPy and WASM `TypedArray` slices.
 
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use crate::error::FfiResult;
 
-/// Builds a `CsrGraph<f64>` from host CSR slices (`indptr`, `indices`, optional `weights`).
+/// Builds a `Graph<f64>` from host CSR slices (`indptr`, `indices`, optional `weights`).
 pub fn build_csr_f64(
     indptr: &[u32],
     indices: &[u32],
     weights: Option<&[f64]>,
     directed: bool,
     sanitize: bool,
-) -> FfiResult<CsrGraph<f64>> {
-    CsrGraph::from_csr(indptr, indices, weights, directed, sanitize).map_err(Into::into)
+) -> FfiResult<Graph<f64>> {
+    Graph::from_csr(indptr, indices, weights, directed, sanitize).map_err(Into::into)
 }
 
-/// Builds a `CsrGraph<f32>` from host CSR slices (`indptr`, `indices`, optional `weights`).
+/// Builds a `Graph<f32>` from host CSR slices (`indptr`, `indices`, optional `weights`).
 pub fn build_csr_f32(
     indptr: &[u32],
     indices: &[u32],
     weights: Option<&[f32]>,
     directed: bool,
     sanitize: bool,
-) -> FfiResult<CsrGraph<f32>> {
-    CsrGraph::from_csr(indptr, indices, weights, directed, sanitize).map_err(Into::into)
+) -> FfiResult<Graph<f32>> {
+    Graph::from_csr(indptr, indices, weights, directed, sanitize).map_err(Into::into)
 }
 
-/// Builds a `CsrGraph<f64>` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
+/// Builds a `Graph<f64>` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
 pub fn build_edges_f64(
     num_nodes: usize,
     edges: &[u32],
     weights: Option<&[f64]>,
     directed: bool,
     sanitize: bool,
-) -> FfiResult<CsrGraph<f64>> {
-    CsrGraph::from_flat_edges(num_nodes, edges, weights, directed, sanitize).map_err(Into::into)
+) -> FfiResult<Graph<f64>> {
+    Graph::from_flat_edges(num_nodes, edges, weights, directed, sanitize).map_err(Into::into)
 }
 
-/// Builds a `CsrGraph<f32>` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
+/// Builds a `Graph<f32>` from flat interleaved edge endpoints `[u0, v0, u1, v1, ...]`.
 pub fn build_edges_f32(
     num_nodes: usize,
     edges: &[u32],
     weights: Option<&[f32]>,
     directed: bool,
     sanitize: bool,
-) -> FfiResult<CsrGraph<f32>> {
-    CsrGraph::from_flat_edges(num_nodes, edges, weights, directed, sanitize).map_err(Into::into)
+) -> FfiResult<Graph<f32>> {
+    Graph::from_flat_edges(num_nodes, edges, weights, directed, sanitize).map_err(Into::into)
 }
 
 #[cfg(test)]

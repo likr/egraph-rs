@@ -1,4 +1,4 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::*;
 use crate::knn::extract_sparse_1hop_2hop_pairs;
@@ -19,7 +19,7 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
         .map(|i| (i, (i + 1) % 16))
         .chain([(0, 8), (4, 12)])
         .collect();
-    let g = CsrGraph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
 
     let cfg = DogVaradhanConfig::default();
     let (lm1, st1) = compute_regularized_dog_varadhan_landmarks(&g, &cfg).unwrap();
@@ -50,14 +50,14 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
     );
 
     // Empty and singleton graphs
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let (le, se) = compute_regularized_dog_varadhan_landmarks(&empty, &cfg).unwrap();
     assert_eq!(le.num_nodes(), 0);
     assert!(!se.used_coarse_scaffold);
     assert!(le.alt_pair_distances(&[], &[]).unwrap().is_empty());
     assert!(le.alt_pair_distances(&[0], &[0]).is_err());
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let (ls, ss) = compute_regularized_dog_varadhan_landmarks(&single, &cfg).unwrap();
     assert_eq!(ls.num_nodes(), 1);
     assert_eq!(ss.n_landmarks, 1);
@@ -65,8 +65,7 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
 
     // Disconnected graph and NaN config rejection
     let disc =
-        CsrGraph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(6, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false).unwrap();
     let (ld, _sd) = compute_regularized_dog_varadhan_landmarks(&disc, &cfg).unwrap();
     let d_disc = ld.alt_pair_distances(&[0, 3], &[2, 5]).unwrap();
     assert!(d_disc.iter().all(|v| v.is_finite() && *v >= 0.0));
@@ -129,7 +128,7 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
     assert!(lm_comb.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
 
     // Zero matrix fast path
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l_zero = egraph_linalg::combinatorial_laplacian(&edgeless);
     let (lm_zero, _) =
         compute_regularized_dog_varadhan_landmarks_from_matrix(&edgeless, &l_zero, None, &cfg_auto)
@@ -141,7 +140,7 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
 fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
     // Path of 10 nodes: ALT distances along the path must increase monotonically from 0.
     let edges: Vec<(u32, u32)> = (0..9).map(|i| (i, i + 1)).collect();
-    let g = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
 
     let cfg = RhghLandmarkConfig::new()
         .with_n_landmarks(10)
@@ -175,7 +174,7 @@ fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
     assert!(d01 > 0.0 && d05 > d01 && d09 > d05);
 
     // Empty, singleton, edgeless, and invalid configs.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(
         compute_pivoted_rhgh_landmarks(&empty, &cfg)
             .unwrap()
@@ -183,7 +182,7 @@ fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
             .num_nodes(),
         0
     );
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         compute_pivoted_rhgh_landmarks(&single, &cfg)
             .unwrap()
@@ -191,7 +190,7 @@ fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
             .num_landmarks(),
         1
     );
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let (le, se) = compute_pivoted_rhgh_landmarks(&edgeless, &cfg).unwrap();
     assert!(se.all_converged);
     assert!(le.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
@@ -250,8 +249,8 @@ fn test_dog_varadhan_landmarks_unit_weighted_csr_graph() {
         .map(|i| (i, (i + 1) % 16))
         .chain([(0, 8), (4, 12)])
         .collect();
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(16, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(16, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
 
     let cfg = DogVaradhanConfig::default();
     let (lm_unit, st_unit) = compute_regularized_dog_varadhan_landmarks(&g_unit, &cfg).unwrap();

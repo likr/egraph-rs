@@ -21,7 +21,7 @@ use box_layout::{
     build_treemap_boxes, compute_force_directed_boxes, compute_force_directed_boxes_unweighted,
 };
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use placement::{
     ClusterState, build_intra_solver, build_unweighted_induced_subgraph, canonical_cluster_groups,
@@ -48,7 +48,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     /// Constructs a [`GroupInABoxSolver`] sizing each cluster box proportionally to its vertex
     /// count (`node_count`).
     pub fn new<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         config: GroupInABoxConfig,
     ) -> CoreResult<Self> {
@@ -63,7 +63,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     /// `labels` and is indexed by canonical first-appearance cluster order (matching the
     /// order of [`GroupInABoxSolver::boxes`]).
     pub fn with_cluster_weights<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         cluster_weights: &[f64],
         config: GroupInABoxConfig,
@@ -71,10 +71,10 @@ impl<S: Scalar> GroupInABoxSolver<S> {
         Self::build(graph, labels, cluster_weights, config, true)
     }
 
-    /// Constructs a [`GroupInABoxSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`GroupInABoxSolver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) without requiring `W: Scalar`.
     pub fn new_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         config: GroupInABoxConfig,
     ) -> CoreResult<Self> {
@@ -84,9 +84,9 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     }
 
     /// Constructs a [`GroupInABoxSolver`] with explicit positive finite `cluster_weights` from an
-    /// unweighted [`CsrGraph<W>`] (or ignoring stored edge weights) without requiring `W: Scalar`.
+    /// unweighted [`Graph<W>`] (or ignoring stored edge weights) without requiring `W: Scalar`.
     pub fn with_cluster_weights_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         cluster_weights: &[f64],
         config: GroupInABoxConfig,
@@ -95,7 +95,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     }
 
     fn build<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         cluster_weights: &[f64],
         config: GroupInABoxConfig,
@@ -151,7 +151,7 @@ impl<S: Scalar> GroupInABoxSolver<S> {
     }
 
     fn build_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         labels: &[u32],
         cluster_weights: &[f64],
         config: GroupInABoxConfig,
@@ -290,7 +290,7 @@ struct ValidatedGibInputs {
 }
 
 fn validate_gib_inputs<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     labels: &[u32],
     cluster_weights: &[f64],
     config: &GroupInABoxConfig,

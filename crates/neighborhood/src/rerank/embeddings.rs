@@ -1,6 +1,6 @@
 //! Spectral resistance and heat-diffusion coordinate embeddings over $L_{\mathrm{sym}}$.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 
 /// Computes effective-resistance spectral embedding $X_{\mathrm{res}} = D^{-1/2} U \Lambda^{-1/2}$
@@ -13,7 +13,7 @@ use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 /// Reference: Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances."
 /// *IEEE Transactions on Visualization and Computer Graphics*, 32(6), 4710–4719.
 pub fn compute_resistance_embedding<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     dim: usize,
     tol: f64,
     max_iters: usize,
@@ -71,7 +71,7 @@ pub fn compute_resistance_embedding<W: Scalar>(
 /// When `t` is `None`, automatically sets $t = -\ln(p) / \lambda_k$ (falling back to $-\ln(p)$
 /// when $\lambda_k \le 10^{-12}$). Returns `(coords_row_major, lambdas, t_used)`.
 pub fn compute_diffusion_embedding<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     dim: usize,
     p: f64,
     t: Option<f64>,

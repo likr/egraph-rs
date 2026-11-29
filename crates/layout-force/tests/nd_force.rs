@@ -1,12 +1,12 @@
 //! Integration tests for 3D (`Layout3d<S>`) and N-D (`LayoutNd<S>`) force-directed solvers.
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout3d, LayoutNd, Scalar, SolverStatus};
 use egraph_layout_force::{
     BarnesHut, Exact, ForceAtlas2Config, ForceAtlas2Solver, ForceBackend, YifanHuConfig,
     YifanHuSolver,
 };
 
-fn make_grid_3d_csr(nx: usize, ny: usize, nz: usize) -> CsrGraph<f64> {
+fn make_grid_3d_csr(nx: usize, ny: usize, nz: usize) -> Graph<f64> {
     let n = nx * ny * nz;
     let mut edges = Vec::new();
     for z in 0..nz {
@@ -25,11 +25,11 @@ fn make_grid_3d_csr(nx: usize, ny: usize, nz: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn make_disconnected_weighted_csr() -> CsrGraph<f64> {
-    CsrGraph::from_edges(
+fn make_disconnected_weighted_csr() -> Graph<f64> {
+    Graph::from_edges(
         10,
         &[
             (0, 1),
@@ -168,7 +168,7 @@ fn test_force_atlas2_3d_and_nd_step_run_bit_exact() {
 
 #[test]
 fn test_force_atlas2_3d_overlap_and_yifan_hu_3d_nd() {
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(4, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(4, &[], false, false).unwrap();
     let init3 = Layout3d::from_xyz(
         vec![0.0, 0.0, 0.2, 0.0],
         vec![0.0, 0.0, 0.0, 0.3],

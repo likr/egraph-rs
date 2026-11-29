@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 use super::config::LeidenObjective;
 
@@ -17,7 +17,7 @@ pub(super) struct LeidenLevelGraph {
 
 impl LeidenLevelGraph {
     pub(super) fn from_csr<W: Scalar>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         objective: LeidenObjective,
     ) -> CoreResult<Self> {
         let n = graph.num_nodes();

@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 
@@ -96,7 +96,7 @@ fn test_bessel_miller_accuracy_to_200() {
 
 #[test]
 fn test_chebyshev_heat_and_bandpass_up_to_t32() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3)],
         None,
@@ -159,7 +159,7 @@ fn test_dct_sqrt_filter_and_psd_projection() {
     assert!(delta_psd > 0.0);
 
     // Verify g(L)^2 == h_+(L) on a 6-node graph
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 4)],
         None,
@@ -224,7 +224,7 @@ fn test_chebyshev_dog_kernel_regularized_and_edge_cases() {
         .map(|i| (i, i + 1))
         .chain([(0, 11), (0, 6), (3, 9)])
         .collect();
-    let g = CsrGraph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
 
     let cfg = ChebyshevDogConfig::default();
     let k1 = ChebyshevDogKernel::build(&g, &cfg).unwrap();
@@ -278,12 +278,12 @@ fn test_chebyshev_dog_kernel_regularized_and_edge_cases() {
     }
 
     // Empty and singleton graphs
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let ke = ChebyshevDogKernel::build(&empty, &cfg).unwrap();
     assert_eq!(ke.num_nodes(), 0);
     assert!(ChebyshevDogKernel::build_with_landmarks(&empty, &cfg, &[0]).is_err());
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let ks = ChebyshevDogKernel::build(&single, &cfg).unwrap();
     assert_eq!(ks.num_nodes(), 1);
     assert_eq!(ks.diag_estimate(), &[1.0]);
@@ -329,7 +329,7 @@ fn test_chebyshev_operator_paths_and_config_builders() {
         .map(|i| (i, i + 1))
         .chain([(0, 11), (0, 6), (3, 9)])
         .collect();
-    let g = CsrGraph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
     let (l_sym, _) = symmetric_normalized_laplacian(&g);
     let l_tilde = crate::csr_matrix::shifted_normalized_laplacian(&l_sym, 2.0).unwrap();
     let mut ws = ChebyshevWorkspace::new();

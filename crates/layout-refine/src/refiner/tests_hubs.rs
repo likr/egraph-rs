@@ -12,7 +12,7 @@ fn test_refiner_hub_fallback_path_and_coincident_jitter() {
     edges.push((400, 401));
     edges.push((401, 402));
     let n = 403usize;
-    let g = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
 
     let mut xs = vec![0.0_f64; n];
     let mut ys = vec![0.0_f64; n];
@@ -65,7 +65,7 @@ fn test_refiner_opt_in_separation_hinge_separates_closed_twins() {
         }
     }
     edges.extend([(0, 9), (0, 10), (9, 10)]);
-    let g = CsrGraph::<()>::from_unweighted_edges(11, &edges, false, false).unwrap();
+    let g = Graph::<()>::from_unweighted_edges(11, &edges, false, false).unwrap();
 
     let mut base_x = Vec::with_capacity(11);
     let mut base_y = Vec::with_capacity(11);
@@ -175,7 +175,7 @@ fn test_refiner_medium_hub_non_hub_2hop_and_super_hub_fallback() {
     for v in 30..399u32 {
         edges.push((v, v + 1));
     }
-    let g_med = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let g_med = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
 
     let mut base_x = vec![0.0_f64; n];
     let mut base_y = vec![0.0_f64; n];
@@ -297,7 +297,7 @@ fn test_refiner_medium_hub_non_hub_2hop_and_super_hub_fallback() {
     for v in 300..379u32 {
         hub_edges.push((399, v));
     }
-    let g_super = CsrGraph::<()>::from_unweighted_edges(n, &hub_edges, false, false).unwrap();
+    let g_super = Graph::<()>::from_unweighted_edges(n, &hub_edges, false, false).unwrap();
 
     let mut sxs = vec![0.0_f64; n];
     let mut sys = vec![0.0_f64; n];

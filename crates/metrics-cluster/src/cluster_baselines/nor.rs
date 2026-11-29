@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Layout2d, NodeExtents2d, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, NodeExtents2d, Scalar};
 
 use super::space_dispatch::{extract_unique_edges, validate_graph_layout};
 use super::{NorMetrics, canonical_zero, convex_hull_ccw};
@@ -291,7 +291,7 @@ fn nor_metrics_core<S: Scalar>(
 /// Computes Chen et al. (2020) 5-metric Node Overlap Removal (`NOR`) evaluation including
 /// edge length preservation (`el_rsd`) over unique non-self-loop edges of `graph`.
 pub fn nor_metrics<W, S: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     orig_layout: &Layout2d<S>,
     adjusted_layout: &Layout2d<S>,
     extents: NodeExtents2d<'_, S>,

@@ -2,7 +2,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, IterativeSolver, Layout2d,
+    CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, IterativeSolver, Layout2d,
     SolverStatus,
 };
 use egraph_neighborhood::{DogVaradhanConfig, DogVaradhanLandmarks, KnnGraph, SparseProbabilities};
@@ -28,34 +28,34 @@ pub const DEFAULT_MAX_2HOP_PER_NODE: usize = 32;
 /// # Compile-time Space/Backend Guards
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{IbFft, IbUmapConfig, IbUmapSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = IbUmapSolver::<Layout3d<f64>, IbFft>::new(&g, IbUmapConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, Layout3d};
+/// use egraph_core::{Graph, Layout3d};
 /// use egraph_layout_neighbor::{BarnesHut, IbUmapConfig, IbUmapSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = IbUmapSolver::<Layout3d<f64>, BarnesHut>::new(&g, IbUmapConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{IbFft, IbUmapConfig, IbUmapSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = IbUmapSolver::<LayoutNd<f64>, IbFft>::new(&g, IbUmapConfig::new());
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{BarnesHut, IbUmapConfig, IbUmapSolver};
 ///
-/// let g = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+/// let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
 /// let _ = IbUmapSolver::<LayoutNd<f64>, BarnesHut>::new(&g, IbUmapConfig::new());
 /// ```
 pub struct IbUmapSolver<
@@ -107,18 +107,18 @@ where
     L: EuclideanLayout + DefaultIbUmapBackend,
     B: IbUmapRepulsion<L> + Default,
 {
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`] using default regularized DoG
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
     /// Varadhan parameters, [`DEFAULT_MAX_2HOP_PER_NODE`], and `B::default()`.
     #[inline]
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: IbUmapConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: IbUmapConfig) -> CoreResult<Self> {
         Self::new_with_backend(graph, config, B::default())
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`] and precomputed
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] and precomputed
     /// [`DogVaradhanLandmarks`] using `B::default()`.
     #[inline]
     pub fn from_landmarks<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         max_2hop_per_node: usize,
         config: IbUmapConfig,
@@ -126,11 +126,11 @@ where
         Self::from_landmarks_with_backend(graph, landmarks, max_2hop_per_node, config, B::default())
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`] using $O(|E|)$ 1+2-hop pair
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using $O(|E|)$ 1+2-hop pair
     /// sampling, regularized DoG Varadhan landmark ALT distances, and `B::default()`.
     #[inline]
     pub fn from_graph_dog<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         max_2hop_per_node: usize,
         dog_cfg: &DogVaradhanConfig,
         config: IbUmapConfig,

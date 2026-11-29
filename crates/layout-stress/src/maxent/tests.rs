@@ -1,11 +1,11 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Layout3d, RepulsionBackend, Scalar,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, RepulsionBackend, Scalar,
     SolverStatus,
 };
 
 use super::{BarnesHut, Exact, MaxentRepulsion, MaxentStressConfig, MaxentStressSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -19,20 +19,20 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn path_graph(n: usize) -> CsrGraph<f64> {
+fn path_graph(n: usize) -> Graph<f64> {
     let edges: Vec<(u32, u32)> = (0..n.saturating_sub(1))
         .map(|i| (i as u32, (i + 1) as u32))
         .collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn star_graph(leaves: usize) -> CsrGraph<f64> {
+fn star_graph(leaves: usize) -> Graph<f64> {
     let n = leaves + 1;
     let edges: Vec<(u32, u32)> = (1..n).map(|i| (0u32, i as u32)).collect();
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -261,20 +261,20 @@ fn test_maxent_step_run_bit_exact_f64_f32_and_3d() {
 #[test]
 fn test_maxent_edge_cases_disconnected_isolated_weighted_directed_and_validation() {
     // N = 0 and N = 1.
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 =
         MaxentStressSolver::<Layout2d<f64>>::new(&g0, MaxentStressConfig::default()).unwrap();
     let mut l0 = Layout2d::zeros(0);
     assert_eq!(s0.step(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 =
         MaxentStressSolver::<Layout2d<f64>>::new(&g1, MaxentStressConfig::default()).unwrap();
     let mut l1 = Layout2d::zeros(1);
     assert_eq!(s1.step(&mut l1).unwrap(), SolverStatus::Converged);
 
     // Edgeless graph (N = 4).
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut s_edgeless =
         MaxentStressSolver::<Layout2d<f64>>::new(&g_edgeless, MaxentStressConfig::default())
             .unwrap();
@@ -282,9 +282,9 @@ fn test_maxent_edge_cases_disconnected_isolated_weighted_directed_and_validation
     s_edgeless.run(&mut l_edgeless).unwrap();
     assert!(l_edgeless.is_all_finite());
 
-    // Disconnected graph: two 3-paths + 2 isolated vertices (N = 8) with CsrGraph<()>.
+    // Disconnected graph: two 3-paths + 2 isolated vertices (N = 8) with Graph<()>.
     let g_disc =
-        CsrGraph::<()>::from_unweighted_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], false, false)
+        Graph::<()>::from_unweighted_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], false, false)
             .unwrap();
     let mut s_disc = MaxentStressSolver::<Layout2d<f64>>::from_unweighted_graph(
         &g_disc,
@@ -305,7 +305,7 @@ fn test_maxent_edge_cases_disconnected_isolated_weighted_directed_and_validation
     assert_eq!(l_disc.y()[7], -8.0);
 
     // Weighted + directed graph with reciprocal edges.
-    let g_dir = CsrGraph::from_edges(
+    let g_dir = Graph::from_edges(
         4,
         &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 0)],
         Some(&[2.0, 1.5, 1.0, 3.0, 2.0]),

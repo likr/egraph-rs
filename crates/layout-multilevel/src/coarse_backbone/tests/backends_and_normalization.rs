@@ -1,7 +1,7 @@
 use super::super::*;
 use super::make_three_cluster_chain;
 use egraph_clustering::{CoarseLouvainConfig, align_clustered_centroids};
-use egraph_core::{CsrGraph, Layout2d, LayoutGenerator};
+use egraph_core::{Graph, Layout2d, LayoutGenerator};
 use egraph_linalg_mds::robust_normalize_layout_2d;
 
 #[test]
@@ -86,7 +86,7 @@ fn test_ablation_zero_values_and_chebyshev_dog_and_edge_cases() {
     assert_eq!(res.stats.max_radius, 0.0);
 
     // Empty, singleton, edgeless, and invalid config handling.
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     assert_eq!(
         CoarseBackbone::<f64, f64>::new(&empty)
             .generate()
@@ -95,7 +95,7 @@ fn test_ablation_zero_values_and_chebyshev_dog_and_edge_cases() {
             .len(),
         0
     );
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         CoarseBackbone::<f64, f64>::new(&single)
             .generate()
@@ -104,7 +104,7 @@ fn test_ablation_zero_values_and_chebyshev_dog_and_edge_cases() {
             .len(),
         1
     );
-    let edgeless = CsrGraph::<f64>::from_edges(5, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();
     let re = CoarseBackbone::<f64, f64>::new(&edgeless)
         .generate()
         .unwrap();
@@ -118,7 +118,7 @@ fn test_ablation_zero_values_and_chebyshev_dog_and_edge_cases() {
     );
 
     // Directed graph rejected cleanly.
-    let dir_g = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+    let dir_g = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
     assert!(CoarseBackbone::<f64, f64>::new(&dir_g).generate().is_err());
 }
 
@@ -133,8 +133,8 @@ fn test_collinear_two_cluster_consistent_normalization_f64_and_f32() {
         }
     }
     edges.push((9, 10));
-    let g64 = CsrGraph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
-    let g32 = CsrGraph::<f32>::from_edges(20, &edges, None, false, false).unwrap();
+    let g64 = Graph::<f64>::from_edges(20, &edges, None, false, false).unwrap();
+    let g32 = Graph::<f32>::from_edges(20, &edges, None, false, false).unwrap();
 
     let cfg = CoarseBackboneConfig::new()
         .with_louvain(CoarseLouvainConfig::new().with_max_coarse_nodes(2))
@@ -233,7 +233,7 @@ fn test_zero_weight_coarse_edges_guarded_in_rcf_mode() {
     edges.push((7, 8));
     weights.push(0.0_f64);
 
-    let g_mixed = CsrGraph::<f64>::from_edges(12, &edges, Some(&weights), false, false).unwrap();
+    let g_mixed = Graph::<f64>::from_edges(12, &edges, Some(&weights), false, false).unwrap();
     let cfg = CoarseBackboneConfig::new()
         .with_louvain(CoarseLouvainConfig::new().with_max_coarse_nodes(3))
         .with_edge_length_mode(CoarseEdgeLengthMode::ResistanceCurvatureFlow)
@@ -247,7 +247,7 @@ fn test_zero_weight_coarse_edges_guarded_in_rcf_mode() {
     // Also test f32 path with all-zero inter-cluster weights.
     let all_zero_weights = vec![0.0_f32; edges.len()];
     let g_zero32 =
-        CsrGraph::<f32>::from_edges(12, &edges, Some(&all_zero_weights), false, false).unwrap();
+        Graph::<f32>::from_edges(12, &edges, Some(&all_zero_weights), false, false).unwrap();
     let res_zero = CoarseBackbone::<f32, f32>::from_config(&g_zero32, cfg)
         .generate()
         .unwrap();

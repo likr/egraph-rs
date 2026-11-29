@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, EuclideanLayout,
-    EuclideanStorageRef, IterativeSolver, Layout2d, SolverStatus, VisitStamp,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, EuclideanLayout, EuclideanStorageRef,
+    Graph, IterativeSolver, Layout2d, SolverStatus, VisitStamp,
 };
 
 use crate::backend::DefaultForceBackend;
@@ -22,7 +22,7 @@ pub(super) const PROLONGATION_JITTER_FACTOR: f64 = 0.05;
 
 #[derive(Debug, Clone)]
 pub(super) struct MultilevelGraphLevel {
-    pub(super) graph: CsrGraph<f64>,
+    pub(super) graph: Graph<f64>,
     pub(super) optimal_distance: f64,
     pub(super) coarse_of_finer: Option<Vec<u32>>,
     pub(super) cluster_counts_of_finer: Option<Vec<u32>>,
@@ -66,10 +66,10 @@ enum YhSpaceBuf {
 ///   rejects [`BarnesHut`](crate::BarnesHut) and [`ForceBackend`](crate::ForceBackend) at compile time:
 ///
 /// ```compile_fail
-/// use egraph_core::{CsrGraph, LayoutNd};
+/// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_force::{BarnesHut, YifanHuConfig, YifanHuSolver};
 ///
-/// let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+/// let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 /// let _solver = YifanHuSolver::<LayoutNd<f64>, BarnesHut>::new(&g, YifanHuConfig::new());
 /// ```
 #[derive(Debug)]
@@ -108,13 +108,13 @@ where
 {
     /// Constructs a [`YifanHuSolver`] with the default backend `B::default()` and builds its
     /// `EC + MIVS` coarsening hierarchy.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: YifanHuConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: YifanHuConfig) -> CoreResult<Self> {
         Self::with_backend(graph, config, B::default())
     }
 
-    /// Constructs a [`YifanHuSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`YifanHuSolver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) with `B::default()`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: YifanHuConfig) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: YifanHuConfig) -> CoreResult<Self> {
         Self::with_backend_unweighted(graph, config, B::default())
     }
 }
@@ -127,7 +127,7 @@ where
     /// Constructs a [`YifanHuSolver`] with an explicit repulsion `backend` and builds its
     /// `EC + MIVS` coarsening hierarchy.
     pub fn with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: YifanHuConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -147,10 +147,10 @@ where
         )
     }
 
-    /// Constructs a [`YifanHuSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`YifanHuSolver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) and explicit `backend`, without requiring `W: Scalar`.
     pub fn with_backend_unweighted<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: YifanHuConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -172,7 +172,7 @@ where
     ) -> CoreResult<Self> {
         let repulsion_state = backend.init_state(n)?;
         let edge_pairs: Vec<(u32, u32)> = edges_u.into_iter().zip(edges_v).collect();
-        let level0_graph = CsrGraph::from_edges(n, &edge_pairs, Some(&edge_weights), false, false)?;
+        let level0_graph = Graph::from_edges(n, &edge_pairs, Some(&edge_weights), false, false)?;
 
         let k0 = config.optimal_distance.unwrap_or(1.0);
         let mut levels = vec![MultilevelGraphLevel {
@@ -354,7 +354,7 @@ where
 
     /// Returns the graph at hierarchy `level` (`0` is finest, `num_levels() - 1` is coarsest).
     #[inline]
-    pub fn level_graph(&self, level: usize) -> Option<&CsrGraph<f64>> {
+    pub fn level_graph(&self, level: usize) -> Option<&Graph<f64>> {
         self.state.levels.get(level).map(|l| &l.graph)
     }
 

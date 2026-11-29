@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreResult, Graph, Layout2d, LayoutGenerator, Scalar};
 use egraph_linalg::{DijkstraWorkspace, select_maxmin_sp_pivots};
 use egraph_linalg_amg::{
     EffectiveResistanceConfig, ResistanceCurvatureConfig, resistance_curvature_flow,
@@ -33,7 +33,7 @@ fn median_f64_slice(vals: &mut [f64]) -> f64 {
 }
 
 pub(super) fn build_coarse_meta_edges<S: Scalar>(
-    cg: &CsrGraph<f64>,
+    cg: &Graph<f64>,
     n_l: usize,
     radii: &[f64],
     config: &CoarseBackboneConfig,
@@ -98,13 +98,8 @@ pub(super) fn build_coarse_meta_edges<S: Scalar>(
                 if pos_pairs.is_empty() {
                     vec![1.0; m_l]
                 } else {
-                    let cg_rcf = CsrGraph::<S>::from_edges(
-                        n_l,
-                        &pos_pairs,
-                        Some(&pos_weights),
-                        false,
-                        false,
-                    )?;
+                    let cg_rcf =
+                        Graph::<S>::from_edges(n_l, &pos_pairs, Some(&pos_weights), false, false)?;
                     let rcf_cfg = ResistanceCurvatureConfig::new()
                         .with_steps(config.rcf_steps)
                         .with_eta(config.rcf_eta)
@@ -157,7 +152,7 @@ pub(super) fn build_coarse_meta_edges<S: Scalar>(
 }
 
 fn build_sp_landmarks<S: Scalar>(
-    length_graph: &CsrGraph<S>,
+    length_graph: &Graph<S>,
     num_pivots: usize,
     seed: u64,
 ) -> CoreResult<DogVaradhanLandmarks> {
@@ -257,7 +252,7 @@ pub(super) fn solve_coarse_mds_layout<S: Scalar>(
                     .map(|&len| S::from_f64((1.0 / len).clamp(1e-30, 1e30)))
                     .collect();
                 let coarse_conductance_graph =
-                    CsrGraph::<S>::from_edges(n_l, &pairs, Some(&cond_edge_s), false, false)?;
+                    Graph::<S>::from_edges(n_l, &pairs, Some(&cond_edge_s), false, false)?;
                 let rhgh_cfg = RhghLandmarkConfig::new()
                     .with_gamma(config.rhgh_gamma)
                     .with_p_exp(config.rhgh_p)
@@ -275,7 +270,7 @@ pub(super) fn solve_coarse_mds_layout<S: Scalar>(
                     .map(|&len| S::from_f64((1.0 / len).clamp(1e-30, 1e30)))
                     .collect();
                 let coarse_conductance_graph =
-                    CsrGraph::<S>::from_edges(n_l, &pairs, Some(&cond_edge_s), false, false)?;
+                    Graph::<S>::from_edges(n_l, &pairs, Some(&cond_edge_s), false, false)?;
                 let dog_cfg = DogVaradhanConfig::new()
                     .with_n_landmarks(k_lm)
                     .with_min_degree(1)
@@ -293,7 +288,7 @@ pub(super) fn solve_coarse_mds_layout<S: Scalar>(
                     .map(|&len| S::from_f64(len.clamp(1e-12, 1e30)))
                     .collect();
                 let coarse_length_graph =
-                    CsrGraph::<S>::from_edges(n_l, &pairs, Some(&l_edge_s), false, false)?;
+                    Graph::<S>::from_edges(n_l, &pairs, Some(&l_edge_s), false, false)?;
                 build_sp_landmarks(&coarse_length_graph, k_lm, config.seed)?
             }
         }

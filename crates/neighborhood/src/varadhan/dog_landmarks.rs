@@ -1,7 +1,7 @@
 //! Regularized Chebyshev DoG Varadhan landmark computation and optional coarse diffusive
 //! scaffold evaluation.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::{
     ChebyshevWorkspace, CsrMatrix, DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR,
     DEFAULT_SPECTRUM_LANCZOS_STEPS, SpectralMomentStats, adaptive_chebyshev_degree_scaled,
@@ -51,7 +51,7 @@ fn build_varadhan_table(
 /// Chebyshev SpMM + JL diagonal estimation, `beta_auto` positivity shift, and an optional
 /// coarse heat scaffold at `config.t_coarse` (`48.0`).
 pub fn compute_regularized_dog_varadhan_landmarks<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &DogVaradhanConfig,
 ) -> CoreResult<(DogVaradhanLandmarks, DogVaradhanStats)> {
     validate_dog_varadhan_config(config)?;
@@ -82,7 +82,7 @@ pub fn compute_regularized_dog_varadhan_landmarks<W: EdgeWeight>(
 /// to $[0, \hat{\lambda}_{\max}]$. Set `config.t_coarse = 0.0` to evaluate pure $L_\alpha$ DoG
 /// without a coarse scaffold.
 pub fn compute_regularized_dog_varadhan_landmarks_from_matrix<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     matrix: &CsrMatrix,
     lambda_max: Option<f64>,
     config: &DogVaradhanConfig,
@@ -155,7 +155,7 @@ pub fn compute_regularized_dog_varadhan_landmarks_from_matrix<W: EdgeWeight>(
 }
 
 fn compute_dog_varadhan_landmarks_impl<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     matrix: &CsrMatrix,
     lambda_max: f64,
     s: f64,

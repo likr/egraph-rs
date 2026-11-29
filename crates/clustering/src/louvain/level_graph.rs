@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 /// Compact internal super-graph representation supporting weighted self-loops across passes.
 pub(super) struct WeightedLevelGraph {
@@ -12,7 +12,7 @@ pub(super) struct WeightedLevelGraph {
 }
 
 impl WeightedLevelGraph {
-    pub(super) fn from_csr<W: EdgeWeight>(graph: &CsrGraph<W>) -> CoreResult<Self> {
+    pub(super) fn from_csr<W: EdgeWeight>(graph: &Graph<W>) -> CoreResult<Self> {
         let n = graph.num_nodes();
         let mut degrees = vec![0.0_f64; n];
         let mut weights = Vec::with_capacity(graph.nnz());

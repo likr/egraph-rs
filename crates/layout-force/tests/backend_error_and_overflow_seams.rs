@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     SolverStatus,
 };
 #[cfg(feature = "baselines")]
@@ -146,8 +146,8 @@ impl<L: RiemannianLayout + ?Sized> FrRepulsion<L> for FailingForceBackend {
     }
 }
 
-fn path4() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
+fn path4() -> Graph<f64> {
+    Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn test_linlog_and_fr_status_failed_on_backend_errors() {
 
 #[test]
 fn test_force_atlas2_rejects_powf_overflow_at_construction() {
-    let g_powf = CsrGraph::<f64>::from_edges(
+    let g_powf = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2)],
         Some(&[1e200_f64, 1e200_f64]),
@@ -339,7 +339,7 @@ fn test_force_atlas2_rejects_powf_overflow_at_construction() {
 #[cfg(feature = "baselines")]
 #[test]
 fn test_linlog_rejects_powf_and_mass_overflow_at_construction() {
-    let g_powf = CsrGraph::<f64>::from_edges(
+    let g_powf = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2)],
         Some(&[1e200_f64, 1e200_f64]),
@@ -355,7 +355,7 @@ fn test_linlog_rejects_powf_and_mass_overflow_at_construction() {
         Err(CoreError::NonFiniteValue { .. })
     ));
 
-    let g_sum = CsrGraph::<f64>::from_edges(
+    let g_sum = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2)],
         Some(&[1e308_f64, 1e308_f64]),

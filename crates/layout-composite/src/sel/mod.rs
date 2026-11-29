@@ -21,7 +21,7 @@ mod tree_expand;
 
 use coding_tree::compute_sel_weights;
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EdgeWeight, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_layout_force::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use egraph_layout_neighbor::{TFdpBackend2d, TFdpConfig, TFdpSolver};
@@ -211,16 +211,16 @@ pub struct SelLayoutSolver<S: Scalar = f64> {
 }
 
 impl<S: Scalar> SelLayoutSolver<S> {
-    /// Constructs a [`SelLayoutSolver`] from a [`CsrGraph`] and [`SelConfig`].
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: SelConfig) -> CoreResult<Self> {
+    /// Constructs a [`SelLayoutSolver`] from a [`Graph`] and [`SelConfig`].
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: SelConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_uv, orig_weights) = extract_canonical_undirected_edges(graph)?;
         Self::from_canonical_edges(n, edges_uv, orig_weights, config)
     }
 
-    /// Constructs a [`SelLayoutSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored
+    /// Constructs a [`SelLayoutSolver`] from an unweighted [`Graph<W>`] (or ignoring stored
     /// edge weights) without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: SelConfig) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: SelConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_uv, orig_weights) = extract_canonical_undirected_unweighted_edges(graph)?;
         Self::from_canonical_edges(n, edges_uv, orig_weights, config)
@@ -251,7 +251,7 @@ impl<S: Scalar> SelLayoutSolver<S> {
             }
         };
 
-        let mod_graph = CsrGraph::from_edges(n, &edges_uv, Some(&modulated_weights), false, false)?;
+        let mod_graph = Graph::from_edges(n, &edges_uv, Some(&modulated_weights), false, false)?;
 
         let backend = match config.layout_backend {
             SelLayoutBackend::Fr => {
@@ -405,7 +405,7 @@ pub(super) fn map_entropy_weight(entropy: f64, se_target: f64, mapping: SelWeigh
 
 #[allow(clippy::type_complexity)]
 fn extract_canonical_undirected_edges<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<(usize, Vec<(u32, u32)>, Vec<f64>)> {
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {
@@ -468,7 +468,7 @@ fn extract_canonical_undirected_edges<W: EdgeWeight>(
 
 #[allow(clippy::type_complexity)]
 fn extract_canonical_undirected_unweighted_edges<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
 ) -> CoreResult<(usize, Vec<(u32, u32)>, Vec<f64>)> {
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {

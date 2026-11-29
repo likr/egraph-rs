@@ -1,6 +1,4 @@
-use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
-};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus};
 use egraph_neighborhood::{DogVaradhanConfig, KnnGraph};
 
 use crate::backends::{BarnesHut, Exact, IbFft, TFdpBackend2d};
@@ -249,7 +247,7 @@ fn test_zero_per_step_allocations_directed_graph_and_custom_ab_alpha() {
     }
     let dir_weights = vec![1.5_f64; dir_edges.len()];
     let dir_graph =
-        CsrGraph::<f64>::from_edges(24, &dir_edges, Some(&dir_weights), true, false).unwrap();
+        Graph::<f64>::from_edges(24, &dir_edges, Some(&dir_weights), true, false).unwrap();
 
     let mut s_fdp = TFdpSolver::<Layout2d<f64>, IbFft>::new(
         &dir_graph,
@@ -276,7 +274,7 @@ fn test_zero_per_step_allocations_directed_graph_and_custom_ab_alpha() {
     assert_eq!(s_fdp.state_capacities(), caps);
     assert!(l_fdp.is_all_finite());
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s_empty_fdp = TFdpSolver::<Layout2d<f64>>::new(&empty, TFdpConfig::new()).unwrap();
     assert_eq!(s_empty_fdp.edge_csr(), (&[0][..], &[][..], &[][..]));
 

@@ -6,7 +6,7 @@
 use egraph::core::DeterministicRng;
 use egraph::prelude::*;
 
-fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_csr(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -20,11 +20,11 @@ fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[cfg(all(feature = "layout", feature = "metrics"))]
-fn make_clustered_sbm(communities: usize, per_comm: usize, seed: u64) -> CsrGraph<f64> {
+fn make_clustered_sbm(communities: usize, per_comm: usize, seed: u64) -> Graph<f64> {
     let n = communities * per_comm;
     let mut rng = DeterministicRng::from_seed_u64(seed);
     let mut edges = Vec::new();
@@ -45,7 +45,7 @@ fn make_clustered_sbm(communities: usize, per_comm: usize, seed: u64) -> CsrGrap
         let next_c = (c + 1) % communities;
         edges.push(((c * per_comm) as u32, (next_c * per_comm) as u32));
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, true).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, true).unwrap()
 }
 
 #[cfg(all(feature = "layout", feature = "metrics"))]
@@ -394,7 +394,7 @@ fn workflow_facade_shift_invert_eigenpairs_and_ib_umap_repulsive_eps() {
             }
         }
     }
-    let g_unweighted = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let g_unweighted = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
 
     let lanczos = LanczosEigen::new(1e-10, 400, 42).with_subspace_dim(Some(24));
     let eig_u = smallest_sym_laplacian_eigenpairs_with_config(&g_unweighted, 4, &lanczos).unwrap();

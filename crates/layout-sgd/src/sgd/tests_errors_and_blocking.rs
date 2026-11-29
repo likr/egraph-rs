@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, ManifoldKind, ManifoldLayout2d, SolverStatus,
+    CoreError, Graph, IterativeSolver, Layout2d, ManifoldKind, ManifoldLayout2d, SolverStatus,
 };
 use egraph_neighborhood::{DogVaradhanConfig, DogVaradhanLandmarks};
 
@@ -13,8 +13,8 @@ use super::test_support::circle_layout;
 #[test]
 fn test_adversarial_empty_singleton_oob_and_non_finite_errors() {
     let sched = SgdScheduleConfig::default();
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
 
     for g in [&empty, &single] {
         let n = g.num_nodes();
@@ -158,7 +158,7 @@ fn test_adversarial_empty_singleton_oob_and_non_finite_errors() {
     ));
 
     // Omega invalid dims / mismatched length / non-finite / min_dist <= 0.
-    let tri = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let tri = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     assert!(matches!(
         SgdSolver::<Layout2d<f64>>::omega(&tri, &[], 0, 2, 1e-3, sched.clone(), 42),
         Err(CoreError::InvalidInput(_))
@@ -230,7 +230,7 @@ fn test_adversarial_empty_singleton_oob_and_non_finite_errors() {
     ));
 
     // Negative weights on graph must fail cleanly.
-    let neg_wg = CsrGraph::<f64>::from_edges(3, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
+    let neg_wg = Graph::<f64>::from_edges(3, &[(0, 1)], Some(&[-1.0]), false, false).unwrap();
     assert!(matches!(
         SgdSolver::<Layout2d<f64>>::full(&neg_wg, sched.clone(), 42),
         Err(CoreError::InvalidInput(_))
@@ -342,8 +342,8 @@ fn test_cache_blocked_shuffle_over_threshold_step_eq_run() {
 
 #[test]
 fn test_run_schedule_window_supports_sgd_and_sgd2() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-        .unwrap();
+    let g =
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false).unwrap();
     let mut sgd = SgdSolver::<Layout2d<f64>>::full(&g, SgdScheduleConfig::default(), 42).unwrap();
     let mut l_sgd = circle_layout::<f64>(4, 1.0);
     sgd.run_schedule_window(&mut l_sgd, 0, 2).unwrap();

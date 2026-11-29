@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, Layout2d, Layout3d, LayoutGenerator, LayoutNd};
+use egraph_core::{CoreError, Graph, Layout2d, Layout3d, LayoutGenerator, LayoutNd};
 use egraph_linalg::select_maxmin_sp_pivots;
 
 use super::tests_hde_oracle::{hde_naive_oracle, isotropic_std_nd, pairwise_euclidean_nd};
@@ -21,7 +21,7 @@ fn test_hde_nd_and_large_u32_branch() {
         (2, 7),
         (4, 8),
     ];
-    let g = CsrGraph::<f64>::from_edges(9, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(9, &edges, None, false, false).unwrap();
 
     // 1. output_dims == 2 matches Layout2d bit-for-bit
     for normalize in [false, true] {
@@ -92,7 +92,7 @@ fn test_hde_nd_and_large_u32_branch() {
     // 4. n > u16::MAX exercises the u32 BFS storage path cleanly
     let n_big = (u16::MAX as usize) + 5;
     let big_edges: Vec<(u32, u32)> = (0..(n_big as u32 - 1)).map(|i| (i, i + 1)).collect();
-    let g_big = CsrGraph::<f64>::from_edges(n_big, &big_edges, None, false, false).unwrap();
+    let g_big = Graph::<f64>::from_edges(n_big, &big_edges, None, false, false).unwrap();
     let big_lay: Layout2d<f64> = Hde::new(&g_big)
         .with_pivots(&[0, (n_big - 1) as u32])
         .generate()
@@ -131,7 +131,7 @@ fn test_hde_scale_invariance_and_extreme_weights() {
     let base_w = vec![1.0_f64, 1.5, 2.2, 0.8, 3.1, 1.7, 2.6, 1.3];
     let pivots = vec![0u32, 2, 4, 1];
 
-    let base_g = CsrGraph::<f64>::from_edges(6, &edges, Some(&base_w), false, false).unwrap();
+    let base_g = Graph::<f64>::from_edges(6, &edges, Some(&base_w), false, false).unwrap();
     let cfg2_norm = HdeConfig::default()
         .with_dimensions(4)
         .with_output_dims(Some(2))
@@ -186,7 +186,7 @@ fn test_hde_scale_invariance_and_extreme_weights() {
     ];
     for &scale in &scales {
         let scaled_w: Vec<f64> = base_w.iter().map(|&w| w * scale).collect();
-        let g = CsrGraph::<f64>::from_edges(6, &edges, Some(&scaled_w), false, false).unwrap();
+        let g = Graph::<f64>::from_edges(6, &edges, Some(&scaled_w), false, false).unwrap();
 
         // 2D normalized: scale-invariant vs unit scale
         let l2n: Layout2d<f64> = Hde::from_config(&g, cfg2_norm.clone())
@@ -260,7 +260,7 @@ fn test_hde_scale_invariance_and_extreme_weights() {
 
     // Subnormal positive weights (e.g., 1e-315): two-step covariance scaling handles subnormals
     let subnormal_w: Vec<f64> = base_w.iter().map(|&w| w * 1e-315).collect();
-    let g_sub = CsrGraph::<f64>::from_edges(6, &edges, Some(&subnormal_w), false, false).unwrap();
+    let g_sub = Graph::<f64>::from_edges(6, &edges, Some(&subnormal_w), false, false).unwrap();
     let l2_sub: Layout2d<f64> = Hde::from_config(&g_sub, cfg2_norm.clone())
         .with_pivots(&pivots)
         .generate()
@@ -283,7 +283,7 @@ fn test_hde_scale_invariance_and_extreme_weights() {
     let disc_edges = vec![(0, 1), (2, 3)];
     let huge = 0.5 * f64::MAX;
     let disc_huge =
-        CsrGraph::<f64>::from_edges(4, &disc_edges, Some(&[huge, huge]), false, false).unwrap();
+        Graph::<f64>::from_edges(4, &disc_edges, Some(&[huge, huge]), false, false).unwrap();
     let disc_pivots = vec![0u32, 1, 2];
 
     let d2_unnorm: Layout2d<f64> = Hde::from_config(&disc_huge, cfg2_unnorm.clone())
@@ -349,7 +349,7 @@ fn test_hde_scale_invariance_and_extreme_weights() {
     // Unnormalized projection overflow near f64::MAX returns NumericalBreakdown instead of Inf/NaN
     let ovf_edges = vec![(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (0, 4)];
     let ovf_w = vec![1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.95 * f64::MAX];
-    let ovf_g = CsrGraph::<f64>::from_edges(5, &ovf_edges, Some(&ovf_w), false, false).unwrap();
+    let ovf_g = Graph::<f64>::from_edges(5, &ovf_edges, Some(&ovf_w), false, false).unwrap();
     let ovf_pivots = vec![0u32, 1, 2, 3];
     assert!(matches!(
         Hde::<Layout2d<f64>, f64>::from_config(&ovf_g, cfg2_unnorm)
@@ -371,7 +371,7 @@ fn test_hde_f32_output_overflow_returns_numerical_breakdown() {
     let pivots = [0u32, 3];
 
     // 1. Valid positive finite f32 weights whose unnormalized projection exceeds f32::MAX
-    let g_f32 = CsrGraph::<f32>::from_edges(4, &edges, Some(&[3e38_f32; 3]), false, false).unwrap();
+    let g_f32 = Graph::<f32>::from_edges(4, &edges, Some(&[3e38_f32; 3]), false, false).unwrap();
 
     let cfg2_unnorm = HdeConfig::default().with_normalize(false);
     let cfg2_norm = HdeConfig::default();
@@ -423,7 +423,7 @@ fn test_hde_f32_output_overflow_returns_numerical_breakdown() {
     assert!(ok_3d_piv.is_all_finite());
 
     // 2. f64 graph weights overflowing S = f32 on unnormalized cast
-    let g_f64 = CsrGraph::<f64>::from_edges(4, &edges, Some(&[1e40_f64; 3]), false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(4, &edges, Some(&[1e40_f64; 3]), false, false).unwrap();
     assert!(matches!(
         Hde::<Layout2d<f32>, f64>::new(&g_f64)
             .with_normalize(false)

@@ -1,12 +1,12 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d,
-    LayoutNd, LayoutStorage, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd,
+    LayoutStorage, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
 };
 use egraph_neighborhood::{DogVaradhanConfig, SparseProbabilities};
 
 use super::{GuMapConfig, GuMapSolver, GuMapTarget};
 
-fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+fn barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for c in 0..2 {
@@ -18,10 +18,10 @@ fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push((0, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -35,7 +35,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout_3d<S: Scalar>(n: usize, scale: f64, seed: u64) -> Layout3d<S> {
@@ -268,12 +268,12 @@ fn test_gumap_3d_barbell_separation_and_collapsed_init() {
 fn test_gumap_nd_edge_cases_validation_and_custom_riemannian() {
     let cfg = GuMapConfig::new().with_iterations(10);
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s_empty = GuMapSolver::<LayoutNd<f64>>::new(&empty, cfg.clone()).unwrap();
     let mut l_empty = LayoutNd::<f64>::zeros(0, 3).unwrap();
     assert_eq!(s_empty.run(&mut l_empty).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s_single = GuMapSolver::<LayoutNd<f64>>::new(&single, cfg.clone()).unwrap();
     let mut l_single = LayoutNd::from_flat(1, 3, &[2.0, -3.0, 4.5]).unwrap();
     assert_eq!(
@@ -282,7 +282,7 @@ fn test_gumap_nd_edge_cases_validation_and_custom_riemannian() {
     );
     assert_eq!(l_single.coords(), &[2.0, -3.0, 4.5]);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut s_edgeless = GuMapSolver::<LayoutNd<f64>>::new(&edgeless, cfg.clone()).unwrap();
     let mut l_edgeless = seeded_layout_nd::<f64>(4, 3, 1.0, 9);
     let before = l_edgeless.clone();

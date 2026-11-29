@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
 
-use super::CsrGraph;
+use super::Graph;
 use crate::error::{CoreError, CoreResult};
 use crate::visit_stamp::VisitStamp;
 
-impl<W> CsrGraph<W> {
+impl<W> Graph<W> {
     /// Returns `true` if the graph is (weakly) connected.
     ///
     /// Empty (`0`-node) and singleton (`1`-node) graphs are considered connected (`true`).
@@ -113,7 +113,7 @@ impl<W> CsrGraph<W> {
                 return Err(CoreError::index_out_of_bounds(
                     old,
                     self.num_nodes,
-                    "CsrGraph::induced_subgraph",
+                    "Graph::induced_subgraph",
                 ));
             }
             if remap[old] != u32::MAX {

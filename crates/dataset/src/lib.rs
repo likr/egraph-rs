@@ -4,7 +4,7 @@ mod catalog;
 mod embedded;
 mod synthetic;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 
 pub use catalog::{DatasetInfo, dataset_catalog, dataset_info, list_datasets};
 #[allow(unused_imports)]
@@ -14,8 +14,8 @@ pub use synthetic::{
     generate_spherical_icosphere, generate_torus_grid, generate_weighted_graph,
 };
 
-/// Parses a 2-column unweighted edge-list CSV string into a [`CsrGraph<W>`] (including
-/// [`CsrGraph<()>`]).
+/// Parses a 2-column unweighted edge-list CSV string into a [`Graph<W>`] (including
+/// [`Graph<()>`]).
 ///
 /// Expected format is a header line `num_nodes,num_edges` followed by `num_edges` lines of `u,v`.
 /// Rejects 3-column weighted rows with [`CoreError::InvalidInput`].
@@ -23,7 +23,7 @@ pub fn parse_unweighted_csr_csv<W>(
     input: &str,
     directed: bool,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let mut rows = input.lines().map(str::trim).filter(|line| !line.is_empty());
     let header = rows
         .next()
@@ -55,10 +55,10 @@ pub fn parse_unweighted_csr_csv<W>(
         ));
     }
 
-    CsrGraph::from_unweighted_edges(num_nodes, &edges, directed, sanitize)
+    Graph::from_unweighted_edges(num_nodes, &edges, directed, sanitize)
 }
 
-/// Parses an edge-list CSV string into a [`CsrGraph<W>`].
+/// Parses an edge-list CSV string into a [`Graph<W>`].
 ///
 /// Expected format is a header line `num_nodes,num_edges` followed by `num_edges` lines of
 /// either `u,v` (unweighted) or `u,v,w` (weighted, finite scalar weight `w`). All edge rows in
@@ -67,7 +67,7 @@ pub fn parse_csr_csv<W: Scalar>(
     input: &str,
     directed: bool,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let mut rows = input.lines().map(str::trim).filter(|line| !line.is_empty());
     let header = rows
         .next()
@@ -119,7 +119,7 @@ pub fn parse_csr_csv<W: Scalar>(
         ));
     }
 
-    CsrGraph::from_edges(num_nodes, &edges, weights.as_deref(), directed, sanitize)
+    Graph::from_edges(num_nodes, &edges, weights.as_deref(), directed, sanitize)
 }
 
 fn parse_usize_pair(token: &str, context: &str) -> CoreResult<(usize, usize)> {

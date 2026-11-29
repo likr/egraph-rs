@@ -1,6 +1,6 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use egraph_core::{CoreError, CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{CoreError, DeterministicRng, Graph, Layout2d, Scalar};
 
 use crate::build_undirected_adjacency;
 
@@ -20,8 +20,7 @@ fn test_edge_angle_aspect_ratio_and_angular_resolution() {
     let collinear = Layout2d::from_xy(vec![0.0, 1.0, 2.0], vec![0.0, 0.0, 0.0]).unwrap();
     assert_eq!(aspect_ratio(&collinear).unwrap(), 0.0);
 
-    let star =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
     let angles_star = Layout2d::from_xy(
         vec![0.0, 1.0, -0.5, -0.5],
         vec![0.0, 0.0, 0.5 * 3.0_f64.sqrt(), -0.5 * 3.0_f64.sqrt()],
@@ -33,13 +32,13 @@ fn test_edge_angle_aspect_ratio_and_angular_resolution() {
 
 #[test]
 fn test_ideal_edge_lengths_unit_weighted_and_distances() {
-    let g_unw = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g_unw = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let l = Layout2d::from_xy(vec![0.0, 2.0, 5.0], vec![0.0, 0.0, 0.0]).unwrap();
     assert!((ideal_edge_lengths(&g_unw, &l).unwrap() - 5.0).abs() < 1e-12);
     assert!((ideal_edge_lengths_with_unit(&g_unw, &l, 2.5).unwrap() - 0.08).abs() < 1e-12);
 
     let g_w =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
     assert!(ideal_edge_lengths(&g_w, &l).unwrap().abs() < 1e-12);
     assert!(ideal_edge_lengths_scaled(&g_w, &l, 1.0).unwrap().abs() < 1e-12);
 
@@ -109,10 +108,7 @@ fn test_prism_distortion_similarity_invariance_and_perturbation() {
     assert_eq!(d_col.sigma_disp, 1.0);
 }
 
-fn brute_minimum_angle_oracle<W, S: Scalar>(
-    graph: &CsrGraph<W>,
-    layout: &Layout2d<S>,
-) -> (f64, f64) {
+fn brute_minimum_angle_oracle<W, S: Scalar>(graph: &Graph<W>, layout: &Layout2d<S>) -> (f64, f64) {
     let n = layout.len();
     if n == 0 {
         return (0.0, 0.0);
@@ -165,7 +161,7 @@ fn brute_minimum_angle_oracle<W, S: Scalar>(
 #[test]
 fn test_minimum_angle_brute_force_oracle_branch_cut_and_zero_edges() {
     // Empty graph -> (0.0, 0.0).
-    let empty_g = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty_g = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_l = Layout2d::<f64>::zeros(0);
     assert_eq!(
         minimum_angle_summary(&empty_g, &empty_l).unwrap(),
@@ -174,8 +170,7 @@ fn test_minimum_angle_brute_force_oracle_branch_cut_and_zero_edges() {
     assert_eq!(minimum_angle(&empty_g, &empty_l).unwrap(), 0.0);
 
     // Regular 3-star: ideal 120 deg at center, deg 1 leaves -> both A1 and A2 = 1.0.
-    let star =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
     let star_l = Layout2d::from_xy(
         vec![0.0, 1.0, -0.5, -0.5],
         vec![0.0, 0.0, 0.5 * 3.0_f64.sqrt(), -0.5 * 3.0_f64.sqrt()],
@@ -187,7 +182,7 @@ fn test_minimum_angle_brute_force_oracle_branch_cut_and_zero_edges() {
 
     // Branch cut around -pi / +pi: center 0 with neighbors near (-1, +eps) and (-1, -eps).
     let branch_g =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
+        Graph::<f64>::from_edges(4, &[(0, 1), (0, 2), (0, 3)], None, false, false).unwrap();
     let branch_l =
         Layout2d::from_xy(vec![0.0, -1.0, -1.0, 1.0], vec![0.0, 1e-4, -1e-4, 0.0]).unwrap();
     let s_branch = minimum_angle_summary(&branch_g, &branch_l).unwrap();
@@ -215,7 +210,7 @@ fn test_minimum_angle_brute_force_oracle_branch_cut_and_zero_edges() {
             let v = rng.gen_range_usize(n) as u32;
             edges.push((u, v));
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, directed, true).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, directed, true).unwrap();
         let xs: Vec<f64> = (0..n).map(|_| rng.next_f64() * 4.0 - 2.0).collect();
         let ys: Vec<f64> = (0..n).map(|_| rng.next_f64() * 4.0 - 2.0).collect();
         let l64 = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
@@ -240,7 +235,7 @@ fn test_minimum_angle_brute_force_oracle_branch_cut_and_zero_edges() {
 #[test]
 fn test_layout_degeneracy_brute_force_oracle_and_edge_cases() {
     // 1. Canonicalization of -0.0 -> +0.0 and f32 vs f64 collision divergence.
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     // Nodes 0 and 1 are (+0.0, -0.0) and (-0.0, +0.0) -> identical in both f32 and f64.
     // Nodes 2 and 3 differ by 1e-12 -> distinct in f64, identical in f32!
     let l = Layout2d::from_xy(
@@ -268,7 +263,7 @@ fn test_layout_degeneracy_brute_force_oracle_and_edge_cases() {
     assert!(deg_line.is_bbox_degenerate);
 
     // 3. Empty graph -> zeros, not degenerate.
-    let empty_g = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty_g = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_l = Layout2d::<f64>::zeros(0);
     let deg_empty = layout_degeneracy(&empty_g, &empty_l).unwrap();
     assert_eq!(deg_empty.num_nodes, 0);
@@ -283,7 +278,7 @@ fn test_layout_degeneracy_brute_force_oracle_and_edge_cases() {
         for _ in 0..40 {
             edges.push((rng.gen_range_usize(n) as u32, rng.gen_range_usize(n) as u32));
         }
-        let rg = CsrGraph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
+        let rg = Graph::<f64>::from_edges(n, &edges, None, false, true).unwrap();
         let xs: Vec<f64> = (0..n)
             .map(|_| {
                 let v = rng.gen_range_usize(5) as f64 - 2.0;
@@ -341,7 +336,7 @@ fn test_layout_degeneracy_brute_force_oracle_and_edge_cases() {
 #[test]
 fn test_layout_degeneracy_excess_duplicate_and_near_collision_ratios() {
     // 1. Two pairs in 6 nodes -> excess_duplicate_ratio = 2/6 vs duplicate_ratio_f64 = 4/6.
-    let g6 = CsrGraph::<f64>::from_edges(6, &[(0, 1), (2, 3), (4, 5)], None, false, false).unwrap();
+    let g6 = Graph::<f64>::from_edges(6, &[(0, 1), (2, 3), (4, 5)], None, false, false).unwrap();
     let l6 = Layout2d::from_xy(
         vec![0.0, 0.0, 1.0, 1.0, 2.0, 3.0],
         vec![0.0, 0.0, 1.0, 1.0, 0.0, 2.0],
@@ -356,7 +351,7 @@ fn test_layout_degeneracy_excess_duplicate_and_near_collision_ratios() {
     // Bounding box [0, 10] x [0, 0] -> diag = 10.0, tau = 1e-6.
     // Nodes (0, 1) are 0.5e-6 < tau apart (near collision), while node 2 is 2.0e-6 > tau
     // from both, and node 3 is at (10.0, 0.0).
-    let g4 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g4 = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let l_tau =
         Layout2d::from_xy(vec![0.0, 0.5e-6, 2.5e-6, 10.0], vec![0.0, 0.0, 0.0, 0.0]).unwrap();
     let deg_tau = layout_degeneracy(&g4, &l_tau).unwrap();
@@ -370,13 +365,13 @@ fn test_layout_degeneracy_excess_duplicate_and_near_collision_ratios() {
     assert!((deg_col.excess_duplicate_ratio - 0.75).abs() < 1e-12);
 
     // 4. n <= 1 -> both ratios are 0.0.
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let l1 = Layout2d::from_xy(vec![3.0], vec![4.0]).unwrap();
     let deg1 = layout_degeneracy(&g1, &l1).unwrap();
     assert_eq!(deg1.excess_duplicate_ratio, 0.0);
     assert_eq!(deg1.near_collision_ratio, 0.0);
 
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let l0 = Layout2d::<f64>::zeros(0);
     let deg0 = layout_degeneracy(&g0, &l0).unwrap();
     assert_eq!(deg0.excess_duplicate_ratio, 0.0);

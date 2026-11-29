@@ -6,7 +6,7 @@ use egraph::core::DeterministicRng;
 use egraph::prelude::*;
 
 #[cfg(feature = "layout")]
-fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn make_grid_csr(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -20,7 +20,7 @@ fn make_grid_csr(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[cfg(feature = "layout")]
@@ -250,7 +250,7 @@ fn pairwise_permutation_preserves_ir_correspondence_across_solvers() {
         TsNetSolver, TsNetStage,
     };
 
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 2)],
         Some(&[1.0, 2.0, 1.5, 2.5, 3.0, 1.2]),

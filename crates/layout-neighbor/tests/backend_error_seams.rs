@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     SolverStatus,
 };
 use egraph_layout_neighbor::{
@@ -122,8 +122,8 @@ impl<L: LayoutStorage + ?Sized> TsNetRepulsion<L> for FailingNeighborBackend {
     }
 }
 
-fn path4() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
+fn path4() -> Graph<f64> {
+    Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn test_f64_to_f32_narrowing_overflow_rejected_at_construction() {
         Err(CoreError::NonFiniteValue { .. })
     ));
 
-    let g_big = CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e50_f64]), false, false).unwrap();
+    let g_big = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e50_f64]), false, false).unwrap();
     assert!(matches!(
         TFdpSolver::<Layout2d<f64>>::new(&g_big, TFdpConfig::new()),
         Err(CoreError::NonFiniteValue { .. })

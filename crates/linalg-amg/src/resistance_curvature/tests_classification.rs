@@ -1,8 +1,8 @@
-use egraph_core::CsrGraph;
+use egraph_core::Graph;
 
 use super::*;
 
-fn make_torus_grid(rows: usize, cols: usize, triangulated: bool) -> CsrGraph<f64> {
+fn make_torus_grid(rows: usize, cols: usize, triangulated: bool) -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -17,10 +17,10 @@ fn make_torus_grid(rows: usize, cols: usize, triangulated: bool) -> CsrGraph<f64
             }
         }
     }
-    CsrGraph::from_edges(rows * cols, &edges, None, false, true).unwrap()
+    Graph::from_edges(rows * cols, &edges, None, false, true).unwrap()
 }
 
-fn make_subdivided_octahedron(subdivisions: usize) -> CsrGraph<f64> {
+fn make_subdivided_octahedron(subdivisions: usize) -> Graph<f64> {
     // Start with a regular octahedron: 6 vertices, 12 edges, 8 triangular faces.
     let mut tris: Vec<[u32; 3]> = vec![
         [0, 1, 2],
@@ -66,7 +66,7 @@ fn make_subdivided_octahedron(subdivisions: usize) -> CsrGraph<f64> {
         edges.push((b, c));
         edges.push((c, a));
     }
-    CsrGraph::from_edges(num_nodes as usize, &edges, None, false, true).unwrap()
+    Graph::from_edges(num_nodes as usize, &edges, None, false, true).unwrap()
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn test_closed_spherical_surface_vs_open_planar_mesh() {
             chord_edges.push((a, b));
         }
     }
-    sphere_66 = CsrGraph::from_edges(66, &chord_edges, None, false, true).unwrap();
+    sphere_66 = Graph::from_edges(66, &chord_edges, None, false, true).unwrap();
     let res_can_like = resistance_curvature_flow(
         &sphere_66,
         &ResistanceCurvatureConfig {
@@ -216,8 +216,7 @@ fn test_closed_spherical_surface_vs_open_planar_mesh() {
             }
         }
     }
-    let open_mesh =
-        CsrGraph::<f64>::from_edges(rows * cols, &open_edges, None, false, true).unwrap();
+    let open_mesh = Graph::<f64>::from_edges(rows * cols, &open_edges, None, false, true).unwrap();
     let res_open = resistance_curvature_flow(
         &open_mesh,
         &ResistanceCurvatureConfig {
@@ -294,7 +293,7 @@ fn test_default_flow_spheres_open_planar_hyperbolic_and_irregular() {
             }
         }
         let open_grid =
-            CsrGraph::<f64>::from_edges(rows * cols, &open_edges, None, false, false).unwrap();
+            Graph::<f64>::from_edges(rows * cols, &open_edges, None, false, false).unwrap();
         let res = resistance_curvature_flow(&open_grid, &default_cfg).unwrap();
         assert!(!res.used_exact);
         assert_eq!(
@@ -315,7 +314,7 @@ fn test_default_flow_spheres_open_planar_hyperbolic_and_irregular() {
             next_child += 1;
         }
     }
-    let htree = CsrGraph::<f64>::from_edges(364, &tree_edges, None, false, false).unwrap();
+    let htree = Graph::<f64>::from_edges(364, &tree_edges, None, false, false).unwrap();
     let res_hyp = resistance_curvature_flow(&htree, &default_cfg).unwrap();
     assert!(!res_hyp.used_exact);
     assert_eq!(
@@ -339,7 +338,7 @@ fn test_default_flow_spheres_open_planar_hyperbolic_and_irregular() {
     for v in 2..30u32 {
         irreg_edges.push((0, v));
     }
-    let irreg = CsrGraph::<f64>::from_edges(300, &irreg_edges, None, false, true).unwrap();
+    let irreg = Graph::<f64>::from_edges(300, &irreg_edges, None, false, true).unwrap();
     let res_irreg = resistance_curvature_flow(&irreg, &default_cfg).unwrap();
     assert_ne!(res_irreg.suggested_geometry, SuggestedGeometry::Torus2d);
 
@@ -420,7 +419,7 @@ fn test_default_flow_open_planar_grids_euclidean_across_seeds() {
                 }
             }
             let open_grid =
-                CsrGraph::<f64>::from_edges(rows * cols, &open_edges, None, false, false).unwrap();
+                Graph::<f64>::from_edges(rows * cols, &open_edges, None, false, false).unwrap();
             for seed in 40..=55u64 {
                 let cfg = default_cfg
                     .clone()
@@ -445,8 +444,8 @@ fn test_unit_weighted_csr_graph_effective_resistances_and_flow() {
     use egraph_linalg::combinatorial_laplacian;
 
     let edges = vec![(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)];
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
-    let g_f64 = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
+    let g_f64 = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
 
     let er_cfg = EffectiveResistanceConfig::default();
     let er_unit = compute_effective_resistances(&g_unit, &er_cfg).unwrap();

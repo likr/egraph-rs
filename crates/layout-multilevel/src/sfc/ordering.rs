@@ -2,11 +2,11 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 
 use egraph_clustering::{CoarseLouvainConfig, louvain_coarsen};
-use egraph_core::{CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreResult, EdgeWeight, Graph};
 
 pub(super) fn canonical_undirected_graph<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
-) -> CoreResult<CsrGraph<f64>> {
+    graph: &Graph<W>,
+) -> CoreResult<Graph<f64>> {
     let n = graph.num_nodes();
     let weights_opt = graph.weights();
     let mut raw: Vec<(u32, u32, f64)> = Vec::with_capacity(graph.nnz());
@@ -51,11 +51,11 @@ pub(super) fn canonical_undirected_graph<W: EdgeWeight>(
         weights.push(sum_w / (cnt as f64));
     }
 
-    CsrGraph::from_edges(n, &pairs, Some(&weights), false, false)
+    Graph::from_edges(n, &pairs, Some(&weights), false, false)
 }
 
 pub(super) fn compute_community_vertex_order(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     seed: u64,
 ) -> CoreResult<Vec<u32>> {
     let n = graph.num_nodes();

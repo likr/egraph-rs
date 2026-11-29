@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
 
 use super::normalize::normalize_euclidean_layout;
@@ -303,7 +303,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
 
     fn compute_graph_with_pivots(
         &self,
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pivots: &[u32],
         layout: &mut L,
         dims: usize,

@@ -9,13 +9,13 @@
 //! time:
 //!
 //! ```
-//! use egraph::core::{CsrGraph, IterativeSolver, Layout3d, LayoutNd};
+//! use egraph::core::{Graph, IterativeSolver, Layout3d, LayoutNd};
 //! use egraph::layout::{
 //!     ForceAtlas2Config, ForceAtlas2Solver, TsNetConfig, TsNetSolver,
 //!     neighbor::BarnesHut as NeighborBarnesHut,
 //! };
 //!
-//! let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+//! let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 //! let mut fa2 =
 //!     ForceAtlas2Solver::<LayoutNd<f64>>::new_unweighted(&g, ForceAtlas2Config::new()).unwrap();
 //! let mut l_nd = LayoutNd::<f64>::init(3, 4, 42, 1.0).unwrap();
@@ -34,10 +34,10 @@
 //! Incompatible `(L, B)` backend combinations are rejected at compile time:
 //!
 //! ```compile_fail
-//! use egraph::core::{CsrGraph, LayoutNd};
+//! use egraph::core::{Graph, LayoutNd};
 //! use egraph::layout::{ForceAtlas2Config, ForceAtlas2Solver, force::BarnesHut};
 //!
-//! let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+//! let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 //! let _solver = ForceAtlas2Solver::<LayoutNd<f64>, BarnesHut>::new_unweighted(
 //!     &g,
 //!     ForceAtlas2Config::new(),
@@ -45,14 +45,14 @@
 //! ```
 //!
 //! ```compile_fail
-//! use egraph::core::{CsrGraph, Layout3d};
+//! use egraph::core::{Graph, Layout3d};
 //! use egraph::layout::{FitFft, TsNetConfig, TsNetSolver};
 //!
-//! let g = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+//! let g = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
 //! let _solver = TsNetSolver::<Layout3d<f64>, FitFft>::new(&g, TsNetConfig::pure_2hop());
 //! ```
 
-use egraph_core::{CoreResult, CsrGraph, EdgeWeight, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreResult, EdgeWeight, Graph, Layout2d, LayoutGenerator, Scalar};
 
 /// Composite multi-solver layout baselines (`BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`).
 pub use egraph_layout_composite as composite;
@@ -161,7 +161,7 @@ pub use egraph_layout_stress::{
 /// backbone layout and building the `PaCMAP-Graph` tier pairs.
 #[allow(clippy::type_complexity)]
 pub fn pacmap_graph_with_backbone<S: Scalar, W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     pacmap_cfg: PacmapGraphConfig,
     backbone_cfg: &CoarseBackboneConfig,
 ) -> CoreResult<(

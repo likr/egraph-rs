@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, Scalar};
 use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 
 use super::normalize::normalize_euclidean_layout;
@@ -81,7 +81,7 @@ impl KorenSpectralConfig {
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct KorenSpectral<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {
-    graph: &'a CsrGraph<W>,
+    graph: &'a Graph<W>,
     config: KorenSpectralConfig,
     _layout: PhantomData<fn() -> L>,
 }
@@ -98,7 +98,7 @@ impl<L: EuclideanLayout, W> Clone for KorenSpectral<'_, L, W> {
 
 impl<'a, L: EuclideanLayout, W: EdgeWeight> KorenSpectral<'a, L, W> {
     /// Creates a [`KorenSpectral`] generator with default configuration on `graph`.
-    pub fn new(graph: &'a CsrGraph<W>) -> Self {
+    pub fn new(graph: &'a Graph<W>) -> Self {
         Self {
             graph,
             config: KorenSpectralConfig::default(),
@@ -107,7 +107,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> KorenSpectral<'a, L, W> {
     }
 
     /// Creates a [`KorenSpectral`] generator on `graph` with an explicit [`KorenSpectralConfig`].
-    pub fn from_config(graph: &'a CsrGraph<W>, config: KorenSpectralConfig) -> Self {
+    pub fn from_config(graph: &'a Graph<W>, config: KorenSpectralConfig) -> Self {
         Self {
             graph,
             config,

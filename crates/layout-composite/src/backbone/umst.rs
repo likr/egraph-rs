@@ -1,4 +1,4 @@
-use egraph_core::{CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreResult, EdgeWeight, Graph};
 
 use super::simmelian::{
     SimpleUndirectedGraph, WEIGHT_TIE_EPS, build_simple_undirected_graph,
@@ -54,7 +54,7 @@ impl DisjointSet {
 /// bucketed Union of Maximum Spanning Trees (`UMST`), and merges `E_UMST` with the top
 /// `config.retain_ratio` fraction of edges.
 pub fn extract_quadrilateral_backbone<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &BackboneConfig,
 ) -> CoreResult<BackboneResult> {
     config.validate()?;
@@ -62,10 +62,10 @@ pub fn extract_quadrilateral_backbone<W: EdgeWeight>(
     extract_backbone_from_simple(simple, config)
 }
 
-/// Extracts the Quadrilateral Simmelian Backbone from an unweighted [`CsrGraph<W>`] (or
+/// Extracts the Quadrilateral Simmelian Backbone from an unweighted [`Graph<W>`] (or
 /// ignoring stored edge weights), without requiring `W: Scalar`.
 pub fn extract_quadrilateral_backbone_unweighted<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &BackboneConfig,
 ) -> CoreResult<BackboneResult> {
     config.validate()?;
@@ -81,7 +81,7 @@ fn extract_backbone_from_simple(
     let m = simple.edges.len();
 
     if m == 0 {
-        let backbone_csr = CsrGraph::<f64>::from_unweighted_edges(n, &[], false, false)?;
+        let backbone_csr = Graph::<f64>::from_unweighted_edges(n, &[], false, false)?;
         return Ok(BackboneResult {
             simmelian_weights: Vec::new(),
             umst_edges: Vec::new(),
@@ -206,9 +206,9 @@ fn extract_backbone_from_simple(
     }
 
     let backbone_csr = if all_unit_weight {
-        CsrGraph::<f64>::from_unweighted_edges(n, &csr_edges, false, false)?
+        Graph::<f64>::from_unweighted_edges(n, &csr_edges, false, false)?
     } else {
-        CsrGraph::from_edges(n, &csr_edges, Some(&csr_weights), false, false)?
+        Graph::from_edges(n, &csr_edges, Some(&csr_weights), false, false)?
     };
 
     Ok(BackboneResult {

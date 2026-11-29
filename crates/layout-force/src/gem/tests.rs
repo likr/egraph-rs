@@ -1,13 +1,13 @@
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, SolverStatus};
 
 use super::*;
 
-fn cycle_graph(n: usize) -> CsrGraph<f64> {
+fn cycle_graph(n: usize) -> Graph<f64> {
     let mut edges = Vec::with_capacity(n);
     for i in 0..n {
         edges.push((i as u32, ((i + 1) % n) as u32));
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 #[test]
@@ -79,9 +79,8 @@ fn test_gem_step_run_bit_exact_f64_f32_and_unweighted() {
     }
     assert!(min_dist > 1.0);
 
-    // f32 parity + unweighted CsrGraph<()>
-    let unit_g =
-        CsrGraph::<()>::from_unweighted_csr(g.indptr(), g.indices(), false, false).unwrap();
+    // f32 parity + unweighted Graph<()>
+    let unit_g = Graph::<()>::from_unweighted_csr(g.indptr(), g.indices(), false, false).unwrap();
     let mut s32_run = GemSolver::<f32>::new_unweighted(&unit_g, cfg.clone()).unwrap();
     let mut s32_step = GemSolver::<f32>::new_unweighted(&unit_g, cfg).unwrap();
     let mut l32_run = Layout2d::<f32>::zeros(g.num_nodes());
@@ -105,12 +104,12 @@ fn test_gem_step_run_bit_exact_f64_f32_and_unweighted() {
 fn test_gem_edge_cases_n0_n1_edgeless_disconnected_weighted_directed_and_v6_contract() {
     let cfg = GemConfig::new().with_max_iterations(Some(15));
 
-    let g0 = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let g0 = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let mut s0 = GemSolver::<f64>::new_unweighted(&g0, cfg.clone()).unwrap();
     let mut l0 = Layout2d::<f64>::zeros(0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let g1 = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let mut s1 = GemSolver::<f64>::new_unweighted(&g1, cfg.clone()).unwrap();
     let mut l1 = Layout2d::<f64>::from_xy(vec![2.0], vec![-3.0]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
@@ -122,7 +121,7 @@ fn test_gem_edge_cases_n0_n1_edgeless_disconnected_weighted_directed_and_v6_cont
     assert_eq!(s_zero.status(), SolverStatus::Completed);
     assert_eq!(s_zero.total_iterations(), Some(0));
 
-    let gd = CsrGraph::<f64>::from_edges(
+    let gd = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
         None,
@@ -143,7 +142,7 @@ fn test_gem_edge_cases_n0_n1_edgeless_disconnected_weighted_directed_and_v6_cont
     assert!(lr.is_all_finite());
     assert!(sr.temp.iter().all(|&t| t.is_finite() && t >= 0.0));
 
-    let gw = CsrGraph::from_edges(
+    let gw = Graph::from_edges(
         4,
         &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 0)],
         Some(&[1.0, 3.0, 2.0, 0.5, 1.5]),

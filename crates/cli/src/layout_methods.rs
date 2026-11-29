@@ -1,6 +1,6 @@
 use egraph::clustering::{LeidenConfig, leiden};
 use egraph::core::{
-    CsrGraph, DeterministicRng, EuclideanLayout, IterativeSolver, Layout2d, LayoutGenerator,
+    DeterministicRng, EuclideanLayout, Graph, IterativeSolver, Layout2d, LayoutGenerator,
     RiemannianLayout,
 };
 use egraph::layout::{
@@ -26,7 +26,7 @@ use crate::io::{CliError, CliResult};
 
 /// Builds an initial 2D layout using the requested [`InitMethod`].
 pub fn build_initial_layout(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: InitMethod,
     seed: u64,
 ) -> CliResult<Layout2d<f64>> {
@@ -66,7 +66,7 @@ pub fn is_sgd_solver_method(method: LayoutMethod) -> bool {
 
 /// Constructs an [`SgdSolver`] for any [`SgdSolver`]-backed [`LayoutMethod`].
 pub fn build_sgd_solver<L: RiemannianLayout + 'static>(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     method: LayoutMethod,
     seed: u64,
 ) -> CliResult<SgdSolver<L>> {
@@ -93,7 +93,7 @@ pub fn build_sgd_solver<L: RiemannianLayout + 'static>(
 /// Runs a Riemannian-compatible layout method on `layout`. Returns `Ok(false)` when `method`
 /// requires a Euclidean or 2D-only solver.
 pub fn run_riemannian_method<L>(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
@@ -188,7 +188,7 @@ where
 /// Runs a Euclidean-compatible layout method on `layout` (excluding `Hde` and 2D-only presets).
 /// Returns `Ok(false)` when `method` is `Hde` or a 2D-only solver.
 pub fn run_euclidean_method<L>(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
@@ -254,7 +254,7 @@ where
 
 /// Runs the selected layout solver in-place on `layout`.
 pub fn run_layout_method(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut Layout2d<f64>,
     method: LayoutMethod,
     seed: u64,
@@ -265,7 +265,7 @@ pub fn run_layout_method(
 /// Runs the selected layout solver in-place on `layout`, forwarding optional `labels`
 /// (used by [`LayoutMethod::Gib`]; auto-clustered via Leiden if `None`).
 pub fn run_layout_method_with_labels(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut Layout2d<f64>,
     method: LayoutMethod,
     labels: Option<&[u32]>,

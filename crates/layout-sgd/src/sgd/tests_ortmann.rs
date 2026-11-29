@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, Scalar, SolverStatus};
+use egraph_core::{CoreError, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus};
 
 use super::super::sgd::{
     OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig, SgdPairKind,
@@ -73,7 +73,7 @@ fn verify_pivot_read_only<S: Scalar>(problem: &OrtmannSparseProblem<S>) {
 #[test]
 fn test_ortmann_voronoi_tie_breaking_and_exact_weights_vs_bruteforce() {
     let edges = vec![(0, 1), (0, 2), (0, 3), (0, 4), (4, 5)];
-    let g = CsrGraph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
 
     for strategy in [
         OrtmannPivotStrategy::MaxMinSp,
@@ -189,7 +189,7 @@ fn test_ortmann_voronoi_tie_breaking_and_exact_weights_vs_bruteforce() {
     }
 
     let edges2 = vec![(0, 1), (0, 2), (0, 3), (0, 4), (4, 5), (5, 6)];
-    let g2 = CsrGraph::<f64>::from_edges(7, &edges2, None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(7, &edges2, None, false, false).unwrap();
     let mut solver_tie = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress(
         &g2,
         OrtmannSparseStressConfig::default()
@@ -297,7 +297,7 @@ fn test_ortmann_sparse_stress_parity_weighted_and_edge_cases() {
 
     let w_edges = vec![(0, 1), (1, 2), (2, 3), (0, 2)];
     let w_vals = vec![1.0, 1.0, 4.0, 10.0];
-    let wg = CsrGraph::<f64>::from_edges(4, &w_edges, Some(&w_vals), false, false).unwrap();
+    let wg = Graph::<f64>::from_edges(4, &w_edges, Some(&w_vals), false, false).unwrap();
     let (wsym, _) = build_positive_canonical_csr(&wg).unwrap();
     let w_dists = compute_mssp_dists(&wsym, &[0]).unwrap();
     assert!((w_dists[2] - 2.0).abs() < 1e-12);
@@ -319,7 +319,7 @@ fn test_ortmann_sparse_stress_parity_weighted_and_edge_cases() {
 
     let dir_edges = vec![(0, 0), (0, 1), (1, 0), (1, 2), (2, 3), (3, 1)];
     let dir_weights = vec![1.0, 5.0, 2.0, 3.0, 0.0, 4.0];
-    let dg = CsrGraph::<f64>::from_edges(5, &dir_edges, Some(&dir_weights), true, true).unwrap();
+    let dg = Graph::<f64>::from_edges(5, &dir_edges, Some(&dir_weights), true, true).unwrap();
     let mut d_solver = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress(
         &dg,
         OrtmannSparseStressConfig::default()
@@ -332,11 +332,10 @@ fn test_ortmann_sparse_stress_parity_weighted_and_edge_cases() {
     assert!(dl.is_all_finite());
 
     for deg_g in [
-        CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(6, &[], None, false, false).unwrap(),
-        CsrGraph::<f64>::from_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false)
-            .unwrap(),
+        Graph::<f64>::from_edges(0, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(1, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(6, &[], None, false, false).unwrap(),
+        Graph::<f64>::from_edges(8, &[(0, 1), (1, 2), (3, 4), (4, 5)], None, false, false).unwrap(),
     ] {
         let dn = deg_g.num_nodes();
         let xs: Vec<f64> = (0..dn).map(|i| i as f64).collect();
@@ -353,7 +352,7 @@ fn test_ortmann_sparse_stress_parity_weighted_and_edge_cases() {
         assert!(dl.is_all_finite());
     }
 
-    assert!(CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false).is_err());
+    assert!(Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[f64::NAN]), false, false).is_err());
     let mut nan_layout = Layout2d::from_xy(vec![f64::NAN; n], vec![0.0; n]).unwrap();
     assert!(
         SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress(
@@ -370,8 +369,7 @@ fn test_ortmann_sparse_stress_parity_weighted_and_edge_cases() {
 fn test_ortmann_sparse_problem_ir_contract_and_edge_cases() {
     let path_edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)];
     let path_weights = [1.0_f64, 2.0, 0.5, 3.0, 1.5];
-    let path =
-        CsrGraph::<f64>::from_edges(6, &path_edges, Some(&path_weights), false, false).unwrap();
+    let path = Graph::<f64>::from_edges(6, &path_edges, Some(&path_weights), false, false).unwrap();
     let cfg = OrtmannSparseStressConfig::new()
         .with_num_pivots(3)
         .with_pivot_strategy(OrtmannPivotStrategy::MaxMinSp)
@@ -421,7 +419,7 @@ fn test_ortmann_sparse_problem_ir_contract_and_edge_cases() {
     assert_eq!(full_piv.pivots.len(), 6);
     assert!(full_piv.one_sided.is_empty());
 
-    let disc = CsrGraph::<f64>::from_edges(
+    let disc = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)],
         None,
@@ -439,7 +437,7 @@ fn test_ortmann_sparse_problem_ir_contract_and_edge_cases() {
     }
 
     for n in [0usize, 1, 4] {
-        let empty = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let empty = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let ep = build_ortmann_sparse_problem::<f64, f64>(&empty, OrtmannSparseStressConfig::new())
             .unwrap();
         assert_eq!(ep.num_nodes, n);

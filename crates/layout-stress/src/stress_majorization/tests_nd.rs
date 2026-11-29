@@ -1,10 +1,10 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, LayoutNd, Scalar, SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, LayoutNd, Scalar, SolverStatus,
 };
 
 use super::{StressMajorizationConfig, StressMajorizationSolver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -18,7 +18,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_nd_layout<S: Scalar>(n: usize, dims: usize, scale: f64, seed: u64) -> LayoutNd<S> {
@@ -123,14 +123,14 @@ fn test_stress_majorization_nd_edge_cases_and_degenerate_geometries() {
     let cfg = StressMajorizationConfig::default();
 
     // n=0 and n=1
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 =
         StressMajorizationSolver::<LayoutNd<f64>>::from_graph(&empty, cfg.clone()).unwrap();
     let mut l0 = LayoutNd::<f64>::zeros(0, 3).unwrap();
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
     assert_eq!(s0.compute_stress(&l0).unwrap(), 0.0);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 =
         StressMajorizationSolver::<LayoutNd<f64>>::from_graph(&single, cfg.clone()).unwrap();
     let mut l1 = LayoutNd::from_flat(1, 3, &[3.0, -4.0, 5.0]).unwrap();
@@ -138,7 +138,7 @@ fn test_stress_majorization_nd_edge_cases_and_degenerate_geometries() {
     assert_eq!(l1.coords(), &[3.0, -4.0, 5.0]);
 
     // Edgeless graph (n=4, dims=3)
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let mut se =
         StressMajorizationSolver::<LayoutNd<f64>>::from_graph(&edgeless, cfg.clone()).unwrap();
     let mut le = seeded_nd_layout::<f64>(4, 3, 1.0, 7);
@@ -147,7 +147,7 @@ fn test_stress_majorization_nd_edge_cases_and_degenerate_geometries() {
     assert_eq!(le.coords(), le_orig.coords());
 
     // Disconnected graph + isolated vertex
-    let disc = CsrGraph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(5, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let mut s_disc =
         StressMajorizationSolver::<LayoutNd<f64>>::from_graph(&disc, cfg.clone()).unwrap();
     let mut l_disc = LayoutNd::from_flat(
@@ -167,7 +167,7 @@ fn test_stress_majorization_nd_edge_cases_and_degenerate_geometries() {
     assert_eq!(l_disc.node(4).unwrap(), &[-3.0, 2.0, 7.0]);
 
     // Coincident points in 3D remain finite
-    let g3 = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g3 = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut s_coin =
         StressMajorizationSolver::<LayoutNd<f64>>::from_graph(&g3, cfg.clone()).unwrap();
     let mut l_coin = LayoutNd::<f64>::zeros(3, 3).unwrap();

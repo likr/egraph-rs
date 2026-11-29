@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Layout3d, LayoutNd, Scalar,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, Scalar,
     SolverStatus,
 };
 
@@ -8,7 +8,7 @@ use crate::backend::{BarnesHut, Exact, ForceBackend};
 use super::solver::MAX_FA2_DISPLACEMENT;
 use super::{ForceAtlas2Config, ForceAtlas2Solver};
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -22,10 +22,10 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn barbell_graph(k: usize) -> CsrGraph<f64> {
+fn barbell_graph(k: usize) -> Graph<f64> {
     let n = 2 * k;
     let mut edges = Vec::new();
     for i in 0..k {
@@ -35,7 +35,7 @@ fn barbell_graph(k: usize) -> CsrGraph<f64> {
         }
     }
     edges.push(((k - 1) as u32, k as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout<S: Scalar>(n: usize, seed: u64) -> Layout2d<S> {
@@ -210,9 +210,9 @@ fn test_force_atlas2_3d_octree_vs_exact_and_nd_default_exact() {
     );
     assert!(matches!(err, Err(CoreError::InvalidInput(_))));
 
-    // LayoutNd defaults to Exact automatically and accepts unweighted CsrGraph<()>.
+    // LayoutNd defaults to Exact automatically and accepts unweighted Graph<()>.
     let unit_graph =
-        CsrGraph::<()>::from_unweighted_csr(graph.indptr(), graph.indices(), false, false).unwrap();
+        Graph::<()>::from_unweighted_csr(graph.indptr(), graph.indices(), false, false).unwrap();
     let mut l_nd = LayoutNd::<f32>::init(9, 4, 19, 2.0).unwrap();
     let mut s_nd = ForceAtlas2Solver::<LayoutNd<f32>>::new_unweighted(
         &unit_graph,
@@ -279,7 +279,7 @@ fn test_force_atlas2_step_vs_run_overlap_and_v6_contract() {
     assert_eq!(solver.status(), SolverStatus::Initialized);
 
     // Overflow to non-finite f32 transitions solver to Failed.
-    let edgeless = CsrGraph::<()>::from_unweighted_edges(2, &[], false, false).unwrap();
+    let edgeless = Graph::<()>::from_unweighted_edges(2, &[], false, false).unwrap();
     let mut overflow_solver = ForceAtlas2Solver::<Layout2d<f32>, Exact>::new_unweighted(
         &edgeless,
         ForceAtlas2Config::new()
@@ -297,14 +297,14 @@ fn test_force_atlas2_step_vs_run_overlap_and_v6_contract() {
 
 #[test]
 fn test_force_atlas2_ir_accessors_and_empty_singleton() {
-    let empty = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let empty = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let s_empty =
         ForceAtlas2Solver::<Layout2d<f64>>::new_unweighted(&empty, ForceAtlas2Config::new())
             .unwrap();
     assert_eq!(s_empty.edges(), (&[][..], &[][..], &[][..]));
     assert!(s_empty.masses().is_empty());
 
-    let single = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let single = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let s_single =
         ForceAtlas2Solver::<Layout2d<f64>>::new_unweighted(&single, ForceAtlas2Config::new())
             .unwrap();
@@ -312,7 +312,7 @@ fn test_force_atlas2_ir_accessors_and_empty_singleton() {
     assert_eq!(s_single.masses(), &[1.0]);
 
     let g =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(4, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
     let mut s = ForceAtlas2Solver::<Layout2d<f64>>::new(
         &g,
         ForceAtlas2Config::new()

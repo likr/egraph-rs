@@ -1,6 +1,6 @@
 use super::super::separation::dir_cpt_from_degree_counts;
 use super::*;
-use egraph_core::{CsrGraph, DeterministicRng, NodeExtents2d};
+use egraph_core::{DeterministicRng, Graph, NodeExtents2d};
 
 #[test]
 fn test_dc_cdm_hdm_dsc_separation_and_properties() {
@@ -124,7 +124,7 @@ fn test_degenerate_f32_and_error_cases() {
     let empty = Layout2d::<f64>::zeros(0);
     let empty_l: [u32; 0] = [];
     let empty_s: [f64; 0] = [];
-    let empty_g = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty_g = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
 
     assert_eq!(
         cq_kmeans(&empty, &empty_l, 5, 50, 42).unwrap(),

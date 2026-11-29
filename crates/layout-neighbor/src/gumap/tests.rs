@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, Scalar, SolverStatus,
+    CoreError, DeterministicRng, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_neighborhood::{
     DogVaradhanConfig, DogVaradhanLandmarks, KnnGraph, SparseProbabilities,
@@ -8,7 +8,7 @@ use egraph_neighborhood::{
 
 use super::{GuMapConfig, GuMapSolver};
 
-fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+fn barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for c in 0..2 {
@@ -20,10 +20,10 @@ fn barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push((0, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+fn grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -37,7 +37,7 @@ fn grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 fn seeded_layout<S: Scalar>(n: usize, scale: f64, seed: u64) -> Layout2d<S> {
@@ -180,7 +180,7 @@ fn test_gumap_edge_cases_and_validation_errors() {
     let cfg = GuMapConfig::default();
 
     // Empty and singleton graphs via from_graph_dog
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s_empty = GuMapSolver::<Layout2d<f64>>::from_graph_dog(
         &empty,
         16,
@@ -191,7 +191,7 @@ fn test_gumap_edge_cases_and_validation_errors() {
     let mut l_empty = Layout2d::<f64>::zeros(0);
     assert_eq!(s_empty.run(&mut l_empty).unwrap(), SolverStatus::Converged);
 
-    let single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s_single = GuMapSolver::<Layout2d<f64>>::from_graph_dog(
         &single,
         16,
@@ -315,7 +315,7 @@ fn test_gumap_from_landmarks_bit_exact_and_validation() {
         assert_eq!(l_dog.y()[i].to_bits(), l_lm.y()[i].to_bits());
     }
 
-    // Unweighted CsrGraph<()> works without requiring W: Scalar.
+    // Unweighted Graph<()> works without requiring W: Scalar.
     let mut edges = Vec::new();
     for r in 0..4 {
         for c in 0..4 {
@@ -328,7 +328,7 @@ fn test_gumap_from_landmarks_bit_exact_and_validation() {
             }
         }
     }
-    let unweighted = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let unweighted = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
     let mut s_unweighted =
         GuMapSolver::<Layout2d<f64>>::from_landmarks(&unweighted, &landmarks, 32, cfg.clone())
             .unwrap();
@@ -446,7 +446,7 @@ fn test_gumap_symmetric_negative_updates_both_endpoints_and_step_parity() {
     s_ir.step(&mut l_ir).unwrap();
     assert_eq!(s_ir.edges().0.as_ptr(), src_ptr);
 
-    let empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let s_empty = GuMapSolver::<Layout2d<f64>>::new(&empty, GuMapConfig::new()).unwrap();
     assert_eq!(s_empty.edges(), (&[][..], &[][..], &[][..]));
     assert!(s_empty.ab_params().0 > 0.0 && s_empty.ab_params().1 > 0.0);
@@ -464,7 +464,7 @@ fn test_gumap_unweighted_csr_unit_parity_with_f64() {
                 .chain((u / 4 < 3).then_some((u, u + 4)))
         })
         .collect();
-    let grid_unit = CsrGraph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let grid_unit = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
     let cfg = GuMapConfig::new().with_iterations(25).with_seed(42);
     let dog_cfg = DogVaradhanConfig::default();
 

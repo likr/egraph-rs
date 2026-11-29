@@ -37,7 +37,7 @@ fn test_sfc_config_validation_and_degenerate_inputs() {
     ));
 
     // Explicit resolution_order too small for N -> error.
-    let g5 = CsrGraph::<f64>::from_edges(5, &[(0, 1)], None, false, false).unwrap();
+    let g5 = Graph::<f64>::from_edges(5, &[(0, 1)], None, false, false).unwrap();
     let mut s_small = SfcLayout::<f64>::from_config(
         &g5,
         SfcConfig::new().with_resolution_order(Some(1)), // 4 cells < 5 nodes
@@ -48,20 +48,20 @@ fn test_sfc_config_validation_and_degenerate_inputs() {
     ));
 
     // N = 0 and N = 1.
-    let g0 = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g0 = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let mut s0 = SfcLayout::<f64>::new(&g0);
     let l0 = s0.generate().unwrap();
     assert_eq!(l0.len(), 0);
     assert!(s0.vertex_order().is_empty());
 
-    let g1 = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g1 = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     let mut s1 = SfcLayout::<f64>::new(&g1);
     let l1 = s1.generate().unwrap();
     assert_eq!(l1.len(), 1);
     assert_eq!(s1.vertex_order(), &[0]);
 
     // Edgeless graph (N = 10).
-    let g_edgeless = CsrGraph::<f64>::from_edges(10, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(10, &[], None, false, false).unwrap();
     let mut s_edgeless = SfcLayout::<f64>::new(&g_edgeless);
     let l_edgeless = s_edgeless.generate().unwrap();
     assert!(l_edgeless.is_all_finite());
@@ -88,7 +88,7 @@ fn test_sfc_hilbert_morton_zero_colocation_and_determinism() {
     edges.push((4, 5));
     weights.push(0.1);
     // N = 12 (nodes 10, 11 isolated).
-    let g = CsrGraph::from_edges(12, &edges, Some(&weights), false, false).unwrap();
+    let g = Graph::from_edges(12, &edges, Some(&weights), false, false).unwrap();
 
     for &curve in &[SfcCurveKind::Hilbert, SfcCurveKind::Morton] {
         let cfg = SfcConfig::new()
@@ -133,7 +133,7 @@ fn test_sfc_hilbert_morton_zero_colocation_and_determinism() {
     }
 
     // Directed graph with reciprocal edges and zero-weight edge.
-    let g_dir = CsrGraph::from_edges(
+    let g_dir = Graph::from_edges(
         6,
         &[(0, 1), (1, 0), (1, 2), (2, 0), (3, 4), (4, 5), (0, 3)],
         Some(&[1.0, 2.0, 1.5, 1.0, 2.0, 2.0, 0.0]),

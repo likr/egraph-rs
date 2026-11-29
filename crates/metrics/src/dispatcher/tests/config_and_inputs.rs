@@ -4,7 +4,7 @@ use crate::{
     prism_distortion, sampled_crossing_number, sampled_neighborhood_preservation_1hop,
     sampled_neighborhood_preservation_2hop,
 };
-use egraph_core::{CoreError, CsrGraph, Layout2d, ManifoldKind, ManifoldLayout2d, NodeExtents2d};
+use egraph_core::{CoreError, Graph, Layout2d, ManifoldKind, ManifoldLayout2d, NodeExtents2d};
 
 #[test]
 fn test_config_and_inputs_builders_feature_additive() {
@@ -84,7 +84,7 @@ fn test_config_and_inputs_builders_feature_additive() {
 
 #[test]
 fn test_np_sampling_config_independence_and_lazy_validation() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[
             (0, 1),
@@ -251,7 +251,7 @@ fn test_np_sampling_config_independence_and_lazy_validation() {
 
 #[test]
 fn test_prism_and_torus_dispatcher_separation() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         4,
         &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)],
         None,

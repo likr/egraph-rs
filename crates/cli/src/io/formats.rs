@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use egraph::prelude::{CoreError, CsrGraph, Layout2d};
+use egraph::prelude::{CoreError, Graph, Layout2d};
 use serde::Deserialize;
 
 use super::{CliError, CliResult};
@@ -65,13 +65,13 @@ fn node_id_key(value: &serde_json::Value) -> CliResult<String> {
 pub(super) fn parse_json_graph(
     content: &str,
     directed_override: Option<bool>,
-) -> CliResult<(CsrGraph<f64>, Option<Layout2d<f64>>)> {
+) -> CliResult<(Graph<f64>, Option<Layout2d<f64>>)> {
     let val: serde_json::Value = serde_json::from_str(content)?;
 
     if val.get("indptr").is_some() && val.get("indices").is_some() {
         let csr: CsrJsonInput = serde_json::from_value(val)?;
         let directed = directed_override.unwrap_or(csr.directed.unwrap_or(false));
-        let graph = CsrGraph::from_csr(
+        let graph = Graph::from_csr(
             &csr.indptr,
             &csr.indices,
             csr.weights.as_deref(),
@@ -94,7 +94,7 @@ pub(super) fn parse_json_graph(
         let edge_list: EdgeListJsonInput = serde_json::from_value(val)?;
         let directed = directed_override.unwrap_or(edge_list.directed.unwrap_or(false));
         let pairs: Vec<(u32, u32)> = edge_list.edges.into_iter().map(|[u, v]| (u, v)).collect();
-        let graph = CsrGraph::from_edges(
+        let graph = Graph::from_edges(
             edge_list.num_nodes,
             &pairs,
             edge_list.weights.as_deref(),
@@ -157,7 +157,7 @@ pub(super) fn parse_json_graph(
         } else {
             None
         };
-        let graph = CsrGraph::from_edges(num_nodes, &pairs, weight_slice, directed, true)?;
+        let graph = Graph::from_edges(num_nodes, &pairs, weight_slice, directed, true)?;
         let layout = if all_have_coords {
             Some(Layout2d::from_xy(xs, ys)?)
         } else {
@@ -172,8 +172,8 @@ pub(super) fn parse_json_graph(
     ))
 }
 
-/// Parses Matrix Market (`.mtx`) coordinate format into a [`CsrGraph<f64>`].
-pub fn parse_mtx_graph(content: &str, directed: bool) -> CliResult<CsrGraph<f64>> {
+/// Parses Matrix Market (`.mtx`) coordinate format into a [`Graph<f64>`].
+pub fn parse_mtx_graph(content: &str, directed: bool) -> CliResult<Graph<f64>> {
     let mut is_pattern = false;
     let mut header_seen = false;
     let mut dims: Option<(usize, usize, usize)> = None;
@@ -283,7 +283,7 @@ pub fn parse_mtx_graph(content: &str, directed: bool) -> CliResult<CsrGraph<f64>
         None
     };
 
-    Ok(CsrGraph::from_edges(
+    Ok(Graph::from_edges(
         num_nodes,
         &edges,
         weight_slice,

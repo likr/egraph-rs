@@ -1,7 +1,7 @@
 use std::any::Any;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, Layout2d, MetricSpace, NodeExtents2d, Scalar,
+    CoreError, CoreResult, EuclideanLayout, Graph, Layout2d, MetricSpace, NodeExtents2d, Scalar,
 };
 use egraph_metrics_cluster::{
     calinski_harabasz_score, class_density_measure, cq_hac, cq_kmeans, davies_bouldin_score,
@@ -69,7 +69,7 @@ fn eval_euclidean_separation_targets<E: EuclideanLayout + 'static, L: MetricSpac
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn evaluate_eval_baseline_targets<W, L: MetricSpace + 'static>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     space: &SpaceClass<'_, L::Scalar>,
     spatial_index: Option<&dyn NearestNeighborIndex>,

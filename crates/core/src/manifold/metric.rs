@@ -1,4 +1,4 @@
-use crate::csr::CsrGraph;
+use crate::csr::Graph;
 use crate::error::{CoreError, CoreResult};
 use crate::layout::Layout2d;
 use crate::scalar::Scalar;
@@ -216,7 +216,7 @@ impl<S: Scalar> ManifoldLayout2d<S> {
     /// and maximizing empty boundary gap width independently along both axes (Chen et al., 2020).
     ///
     /// Preserves [`ManifoldMetric`] (`scale`, `aspect`) and all pairwise geodesic distances.
-    pub fn torus_auto_pan<W>(&self, graph: &CsrGraph<W>) -> CoreResult<Self> {
+    pub fn torus_auto_pan<W>(&self, graph: &Graph<W>) -> CoreResult<Self> {
         if self.kind() != ManifoldKind::Torus2d {
             return Err(CoreError::unsupported(
                 "torus_auto_pan is only supported on Torus2d manifolds",

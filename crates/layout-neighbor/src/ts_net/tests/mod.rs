@@ -4,7 +4,7 @@ mod jacobi_and_lr;
 mod manifold;
 mod nd;
 
-use egraph_core::{CsrGraph, DeterministicRng, Layout2d, Scalar};
+use egraph_core::{DeterministicRng, Graph, Layout2d, Scalar};
 
 use super::TsNetStage;
 
@@ -31,7 +31,7 @@ pub(super) fn make_stages(s1: usize, s2: usize, s3: usize, lambda_r3: f64) -> Ve
     ]
 }
 
-pub(super) fn make_barbell_graph(clique_size: usize) -> CsrGraph<f64> {
+pub(super) fn make_barbell_graph(clique_size: usize) -> Graph<f64> {
     let n = 2 * clique_size;
     let mut edges = Vec::new();
     for c in 0..2 {
@@ -43,10 +43,10 @@ pub(super) fn make_barbell_graph(clique_size: usize) -> CsrGraph<f64> {
         }
     }
     edges.push((0, clique_size as u32));
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
-pub(super) fn make_grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
+pub(super) fn make_grid_graph(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -60,7 +60,7 @@ pub(super) fn make_grid_graph(rows: usize, cols: usize) -> CsrGraph<f64> {
             }
         }
     }
-    CsrGraph::from_edges(n, &edges, None, false, false).unwrap()
+    Graph::from_edges(n, &edges, None, false, false).unwrap()
 }
 
 pub(super) fn seeded_layout<S: Scalar>(n: usize, scale: f64, seed: u64) -> Layout2d<S> {
@@ -89,7 +89,7 @@ pub(super) fn rms_radius<S: Scalar>(layout: &Layout2d<S>) -> f64 {
 }
 
 pub(super) fn mean_edge_and_all_distances(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &Layout2d<f64>,
 ) -> (f64, f64) {
     let n = layout.len();

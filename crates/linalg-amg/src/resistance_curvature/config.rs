@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, ManifoldKind};
+use egraph_core::{CoreError, CoreResult, Graph, ManifoldKind};
 
 use crate::amg_pcg::AmgPcgConfig;
 
@@ -413,8 +413,8 @@ impl ResistanceCurvatureFlowResult {
         self.suggested_geometry.to_manifold_kind()
     }
 
-    /// Builds an undirected weighted `CsrGraph<f64>` storing the final edge lengths $l_e^*$.
-    pub fn to_length_graph(&self) -> CoreResult<CsrGraph<f64>> {
+    /// Builds an undirected weighted `Graph<f64>` storing the final edge lengths $l_e^*$.
+    pub fn to_length_graph(&self) -> CoreResult<Graph<f64>> {
         build_canonical_graph_f64(
             self.num_nodes,
             &self.edge_u,
@@ -423,8 +423,8 @@ impl ResistanceCurvatureFlowResult {
         )
     }
 
-    /// Builds an undirected weighted `CsrGraph<f64>` storing the final conductances $w_e^* = 1/l_e^*$.
-    pub fn to_conductance_graph(&self) -> CoreResult<CsrGraph<f64>> {
+    /// Builds an undirected weighted `Graph<f64>` storing the final conductances $w_e^* = 1/l_e^*$.
+    pub fn to_conductance_graph(&self) -> CoreResult<Graph<f64>> {
         build_canonical_graph_f64(
             self.num_nodes,
             &self.edge_u,
@@ -433,9 +433,9 @@ impl ResistanceCurvatureFlowResult {
         )
     }
 
-    /// Builds an undirected weighted `CsrGraph<f32>` storing the final edge lengths $l_e^*$
+    /// Builds an undirected weighted `Graph<f32>` storing the final edge lengths $l_e^*$
     /// (clamped to strictly positive finite `f32` values).
-    pub fn to_length_graph_f32(&self) -> CoreResult<CsrGraph<f32>> {
+    pub fn to_length_graph_f32(&self) -> CoreResult<Graph<f32>> {
         build_canonical_graph_f32(
             self.num_nodes,
             &self.edge_u,
@@ -444,9 +444,9 @@ impl ResistanceCurvatureFlowResult {
         )
     }
 
-    /// Builds an undirected weighted `CsrGraph<f32>` storing the final conductances $w_e^* = 1/l_e^*$
+    /// Builds an undirected weighted `Graph<f32>` storing the final conductances $w_e^* = 1/l_e^*$
     /// (clamped to strictly positive finite `f32` values).
-    pub fn to_conductance_graph_f32(&self) -> CoreResult<CsrGraph<f32>> {
+    pub fn to_conductance_graph_f32(&self) -> CoreResult<Graph<f32>> {
         build_canonical_graph_f32(
             self.num_nodes,
             &self.edge_u,

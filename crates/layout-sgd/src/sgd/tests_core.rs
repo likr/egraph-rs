@@ -1,6 +1,6 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, LayoutGenerator, ManifoldKind,
-    ManifoldLayout2d, SolverStatus,
+    CoreError, Graph, IterativeSolver, Layout2d, LayoutGenerator, ManifoldKind, ManifoldLayout2d,
+    SolverStatus,
 };
 use egraph_linalg::BfsWorkspace;
 use egraph_linalg_mds::KorenSpectral;
@@ -184,7 +184,7 @@ fn test_manifolds_all_three_domain_invariants_and_stress_reduction() {
 
     // 1. Hyperbolic Poincare disk on a 7-node binary tree.
     let tree_edges = [(0u32, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6)];
-    let tree = CsrGraph::<f64>::from_edges(7, &tree_edges, None, false, false).unwrap();
+    let tree = Graph::<f64>::from_edges(7, &tree_edges, None, false, false).unwrap();
     let mut tree_pairs = Vec::new();
     let mut bfs = BfsWorkspace::new(7);
     let mut row = vec![0.0_f64; 7];
@@ -235,7 +235,7 @@ fn test_manifolds_all_three_domain_invariants_and_stress_reduction() {
     assert!((rand_centered - rand_after).abs() < 1e-10);
 
     // 2. Spherical on a 6-node cycle (diameter 3 < pi).
-    let cyc = CsrGraph::<f64>::from_edges(
+    let cyc = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)],
         None,
@@ -339,7 +339,7 @@ fn test_full_weighted_directed_random_pair_and_omega_converge() {
     let g = grid_graph(3, 3);
     let sched = SgdScheduleConfig::default();
 
-    let wg = CsrGraph::<f64>::from_edges(
+    let wg = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (0, 2)],
         Some(&[1.0, 2.0, 10.0]),
@@ -356,7 +356,7 @@ fn test_full_weighted_directed_random_pair_and_omega_converge() {
         "expected weighted shortest-path distance 3.0 for (0,2), got {d02}"
     );
 
-    let dag = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
+    let dag = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, true, false).unwrap();
     let mut dag_solver = SgdSolver::<Layout2d<f64>>::full(&dag, sched.clone(), 7).unwrap();
     assert_eq!(dag_solver.num_springs(), 3);
     let mut dag_layout = circle_layout::<f64>(3, 0.5);

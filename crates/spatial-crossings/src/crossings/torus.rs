@@ -1,8 +1,6 @@
 use std::cmp::Ordering;
 
-use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar,
-};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, ManifoldKind, ManifoldLayout2d, Scalar};
 
 use super::TorusCrossing;
 use super::cross_pred::TorusExactPred;
@@ -216,7 +214,7 @@ fn build_torus_subsegments<S: Scalar>(
 /// Returns all piecewise Euclidean edge sub-segments in `[0, 1)^2` for `graph` under `layout`,
 /// respecting periodic wrap-around under physical torus extents `(Lx, Ly)`.
 pub fn torus_layout_edge_segments<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<Vec<[f64; 4]>> {
     let (lx, ly) = layout.torus_extents()?;
@@ -244,7 +242,7 @@ pub fn torus_layout_edge_segments<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
 /// Counts all crossing edge segment pairs for `graph` on a flat 2D torus layout
 /// (accepting `&TorusView<'_, S>` or `&ManifoldLayout2d<S>` of kind [`ManifoldKind::Torus2d`]).
 pub fn torus_crossing_number<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<usize> {
     let (lx, ly) = layout.torus_extents()?;
@@ -266,7 +264,7 @@ pub fn torus_crossing_number<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
 /// Finds all crossing edge segment pairs for `graph` laid out on a flat 2D torus
 /// (accepting `&TorusView<'_, S>` or `&ManifoldLayout2d<S>` of kind [`ManifoldKind::Torus2d`]).
 pub fn torus_crossing_edges<W, S: Scalar, L: TorusLayoutView<S> + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
 ) -> CoreResult<Vec<TorusCrossing>> {
     let edges = extract_csr_edges(graph);

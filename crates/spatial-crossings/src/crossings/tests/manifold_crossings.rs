@@ -1,7 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use egraph_core::{
-    CoreError, CsrGraph, DeterministicRng, ManifoldKind, ManifoldLayout2d, spherical_to_cartesian,
+    CoreError, DeterministicRng, Graph, ManifoldKind, ManifoldLayout2d, spherical_to_cartesian,
 };
 
 use super::super::{
@@ -169,7 +169,7 @@ fn brute_force_hyperbolic_crossings(
 #[test]
 fn test_spherical_crossings_oracle_and_degeneracies() {
     // Transverse crossing: equator arc vs meridian arc gives 1 crossing with right angle.
-    let g_cross = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g_cross = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let sph_cross = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Spherical,
         vec![0.0, 1.0, 0.5, 0.5],
@@ -183,7 +183,7 @@ fn test_spherical_crossings_oracle_and_degeneracies() {
     assert!(pairs[0].cos_sq < 1e-12);
 
     // Shared endpoints, antipodal endpoints, coplanar great circles, and coincident vertices.
-    let g_shared = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g_shared = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let sph_shared = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Spherical,
         vec![0.0, 0.5, 1.0],
@@ -219,7 +219,7 @@ fn test_spherical_crossings_oracle_and_degeneracies() {
                 edges.push((v, u));
             }
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
         let mut csr_edges = Vec::new();
         for u in 0..n {
             for &v in g.neighbors(u) {
@@ -247,7 +247,7 @@ fn test_spherical_crossings_oracle_and_degeneracies() {
 #[test]
 fn test_hyperbolic_crossings_oracle_lorentz_and_angles() {
     // Orthogonal diameters cross at origin with right angle.
-    let g_cross = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g_cross = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     let hyp = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::HyperbolicPoincare,
         vec![-0.5, 0.5, 0.0, 0.0],
@@ -287,7 +287,7 @@ fn test_hyperbolic_crossings_oracle_lorentz_and_angles() {
                 edges.push((v, u));
             }
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
         let mut csr_edges = Vec::new();
         for u in 0..n {
             for &v in g.neighbors(u) {
@@ -331,8 +331,8 @@ fn test_hyperbolic_crossings_oracle_lorentz_and_angles() {
     assert!(off_pairs[0].cos_sq < 1e-12);
 
     // Empty / singleton / edgeless boundary checks across all three manifolds.
-    let g_empty = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
-    let g_single = CsrGraph::<f64>::from_edges(1, &[], None, false, false).unwrap();
+    let g_empty = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let g_single = Graph::<f64>::from_edges(1, &[], None, false, false).unwrap();
     assert_eq!(
         spherical_crossing_number(
             &g_empty,
@@ -361,7 +361,7 @@ fn test_hyperbolic_crossings_oracle_lorentz_and_angles() {
 
 #[test]
 fn test_torus_manifold_layout_view_and_rectangular_aspect() {
-    let g = CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap();
     // Perpendicular diagonals on [0, 1)^2: (0.2, 0.2)->(0.6, 0.6) and (0.2, 0.6)->(0.6, 0.2).
     let mut tor = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
@@ -411,7 +411,7 @@ fn test_torus_manifold_layout_view_and_rectangular_aspect() {
 #[test]
 fn test_torus_periodic_boundary_dedup_and_sub_ulp_coverage() {
     let edges = [(0, 1), (2, 3)];
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
 
     // 1. Exact x-boundary crossing at (0.0, 0.5) must report 1 crossing, not 2.
     let tor_x = ManifoldLayout2d::<f64>::from_xy(

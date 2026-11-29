@@ -1,7 +1,7 @@
 use std::any::Any;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, Layout2d, Layout3d,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Graph, Layout2d, Layout3d,
     LayoutNd, LayoutStorage, ManifoldLayout2d, MetricSpace, Scalar,
 };
 use egraph_spatial_trees::{DynamicKdTree, NearestNeighborIndex, StaticKdTree};
@@ -27,7 +27,7 @@ pub(super) fn validate_metric_labels<L: LayoutStorage + ?Sized>(
 /// Validates that `graph` and `layout` have identical vertex counts and finite coordinates.
 #[inline]
 pub(super) fn validate_graph_layout<W, L: LayoutStorage + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     context: &'static str,
 ) -> CoreResult<()> {
@@ -46,7 +46,7 @@ pub(super) fn validate_graph_layout<W, L: LayoutStorage + ?Sized>(
 ///
 /// For undirected graphs, returns canonical pairs with `u < v`. For directed graphs,
 /// returns every stored `(u, v)` edge (ignoring self-loops).
-pub(super) fn extract_unique_edges<W>(graph: &CsrGraph<W>) -> Vec<(u32, u32)> {
+pub(super) fn extract_unique_edges<W>(graph: &Graph<W>) -> Vec<(u32, u32)> {
     let n = graph.num_nodes();
     let directed = graph.is_directed();
     let mut edges = Vec::with_capacity(graph.num_edges());

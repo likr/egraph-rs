@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, ManifoldKind, ManifoldLayout2d, RiemannianLayout, Scalar,
+    CoreError, Graph, IterativeSolver, ManifoldKind, ManifoldLayout2d, RiemannianLayout, Scalar,
     SolverStatus,
 };
 use egraph_neighborhood::SparseProbabilities;
@@ -20,7 +20,7 @@ fn init_manifold<S: Scalar>(kind: ManifoldKind, n: usize, seed: u64) -> Manifold
 }
 
 fn mean_geodesic_edge_and_all<S: Scalar>(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &ManifoldLayout2d<S>,
 ) -> (f64, f64) {
     let n = layout.len();
@@ -251,19 +251,19 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
 fn test_tsnet_manifold_edge_cases_and_errors() {
     let grid = make_grid_graph(3, 3);
     let cfg_ex = TsNetConfig::pure_2hop().with_stages(make_stages(4, 4, 4, 0.0));
-    let g0 = CsrGraph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
+    let g0 = Graph::<()>::from_unweighted_edges(0, &[], false, false).unwrap();
     let mut s0 =
         TsNetSolver::<ManifoldLayout2d<f64>>::from_graph_pure_2hop(&g0, cfg_ex.clone()).unwrap();
     let mut l0 = ManifoldLayout2d::<f64>::zeros(ManifoldKind::Spherical, 0);
     assert_eq!(s0.run(&mut l0).unwrap(), SolverStatus::Converged);
 
-    let g1 = CsrGraph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
+    let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let mut s1 =
         TsNetSolver::<ManifoldLayout2d<f64>>::from_graph_pure_2hop(&g1, cfg_ex.clone()).unwrap();
     let mut l1 = ManifoldLayout2d::from_xy(ManifoldKind::Torus2d, vec![0.3], vec![0.4]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
 
-    let g_coin = CsrGraph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
+    let g_coin = Graph::<()>::from_unweighted_edges(3, &[(0, 1), (1, 2)], false, false).unwrap();
     let mut s_coin =
         TsNetSolver::<ManifoldLayout2d<f64>>::from_graph_pure_2hop(&g_coin, cfg_ex.clone())
             .unwrap();

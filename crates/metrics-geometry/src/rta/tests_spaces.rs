@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
+    CoreError, CoreResult, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
     ManifoldLayout2d, MetricSpace,
 };
 
@@ -34,8 +34,8 @@ impl MetricSpace for CustomMetricLine {
 #[test]
 fn test_rta_2d_3d_nd_custom_metric_parity_and_unit_graph() {
     let edges: Vec<(u32, u32)> = (0..11).map(|i| (i, i + 1)).collect();
-    let g = CsrGraph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(12, &edges, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(12, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(12, &edges, false, false).unwrap();
     let l2 = Layout2d::<f64>::init(12, 42, 10.0).unwrap();
     let flat = l2.to_interleaved();
     let lnd = LayoutNd::from_flat(12, 2, &flat).unwrap();
@@ -91,7 +91,7 @@ fn test_rta_2d_3d_nd_custom_metric_parity_and_unit_graph() {
     assert!((ev_custom.rta - 1.0).abs() < 1e-12);
     assert!(ev_custom.is_exact);
 
-    let g32 = CsrGraph::<f32>::from_edges(12, &edges, None, false, false).unwrap();
+    let g32 = Graph::<f32>::from_edges(12, &edges, None, false, false).unwrap();
     let lnd32 =
         LayoutNd::from_flat(12, 2, &flat.iter().map(|&v| v as f32).collect::<Vec<_>>()).unwrap();
     let rta32 = landmark_stratified_rta(&g32, &lnd32, 4, 200, 1, 7).unwrap();
@@ -102,7 +102,7 @@ fn test_rta_2d_3d_nd_custom_metric_parity_and_unit_graph() {
 fn test_rta_multi_dims_exact_path_and_from_landmarks() {
     let n = 10usize;
     let edges: Vec<(u32, u32)> = (0..n as u32 - 1).map(|i| (i, i + 1)).collect();
-    let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     for dims in [1usize, 3, 4, 8, 10] {
         let mut coords = vec![0.0_f64; n * dims];
@@ -140,19 +140,19 @@ fn test_rta_multi_dims_exact_path_and_from_landmarks() {
 #[test]
 fn test_rta_spaces_boundaries_and_errors() {
     for n in [0usize, 1, 2] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let l = LayoutNd::<f64>::zeros(n, 3).unwrap();
         assert_eq!(landmark_stratified_rta(&g, &l, 2, 10, 1, 1).unwrap(), 0.0);
     }
 
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l4 = LayoutNd::<f64>::init(4, 3, 5, 1.0).unwrap();
     assert_eq!(
         landmark_stratified_rta(&g_edgeless, &l4, 2, 10, 1, 1).unwrap(),
         0.0
     );
 
-    let g4 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g4 = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let l_col = LayoutNd::<f64>::zeros(4, 4).unwrap();
     assert_eq!(
         landmark_stratified_rta(&g4, &l_col, 2, 10, 1, 1).unwrap(),
@@ -188,7 +188,7 @@ fn test_rta_spaces_boundaries_and_errors() {
 
 #[test]
 fn rta_manifold_all_kinds_and_collapsed() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
         None,
@@ -222,7 +222,7 @@ fn rta_manifold_all_kinds_and_collapsed() {
     let ev = landmark_stratified_rta_detail(&g, &lor, 2, 1000, 1, 1).unwrap();
     assert!((ev.rta - 1.0).abs() < 1e-12);
 
-    let g4 = CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let g4 = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
     let north_pole = ManifoldLayout2d::<f32>::from_xy(
         ManifoldKind::Spherical,
         vec![0.0, 1.0, 2.0, 3.0],

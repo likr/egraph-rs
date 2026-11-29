@@ -1,6 +1,6 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
-    Scalar, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d, Scalar,
+    SolverStatus,
 };
 
 use crate::graph_edges::{
@@ -40,8 +40,8 @@ pub struct GemSolver<S: Scalar = f64> {
 }
 
 impl<S: Scalar> GemSolver<S> {
-    /// Constructs a [`GemSolver`] from a [`CsrGraph`] and [`GemConfig`].
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: GemConfig) -> CoreResult<Self> {
+    /// Constructs a [`GemSolver`] from a [`Graph`] and [`GemConfig`].
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: GemConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_u, edges_v, edges_w, _) =
             extract_canonical_undirected_edges(graph, "GemSolver::graph_weights")?;
@@ -50,9 +50,9 @@ impl<S: Scalar> GemSolver<S> {
         Self::from_undirected_adj(n, adj_indptr, adj_indices, adj_weights, config)
     }
 
-    /// Constructs a [`GemSolver`] from an unweighted [`CsrGraph<W>`] (or ignoring stored edge
+    /// Constructs a [`GemSolver`] from an unweighted [`Graph<W>`] (or ignoring stored edge
     /// weights) without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &CsrGraph<W>, config: GemConfig) -> CoreResult<Self> {
+    pub fn new_unweighted<W>(graph: &Graph<W>, config: GemConfig) -> CoreResult<Self> {
         config.validate()?;
         let (n, edges_u, edges_v, edges_w, _) =
             extract_canonical_undirected_unweighted_edges(graph)?;

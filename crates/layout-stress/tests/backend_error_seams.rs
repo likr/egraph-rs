@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
 };
 #[cfg(feature = "baselines")]
 use egraph_core::{Layout3d, LayoutNd, LayoutStorage, RepulsionBackend};
@@ -131,8 +131,8 @@ impl<L: RiemannianLayout + ?Sized> StressMajorizationStrategy<L> for FailingStre
     }
 }
 
-fn path4() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
+fn path4() -> Graph<f64> {
+    Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap()
 }
 
 #[cfg(feature = "baselines")]

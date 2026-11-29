@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, EuclideanLayout, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, EuclideanLayout, Graph, SolverStatus,
 };
 use egraph_neighborhood::{
     DogVaradhanConfig, DogVaradhanLandmarks, KnnGraph, Sparse12HopPairs, SparseProbabilities,
@@ -27,7 +27,7 @@ where
     B: IbUmapRepulsion<L>,
 {
     fn finish_from_pairs<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         pairs: Sparse12HopPairs,
         d1: Vec<f64>,
         d2: Vec<f64>,
@@ -69,11 +69,11 @@ where
         Self::from_fuzzy_set_with_backend(probs, Some(&degrees), config, backend)
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`] using default regularized DoG
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
     /// Varadhan parameters, [`DEFAULT_MAX_2HOP_PER_NODE`], and an explicit repulsion `backend`.
     #[inline]
     pub fn new_with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         config: IbUmapConfig,
         backend: B,
     ) -> CoreResult<Self> {
@@ -86,10 +86,10 @@ where
         )
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`], precomputed [`DogVaradhanLandmarks`],
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`], precomputed [`DogVaradhanLandmarks`],
     /// and an explicit repulsion `backend`.
     pub fn from_landmarks_with_backend<W>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         max_2hop_per_node: usize,
         config: IbUmapConfig,
@@ -120,11 +120,11 @@ where
         Self::finish_from_pairs(graph, pairs, d1, d2, config, backend)
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`CsrGraph`] using $O(|E|)$ 1+2-hop pair
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using $O(|E|)$ 1+2-hop pair
     /// sampling, regularized DoG Varadhan landmark ALT distances, and an explicit repulsion
     /// `backend`.
     pub fn from_graph_dog_with_backend<W: EdgeWeight>(
-        graph: &CsrGraph<W>,
+        graph: &Graph<W>,
         max_2hop_per_node: usize,
         dog_cfg: &DogVaradhanConfig,
         config: IbUmapConfig,

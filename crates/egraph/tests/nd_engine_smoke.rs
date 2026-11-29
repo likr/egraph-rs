@@ -2,9 +2,8 @@ use egraph::prelude::*;
 
 #[test]
 fn core_nd_layout_prelude_smoke() {
-    let graph =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
-            .expect("valid cycle");
+    let graph = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3), (3, 0)], None, false, false)
+        .expect("valid cycle");
     assert_eq!(graph.num_nodes(), 4);
     let mut layout = LayoutNd::<f64>::init(4, 3, 42, 1.0).expect("3d layout");
     layout.center_and_normalize_std().expect("normalize");
@@ -12,8 +11,8 @@ fn core_nd_layout_prelude_smoke() {
 }
 
 #[cfg(any(feature = "layout", feature = "edge-routing", feature = "metrics"))]
-fn grid_2x3() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(
+fn grid_2x3() -> Graph<f64> {
+    Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (3, 4), (4, 5), (0, 3), (1, 4), (2, 5)],
         None,

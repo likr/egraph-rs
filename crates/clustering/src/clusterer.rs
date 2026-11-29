@@ -1,7 +1,7 @@
 //! Unified clustering result and trait abstractions for graph community detection and
 //! feature-space clustering.
 
-use egraph_core::{CoreResult, CsrGraph, Scalar};
+use egraph_core::{CoreResult, Graph, Scalar};
 
 /// Unified result returned by [`CommunityDetector`] and [`Clusterer`].
 #[non_exhaustive]
@@ -75,33 +75,33 @@ impl ClusterResult {
     }
 }
 
-/// Graph community detection over an undirected [`CsrGraph`].
+/// Graph community detection over an undirected [`Graph`].
 ///
 /// Implemented by [`Louvain`](crate::Louvain), [`Leiden`](crate::Leiden),
 /// [`SpectralClustering`](crate::SpectralClustering), and
 /// [`LabelPropagation`](crate::LabelPropagation).
 pub trait CommunityDetector<W: Scalar = f64> {
-    /// Detects communities on an undirected [`CsrGraph`] and returns a unified [`ClusterResult`].
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult>;
+    /// Detects communities on an undirected [`Graph`] and returns a unified [`ClusterResult`].
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult>;
 }
 
 impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &T {
     #[inline]
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)
     }
 }
 
 impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &mut T {
     #[inline]
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)
     }
 }
 
 impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for Box<T> {
     #[inline]
-    fn detect(&self, graph: &CsrGraph<W>) -> CoreResult<ClusterResult> {
+    fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)
     }
 }
@@ -163,7 +163,7 @@ mod tests {
         LeidenConfig, Louvain, LouvainConfig, SpectralClustering, SpectralClusteringConfig,
     };
 
-    fn make_barbell_f64() -> CsrGraph<f64> {
+    fn make_barbell_f64() -> Graph<f64> {
         let mut edges = Vec::new();
         for i in 0..5u32 {
             for j in (i + 1)..5 {
@@ -172,7 +172,7 @@ mod tests {
             }
         }
         edges.push((4, 5));
-        CsrGraph::from_edges(10, &edges, None, false, false).unwrap()
+        Graph::from_edges(10, &edges, None, false, false).unwrap()
     }
 
     #[test]
@@ -196,7 +196,7 @@ mod tests {
         }
 
         // Verify &T, &mut T, and Box<T> blanket implementations plus into_labels().
-        fn run_detector<D: CommunityDetector<f64>>(det: D, g: &CsrGraph<f64>) -> ClusterResult {
+        fn run_detector<D: CommunityDetector<f64>>(det: D, g: &Graph<f64>) -> ClusterResult {
             det.detect(g).unwrap()
         }
 

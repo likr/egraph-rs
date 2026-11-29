@@ -1,7 +1,7 @@
 use super::*;
 use egraph_core::IterativeSolver;
 
-pub(super) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<()> {
+pub(super) fn grid_graph(rows: usize, cols: usize) -> Graph<()> {
     let n = rows * cols;
     let mut edges = Vec::new();
     for r in 0..rows {
@@ -15,7 +15,7 @@ pub(super) fn grid_graph(rows: usize, cols: usize) -> CsrGraph<()> {
             }
         }
     }
-    CsrGraph::from_unweighted_edges(n, &edges, false, false).unwrap()
+    Graph::from_unweighted_edges(n, &edges, false, false).unwrap()
 }
 
 #[test]
@@ -223,9 +223,9 @@ fn test_refiner_edge_cases_and_errors() {
     // Empty, singleton, 2-node, and edgeless graphs converge cleanly without panic.
     for n in [0usize, 1, 2, 4] {
         let g = if n == 2 {
-            CsrGraph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap()
+            Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap()
         } else {
-            CsrGraph::<()>::from_unweighted_edges(n, &[], false, false).unwrap()
+            Graph::<()>::from_unweighted_edges(n, &[], false, false).unwrap()
         };
         let mut r = SpatialIntruderRefiner::<f64>::new(&g, cfg.clone()).unwrap();
         let mut l = Layout2d::<f64>::zeros(n);

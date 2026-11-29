@@ -1,5 +1,5 @@
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    CoreError, CoreResult, DeterministicRng, Graph, Layout2d, Layout3d, LayoutNd, LayoutStorage,
     ManifoldKind, ManifoldLayout2d, MetricSpace,
 };
 
@@ -43,8 +43,8 @@ impl MetricSpace for CustomMetricCloud {
 #[test]
 fn test_stress_2d_3d_nd_custom_metric_parity_and_unit_graph() {
     let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)];
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
-    let g_unit = CsrGraph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g_unit = Graph::<()>::from_unweighted_edges(4, &edges, false, false).unwrap();
     let l2 = Layout2d::from_xy(vec![0.0, 1.0, 1.0, 0.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
     let flat = l2.to_interleaved();
     let lnd2 = LayoutNd::from_flat(4, 2, &flat).unwrap();
@@ -113,7 +113,7 @@ fn test_stress_2d_3d_nd_custom_metric_parity_and_unit_graph() {
 
     let flat32: Vec<f32> = flat.iter().map(|&v| v as f32).collect();
     let lnd32 = LayoutNd::from_flat(4, 2, &flat32).unwrap();
-    let g32 = CsrGraph::<f32>::from_edges(4, &edges, None, false, false).unwrap();
+    let g32 = Graph::<f32>::from_edges(4, &edges, None, false, false).unwrap();
     let d32 = scale_normalized_stress(&g32, &lnd32).unwrap();
     assert!((d32 - scale_normalized_stress(&g, &lnd2).unwrap()).abs() < 1e-6);
 }
@@ -121,7 +121,7 @@ fn test_stress_2d_3d_nd_custom_metric_parity_and_unit_graph() {
 #[test]
 fn test_stress_multi_dims_isometry_and_scale_invariance() {
     for dims in [1usize, 3, 4, 8, 10] {
-        let g = CsrGraph::<f64>::from_edges(
+        let g = Graph::<f64>::from_edges(
             12,
             &(0..11).map(|i| (i, i + 1)).collect::<Vec<_>>(),
             None,
@@ -150,15 +150,13 @@ fn test_stress_multi_dims_isometry_and_scale_invariance() {
     }
 
     let path =
-        CsrGraph::<f64>::from_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], None, false, false)
-            .unwrap();
+        Graph::<f64>::from_edges(5, &[(0, 1), (1, 2), (2, 3), (3, 4)], None, false, false).unwrap();
     let line = LayoutNd::from_flat(5, 1, &[0.0, 2.0, 4.0, 6.0, 8.0]).unwrap();
     let ev = scale_normalized_stress_detail(&path, &line).unwrap();
     assert!(ev.normalized_stress < 1e-12);
     assert!((ev.alpha_star - 0.5).abs() < 1e-12);
 
-    let tri =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let tri = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let tri3d = Layout3d::from_xyz(
         vec![1.0, 0.0, 0.0],
         vec![0.0, 1.0, 0.0],
@@ -171,7 +169,7 @@ fn test_stress_multi_dims_isometry_and_scale_invariance() {
 #[test]
 fn test_stress_spaces_boundaries_and_error_guards() {
     for n in [0usize, 1] {
-        let g = CsrGraph::<f64>::from_edges(n, &[], None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &[], None, false, false).unwrap();
         let l = LayoutNd::<f64>::zeros(n, 3).unwrap();
         assert_eq!(scale_normalized_stress(&g, &l).unwrap(), 0.0);
         assert_eq!(sampled_scale_normalized_stress(&g, &l, 4, 1).unwrap(), 0.0);
@@ -188,7 +186,7 @@ fn test_stress_spaces_boundaries_and_error_guards() {
         );
     }
 
-    let g_edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let g_edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l4 = LayoutNd::<f64>::init(4, 3, 5, 1.0).unwrap();
     assert_eq!(scale_normalized_stress(&g_edgeless, &l4).unwrap(), 0.0);
     assert_eq!(
@@ -196,7 +194,7 @@ fn test_stress_spaces_boundaries_and_error_guards() {
         0.0
     );
 
-    let g2 = CsrGraph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let g2 = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
     let l_col = LayoutNd::<f64>::zeros(2, 4).unwrap();
     assert_eq!(scale_normalized_stress(&g2, &l_col).unwrap(), 1.0);
     assert_eq!(
@@ -242,7 +240,7 @@ fn test_stress_spaces_boundaries_and_error_guards() {
     let mut rng = DeterministicRng::from_seed_u64(11);
     let coords32: Vec<f32> = (0..18).map(|_| rng.next_f64() as f32).collect();
     let l6_32 = LayoutNd::from_flat(6, 3, &coords32).unwrap();
-    let g6_32 = CsrGraph::<f32>::from_edges(
+    let g6_32 = Graph::<f32>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
         None,
@@ -257,7 +255,7 @@ fn test_stress_spaces_boundaries_and_error_guards() {
 
 #[test]
 fn geodesic_distortion_exact_and_no_alpha_rescaling() {
-    let g = CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], None, false, false).unwrap();
     let mut torus = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::Torus2d,
         vec![0.0, 0.25, 0.5],
@@ -277,7 +275,7 @@ fn geodesic_distortion_exact_and_no_alpha_rescaling() {
 #[test]
 fn geodesic_distortion_weighted_directed_and_edge_cases() {
     let gw =
-        CsrGraph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
+        Graph::<f64>::from_edges(3, &[(0, 1), (1, 2)], Some(&[2.0, 3.0]), false, false).unwrap();
     let mut lor = ManifoldLayout2d::<f64>::from_xy(
         ManifoldKind::HyperbolicLorentz,
         vec![0.0, 0.5, 1.5],
@@ -300,7 +298,7 @@ fn geodesic_distortion_weighted_directed_and_edge_cases() {
     let got_s = geodesic_distortion(&gw, &lor).unwrap();
     assert!((got_s - expected_s).abs() < 1e-12);
 
-    let gd = CsrGraph::<f64>::from_edges(
+    let gd = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2), (2, 0)],
         Some(&[1.0, 2.0, 4.0]),
@@ -322,18 +320,18 @@ fn geodesic_distortion_weighted_directed_and_edge_cases() {
     }
     assert!((got_dir - manual / 6.0).abs() < 1e-12);
 
-    let empty_g = CsrGraph::<f64>::from_edges(0, &[], None, false, false).unwrap();
+    let empty_g = Graph::<f64>::from_edges(0, &[], None, false, false).unwrap();
     let empty_l = ManifoldLayout2d::<f64>::zeros(ManifoldKind::HyperbolicPoincare, 0);
     assert_eq!(geodesic_distortion(&empty_g, &empty_l).unwrap(), 0.0);
 
-    let edgeless = CsrGraph::<f64>::from_edges(4, &[], None, false, false).unwrap();
+    let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l4 = ManifoldLayout2d::<f64>::init(ManifoldKind::Torus2d, 4, 1, 1.0).unwrap();
     assert_eq!(geodesic_distortion(&edgeless, &l4).unwrap(), 0.0);
 }
 
 #[test]
 fn sns_manifold_scale_invariance_and_all_kinds() {
-    let g = CsrGraph::<f64>::from_edges(
+    let g = Graph::<f64>::from_edges(
         5,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)],
         None,

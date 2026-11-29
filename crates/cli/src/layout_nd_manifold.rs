@@ -1,6 +1,6 @@
 use egraph::core::{
-    CoreError, CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd,
-    ManifoldKind, ManifoldLayout2d,
+    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd, ManifoldKind,
+    ManifoldLayout2d,
 };
 use egraph::layout::SgdScheduleConfig;
 use egraph::linalg::{Hde, PivotMds, RdMds, normalize_euclidean_layout};
@@ -14,7 +14,7 @@ use crate::layout_methods::{
 
 /// Builds an initial 3D [`Layout3d<f64>`] using the requested [`InitMethod`].
 pub fn build_initial_3d_layout(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: InitMethod,
     seed: u64,
 ) -> CliResult<Layout3d<f64>> {
@@ -42,7 +42,7 @@ pub fn build_initial_3d_layout(
 
 /// Builds an initial `dims`-dimensional [`LayoutNd<f64>`] using the requested [`InitMethod`].
 pub fn build_initial_nd_layout(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     init: InitMethod,
     dims: usize,
     seed: u64,
@@ -78,7 +78,7 @@ pub fn build_initial_nd_layout(
 
 /// Runs a 3D-compatible layout solver in-place on [`Layout3d<f64>`].
 pub fn run_layout_method_3d(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut Layout3d<f64>,
     method: LayoutMethod,
     seed: u64,
@@ -102,7 +102,7 @@ pub fn run_layout_method_3d(
 
 /// Runs an N-D-compatible layout solver in-place on [`LayoutNd<f64>`].
 pub fn run_layout_method_nd(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut LayoutNd<f64>,
     method: LayoutMethod,
     seed: u64,
@@ -128,7 +128,7 @@ pub fn run_layout_method_nd(
 
 /// Builds an initial [`ManifoldLayout2d<f64>`] with the requested manifold geometry and metric.
 pub fn build_initial_manifold_layout(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     kind: ManifoldKind,
     init: InitMethod,
     manifold_scale: f64,
@@ -169,7 +169,7 @@ pub fn build_initial_manifold_layout(
 
 /// Runs a 2D SGD solver across optional schedule windows (`reset_schedule` + `run_schedule_window`).
 pub fn run_sgd_with_windows_2d(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut Layout2d<f64>,
     method: LayoutMethod,
     seed: u64,
@@ -198,7 +198,7 @@ pub fn run_sgd_with_windows_2d(
 /// windows (`reset_schedule` + `run_schedule_window`) and final geodesic rescaling.
 #[allow(clippy::too_many_arguments)]
 pub fn run_layout_method_manifold(
-    graph: &CsrGraph<f64>,
+    graph: &Graph<f64>,
     layout: &mut ManifoldLayout2d<f64>,
     method: LayoutMethod,
     seed: u64,

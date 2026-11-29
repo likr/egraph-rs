@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph};
 use egraph_linalg::{BfsWorkspace, select_maxmin_sp_pivots};
 use egraph_neighborhood::DogVaradhanLandmarks;
 
@@ -120,7 +120,7 @@ fn validate_pacmap_external_landmarks(
 }
 
 pub(crate) fn build_pacmap_data<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &PacmapGraphConfig,
     ext_landmarks: Option<PacmapExternalLandmarks<'_>>,
 ) -> CoreResult<BuiltPacmapData> {
@@ -154,7 +154,7 @@ pub(crate) fn build_pacmap_data<W: EdgeWeight>(
         v1.push(v);
     }
     let (adj_indptr, adj_indices) = build_symmetric_csr_from_sorted_pairs(n, &u1, &v1);
-    let sym_graph = CsrGraph::<f64>::from_unweighted_csr(&adj_indptr, &adj_indices, false, false)?;
+    let sym_graph = Graph::<f64>::from_unweighted_csr(&adj_indptr, &adj_indices, false, false)?;
 
     let weighted_rows: Option<Vec<Vec<(f64, u32)>>> = if graph.is_weighted() {
         let mut rows = vec![Vec::new(); n];

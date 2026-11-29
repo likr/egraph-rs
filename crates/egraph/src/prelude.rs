@@ -1,10 +1,10 @@
 //! Curated foundational types, traits, solvers, and evaluators for `egraph`.
 
 pub use egraph_core::{
-    CoreError, CoreResult, CsrGraph, CsrGraphBuilder, EdgePolylines, EuclideanLayout,
-    IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd, LayoutStorage, LayoutTransform,
-    ManifoldKind, ManifoldLayout2d, ManifoldMetric, MetricSpace, NodeExtents2d, NodeShape2d,
-    PinMask, RepulsionBackend, RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, EdgePolylines, EuclideanLayout, Graph, GraphBuilder, IterativeSolver,
+    Layout2d, Layout3d, LayoutGenerator, LayoutNd, LayoutStorage, LayoutTransform, ManifoldKind,
+    ManifoldLayout2d, ManifoldMetric, MetricSpace, NodeExtents2d, NodeShape2d, PinMask,
+    RepulsionBackend, RiemannianLayout, SolverStatus,
 };
 
 #[cfg(feature = "spatial")]

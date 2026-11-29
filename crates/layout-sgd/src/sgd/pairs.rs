@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, Scalar};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, Scalar};
 
 use super::config::{SgdScheduleConfig, SparseBarrierConfig};
 use super::pair_buffer::{SgdPairKind, SgdPairRecord};
@@ -282,7 +282,7 @@ pub(super) fn validate_barrier_config(
 }
 
 pub(super) fn validate_graph_weights<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     ctx: &'static str,
 ) -> CoreResult<()> {
     if let Some(ws) = graph.weights() {

@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::symmetric_eigen_jacobi;
 
 use super::hde::HdeConfig;
 
-pub(super) fn validate_positive_weights<W: EdgeWeight>(graph: &CsrGraph<W>) -> CoreResult<()> {
+pub(super) fn validate_positive_weights<W: EdgeWeight>(graph: &Graph<W>) -> CoreResult<()> {
     if let Some(ws) = graph.weights() {
         for &w in ws {
             let wf = w.weight_to_f64();

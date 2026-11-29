@@ -1,7 +1,7 @@
 //! Pivoted Resolvent Heat-Geodesic Hybrid (`RHGH`) landmark distance computation via
 //! `AmgPcgSolver` and Spielman-Srivastava JL diagonal probes.
 
-use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng, Scalar};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar};
 // Keep AMG-PCG imports isolated on a dedicated line for clean downstream crate splitting.
 use egraph_linalg::{
     CsrMatrix, select_maxmin_sp_pivots, spectral_moment_stats, symmetric_normalized_laplacian,
@@ -280,7 +280,7 @@ fn compute_pivoted_rhgh_landmarks_core(
 /// and $O(|E|)$ topology-adaptive auto-$(\gamma, p)$ selection, returning the dedicated
 /// [`RhghLandmarks`] result alongside [`RhghLandmarkStats`].
 pub fn compute_pivoted_rhgh_landmarks_result<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &RhghLandmarkConfig,
 ) -> CoreResult<(RhghLandmarks, RhghLandmarkStats)> {
     config.validate()?;
@@ -365,7 +365,7 @@ pub fn compute_pivoted_rhgh_landmarks_result<W: Scalar>(
 /// resulting landmark table plugs directly into [`DogVaradhanLandmarks::alt_pair_distances`],
 /// `SgdSolver::sparse_barrier_from_landmarks`, and `SgdSolver::pacmap_graph_with_landmarks`.
 pub fn compute_pivoted_rhgh_landmarks<W: Scalar>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &RhghLandmarkConfig,
 ) -> CoreResult<(DogVaradhanLandmarks, RhghLandmarkStats)> {
     let (rhgh, stats) = compute_pivoted_rhgh_landmarks_result(graph, config)?;

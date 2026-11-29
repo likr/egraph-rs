@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use egraph_core::{CsrGraph, DeterministicRng, ManifoldKind, ManifoldLayout2d};
+use egraph_core::{DeterministicRng, Graph, ManifoldKind, ManifoldLayout2d};
 
 use super::super::double_double::{Dd, dd_div, two_prod};
 use super::super::torus_clip::TORUS_MAX;
@@ -14,8 +14,8 @@ use super::super::{
 };
 use super::helpers::{assert_torus_matches_oracle, assert_torus_pair_intersects};
 
-fn two_edge_graph() -> CsrGraph<f64> {
-    CsrGraph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap()
+fn two_edge_graph() -> Graph<f64> {
+    Graph::<f64>::from_edges(4, &[(0, 1), (2, 3)], None, false, false).unwrap()
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn test_exact_shifted_matrix_oracle_and_non_gap_intersection_invariant() {
                     edges.push((u.min(v), u.max(v)));
                 }
             }
-            let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+            let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
             let label = format!("precision_matrix_a{a_idx}_s{seed}");
             let got = assert_torus_matches_oracle(&label, &edges, &tor);
             assert_eq!(torus_crossing_number(&g, &tor).unwrap(), got.len());
@@ -419,7 +419,7 @@ fn test_extreme_vertical_normal_and_subnormal_torus_clipping_is_finite() {
 fn test_steep_normal_slope_clamp_preserves_sweep_parity_and_commutativity() {
     let edges = [(0, 1), (2, 3), (1, 4)];
     let rev_edges: Vec<(u32, u32)> = edges.iter().rev().map(|&(u, v)| (v, u)).collect();
-    let g = CsrGraph::<f64>::from_edges(5, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(5, &edges, None, false, false).unwrap();
     let half_eps = 0.5 * f64::EPSILON;
     let near_one = 1.0 - half_eps;
 
@@ -470,7 +470,7 @@ fn test_steep_deep_exponent_randomized_torus_matrix() {
                 edges.push((u.min(v), u.max(v)));
             }
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
         let lay = ManifoldLayout2d::<f64>::from_xy(ManifoldKind::Torus2d, xs, ys).unwrap();
         let got = assert_torus_matches_oracle("steep_deep", &edges, &lay);
         assert_eq!(torus_crossing_number(&g, &lay).unwrap(), got.len());

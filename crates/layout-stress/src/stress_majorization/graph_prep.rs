@@ -1,10 +1,10 @@
-use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 
 use super::config::StressMajorizationConfig;
 
 pub(super) fn apsp_from_weighted_graph<W: EdgeWeight>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &StressMajorizationConfig,
 ) -> CoreResult<(usize, Vec<f64>)> {
     config.validate()?;
@@ -46,7 +46,7 @@ pub(super) fn apsp_from_weighted_graph<W: EdgeWeight>(
 }
 
 pub(super) fn apsp_from_unweighted_graph<W>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     config: &StressMajorizationConfig,
 ) -> CoreResult<(usize, Vec<f64>)> {
     config.validate()?;

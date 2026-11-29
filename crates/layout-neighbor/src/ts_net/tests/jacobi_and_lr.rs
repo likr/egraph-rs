@@ -1,4 +1,4 @@
-use egraph_core::{CsrGraph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_neighborhood::{SparseProbabilities, SymmetrizationMode};
 
 use crate::backends::{BarnesHut, Exact, FitFft};
@@ -115,7 +115,7 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
 
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
     edges.extend([(6, 7), (7, 8), (8, 9)]);
-    let star_tail = CsrGraph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+    let star_tail = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
     let s_std =
         TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(&star_tail, cfg_auto.clone()).unwrap();
     let s_rn = TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(
@@ -142,7 +142,7 @@ fn test_jacobi_precondition_weights_regular_isolated_and_hub() {
     let reg_edges: Vec<(u32, u32)> = (0..n_reg as u32)
         .map(|i| (i, (i + 1) % (n_reg as u32)))
         .collect();
-    let cycle = CsrGraph::<f64>::from_edges(n_reg, &reg_edges, None, false, false).unwrap();
+    let cycle = Graph::<f64>::from_edges(n_reg, &reg_edges, None, false, false).unwrap();
     let cfg_on = TsNetConfig::pure_2hop();
     let s_reg_p2h =
         TsNetSolver::<Layout2d<f64>>::from_graph_pure_2hop(&cycle, cfg_on.clone()).unwrap();
@@ -158,8 +158,7 @@ fn test_jacobi_precondition_weights_regular_isolated_and_hub() {
         );
     }
 
-    let disc =
-        CsrGraph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
+    let disc = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 0)], None, false, false).unwrap();
     let s_disc =
         TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized(&disc, 0.0, None, cfg_on.clone())
             .unwrap();
@@ -171,7 +170,7 @@ fn test_jacobi_precondition_weights_regular_isolated_and_hub() {
 
     let n_star = 20usize;
     let star_edges: Vec<(u32, u32)> = (1..n_star as u32).map(|v| (0, v)).collect();
-    let star = CsrGraph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
+    let star = Graph::<f64>::from_edges(n_star, &star_edges, None, false, false).unwrap();
     let s_star =
         TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized(&star, 0.0, None, cfg_on.clone())
             .unwrap();
@@ -254,7 +253,7 @@ fn test_jacobi_precondition_prevents_hub_overshoot_and_512_grid_blowup() {
         edges.push((u, u + 1));
     }
     edges.push((1199, 601));
-    let barrel = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let barrel = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
     let make_init = || {
         let mut l = seeded_layout::<f64>(n, 0.5, 42);

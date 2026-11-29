@@ -1,7 +1,7 @@
 use std::any::Any;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, EuclideanLayout, EuclideanStorageRef, Layout2d, Layout3d,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Graph, Layout2d, Layout3d,
     LayoutNd, LayoutStorage, MetricSpace, Scalar,
 };
 use egraph_spatial_trees::{DynamicKdTree, NearestNeighborIndex, StaticKdTree};
@@ -11,7 +11,7 @@ use crate::proximity::exact_predicates::euclidean_diameter_2d_slices;
 /// Validates that `graph` and `layout` have identical vertex counts and finite coordinates.
 #[inline]
 pub(crate) fn validate_graph_layout<W, L: LayoutStorage + ?Sized>(
-    graph: &CsrGraph<W>,
+    graph: &Graph<W>,
     layout: &L,
     context: &'static str,
 ) -> CoreResult<()> {

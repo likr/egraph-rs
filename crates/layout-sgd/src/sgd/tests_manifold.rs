@@ -1,13 +1,13 @@
 use std::f64::consts::PI;
 
 use egraph_core::{
-    CoreError, CsrGraph, IterativeSolver, ManifoldKind, ManifoldLayout2d, SolverStatus,
+    CoreError, Graph, IterativeSolver, ManifoldKind, ManifoldLayout2d, SolverStatus,
 };
 
 use super::super::sgd::{Sgd2Config, Sgd2Solver, SgdScheduleConfig, SgdScheduleKind, SgdSolver};
 use super::test_support::{grid_graph, manifold_pair_stress};
 
-fn subdivided_icosahedron_csr() -> CsrGraph<f64> {
+fn subdivided_icosahedron_csr() -> Graph<f64> {
     let base_edges = [
         (0usize, 1),
         (0, 2),
@@ -93,7 +93,7 @@ fn subdivided_icosahedron_csr() -> CsrGraph<f64> {
     }
     edges.sort_unstable();
     edges.dedup();
-    CsrGraph::<f64>::from_edges(next_id, &edges, None, false, false).unwrap()
+    Graph::<f64>::from_edges(next_id, &edges, None, false, false).unwrap()
 }
 
 #[test]

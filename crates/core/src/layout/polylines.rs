@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::csr::CsrGraph;
+use crate::csr::Graph;
 use crate::error::{CoreError, CoreResult};
 use crate::geometry::{EuclideanLayout, EuclideanStorageMut, EuclideanStorageRef, LayoutStorage};
 use crate::scalar::Scalar;
@@ -141,7 +141,7 @@ impl<L: EuclideanLayout> EdgePolylines<L> {
     ///
     /// Uses `graph.edges()` (all `(u, v)` rows for directed graphs; canonical `u < v` pairs
     /// for undirected graphs).
-    pub fn straight_line_from_graph<W>(graph: &CsrGraph<W>, layout: &L) -> CoreResult<Self> {
+    pub fn straight_line_from_graph<W>(graph: &Graph<W>, layout: &L) -> CoreResult<Self> {
         if layout.len() != graph.num_nodes() {
             return Err(CoreError::dimension_mismatch(
                 graph.num_nodes(),

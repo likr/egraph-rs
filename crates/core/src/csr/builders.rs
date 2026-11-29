@@ -1,4 +1,4 @@
-use super::CsrGraph;
+use super::Graph;
 use crate::error::{CoreError, CoreResult};
 use crate::scalar::Scalar;
 
@@ -6,7 +6,7 @@ pub(super) fn sanitize_directed_unweighted_csr<W>(
     num_nodes: usize,
     indptr: &[u32],
     indices: &[u32],
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let mut out_indptr = Vec::with_capacity(num_nodes + 1);
     out_indptr.push(0u32);
     let mut out_indices = Vec::new();
@@ -27,7 +27,7 @@ pub(super) fn sanitize_directed_unweighted_csr<W>(
             .map_err(|_| CoreError::invalid_csr("edge count exceeds u32::MAX"))?;
         out_indptr.push(ptr);
     }
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: true,
         indptr: out_indptr,
@@ -41,7 +41,7 @@ pub(super) fn sanitize_directed_csr<W: Scalar>(
     indptr: &[u32],
     indices: &[u32],
     weights: Option<&[W]>,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let Some(w_src) = weights else {
         return sanitize_directed_unweighted_csr(num_nodes, indptr, indices);
     };
@@ -79,7 +79,7 @@ pub(super) fn sanitize_directed_csr<W: Scalar>(
         out_indptr.push(ptr);
     }
 
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: true,
         indptr: out_indptr,
@@ -92,7 +92,7 @@ pub(super) fn build_directed_unweighted_from_pairs<W>(
     num_nodes: usize,
     pairs: impl Iterator<Item = (u32, u32)>,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); num_nodes];
     for (u, v) in pairs {
         if u == v {
@@ -125,7 +125,7 @@ pub(super) fn build_directed_unweighted_from_pairs<W>(
         out_indptr.push(ptr);
     }
 
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: true,
         indptr: out_indptr,
@@ -139,7 +139,7 @@ pub(super) fn build_directed_from_pairs<W: Scalar>(
     pairs: impl Iterator<Item = (u32, u32, Option<W>)>,
     has_weights: bool,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     if !has_weights {
         return build_directed_unweighted_from_pairs(
             num_nodes,
@@ -188,7 +188,7 @@ pub(super) fn build_directed_from_pairs<W: Scalar>(
         out_indptr.push(ptr);
     }
 
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: true,
         indptr: out_indptr,
@@ -201,7 +201,7 @@ pub(super) fn build_undirected_unweighted_from_pairs<W>(
     num_nodes: usize,
     pairs: impl Iterator<Item = (u32, u32)>,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     let mut half_buckets: Vec<Vec<u32>> = vec![Vec::new(); num_nodes];
     for (u, v) in pairs {
         if u == v {
@@ -250,7 +250,7 @@ pub(super) fn build_undirected_unweighted_from_pairs<W>(
         }
     }
 
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: false,
         indptr: out_indptr,
@@ -264,7 +264,7 @@ pub(super) fn build_undirected_from_pairs<W: Scalar>(
     pairs: impl Iterator<Item = (u32, u32, Option<W>)>,
     has_weights: bool,
     sanitize: bool,
-) -> CoreResult<CsrGraph<W>> {
+) -> CoreResult<Graph<W>> {
     if !has_weights {
         return build_undirected_unweighted_from_pairs(
             num_nodes,
@@ -330,7 +330,7 @@ pub(super) fn build_undirected_from_pairs<W: Scalar>(
         }
     }
 
-    Ok(CsrGraph {
+    Ok(Graph {
         num_nodes,
         directed: false,
         indptr: out_indptr,

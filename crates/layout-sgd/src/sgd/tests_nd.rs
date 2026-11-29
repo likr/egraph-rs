@@ -1,5 +1,5 @@
 use egraph_core::{
-    CsrGraph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd, RiemannianLayout,
+    Graph, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd, RiemannianLayout,
     Scalar, SolverStatus,
 };
 use egraph_linalg_mds::KorenSpectral;
@@ -110,7 +110,7 @@ fn assert_nd_2d_matches_layout2d<S: ScalarBits>(
 
 pub(super) fn build_mode_pair<L: RiemannianLayout>(
     mode: usize,
-    g: &CsrGraph<f64>,
+    g: &Graph<f64>,
     landmarks: &DogVaradhanLandmarks,
     emb_flat: &[f64],
 ) -> (SgdSolver<L>, SgdSolver<L>, &'static str) {

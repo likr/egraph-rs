@@ -13,13 +13,13 @@ Add `egraph-rs` to your `Cargo.toml`:
 egraph-rs = "=6.0.0-beta.4"
 ```
 
-Then construct a zero-copy `CsrGraph`, initialize with `PivotMds`, run a cooperative `IterativeSolver`, and evaluate selective layout metrics:
+Then construct a zero-copy `Graph`, initialize with `PivotMds`, run a cooperative `IterativeSolver`, and evaluate selective layout metrics:
 
 ```rust
 use egraph::prelude::*;
 
 fn main() -> Result<(), CoreError> {
-    let graph = CsrGraph::<f64>::from_unweighted_edges(
+    let graph = Graph::<f64>::from_unweighted_edges(
         6,
         &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)],
         false,
@@ -54,7 +54,7 @@ For 3D (`Layout3d<f64>`), N-dimensional (`LayoutNd<f64>`), non-Euclidean manifol
 ```rust
 use egraph::prelude::*;
 
-fn run_3d_and_polylines(graph: &CsrGraph<f64>) -> Result<(), CoreError> {
+fn run_3d_and_polylines(graph: &Graph<f64>) -> Result<(), CoreError> {
     let mut layout_3d = Layout3d::<f64>::init(graph.num_nodes(), 42, 1.0)?;
     ForceAtlas2Solver::<Layout3d<f64>>::new(graph, ForceAtlas2Config::new())?
         .run(&mut layout_3d)?;

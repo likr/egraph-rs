@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CsrGraph, Layout2d};
+use egraph_core::{CoreError, Graph, Layout2d};
 use egraph_layout_sgd::{
     OrtmannSparseStressConfig, SgdScheduleConfig, SgdSolver, SparseBarrierConfig,
     StreamingNegativeConfig, build_ortmann_sparse_problem,
@@ -7,7 +7,7 @@ use egraph_neighborhood::DogVaradhanLandmarks;
 
 #[test]
 fn test_f32_tiny_distance_overflow_fails_fast_across_sgd_constructors() {
-    let g_path3 = CsrGraph::<f64>::from_edges(
+    let g_path3 = Graph::<f64>::from_edges(
         3,
         &[(0, 1), (1, 2)],
         Some(&[1e-25_f64, 1.0_f64]),
@@ -15,10 +15,8 @@ fn test_f32_tiny_distance_overflow_fails_fast_across_sgd_constructors() {
         false,
     )
     .unwrap();
-    let g_edge2 =
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-25_f64]), false, false).unwrap();
-    let g_dir2 =
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-25_f64]), true, false).unwrap();
+    let g_edge2 = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-25_f64]), false, false).unwrap();
+    let g_dir2 = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-25_f64]), true, false).unwrap();
 
     for g in [&g_path3, &g_edge2] {
         assert!(matches!(
@@ -90,9 +88,8 @@ fn test_f32_tiny_distance_overflow_fails_fast_across_sgd_constructors() {
 #[test]
 fn test_f64_tiny_distance_overflow_fails_fast_across_sgd_constructors() {
     let g_edge2 =
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-200_f64]), false, false).unwrap();
-    let g_dir2 =
-        CsrGraph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-200_f64]), true, false).unwrap();
+        Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-200_f64]), false, false).unwrap();
+    let g_dir2 = Graph::<f64>::from_edges(2, &[(0, 1)], Some(&[1e-200_f64]), true, false).unwrap();
 
     assert!(matches!(
         build_ortmann_sparse_problem::<f64, f64>(&g_edge2, OrtmannSparseStressConfig::default()),

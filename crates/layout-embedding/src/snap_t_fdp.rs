@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d,
     RiemannianLayout, SolverStatus,
 };
 
@@ -41,7 +41,7 @@ pub struct SnapTFdpSolver<L: RiemannianLayout = Layout2d<f64>> {
 
 impl<L: RiemannianLayout> SnapTFdpSolver<L> {
     /// Constructs a compact-memory `SnapTFdpSolver` from `graph` and `config`.
-    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: SnapTFdpConfig) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: SnapTFdpConfig) -> CoreResult<Self> {
         config.validate()?;
         validate_graph_weights(graph, "SnapTFdpSolver::new")?;
 

@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use egraph_core::{CsrGraph, DeterministicRng, ManifoldKind, ManifoldLayout2d};
+use egraph_core::{DeterministicRng, Graph, ManifoldKind, ManifoldLayout2d};
 
 use super::super::euclidean_geom::segments_geometrically_intersect;
 use super::super::geometry::Seg;
@@ -29,7 +29,7 @@ fn assert_segments_valid(segs: &[[f64; 4]], label: &str) {
 #[test]
 fn test_torus_boundary_corner_and_sub_ulp_reproducers() {
     let edges = [(0, 1), (2, 3)];
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
     let near_one = f64::from_bits(1.0_f64.to_bits() - 1);
 
     // REPRO1: corner-wrapping edge vs unrelated y-wrapping edge must report 0 crossings.
@@ -196,7 +196,7 @@ fn test_torus_planar_4x4_grid_with_diagonals() {
                 edges.push((u, diag));
             }
         }
-        let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
         assert_eq!(
             torus_crossing_number(&g, &layout).unwrap(),
             0,
@@ -255,7 +255,7 @@ fn test_torus_snapped_and_cornered_randomized_oracle() {
                     edges.push((u.min(v), u.max(v)));
                 }
             }
-            let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+            let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
             let got = assert_torus_matches_oracle(
                 &format!("snapped_oracle_a{aspect_idx}_s{seed}"),
                 &edges,
@@ -277,7 +277,7 @@ fn test_torus_snapped_and_cornered_randomized_oracle() {
 #[test]
 fn test_torus_sub_ulp_unclipped_copy_and_disjoint_neighbor_regression() {
     let edges = [(0, 1), (2, 3)];
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
     let eps = f64::EPSILON;
     let near_one = f64::from_bits(1.0_f64.to_bits() - 1);
 
@@ -365,7 +365,7 @@ fn test_torus_sub_ulp_unclipped_copy_and_disjoint_neighbor_regression() {
 #[test]
 fn test_torus_clipping_boundary_snap_and_sterbenz_reproducers() {
     let edges = [(0, 1), (2, 3)];
-    let g = CsrGraph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
+    let g = Graph::<f64>::from_edges(4, &edges, None, false, false).unwrap();
 
     // REPRO_R4_A_a0_s146: direct [0, TORUS_MAX]^2 clipping keeps endpoint-touching segments intersecting.
     let repro_a = ManifoldLayout2d::<f64>::from_xy(
@@ -475,7 +475,7 @@ fn test_torus_non_sub_ulp_randomized_intersecting_segments() {
                     edges.push((u.min(v), u.max(v)));
                 }
             }
-            let g = CsrGraph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+            let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
             let label = format!("non_sub_ulp_a{aspect_idx}_s{seed}");
             let got = assert_torus_matches_oracle(&label, &edges, &tor);
             assert_eq!(torus_crossing_number(&g, &tor).unwrap(), got.len());
