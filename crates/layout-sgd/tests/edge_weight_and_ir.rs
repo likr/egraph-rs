@@ -1,7 +1,8 @@
 use egraph_core::{CoreError, CsrGraph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_sgd::{
-    OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig, SgdScheduleConfig,
-    SgdSolver, SparseBarrierConfig, StreamingNegativeConfig, build_ortmann_sparse_problem,
+    OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig, Sgd2Config, Sgd2Solver,
+    SgdScheduleConfig, SgdSolver, SparseBarrierConfig, StreamingNegativeConfig,
+    build_ortmann_sparse_problem,
 };
 use egraph_linalg::BfsWorkspace;
 use egraph_neighborhood::DogVaradhanConfig;
@@ -298,4 +299,190 @@ fn ortmann_from_pivots_handles_disconnected_infinity_and_validation_errors() {
             ..
         })
     ));
+}
+
+#[test]
+fn ortmann_from_pivots_u32_u16_u8_multitile_and_large_pivot_count_match_f64_bit_for_bit() {
+    // 20x16 = 320 nodes (> TILE_V = 256) with h = 70 pivots (> 64) to exercise multi-tile
+    // transpose, O(1) skip mask, and O(1) prefix-count histogram LUT.
+    let g = make_grid_unit(20, 16);
+    let n = g.num_nodes();
+    let cfg = OrtmannSparseStressConfig::new()
+        .with_num_pivots(70)
+        .with_pivot_strategy(OrtmannPivotStrategy::MaxMinSp)
+        .with_iterations(12)
+        .with_seed(17);
+
+    let prob_build = build_ortmann_sparse_problem::<(), f64>(&g, cfg.clone()).unwrap();
+    let pivots = prob_build.pivots.clone();
+    let h = pivots.len();
+    assert_eq!(h, 70);
+
+    let mut bfs = BfsWorkspace::new(n);
+    let mut dists_u32 = vec![u32::MAX; h * n];
+    for (k, &p) in pivots.iter().enumerate() {
+        bfs.bfs_from_u32(&g, p as usize, &mut dists_u32[k * n..(k + 1) * n])
+            .unwrap();
+    }
+    let dists_u16: Vec<u16> = dists_u32
+        .iter()
+        .map(|&d| if d == u32::MAX { u16::MAX } else { d as u16 })
+        .collect();
+    let dists_u8: Vec<u8> = dists_u32
+        .iter()
+        .map(|&d| if d == u32::MAX { u8::MAX } else { d as u8 })
+        .collect();
+    let dists_f64: Vec<f64> = dists_u32
+        .iter()
+        .map(|&d| {
+            if d == u32::MAX {
+                f64::INFINITY
+            } else {
+                f64::from(d)
+            }
+        })
+        .collect();
+
+    let p_f64 =
+        OrtmannSparseProblem::<f64>::from_pivots(&g, &pivots, &dists_f64, cfg.clone()).unwrap();
+    let p_u32 =
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&g, &pivots, &dists_u32, cfg.clone()).unwrap();
+    let p_u16 =
+        OrtmannSparseProblem::<f64>::from_pivots_u16(&g, &pivots, &dists_u16, cfg.clone()).unwrap();
+    let p_u8 =
+        OrtmannSparseProblem::<f64>::from_pivots_u8(&g, &pivots, &dists_u8, cfg.clone()).unwrap();
+
+    assert_eq!(p_f64, prob_build);
+    assert_eq!(p_u32, p_f64);
+    assert_eq!(p_u16, p_f64);
+    assert_eq!(p_u8, p_f64);
+
+    // SgdSolver::ortmann_sparse_stress_from_pivots_{u32,u16,u8} match f64 constructor bit-for-bit.
+    let mut s_f64 = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress_from_pivots(
+        &g,
+        &pivots,
+        &dists_f64,
+        cfg.clone(),
+    )
+    .unwrap();
+    let mut s_u32 = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress_from_pivots_u32(
+        &g,
+        &pivots,
+        &dists_u32,
+        cfg.clone(),
+    )
+    .unwrap();
+    let mut s_u16 = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress_from_pivots_u16(
+        &g,
+        &pivots,
+        &dists_u16,
+        cfg.clone(),
+    )
+    .unwrap();
+    let mut s_u8 = SgdSolver::<Layout2d<f64>>::ortmann_sparse_stress_from_pivots_u8(
+        &g, &pivots, &dists_u8, cfg,
+    )
+    .unwrap();
+    let mut l_f64 = Layout2d::<f64>::init(n, 31, 1.0).unwrap();
+    let mut l_u32 = l_f64.clone();
+    let mut l_u16 = l_f64.clone();
+    let mut l_u8 = l_f64.clone();
+    s_f64.run(&mut l_f64).unwrap();
+    s_u32.run(&mut l_u32).unwrap();
+    s_u16.run(&mut l_u16).unwrap();
+    s_u8.run(&mut l_u8).unwrap();
+    assert_eq!(l_f64, l_u32);
+    assert_eq!(l_f64, l_u16);
+    assert_eq!(l_f64, l_u8);
+}
+
+#[test]
+fn ortmann_from_pivots_beyond_lut_and_fractional_weighted_distances_match_oracle() {
+    // 1. Distances exceeding MAX_LUT_DIST (4096) exercise partition_point fallback cleanly.
+    let g =
+        CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+    let cfg = OrtmannSparseStressConfig::new().with_iterations(5);
+    let d_u32 = [0u32, 3000, 5000, 7000, 7000, 4000, 2000, 0];
+    let d_f64: Vec<f64> = d_u32.iter().map(|&d| f64::from(d)).collect();
+    let pu =
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&g, &[0, 3], &d_u32, cfg.clone()).unwrap();
+    let pf = OrtmannSparseProblem::<f64>::from_pivots(&g, &[0, 3], &d_f64, cfg.clone()).unwrap();
+    assert_eq!(pu, pf);
+    // R(0) = {0 (d=0), 1 (d=3000)}, R(3) = {2 (d=2000), 3 (d=0)}.
+    // Pair (0, 2) has d=5000 -> 2*0 <= 5000 (yes), 2*3000 = 6000 > 5000 (no) => count = 1.
+    let p02 = pf
+        .one_sided
+        .iter()
+        .find(|r| r.u == 0 && r.v == 2)
+        .expect("missing (0, 2) one-sided pair");
+    assert!((p02.w_vu - 1.0 / (5000.0 * 5000.0)).abs() < 1e-18);
+
+    // 2. Fractional weighted f64 distances bypass integer LUT cleanly.
+    let wg = CsrGraph::<f64>::from_edges(
+        4,
+        &[(0, 1), (1, 2), (2, 3)],
+        Some(&[1.25, 0.75, 1.5]),
+        false,
+        false,
+    )
+    .unwrap();
+    let d_frac = [0.0, 1.25, 2.0, 3.5, 3.5, 2.25, 1.5, 0.0];
+    let pw = OrtmannSparseProblem::<f64>::from_pivots(&wg, &[0, 3], &d_frac, cfg.clone()).unwrap();
+    // R(0) = {0 (0.0), 1 (1.25)}, R(3) = {2 (1.5), 3 (0.0)}.
+    // Pair (0, 2) has d=2.0 -> 2*0.0<=2.0 (yes), 2*1.25=2.5>2.0 (no) => count = 1.
+    let w02 = pw
+        .one_sided
+        .iter()
+        .find(|r| r.u == 0 && r.v == 2)
+        .expect("missing fractional (0, 2)");
+    assert!((w02.w_vu - 0.25).abs() < 1e-15);
+
+    // 3. Disconnected u32::MAX & u16::MAX & u8::MAX validation.
+    let disc = CsrGraph::<()>::from_unweighted_edges(4, &[(0, 1), (2, 3)], false, false).unwrap();
+    let disc_u8 = [0u8, 1, u8::MAX, u8::MAX, u8::MAX, u8::MAX, 0, 1];
+    let disc_u32 = [0u32, 1, u32::MAX, u32::MAX, u32::MAX, u32::MAX, 0, 1];
+    let p_du8 =
+        OrtmannSparseProblem::<f64>::from_pivots_u8(&disc, &[0, 2], &disc_u8, cfg.clone()).unwrap();
+    let p_du32 =
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&disc, &[0, 2], &disc_u32, cfg.clone())
+            .unwrap();
+    assert_eq!(p_du8, p_du32);
+
+    // Fail-fast on duplicate/oob/length mismatch for from_pivots_u32.
+    assert!(matches!(
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&disc, &[0, 0], &disc_u32, cfg.clone()),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&disc, &[0, 4], &disc_u32, cfg.clone()),
+        Err(CoreError::IndexOutOfBounds { .. })
+    ));
+    assert!(matches!(
+        OrtmannSparseProblem::<f64>::from_pivots_u32(&disc, &[0, 2], &disc_u32[..5], cfg),
+        Err(CoreError::DimensionMismatch { .. })
+    ));
+}
+
+#[test]
+fn sgd2_solver_accepts_unit_edge_weights() {
+    let g_unit = make_grid_unit(3, 3);
+    let g_f64 = make_grid_f64(3, 3);
+    let cfg = Sgd2Config::default().with_iterations(4).with_seed(13);
+
+    let mut s_unit = Sgd2Solver::<Layout2d<f64>>::new(&g_unit, cfg.clone()).unwrap();
+    let mut s_f64 = Sgd2Solver::<Layout2d<f64>>::new(&g_f64, cfg).unwrap();
+    let mut l_unit = Layout2d::<f64>::zeros(g_unit.num_nodes());
+    let mut l_f64 = Layout2d::<f64>::zeros(g_f64.num_nodes());
+    for i in 0..g_unit.num_nodes() {
+        let px = (i % 3) as f64;
+        let py = (i / 3) as f64;
+        l_unit.x_mut()[i] = px;
+        l_unit.y_mut()[i] = py;
+        l_f64.x_mut()[i] = px;
+        l_f64.y_mut()[i] = py;
+    }
+    s_unit.run(&mut l_unit).unwrap();
+    s_f64.run(&mut l_f64).unwrap();
+    assert_eq!(l_unit.x(), l_f64.x());
+    assert_eq!(l_unit.y(), l_f64.y());
 }

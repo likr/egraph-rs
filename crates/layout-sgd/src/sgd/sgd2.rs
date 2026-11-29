@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, CsrGraph, DeterministicRng, IterativeSolver, Layout2d, ManifoldKind,
-    RiemannianLayout, Scalar, SolverStatus, VisitStamp,
+    CoreError, CoreResult, CsrGraph, DeterministicRng, EdgeWeight, IterativeSolver, Layout2d,
+    ManifoldKind, RiemannianLayout, SolverStatus, VisitStamp,
 };
 
 use super::config::{SgdScheduleConfig, SgdScheduleKind};
@@ -52,7 +52,7 @@ pub struct Sgd2Solver<L: RiemannianLayout = Layout2d<f64>> {
 
 impl<L: RiemannianLayout + 'static> Sgd2Solver<L> {
     /// Constructs a preconditioned mini-batch stress SGD solver from `graph` and `config`.
-    pub fn new<W: Scalar>(graph: &CsrGraph<W>, config: Sgd2Config) -> CoreResult<Self> {
+    pub fn new<W: EdgeWeight>(graph: &CsrGraph<W>, config: Sgd2Config) -> CoreResult<Self> {
         config.validate()?;
         validate_graph_weights(graph, "Sgd2Solver::new")?;
         let n = graph.num_nodes();

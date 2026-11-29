@@ -348,16 +348,11 @@ pub(super) type CanonicalPositiveGraph = (CsrGraph<f64>, Vec<(u32, u32, f64)>);
 pub(super) fn extract_positive_canonical_edges<W: EdgeWeight>(
     graph: &CsrGraph<W>,
 ) -> Vec<(u32, u32, f64)> {
-    let raw_edges = extract_canonical_undirected_edges(graph);
-    let weighted = graph.is_weighted();
-    let mut positive_edges = Vec::with_capacity(raw_edges.len());
-    for (u, v, w) in raw_edges {
-        let w_pos = if weighted { w } else { 1.0 };
-        if w_pos.is_finite() && w_pos > 0.0 {
-            positive_edges.push((u, v, w_pos));
-        }
+    let mut raw_edges = extract_canonical_undirected_edges(graph);
+    if graph.is_weighted() {
+        raw_edges.retain(|&(_, _, w)| w.is_finite() && w > 0.0);
     }
-    positive_edges
+    raw_edges
 }
 
 pub(super) fn build_positive_canonical_csr<W: EdgeWeight>(

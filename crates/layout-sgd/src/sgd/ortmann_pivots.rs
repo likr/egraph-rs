@@ -1,5 +1,5 @@
 use egraph_core::{CoreError, CoreResult, CsrGraph, DeterministicRng};
-use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
+use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
 
 use super::graph_helpers::compute_mssp_dists;
 
@@ -206,5 +206,149 @@ pub(super) fn select_maxmin_random_sp_pivots(
         }
     }
 
+    Ok((pivots, piv_dists))
+}
+
+pub(super) fn select_kmeans_sp_pivots(
+    graph: &CsrGraph<f64>,
+    target_k: usize,
+    seed: u64,
+) -> CoreResult<(Vec<u32>, Vec<f64>)> {
+    let n = graph.num_nodes();
+    if target_k == 0 || n == 0 {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let mut pivots = if graph.is_weighted() {
+        select_weighted_maxmin_sp_pivots(graph, target_k, seed, 2)?
+    } else {
+        select_maxmin_sp_pivots(graph, target_k, seed, 2)?
+    };
+    let h = pivots.len();
+    let mut piv_dists = compute_mssp_dists(graph, &pivots)?;
+
+    if h < 2 || h >= n || h.saturating_mul(n) > 2_000_000 {
+        return Ok((pivots, piv_dists));
+    }
+
+    let mut max_finite = 0.0_f64;
+    for &d in &piv_dists {
+        if d.is_finite() {
+            max_finite = max_finite.max(d);
+        }
+    }
+    if max_finite <= 0.0 {
+        return Ok((pivots, piv_dists));
+    }
+    let fallback = 2.0 * max_finite;
+
+    let mut coords = vec![0.0_f64; n * h];
+    for j in 0..n {
+        for k in 0..h {
+            let d = piv_dists[k * n + j];
+            coords[j * h + k] = if d.is_finite() { d } else { fallback };
+        }
+    }
+
+    let mut assign = vec![0usize; n];
+    for j in 0..n {
+        let mut best_k = 0usize;
+        let mut best_d = f64::INFINITY;
+        for k in 0..h {
+            let d = piv_dists[k * n + j];
+            if d.is_finite() && d < best_d {
+                best_d = d;
+                best_k = k;
+            }
+        }
+        assign[j] = if best_d.is_finite() { best_k } else { j % h };
+    }
+
+    let mut centroids = vec![0.0_f64; h * h];
+    let mut counts = vec![0usize; h];
+    let mut new_pivots = vec![0u32; h];
+    let mut used = vec![false; n];
+
+    for round in 0..5 {
+        centroids.fill(0.0);
+        counts.fill(0);
+        for j in 0..n {
+            let c = assign[j];
+            counts[c] += 1;
+            let row_j = &coords[j * h..(j + 1) * h];
+            let row_c = &mut centroids[c * h..(c + 1) * h];
+            for d_idx in 0..h {
+                row_c[d_idx] += row_j[d_idx];
+            }
+        }
+        for c in 0..h {
+            let cnt = counts[c];
+            if cnt > 0 {
+                let inv = 1.0 / (cnt as f64);
+                let row_c = &mut centroids[c * h..(c + 1) * h];
+                for val in row_c.iter_mut() {
+                    *val *= inv;
+                }
+            } else {
+                let p = pivots[c] as usize;
+                centroids[c * h..(c + 1) * h].copy_from_slice(&coords[p * h..(p + 1) * h]);
+            }
+        }
+
+        if round > 0 {
+            for j in 0..n {
+                let row_j = &coords[j * h..(j + 1) * h];
+                let mut best_c = 0usize;
+                let mut best_sq = f64::INFINITY;
+                for c in 0..h {
+                    let row_c = &centroids[c * h..(c + 1) * h];
+                    let mut sq = 0.0_f64;
+                    for d_idx in 0..h {
+                        let diff = row_j[d_idx] - row_c[d_idx];
+                        sq += diff * diff;
+                    }
+                    if sq < best_sq {
+                        best_sq = sq;
+                        best_c = c;
+                    }
+                }
+                assign[j] = best_c;
+            }
+        }
+
+        used.fill(false);
+        for c in 0..h {
+            let row_c = &centroids[c * h..(c + 1) * h];
+            let mut best_in_cluster: Option<(usize, f64)> = None;
+            let mut best_any: Option<(usize, f64)> = None;
+            for j in 0..n {
+                if used[j] {
+                    continue;
+                }
+                let row_j = &coords[j * h..(j + 1) * h];
+                let mut sq = 0.0_f64;
+                for d_idx in 0..h {
+                    let diff = row_j[d_idx] - row_c[d_idx];
+                    sq += diff * diff;
+                }
+                if assign[j] == c && best_in_cluster.is_none_or(|(_, bsq)| sq < bsq) {
+                    best_in_cluster = Some((j, sq));
+                }
+                if best_any.is_none_or(|(_, bsq)| sq < bsq) {
+                    best_any = Some((j, sq));
+                }
+            }
+            if let Some((best_j, _)) = best_in_cluster.or(best_any) {
+                used[best_j] = true;
+                new_pivots[c] = best_j as u32;
+            }
+        }
+
+        if new_pivots == pivots {
+            break;
+        }
+        pivots.copy_from_slice(&new_pivots);
+    }
+
+    piv_dists = compute_mssp_dists(graph, &pivots)?;
     Ok((pivots, piv_dists))
 }

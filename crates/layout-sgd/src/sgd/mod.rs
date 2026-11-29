@@ -5,6 +5,9 @@
 mod config;
 mod graph_helpers;
 mod ortmann;
+mod ortmann_build;
+mod ortmann_build_f64;
+mod ortmann_build_hop;
 mod ortmann_pivots;
 mod pair_buffer;
 mod pair_constructors;

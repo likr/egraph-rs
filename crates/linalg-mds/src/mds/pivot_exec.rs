@@ -1,0 +1,383 @@
+use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight, EuclideanLayout};
+use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
+
+use super::normalize::normalize_euclidean_layout;
+use super::pivot::{PivotMds, PivotMdsSource};
+use super::pivot_kernel::{
+    PivotMdsReport, mds_from_pivot_major_distances, mds_from_row_major_distances,
+};
+use super::storage::{set_storage_row, validate_distance_slice, zero_euclidean_layout};
+
+fn validate_pivot_major_dims(
+    has_explicit_pivots: bool,
+    slice_len: usize,
+    num_nodes: usize,
+    num_pivots: usize,
+    ctx: &'static str,
+) -> CoreResult<()> {
+    if has_explicit_pivots {
+        return Err(CoreError::invalid_input(format!(
+            "PivotMds::with_pivots cannot be combined with {ctx}"
+        )));
+    }
+    if num_pivots == 0 {
+        return Err(CoreError::invalid_input("num_pivots must be >= 1"));
+    }
+    let expected = num_pivots
+        .checked_mul(num_nodes)
+        .ok_or_else(|| CoreError::invalid_input("pivot_mds distance matrix size overflow"))?;
+    if slice_len != expected {
+        return Err(CoreError::dimension_mismatch(expected, slice_len, ctx));
+    }
+    Ok(())
+}
+
+impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
+    /// Writes the projected coordinates into an existing preallocated `layout` and returns the
+    /// accompanying [`PivotMdsReport`].
+    pub fn generate_into_with_report(&self, layout: &mut L) -> CoreResult<PivotMdsReport> {
+        let expected_nodes = self.num_nodes();
+        if layout.len() != expected_nodes {
+            return Err(CoreError::dimension_mismatch(
+                expected_nodes,
+                layout.len(),
+                "PivotMds::generate_into_with_report::num_nodes",
+            ));
+        }
+        let dims = layout.dims();
+        if dims == 0 {
+            return Err(CoreError::invalid_input("layout dims must be >= 1"));
+        }
+        if let Some(cfg_dims) = self.config.dims
+            && cfg_dims != dims
+        {
+            return Err(CoreError::dimension_mismatch(
+                cfg_dims,
+                dims,
+                "PivotMds::generate_into_with_report::dims",
+            ));
+        }
+        self.generate_into_layout_with_report(layout, dims)
+    }
+
+    pub(super) fn generate_into_layout(&self, layout: &mut L, dims: usize) -> CoreResult<()> {
+        let _ = self.generate_into_layout_with_report(layout, dims)?;
+        Ok(())
+    }
+
+    pub(super) fn generate_into_layout_with_report(
+        &self,
+        layout: &mut L,
+        dims: usize,
+    ) -> CoreResult<PivotMdsReport> {
+        self.validate_target_std()?;
+        let report = match self.source {
+            PivotMdsSource::Distances {
+                distances_nk,
+                num_nodes,
+                num_pivots,
+            } => {
+                if self.pivots.is_some() {
+                    return Err(CoreError::invalid_input(
+                        "PivotMds::with_pivots cannot be combined with from_distances",
+                    ));
+                }
+                if num_pivots == 0 {
+                    return Err(CoreError::invalid_input("num_pivots must be >= 1"));
+                }
+                let expected = num_nodes.checked_mul(num_pivots).ok_or_else(|| {
+                    CoreError::invalid_input("pivot_mds distance matrix size overflow")
+                })?;
+                if distances_nk.len() != expected {
+                    return Err(CoreError::dimension_mismatch(
+                        expected,
+                        distances_nk.len(),
+                        "PivotMds::from_distances::distances_nk",
+                    ));
+                }
+                validate_distance_slice(distances_nk, "PivotMds::from_distances::distances_nk")?;
+                if num_nodes > 1 {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    mds_from_row_major_distances(
+                        num_nodes,
+                        num_pivots,
+                        dims,
+                        |i, row_buf| {
+                            row_buf.copy_from_slice(
+                                &distances_nk[i * num_pivots..(i + 1) * num_pivots],
+                            );
+                        },
+                        |i, vals| set_storage_row(&mut storage, i, vals),
+                    )?
+                } else {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                }
+            }
+            PivotMdsSource::PivotDistances {
+                distances_kn,
+                num_nodes,
+                num_pivots,
+            } => {
+                validate_pivot_major_dims(
+                    self.pivots.is_some(),
+                    distances_kn.len(),
+                    num_nodes,
+                    num_pivots,
+                    "PivotMds::from_pivot_distances::pivot_distances_kn",
+                )?;
+                validate_distance_slice(
+                    distances_kn,
+                    "PivotMds::from_pivot_distances::pivot_distances_kn",
+                )?;
+                if num_nodes > 1 {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    mds_from_pivot_major_distances(
+                        num_nodes,
+                        num_pivots,
+                        dims,
+                        distances_kn,
+                        |d| d,
+                        |i, vals| set_storage_row(&mut storage, i, vals),
+                    )?
+                } else {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                }
+            }
+            PivotMdsSource::PivotDistancesU32 {
+                distances_kn,
+                num_nodes,
+                num_pivots,
+            } => {
+                validate_pivot_major_dims(
+                    self.pivots.is_some(),
+                    distances_kn.len(),
+                    num_nodes,
+                    num_pivots,
+                    "PivotMds::from_pivot_distances_u32::pivot_distances_kn",
+                )?;
+                if num_nodes > 1 {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    mds_from_pivot_major_distances(
+                        num_nodes,
+                        num_pivots,
+                        dims,
+                        distances_kn,
+                        |d| {
+                            if d == u32::MAX {
+                                f64::INFINITY
+                            } else {
+                                f64::from(d)
+                            }
+                        },
+                        |i, vals| set_storage_row(&mut storage, i, vals),
+                    )?
+                } else {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                }
+            }
+            PivotMdsSource::PivotDistancesU16 {
+                distances_kn,
+                num_nodes,
+                num_pivots,
+            } => {
+                validate_pivot_major_dims(
+                    self.pivots.is_some(),
+                    distances_kn.len(),
+                    num_nodes,
+                    num_pivots,
+                    "PivotMds::from_pivot_distances_u16::pivot_distances_kn",
+                )?;
+                if num_nodes > 1 {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    mds_from_pivot_major_distances(
+                        num_nodes,
+                        num_pivots,
+                        dims,
+                        distances_kn,
+                        |d| {
+                            if d == u16::MAX {
+                                f64::INFINITY
+                            } else {
+                                f64::from(d)
+                            }
+                        },
+                        |i, vals| set_storage_row(&mut storage, i, vals),
+                    )?
+                } else {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                }
+            }
+            PivotMdsSource::PivotDistancesU8 {
+                distances_kn,
+                num_nodes,
+                num_pivots,
+            } => {
+                validate_pivot_major_dims(
+                    self.pivots.is_some(),
+                    distances_kn.len(),
+                    num_nodes,
+                    num_pivots,
+                    "PivotMds::from_pivot_distances_u8::pivot_distances_kn",
+                )?;
+                if num_nodes > 1 {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    mds_from_pivot_major_distances(
+                        num_nodes,
+                        num_pivots,
+                        dims,
+                        distances_kn,
+                        |d| {
+                            if d == u8::MAX {
+                                f64::INFINITY
+                            } else {
+                                f64::from(d)
+                            }
+                        },
+                        |i, vals| set_storage_row(&mut storage, i, vals),
+                    )?
+                } else {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                }
+            }
+            PivotMdsSource::Graph(graph) => {
+                let n = graph.num_nodes();
+                let owned_pivots;
+                let pivots: &[u32] = match self.pivots {
+                    Some(piv) => {
+                        for &p in piv {
+                            if (p as usize) >= n {
+                                return Err(CoreError::index_out_of_bounds(
+                                    p as usize,
+                                    n,
+                                    "PivotMds::pivots",
+                                ));
+                            }
+                        }
+                        if n > 0 && piv.is_empty() {
+                            return Err(CoreError::invalid_input("pivots must not be empty"));
+                        }
+                        piv
+                    }
+                    None => {
+                        if self.config.num_pivots == 0 {
+                            return Err(CoreError::invalid_input("num_pivots must be >= 1"));
+                        }
+                        if n <= 1 {
+                            &[]
+                        } else {
+                            owned_pivots = select_maxmin_sp_pivots(
+                                graph,
+                                self.config.num_pivots,
+                                self.config.seed,
+                                self.config.min_degree,
+                            )?;
+                            &owned_pivots
+                        }
+                    }
+                };
+
+                if n <= 1 || pivots.len() < 2 {
+                    zero_euclidean_layout(layout);
+                    PivotMdsReport::trivial()
+                } else {
+                    self.compute_graph_with_pivots(graph, pivots, layout, dims)?
+                }
+            }
+        };
+
+        if let Some(t_std) = self.config.target_std {
+            normalize_euclidean_layout(layout, t_std, self.config.seed)?;
+        }
+        if layout.validate_finite().is_err() {
+            return Err(CoreError::numerical_breakdown(
+                "PivotMds projection overflowed output scalar",
+            ));
+        }
+        Ok(report)
+    }
+
+    fn compute_graph_with_pivots(
+        &self,
+        graph: &CsrGraph<W>,
+        pivots: &[u32],
+        layout: &mut L,
+        dims: usize,
+    ) -> CoreResult<PivotMdsReport> {
+        let n = graph.num_nodes();
+        let k = pivots.len();
+        let total = n
+            .checked_mul(k)
+            .ok_or_else(|| CoreError::invalid_input("pivot_mds distance matrix size overflow"))?;
+
+        if graph.is_weighted() {
+            let mut distances_kn = vec![f64::INFINITY; total];
+            let mut ws = DijkstraWorkspace::new(n);
+            for (col, &p) in pivots.iter().enumerate() {
+                ws.dijkstra_from(graph, p as usize, &mut distances_kn[col * n..(col + 1) * n])?;
+            }
+            let mut storage = layout.as_euclidean_storage_mut();
+            return mds_from_pivot_major_distances(
+                n,
+                k,
+                dims,
+                &distances_kn,
+                |d| d,
+                |i, vals| set_storage_row(&mut storage, i, vals),
+            );
+        }
+
+        let mut ws = BfsWorkspace::new(n);
+
+        if n <= u16::MAX as usize {
+            let mut dist_col = vec![u32::MAX; n];
+            let mut distances_kn = vec![u16::MAX; total];
+            for (col, &p) in pivots.iter().enumerate() {
+                ws.bfs_from_u32(graph, p as usize, &mut dist_col)?;
+                let dst = &mut distances_kn[col * n..(col + 1) * n];
+                for (out, &d) in dst.iter_mut().zip(dist_col.iter()) {
+                    *out = if d == u32::MAX { u16::MAX } else { d as u16 };
+                }
+            }
+            let mut storage = layout.as_euclidean_storage_mut();
+            mds_from_pivot_major_distances(
+                n,
+                k,
+                dims,
+                &distances_kn,
+                |d| {
+                    if d == u16::MAX {
+                        f64::INFINITY
+                    } else {
+                        f64::from(d)
+                    }
+                },
+                |i, vals| set_storage_row(&mut storage, i, vals),
+            )
+        } else {
+            let mut distances_kn = vec![u32::MAX; total];
+            for (col, &p) in pivots.iter().enumerate() {
+                ws.bfs_from_u32(graph, p as usize, &mut distances_kn[col * n..(col + 1) * n])?;
+            }
+            let mut storage = layout.as_euclidean_storage_mut();
+            mds_from_pivot_major_distances(
+                n,
+                k,
+                dims,
+                &distances_kn,
+                |d| {
+                    if d == u32::MAX {
+                        f64::INFINITY
+                    } else {
+                        f64::from(d)
+                    }
+                },
+                |i, vals| set_storage_row(&mut storage, i, vals),
+            )
+        }
+    }
+}

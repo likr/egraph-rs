@@ -222,4 +222,58 @@ impl<L: RiemannianLayout> SgdSolver<L> {
         )?;
         Self::ortmann_sparse_stress_from_problem(&problem, config)
     }
+
+    /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
+    /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u32` hop-distance slice
+    /// (`u32::MAX` denotes unreachable pairs), avoiding `f64` distance table expansion.
+    pub fn ortmann_sparse_stress_from_pivots_u32<W: EdgeWeight>(
+        graph: &CsrGraph<W>,
+        pivots: &[u32],
+        pivot_distances_kn: &[u32],
+        config: OrtmannSparseStressConfig,
+    ) -> CoreResult<Self> {
+        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u32(
+            graph,
+            pivots,
+            pivot_distances_kn,
+            config.clone(),
+        )?;
+        Self::ortmann_sparse_stress_from_problem(&problem, config)
+    }
+
+    /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
+    /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u16` hop-distance slice
+    /// (`u16::MAX` denotes unreachable pairs).
+    pub fn ortmann_sparse_stress_from_pivots_u16<W: EdgeWeight>(
+        graph: &CsrGraph<W>,
+        pivots: &[u32],
+        pivot_distances_kn: &[u16],
+        config: OrtmannSparseStressConfig,
+    ) -> CoreResult<Self> {
+        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u16(
+            graph,
+            pivots,
+            pivot_distances_kn,
+            config.clone(),
+        )?;
+        Self::ortmann_sparse_stress_from_problem(&problem, config)
+    }
+
+    /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver from preselected `pivots` and
+    /// a precomputed pivot-major `(pivots.len(), num_nodes)` `u8` hop-distance slice
+    /// (`u8::MAX` denotes unreachable pairs).
+    pub fn ortmann_sparse_stress_from_pivots_u8<W: EdgeWeight>(
+        graph: &CsrGraph<W>,
+        pivots: &[u32],
+        pivot_distances_kn: &[u8],
+        config: OrtmannSparseStressConfig,
+    ) -> CoreResult<Self> {
+        let problem = OrtmannSparseProblem::<L::Scalar>::from_pivots_u8(
+            graph,
+            pivots,
+            pivot_distances_kn,
+            config.clone(),
+        )?;
+        Self::ortmann_sparse_stress_from_problem(&problem, config)
+    }
 }

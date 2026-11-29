@@ -97,31 +97,40 @@ pub(super) fn set_storage_row<S: Scalar>(
 ) {
     match storage {
         EuclideanStorageMut::Soa2d { x, y } => {
-            if let Some(&v0) = vals.first() {
-                x[node] = S::from_f64(v0);
-            }
-            if let Some(&v1) = vals.get(1) {
-                y[node] = S::from_f64(v1);
-            }
+            x[node] = vals.first().copied().map_or(S::ZERO, S::from_f64);
+            y[node] = vals.get(1).copied().map_or(S::ZERO, S::from_f64);
         }
         EuclideanStorageMut::Soa3d { x, y, z } => {
-            if let Some(&v0) = vals.first() {
-                x[node] = S::from_f64(v0);
-            }
-            if let Some(&v1) = vals.get(1) {
-                y[node] = S::from_f64(v1);
-            }
-            if let Some(&v2) = vals.get(2) {
-                z[node] = S::from_f64(v2);
-            }
+            x[node] = vals.first().copied().map_or(S::ZERO, S::from_f64);
+            y[node] = vals.get(1).copied().map_or(S::ZERO, S::from_f64);
+            z[node] = vals.get(2).copied().map_or(S::ZERO, S::from_f64);
         }
         EuclideanStorageMut::FlatNd { coords, dims, .. } => {
             let d = *dims;
             let used = vals.len().min(d);
-            let dst_row = &mut coords[node * d..node * d + used];
-            for (dst, &src) in dst_row.iter_mut().zip(vals.iter()) {
+            let dst_row = &mut coords[node * d..(node + 1) * d];
+            for (dst, &src) in dst_row[..used].iter_mut().zip(vals.iter()) {
                 *dst = S::from_f64(src);
             }
+            dst_row[used..].fill(S::ZERO);
+        }
+    }
+}
+
+#[inline]
+pub(super) fn zero_euclidean_layout<L: EuclideanLayout>(layout: &mut L) {
+    match layout.as_euclidean_storage_mut() {
+        EuclideanStorageMut::Soa2d { x, y } => {
+            x.fill(L::Scalar::ZERO);
+            y.fill(L::Scalar::ZERO);
+        }
+        EuclideanStorageMut::Soa3d { x, y, z } => {
+            x.fill(L::Scalar::ZERO);
+            y.fill(L::Scalar::ZERO);
+            z.fill(L::Scalar::ZERO);
+        }
+        EuclideanStorageMut::FlatNd { coords, .. } => {
+            coords.fill(L::Scalar::ZERO);
         }
     }
 }

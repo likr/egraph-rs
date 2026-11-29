@@ -6,6 +6,6 @@ mod mds;
 
 pub use mds::{
     ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig, PivotMds,
-    PivotMdsConfig, RdMds, RdMdsConfig, normalize_euclidean_layout, normalize_layout_2d,
-    robust_normalize_euclidean_layout, robust_normalize_layout_2d,
+    PivotMdsConfig, PivotMdsReport, RdMds, RdMdsConfig, normalize_euclidean_layout,
+    normalize_layout_2d, robust_normalize_euclidean_layout, robust_normalize_layout_2d,
 };
