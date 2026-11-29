@@ -31,6 +31,7 @@ import {
   ExampleSgdOmega,
   ExampleSgdOrtmann,
   ExampleSgdOrtmann3d,
+  ExampleSgdRandomPair,
   ExampleSimmelianBackbone,
   ExampleSnapTFdp,
   ExampleSnapTFdp3d,
@@ -236,6 +237,7 @@ function App() {
 
               {/* Stress & Force-Directed */}
               <Route path="/sgd-full" element={<ExampleSgdFull />} />
+              <Route path="/sgd-random-pair" element={<ExampleSgdRandomPair />} />
               <Route path="/sgd-ortmann" element={<ExampleSgdOrtmann />} />
               <Route path="/sgd-omega" element={<ExampleSgdOmega />} />
               <Route path="/stress-majorization" element={<ExampleStressMajorization />} />

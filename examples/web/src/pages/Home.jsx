@@ -66,6 +66,14 @@ export const DEMO_CATEGORIES = [
         tags: ["Layout2d", "SgdSolver.full"],
       },
       {
+        to: "/sgd-random-pair",
+        title: "Random-Pair Stress SGD",
+        summary:
+          "Sparse shortest-path stress SGD combining 1-hop edges with uniformly sampled random node pairs.",
+        citation: CITATIONS.sgdRandomPair.short,
+        tags: ["Layout2d", "SgdSolver.randomPair"],
+      },
+      {
         to: "/sgd-ortmann",
         title: "Ortmann Sparse-Stress SGD",
         summary:
@@ -77,7 +85,7 @@ export const DEMO_CATEGORIES = [
         to: "/sgd-omega",
         title: "Omega Resistance-Distance SGD",
         summary:
-          "Stress optimization driven by effective resistance embeddings and sparse local neighborhoods.",
+          "Resistance-distance stress optimization over 1-hop edges and randomly sampled node pairs.",
         citation: CITATIONS.sgdOmega.short,
         tags: ["Layout2d", "SgdSolver.omega"],
       },

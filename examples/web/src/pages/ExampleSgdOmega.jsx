@@ -26,7 +26,7 @@ const SCHEDULE_OPTIONS = [
 export function ExampleSgdOmega() {
   const [dataset, setDataset] = useState("miserables");
   const [scheduleKind, setScheduleKind] = useState(SgdScheduleKind.Exponential);
-  const [kNeighbors, setKNeighbors] = useState(24);
+  const [randomPairsPerNode, setRandomPairsPerNode] = useState(24);
   const [seed, setSeed] = useState(1);
   const datasets = useMemo(() => getDatasetOptions(), []);
 
@@ -45,7 +45,7 @@ export function ExampleSgdOmega() {
       emb.free();
       const solver = SgdSolver.omega(loaded.graph, coords, effDim, {
         target: TargetKind.Layout2d,
-        k: Math.min(kNeighbors, Math.max(2, loaded.numNodes - 1)),
+        k: Math.min(randomPairsPerNode, Math.max(2, loaded.numNodes - 1)),
         minDist: 0.1,
         iterations: 100,
         kind: scheduleKind,
@@ -66,7 +66,7 @@ export function ExampleSgdOmega() {
         },
       };
     },
-    [dataset, kNeighbors, scheduleKind, seed],
+    [dataset, randomPairsPerNode, scheduleKind, seed],
   );
 
   const onAfterStep = useCallback(({ ctx, layout, scene }) => {
@@ -83,7 +83,7 @@ export function ExampleSgdOmega() {
     setupFn,
     onAfterStep,
     onCompleteMetrics,
-    deps: [dataset, kNeighbors, scheduleKind, seed],
+    deps: [dataset, randomPairsPerNode, scheduleKind, seed],
   });
 
   return (
@@ -124,7 +124,7 @@ export function ExampleSgdOmega() {
         </div>
         <div className="control-group">
           <label className="label is-small mb-1" htmlFor="sgd-k">
-            Omega k ({kNeighbors})
+            Random pairs / node ({randomPairsPerNode})
           </label>
           <input
             id="sgd-k"
@@ -132,8 +132,8 @@ export function ExampleSgdOmega() {
             min="8"
             max="48"
             step="4"
-            value={kNeighbors}
-            onChange={(e) => setKNeighbors(Number(e.target.value))}
+            value={randomPairsPerNode}
+            onChange={(e) => setRandomPairsPerNode(Number(e.target.value))}
           />
         </div>
       </DemoControls>

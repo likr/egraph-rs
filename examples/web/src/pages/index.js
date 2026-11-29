@@ -20,6 +20,7 @@ export { ExampleSgdFull } from "./ExampleSgdFull";
 export { ExampleSgdOmega } from "./ExampleSgdOmega";
 export { ExampleSgdOrtmann } from "./ExampleSgdOrtmann";
 export { ExampleSgdOrtmann3d } from "./ExampleSgdOrtmann3d";
+export { ExampleSgdRandomPair } from "./ExampleSgdRandomPair";
 export { ExampleSimmelianBackbone } from "./ExampleSimmelianBackbone";
 export { ExampleSnapTFdp } from "./ExampleSnapTFdp";
 export { ExampleSnapTFdp3d } from "./ExampleSnapTFdp3d";

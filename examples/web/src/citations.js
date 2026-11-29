@@ -30,6 +30,10 @@ export const CITATIONS = {
     short: "Zheng et al. (2019)",
     full: 'Zheng, J. X., Pawar, S., & Goodman, D. F. M. (2019). "Graph Drawing by Stochastic Gradient Descent." IEEE Transactions on Visualization and Computer Graphics, 25(9), 2738–2748.',
   },
+  sgdRandomPair: {
+    short: "Onoue (2026)",
+    full: 'Onoue, Y. (2026). "Graph Drawing Stress Model with Resistance Distances." IEEE Transactions on Visualization and Computer Graphics, 32(6), 4710–4719.',
+  },
   sgdOrtmann: {
     short: "Ortmann et al. (2016)",
     full: 'Ortmann, M., Klimenta, M., & Brandes, U. (2016). "A Sparse Stress Model." Graph Drawing and Network Visualization (GD 2016), LNCS 9801, 18–32.',

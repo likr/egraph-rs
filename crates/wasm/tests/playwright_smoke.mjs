@@ -270,13 +270,13 @@ try {
     `Expected N=5,000 runProgressive frame time <= 10 ms, got max=${browserBench.maxMs.toFixed(2)} ms`,
   );
 
-  // 3. Load built examples/web/dist/ SPA and verify all 32 single-feature demo routes render cleanly without errors
+  // 3. Load built examples/web/dist/ SPA and verify all 33 single-feature demo routes render cleanly without errors
   const routeGroups = [
     {
       selector: "[data-testid='graph-canvas']",
       routes: [
         "/tsnet", "/t-fdp", "/ib-umap", "/gumap", "/snap-t-fdp",
-        "/sgd-full", "/sgd-ortmann", "/sgd-omega", "/stress-majorization", "/kamada-kawai", "/force-atlas2",
+        "/sgd-full", "/sgd-random-pair", "/sgd-ortmann", "/sgd-omega", "/stress-majorization", "/kamada-kawai", "/force-atlas2",
         "/classical-mds", "/pivot-mds", "/hde", "/rd-mds", "/koren-spectral",
         "/prism-overlap-removal", "/forbid-overlap-removal", "/gtree-overlap-removal",
         "/edge-bundling", "/group-in-a-box", "/simmelian-backbone",
@@ -374,8 +374,8 @@ try {
   assert(!layout3dStatus.includes("Error:") && !layout3dStatus.includes("NaN"), `Interactive /pivot-mds-3d error: ${layout3dStatus}`);
   assert(!layout3dMetrics.includes("NaN") && layout3dMetrics.includes("NP2:"), `Invalid /pivot-mds-3d metrics: ${layout3dMetrics}`);
 
-  // 6. Verify /sgd-full, /group-in-a-box, /kamada-kawai, and /t-fdp paint cleanly after metrics complete
-  for (const checkRoute of ["/sgd-full", "/group-in-a-box", "/kamada-kawai", "/t-fdp"]) {
+  // 6. Verify /sgd-full, /sgd-random-pair, /sgd-omega, /group-in-a-box, /kamada-kawai, and /t-fdp paint cleanly after metrics complete
+  for (const checkRoute of ["/sgd-full", "/sgd-random-pair", "/sgd-omega", "/group-in-a-box", "/kamada-kawai", "/t-fdp"]) {
     await page.goto(`${baseUrl}${checkRoute}`, { waitUntil: "networkidle" });
     await page.waitForSelector(".metrics-bar", { timeout: 15000 });
     await page.waitForTimeout(150);
