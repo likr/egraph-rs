@@ -2,11 +2,9 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng};
 
 use crate::csr_matrix::CsrMatrix;
 
-use super::coefficients::{
-    CHEBYSHEV_TAIL_L1_TOL, compute_chebyshev_sqrt_filter_coefficients, effective_chebyshev_len,
-};
+use super::coefficients::{compute_chebyshev_sqrt_filter_coefficients, effective_chebyshev_len};
 use super::workspace::ChebyshevWorkspace;
-use super::workspace_kernels::{CHEBYSHEV_TILE_COLS, validate_csr_indices_in_bounds};
+use super::workspace_kernels::validate_csr_indices_in_bounds;
 
 impl ChebyshevWorkspace {
     /// Computes a Johnson-Lindenstrauss spectral embedding
@@ -129,6 +127,7 @@ impl ChebyshevWorkspace {
         inv_sqrt_deg: Option<&[f64]>,
         out: &mut [f64],
     ) -> CoreResult<()> {
+        self.validate()?;
         if jl_dim == 0 {
             return Err(CoreError::invalid_input("jl_dim must be >= 1"));
         }
@@ -158,7 +157,7 @@ impl ChebyshevWorkspace {
             return Ok(());
         }
         validate_csr_indices_in_bounds(mat)?;
-        let eff = effective_chebyshev_len(&coeffs_full, CHEBYSHEV_TAIL_L1_TOL);
+        let eff = effective_chebyshev_len(&coeffs_full, self.tail_l1_tol);
         let coeffs = &coeffs_full[..eff];
 
         let mut rng = DeterministicRng::from_seed_u64(seed);
@@ -171,13 +170,14 @@ impl ChebyshevWorkspace {
             };
         }
 
-        let max_tile_len = n * jl_dim.min(CHEBYSHEV_TILE_COLS);
+        let tile_cols = self.tile_cols;
+        let max_tile_len = n * jl_dim.min(tile_cols);
         self.ensure_len(max_tile_len);
         self.ensure_tile_out(max_tile_len, false);
 
         let c0 = coeffs[0];
-        for col_start in (0..jl_dim).step_by(CHEBYSHEV_TILE_COLS) {
-            let w = (jl_dim - col_start).min(CHEBYSHEV_TILE_COLS);
+        for col_start in (0..jl_dim).step_by(tile_cols) {
+            let w = (jl_dim - col_start).min(tile_cols);
             for row in 0..n {
                 let z_src = &out[row * jl_dim + col_start..row * jl_dim + col_start + w];
                 let prev_dst = &mut self.t_prev[row * w..row * w + w];
@@ -227,6 +227,7 @@ impl ChebyshevWorkspace {
         jl_dim: usize,
         seed: u64,
     ) -> CoreResult<(Vec<f64>, Option<Vec<f64>>)> {
+        self.validate()?;
         if jl_dim == 0 {
             return Err(CoreError::invalid_input("jl_dim must be >= 1"));
         }
@@ -245,18 +246,20 @@ impl ChebyshevWorkspace {
         }
         validate_csr_indices_in_bounds(l_tilde)?;
 
-        let eff_a = effective_chebyshev_len(&coeffs_a_full, CHEBYSHEV_TAIL_L1_TOL);
+        let eff_a = effective_chebyshev_len(&coeffs_a_full, self.tail_l1_tol);
         let coeffs_a = &coeffs_a_full[..eff_a];
+        let tail_l1_tol = self.tail_l1_tol;
         let coeffs_b_trimmed = coeffs_b_full.as_deref().map(|cb| {
-            let eff_b = effective_chebyshev_len(cb, CHEBYSHEV_TAIL_L1_TOL);
+            let eff_b = effective_chebyshev_len(cb, tail_l1_tol);
             &cb[..eff_b]
         });
 
         let mut norms_a = vec![0.0_f64; n];
         let mut norms_b = coeffs_b_trimmed.map(|_| vec![0.0_f64; n]);
 
+        let tile_cols = self.tile_cols;
         let max_tile_len = n
-            .checked_mul(jl_dim.min(CHEBYSHEV_TILE_COLS))
+            .checked_mul(jl_dim.min(tile_cols))
             .ok_or_else(|| CoreError::invalid_input("JL tile size overflow"))?;
         self.ensure_len(max_tile_len);
         self.ensure_tile_out(max_tile_len, coeffs_b_trimmed.is_some());
@@ -266,8 +269,8 @@ impl ChebyshevWorkspace {
         let ca0 = coeffs_a[0];
         let cb0_opt = coeffs_b_trimmed.map(|cb| cb[0]);
 
-        for col_start in (0..jl_dim).step_by(CHEBYSHEV_TILE_COLS) {
-            let w = (jl_dim - col_start).min(CHEBYSHEV_TILE_COLS);
+        for col_start in (0..jl_dim).step_by(tile_cols) {
+            let w = (jl_dim - col_start).min(tile_cols);
             let tile_len = n * w;
             if let Some(cb0) = cb0_opt {
                 for idx in 0..tile_len {

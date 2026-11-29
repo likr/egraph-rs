@@ -6,12 +6,13 @@ mod davidson;
 mod davidson_config;
 mod jacobi;
 mod lanczos;
+mod lanczos_config;
 mod laplacian_eigen;
 mod subspace;
 
 pub use davidson::{GeneralizedDavidsonEigen, smallest_sym_laplacian_eigenpairs_preconditioned};
 pub use jacobi::symmetric_eigen_jacobi;
-pub use lanczos::LanczosEigen;
+pub use lanczos_config::LanczosEigen;
 pub use laplacian_eigen::{
     EigenResult, smallest_eigenpairs_from_inverse_operator, smallest_sym_laplacian_eigenpairs,
     smallest_sym_laplacian_eigenpairs_with_config,
@@ -20,6 +21,8 @@ pub use subspace::SubspaceEigen;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_davidson;
 #[cfg(test)]

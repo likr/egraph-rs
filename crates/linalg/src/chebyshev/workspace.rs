@@ -2,22 +2,44 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::csr_matrix::CsrMatrix;
 
-use super::coefficients::{CHEBYSHEV_TAIL_L1_TOL, effective_chebyshev_len};
-use super::workspace_kernels::{CHEBYSHEV_TILE_COLS, validate_csr_indices_in_bounds};
+use super::coefficients::effective_chebyshev_len;
+use super::workspace_kernels::validate_csr_indices_in_bounds;
 
 /// Zero-allocation-per-call tiled workspace (`t_prev`, `t_curr`, `t_next`, and L2-resident
-/// 16-column cache-line tile accumulators) for fused Chebyshev SpMV / SpMM recurrences and JL embeddings.
-#[derive(Debug, Clone, Default)]
+/// column tile accumulators) for fused Chebyshev SpMV / SpMM recurrences and JL embeddings.
+#[derive(Debug, Clone)]
 pub struct ChebyshevWorkspace {
+    /// L1 tail truncation tolerance passed to [`effective_chebyshev_len`] (`>= 0.0`, default `1e-12`).
+    pub tail_l1_tol: f64,
+    /// Column tile width used during batched Chebyshev recurrences (`>= 1`, default `16`).
+    pub tile_cols: usize,
     pub(super) t_prev: Vec<f64>,
     pub(super) t_curr: Vec<f64>,
     pub(super) t_next: Vec<f64>,
     pub(super) out_a_tile: Vec<f64>,
     pub(super) out_b_tile: Vec<f64>,
+    pub(super) tail_acc: Vec<f64>,
+    pub(super) tail_nxt: Vec<f64>,
+}
+
+impl Default for ChebyshevWorkspace {
+    fn default() -> Self {
+        Self {
+            tail_l1_tol: 1e-12,
+            tile_cols: 16,
+            t_prev: Vec::new(),
+            t_curr: Vec::new(),
+            t_next: Vec::new(),
+            out_a_tile: Vec::new(),
+            out_b_tile: Vec::new(),
+            tail_acc: Vec::new(),
+            tail_nxt: Vec::new(),
+        }
+    }
 }
 
 impl ChebyshevWorkspace {
-    /// Creates an empty [`ChebyshevWorkspace`].
+    /// Creates an empty [`ChebyshevWorkspace`] with default tolerance and tile width.
     pub fn new() -> Self {
         Self::default()
     }
@@ -28,9 +50,70 @@ impl ChebyshevWorkspace {
             t_prev: vec![0.0; capacity],
             t_curr: vec![0.0; capacity],
             t_next: vec![0.0; capacity],
-            out_a_tile: Vec::new(),
-            out_b_tile: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    /// Returns the L1 tail truncation tolerance (`>= 0.0`).
+    #[inline]
+    pub fn tail_l1_tol(&self) -> f64 {
+        self.tail_l1_tol
+    }
+
+    /// Returns the column tile width (`>= 1`).
+    #[inline]
+    pub fn tile_cols(&self) -> usize {
+        self.tile_cols
+    }
+
+    /// Sets the L1 tail truncation tolerance.
+    pub fn with_tail_l1_tol(mut self, tail_l1_tol: f64) -> Self {
+        self.tail_l1_tol = tail_l1_tol;
+        self
+    }
+
+    /// Sets the column tile width.
+    pub fn with_tile_cols(mut self, tile_cols: usize) -> Self {
+        self.tile_cols = tile_cols;
+        self
+    }
+
+    /// Validates and sets `tail_l1_tol` (finite and `>= 0.0`), rolling back on error.
+    pub fn set_tail_l1_tol(&mut self, tail_l1_tol: f64) -> CoreResult<()> {
+        let prev = self.tail_l1_tol;
+        self.tail_l1_tol = tail_l1_tol;
+        if let Err(err) = self.validate() {
+            self.tail_l1_tol = prev;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Validates and sets `tile_cols` (`>= 1`), rolling back on error.
+    pub fn set_tile_cols(&mut self, tile_cols: usize) -> CoreResult<()> {
+        let prev = self.tile_cols;
+        self.tile_cols = tile_cols;
+        if let Err(err) = self.validate() {
+            self.tile_cols = prev;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Validates workspace configuration parameters.
+    pub fn validate(&self) -> CoreResult<()> {
+        if !self.tail_l1_tol.is_finite() {
+            return Err(CoreError::non_finite("ChebyshevWorkspace::tail_l1_tol"));
+        }
+        if self.tail_l1_tol < 0.0 {
+            return Err(CoreError::invalid_input(
+                "tail_l1_tol must be finite and >= 0.0",
+            ));
+        }
+        if self.tile_cols == 0 {
+            return Err(CoreError::invalid_input("tile_cols must be >= 1"));
+        }
+        Ok(())
     }
 
     #[inline]
@@ -82,7 +165,7 @@ impl ChebyshevWorkspace {
     }
 
     /// Evaluates two Chebyshev polynomials sharing the same pre-shifted matrix $\tilde{L}$ and
-    /// input matrix `v` in a single L2-cache-resident 8-column-tiled recurrence pass:
+    /// input matrix `v` in a single L2-cache-resident column-tiled recurrence pass:
     /// `out_a = sum_k coeffs_a[k] T_k(L_tilde) V` and optionally `out_b = sum_k coeffs_b[k] T_k(L_tilde) V`.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_batch_dual(
@@ -156,6 +239,7 @@ impl ChebyshevWorkspace {
         mut out_b: Option<&mut [f64]>,
         ncols: usize,
     ) -> CoreResult<()> {
+        self.validate()?;
         if coeffs_a.is_empty() {
             return Err(CoreError::invalid_input(
                 "Chebyshev coefficients must not be empty",
@@ -209,9 +293,9 @@ impl ChebyshevWorkspace {
         }
         validate_csr_indices_in_bounds(mat)?;
 
-        let eff_a = effective_chebyshev_len(coeffs_a, CHEBYSHEV_TAIL_L1_TOL);
+        let eff_a = effective_chebyshev_len(coeffs_a, self.tail_l1_tol);
         let coeffs_a = &coeffs_a[..eff_a];
-        let coeffs_b = coeffs_b.map(|cb| &cb[..effective_chebyshev_len(cb, CHEBYSHEV_TAIL_L1_TOL)]);
+        let coeffs_b = coeffs_b.map(|cb| &cb[..effective_chebyshev_len(cb, self.tail_l1_tol)]);
 
         let max_len = coeffs_a.len().max(coeffs_b.map_or(0, |b| b.len()));
         let ca0 = coeffs_a[0];
@@ -274,13 +358,13 @@ impl ChebyshevWorkspace {
             return Ok(());
         }
 
-        let max_tile_len = n * ncols.min(CHEBYSHEV_TILE_COLS);
+        let tile_cols = self.tile_cols;
+        let max_tile_len = n * ncols.min(tile_cols);
         self.ensure_len(max_tile_len);
         self.ensure_tile_out(max_tile_len, coeffs_b.is_some());
 
-        for col_start in (0..ncols).step_by(CHEBYSHEV_TILE_COLS) {
-            let w = (ncols - col_start).min(CHEBYSHEV_TILE_COLS);
-            let tile_len = n * w;
+        for col_start in (0..ncols).step_by(tile_cols) {
+            let w = (ncols - col_start).min(tile_cols);
 
             if let Some(cb0) = cb0_opt {
                 for row in 0..n {
@@ -321,7 +405,6 @@ impl ChebyshevWorkspace {
                         .copy_from_slice(ob_src);
                 }
             }
-            let _ = tile_len;
         }
         Ok(())
     }

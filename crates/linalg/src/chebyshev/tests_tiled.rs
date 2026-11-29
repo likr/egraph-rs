@@ -2,7 +2,6 @@ use egraph_core::Graph;
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
 
-use super::coefficients::CHEBYSHEV_TAIL_L1_TOL;
 use super::*;
 
 #[test]
@@ -152,8 +151,9 @@ fn test_tiled_apply_batch_dual_and_shifted_jl_norms() {
 
 #[test]
 fn test_effective_chebyshev_len_tail_truncation_and_16_col_tiling() {
+    let default_tol = ChebyshevWorkspace::default().tail_l1_tol();
     let coeffs_48 = compute_chebyshev_bandpass_coefficients(&[(1.0, 48.0)], 2.0, 75).unwrap();
-    let eff_48 = effective_chebyshev_len(&coeffs_48, CHEBYSHEV_TAIL_L1_TOL);
+    let eff_48 = effective_chebyshev_len(&coeffs_48, default_tol);
     assert!(
         eff_48 <= 55,
         "expected effective_chebyshev_len(exp(-48 L)) <= 55, got {eff_48}"
@@ -161,7 +161,7 @@ fn test_effective_chebyshev_len_tail_truncation_and_16_col_tiling() {
 
     let coeffs_sqrt_48 =
         compute_chebyshev_sqrt_filter_coefficients(&[(1.0, 48.0)], 2.0, 75).unwrap();
-    let eff_sqrt_48 = effective_chebyshev_len(&coeffs_sqrt_48, CHEBYSHEV_TAIL_L1_TOL);
+    let eff_sqrt_48 = effective_chebyshev_len(&coeffs_sqrt_48, default_tol);
     assert!(
         eff_sqrt_48 <= 40,
         "expected effective_chebyshev_len(sqrt(exp(-48 L))) <= 40, got {eff_sqrt_48}"

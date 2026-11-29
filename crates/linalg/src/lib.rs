@@ -30,12 +30,11 @@ pub use chebyshev::{
     project_psd_spectral_filter,
 };
 pub use csr_matrix::{
-    AnisotropicLaplacianConfig, AnisotropicLaplacianResult, CsrMatrix,
-    DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR, DEFAULT_SPECTRUM_LANCZOS_STEPS,
-    DEFAULT_SPECTRUM_POWER_ITERS, DEFAULT_SPECTRUM_SAFETY_FACTOR, LaplacianKind,
-    SpectralMomentStats, anisotropic_laplacian, combinatorial_laplacian,
-    estimate_lambda_max_operator, laplacian, random_walk_laplacian, shifted_normalized_laplacian,
-    spectral_moment_stats, symmetric_normalized_laplacian,
+    AnisotropicLaplacianConfig, AnisotropicLaplacianResult, CsrMatrix, LaplacianKind,
+    SpectralMomentStats, SpectrumEstimateConfig, anisotropic_laplacian, combinatorial_laplacian,
+    estimate_lambda_max_operator, estimate_lambda_max_operator_with_config, laplacian,
+    random_walk_laplacian, shifted_normalized_laplacian, spectral_moment_stats,
+    symmetric_normalized_laplacian,
 };
 pub use eigen::{
     EigenResult, GeneralizedDavidsonEigen, LanczosEigen, SubspaceEigen,

@@ -2,7 +2,7 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::operator::LinearOperator;
 
-use super::coefficients::{CHEBYSHEV_TAIL_L1_TOL, effective_chebyshev_len};
+use super::coefficients::effective_chebyshev_len;
 use super::workspace::ChebyshevWorkspace;
 
 impl ChebyshevWorkspace {
@@ -77,6 +77,7 @@ impl ChebyshevWorkspace {
         out: &mut [f64],
         ncols: usize,
     ) -> CoreResult<()> {
+        self.validate()?;
         if coeffs.is_empty() {
             return Err(CoreError::invalid_input(
                 "Chebyshev coefficients must not be empty",
@@ -104,7 +105,7 @@ impl ChebyshevWorkspace {
             return Ok(());
         }
 
-        let eff = effective_chebyshev_len(coeffs, CHEBYSHEV_TAIL_L1_TOL);
+        let eff = effective_chebyshev_len(coeffs, self.tail_l1_tol);
         let coeffs = &coeffs[..eff];
         let c0 = coeffs[0];
 

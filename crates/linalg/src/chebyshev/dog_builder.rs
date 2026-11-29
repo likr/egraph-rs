@@ -7,9 +7,9 @@ use super::coefficients::{
     adaptive_chebyshev_degree, build_dog_terms, compute_chebyshev_bandpass_coefficients,
     project_psd_spectral_filter,
 };
-use super::dog_kernel::{ChebyshevDogConfig, ChebyshevDogKernel};
+use super::dog_config::ChebyshevDogConfig;
+use super::dog_kernel::ChebyshevDogKernel;
 use super::workspace::ChebyshevWorkspace;
-use super::workspace_kernels::CHEBYSHEV_TILE_COLS;
 
 impl ChebyshevDogKernel {
     /// Builds a regularized DoG kernel from `graph` using Core-First MaxMin landmarks.
@@ -31,32 +31,7 @@ impl ChebyshevDogKernel {
         config: &ChebyshevDogConfig,
         explicit_landmarks: Option<&[u32]>,
     ) -> CoreResult<Self> {
-        if config.n_landmarks == 0 {
-            return Err(CoreError::invalid_input("n_landmarks must be >= 1"));
-        }
-        if config.jl_dim == 0 {
-            return Err(CoreError::invalid_input("jl_dim must be >= 1"));
-        }
-        if !config.eps_psd.is_finite() || config.eps_psd < 0.0 {
-            return Err(CoreError::invalid_input("eps_psd must be finite and >= 0"));
-        }
-        if !config.lambda_max.is_finite() || config.lambda_max <= 0.0 {
-            return Err(CoreError::invalid_input(
-                "lambda_max must be finite and > 0",
-            ));
-        }
-        if let Some(bf) = config.beta_floor
-            && (!bf.is_finite() || !(0.0..1.0).contains(&bf))
-        {
-            return Err(CoreError::invalid_input(
-                "beta_floor must be finite and in [0.0, 1.0)",
-            ));
-        }
-        if let Some(deg) = config.degree
-            && deg == 0
-        {
-            return Err(CoreError::invalid_input("degree must be >= 1"));
-        }
+        config.validate()?;
 
         let moment_stats = spectral_moment_stats(graph);
         let s = moment_stats.sigma_lambda;
@@ -95,6 +70,7 @@ impl ChebyshevDogKernel {
             let beta_auto = 1e-4;
             let beta_eff = config.beta_floor.unwrap_or(beta_auto);
             return Ok(Self {
+                config: config.clone(),
                 num_nodes: 0,
                 t1,
                 t2,
@@ -120,7 +96,9 @@ impl ChebyshevDogKernel {
             let beta_auto = 1e-4;
             let beta_eff = config.beta_floor.unwrap_or(beta_auto);
             let (l_sym, _) = symmetric_normalized_laplacian(graph);
-            let mut ws = ChebyshevWorkspace::with_capacity(config.jl_dim);
+            let mut ws = ChebyshevWorkspace::with_capacity(config.jl_dim)
+                .with_tail_l1_tol(config.tail_l1_tol)
+                .with_tile_cols(config.tile_cols);
             let jl_embedding = ws.compute_kernel_jl_embedding(
                 &l_sym,
                 &terms_psd,
@@ -135,6 +113,7 @@ impl ChebyshevDogKernel {
                 None => vec![0],
             };
             return Ok(Self {
+                config: config.clone(),
                 num_nodes: 1,
                 t1,
                 t2,
@@ -168,7 +147,9 @@ impl ChebyshevDogKernel {
         let l_tilde = l_sym.scale_and_shift(2.0 / config.lambda_max, -1.0)?;
 
         let n_probes = config.jl_dim.max(k_lm_actual);
-        let mut ws = ChebyshevWorkspace::with_capacity(n * n_probes.min(CHEBYSHEV_TILE_COLS));
+        let mut ws = ChebyshevWorkspace::with_capacity(n * n_probes.min(config.tile_cols))
+            .with_tail_l1_tol(config.tail_l1_tol)
+            .with_tile_cols(config.tile_cols);
 
         let mut e_lm = vec![0.0_f64; n * k_lm_actual];
         for (col, &lm) in landmarks.iter().enumerate() {
@@ -226,6 +207,7 @@ impl ChebyshevDogKernel {
         }
 
         Ok(Self {
+            config: config.clone(),
             num_nodes: n,
             t1,
             t2,

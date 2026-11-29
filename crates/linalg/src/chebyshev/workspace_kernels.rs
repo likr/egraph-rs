@@ -4,8 +4,6 @@ use crate::csr_matrix::CsrMatrix;
 
 use super::workspace::ChebyshevWorkspace;
 
-pub(super) const CHEBYSHEV_TILE_COLS: usize = 16;
-
 pub(super) fn validate_csr_indices_in_bounds(mat: &CsrMatrix) -> CoreResult<()> {
     let n = mat.num_nodes();
     for &col in mat.indices() {
@@ -185,11 +183,13 @@ impl ChebyshevWorkspace {
         mut out_b: Option<&mut [f64]>,
         w: usize,
         is_k1: bool,
+        tail_acc: &mut [f64],
+        tail_nxt: &mut [f64],
     ) -> CoreResult<()> {
-        if w == 0 || w > CHEBYSHEV_TILE_COLS {
-            return Err(CoreError::invalid_input(format!(
-                "ChebyshevWorkspace tile width must be in 1..={CHEBYSHEV_TILE_COLS}, got {w}"
-            )));
+        if w == 0 {
+            return Err(CoreError::invalid_input(
+                "ChebyshevWorkspace tile width must be >= 1, got 0",
+            ));
         }
         let n = mat.num_nodes();
         let len = n
@@ -227,52 +227,59 @@ impl ChebyshevWorkspace {
         let curr = &curr[..len];
         let next = &mut next[..len];
 
+        let mut stack_acc = [0.0_f64; 16];
+        let mut stack_nxt = [0.0_f64; 16];
+        let (acc_buf, nxt_buf): (&mut [f64], &mut [f64]) = if w <= 16 {
+            (&mut stack_acc[..w], &mut stack_nxt[..w])
+        } else {
+            (&mut tail_acc[..w], &mut tail_nxt[..w])
+        };
+
         for row in 0..n {
             let start = indptr[row] as usize;
             let end = indptr[row + 1] as usize;
-            let mut acc = [0.0_f64; CHEBYSHEV_TILE_COLS];
+            acc_buf.fill(0.0);
             for (&col_u32, &mval) in indices[start..end].iter().zip(&values[start..end]) {
                 let x_off = (col_u32 as usize) * w;
                 let x_row = &curr[x_off..x_off + w];
                 for j in 0..w {
-                    acc[j] += mval * x_row[j];
+                    acc_buf[j] += mval * x_row[j];
                 }
             }
 
             let row_off = row * w;
-            let mut nxt = [0.0_f64; CHEBYSHEV_TILE_COLS];
             if let Some(alpha) = unshifted_scale {
                 let curr_row = &curr[row_off..row_off + w];
                 if is_k1 {
                     for j in 0..w {
-                        nxt[j] = alpha * acc[j] - curr_row[j];
+                        nxt_buf[j] = alpha * acc_buf[j] - curr_row[j];
                     }
                 } else {
                     let prev_row = &prev[row_off..row_off + w];
                     for j in 0..w {
-                        nxt[j] = 2.0 * (alpha * acc[j] - curr_row[j]) - prev_row[j];
+                        nxt_buf[j] = 2.0 * (alpha * acc_buf[j] - curr_row[j]) - prev_row[j];
                     }
                 }
             } else if is_k1 {
-                nxt[..w].copy_from_slice(&acc[..w]);
+                nxt_buf.copy_from_slice(acc_buf);
             } else {
                 let prev_row = &prev[row_off..row_off + w];
                 for j in 0..w {
-                    nxt[j] = 2.0 * acc[j] - prev_row[j];
+                    nxt_buf[j] = 2.0 * acc_buf[j] - prev_row[j];
                 }
             }
 
-            next[row_off..row_off + w].copy_from_slice(&nxt[..w]);
+            next[row_off..row_off + w].copy_from_slice(nxt_buf);
             if let Some(oa) = out_a.as_deref_mut() {
                 let row_oa = &mut oa[row_off..row_off + w];
                 for j in 0..w {
-                    row_oa[j] += ca * nxt[j];
+                    row_oa[j] += ca * nxt_buf[j];
                 }
             }
             if let Some(ob) = out_b.as_deref_mut() {
                 let row_ob = &mut ob[row_off..row_off + w];
                 for j in 0..w {
-                    row_ob[j] += cb * nxt[j];
+                    row_ob[j] += cb * nxt_buf[j];
                 }
             }
         }
@@ -293,6 +300,8 @@ impl ChebyshevWorkspace {
         out_b: Option<&mut [f64]>,
         w: usize,
         is_k1: bool,
+        tail_acc: &mut [f64],
+        tail_nxt: &mut [f64],
     ) -> CoreResult<()> {
         match w {
             16 => Self::fused_step_const::<16>(
@@ -355,6 +364,8 @@ impl ChebyshevWorkspace {
                 out_b,
                 w,
                 is_k1,
+                tail_acc,
+                tail_nxt,
             ),
         }
     }
@@ -372,6 +383,15 @@ impl ChebyshevWorkspace {
         let max_len = coeffs_a.len().max(coeffs_b.map_or(0, |b| b.len()));
         if max_len <= 1 || n == 0 || w == 0 {
             return Ok(());
+        }
+
+        if !matches!(w, 1 | 4 | 8 | 16) && w > 16 {
+            if self.tail_acc.len() < w {
+                self.tail_acc.resize(w, 0.0);
+            }
+            if self.tail_nxt.len() < w {
+                self.tail_nxt.resize(w, 0.0);
+            }
         }
 
         let ca1 = coeffs_a.get(1).copied().unwrap_or(0.0);
@@ -396,6 +416,8 @@ impl ChebyshevWorkspace {
             },
             w,
             true,
+            &mut self.tail_acc,
+            &mut self.tail_nxt,
         )?;
 
         for k in 2..max_len {
@@ -421,6 +443,8 @@ impl ChebyshevWorkspace {
                 },
                 w,
                 false,
+                &mut self.tail_acc,
+                &mut self.tail_nxt,
             )?;
             std::mem::swap(&mut self.t_prev, &mut self.t_curr);
             std::mem::swap(&mut self.t_curr, &mut self.t_next);

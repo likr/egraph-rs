@@ -3,17 +3,30 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng};
 use crate::eigen::symmetric_eigen_jacobi;
 
 use super::matrix::CsrMatrix;
-
-/// Default number of deterministic power-iteration steps in [`CsrMatrix::estimate_lambda_max`].
-pub const DEFAULT_SPECTRUM_POWER_ITERS: usize = 10;
-/// Default multiplicative safety margin in [`CsrMatrix::estimate_lambda_max`].
-pub const DEFAULT_SPECTRUM_SAFETY_FACTOR: f64 = 1.02;
-/// Default number of Lanczos steps in [`CsrMatrix::estimate_lambda_max_lanczos`].
-pub const DEFAULT_SPECTRUM_LANCZOS_STEPS: usize = 16;
-/// Default multiplicative safety margin in [`CsrMatrix::estimate_lambda_max_lanczos`].
-pub const DEFAULT_SPECTRUM_LANCZOS_SAFETY_FACTOR: f64 = 1.05;
+use super::spectrum_config::SpectrumEstimateConfig;
 
 impl CsrMatrix {
+    /// Estimates $\lambda_{\max}(A)$ via deterministic power iteration using [`SpectrumEstimateConfig`].
+    pub fn estimate_lambda_max_with_config(
+        &self,
+        config: &SpectrumEstimateConfig,
+    ) -> CoreResult<f64> {
+        config.validate()?;
+        self.estimate_lambda_max(config.power_iters, config.power_safety_factor, config.seed)
+    }
+
+    /// Estimates $\lambda_{\max}(A)$ via deterministic Lanczos tridiagonalization using [`SpectrumEstimateConfig`].
+    pub fn estimate_lambda_max_lanczos_with_config(
+        &self,
+        config: &SpectrumEstimateConfig,
+    ) -> CoreResult<f64> {
+        config.validate()?;
+        self.estimate_lambda_max_lanczos(
+            config.lanczos_steps,
+            config.lanczos_safety_factor,
+            config.seed,
+        )
+    }
     /// Returns the symmetric Gershgorin spectral upper bound
     /// $\max_i \left(|A_{ii}| + \sum_{j \neq i} |A_{ij}|\right)$.
     ///

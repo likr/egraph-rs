@@ -30,16 +30,7 @@ fn validate_eigenpair_config(n_modes: usize, config: &LanczosEigen) -> CoreResul
     if n_modes == 0 {
         return Err(CoreError::invalid_input("n_modes must be >= 1"));
     }
-    if !config.tol.is_finite() {
-        return Err(CoreError::non_finite("LanczosEigen::tol"));
-    }
-    if config.tol <= 0.0 {
-        return Err(CoreError::invalid_input("tol must be strictly positive"));
-    }
-    if config.max_iters == 0 {
-        return Err(CoreError::invalid_input("max_iters must be >= 1"));
-    }
-    Ok(())
+    config.validate()
 }
 
 /// Computes the smallest `n_modes` nontrivial eigenpairs of $L_{\mathrm{sym}} = I - D^{-1/2} A D^{-1/2}$
@@ -97,11 +88,11 @@ pub fn smallest_sym_laplacian_eigenpairs_with_config<W: EdgeWeight>(
         });
     }
 
-    const SHIFT: f64 = 2.5;
+    let shift = config.laplacian_shift;
     let k_total = actual_modes + 1;
     let mut l_sym_ref = &l_sym;
     let (raw_lambdas, mu_vecs, iterations) =
-        config.smallest_eigenpairs_operator_with_iters(&mut l_sym_ref, k_total, Some(SHIFT))?;
+        config.smallest_eigenpairs_operator_with_iters(&mut l_sym_ref, k_total, Some(shift))?;
 
     let lambdas: Vec<f64> = raw_lambdas[1..=actual_modes]
         .iter()

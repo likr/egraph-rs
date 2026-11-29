@@ -4,73 +4,10 @@ use crate::csr_matrix::estimate_lambda_max_operator;
 use crate::operator::{FnOperator, LinearOperator, ShiftedOperator};
 
 use super::jacobi::symmetric_eigen_jacobi;
+pub use super::lanczos_config::LanczosEigen;
 use super::subspace::{SubspaceEigen, fill_random_unit_orthogonal_buf, norm_slice};
 
-/// Pure-Rust SpMV-only block thick-restart Lanczos eigensolver with two-pass MGS
-/// reorthogonalization.
-///
-/// Uses block width $b = 4$ (when `k >= 2` and `n > 64`) so degenerate eigenvalues of
-/// multiplicity up to 4 (e.g., 2D grids and periodic tori) are resolved deterministically
-/// without relying on floating-point rounding drift.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct LanczosEigen {
-    /// Relative convergence tolerance (weighted by spectral gap for tight meshes).
-    pub tol: f64,
-    /// Maximum number of thick-restart cycles.
-    pub max_iters: usize,
-    /// Optional explicit Krylov subspace size override.
-    pub subspace_dim: Option<usize>,
-    /// Deterministic PRNG seed for initial block and invariant-subspace recovery.
-    pub seed: u64,
-}
-
-impl Default for LanczosEigen {
-    fn default() -> Self {
-        Self {
-            tol: 1e-6,
-            max_iters: 500,
-            subspace_dim: None,
-            seed: 42,
-        }
-    }
-}
-
 impl LanczosEigen {
-    /// Creates a new [`LanczosEigen`] solver configuration.
-    pub fn new(tol: f64, max_iters: usize, seed: u64) -> Self {
-        Self {
-            tol,
-            max_iters,
-            subspace_dim: None,
-            seed,
-        }
-    }
-
-    /// Sets the relative convergence tolerance `tol`.
-    pub fn with_tol(mut self, tol: f64) -> Self {
-        self.tol = tol;
-        self
-    }
-
-    /// Sets the maximum number of thick-restart cycles `max_iters`.
-    pub fn with_max_iters(mut self, max_iters: usize) -> Self {
-        self.max_iters = max_iters;
-        self
-    }
-
-    /// Sets the optional explicit Krylov subspace size override `subspace_dim`.
-    pub fn with_subspace_dim(mut self, subspace_dim: Option<usize>) -> Self {
-        self.subspace_dim = subspace_dim;
-        self
-    }
-
-    /// Sets the deterministic PRNG seed `seed`.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = seed;
-        self
-    }
-
     fn validate_params(&self, n: usize, k: usize) -> CoreResult<()> {
         if k == 0 {
             return Err(CoreError::invalid_input("k must be >= 1"));
@@ -80,16 +17,7 @@ impl LanczosEigen {
                 "requested k={k} exceeds matrix dimension n={n}"
             )));
         }
-        if !self.tol.is_finite() {
-            return Err(CoreError::non_finite("LanczosEigen::tol"));
-        }
-        if self.tol <= 0.0 {
-            return Err(CoreError::invalid_input("tol must be strictly positive"));
-        }
-        if self.max_iters == 0 {
-            return Err(CoreError::invalid_input("max_iters must be >= 1"));
-        }
-        Ok(())
+        self.validate()
     }
 
     /// Computes the `k` largest eigenpairs of a symmetric [`LinearOperator<f64>`],

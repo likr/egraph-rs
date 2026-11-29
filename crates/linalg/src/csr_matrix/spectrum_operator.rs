@@ -4,6 +4,21 @@ use crate::eigen::symmetric_eigen_jacobi;
 use crate::operator::LinearOperator;
 
 use super::spectrum::{dot_slice, scaled_norm2};
+use super::spectrum_config::SpectrumEstimateConfig;
+
+/// Estimates $\lambda_{\max}(|A|)$ for a symmetric [`LinearOperator`] using [`SpectrumEstimateConfig`].
+pub fn estimate_lambda_max_operator_with_config<O: LinearOperator<f64> + ?Sized>(
+    op: &mut O,
+    config: &SpectrumEstimateConfig,
+) -> CoreResult<f64> {
+    config.validate()?;
+    estimate_lambda_max_operator(
+        op,
+        config.lanczos_steps,
+        config.lanczos_safety_factor,
+        config.seed,
+    )
+}
 
 /// Estimates $\lambda_{\max}(|A|)$ for a symmetric [`LinearOperator`] via deterministic
 /// `num_steps`-step Lanczos tridiagonalization with two-pass MGS reorthogonalization

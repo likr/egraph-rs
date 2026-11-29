@@ -2,8 +2,6 @@ use std::f64::consts::PI;
 
 use egraph_core::{CoreError, CoreResult};
 
-pub(super) const CHEBYSHEV_TAIL_L1_TOL: f64 = 1e-12;
-
 /// Computes the adaptive Chebyshev polynomial degree $M = \max(40, \lceil 3.5 t_{\max} + 30 \rceil)$.
 #[inline]
 pub fn adaptive_chebyshev_degree(max_t: f64) -> usize {

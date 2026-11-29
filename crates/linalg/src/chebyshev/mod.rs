@@ -3,6 +3,7 @@
 
 mod coefficients;
 mod dog_builder;
+mod dog_config;
 mod dog_kernel;
 mod dynamic;
 mod jl;
@@ -16,9 +17,12 @@ pub use coefficients::{
     compute_chebyshev_sqrt_filter_coefficients, effective_chebyshev_len, exp_scaled_bessel_i,
     exp_scaled_bessel_i_all, project_psd_spectral_filter,
 };
-pub use dog_kernel::{ChebyshevDogConfig, ChebyshevDogKernel};
+pub use dog_config::ChebyshevDogConfig;
+pub use dog_kernel::ChebyshevDogKernel;
 pub use workspace::ChebyshevWorkspace;
 
+#[cfg(test)]
+mod tests_config;
 #[cfg(test)]
 mod tests_filters;
 #[cfg(test)]
