@@ -33,6 +33,7 @@ pub use ts_net::{
     ExactTsNetState, FitFft2dState, TsNetCore, TsNetWorkspace,
 };
 pub use ts_net::{
-    DefaultTsNetBackend, MetricAnchorWeighting, TsNetAttractionParams, TsNetConfig, TsNetRepulsion,
-    TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor, extract_1hop_tether_weights,
+    DefaultTsNetBackend, MetricAnchorWeighting, TsNetAttractionParams, TsNetConfig,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams,
+    UnifiedMetricAnchor, extract_1hop_tether_weights,
 };

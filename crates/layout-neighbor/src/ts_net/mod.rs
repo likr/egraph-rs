@@ -31,7 +31,8 @@ mod tether;
 pub use config::{TsNetConfig, TsNetStage};
 pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
 pub use repulsion::{
-    DefaultTsNetBackend, TsNetAttractionParams, TsNetRepulsion, TsNetUpdateParams,
+    DefaultTsNetBackend, TsNetAttractionParams, TsNetMetricAnchorParams, TsNetRepulsion,
+    TsNetUpdateParams,
 };
 #[doc(hidden)]
 pub use repulsion::{TsNetCore, TsNetWorkspace};

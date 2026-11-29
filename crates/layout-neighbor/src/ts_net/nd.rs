@@ -291,7 +291,19 @@ pub(super) fn step_nd<S: Scalar, B: TsNetRepulsion<LayoutNd<S>>>(
             ws.met.resize(total, 0.0);
         }
         if let Some(ref anc) = core.metric_anchor {
-            anc.accumulate_forces_riemannian(layout, dims, &mut ws.met, &mut ws.log_buf, true)?;
+            let met_params = TsNetCore::metric_anchor_params(anc, true);
+            if backend
+                .try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)?
+                .is_some()
+            {
+                if ws.met.iter().any(|v| !v.is_finite()) {
+                    return Err(CoreError::non_finite(
+                        "TsNetRepulsion::try_compute_metric_anchor::met_forces",
+                    ));
+                }
+            } else {
+                anc.accumulate_forces_riemannian(layout, dims, &mut ws.met, &mut ws.log_buf, true)?;
+            }
         }
     }
 

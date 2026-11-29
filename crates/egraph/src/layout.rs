@@ -124,8 +124,9 @@ pub use egraph_layout_neighbor::{
     IbUmapSolver, IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule,
     TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver,
     TFdpUpdateParams, TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
-    TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor,
-    compute_median_row_sum_hub_eta, extract_1hop_tether_weights, median_positive_row_sum,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams,
+    UnifiedMetricAnchor, compute_median_row_sum_hub_eta, extract_1hop_tether_weights,
+    median_positive_row_sum,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]

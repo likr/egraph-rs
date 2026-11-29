@@ -284,7 +284,19 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
             ws.met.resize(n * 2, 0.0);
         }
         if let Some(ref anc) = core.metric_anchor {
-            anc.accumulate_forces_riemannian(layout, 2, &mut ws.met, &mut ws.log_buf, false)?;
+            let met_params = TsNetCore::metric_anchor_params(anc, false);
+            if backend
+                .try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)?
+                .is_some()
+            {
+                if ws.met.iter().any(|v| !v.is_finite()) {
+                    return Err(CoreError::non_finite(
+                        "TsNetRepulsion::try_compute_metric_anchor::met_forces",
+                    ));
+                }
+            } else {
+                anc.accumulate_forces_riemannian(layout, 2, &mut ws.met, &mut ws.log_buf, false)?;
+            }
         }
     }
 

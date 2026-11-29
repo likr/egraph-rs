@@ -1,8 +1,65 @@
-//! Force evaluation kernels for [`UnifiedMetricAnchor`].
+//! Force evaluation kernels and sparse active-entry index for [`UnifiedMetricAnchor`].
 
 use egraph_core::{CoreResult, RiemannianLayout, Scalar};
 
 use super::metric_anchor::UnifiedMetricAnchor;
+
+/// Sparse row-major (pivot-major) active `(node, distance, weight)` entries for fast iteration.
+#[derive(Debug, Clone)]
+pub(super) struct ActiveAnchorCsr {
+    pub(super) ptr: Vec<usize>,
+    pub(super) nodes: Vec<u32>,
+    pub(super) dists: Vec<f32>,
+    pub(super) weights: Vec<f32>,
+}
+
+impl ActiveAnchorCsr {
+    pub(super) fn from_dense(
+        num_nodes: usize,
+        pivots: &[u32],
+        piv_dists_f32: &[f32],
+        weights: &[f32],
+        active_cnt: usize,
+    ) -> Self {
+        let h = pivots.len();
+        let mut ptr = Vec::with_capacity(h + 1);
+        let mut nodes = Vec::with_capacity(active_cnt);
+        let mut dists = Vec::with_capacity(active_cnt);
+        let mut active_weights = Vec::with_capacity(active_cnt);
+        for (k, &p) in pivots.iter().enumerate() {
+            ptr.push(nodes.len());
+            let pi = p as usize;
+            let row_off = k * num_nodes;
+            for v in 0..num_nodes {
+                let idx = row_off + v;
+                let d = piv_dists_f32[idx];
+                let w = weights[idx];
+                if v != pi && d > 0.0 && w > 0.0 {
+                    nodes.push(v as u32);
+                    dists.push(d);
+                    active_weights.push(w);
+                }
+            }
+        }
+        ptr.push(nodes.len());
+        Self {
+            ptr,
+            nodes,
+            dists,
+            weights: active_weights,
+        }
+    }
+}
+
+#[inline]
+fn dist_2d(dx: f64, dy: f64) -> f64 {
+    let r2 = dx * dx + dy * dy;
+    if r2.is_finite() {
+        r2.sqrt()
+    } else {
+        dx.hypot(dy)
+    }
+}
 
 impl UnifiedMetricAnchor {
     /// Updates optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA slices.
@@ -16,15 +73,14 @@ impl UnifiedMetricAnchor {
             let pi = p as usize;
             let px = x[pi].to_f64();
             let py = y[pi].to_f64();
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d > 0.0 && w > 0.0 {
-                    let r = (x[i].to_f64() - px).hypot(y[i].to_f64() - py);
-                    num += w * d * r;
-                }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
+                let r = dist_2d(x[i].to_f64() - px, y[i].to_f64() - py);
+                num += w * d * r;
             }
         }
         let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
@@ -47,17 +103,15 @@ impl UnifiedMetricAnchor {
             let pi = p as usize;
             let px = x[pi].to_f64();
             let py = y[pi].to_f64();
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d_raw = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d_raw <= 0.0 || w <= 0.0 || i == pi {
-                    continue;
-                }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d_raw = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
                 let dx = x[i].to_f64() - px;
                 let dy = y[i].to_f64() - py;
-                let r = dx.hypot(dy);
+                let r = dist_2d(dx, dy);
                 if r <= 1e-12 {
                     continue;
                 }
@@ -89,7 +143,7 @@ impl UnifiedMetricAnchor {
                     }
                     let dx = x[pa].to_f64() - x[pb].to_f64();
                     let dy = y[pa].to_f64() - y[pb].to_f64();
-                    let r = dx.hypot(dy);
+                    let r = dist_2d(dx, dy);
                     if r <= 1e-12 {
                         continue;
                     }
@@ -133,17 +187,16 @@ impl UnifiedMetricAnchor {
             let px = x[pi].to_f64();
             let py = y[pi].to_f64();
             let pz = z[pi].to_f64();
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d > 0.0 && w > 0.0 {
-                    let dx = x[i].to_f64() - px;
-                    let dy = y[i].to_f64() - py;
-                    let dz = z[i].to_f64() - pz;
-                    num += w * d * (dx * dx + dy * dy + dz * dz).sqrt();
-                }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
+                let dx = x[i].to_f64() - px;
+                let dy = y[i].to_f64() - py;
+                let dz = z[i].to_f64() - pz;
+                num += w * d * (dx * dx + dy * dy + dz * dz).sqrt();
             }
         }
         let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
@@ -172,14 +225,12 @@ impl UnifiedMetricAnchor {
             let px = x[pi].to_f64();
             let py = y[pi].to_f64();
             let pz = z[pi].to_f64();
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d_raw = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d_raw <= 0.0 || w <= 0.0 || i == pi {
-                    continue;
-                }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d_raw = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
                 let dx = x[i].to_f64() - px;
                 let dy = y[i].to_f64() - py;
                 let dz = z[i].to_f64() - pz;
@@ -269,16 +320,15 @@ impl UnifiedMetricAnchor {
         let mut num = 0.0_f64;
         for (k, &p) in self.pivots.iter().enumerate() {
             let pi = p as usize;
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d > 0.0 && w > 0.0 {
-                    let r = layout.distance(i, pi);
-                    if r.is_finite() {
-                        num += w * d * r;
-                    }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
+                let r = layout.distance(i, pi);
+                if r.is_finite() {
+                    num += w * d * r;
                 }
             }
         }
@@ -307,14 +357,12 @@ impl UnifiedMetricAnchor {
         let alpha = self.scale_alpha;
         for (k, &p) in self.pivots.iter().enumerate() {
             let pi = p as usize;
-            let d_row = &self.piv_dists_f32[k * n..(k + 1) * n];
-            let w_row = &self.weights[k * n..(k + 1) * n];
-            for i in 0..n {
-                let d_raw = d_row[i] as f64;
-                let w = w_row[i] as f64;
-                if d_raw <= 0.0 || w <= 0.0 || i == pi {
-                    continue;
-                }
+            let start = self.active_csr.ptr[k];
+            let end = self.active_csr.ptr[k + 1];
+            for pos in start..end {
+                let i = self.active_csr.nodes[pos] as usize;
+                let d_raw = self.active_csr.dists[pos] as f64;
+                let w = self.active_csr.weights[pos] as f64;
                 layout.log_map_into(i, pi, log_buf)?;
                 let mut r2 = 0.0_f64;
                 for &v in &log_buf[..dims] {

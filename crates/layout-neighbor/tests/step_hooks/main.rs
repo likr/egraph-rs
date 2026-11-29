@@ -1,4 +1,5 @@
 mod field_backends;
+mod metric_anchor_hook;
 mod tsnet_backend;
 
 use std::cell::Cell;

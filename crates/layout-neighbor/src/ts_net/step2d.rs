@@ -164,7 +164,19 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
             ws.met.resize(n * 2, 0.0);
         }
         if let Some(ref anc) = core.metric_anchor {
-            anc.accumulate_forces_2d(layout.x(), layout.y(), &mut ws.met);
+            let met_params = TsNetCore::metric_anchor_params(anc, true);
+            if backend
+                .try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)?
+                .is_some()
+            {
+                if ws.met.iter().any(|v| !v.is_finite()) {
+                    return Err(CoreError::non_finite(
+                        "TsNetRepulsion::try_compute_metric_anchor::met_forces",
+                    ));
+                }
+            } else {
+                anc.accumulate_forces_2d(layout.x(), layout.y(), &mut ws.met);
+            }
         }
     }
 

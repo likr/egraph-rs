@@ -3,6 +3,7 @@
 
 use egraph_core::{CoreError, CoreResult};
 
+use super::metric_anchor_forces::ActiveAnchorCsr;
 use super::metric_anchor_weighting::HopAnchorDist;
 pub use super::metric_anchor_weighting::MetricAnchorWeighting;
 
@@ -19,6 +20,7 @@ pub struct UnifiedMetricAnchor {
     pub(super) pivots: Vec<u32>,
     pub(super) piv_dists_f32: Vec<f32>,
     pub(super) weights: Vec<f32>,
+    pub(super) active_csr: ActiveAnchorCsr,
     pub(super) soft_eps: f64,
     pub(super) scale_alpha: f64,
     pub(super) sum_wd2: f64,
@@ -422,11 +424,14 @@ impl UnifiedMetricAnchor {
         }
         let h = pivots.len();
         let active_fraction = (active_cnt as f64) / ((h * num_nodes).max(1) as f64);
+        let active_csr =
+            ActiveAnchorCsr::from_dense(num_nodes, &pivots, &piv_dists_f32, &weights, active_cnt);
         Self {
             num_nodes,
             pivots,
             piv_dists_f32,
             weights,
+            active_csr,
             soft_eps,
             scale_alpha: 1.0,
             sum_wd2: sum_wd2.max(1e-12),

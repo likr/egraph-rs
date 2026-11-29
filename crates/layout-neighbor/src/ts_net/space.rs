@@ -10,7 +10,7 @@ use super::dim3::{TsNet3dWorkspace, step_3d, validate_3d};
 use super::manifold::{TsNetManifoldWorkspace, step_manifold, validate_manifold};
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::nd::{TsNetNdWorkspace, step_nd, validate_nd};
-use super::repulsion::{TsNetAttractionParams, TsNetRepulsion};
+use super::repulsion::{TsNetAttractionParams, TsNetMetricAnchorParams, TsNetRepulsion};
 use super::riemannian::{TsNetRiemannianWorkspace, step_riemannian, validate_riemannian};
 use super::step2d::{TsNet2dWorkspace, step_2d, validate_2d};
 
@@ -101,6 +101,22 @@ impl TsNetCore {
             coercive_1hop: stage.coercive_1hop,
             spring_1hop: stage.spring_1hop,
             spring_deadzone: stage.spring_deadzone,
+        }
+    }
+
+    pub(super) fn metric_anchor_params(
+        anchor: &UnifiedMetricAnchor,
+        zero_mean: bool,
+    ) -> TsNetMetricAnchorParams<'_> {
+        TsNetMetricAnchorParams {
+            anchor,
+            num_nodes: anchor.num_nodes(),
+            pivots: anchor.pivots(),
+            piv_dists_f32: anchor.pivot_distances(),
+            weights: anchor.weights(),
+            scale_alpha: anchor.scale_alpha(),
+            soft_eps: anchor.soft_eps(),
+            zero_mean,
         }
     }
 

@@ -1,6 +1,7 @@
 use egraph_core::{CoreError, CoreResult, LayoutStorage};
 use egraph_spatial_fft::{FieldRepulsionKernel, FitFieldStats};
 
+use super::metric_anchor::UnifiedMetricAnchor;
 pub use super::space::DefaultTsNetBackend;
 pub(super) use super::space::TsNetSpaceKind;
 #[doc(hidden)]
@@ -60,6 +61,29 @@ pub struct TsNetUpdateParams<'a> {
     pub effective_lr: f64,
     /// Momentum factor in `[0.0, 1.0)`.
     pub momentum: f64,
+}
+
+/// Borrowed metric skeleton anchor state passed to [`TsNetRepulsion::try_compute_metric_anchor`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TsNetMetricAnchorParams<'a> {
+    /// Persistent scale-aligned global metric skeleton anchor.
+    pub anchor: &'a UnifiedMetricAnchor,
+    /// Number of vertices (`anchor.num_nodes()`).
+    pub num_nodes: usize,
+    /// Selected anchor pivot indices (`len == h`).
+    pub pivots: &'a [u32],
+    /// Flat pivot-major (`h * num_nodes`) ideal distances (`<= 0.0` inactive).
+    pub piv_dists_f32: &'a [f32],
+    /// Flat pivot-major (`h * num_nodes`) normalized anchor weights.
+    pub weights: &'a [f32],
+    /// Current dynamic least-squares scale $\alpha^*$.
+    pub scale_alpha: f64,
+    /// Softening constant $\epsilon > 0$.
+    pub soft_eps: f64,
+    /// Whether to zero-mean-center `met_forces` (`true` for Euclidean spaces,
+    /// `false` for non-Euclidean manifolds).
+    pub zero_mean: bool,
 }
 
 /// Open pluggable repulsion backend trait for [`TsNetSolver`](super::TsNetSolver).
@@ -181,6 +205,22 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         _params: &TsNetUpdateParams<'_>,
     ) -> Option<CoreResult<()>> {
         None
+    }
+
+    /// Optional hook overriding the built-in metric skeleton anchor force evaluation.
+    ///
+    /// Returning `Ok(None)` delegates to [`UnifiedMetricAnchor`].
+    /// Returning `Ok(Some(()))` indicates `met_forces` (row-major `layout.len() * tangent_dim`)
+    /// has been populated; returning `Err(e)` fails the step immediately without fallback.
+    #[inline]
+    fn try_compute_metric_anchor(
+        &self,
+        _state: &mut Self::State,
+        _layout: &L,
+        _params: &TsNetMetricAnchorParams<'_>,
+        _met_forces: &mut [f64],
+    ) -> CoreResult<Option<()>> {
+        Ok(None)
     }
 
     /// Returns telemetry counters from the most recent FFT field evaluation, if applicable.
