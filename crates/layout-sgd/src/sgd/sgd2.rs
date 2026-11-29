@@ -23,7 +23,7 @@ use super::variant_config::Sgd2Config;
 /// isotropic trace curvature preconditioning for $d \ne 2$).
 ///
 /// Note: This single-criterion preconditioned stress SGD solver (using
-/// [`SgdScheduleKind::Squared`]) is distinct from Ahmed et al. (2021) multi-criteria `(SGD)^2`.
+/// [`SgdScheduleKind::Squared`]) is distinct from Ahmed et al. (2022) multi-criteria `(SGD)^2`.
 #[derive(Debug, Clone)]
 pub struct Sgd2Solver<L: RiemannianLayout = Layout2d<f64>> {
     num_nodes: usize,

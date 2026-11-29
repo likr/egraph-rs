@@ -20,7 +20,7 @@ use super::sgd_core::build_schedule_config;
 impl_riemannian_target_solver!(Sgd2Inner, Sgd2Solver);
 
 /// Doubly-stochastic mini-batch tangent-Hessian preconditioned stress SGD solver
-/// (distinct from Ahmed et al. 2021 multi-criteria `(SGD)^2`).
+/// (distinct from Ahmed et al. 2022 multi-criteria `(SGD)^2`).
 #[pyclass(name = "Sgd2Solver", module = "egraph._core")]
 pub struct PySgd2Solver {
     inner: Sgd2Inner,
@@ -30,7 +30,7 @@ pub struct PySgd2Solver {
 #[pymethods]
 impl PySgd2Solver {
     /// Construct a doubly-stochastic mini-batch diagonal/tangent-Hessian preconditioned stress SGD solver
-    /// (distinct from Ahmed et al. 2021 multi-criteria `(SGD)^2`).
+    /// (distinct from Ahmed et al. 2022 multi-criteria `(SGD)^2`).
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(

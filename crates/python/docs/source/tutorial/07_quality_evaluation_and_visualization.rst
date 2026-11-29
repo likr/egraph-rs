@@ -43,7 +43,7 @@ Standalone Stress, Proximity, Crossing, Overlap, and Cluster Metrics
 
 All published metrics can also be called directly for fine-grained inspection:
 
-* **Stress & Neighborhoods**: :func:`egraph.scale_normalized_stress`, :func:`egraph.neighborhood_preservation_1hop`, :func:`egraph.neighborhood_preservation_2hop`, :func:`egraph.drng_preservation`, :func:`egraph.dgg_preservation`.
+* **Stress & Neighborhoods**: :func:`egraph.scale_normalized_stress`, :func:`egraph.neighborhood_preservation_1hop`, :func:`egraph.neighborhood_preservation_2hop`, and Eades et al. (2017) unweighted shape-based proximity preservation :func:`egraph.drng_preservation` (:math:`S_{\mathrm{RNG}}`) and :func:`egraph.dgg_preservation` (:math:`S_{\mathrm{GG}}`).
 * **Crossings & Overlap Removal**: :func:`egraph.crosslessness`, :func:`egraph.sweep_crossing_number`, :func:`egraph.prism_distortion`, :func:`egraph.nor_metrics`, :func:`egraph.sprawlter_nn`.
 * **Cluster Separation & Agreement**: :func:`egraph.distance_consistency`, :func:`egraph.silhouette_score`, :func:`egraph.partition_agreement`, :func:`egraph.cq_kmeans`, :func:`egraph.cq_hac`.
 

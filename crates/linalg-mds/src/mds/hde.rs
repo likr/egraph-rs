@@ -89,8 +89,8 @@ impl HdeConfig {
 /// Harel-Koren High-Dimensional Embedding (`HDE`) layout generator implementing
 /// [`LayoutGenerator`](egraph_core::LayoutGenerator) for `Layout2d`, `Layout3d`, and `LayoutNd`.
 ///
-/// Reference: Harel, D. & Koren, Y. (2002), *"Graph Drawing by High-Dimensional Embedding"*,
-/// *Graph Drawing (GD 2002)*, LNCS 2528, pp. 207–219.
+/// Reference: Harel, D., & Koren, Y. (2004). "Graph Drawing by High-Dimensional Embedding."
+/// *Journal of Graph Algorithms and Applications*, 8(2), 195–214.
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct Hde<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {

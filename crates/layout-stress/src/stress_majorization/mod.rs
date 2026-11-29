@@ -1,4 +1,4 @@
-//! Pure-Rust Gansner-Koren-North (2004) Stress Majorization solver backed by a
+//! Pure-Rust Gansner, Koren, & North (2005) Stress Majorization solver backed by a
 //! zero-per-iteration-allocation Jacobi Preconditioned Conjugate Gradient ([`EuclideanPcg`] /
 //! [`PcgWorkspace`]) on [`EuclideanLayout`](egraph_core::EuclideanLayout) targets and damped
 //! geodesic SMACOF ([`GeodesicGradient`]) over any [`RiemannianLayout`] target.
@@ -32,7 +32,7 @@ use egraph_core::{
 
 use graph_prep::{apsp_from_unweighted_graph, apsp_from_weighted_graph, build_dists_and_weights};
 
-/// Cooperative Gansner-Koren-North (2004) Stress Majorization layout solver implementing
+/// Cooperative Gansner, Koren, & North (2005) Stress Majorization layout solver implementing
 /// [`IterativeSolver`].
 ///
 /// The optimization strategy `B: StressMajorizationStrategy<L>` is resolved at compile time via

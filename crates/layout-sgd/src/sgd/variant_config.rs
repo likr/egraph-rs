@@ -153,7 +153,7 @@ impl OrtmannSparseStressConfig {
 /// Configuration for doubly-stochastic mini-batch preconditioned stress SGD (`Sgd2Solver`).
 ///
 /// Note: This preconditioned stress SGD solver (using [`super::SgdScheduleKind::Squared`])
-/// is distinct from Ahmed et al. (2021) multi-criteria `(SGD)^2`.
+/// is distinct from Ahmed et al. (2022) multi-criteria `(SGD)^2`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sgd2Config {

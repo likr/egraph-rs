@@ -115,7 +115,7 @@ t-FDP, ibUMAP, GUMAP, and Sampling-Based Neighbor Embeddings
 
 For fast neighborhood-preserving layouts on medium to large graphs, use:
 
-* :class:`egraph.TFdpSolver`: Bounded Student-:math:`t` attraction with ``backend=eg.FieldRepulsionBackend.Auto | IbFft | BarnesHut | Exact`` (Zhong et al., 2024).
+* :class:`egraph.TFdpSolver`: Bounded Student-:math:`t` repulsion paired with linear and short-range Student-:math:`t` attraction, supporting ``backend=eg.FieldRepulsionBackend.Auto | IbFft | BarnesHut | Exact`` (Zhong et al., 2024).
 * :class:`egraph.IbUmapSolver`: Interpolation-based UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)`` using :func:`egraph.compute_fuzzy_simplicial_set` (Chen et al., 2026).
 * :class:`egraph.GuMapSolver`: Partial-BFS UMAP constructed via ``from_knn(knn, ...)`` or ``from_fuzzy_set(probs, ...)`` (Meidiana & Hong, 2025).
 * :class:`egraph.SnapTFdpSolver`: Sparse negative-sampling Student-:math:`t` layout (Chen et al., 2026).

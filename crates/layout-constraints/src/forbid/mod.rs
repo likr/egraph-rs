@@ -1,8 +1,8 @@
-//! Giovannangeli et al. (2022) FORBID node overlap removal solver.
+//! Giovannangeli et al. (2023) FORBID node overlap removal solver.
 //!
-//! Implements FORBID ("FORBID: Fast Overlap Removal By stochastic gradIent Descent",
-//! Giovannangeli, Lalanne, Auber, Giot & Bourqui, *Computer Graphics Forum* 2022) with
-//! three selectable variants:
+//! Implements FORBID ("FORBID: Fast Overlap Removal By stochastic gradIent Descent for Graph
+//! Drawing", Giovannangeli, Lalanne, Giot, & Bourqui, *Graph Drawing and Network Visualization
+//! (GD 2022)*, LNCS 13764, 152–166, 2023) with three selectable variants:
 //! - [`ForbidVariant::Forbid`]: Cumulative layout scaling across binary-search passes.
 //! - [`ForbidVariant::ForbidPrime`]: Resets each binary-search pass from uniformly scaled initial layout.
 //! - [`ForbidVariant::SparseForbid`]: Uses `StaticKdTree` `sparse_k`-NN pairs plus active

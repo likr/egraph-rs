@@ -46,7 +46,7 @@ pub fn torus_distance<S: Scalar>(x1: S, y1: S, x2: S, y2: S) -> S {
     dx.hypot(dy)
 }
 
-/// Finds the optimal 1D circular cut `c in [0, 1)` (Chen et al. 2021) minimizing the number
+/// Finds the optimal 1D circular cut `c in [0, 1)` (Chen et al., 2020) minimizing the number
 /// of boundary-wrapped edges and breaking ties by maximizing the empty gap width.
 pub(super) fn optimal_torus_cut_1d<S: Scalar>(coords: &[S], edges: &[(u32, u32)]) -> f64 {
     if coords.is_empty() {

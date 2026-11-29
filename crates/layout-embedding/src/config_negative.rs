@@ -139,7 +139,7 @@ impl LargeVisConfig {
     }
 }
 
-/// Configuration for multilevel negative-sampling `DRGraph` layout (`Zhu et al., 2020`).
+/// Configuration for multilevel negative-sampling `DRGraph` layout (`Zhu et al., 2021`).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrGraphConfig {

@@ -1,4 +1,4 @@
-//! Multilevel negative-sampling `DRGraph` (`Zhu et al., 2020`) layout solver bindings.
+//! Multilevel negative-sampling `DRGraph` (`Zhu et al., 2021`) layout solver bindings.
 
 use egraph::core::ManifoldKind;
 use egraph::layout::{DrGraphConfig, DrGraphSolver};
@@ -17,7 +17,7 @@ use super::layout_dispatch::{
 
 impl_riemannian_target_solver!(DrGraphInner, DrGraphSolver);
 
-/// Cooperative Zhu et al. (2020) multilevel negative-sampling `DRGraph` layout solver.
+/// Cooperative Zhu et al. (2021) multilevel negative-sampling `DRGraph` layout solver.
 #[pyclass(name = "DrGraphSolver", module = "egraph._core")]
 pub struct PyDrGraphSolver {
     inner: DrGraphInner,

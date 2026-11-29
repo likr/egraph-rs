@@ -10,7 +10,7 @@ Node Overlap Removal
 
 * :class:`egraph.PrismOverlapRemoval`: :math:`O(N \log N)` Delaunay proximity-stress solver (Gansner & Hu, 2010).
 * :class:`egraph.GTreeOverlapRemoval`: Proximity-MST overlap removal (Nachmanson et al., 2016).
-* :class:`egraph.ForbidOverlapRemoval`: Fast Overlap Removal By SGD with :class:`egraph.ForbidVariant` (``SparseForbid``, ``Forbid``, ``ForbidPrime``) (Giovannangeli et al., 2023).
+* :class:`egraph.ForbidOverlapRemoval`: Fast Overlap Removal By SGD with :class:`egraph.ForbidVariant` (``Forbid``, ``ForbidPrime``) (Giovannangeli et al., 2023).
 * :class:`egraph.PfsPrimeOverlapRemoval`: Scan-line PFS' ``LayoutTransform`` using ``.apply(layout)`` (Hayashi et al., 1998).
 * :func:`egraph.project_rectangle_no_overlap_2d`: 2D VPSC rectangle overlap projection (Dwyer et al., 2006).
 
@@ -40,10 +40,10 @@ Node Overlap Removal
     gtree.run(l_gtree)
     assert gtree.last_overlap_count == 0
 
-    # FORBID (SparseForbid variant)
+    # FORBID (published Forbid variant)
     l_forbid = original.copy()
     forbid = eg.ForbidOverlapRemoval(
-        half_widths, half_heights, variant=eg.ForbidVariant.SparseForbid, padding=0.02, seed=42
+        half_widths, half_heights, variant=eg.ForbidVariant.Forbid, padding=0.02, seed=42
     )
     forbid.run(l_forbid)
     assert forbid.last_overlap_count == 0

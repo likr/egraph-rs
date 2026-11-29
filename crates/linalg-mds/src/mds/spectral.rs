@@ -76,8 +76,8 @@ impl KorenSpectralConfig {
 /// Koren's degree-normalized spectral layout generator $(D^{-1/2} v_2, \dots, D^{-1/2} v_{d+1})$
 /// implementing [`LayoutGenerator`](egraph_core::LayoutGenerator) for `Layout2d`, `Layout3d`, and `LayoutNd`.
 ///
-/// Reference: Koren, Y. (2003/2005), *"On Spectral Graph Drawing"*, *COCOON 2003* /
-/// *Computers & Mathematics with Applications* 49(11–12), 1867–1883.
+/// Reference: Koren, Y. (2005). "Drawing Graphs by Eigenvectors: Theory and Practice."
+/// *Computers & Mathematics with Applications*, 49(11–12), 1867–1888.
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct KorenSpectral<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {

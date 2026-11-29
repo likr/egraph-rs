@@ -12,6 +12,7 @@ Welcome to egraph Documentation
    examples/index
    api/index
    reference/paper_mapping
+   reference/unimplemented_papers
 
 Where to Start
 --------------
@@ -20,7 +21,7 @@ Where to Start
 * **Learning step by step?** Follow the 7-chapter :doc:`tutorial/index` or launch the 9 interactive Google Colab notebooks (`notebooks/README.md <https://github.com/likr/egraph-rs/blob/master/notebooks/README.md>`_).
 * **Want to explore interactively in your browser?** Try the single-feature WebAssembly demos (`examples/web <https://github.com/likr/egraph-rs/tree/master/examples/web>`_).
 * **Looking up a specific class, enum, or function?** Browse the structured :doc:`api/index`.
-* **Looking up academic references?** Consult the one-implementation, one-paper :doc:`reference/paper_mapping`.
+* **Looking up academic references?** Consult the one-implementation, one-paper :doc:`reference/paper_mapping`, and review major graph-drawing literature not yet implemented in :doc:`reference/unimplemented_papers`.
 
 Choosing an Algorithm
 ---------------------
@@ -33,10 +34,10 @@ Choosing an Algorithm
      - Recommended Algorithms
      - Where to Learn
    * - Fast algebraic / spectral initialization
-     - ``PivotMds`` (Brandes & Pich, 2006), ``ClassicalMds`` (Torgerson, 1952), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2026), ``KorenSpectral`` (Koren, 2005)
+     - ``PivotMds`` (Brandes & Pich, 2007), ``ClassicalMds`` (Torgerson, 1952), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2026), ``KorenSpectral`` (Koren, 2005)
      - :doc:`tutorial/02_initialization_and_stress_layouts`
    * - Global distance & stress preservation
-     - ``StressMajorizationSolver`` (Gansner et al., 2004), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), ``SgdSolver`` (``full``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``random_pair`` and ``omega``, Onoue, 2026)
+     - ``StressMajorizationSolver`` (Gansner et al., 2005), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), ``SgdSolver`` (``full``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``random_pair`` and ``omega``, Onoue, 2026)
      - :doc:`tutorial/02_initialization_and_stress_layouts`
    * - Local neighborhood preservation at scale
      - ``TsNetSolver`` (Kruiger et al., 2017; Meidiana et al., 2025), ``TFdpSolver`` (Zhong et al., 2024), ``IbUmapSolver`` (Chen et al., 2026), ``GuMapSolver`` (Meidiana & Hong, 2025), ``SnapTFdpSolver`` (Chen et al., 2026), ``LargeVisSolver`` (Tang et al., 2016), ``DrGraphSolver`` (Zhu et al., 2021), ``GraphCneSolver`` (Böhm et al., 2022; Böhm et al., 2025)

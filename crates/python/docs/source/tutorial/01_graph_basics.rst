@@ -132,17 +132,24 @@ You can combine NetworkX analysis with egraph v6 layout solvers:
 Built-in Datasets & CSV Parsing
 -------------------------------
 
+``egraph`` bundles 35 standard benchmark graphs used across the graph-drawing literature (including the ``tsNET`` / ``DRGraph`` suite, SuiteSparse meshes, and SNAP networks). Inspect them with :func:`egraph.list_datasets` / :func:`egraph.dataset_catalog` and load any entry by name via :func:`egraph.load_dataset`:
+
 .. testcode:: python
 
     import egraph as eg
 
+    names = eg.list_datasets()
     karate = eg.load_dataset("karate")
+    sierpinski = eg.load_dataset("sierpinski3d")
     csv_graph = eg.parse_csr_csv("3,2\n0,1,1.5\n1,2,2.0\n")
-    print(f"karate: {karate.num_nodes} nodes, csv weighted: {csv_graph.is_weighted}")
+    print(
+        f"datasets: {len(names)}, karate: {karate.num_nodes} nodes, "
+        f"sierpinski3d: {sierpinski.num_nodes} nodes, csv weighted: {csv_graph.is_weighted}"
+    )
 
 .. testoutput:: python
 
-    karate: 34 nodes, csv weighted: True
+    datasets: 35, karate: 34 nodes, sierpinski3d: 2050 nodes, csv weighted: True
 
 Best Practices
 --------------

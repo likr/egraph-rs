@@ -12,7 +12,7 @@ use super::repulsion::{DefaultTFdpBackend, TFdpCore, TFdpRepulsion, TFdpWorkspac
 use super::t_fdp_edges::{extract_symmetric_csr_edges, symmetrize_pair_list};
 
 /// Cooperative, zero-per-step-allocation `t-FDP` (bounded Student-$t$ force-directed
-/// placement, `Zhong et al., 2023`) solver.
+/// placement, `Zhong et al., 2024`) solver.
 ///
 /// The repulsion backend `B` is bound at the type level via [`TFdpRepulsion<L>`], rejecting
 /// unsupported `(layout, backend)` combinations at compile time:

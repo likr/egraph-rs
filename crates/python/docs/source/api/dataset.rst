@@ -1,7 +1,7 @@
 Datasets & Synthetic Generators
 ===============================
 
-Built-in benchmark graph catalog, CSR CSV parser, and deterministic synthetic graph generators for Euclidean, community, DAG, and non-Euclidean topologies.
+Built-in catalog of 35 embedded literature benchmark graphs (covering the ``tsNET`` / ``DRGraph`` 20-graph suite, the ``Fast-tsNET`` / ``Fast-GUMAP`` mesh suite, SuiteSparse meshes, SNAP social/collaboration graphs, and Facebook100 ``Caltech36``), CSR CSV parser, and deterministic synthetic graph generators for Euclidean, community, DAG, and non-Euclidean topologies.
 
 Catalog & Loaders
 -----------------

@@ -165,8 +165,9 @@ impl FitFft {
     }
 }
 
-/// Linear-time fused 2D FFT interpolation backend for [`TsNetSolver`](crate::TsNetSolver)
-/// enforcing [`InterpolationOrder::Bilinear`] ($p=1$, `Layout2d` only).
+/// Linear-time $O(N)$ fused 2D FFT repulsion backend (`L-tsNET`, Meidiana, Hong, & Ma, 2025)
+/// for [`TsNetSolver`](crate::TsNetSolver), evaluating both KL and entropy repulsion on the
+/// FFT grid with [`InterpolationOrder::Bilinear`] ($p=1$, `Layout2d` only).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinearFft {

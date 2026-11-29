@@ -8,7 +8,7 @@ use egraph_spatial_trees::RectangleOverlapSweep;
 
 use super::config::{ForbidConfig, SgdPairItem};
 
-/// Cooperative Giovannangeli et al. (2022) FORBID node overlap removal solver.
+/// Cooperative Giovannangeli et al. (2023) FORBID node overlap removal solver.
 ///
 /// Each [`IterativeSolver::step`] executes one binary-search scaling + `SGD2_StressOPT`
 /// pass and updates [`ForbidOverlapRemoval::last_overlap_count`]. Reaching `max_scale_iters`

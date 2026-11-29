@@ -200,7 +200,7 @@ impl PyGTreeOverlapRemoval {
     }
 }
 
-/// Cooperative Giovannangeli et al. (2022) FORBID stochastic gradient descent overlap removal solver.
+/// Cooperative Giovannangeli et al. (2023) FORBID stochastic gradient descent overlap removal solver.
 #[pyclass(name = "ForbidOverlapRemoval", module = "egraph._core")]
 pub struct PyForbidOverlapRemoval {
     inner: ForbidInner,

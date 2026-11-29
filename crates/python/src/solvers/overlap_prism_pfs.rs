@@ -216,7 +216,7 @@ enum PfsPrimeInner {
     F32(PfsPrimeOverlapRemoval<f32>),
 }
 
-/// Nachmanson et al. / Chen et al. (2020) `PFS'` dual-axis scan-line node overlap removal transform (`LayoutTransform`).
+/// Hayashi et al. (1998) `PFS'` dual-axis scan-line node overlap removal transform (`LayoutTransform`).
 #[pyclass(name = "PfsPrimeOverlapRemoval", module = "egraph._core")]
 pub struct PyPfsPrimeOverlapRemoval {
     inner: PfsPrimeInner,

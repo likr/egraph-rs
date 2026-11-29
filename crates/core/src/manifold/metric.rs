@@ -213,7 +213,7 @@ impl<S: Scalar> ManifoldLayout2d<S> {
     }
 
     /// Returns a rigidly panned [`ManifoldKind::Torus2d`] layout minimizing boundary-wrapped edges
-    /// and maximizing empty boundary gap width independently along both axes (Chen et al. 2021).
+    /// and maximizing empty boundary gap width independently along both axes (Chen et al., 2020).
     ///
     /// Preserves [`ManifoldMetric`] (`scale`, `aspect`) and all pairwise geodesic distances.
     pub fn torus_auto_pan<W>(&self, graph: &CsrGraph<W>) -> CoreResult<Self> {

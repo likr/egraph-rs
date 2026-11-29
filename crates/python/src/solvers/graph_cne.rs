@@ -1,4 +1,4 @@
-//! Contrastive neighbor embedding `Graph-CNE` (`Bohm et al., 2025`) layout solver bindings.
+//! Contrastive neighbor embedding `Graph-CNE` (`Böhm et al., 2025`) layout solver bindings.
 
 use egraph::core::ManifoldKind;
 use egraph::layout::{GraphCneConfig, GraphCneSolver};
@@ -17,7 +17,7 @@ use super::layout_dispatch::{
 
 impl_riemannian_target_solver!(GraphCneInner, GraphCneSolver);
 
-/// Cooperative Bohm et al. (2025) `Graph-CNE` contrastive neighbor embedding solver.
+/// Cooperative Böhm et al. (2025) `Graph-CNE` contrastive neighbor embedding solver.
 #[pyclass(name = "GraphCneSolver", module = "egraph._core")]
 pub struct PyGraphCneSolver {
     inner: GraphCneInner,

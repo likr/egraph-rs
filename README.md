@@ -6,8 +6,8 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 
 | Goal | Algorithms |
 |---|---|
-| **Fast algebraic / spectral initialization** | `PivotMds` (Brandes & Pich, 2006), `ClassicalMds` (Torgerson, 1952), `Hde` (Harel & Koren, 2004), `RdMds` (Onoue, 2026), `KorenSpectral` (Koren, 2005) |
-| **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2004), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `random_pair` and `omega`, Onoue, 2026) |
+| **Fast algebraic / spectral initialization** | `PivotMds` (Brandes & Pich, 2007), `ClassicalMds` (Torgerson, 1952), `Hde` (Harel & Koren, 2004), `RdMds` (Onoue, 2026), `KorenSpectral` (Koren, 2005) |
+| **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2005), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `random_pair` and `omega`, Onoue, 2026) |
 | **Local neighborhood preservation** | `TsNetSolver` (Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
 | **Force-directed & multilevel** | `ForceAtlas2Solver` (Jacomy et al., 2014), `YifanHuSolver` (Hu, 2005), `FruchtermanReingoldSolver` (Fruchterman & Reingold, 1991), `LinLogSolver` (Noack, 2007), `GemSolver` (Frick et al., 1995), `GripSolver` (Gajer & Kobourov, 2002) |
 | **Communities, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
@@ -20,7 +20,7 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 - **Zero-Copy CSR & SoA Buffers**: `CsrGraph` (`u32` topology + optional `f64`/`f32` edge weights), `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
 - **Strictly Single-Threaded & Deterministic**: Pure CPU Rust with explicit `seed=42` defaults, zero `rayon` / `std::thread` / Web Workers / `SharedArrayBuffer`, and cooperative `step()` / `run_steps()` / `run()` execution.
 - **Typed Enums & Ecosystem Interop**: Native typed enum selectors across Rust, Python, and TypeScript, structured error hierarchies, and `egraph.interop` conversions for SciPy CSR, NetworkX, and python-igraph.
-- **Complete Literature Attribution**: See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the one-implementation, one-paper correspondence table.
+- **Complete Literature Attribution**: See [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md) for the one-implementation, one-paper correspondence table and [docs/UNIMPLEMENTED_PAPERS.md](docs/UNIMPLEMENTED_PAPERS.md) for major graph-drawing literature not yet implemented.
 
 ## Quick Start (Rust / crates.io)
 
@@ -200,7 +200,7 @@ cargo run --release -p egraph-cli -- bench --dataset 1138_bus --method sgd-ortma
 egraph-rs/
 ├── crates/
 │   ├── core/                    # egraph-core: CsrGraph, CsrGraphBuilder, Layout2d/3d/Nd, ManifoldLayout2d, EdgePolylines, NodeExtents2d, PinMask, DeterministicRng
-│   ├── dataset/                 # egraph-dataset: Pure-CSR benchmark graphs (opt-in `embedded` feature) & synthetic generators
+│   ├── dataset/                 # egraph-dataset: 35 embedded literature benchmark graphs (opt-in `embedded` feature) & synthetic generators
 │   ├── spatial-trees/           # egraph-spatial-trees: NearestNeighborIndex/SpatialIndex, StaticKdTree, DynamicKdTree, ArenaOctree3d, Delaunay2d
 │   ├── spatial-fft/             # egraph-spatial-fft: FFT & ibFFT frequency-domain spatial kernels
 │   ├── spatial-crossings/       # egraph-spatial-crossings: Sweep-line, sealed TorusView, torus, spherical, and hyperbolic crossings
@@ -227,7 +227,7 @@ egraph-rs/
 │   ├── cli/                     # egraph-cli (publish=false): `layout`, `metrics`, `cluster`, `bench`
 │   ├── python/                  # egraph-python (publish=false): PyO3 `abi3-py310` bindings, `EgraphError` hierarchy, Sphinx docs
 │   └── wasm/                    # egraph-wasm (publish=false): `wasm-bindgen` pure ESM bindings, `.code` errors, TypeDoc
-├── docs/                        # Paper mapping (PAPER_MAPPING.md), API freeze spec, migration guide, archived plans
+├── docs/                        # Paper mapping (PAPER_MAPPING.md), unimplemented literature (UNIMPLEMENTED_PAPERS.md), API freeze spec, migration guide
 ├── examples/web/                # Browser/Vite demos and datasets
 ├── notebooks/                   # Interactive Colab tutorial notebooks
 └── scripts/                     # Unified verification, invariants, parity, and worktree tooling
@@ -262,6 +262,7 @@ Equivalent `Makefile` shortcuts include `make verify-fast`, `make verify-all`, `
 ## Documentation & Resources
 
 - **Paper Correspondence Table**: [docs/PAPER_MAPPING.md](docs/PAPER_MAPPING.md)
+- **Major Unimplemented Literature**: [docs/UNIMPLEMENTED_PAPERS.md](docs/UNIMPLEMENTED_PAPERS.md)
 - **Python Docs (Sphinx)**: https://egraph-py-docs.netlify.app/
 - **Migration Guide (v5 / alpha.9 -> API Freeze / Typed Enums)**: [docs/MIGRATION_V6.md](docs/MIGRATION_V6.md)
 - **Interactive Tutorials (Colab)**: [notebooks/README.md](notebooks/README.md)

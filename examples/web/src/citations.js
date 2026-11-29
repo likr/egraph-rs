@@ -47,16 +47,16 @@ export const CITATIONS = {
     full: 'Kamada, T., & Kawai, S. (1989). "An Algorithm for Drawing General Undirected Graphs." Information Processing Letters, 31(1), 7–15.',
   },
   stressMajorization: {
-    short: "Gansner et al. (2004)",
-    full: 'Gansner, E. R., Koren, Y., & North, S. (2004). "Graph Drawing by Stress Majorization." Graph Drawing (GD 2004), LNCS 3383, 239–250.',
+    short: "Gansner et al. (2005)",
+    full: 'Gansner, E. R., Koren, Y., & North, S. C. (2005). "Graph Drawing by Stress Majorization." Graph Drawing (GD 2004), LNCS 3383, 239–250.',
   },
   classicalMds: {
     short: "Torgerson (1952)",
     full: 'Torgerson, W. S. (1952). "Multidimensional Scaling: I. Theory and Method." Psychometrika, 17(4), 401–419.',
   },
   pivotMds: {
-    short: "Brandes & Pich (2006)",
-    full: 'Brandes, U., & Pich, C. (2006). "Eigensolver Methods for Progressive Multidimensional Scaling of Large Data." Graph Drawing (GD 2006), LNCS 4372, 42–53.',
+    short: "Brandes & Pich (2007)",
+    full: 'Brandes, U., & Pich, C. (2007). "Eigensolver Methods for Progressive Multidimensional Scaling of Large Data." Graph Drawing (GD 2006), LNCS 4372, 42–53.',
   },
   hde: {
     short: "Harel & Koren (2004)",
@@ -88,7 +88,7 @@ export const CITATIONS = {
   },
   groupInABox: {
     short: "Rodrigues et al. (2011)",
-    full: 'Rodrigues, E. M., Milic-Frayling, N., Smith, M., Shneiderman, B., & Hansen, D. (2011). "Group-in-a-Box Layout for Multi-Faceted Analysis of Communities." IEEE International Conference on Social Computing (SocialCom 2011), 354–361.',
+    full: 'Rodrigues, E. M., Milić-Frayling, N., Smith, M. A., Shneiderman, B., & Hansen, D. L. (2011). "Group-in-a-Box Layout for Multi-Faceted Analysis of Communities." IEEE International Conference on Social Computing (SocialCom 2011), 354–361.',
   },
   simmelianBackbone: {
     short: "Nocaj et al. (2015)",
@@ -96,7 +96,7 @@ export const CITATIONS = {
   },
   hyperbolicPoincare: {
     short: "Nickel & Kiela (2017)",
-    full: 'Nickel, M., & Kiela, D. (2017). "Poincaré Embeddings for Learning Hierarchical Representations." Advances in Neural Information Processing Systems (NeurIPS 2017), 30, 6338–6347.',
+    full: 'Nickel, M., & Kiela, D. (2017). "Poincaré Embeddings for Learning Hierarchical Representations." Advances in Neural Information Processing Systems (NIPS 2017), 30, 6338–6347.',
   },
   sphericalS2: {
     short: "Kobourov & Wampler (2005)",

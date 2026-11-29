@@ -78,8 +78,8 @@ fn run_3d_and_polylines(graph: &CsrGraph<f64>) -> Result<(), CoreError> {
 | `layout` | `SgdSolver`, `TsNetSolver`, `GuMapSolver`, `TFdpSolver`, `IbUmapSolver`, `ForceAtlas2Solver`, `StressMajorizationSolver`, `PrismOverlapRemoval`, etc. |
 | `clustering` | Louvain, Leiden, Spectral Clustering, Label Propagation, K-Means++, graph coarsening |
 | `metrics` | Selective `MetricReport` / `evaluate_metrics` (SNS, geodesic distortion, NP1/NP2, crossings, S_RNG/S_GG, NOR, Sprawlter-NN) |
-| `dataset` | Dataset loaders and synthetic graph generators |
-| `dataset-embedded` | Opt-in embedded CSR benchmark fixtures (`karate`, `lesmis`, `1138_bus`, etc.) |
+| `dataset` | Dataset catalog (`35` benchmark graphs), CSV parsers, and synthetic graph generators |
+| `dataset-embedded` | Opt-in embedded CSR benchmark fixtures (`karate`, `lesmis`, `1138_bus`, `sierpinski3d`, `ca-GrQc`, `crack`, etc.) and `load_dataset` |
 | `baselines` | Opt-in comparative layout algorithms (`LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, etc.) |
 | `eval-baselines` | Opt-in cluster separation and baseline quality metrics (`ARI`, `AMI`, `Silhouette`, `Sprawlter-NN`, etc.) |
 | `serde` | `serde` serialization support on `egraph-core` types |
@@ -91,6 +91,6 @@ fn run_3d_and_polylines(graph: &CsrGraph<f64>) -> Result<(), CoreError> {
 - **Strictly Single-Threaded Pure Rust**: Zero `rayon`, `std::thread`, Web Workers, GPU, or C/Fortran FFI dependencies.
 - **Deterministic**: All stochastic initializers, solvers, and metrics accept explicit `u64` seeds (`DeterministicRng`).
 - **Cooperative Execution**: Iterative solvers implement `IterativeSolver` (`step()`, `run_steps(k)`, `run()`, `status()`).
-- **Paper Correspondence**: [Algorithm & Feature Paper Mapping](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md)
+- **Paper Correspondence**: [Algorithm & Feature Paper Mapping](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md) | [Major Unimplemented Literature](https://github.com/likr/egraph-rs/blob/master/docs/UNIMPLEMENTED_PAPERS.md)
 - **Documentation**: [API docs on docs.rs](https://docs.rs/egraph-rs) | [Repository](https://github.com/likr/egraph-rs/tree/master/crates/egraph)
 - **License**: MIT ([LICENSE](https://github.com/likr/egraph-rs/blob/master/crates/egraph/LICENSE)).

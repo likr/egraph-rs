@@ -25,14 +25,14 @@ Key Design Principles
 Algorithm Families
 ------------------
 
-* **Initializers**: ``ClassicalMds`` (Torgerson, 1952), ``PivotMds`` (Brandes & Pich, 2006), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2026), ``KorenSpectral`` (Koren, 2005), and ``SfcLayout`` (Muelder & Ma, 2008).
-* **Stress & SGD**: ``StressMajorizationSolver`` (Gansner et al., 2004), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), and ``SgdSolver`` (``full``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``random_pair`` and ``omega``, Onoue, 2026).
+* **Initializers**: ``ClassicalMds`` (Torgerson, 1952), ``PivotMds`` (Brandes & Pich, 2007), ``Hde`` (Harel & Koren, 2004), ``RdMds`` (Onoue, 2026), ``KorenSpectral`` (Koren, 2005), and ``SfcLayout`` (Muelder & Ma, 2008).
+* **Stress & SGD**: ``StressMajorizationSolver`` (Gansner et al., 2005), ``KamadaKawaiSolver`` (Kamada & Kawai, 1989), ``MaxentStressSolver`` (Gansner et al., 2013), and ``SgdSolver`` (``full``, Zheng et al., 2019; ``ortmann_sparse_stress``, Ortmann et al., 2016; ``random_pair`` and ``omega``, Onoue, 2026).
 * **Force-Directed & Multilevel**: ``ForceAtlas2Solver`` (Jacomy et al., 2014), ``YifanHuSolver`` (Hu, 2005), ``FruchtermanReingoldSolver`` (Fruchterman & Reingold, 1991), ``LinLogSolver`` (Noack, 2007), ``GemSolver`` (Frick et al., 1995), and ``GripSolver`` (Gajer & Kobourov, 2002).
 * **Neighborhood-Preserving & Embeddings**: ``TsNetSolver`` (Kruiger et al., 2017; Linderman et al., 2019; Meidiana et al., 2025), ``TFdpSolver`` (Zhong et al., 2024), ``IbUmapSolver`` (Chen et al., 2026), ``GuMapSolver`` (Meidiana & Hong, 2025), ``SnapTFdpSolver`` (Chen et al., 2026), ``LargeVisSolver`` (Tang et al., 2016), ``DrGraphSolver`` (Zhu et al., 2021), and ``GraphCneSolver`` (Böhm et al., 2022; Böhm et al., 2025).
-* **Community, Backbone & Constraints**: ``louvain_communities`` (Blondel et al., 2008), ``leiden_communities`` (Traag et al., 2019), ``spectral_clustering`` (Ng et al., 2001), ``label_propagation`` (Raghavan et al., 2007), ``kmeans_plus_plus`` (Arthur & Vassilvitskii, 2007), ``BackboneSolver`` (Nocaj et al., 2015), ``SelLayoutSolver`` (Xue et al., 2025), ``GroupInABoxSolver`` (Rodrigues et al., 2011), ``ClusterRefineSolver`` (Cai et al., 2024), DAG layering (Gansner et al., 1993), transitive reduction (Aho et al., 1972), and VPSC separation constraints (Dwyer et al., 2006).
+* **Community, Backbone & Constraints**: ``louvain_communities`` (Blondel et al., 2008), ``leiden_communities`` (Traag et al., 2019), ``spectral_clustering`` (Ng et al., 2001), ``label_propagation`` (Raghavan et al., 2007), ``kmeans_plus_plus`` (Arthur & Vassilvitskii, 2007), ``BackboneSolver`` (Nocaj et al., 2015), ``SelLayoutSolver`` (Xue et al., 2025), ``GroupInABoxSolver`` (Rodrigues et al., 2011), ``ClusterRefineSolver`` (Cai et al., 2024), DAG layering (Gansner et al., 1993), transitive reduction (Aho et al., 1972), and VPSC separation constraints (Dwyer et al., 2006; Dwyer et al., 2007).
 * **Post-Processing & Edge Routing**: ``PrismOverlapRemoval`` (Gansner & Hu, 2010), ``GTreeOverlapRemoval`` (Nachmanson et al., 2016), ``ForbidOverlapRemoval`` (Giovannangeli et al., 2023), ``PfsPrimeOverlapRemoval`` (Hayashi et al., 1998), and ``EdgePolylines`` + ``FdebSolver`` (Holten & van Wijk, 2009).
 
-For the complete one-implementation, one-paper attribution table, see :doc:`../reference/paper_mapping`.
+For the complete one-implementation, one-paper attribution table, see :doc:`../reference/paper_mapping`. For major graph-drawing literature not yet implemented in ``egraph``, see :doc:`../reference/unimplemented_papers`.
 
 Next Steps
 ----------

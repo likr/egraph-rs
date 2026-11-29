@@ -9,9 +9,9 @@ Coordinate Initialization (``LayoutGenerator``)
 ``egraph`` separates coordinate buffers (``Layout2d``, ``Layout3d``, ``LayoutNd``) from layout initializers. Each initializer implements ``generate()`` and supports ``target=TargetKind.Layout2d | TargetKind.Layout3d | TargetKind.LayoutNd`` and ``dtype=Dtype.Float64 | Dtype.Float32``:
 
 * **Classical MDS** (:class:`egraph.ClassicalMds`, :func:`egraph.classical_mds_2d`): Exact all-pairs shortest-path MDS for small graphs (Torgerson, 1952).
-* **PivotMDS** (:class:`egraph.PivotMds`, :func:`egraph.pivot_mds_init`): Scalable landmark-based MDS using MaxMin shortest-path pivots (Brandes & Pich, 2006).
+* **PivotMDS** (:class:`egraph.PivotMds`, :func:`egraph.pivot_mds_init`): Scalable landmark-based MDS using MaxMin shortest-path pivots (Brandes & Pich, 2007).
 * **High-Dimensional Embedding** (:class:`egraph.Hde`, :func:`egraph.hde`): Projects high-dimensional BFS distances onto principal axes (Harel & Koren, 2004).
-* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding derived from symmetric normalized Laplacian eigenpairs (Onoue, 2026).
+* **Resistance-Distance MDS** (:class:`egraph.RdMds`, :func:`egraph.rd_mds`): Spectral embedding :math:`D^{-1/2} U \Lambda^{-1/2}` derived from symmetric normalized Laplacian eigenpairs, reproducing effective-resistance distances at full rank (Onoue, 2026).
 * **Koren Spectral Drawing** (:class:`egraph.KorenSpectral`, :func:`egraph.koren_spectral_init`): Degree-normalized Laplacian eigenvectors (Koren, 2005).
 
 .. testcode:: python
@@ -42,7 +42,7 @@ Stress Majorization, Kamada–Kawai, and Maxent-Stress
 
 Iterative stress solvers refine initial coordinates by minimizing weighted graph-theoretic stress:
 
-* :class:`egraph.StressMajorizationSolver`: Supports ``backend=eg.StressMajorizationBackend.Auto | EuclideanPcg | GeodesicGradient`` (Gansner et al., 2004).
+* :class:`egraph.StressMajorizationSolver`: Supports ``backend=eg.StressMajorizationBackend.Auto | EuclideanPcg | GeodesicGradient`` (Gansner et al., 2005).
 * :class:`egraph.KamadaKawaiSolver`: Spring-energy minimization suitable for small and tree-like graphs (Kamada & Kawai, 1989).
 * :class:`egraph.MaxentStressSolver`: Balances stress with maximum-entropy repulsion via ``backend=eg.ForceBackend.Auto | BarnesHut | Exact`` (Gansner et al., 2013).
 
@@ -118,8 +118,8 @@ Stochastic Gradient Descent (``SgdSolver``)
         seed=42,
     ).run(l_ort)
 
-    # Omega resistance-distance SGD initialized from RdMds
-    emb = eg.rd_mds(karate, dims=2, seed=42)
+    # Omega resistance-distance SGD initialized from high-dimensional RdMds embedding
+    emb = eg.rd_mds(karate, dims=8, seed=42)
     l_omega = eg.Layout2d.init(karate.num_nodes, seed=42)
     eg.SgdSolver.omega(karate, emb, k=15, iterations=40, seed=42).run(l_omega)
 

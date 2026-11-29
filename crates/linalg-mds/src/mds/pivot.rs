@@ -119,8 +119,8 @@ impl<W> Clone for PivotMdsSource<'_, W> {
 /// Core-First MaxMin Pivot / Landmark MDS layout generator implementing
 /// [`LayoutGenerator`](egraph_core::LayoutGenerator) for `Layout2d`, `Layout3d`, and `LayoutNd`.
 ///
-/// Reference: Brandes, U. & Pich, C. (2006), *"Eigensolver Methods for Progressive
-/// Multidimensional Scaling of Large Data"*, *Graph Drawing (GD 2006)*, LNCS 4372, pp. 42–53.
+/// Reference: Brandes, U., & Pich, C. (2007). "Eigensolver Methods for Progressive
+/// Multidimensional Scaling of Large Data." *Graph Drawing (GD 2006)*, LNCS 4372, 42–53.
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct PivotMds<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {

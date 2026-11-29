@@ -19,7 +19,7 @@
 - **Structured `EgraphError` Hierarchy & Typed Enums**: `EgraphError(ValueError)` with 9 typed subclasses, 34 native enum classes (`TargetKind`, `Dtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.), keyword-only `*` hyperparameters, `.pyi` `Protocol`/`TypedDict` stubs, and frozen Result classes.
 - **Community Detection & Coarsening**: `louvain_communities` (`LouvainResult`), `leiden_communities` (`LeidenResult`), `kmeans_plus_plus` (`KMeansResult`), `label_propagation` (`LabelPropagationResult`), and `spectral_clustering` (`SpectralClusteringResult`), plus `coarsen_graph` and `squarified_treemap`.
 - **Selective Quality Metrics (`MetricReport`)**: `evaluate_metrics` returning a `MetricReport` across 2D, $N$-D, and manifold spaces—covering Scale-Normalized Stress (`scale_normalized_stress`), `geodesic_distortion`, sweep-line and manifold crossings, `NP1`/`NP2`, `prism_distortion`, `S_RNG`/`S_GG` (`drng_preservation`, `dgg_preservation`), `nor_metrics`, `sprawlter_nn`, and cluster separation baselines.
-- **Linear Algebra & Datasets**: `DijkstraWorkspace`, `classical_mds`, `pivot_mds`, `hde`, `rd_mds`, graph Laplacians, `AmgPcgSolver`, `compute_effective_resistances`, `resistance_curvature_flow`, `list_datasets` / `dataset_catalog` / `dataset_info`, and 7 synthetic generators.
+- **Linear Algebra & Datasets**: `DijkstraWorkspace`, `classical_mds`, `pivot_mds`, `hde`, `rd_mds`, graph Laplacians, `AmgPcgSolver`, `compute_effective_resistances`, `resistance_curvature_flow`, `list_datasets` / `dataset_catalog` / `dataset_info` / `load_dataset` (`35` embedded literature benchmark graphs), and 7 synthetic generators.
 - **Strictly Single-Threaded & Deterministic**: Pure CPU Rust with explicit `seed` parameters (`seed=42` default), zero `rayon`, zero `std::thread`, and zero C/Fortran FFI dependencies.
 
 ## Installation
@@ -166,7 +166,7 @@ except eg.UnsupportedOperationError as exc:
 
 ## Migration & Literature Attribution
 
-See [docs/MIGRATION_V6.md](https://github.com/likr/egraph-rs/blob/master/docs/MIGRATION_V6.md) for upgrading from v5, earlier v6 prereleases, and string-based modes to typed enums, and [docs/PAPER_MAPPING.md](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md) for the complete algorithm-to-literature mapping table.
+See [docs/MIGRATION_V6.md](https://github.com/likr/egraph-rs/blob/master/docs/MIGRATION_V6.md) for upgrading from v5, earlier v6 prereleases, and string-based modes to typed enums, [docs/PAPER_MAPPING.md](https://github.com/likr/egraph-rs/blob/master/docs/PAPER_MAPPING.md) for the complete algorithm-to-literature mapping table, and [docs/UNIMPLEMENTED_PAPERS.md](https://github.com/likr/egraph-rs/blob/master/docs/UNIMPLEMENTED_PAPERS.md) for major graph-drawing literature not yet implemented.
 
 ## Documentation & Development
 

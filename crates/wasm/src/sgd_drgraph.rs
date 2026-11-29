@@ -1,4 +1,4 @@
-//! Cooperative multilevel negative-sampling `DRGraph` (Zhu et al., 2020) bindings (`f32`)
+//! Cooperative multilevel negative-sampling `DRGraph` (Zhu et al., 2021) bindings (`f32`)
 //! supporting `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 
 use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
@@ -48,7 +48,7 @@ fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, TargetKind
     Ok((cfg, target))
 }
 
-/// Cooperative multilevel negative-sampling `DRGraph` (Zhu et al., 2020) layout solver (`f32`).
+/// Cooperative multilevel negative-sampling `DRGraph` (Zhu et al., 2021) layout solver (`f32`).
 #[wasm_bindgen(js_name = DrGraphSolver)]
 #[derive(Debug, Clone)]
 pub struct JsDrGraphSolver {

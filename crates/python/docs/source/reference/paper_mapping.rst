@@ -5,8 +5,9 @@ This reference maps layout solvers, initializers, transforms, manifold geometrie
 
 * **One implementation and one paper per row**: Every row maps a single implementation entry point to a single authoritative publication.
 * **Unified bibliographic style**: All citations follow ``Authors (YYYY). "Title." *Venue*, Vol(Issue), Pages.`` (or ``arXiv:XXXX.XXXXX.`` for preprints).
+* **Major unimplemented literature**: See :doc:`unimplemented_papers` for notable graph-drawing algorithms, distances, rendering methods, and quality metrics not yet implemented in ``egraph``.
 
-See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Markdown table.
+See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standalone Markdown tables.
 
 1. Layout Solvers
 -----------------
@@ -44,7 +45,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``StressMajorizationSolver``
      - ``StressMajorizationSolver``
      - ``StressMajorizationSolver``
-     - Gansner, E. R., Koren, Y., & North, S. (2004). "Graph Drawing by Stress Majorization." *Graph Drawing (GD 2004)*, LNCS 3383, 239–250.
+     - Gansner, E. R., Koren, Y., & North, S. C. (2005). "Graph Drawing by Stress Majorization." *Graph Drawing (GD 2004)*, LNCS 3383, 239–250.
    * - Kamada–Kawai Spring Layout
      - ``KamadaKawaiSolver``
      - ``KamadaKawaiSolver``
@@ -105,7 +106,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``TsNetBackend.FitFft``
      - ``TsNetBackend.FitFft``
      - Linderman, G. C., Rachh, M., Hoskins, J. G., Steinerberger, S., & Kluger, Y. (2019). "Fast Interpolation-Based t-SNE for Improved Visualization of Single-Cell RNA-Seq Data." *Nature Methods*, 16(3), 243–245.
-   * - Linear-Interpolation FFT Repulsion (L-tsNET)
+   * - Linear-Time Fused FFT Repulsion (L-tsNET)
      - ``LinearFft``
      - ``TsNetBackend.LinearFft``
      - ``TsNetBackend.LinearFft``
@@ -179,12 +180,12 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``SelLayoutSolver``
      - ``SelLayoutSolver``
      - ``SelLayoutSolver``
-     - Xue, M., Chen, L., Wei, C., Hou, S., Cui, L., Deussen, O., & Wang, Y. (2025). "Structural Entropy Based Visualization of Social Networks." *Pacific Conference on Computer Graphics and Applications (Pacific Graphics 2025)*.
+     - Xue, M., Chen, L., Wei, C., Hou, S., Cui, L., Deussen, O., & Wang, Y. (2025). "Structural Entropy Based Visualization of Social Networks." *Computer Graphics Forum* (Pacific Graphics 2025).
    * - Group-in-a-Box
      - ``GroupInABoxSolver``
      - ``GroupInABoxSolver``
      - ``GroupInABoxSolver``
-     - Rodrigues, E. M., Milic-Frayling, N., Smith, M., Shneiderman, B., & Hansen, D. (2011). "Group-in-a-Box Layout for Multi-Faceted Analysis of Communities." *IEEE International Conference on Social Computing (SocialCom 2011)*, 354–361.
+     - Rodrigues, E. M., Milić-Frayling, N., Smith, M. A., Shneiderman, B., & Hansen, D. L. (2011). "Group-in-a-Box Layout for Multi-Faceted Analysis of Communities." *IEEE International Conference on Social Computing (SocialCom 2011)*, 354–361.
    * - Cluster-Faithful Refinement
      - ``ClusterRefineSolver``
      - ``ClusterRefineSolver``
@@ -212,7 +213,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``PivotMds``
      - ``PivotMds``
      - ``PivotMds``
-     - Brandes, U., & Pich, C. (2006). "Eigensolver Methods for Progressive Multidimensional Scaling of Large Data." *Graph Drawing (GD 2006)*, LNCS 4372, 42–53.
+     - Brandes, U., & Pich, C. (2007). "Eigensolver Methods for Progressive Multidimensional Scaling of Large Data." *Graph Drawing (GD 2006)*, LNCS 4372, 42–53.
    * - High-Dimensional Embedding (HDE)
      - ``Hde``
      - ``Hde``
@@ -270,7 +271,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``ConstraintProjector``
      - ``project_1d``
      - ``project1d``
-     - Dwyer, T., Marriott, K., & Stuckey, P. J. (2006). "Fast Node Overlap Removal—Correction." *Graph Drawing (GD 2006)*, LNCS 4372, 446–447.
+     - Dwyer, T., Marriott, K., & Stuckey, P. J. (2007). "Fast Node Overlap Removal—Correction." *Graph Drawing (GD 2006)*, LNCS 4372, 446–447.
    * - 2D Rectangle No-Overlap VPSC Projection
      - ``project_rectangle_no_overlap_2d``
      - ``project_rectangle_no_overlap_2d``
@@ -318,7 +319,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``ManifoldKind::HyperbolicPoincare``
      - ``ManifoldKind.HyperbolicPoincare``
      - ``ManifoldKind.HyperbolicPoincare``
-     - Nickel, M., & Kiela, D. (2017). "Poincaré Embeddings for Learning Hierarchical Representations." *Advances in Neural Information Processing Systems (NeurIPS 2017)*, 30, 6338–6347.
+     - Nickel, M., & Kiela, D. (2017). "Poincaré Embeddings for Learning Hierarchical Representations." *Advances in Neural Information Processing Systems (NIPS 2017)*, 30, 6338–6347.
    * - Lorentz Hyperboloid Manifold
      - ``ManifoldKind::HyperbolicLorentz``
      - ``ManifoldKind.HyperbolicLorentz``
@@ -366,7 +367,7 @@ See also ``docs/PAPER_MAPPING.md`` in the repository root for the standalone Mar
      - ``SpectralClustering``
      - ``spectral_clustering``
      - ``spectralClustering``
-     - Ng, A. Y., Jordan, M. I., & Weiss, Y. (2001). "On Spectral Clustering: Analysis and an Algorithm." *Advances in Neural Information Processing Systems (NeurIPS 2001)*, 14, 849–856.
+     - Ng, A. Y., Jordan, M. I., & Weiss, Y. (2001). "On Spectral Clustering: Analysis and an Algorithm." *Advances in Neural Information Processing Systems (NIPS 2001)*, 14, 849–856.
    * - Label Propagation
      - ``LabelPropagation``
      - ``label_propagation``

@@ -1,4 +1,4 @@
-//! Cooperative `Graph-CNE` (Bohm et al., 2025) contrastive neighbor embedding solver (`f32`)
+//! Cooperative `Graph-CNE` (Böhm et al., 2025) contrastive neighbor embedding solver (`f32`)
 //! supporting `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 
 use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
@@ -51,7 +51,7 @@ fn parse_graph_cne_options(options: &JsValue) -> Result<(GraphCneConfig, TargetK
     Ok((cfg, target))
 }
 
-/// Cooperative `Graph-CNE` (Bohm et al., 2025) contrastive neighbor embedding solver (`f32`).
+/// Cooperative `Graph-CNE` (Böhm et al., 2025) contrastive neighbor embedding solver (`f32`).
 #[wasm_bindgen(js_name = GraphCneSolver)]
 #[derive(Debug, Clone)]
 pub struct JsGraphCneSolver {

@@ -10,7 +10,7 @@ use crate::config_negative::DrGraphConfig;
 use crate::drgraph_coarsen::{DrGraphLevel, build_drgraph_hierarchy};
 use crate::sampling_utils::{AliasTable, is_collapsed_riemannian, validate_target_riemannian};
 
-/// Multilevel negative-sampling `DRGraph` layout solver (`Zhu et al., 2020`).
+/// Multilevel negative-sampling `DRGraph` layout solver (`Zhu et al., 2021`).
 #[derive(Debug, Clone)]
 pub struct DrGraphSolver<L: RiemannianLayout = Layout2d<f64>> {
     config: DrGraphConfig,

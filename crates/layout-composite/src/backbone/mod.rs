@@ -33,7 +33,7 @@ use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BackboneLayoutMode {
-    /// Gansner-Koren-North (2004) Stress Majorization (Nocaj et al. 2015 default).
+    /// Gansner, Koren, & North (2005) Stress Majorization (Nocaj et al., 2015 default).
     #[default]
     StressMajorization,
     /// Full-APSP Stochastic Gradient Descent (`SgdSolver::full`).
