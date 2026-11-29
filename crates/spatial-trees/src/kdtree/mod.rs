@@ -19,6 +19,8 @@ mod query;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_config;
+#[cfg(test)]
 mod tests_dynamic;
 #[cfg(test)]
 mod tests_index;
@@ -27,7 +29,7 @@ mod types;
 pub use dynamic::DynamicKdTree;
 pub use index::{NearestNeighborIndex, SpatialIndex};
 pub use types::KdQueryScratch;
-use types::{KdEntry, KdNode, LEAF_SIZE};
+use types::{KdEntry, KdNode};
 
 /// Flat static median-split KD-tree in $D$ dimensions.
 ///
@@ -35,6 +37,7 @@ use types::{KdEntry, KdNode, LEAF_SIZE};
 /// whether the input coordinates are `f32` or `f64`.
 #[derive(Debug, Clone)]
 pub struct StaticKdTree<const D: usize, S: Scalar = f64> {
+    pub leaf_size: usize,
     nodes: Vec<KdNode<D>>,
     entries: Vec<KdEntry<D>>,
     coords_by_id: Vec<[f64; D]>,
@@ -77,13 +80,14 @@ impl<const D: usize, S: Scalar> StaticKdTree<D, S> {
         }
 
         let mut tree = Self {
+            leaf_size: 16,
             nodes: Vec::new(),
             entries,
             coords_by_id,
             _marker: PhantomData,
         };
         if n > 0 {
-            let est_nodes = (2 * n / LEAF_SIZE).max(8);
+            let est_nodes = (2 * n / tree.leaf_size).max(8);
             tree.nodes.reserve(est_nodes);
             tree.build_node(0, n);
         }
@@ -131,16 +135,66 @@ impl<const D: usize, S: Scalar> StaticKdTree<D, S> {
         }
 
         let mut tree = Self {
+            leaf_size: 16,
             nodes: Vec::new(),
             entries,
             coords_by_id,
             _marker: PhantomData,
         };
         if n > 0 {
-            tree.nodes.reserve((2 * n / LEAF_SIZE).max(8));
+            tree.nodes.reserve((2 * n / tree.leaf_size).max(8));
             tree.build_node(0, n);
         }
         Ok(tree)
+    }
+
+    /// Returns the maximum leaf node bucket size (`>= 1`).
+    #[inline]
+    pub fn leaf_size(&self) -> usize {
+        self.leaf_size
+    }
+
+    /// Sets the leaf node bucket size and rebuilds tree nodes if non-empty and valid.
+    pub fn with_leaf_size(mut self, leaf_size: usize) -> Self {
+        if leaf_size != self.leaf_size {
+            self.leaf_size = leaf_size;
+            if leaf_size >= 1 && !self.is_empty() {
+                self.rebuild_nodes();
+            }
+        }
+        self
+    }
+
+    /// Validates and updates the leaf node bucket size (`>= 1`), rebuilding nodes if non-empty.
+    pub fn set_leaf_size(&mut self, leaf_size: usize) -> CoreResult<()> {
+        if leaf_size < 1 {
+            return Err(CoreError::invalid_input("leaf_size must be >= 1"));
+        }
+        if leaf_size != self.leaf_size {
+            self.leaf_size = leaf_size;
+            if !self.is_empty() {
+                self.rebuild_nodes();
+            }
+        }
+        Ok(())
+    }
+
+    /// Validates tree configuration parameters.
+    pub fn validate(&self) -> CoreResult<()> {
+        if self.leaf_size < 1 {
+            return Err(CoreError::invalid_input("leaf_size must be >= 1"));
+        }
+        Ok(())
+    }
+
+    fn rebuild_nodes(&mut self) {
+        self.nodes.clear();
+        let n = self.entries.len();
+        if n > 0 {
+            let leaf = self.leaf_size.max(1);
+            self.nodes.reserve((2 * n / leaf).max(8));
+            self.build_node(0, n);
+        }
     }
 
     /// Returns the number of points stored in the tree.
@@ -173,7 +227,7 @@ impl<const D: usize, S: Scalar> StaticKdTree<D, S> {
         }
 
         let node_idx = self.nodes.len() as u32;
-        if end - start <= LEAF_SIZE {
+        if end - start <= self.leaf_size.max(1) {
             self.nodes.push(KdNode {
                 min_bounds,
                 max_bounds,
@@ -314,13 +368,14 @@ impl<const D: usize, S: Scalar> StaticKdTree<D, S> {
         }
 
         let mut tree = Self {
+            leaf_size: 16,
             nodes: Vec::new(),
             entries,
             coords_by_id,
             _marker: PhantomData,
         };
         if n > 0 {
-            tree.nodes.reserve((2 * n / LEAF_SIZE).max(8));
+            tree.nodes.reserve((2 * n / tree.leaf_size).max(8));
             tree.build_node(0, n);
         }
         Ok(tree)
@@ -352,13 +407,14 @@ impl<S: Scalar> StaticKdTree<2, S> {
         }
 
         let mut tree = Self {
+            leaf_size: 16,
             nodes: Vec::new(),
             entries,
             coords_by_id,
             _marker: PhantomData,
         };
         if n > 0 {
-            tree.nodes.reserve((2 * n / LEAF_SIZE).max(8));
+            tree.nodes.reserve((2 * n / tree.leaf_size).max(8));
             tree.build_node(0, n);
         }
         Ok(tree)

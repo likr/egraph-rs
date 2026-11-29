@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Scalar};
 
-use super::{ArenaNode, ArenaQuadtree2d, COINCIDENT_DIST_SQ};
+use super::{ArenaNode, ArenaQuadtree2d};
 
 enum CoordSource2d<'a, S: Scalar> {
     Xy { xs: &'a [S], ys: &'a [S] },
@@ -94,6 +94,8 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
         masses: Option<&[f64]>,
         context: &'static str,
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = match source {
             CoordSource2d::Xy { xs, ys } => {
                 if xs.len() != ys.len() {
@@ -261,8 +263,8 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
 
                 if !dist_sq.is_finite()
-                    || dist_sq < COINCIDENT_DIST_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;
@@ -345,8 +347,8 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 let ry = self.coords_y[ref_idx];
                 let dist_sq = (rx - x) * (rx - x) + (ry - y) * (ry - y);
                 if !dist_sq.is_finite()
-                    || dist_sq < COINCIDENT_DIST_SQ
-                    || node.is_unsplitable_at_depth(depth)
+                    || dist_sq < self.coincident_dist_sq
+                    || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
                     self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
                     self.nodes[cur].leaf_head = point_idx as u32;

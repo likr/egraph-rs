@@ -6,11 +6,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// Evaluates unnormalized Barnes-Hut weighted Coulomb repulsion `(fx, fy)` for vertex `point_idx`:
     /// $\sum_{j \neq i} m_j \frac{x_i - x_j}{d_{ij}^2 + \varepsilon^2}$.
     pub fn eval_point_coulomb_raw(
-        &self,
+        &mut self,
         point_idx: usize,
         theta_sq: f64,
         eps_sq: f64,
     ) -> CoreResult<(f64, f64)> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if point_idx >= n {
             return Err(CoreError::index_out_of_bounds(
@@ -35,16 +37,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
         let y = self.coords_y[point_idx];
         let own_leaf = self.leaf_of_point[point_idx];
 
-        let mut stack = [0u32; 128];
-        let mut sp = 1usize;
-        stack[0] = 0;
+        self.traversal_stack.clear();
+        self.traversal_stack.push(0);
 
         let mut fx = 0.0_f64;
         let mut fy = 0.0_f64;
 
-        while sp > 0 {
-            sp -= 1;
-            let node_idx = stack[sp];
+        while let Some(node_idx) = self.traversal_stack.pop() {
             let node = &self.nodes[node_idx as usize];
             if node.count == 0 || node.total_mass == 0.0 {
                 continue;
@@ -90,8 +89,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 for c in 0..4 {
                     let child = base + c;
                     if self.nodes[child as usize].count > 0 {
-                        stack[sp] = child;
-                        sp += 1;
+                        self.traversal_stack.push(child);
                     }
                 }
             }
@@ -103,12 +101,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// Evaluates weighted Barnes-Hut Coulomb repulsion across all points:
     /// $\sum_{j \neq i} m_j \frac{x_i - x_j}{d_{ij}^2 + \varepsilon^2}$.
     pub fn compute_coulomb_repulsion(
-        &self,
+        &mut self,
         theta: S,
         eps_sq: S,
         out_x: &mut [S],
         out_y: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if out_x.len() != n {
             return Err(CoreError::dimension_mismatch(
@@ -149,11 +149,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
 
     /// Evaluates weighted Barnes-Hut Coulomb repulsion across all points into flat row-major `[N * 2]`.
     pub fn compute_coulomb_repulsion_flat(
-        &self,
+        &mut self,
         theta: S,
         eps_sq: S,
         out_flat: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         let expected = n
             .checked_mul(2)
@@ -195,12 +197,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// When `q == 0.0`, delegates directly to [`ArenaQuadtree2d::eval_point_coulomb_raw`] without
     /// `powf`.
     pub fn eval_point_maxent_raw(
-        &self,
+        &mut self,
         point_idx: usize,
         theta_sq: f64,
         q: f64,
         eps_sq: f64,
     ) -> CoreResult<(f64, f64)> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if point_idx >= n {
             return Err(CoreError::index_out_of_bounds(
@@ -232,16 +236,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
         let y = self.coords_y[point_idx];
         let own_leaf = self.leaf_of_point[point_idx];
 
-        let mut stack = [0u32; 128];
-        let mut sp = 1usize;
-        stack[0] = 0;
+        self.traversal_stack.clear();
+        self.traversal_stack.push(0);
 
         let mut fx = 0.0_f64;
         let mut fy = 0.0_f64;
 
-        while sp > 0 {
-            sp -= 1;
-            let node_idx = stack[sp];
+        while let Some(node_idx) = self.traversal_stack.pop() {
             let node = &self.nodes[node_idx as usize];
             if node.count == 0 || node.total_mass == 0.0 {
                 continue;
@@ -287,8 +288,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 for c in 0..4 {
                     let child = base + c;
                     if self.nodes[child as usize].count > 0 {
-                        stack[sp] = child;
-                        sp += 1;
+                        self.traversal_stack.push(child);
                     }
                 }
             }
@@ -301,13 +301,15 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// ($q > -2.0$):
     /// $\sum_{j \neq i} m_j \frac{x_i - x_j}{(d_{ij}^2 + \varepsilon^2)^{(q + 2)/2}}$.
     pub fn compute_maxent_repulsion(
-        &self,
+        &mut self,
         theta: S,
         q: f64,
         eps_sq: S,
         out_x: &mut [S],
         out_y: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if out_x.len() != n {
             return Err(CoreError::dimension_mismatch(
@@ -355,12 +357,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// Evaluates weighted Barnes-Hut generalized Maxent $q$-power repulsion ($q > -2.0$) into
     /// flat row-major `[N * 2]`.
     pub fn compute_maxent_repulsion_flat(
-        &self,
+        &mut self,
         theta: S,
         q: f64,
         eps_sq: S,
         out_flat: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         let expected = n
             .checked_mul(2)

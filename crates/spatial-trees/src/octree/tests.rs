@@ -89,7 +89,7 @@ fn test_octree_kl_entropy_exact_theta_zero_and_approx_f64() {
             rkz += w * w * dz;
 
             let d = d_sq.sqrt();
-            if d > ENTROPY_MIN_DIST {
+            if d > tree.entropy_min_dist() {
                 let mult = 1.0 / (d * (d + 0.05));
                 ex_ent_x[i] += mult * dx;
                 ex_ent_y[i] += mult * dy;

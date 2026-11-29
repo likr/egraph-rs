@@ -2,8 +2,6 @@ use std::marker::PhantomData;
 
 use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, LayoutNd, Scalar};
 
-use super::types::LEAF_SIZE;
-
 #[derive(Debug, Clone, Copy)]
 pub(super) struct DynamicKdNode {
     pub(super) bounds_offset: usize,
@@ -23,6 +21,7 @@ pub(super) struct DynamicKdNode {
 /// $O(N^2)$ brute-force search.
 #[derive(Debug, Clone)]
 pub struct DynamicKdTree<S: Scalar = f64> {
+    pub leaf_size: usize,
     pub(super) dims: usize,
     pub(super) num_nodes: usize,
     pub(super) nodes: Vec<DynamicKdNode>,
@@ -133,6 +132,7 @@ impl<S: Scalar> DynamicKdTree<S> {
         let entry_coords = vec![0.0_f64; expected];
 
         let mut tree = Self {
+            leaf_size: 16,
             dims,
             num_nodes,
             nodes: Vec::new(),
@@ -144,7 +144,7 @@ impl<S: Scalar> DynamicKdTree<S> {
         };
 
         if num_nodes > 0 {
-            let est_nodes = (2 * num_nodes / LEAF_SIZE).max(8);
+            let est_nodes = (2 * num_nodes / tree.leaf_size).max(8);
             tree.nodes.reserve(est_nodes);
             if let Some(est_bounds) = est_nodes.checked_mul(2 * dims) {
                 tree.node_bounds.reserve(est_bounds);
@@ -160,6 +160,67 @@ impl<S: Scalar> DynamicKdTree<S> {
         }
 
         Ok(tree)
+    }
+
+    /// Returns the maximum leaf node bucket size (`>= 1`).
+    #[inline]
+    pub fn leaf_size(&self) -> usize {
+        self.leaf_size
+    }
+
+    /// Sets the leaf node bucket size and rebuilds tree nodes if non-empty and valid.
+    pub fn with_leaf_size(mut self, leaf_size: usize) -> Self {
+        if leaf_size != self.leaf_size {
+            self.leaf_size = leaf_size;
+            if leaf_size >= 1 && !self.is_empty() {
+                self.rebuild_nodes();
+            }
+        }
+        self
+    }
+
+    /// Validates and updates the leaf node bucket size (`>= 1`), rebuilding nodes if non-empty.
+    pub fn set_leaf_size(&mut self, leaf_size: usize) -> CoreResult<()> {
+        if leaf_size < 1 {
+            return Err(CoreError::invalid_input("leaf_size must be >= 1"));
+        }
+        if leaf_size != self.leaf_size {
+            self.leaf_size = leaf_size;
+            if !self.is_empty() {
+                self.rebuild_nodes();
+            }
+        }
+        Ok(())
+    }
+
+    /// Validates tree configuration parameters.
+    pub fn validate(&self) -> CoreResult<()> {
+        if self.leaf_size < 1 {
+            return Err(CoreError::invalid_input("leaf_size must be >= 1"));
+        }
+        Ok(())
+    }
+
+    fn rebuild_nodes(&mut self) {
+        self.nodes.clear();
+        self.node_bounds.clear();
+        let n = self.num_nodes;
+        let dims = self.dims;
+        if n > 0 {
+            let leaf = self.leaf_size.max(1);
+            let est_nodes = (2 * n / leaf).max(8);
+            self.nodes.reserve(est_nodes);
+            if let Some(est_bounds) = est_nodes.checked_mul(2 * dims) {
+                self.node_bounds.reserve(est_bounds);
+            }
+            self.build_node(0, n);
+            for (slot, &id) in self.entry_indices.iter().enumerate() {
+                let src = (id as usize) * dims;
+                let dst = slot * dims;
+                self.entry_coords[dst..dst + dims]
+                    .copy_from_slice(&self.coords_by_id[src..src + dims]);
+            }
+        }
     }
 
     /// Returns the coordinate dimensionality $D \ge 1$.
@@ -220,7 +281,7 @@ impl<S: Scalar> DynamicKdTree<S> {
         }
 
         let node_idx = self.nodes.len() as u32;
-        if end - start <= LEAF_SIZE {
+        if end - start <= self.leaf_size.max(1) {
             self.nodes.push(DynamicKdNode {
                 bounds_offset,
                 start,

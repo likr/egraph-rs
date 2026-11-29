@@ -2,7 +2,7 @@ use egraph_core::{
     CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout3d, LayoutNd, Scalar,
 };
 
-use super::{ArenaNode3d, ArenaOctree3d, COINCIDENT_DIST_SQ};
+use super::{ArenaNode3d, ArenaOctree3d};
 
 enum CoordSource<'a, S: Scalar> {
     Xyz {
@@ -174,6 +174,8 @@ impl<S: Scalar> ArenaOctree3d<S> {
         masses: Option<&[f64]>,
         context: &'static str,
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = match source {
             CoordSource::Xyz { xs, ys, zs } => {
                 if xs.len() != ys.len() {
@@ -347,11 +349,11 @@ impl<S: Scalar> ArenaOctree3d<S> {
                     let dist_sq = dx * dx + dy * dy + dz * dz;
 
                     if !dist_sq.is_finite()
-                        || dist_sq < COINCIDENT_DIST_SQ
-                        || node.is_unsplitable_at_depth(depth)
+                        || dist_sq < self.coincident_dist_sq
+                        || node.is_unsplitable_at_depth(depth, self.max_depth)
                     {
                         // Keep `leaf_head` as fixed anchor and splice after it so chained
-                        // points cannot drift beyond `sqrt(COINCIDENT_DIST_SQ)` from `head`.
+                        // points cannot drift beyond `sqrt(coincident_dist_sq)` from `head`.
                         self.next_in_leaf[point_idx] = self.next_in_leaf[head];
                         self.next_in_leaf[head] = point_idx as u32;
                         self.leaf_of_point[point_idx] = cur as u32;

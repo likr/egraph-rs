@@ -1,17 +1,19 @@
 use egraph_core::{CoreError, CoreResult, Scalar};
 
-use super::{ArenaQuadtree2d, ENTROPY_MIN_DIST};
+use super::ArenaQuadtree2d;
 
 impl<S: Scalar> ArenaQuadtree2d<S> {
     /// Evaluates unnormalized Barnes-Hut KL sum `(z_i, raw_fx_i, raw_fy_i)` for vertex `point_idx`.
     ///
-    /// Uses an explicit stack array bounded by `MAX_DEPTH` (`3 * 32 + 1 = 97 <= 128`) so
-    /// traversal is strictly non-recursive and allocation-free.
+    /// Uses the tree's pre-reserved `traversal_stack` (`>= 3 * max_depth + 1`) so traversal is
+    /// strictly non-recursive and allocation-free.
     pub fn eval_point_kl_raw(
-        &self,
+        &mut self,
         point_idx: usize,
         theta_sq: f64,
     ) -> CoreResult<(f64, f64, f64)> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if point_idx >= n {
             return Err(CoreError::index_out_of_bounds(
@@ -33,17 +35,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
         let y = self.coords_y[point_idx];
         let own_leaf = self.leaf_of_point[point_idx];
 
-        let mut stack = [0u32; 128];
-        let mut sp = 1usize;
-        stack[0] = 0;
+        self.traversal_stack.clear();
+        self.traversal_stack.push(0);
 
         let mut z_sum = 0.0_f64;
         let mut fx = 0.0_f64;
         let mut fy = 0.0_f64;
 
-        while sp > 0 {
-            sp -= 1;
-            let node_idx = stack[sp];
+        while let Some(node_idx) = self.traversal_stack.pop() {
             let node = &self.nodes[node_idx as usize];
             if node.count == 0 {
                 continue;
@@ -95,8 +94,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 for c in 0..4 {
                     let child = base + c;
                     if self.nodes[child as usize].count > 0 {
-                        stack[sp] = child;
-                        sp += 1;
+                        self.traversal_stack.push(child);
                     }
                 }
             }
@@ -107,11 +105,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
 
     /// Evaluates normalized Barnes-Hut KL repulsive forces across all points and returns `total_z`.
     pub fn compute_kl_repulsion(
-        &self,
+        &mut self,
         theta: S,
         out_x: &mut [S],
         out_y: &mut [S],
     ) -> CoreResult<S> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if out_x.len() != n {
             return Err(CoreError::dimension_mismatch(
@@ -155,7 +155,9 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     }
 
     /// Evaluates normalized Barnes-Hut KL repulsive forces into flat row-major `[N * 2]` and returns `total_z`.
-    pub fn compute_kl_repulsion_flat(&self, theta: S, out_flat: &mut [S]) -> CoreResult<S> {
+    pub fn compute_kl_repulsion_flat(&mut self, theta: S, out_flat: &mut [S]) -> CoreResult<S> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         let expected = n
             .checked_mul(2)
@@ -196,11 +198,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
     /// Evaluates unnormalized Barnes-Hut entropy repulsion `(fx, fy)` for vertex `point_idx`:
     /// $\sum_{j \neq i} \frac{y_i - y_j}{\|y_i - y_j\|(\|y_i - y_j\| + \varepsilon_r)}$.
     pub fn eval_point_entropy_raw(
-        &self,
+        &mut self,
         point_idx: usize,
         theta_sq: f64,
         epsilon_r: f64,
     ) -> CoreResult<(f64, f64)> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if point_idx >= n {
             return Err(CoreError::index_out_of_bounds(
@@ -226,17 +230,15 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
         let x = self.coords_x[point_idx];
         let y = self.coords_y[point_idx];
         let own_leaf = self.leaf_of_point[point_idx];
+        let entropy_min_dist = self.entropy_min_dist;
 
-        let mut stack = [0u32; 128];
-        let mut sp = 1usize;
-        stack[0] = 0;
+        self.traversal_stack.clear();
+        self.traversal_stack.push(0);
 
         let mut fx = 0.0_f64;
         let mut fy = 0.0_f64;
 
-        while sp > 0 {
-            sp -= 1;
-            let node_idx = stack[sp];
+        while let Some(node_idx) = self.traversal_stack.pop() {
             let node = &self.nodes[node_idx as usize];
             if node.count == 0 {
                 continue;
@@ -251,7 +253,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                             let dx = x - self.coords_x[other];
                             let dy = y - self.coords_y[other];
                             let dist = dx.hypot(dy);
-                            if dist > ENTROPY_MIN_DIST {
+                            if dist > entropy_min_dist {
                                 let mult = 1.0 / (dist * (dist + epsilon_r));
                                 fx += mult * dx;
                                 fy += mult * dy;
@@ -263,7 +265,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                     let dx = x - node.com_x;
                     let dy = y - node.com_y;
                     let dist = dx.hypot(dy);
-                    if dist > ENTROPY_MIN_DIST {
+                    if dist > entropy_min_dist {
                         let mult = (node.count as f64) / (dist * (dist + epsilon_r));
                         fx += mult * dx;
                         fy += mult * dy;
@@ -278,7 +280,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
             let max_dim = node.width.max(node.height);
             if (max_dim * max_dim) < theta_sq * dist_sq {
                 let dist = dist_sq.sqrt();
-                if dist > ENTROPY_MIN_DIST {
+                if dist > entropy_min_dist {
                     let mult = (node.count as f64) / (dist * (dist + epsilon_r));
                     fx += mult * dx;
                     fy += mult * dy;
@@ -288,8 +290,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                 for c in 0..4 {
                     let child = base + c;
                     if self.nodes[child as usize].count > 0 {
-                        stack[sp] = child;
-                        sp += 1;
+                        self.traversal_stack.push(child);
                     }
                 }
             }
@@ -300,12 +301,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
 
     /// Evaluates Barnes-Hut entropy repulsion forces across all points.
     pub fn compute_entropy_repulsion(
-        &self,
+        &mut self,
         theta: S,
         epsilon_r: S,
         out_x: &mut [S],
         out_y: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         if out_x.len() != n {
             return Err(CoreError::dimension_mismatch(
@@ -348,11 +351,13 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
 
     /// Evaluates Barnes-Hut entropy repulsion forces across all points into flat row-major `[N * 2]`.
     pub fn compute_entropy_repulsion_flat(
-        &self,
+        &mut self,
         theta: S,
         epsilon_r: S,
         out_flat: &mut [S],
     ) -> CoreResult<()> {
+        self.validate()?;
+        self.ensure_traversal_stack_capacity()?;
         let n = self.point_count();
         let expected = n
             .checked_mul(2)

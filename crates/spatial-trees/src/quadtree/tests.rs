@@ -46,7 +46,7 @@ fn test_arena_quadtree_exact_when_theta_zero_and_reusable_clear() {
             ex_kl_y[i] += w * w * dy;
 
             let d = d_sq.sqrt();
-            if d > ENTROPY_MIN_DIST {
+            if d > tree.entropy_min_dist() {
                 let mult = 1.0 / (d * (d + 0.05));
                 ex_ent_x[i] += mult * dx;
                 ex_ent_y[i] += mult * dy;

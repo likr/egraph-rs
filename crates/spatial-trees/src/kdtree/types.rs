@@ -3,8 +3,6 @@ use std::collections::BinaryHeap;
 
 use egraph_core::{CoreError, CoreResult, Scalar};
 
-pub(super) const LEAF_SIZE: usize = 16;
-
 #[derive(Debug, Clone, Copy)]
 pub(super) struct KdEntry<const D: usize> {
     pub(super) coords: [f64; D],

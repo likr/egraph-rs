@@ -41,7 +41,7 @@ fn test_octree_layout3d_and_euclidean_storage_parity() {
     let z_ref = tree_xyz
         .compute_kl_repulsion_flat(0.5, &mut ref_kl)
         .unwrap();
-    for t in [&tree_3d, &tree_euc_3d, &tree_euc_nd] {
+    for t in [&mut tree_3d, &mut tree_euc_3d, &mut tree_euc_nd] {
         let mut out = vec![0.0_f64; n * 3];
         let z = t.compute_kl_repulsion_flat(0.5, &mut out).unwrap();
         assert_eq!(z, z_ref);
@@ -66,7 +66,7 @@ fn test_octree_layout3d_and_euclidean_storage_parity() {
     w_xyz
         .compute_coulomb_repulsion_flat(0.5, 0.05, &mut ref_c)
         .unwrap();
-    for t in [&w_3d, &w_euc_3d, &w_euc_nd] {
+    for t in [&mut w_3d, &mut w_euc_3d, &mut w_euc_nd] {
         let mut out = vec![0.0_f64; n * 3];
         t.compute_coulomb_repulsion_flat(0.5, 0.05, &mut out)
             .unwrap();
