@@ -5,7 +5,7 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d}
 use egraph::layout::{GuMapConfig, GuMapSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::TargetKind;
 use crate::js_convert::core_err_to_js;
@@ -82,7 +82,7 @@ impl JsGuMapSolver {
 impl JsGuMapSolver {
     /// Constructs a `GuMapSolver` from `graph` using 1+2-hop pairs and DoG Varadhan landmarks.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGuMapSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsGuMapSolver, JsValue> {
         Self::from_graph_dog(graph, options)
     }
 
@@ -142,9 +142,9 @@ impl JsGuMapSolver {
         })
     }
 
-    /// Constructs a `GuMapSolver` from a `CsrGraph` using 1+2-hop pairs and DoG Varadhan landmarks.
+    /// Constructs a `GuMapSolver` from a `Graph` using 1+2-hop pairs and DoG Varadhan landmarks.
     #[wasm_bindgen(js_name = fromGraphDog)]
-    pub fn from_graph_dog(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGuMapSolver, JsValue> {
+    pub fn from_graph_dog(graph: &JsGraph, options: &JsValue) -> Result<JsGuMapSolver, JsValue> {
         let (cfg, max_2hop, target) = parse_gumap_options(options, "GuMapSolver.fromGraphDog")?;
         let mut dog_cfg = parse_dog_config_from_options(options, "GuMapSolver.fromGraphDog")?;
         dog_cfg.seed = cfg.seed;
@@ -195,7 +195,7 @@ impl JsGuMapSolver {
     /// Constructs a `GuMapSolver` from precomputed `DogVaradhanLandmarks` and 1+2-hop priority CSR.
     #[wasm_bindgen(js_name = fromLandmarks)]
     pub fn from_landmarks(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmarks: &JsDogVaradhanLandmarks,
         options: &JsValue,
     ) -> Result<JsGuMapSolver, JsValue> {

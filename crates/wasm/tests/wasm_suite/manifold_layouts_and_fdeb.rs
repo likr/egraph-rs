@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::edge_polylines::JsEdgePolylines;
 use egraph_wasm::enums::{ManifoldKind, SgdScheduleKind, SolverStatus, TargetKind};
 use egraph_wasm::fdeb::JsFdebSolver;
@@ -112,7 +112,7 @@ fn manifold_layout_and_sgd_manifold_all_three_geometries() {
     assert!(tor_mut.x(5.0).is_err());
 
     // 2. SgdSolver stepManifold == runManifold across all 3 manifolds
-    let cyc = JsCsrGraph::from_edge_list(
+    let cyc = JsGraph::from_edge_list(
         6.0,
         &[0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 0],
         None,
@@ -224,9 +224,8 @@ fn manifold_layout_and_distances() {
 
 #[wasm_bindgen_test]
 fn fdeb_solver_reference_passing_and_step_eq_run() {
-    let graph =
-        JsCsrGraph::from_edge_list(4.0, &[0, 1, 2, 3], None, &JsValue::from_bool(false), None)
-            .unwrap();
+    let graph = JsGraph::from_edge_list(4.0, &[0, 1, 2, 3], None, &JsValue::from_bool(false), None)
+        .unwrap();
     // Two parallel horizontal edges separated by y=1.0 -> high compatibility
     let layout = JsLayout2d::from_coords(&[0.0, 0.0, 10.0, 0.0, 0.0, 1.0, 10.0, 1.0]).unwrap();
     let mut poly_run = JsEdgePolylines::straight_line_from_graph_2d(&graph, &layout).unwrap();

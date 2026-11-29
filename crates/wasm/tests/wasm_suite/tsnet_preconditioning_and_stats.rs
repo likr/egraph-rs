@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{SolverStatus, TargetKind, TsNetBackend};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::tsnet::JsTsNetSolver;
@@ -46,7 +46,7 @@ fn tsnet_jacobi_precondition_and_option_validation() {
         star_edges.push(0);
         star_edges.push(v);
     }
-    let star = JsCsrGraph::from_edge_list(20.0, &star_edges, None, &JsValue::UNDEFINED, None)
+    let star = JsGraph::from_edge_list(20.0, &star_edges, None, &JsValue::UNDEFINED, None)
         .expect("star graph");
     let mut star_coords = Vec::with_capacity(40);
     for i in 0..20usize {

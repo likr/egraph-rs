@@ -1,11 +1,11 @@
-//! WebAssembly bindings for zero-copy `CsrGraph` construction and graph queries.
+//! WebAssembly bindings for zero-copy `Graph` construction and graph queries.
 
 use crate::enums::WeightDtype;
 use crate::js_convert::{
     core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
 };
 use crate::js_options::opt_enum_prop;
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph_ffi::{build_csr_f32, build_edges_f32};
 use wasm_bindgen::prelude::*;
 
@@ -53,7 +53,7 @@ fn parse_csr_options(
                 .ok_or_else(|| invalid_input_err("options.sanitize must be a boolean"))?
         };
 
-        let _ = opt_enum_prop::<WeightDtype>(directed_or_options, "weightDtype", "CsrGraph")?;
+        let _ = opt_enum_prop::<WeightDtype>(directed_or_options, "weightDtype", "Graph")?;
 
         return Ok((directed, sanitize_flag));
     }
@@ -63,37 +63,37 @@ fn parse_csr_options(
 }
 
 /// Compact `u32`-indexed Compressed Sparse Row (CSR) graph storing `f32` edge weights.
-#[wasm_bindgen(js_name = CsrGraph)]
+#[wasm_bindgen(js_name = Graph)]
 #[derive(Debug, Clone)]
-pub struct JsCsrGraph {
-    inner: CsrGraph<f32>,
+pub struct JsGraph {
+    inner: Graph<f32>,
 }
 
-impl JsCsrGraph {
-    /// Wraps an existing `egraph_core::CsrGraph<f32>` in a `JsCsrGraph`.
-    pub(crate) fn from_inner(inner: CsrGraph<f32>) -> Self {
+impl JsGraph {
+    /// Wraps an existing `egraph_core::Graph<f32>` in a `JsGraph`.
+    pub(crate) fn from_inner(inner: Graph<f32>) -> Self {
         Self { inner }
     }
 
-    /// Returns a reference to the underlying `egraph_core::CsrGraph<f32>`.
-    pub fn inner(&self) -> &CsrGraph<f32> {
+    /// Returns a reference to the underlying `egraph_core::Graph<f32>`.
+    pub fn inner(&self) -> &Graph<f32> {
         &self.inner
     }
 }
 
-/// Largest connected component result returned by `CsrGraph.largestConnectedComponent()`.
+/// Largest connected component result returned by `Graph.largestConnectedComponent()`.
 #[wasm_bindgen(js_name = LargestConnectedComponentResult)]
 #[derive(Debug, Clone)]
 pub struct JsLargestConnectedComponent {
-    graph: CsrGraph<f32>,
+    graph: Graph<f32>,
     original_node_ids: Vec<u32>,
 }
 
 #[wasm_bindgen(js_class = LargestConnectedComponentResult)]
 impl JsLargestConnectedComponent {
-    /// Returns a cloned handle to the induced `CsrGraph` of the largest connected component.
-    pub fn graph(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.graph.clone())
+    /// Returns a cloned handle to the induced `Graph` of the largest connected component.
+    pub fn graph(&self) -> JsGraph {
+        JsGraph::from_inner(self.graph.clone())
     }
 
     /// Returns the sorted original vertex IDs (`Uint32Array`) corresponding to compact vertices `0..k`.
@@ -109,9 +109,9 @@ impl JsLargestConnectedComponent {
     }
 }
 
-#[wasm_bindgen(js_class = CsrGraph)]
-impl JsCsrGraph {
-    /// Constructs a `CsrGraph` from CSR `indptr`, `indices`, and optional `weights`.
+#[wasm_bindgen(js_class = Graph)]
+impl JsGraph {
+    /// Constructs a `Graph` from CSR `indptr`, `indices`, and optional `weights`.
     ///
     /// The optional trailing parameters accept either `(directed, sanitize)` booleans or an
     /// options object `{ directed?: boolean, sanitize?: boolean, weightDtype?: "float32" }`.
@@ -123,14 +123,14 @@ impl JsCsrGraph {
         weights: Option<Vec<f32>>,
         directed_or_options: &JsValue,
         sanitize: Option<bool>,
-    ) -> Result<JsCsrGraph, JsValue> {
+    ) -> Result<JsGraph, JsValue> {
         let (directed, sanitize_flag) = parse_csr_options(directed_or_options, sanitize)?;
         let inner = build_csr_f32(indptr, indices, weights.as_deref(), directed, sanitize_flag)
             .map_err(ffi_err_to_js)?;
-        Ok(JsCsrGraph { inner })
+        Ok(JsGraph { inner })
     }
 
-    /// Constructs a `CsrGraph` from a flat interleaved edge list `[u0, v0, u1, v1, ...]`
+    /// Constructs a `Graph` from a flat interleaved edge list `[u0, v0, u1, v1, ...]`
     /// and optional `weights`.
     #[wasm_bindgen(js_name = fromEdgeList)]
     pub fn from_edge_list(
@@ -139,12 +139,12 @@ impl JsCsrGraph {
         weights: Option<Vec<f32>>,
         directed_or_options: &JsValue,
         sanitize: Option<bool>,
-    ) -> Result<JsCsrGraph, JsValue> {
+    ) -> Result<JsGraph, JsValue> {
         let n = parse_non_negative_usize(num_nodes, "numNodes")?;
         let (directed, sanitize_flag) = parse_csr_options(directed_or_options, sanitize)?;
         let inner = build_edges_f32(n, edges, weights.as_deref(), directed, sanitize_flag)
             .map_err(ffi_err_to_js)?;
-        Ok(JsCsrGraph { inner })
+        Ok(JsGraph { inner })
     }
 
     /// Returns the number of vertices in the graph.
@@ -264,9 +264,9 @@ impl JsCsrGraph {
 
     /// Extracts the induced subgraph on `nodes` with compact `0..nodes.length` vertex IDs.
     #[wasm_bindgen(js_name = inducedSubgraph)]
-    pub fn induced_subgraph(&self, nodes: &[u32]) -> Result<JsCsrGraph, JsValue> {
+    pub fn induced_subgraph(&self, nodes: &[u32]) -> Result<JsGraph, JsValue> {
         let sub = self.inner.induced_subgraph(nodes).map_err(core_err_to_js)?;
-        Ok(JsCsrGraph { inner: sub })
+        Ok(JsGraph { inner: sub })
     }
 
     /// Extracts the largest (weakly) connected component as `{ graph(), originalNodeIds() }`.

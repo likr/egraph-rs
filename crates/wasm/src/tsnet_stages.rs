@@ -5,7 +5,7 @@ use egraph::layout::TsNetStage;
 use egraph::neighborhood::TwoHopSamplingMode;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f32_sequence, parse_non_negative_usize,
@@ -218,7 +218,7 @@ impl JsTsNetSolver {
     /// affinity with configurable 2-hop sampling `mode` and optional `maxBridgeDegree`.
     #[wasm_bindgen(js_name = fromGraphRowNormalizedWithOptions)]
     pub fn from_graph_row_normalized_with_options(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;

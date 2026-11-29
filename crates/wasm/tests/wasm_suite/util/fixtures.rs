@@ -1,11 +1,11 @@
 #![allow(dead_code)]
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use wasm_bindgen::JsValue;
 
-pub fn make_grid(rows: u32, cols: u32) -> JsCsrGraph {
+pub fn make_grid(rows: u32, cols: u32) -> JsGraph {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -20,7 +20,7 @@ pub fn make_grid(rows: u32, cols: u32) -> JsCsrGraph {
             }
         }
     }
-    JsCsrGraph::from_edge_list(
+    JsGraph::from_edge_list(
         (rows * cols) as f64,
         &edges,
         None,
@@ -30,7 +30,7 @@ pub fn make_grid(rows: u32, cols: u32) -> JsCsrGraph {
     .expect("grid graph")
 }
 
-pub fn make_grid_4x4_with_layout() -> (JsCsrGraph, JsLayout2d) {
+pub fn make_grid_4x4_with_layout() -> (JsGraph, JsLayout2d) {
     let mut edges = Vec::new();
     let mut coords = Vec::with_capacity(32);
     for r in 0..4u32 {
@@ -48,19 +48,19 @@ pub fn make_grid_4x4_with_layout() -> (JsCsrGraph, JsLayout2d) {
             }
         }
     }
-    let graph = JsCsrGraph::from_edge_list(16.0, &edges, None, &JsValue::from_bool(false), None)
+    let graph = JsGraph::from_edge_list(16.0, &edges, None, &JsValue::from_bool(false), None)
         .expect("grid CSR");
     let layout = JsLayout2d::from_coords(&coords).expect("grid layout");
     (graph, layout)
 }
 
-pub fn make_path_graph(n: usize) -> JsCsrGraph {
+pub fn make_path_graph(n: usize) -> JsGraph {
     let mut edges = Vec::with_capacity((n - 1) * 2);
     for u in 0..(n as u32 - 1) {
         edges.push(u);
         edges.push(u + 1);
     }
-    JsCsrGraph::from_edge_list(
+    JsGraph::from_edge_list(
         n as f64,
         &edges,
         None,
@@ -70,7 +70,7 @@ pub fn make_path_graph(n: usize) -> JsCsrGraph {
     .expect("path graph")
 }
 
-pub fn make_barbell(clique_size: u32) -> JsCsrGraph {
+pub fn make_barbell(clique_size: u32) -> JsGraph {
     let mut edges = Vec::new();
     for off in [0u32, clique_size] {
         for i in 0..clique_size {
@@ -82,7 +82,7 @@ pub fn make_barbell(clique_size: u32) -> JsCsrGraph {
     }
     edges.push(clique_size - 1);
     edges.push(clique_size);
-    JsCsrGraph::from_edge_list(
+    JsGraph::from_edge_list(
         (clique_size * 2) as f64,
         &edges,
         None,
@@ -92,7 +92,7 @@ pub fn make_barbell(clique_size: u32) -> JsCsrGraph {
     .expect("barbell graph")
 }
 
-pub fn make_two_cluster_graph() -> (JsCsrGraph, Vec<u32>) {
+pub fn make_two_cluster_graph() -> (JsGraph, Vec<u32>) {
     // Two 4-cliques (0..4 and 4..8) connected by a single bridge (3, 4).
     let mut edges = Vec::new();
     for off in [0u32, 4u32] {
@@ -105,30 +105,30 @@ pub fn make_two_cluster_graph() -> (JsCsrGraph, Vec<u32>) {
     }
     edges.push(3);
     edges.push(4);
-    let graph = JsCsrGraph::from_edge_list(8.0, &edges, None, &JsValue::UNDEFINED, None)
+    let graph = JsGraph::from_edge_list(8.0, &edges, None, &JsValue::UNDEFINED, None)
         .expect("two-cluster graph");
     let labels = vec![0, 0, 0, 0, 1, 1, 1, 1];
     (graph, labels)
 }
 
-pub fn make_star_graph(leaves: u32) -> JsCsrGraph {
+pub fn make_star_graph(leaves: u32) -> JsGraph {
     let mut edges = Vec::new();
     for i in 1..=leaves {
         edges.push(0);
         edges.push(i);
     }
-    JsCsrGraph::from_edge_list((leaves + 1) as f64, &edges, None, &JsValue::UNDEFINED, None)
+    JsGraph::from_edge_list((leaves + 1) as f64, &edges, None, &JsValue::UNDEFINED, None)
         .expect("star graph")
 }
 
-pub fn make_disconnected_graph() -> JsCsrGraph {
+pub fn make_disconnected_graph() -> JsGraph {
     // Two disconnected triangles plus an isolated node 6 (N=7).
     let edges = [0, 1, 1, 2, 0, 2, 3, 4, 4, 5, 3, 5];
-    JsCsrGraph::from_edge_list(7.0, &edges, None, &JsValue::UNDEFINED, None)
+    JsGraph::from_edge_list(7.0, &edges, None, &JsValue::UNDEFINED, None)
         .expect("disconnected graph")
 }
 
-pub fn make_hub_chain_graph() -> JsCsrGraph {
+pub fn make_hub_chain_graph() -> JsGraph {
     // Hub 0 connected to 1..=8; chain 8-9-10-11; isolated node 12 (N=13).
     let mut edges = Vec::new();
     for i in 1..=8u32 {
@@ -136,8 +136,7 @@ pub fn make_hub_chain_graph() -> JsCsrGraph {
         edges.push(i);
     }
     edges.extend([8, 9, 9, 10, 10, 11]);
-    JsCsrGraph::from_edge_list(13.0, &edges, None, &JsValue::UNDEFINED, None)
-        .expect("hub chain graph")
+    JsGraph::from_edge_list(13.0, &edges, None, &JsValue::UNDEFINED, None).expect("hub chain graph")
 }
 
 pub fn make_circle_layout(n: usize, radius: f32) -> JsLayout2d {
@@ -166,7 +165,7 @@ pub fn make_overlapping_layout() -> JsLayout2d {
     .expect("overlapping layout")
 }
 
-pub fn make_imbalanced_cluster_fixture() -> (JsCsrGraph, JsLayout2d, Vec<f32>, Vec<u32>, JsValue) {
+pub fn make_imbalanced_cluster_fixture() -> (JsGraph, JsLayout2d, Vec<f32>, Vec<u32>, JsValue) {
     let mut imb_coords = Vec::with_capacity(48);
     let mut imb_labels = Vec::with_capacity(24);
     for i in 0..24u32 {
@@ -184,8 +183,7 @@ pub fn make_imbalanced_cluster_fixture() -> (JsCsrGraph, JsLayout2d, Vec<f32>, V
     let imb_labels_js = u32_typed_js(&imb_labels);
     let path_edges: Vec<u32> = (0..23u32).flat_map(|i| [i, i + 1]).collect();
     let imb_graph =
-        JsCsrGraph::from_edge_list(24.0, &path_edges, None, &JsValue::from_bool(false), None)
-            .unwrap();
+        JsGraph::from_edge_list(24.0, &path_edges, None, &JsValue::from_bool(false), None).unwrap();
     (imb_graph, imb_layout, imb_coords, imb_labels, imb_labels_js)
 }
 

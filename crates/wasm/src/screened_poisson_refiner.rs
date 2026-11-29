@@ -4,7 +4,7 @@ use egraph::core::IterativeSolver;
 use egraph::layout::{ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
@@ -56,7 +56,7 @@ impl JsScreenedPoissonRefiner {
     /// Creates a `ScreenedPoissonRefiner` retaining 1-hop edges from `graph` for optional anchors.
     #[wasm_bindgen(js_name = fromGraph)]
     pub fn from_graph(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsScreenedPoissonRefiner, JsValue> {
         let cfg =

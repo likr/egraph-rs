@@ -10,7 +10,7 @@ use egraph::metrics::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, parse_u32_sequence, set_f64_prop};
 use crate::js_options::{
     check_options_arg, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop, opt_usize_prop,
@@ -388,7 +388,7 @@ pub fn js_sprawlter_nn_radii(layout: &JsLayout2d, radii: &[f32]) -> Result<f64, 
 /// Computes all 5 Chen et al. (2020) NOR metrics including graph edge-length distortion (`elRsd`).
 #[wasm_bindgen(js_name = norMetrics)]
 pub fn js_nor_metrics(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     orig_layout: &JsLayout2d,
     adjusted_layout: &JsLayout2d,
     half_widths: &[f32],

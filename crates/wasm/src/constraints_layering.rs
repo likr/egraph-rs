@@ -1,6 +1,6 @@
 //! Separation constraints, VPSC projection, cycle removal, and hierarchical layering bindings.
 
-use egraph::core::{CoreError, CsrGraph, NodeExtents2d};
+use egraph::core::{CoreError, Graph, NodeExtents2d};
 use egraph::layout::{
     ConstraintProjector, LayeringMethod, SeparationConstraint, assign_layers, cycle_edges,
     generate_layered_constraints, project_clustered_rectangle_no_overlap_2d,
@@ -8,7 +8,7 @@ use egraph::layout::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{LayeringMethod as JsLayeringMethod, LayoutAxis};
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
 use crate::js_options::{get_prop, is_plain_js_object, opt_enum_prop, req_enum};
@@ -147,7 +147,7 @@ pub fn js_project_layout_axis(
 /// `(u, v)` spanning `layers[u] < layers[v]`.
 #[wasm_bindgen(js_name = generateLayeredConstraints)]
 pub fn js_generate_layered_constraints(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layers: &[u32],
     min_layer_distance: Option<f32>,
 ) -> Result<Vec<JsSeparationConstraint>, JsValue> {
@@ -200,8 +200,8 @@ pub fn js_project_clustered_rectangle_no_overlap_2d(
     Ok(())
 }
 
-fn csr_unit_to_f32(unit: &CsrGraph<()>) -> Result<CsrGraph<f32>, JsValue> {
-    CsrGraph::<f32>::from_csr(
+fn csr_unit_to_f32(unit: &Graph<()>) -> Result<Graph<f32>, JsValue> {
+    Graph::<f32>::from_csr(
         unit.indptr(),
         unit.indices(),
         None,
@@ -211,11 +211,11 @@ fn csr_unit_to_f32(unit: &CsrGraph<()>) -> Result<CsrGraph<f32>, JsValue> {
     .map_err(core_err_to_js)
 }
 
-/// Computes the exact transitive reduction of a directed acyclic `CsrGraph`.
+/// Computes the exact transitive reduction of a directed acyclic `Graph`.
 #[wasm_bindgen(js_name = transitiveReduction)]
-pub fn js_transitive_reduction(graph: &JsCsrGraph) -> Result<JsCsrGraph, JsValue> {
+pub fn js_transitive_reduction(graph: &JsGraph) -> Result<JsGraph, JsValue> {
     let reduced = transitive_reduction(graph.inner()).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_unit_to_f32(&reduced)?))
+    Ok(JsGraph::from_inner(csr_unit_to_f32(&reduced)?))
 }
 
 fn parse_layering_method(method_or_options: &JsValue) -> Result<LayeringMethod, JsValue> {
@@ -235,7 +235,7 @@ fn parse_layering_method(method_or_options: &JsValue) -> Result<LayeringMethod, 
 /// Identifies back-edges `(u, v)` whose reversal eliminates all directed cycles in `graph`,
 /// returned as a flat interleaved `[u0, v0, u1, v1, ...]` `Uint32Array`.
 #[wasm_bindgen(js_name = cycleEdges)]
-pub fn js_cycle_edges(graph: &JsCsrGraph) -> Result<Vec<u32>, JsValue> {
+pub fn js_cycle_edges(graph: &JsGraph) -> Result<Vec<u32>, JsValue> {
     let pairs = cycle_edges(graph.inner()).map_err(core_err_to_js)?;
     let mut flat = Vec::with_capacity(pairs.len() * 2);
     for (u, v) in pairs {
@@ -245,16 +245,16 @@ pub fn js_cycle_edges(graph: &JsCsrGraph) -> Result<Vec<u32>, JsValue> {
     Ok(flat)
 }
 
-/// Constructs a directed acyclic `CsrGraph` by reversing cycle-closing back-edges.
+/// Constructs a directed acyclic `Graph` by reversing cycle-closing back-edges.
 #[wasm_bindgen(js_name = removeCycles)]
-pub fn js_remove_cycles(graph: &JsCsrGraph) -> Result<JsCsrGraph, JsValue> {
+pub fn js_remove_cycles(graph: &JsGraph) -> Result<JsGraph, JsValue> {
     let dag = remove_cycles(graph.inner()).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_unit_to_f32(&dag)?))
+    Ok(JsGraph::from_inner(csr_unit_to_f32(&dag)?))
 }
 
-/// Assigns hierarchical layers (`0, 1, ...`) to all vertices of a directed `CsrGraph`.
+/// Assigns hierarchical layers (`0, 1, ...`) to all vertices of a directed `Graph`.
 #[wasm_bindgen(js_name = assignLayers)]
-pub fn js_assign_layers(graph: &JsCsrGraph, method: &JsValue) -> Result<Vec<u32>, JsValue> {
+pub fn js_assign_layers(graph: &JsGraph, method: &JsValue) -> Result<Vec<u32>, JsValue> {
     let m = parse_layering_method(method)?;
     assign_layers(graph.inner(), m).map_err(core_err_to_js)
 }

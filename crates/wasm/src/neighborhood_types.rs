@@ -1,8 +1,8 @@
 //! WebAssembly wrapper types for $k$-NN graphs, sparse probabilities, and 1+2-hop CSR results.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph::neighborhood::{KnnGraph, KnnStats, Sparse12HopPairs, SparseProbabilities};
 use wasm_bindgen::prelude::*;
 
@@ -188,26 +188,26 @@ impl JsSparse12HopPairs {
 #[wasm_bindgen(js_name = TwoHopCsr)]
 #[derive(Debug, Clone)]
 pub struct JsTwoHopCsr {
-    hop1: CsrGraph<f32>,
-    hop2: CsrGraph<f32>,
+    hop1: Graph<f32>,
+    hop2: Graph<f32>,
 }
 
 impl JsTwoHopCsr {
-    pub(crate) fn from_parts(hop1: CsrGraph<f32>, hop2: CsrGraph<f32>) -> Self {
+    pub(crate) fn from_parts(hop1: Graph<f32>, hop2: Graph<f32>) -> Self {
         Self { hop1, hop2 }
     }
 }
 
 #[wasm_bindgen(js_class = TwoHopCsr)]
 impl JsTwoHopCsr {
-    /// Returns a cloned handle to the canonical unweighted 1-hop `CsrGraph`.
-    pub fn hop1(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.hop1.clone())
+    /// Returns a cloned handle to the canonical unweighted 1-hop `Graph`.
+    pub fn hop1(&self) -> JsGraph {
+        JsGraph::from_inner(self.hop1.clone())
     }
 
-    /// Returns a cloned handle to the disjoint pure 2-hop `CsrGraph`.
-    pub fn hop2(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.hop2.clone())
+    /// Returns a cloned handle to the disjoint pure 2-hop `Graph`.
+    pub fn hop2(&self) -> JsGraph {
+        JsGraph::from_inner(self.hop2.clone())
     }
 }
 

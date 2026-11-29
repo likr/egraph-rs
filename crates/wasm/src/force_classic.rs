@@ -6,7 +6,7 @@ use egraph::layout::force::{BarnesHut, Exact};
 use egraph::layout::{ForceBackend, LinLogConfig, LinLogSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     ForceBackend as JsForceBackend, LinLogRepulsion as JsLinLogRepulsion, SolverStatus, TargetKind,
 };
@@ -109,7 +109,7 @@ pub struct JsLinLogSolver {
 impl JsLinLogSolver {
     /// Constructs a `LinLogSolver` from `graph` and optional `LinLogOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLinLogSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsLinLogSolver, JsValue> {
         let mut cfg = LinLogConfig::default();
         let has_opts = check_options_arg(options, "LinLogSolver")?;
         let target = if has_opts {

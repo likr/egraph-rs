@@ -4,7 +4,7 @@ use egraph::core::{CoreError, Layout2d, ManifoldKind, ManifoldLayout2d};
 use egraph_ffi::InterleavedLayout2d;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::ManifoldKind as JsManifoldKind;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
@@ -116,7 +116,7 @@ impl JsManifoldLayout2d {
     /// Initializes a flat 2D torus layout via 4-mode spectral phase coordinates of $L_{\mathrm{sym}}$.
     #[wasm_bindgen(js_name = torusSpectralPhaseInit)]
     pub fn torus_spectral_phase_init(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         seed: &JsValue,
     ) -> Result<JsManifoldLayout2d, JsValue> {
         let seed_u64 = parse_seed_u64(seed)?;
@@ -262,7 +262,7 @@ impl JsManifoldLayout2d {
 
     /// Returns a rigidly panned `Torus2d` `ManifoldLayout2d` minimizing boundary-wrapped edges.
     #[wasm_bindgen(js_name = torusAutoPan)]
-    pub fn torus_auto_pan(&self, graph: &JsCsrGraph) -> Result<JsManifoldLayout2d, JsValue> {
+    pub fn torus_auto_pan(&self, graph: &JsGraph) -> Result<JsManifoldLayout2d, JsValue> {
         let inner = self
             .inner
             .torus_auto_pan(graph.inner())

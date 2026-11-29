@@ -5,7 +5,7 @@ use egraph_wasm::constraints_layering::{
     js_project_1d, js_project_clustered_rectangle_no_overlap_2d, js_project_layout_axis,
     js_project_rectangle_no_overlap_2d, js_remove_cycles,
 };
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{ForbidVariant, LayeringMethod, LayoutAxis, SolverStatus};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::overlap_prism::JsPrismOverlapRemoval;
@@ -90,7 +90,7 @@ fn separation_constraints_and_rectangle_projection() {
     assert!(coords[2] - coords[1] >= 1.5 - 1e-5);
 
     // 2. projectLayoutAxis + generateLayeredConstraints
-    let dag = JsCsrGraph::from_edge_list(
+    let dag = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 0, 2, 1, 3, 2, 3],
         None,
@@ -147,7 +147,7 @@ fn separation_constraints_and_rectangle_projection() {
 #[wasm_bindgen_test]
 fn layering_cycle_edges_remove_cycles_and_assign_layers() {
     // Cyclic graph: 0 -> 1 -> 2 -> 0, plus 2 -> 3
-    let cyc = JsCsrGraph::from_edge_list(
+    let cyc = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 2, 2, 0, 2, 3],
         None,
@@ -163,7 +163,7 @@ fn layering_cycle_edges_remove_cycles_and_assign_layers() {
     assert!(js_cycle_edges(&dag).unwrap().is_empty());
 
     // Multi-span DAG: 0 -> 1 -> 2 -> 3 and 0 -> 3; plus 4 -> 3 (network simplex pulls 4 to layer 2)
-    let span_dag = JsCsrGraph::from_edge_list(
+    let span_dag = JsGraph::from_edge_list(
         5.0,
         &[0, 1, 1, 2, 2, 3, 0, 3, 4, 3],
         None,

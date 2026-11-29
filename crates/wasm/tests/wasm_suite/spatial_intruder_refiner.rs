@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::SolverStatus;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::spatial_refiner::JsSpatialIntruderRefiner;
@@ -98,8 +98,7 @@ fn spatial_intruder_refiner_k_cap_separation_and_errors() {
     }
     twin_edges.extend([0, 9, 0, 10, 9, 10]);
     let twin_graph =
-        JsCsrGraph::from_edge_list(11.0, &twin_edges, None, &JsValue::from_bool(false), None)
-            .unwrap();
+        JsGraph::from_edge_list(11.0, &twin_edges, None, &JsValue::from_bool(false), None).unwrap();
     let mut twin_coords = Vec::with_capacity(22);
     for r in 0..3 {
         for c in 0..3 {

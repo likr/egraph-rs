@@ -1,6 +1,6 @@
 import * as d3 from "d3";
 import {
-  CsrGraph,
+  Graph,
   LeidenObjective,
   ManifoldKind,
   MetricTarget,
@@ -147,7 +147,7 @@ async function loadFetchGraph(url, { colorByLeiden = true, seed = 42 } = {}) {
     }
   }
 
-  const raw = CsrGraph.fromEdgeList(
+  const raw = Graph.fromEdgeList(
     data.nodes.length,
     new Uint32Array(rawEdgePairs),
     null,
@@ -215,7 +215,7 @@ async function loadBundledJsonGraph(id, { colorByLeiden = true, seed = 42 } = {}
     }
   }
 
-  const raw = CsrGraph.fromEdgeList(
+  const raw = Graph.fromEdgeList(
     data.nodes.length,
     new Uint32Array(rawEdgePairs),
     null,

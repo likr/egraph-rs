@@ -4,7 +4,7 @@ use egraph::core::{Layout2d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{ClassicalMds, PivotMds, PivotMdsConfig};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_optional_usize,
 };
@@ -31,7 +31,7 @@ pub(crate) fn parse_optional_target_std(value: &JsValue) -> Result<Option<f64>, 
 
 /// Computes a `dims`-dimensional Classical MDS `LayoutNd` (`f32`, default `dims = 2`).
 #[wasm_bindgen(js_name = classicalMds)]
-pub fn js_classical_mds(graph: &JsCsrGraph, dims: Option<f64>) -> Result<JsLayoutNd, JsValue> {
+pub fn js_classical_mds(graph: &JsGraph, dims: Option<f64>) -> Result<JsLayoutNd, JsValue> {
     let d = parse_optional_usize(dims, 2, "dims")?;
     let layout = ClassicalMds::<LayoutNd<f32>, f32>::new(graph.inner())
         .with_dims(d)
@@ -59,7 +59,7 @@ pub fn js_classical_mds_from_distances(
 
 /// Computes a 2D `Layout2d` (`f32`) via Core-First MaxMin PivotMDS.
 #[wasm_bindgen(js_name = pivotMds)]
-pub fn js_pivot_mds(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
+pub fn js_pivot_mds(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let mut cfg = PivotMdsConfig::default();
     if check_options_arg(options, "pivotMds")? {
         cfg.num_pivots = opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?;
@@ -101,7 +101,7 @@ pub fn js_pivot_mds_from_distances(
 /// Computes a 2D `Layout2d` (`f32`) via PivotMDS from an explicit slice of `pivots`.
 #[wasm_bindgen(js_name = pivotMdsWithPivots)]
 pub fn js_pivot_mds_with_pivots(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     pivots: &[u32],
     options: &JsValue,
 ) -> Result<JsLayout2d, JsValue> {

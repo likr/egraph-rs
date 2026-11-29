@@ -6,7 +6,7 @@ use egraph::layout::{PacmapGraphSolver, pacmap_graph_with_backbone};
 use wasm_bindgen::prelude::*;
 
 use crate::coarsen_backbone::{JsCoarseBackboneResult, parse_coarse_backbone_config};
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
@@ -77,16 +77,13 @@ impl JsPacmapBackboneResult {
 impl JsPacmapGraphSolver {
     /// Constructs a `PacmapGraphSolver` from `graph` using internal Chebyshev DoG Varadhan landmarks.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsPacmapGraphSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsPacmapGraphSolver, JsValue> {
         Self::from_graph(graph, options)
     }
 
     /// Constructs a `PacmapGraphSolver` from `graph` using internal Chebyshev DoG Varadhan landmarks.
     #[wasm_bindgen(js_name = fromGraph)]
-    pub fn from_graph(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsPacmapGraphSolver, JsValue> {
+    pub fn from_graph(graph: &JsGraph, options: &JsValue) -> Result<JsPacmapGraphSolver, JsValue> {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.fromGraph")?;
         let target = target_from_options(options, "PacmapGraphSolver.fromGraph")?;
         let inner = match target {
@@ -116,7 +113,7 @@ impl JsPacmapGraphSolver {
     /// Constructs a `PacmapGraphSolver` reusing precomputed `DogVaradhanLandmarks`.
     #[wasm_bindgen(js_name = withLandmarks)]
     pub fn with_landmarks(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmarks: &JsDogVaradhanLandmarks,
         options: &JsValue,
     ) -> Result<JsPacmapGraphSolver, JsValue> {
@@ -165,7 +162,7 @@ impl JsPacmapGraphSolver {
     /// Constructs a `PacmapGraphSolver` from a flat row-major `(numNodes, numLandmarks)` distance table.
     #[wasm_bindgen(js_name = withLandmarkDistances)]
     pub fn with_landmark_distances(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmark_dists: &[f64],
         num_landmarks: f64,
         options: &JsValue,
@@ -221,7 +218,7 @@ impl JsPacmapGraphSolver {
     /// `PacmapGraphSolver` for end-to-end multilevel layout.
     #[wasm_bindgen(js_name = withBackbone)]
     pub fn with_backbone(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsPacmapBackboneResult, JsValue> {
         let target = target_from_options(options, "PacmapGraphSolver.withBackbone")?;

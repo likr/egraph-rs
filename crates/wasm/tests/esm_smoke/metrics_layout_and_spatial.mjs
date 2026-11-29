@@ -4,7 +4,7 @@ import { assertJsError } from "./helpers.mjs";
 // Verify egraph-metrics and egraph-spatial APIs
 export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   const {
-    CsrGraph,
+    Graph,
     Layout2d,
     Layout3d,
     LayoutDegeneracy,
@@ -69,7 +69,7 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
       if (r + 1 < 4) gridEdges.push(id, id + 4);
     }
   }
-  const grid = CsrGraph.fromEdgeList(16, new Uint32Array(gridEdges));
+  const grid = Graph.fromEdgeList(16, new Uint32Array(gridEdges));
   const gridLayout = Layout2d.fromCoords(new Float32Array(gridCoords));
   const gridLayout3d = Layout3d.fromCoords(new Float32Array(gridCoords3d));
   const scaledCoords = new Float32Array(gridCoords.length);
@@ -108,7 +108,7 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assert.equal(sampledCrosslessness(grid, gridLayout), 1.0);
 
   // K4 square with crossing diagonals
-  const k4 = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 1, 3]));
+  const k4 = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 1, 3]));
   const k4Layout = Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
   assert.equal(sweepCrossingNumber(k4, k4Layout), 1);
   assert(Math.abs(sweepCrossingAngle(k4, k4Layout)) < 1e-6);
@@ -172,7 +172,7 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   rtaFromTbl.free();
 
   // Torus crossing on [0, 1)^2
-  const torusGraph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 2, 3]));
+  const torusGraph = Graph.fromEdgeList(4, new Uint32Array([0, 1, 2, 3]));
   const torusLayout = Layout2d.fromCoords(new Float32Array([0.9, 0.1, 0.1, 0.9, 0.9, 0.9, 0.1, 0.1]));
   assert(torusCrossingNumber(torusGraph, torusLayout) >= 1);
   torusGraph.free();

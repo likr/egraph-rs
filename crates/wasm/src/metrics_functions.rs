@@ -1,7 +1,7 @@
 //! WebAssembly bindings for ideal edge lengths, proximity edge extraction,
 //! PRISM distortion, and Adjusted Patch-NIG metrics.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, invalid_input_err, parse_non_negative_usize, parse_u32_sequence,
 };
@@ -80,7 +80,7 @@ fn parse_patch_nig_options(options: &JsValue, ctx: &str) -> Result<ParsedPatchNi
 
 /// Evaluates ideal edge-length preservation error sum for `graph` under `layout`.
 #[wasm_bindgen(js_name = _idealEdgeLengths2d)]
-pub fn js_ideal_edge_lengths(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+pub fn js_ideal_edge_lengths(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
     ideal_edge_lengths(graph.inner(), &soa).map_err(core_err_to_js)
 }
@@ -88,7 +88,7 @@ pub fn js_ideal_edge_lengths(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<
 /// Evaluates ideal edge-length preservation error against a uniform `unitEdgeLength > 0`.
 #[wasm_bindgen(js_name = _idealEdgeLengthsWithUnit2d)]
 pub fn js_ideal_edge_lengths_with_unit(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     unit_edge_length: f64,
 ) -> Result<f64, JsValue> {

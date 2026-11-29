@@ -1,7 +1,7 @@
 //! WebAssembly bindings for effective edge resistances and Devriendt-Lambiotte
 //! resistance curvature flow.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{ManifoldKind, SuggestedGeometry};
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{parse_effective_resistance_options, parse_resistance_curvature_options};
@@ -379,21 +379,21 @@ impl JsResistanceCurvatureFlowResult {
             .collect()
     }
 
-    /// Builds a weighted undirected `CsrGraph` (`f32`) storing final edge lengths `l_e`.
+    /// Builds a weighted undirected `Graph` (`f32`) storing final edge lengths `l_e`.
     #[wasm_bindgen(js_name = lengthGraph)]
-    pub fn length_graph(&self) -> Result<JsCsrGraph, JsValue> {
+    pub fn length_graph(&self) -> Result<JsGraph, JsValue> {
         self.inner
             .to_length_graph_f32()
-            .map(JsCsrGraph::from_inner)
+            .map(JsGraph::from_inner)
             .map_err(core_err_to_js)
     }
 
-    /// Builds a weighted undirected `CsrGraph` (`f32`) storing final conductances `w_e = 1 / l_e`.
+    /// Builds a weighted undirected `Graph` (`f32`) storing final conductances `w_e = 1 / l_e`.
     #[wasm_bindgen(js_name = conductanceGraph)]
-    pub fn conductance_graph(&self) -> Result<JsCsrGraph, JsValue> {
+    pub fn conductance_graph(&self) -> Result<JsGraph, JsValue> {
         self.inner
             .to_conductance_graph_f32()
-            .map(JsCsrGraph::from_inner)
+            .map(JsGraph::from_inner)
             .map_err(core_err_to_js)
     }
 }
@@ -402,7 +402,7 @@ impl JsResistanceCurvatureFlowResult {
 /// (for small graphs) or Spielman-Srivastava JL projection solved with `AmgPcgSolver`.
 #[wasm_bindgen(js_name = computeEffectiveResistances)]
 pub fn js_compute_effective_resistances(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsEffectiveResistanceResult, JsValue> {
     let cfg = parse_effective_resistance_options(options)?;
@@ -413,7 +413,7 @@ pub fn js_compute_effective_resistances(
 /// Runs Devriendt-Lambiotte resistance curvature flow on `graph` and classifies target geometry.
 #[wasm_bindgen(js_name = resistanceCurvatureFlow)]
 pub fn js_resistance_curvature_flow(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsResistanceCurvatureFlowResult, JsValue> {
     let cfg = parse_resistance_curvature_options(options)?;

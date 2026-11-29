@@ -4,7 +4,7 @@ use egraph::core::{Layout2d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{Hde, HdeConfig};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, parse_u32_sequence};
 use crate::js_options::{
     check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
@@ -38,7 +38,7 @@ pub(crate) fn parse_hde_config(
 
 /// Computes a 2D Harel-Koren High-Dimensional Embedding (`HDE`) `Layout2d` (`f32`).
 #[wasm_bindgen(js_name = hde)]
-pub fn js_hde(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
+pub fn js_hde(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let (cfg, pivots) = parse_hde_config(options, false, "hde")?;
     let mut generator = Hde::<Layout2d<f32>, f32>::from_config(graph.inner(), cfg);
     if let Some(ref pivs) = pivots {
@@ -50,7 +50,7 @@ pub fn js_hde(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayout2d, JsVal
 
 /// Computes an $N$-dimensional Harel-Koren High-Dimensional Embedding (`HDE`) `LayoutNd` (`f32`).
 #[wasm_bindgen(js_name = hdeNd)]
-pub fn js_hde_nd(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayoutNd, JsValue> {
+pub fn js_hde_nd(graph: &JsGraph, options: &JsValue) -> Result<JsLayoutNd, JsValue> {
     let (cfg, pivots) = parse_hde_config(options, true, "hdeNd")?;
     let mut generator = Hde::<LayoutNd<f32>, f32>::from_config(graph.inner(), cfg);
     if let Some(ref pivs) = pivots {

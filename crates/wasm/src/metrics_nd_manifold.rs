@@ -1,7 +1,7 @@
 //! WebAssembly bindings for N-D (`LayoutNd`) and Manifold (`ManifoldLayout2d`) geometry,
 //! stress, neighborhood, and proximity metrics.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::core_err_to_js;
 use crate::layout_buffers::JsLayoutNd;
 use crate::manifold::JsManifoldLayout2d;
@@ -20,18 +20,18 @@ use egraph::metrics::{
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = _scaleNormalizedStressNd)]
-pub fn js_sns_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_sns_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     scale_normalized_stress(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _scaleNormalizedStressManifold)]
-pub fn js_sns_manifold(graph: &JsCsrGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
+pub fn js_sns_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
     scale_normalized_stress(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _scaleNormalizedStressDetailNd)]
 pub fn js_sns_detail_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
 ) -> Result<JsStressEvaluation, JsValue> {
     let eval =
@@ -41,7 +41,7 @@ pub fn js_sns_detail_nd(
 
 #[wasm_bindgen(js_name = _scaleNormalizedStressDetailManifold)]
 pub fn js_sns_detail_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<JsStressEvaluation, JsValue> {
     let eval =
@@ -51,7 +51,7 @@ pub fn js_sns_detail_manifold(
 
 #[wasm_bindgen(js_name = _sampledScaleNormalizedStressNd)]
 pub fn js_sampled_sns_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -62,7 +62,7 @@ pub fn js_sampled_sns_nd(
 
 #[wasm_bindgen(js_name = _sampledScaleNormalizedStressManifold)]
 pub fn js_sampled_sns_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -92,28 +92,28 @@ pub fn js_sns_from_distances_manifold(
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation1HopNd)]
-pub fn js_np1_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_np1_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     neighborhood_preservation_1hop(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation1HopManifold)]
-pub fn js_np1_manifold(graph: &JsCsrGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
+pub fn js_np1_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
     neighborhood_preservation_1hop(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation2HopNd)]
-pub fn js_np2_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_np2_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     neighborhood_preservation_2hop(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation2HopManifold)]
-pub fn js_np2_manifold(graph: &JsCsrGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
+pub fn js_np2_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
     neighborhood_preservation_2hop(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _sampledNp1Nd)]
 pub fn js_sampled_np1_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -124,7 +124,7 @@ pub fn js_sampled_np1_nd(
 
 #[wasm_bindgen(js_name = _sampledNp1Manifold)]
 pub fn js_sampled_np1_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -135,7 +135,7 @@ pub fn js_sampled_np1_manifold(
 
 #[wasm_bindgen(js_name = _sampledNp2Nd)]
 pub fn js_sampled_np2_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -146,7 +146,7 @@ pub fn js_sampled_np2_nd(
 
 #[wasm_bindgen(js_name = _sampledNp2Manifold)]
 pub fn js_sampled_np2_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -156,13 +156,13 @@ pub fn js_sampled_np2_manifold(
 }
 
 #[wasm_bindgen(js_name = _gabrielGraphPropertyNd)]
-pub fn js_gabriel_property_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_gabriel_property_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     gabriel_graph_property(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _gabrielGraphPropertyManifold)]
 pub fn js_gabriel_property_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<f64, JsValue> {
     gabriel_graph_property(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -179,33 +179,33 @@ pub fn js_node_resolution_manifold(layout: &JsManifoldLayout2d) -> Result<f64, J
 }
 
 #[wasm_bindgen(js_name = _drngPreservationNd)]
-pub fn js_drng_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_drng_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     relative_neighborhood_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _drngPreservationManifold)]
-pub fn js_drng_manifold(graph: &JsCsrGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
+pub fn js_drng_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
     relative_neighborhood_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _dggPreservationNd)]
-pub fn js_dgg_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_dgg_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     gabriel_graph_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _dggPreservationManifold)]
-pub fn js_dgg_manifold(graph: &JsCsrGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
+pub fn js_dgg_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
     gabriel_graph_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsNd)]
-pub fn js_ideal_edge_lengths_nd(graph: &JsCsrGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
+pub fn js_ideal_edge_lengths_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
     ideal_edge_lengths(graph.inner(), layout.inner()).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsManifold)]
 pub fn js_ideal_edge_lengths_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<f64, JsValue> {
     ideal_edge_lengths(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -213,7 +213,7 @@ pub fn js_ideal_edge_lengths_manifold(
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsWithUnitNd)]
 pub fn js_ideal_edge_lengths_with_unit_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     unit_edge_length: f64,
 ) -> Result<f64, JsValue> {
@@ -223,7 +223,7 @@ pub fn js_ideal_edge_lengths_with_unit_nd(
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsWithUnitManifold)]
 pub fn js_ideal_edge_lengths_with_unit_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     unit_edge_length: f64,
 ) -> Result<f64, JsValue> {
@@ -233,7 +233,7 @@ pub fn js_ideal_edge_lengths_with_unit_manifold(
 
 #[wasm_bindgen(js_name = _layoutDegeneracyNd)]
 pub fn js_layout_degeneracy_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
 ) -> Result<JsLayoutDegeneracy, JsValue> {
     let inner = layout_degeneracy(graph.inner(), layout.inner()).map_err(core_err_to_js)?;
@@ -242,7 +242,7 @@ pub fn js_layout_degeneracy_nd(
 
 #[wasm_bindgen(js_name = _layoutDegeneracyManifold)]
 pub fn js_layout_degeneracy_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<JsLayoutDegeneracy, JsValue> {
     let inner = layout_degeneracy(graph.inner(), layout.inner()).map_err(core_err_to_js)?;

@@ -1,6 +1,6 @@
 //! WebAssembly bindings for non-Euclidean crossings and clipped torus edge segments.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, set_f64_prop, set_js_prop};
 use crate::layout_buffers::JsLayout2d;
 use crate::manifold::JsManifoldLayout2d;
@@ -15,10 +15,7 @@ use wasm_bindgen::prelude::*;
 
 /// Counts non-adjacent edge sub-segment crossings on the flat unit torus `[0, 1)^2` for `Layout2d`.
 #[wasm_bindgen(js_name = _torusCrossingNumber2d)]
-pub fn js_torus_crossing_number_2d(
-    graph: &JsCsrGraph,
-    layout: &JsLayout2d,
-) -> Result<usize, JsValue> {
+pub fn js_torus_crossing_number_2d(graph: &JsGraph, layout: &JsLayout2d) -> Result<usize, JsValue> {
     let soa = layout.inner().to_layout2d();
     let view = TorusView::new(&soa, 1.0, 1.0).map_err(core_err_to_js)?;
     torus_crossing_number(graph.inner(), &view).map_err(core_err_to_js)
@@ -27,7 +24,7 @@ pub fn js_torus_crossing_number_2d(
 /// Counts non-adjacent edge sub-segment crossings on the flat torus for `ManifoldLayout2d` (`torus2d`).
 #[wasm_bindgen(js_name = _torusCrossingNumberManifold)]
 pub fn js_torus_crossing_number_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<usize, JsValue> {
     torus_crossing_number(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -130,7 +127,7 @@ impl JsTorusCrossing {
 /// Finds all crossing edge sub-segment pairs on the unit torus `[0, 1)^2` for `Layout2d`.
 #[wasm_bindgen(js_name = _crossingEdgesTorus2d)]
 pub fn js_crossing_edges_torus_2d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
 ) -> Result<Vec<JsTorusCrossing>, JsValue> {
     let soa = layout.inner().to_layout2d();
@@ -145,7 +142,7 @@ pub fn js_crossing_edges_torus_2d(
 /// Finds all crossing edge sub-segment pairs on the flat torus for `ManifoldLayout2d` (`torus2d`).
 #[wasm_bindgen(js_name = _crossingEdgesTorusManifold)]
 pub fn js_crossing_edges_torus_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<Vec<JsTorusCrossing>, JsValue> {
     let crossings = crossing_edges_torus(graph.inner(), layout.inner()).map_err(core_err_to_js)?;
@@ -169,7 +166,7 @@ pub fn js_torus_edge_segments(x1: f64, y1: f64, x2: f64, y2: f64) -> Result<Vec<
 /// Returns flat `[x1, y1, x2, y2, ...]` clipped torus edge sub-segments for `Layout2d`.
 #[wasm_bindgen(js_name = _torusLayoutEdgeSegments2d)]
 pub fn js_torus_layout_edge_segments_2d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
 ) -> Result<Vec<f64>, JsValue> {
     let soa = layout.inner().to_layout2d();
@@ -185,7 +182,7 @@ pub fn js_torus_layout_edge_segments_2d(
 /// Returns flat `[x1, y1, x2, y2, ...]` clipped torus edge sub-segments for `ManifoldLayout2d`.
 #[wasm_bindgen(js_name = _torusLayoutEdgeSegmentsManifold)]
 pub fn js_torus_layout_edge_segments_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<Vec<f64>, JsValue> {
     let segs = torus_layout_edge_segments(graph.inner(), layout.inner()).map_err(core_err_to_js)?;
@@ -199,7 +196,7 @@ pub fn js_torus_layout_edge_segments_manifold(
 /// Counts exact great-circle geodesic arc crossings on `ManifoldKind::Spherical`.
 #[wasm_bindgen(js_name = sphericalCrossingNumber)]
 pub fn js_spherical_crossing_number(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<usize, JsValue> {
     spherical_crossing_number(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -208,7 +205,7 @@ pub fn js_spherical_crossing_number(
 /// Finds all shortest great-circle geodesic arc crossing pairs on `ManifoldKind::Spherical`.
 #[wasm_bindgen(js_name = crossingEdgesSpherical)]
 pub fn js_crossing_edges_spherical(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<Vec<JsCrossingPair>, JsValue> {
     let pairs = crossing_edges_spherical(graph.inner(), layout.inner()).map_err(core_err_to_js)?;
@@ -218,7 +215,7 @@ pub fn js_crossing_edges_spherical(
 /// Counts exact hyperbolic geodesic crossings on `HyperbolicPoincare` or `HyperbolicLorentz`.
 #[wasm_bindgen(js_name = hyperbolicCrossingNumber)]
 pub fn js_hyperbolic_crossing_number(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<usize, JsValue> {
     hyperbolic_crossing_number(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -227,7 +224,7 @@ pub fn js_hyperbolic_crossing_number(
 /// Finds all hyperbolic geodesic crossing pairs on `HyperbolicPoincare` or `HyperbolicLorentz`.
 #[wasm_bindgen(js_name = crossingEdgesHyperbolic)]
 pub fn js_crossing_edges_hyperbolic(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<Vec<JsCrossingPair>, JsValue> {
     let pairs = crossing_edges_hyperbolic(graph.inner(), layout.inner()).map_err(core_err_to_js)?;

@@ -1,6 +1,6 @@
 //! WebAssembly linear-memory `EdgePolylines` bindings across 2D, 3D, and N-D layouts.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::TargetKind;
 use crate::js_convert::{core_err_to_js, error_with_code, ffi_err_to_js};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
@@ -39,7 +39,7 @@ impl JsEdgePolylines {
 impl JsEdgePolylines {
     #[wasm_bindgen(js_name = _straightLineFromGraph2d)]
     pub fn straight_line_from_graph_2d(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         layout: &JsLayout2d,
     ) -> Result<JsEdgePolylines, JsValue> {
         let soa = layout.inner().to_layout2d();
@@ -52,7 +52,7 @@ impl JsEdgePolylines {
 
     #[wasm_bindgen(js_name = _straightLineFromGraph3d)]
     pub fn straight_line_from_graph_3d(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         layout: &JsLayout3d,
     ) -> Result<JsEdgePolylines, JsValue> {
         let soa = layout.inner().to_layout3d();
@@ -65,7 +65,7 @@ impl JsEdgePolylines {
 
     #[wasm_bindgen(js_name = _straightLineFromGraphNd)]
     pub fn straight_line_from_graph_nd(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         layout: &JsLayoutNd,
     ) -> Result<JsEdgePolylines, JsValue> {
         let poly =

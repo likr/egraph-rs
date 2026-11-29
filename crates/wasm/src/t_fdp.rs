@@ -12,7 +12,7 @@ use egraph::neighborhood::KnnGraph;
 use egraph::spatial::IbFftConfig;
 use wasm_bindgen::{JsCast, prelude::*};
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     FieldRepulsionBackend, InterpolationOrder as JsInterpolationOrder, SolverStatus, TargetKind,
 };
@@ -194,9 +194,9 @@ pub struct JsTFdpSolver {
 
 #[wasm_bindgen(js_class = TFdpSolver)]
 impl JsTFdpSolver {
-    /// Constructs a `TFdpSolver` directly from a `CsrGraph`.
+    /// Constructs a `TFdpSolver` directly from a `Graph`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsTFdpSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsTFdpSolver, JsValue> {
         let cfg = parse_t_fdp_config_with_ctx(options, "TFdpSolver")?;
         let (_, backend) = parse_t_fdp_target_backend(options)?;
         let inner = match backend {

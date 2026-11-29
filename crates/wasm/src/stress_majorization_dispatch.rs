@@ -7,7 +7,7 @@ use egraph::layout::{
 };
 use wasm_bindgen::JsValue;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{StressMajorizationBackend, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
@@ -78,7 +78,7 @@ pub(crate) enum StressMajInner {
 }
 
 pub(crate) fn build_stress_from_graph(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     cfg: StressMajorizationConfig,
     target: TargetKind,
     backend: StressBackendKind,

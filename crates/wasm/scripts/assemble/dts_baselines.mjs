@@ -5,23 +5,23 @@ export const clusterBaselinesDtsReplacements = [
   ],
   [
     /export function leidenCommunities\([^;]+\): LeidenResult;/,
-    "export function leidenCommunities(graph: CsrGraph, options?: LeidenOptions | null): LeidenResult;",
+    "export function leidenCommunities(graph: Graph, options?: LeidenOptions | null): LeidenResult;",
   ],
   [
     /(export class LinLogSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    energy(layout: Layout2d | Layout3d | LayoutNd): number;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class LinLogSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: LinLogOptions | null);",
+    /(export class LinLogSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: LinLogOptions | null);",
   ],
   [
     /(export class FruchtermanReingoldSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class FruchtermanReingoldSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: FruchtermanReingoldOptions | null);",
+    /(export class FruchtermanReingoldSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: FruchtermanReingoldOptions | null);",
   ],
   [
     /(export class BackboneResult \{[\s\S]*?)toRecord\(\): object;/,
@@ -29,15 +29,15 @@ export const clusterBaselinesDtsReplacements = [
   ],
   [
     /export function extractQuadrilateralBackbone\([^;]+\): BackboneResult;/,
-    "export function extractQuadrilateralBackbone(graph: CsrGraph, options?: BackboneOptions | null): BackboneResult;",
+    "export function extractQuadrilateralBackbone(graph: Graph, options?: BackboneOptions | null): BackboneResult;",
   ],
   [
-    /(export class BackboneSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: BackboneOptions | null);",
+    /(export class BackboneSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: BackboneOptions | null);",
   ],
   [
     /(export class ClusterRefineSolver \{[\s\S]*?)static fromGraph\([^;]+\): ClusterRefineSolver;/,
-    "$1static fromGraph(graph: CsrGraph, labels: Uint32Array | number[], options?: ClusterRefineOptions | null): ClusterRefineSolver;",
+    "$1static fromGraph(graph: Graph, labels: Uint32Array | number[], options?: ClusterRefineOptions | null): ClusterRefineSolver;",
   ],
   [
     /(export class ClusterRefineSolver \{[\s\S]*?)constructor\([^;]+\);/,
@@ -57,7 +57,7 @@ export const clusterBaselinesDtsReplacements = [
   ],
   [
     /(export class GroupInABoxSolver \{[\s\S]*?)constructor\([^;]+\);/,
-    "$1constructor(graph: CsrGraph, labels: Uint32Array | number[], options?: GroupInABoxOptions | null);",
+    "$1constructor(graph: Graph, labels: Uint32Array | number[], options?: GroupInABoxOptions | null);",
   ],
   [
     /(export class GTreeOverlapRemoval \{[\s\S]*?)static fromRadii\([^;]+\): GTreeOverlapRemoval;/,
@@ -101,7 +101,7 @@ export const clusterBaselinesDtsReplacements = [
   ],
   [
     /export function norMetrics\([^;]+\): NorMetricsResult;/,
-    "export function norMetrics(graph: CsrGraph, origLayout: Layout2d, adjustedLayout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[]): NorMetricsResult;",
+    "export function norMetrics(graph: Graph, origLayout: Layout2d, adjustedLayout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[]): NorMetricsResult;",
   ],
   [
     /export function norMetricsWithoutGraph\([^;]+\): NorMetricsResult;/,
@@ -111,8 +111,8 @@ export const clusterBaselinesDtsReplacements = [
 
 export const multilevelStressBaselinesDtsReplacements = [
   [
-    /(export class Hde \{[\s\S]*?)generate\(graph: CsrGraph\): any;/,
-    "$1generate(graph: CsrGraph): Layout2d | Layout3d | LayoutNd;",
+    /(export class Hde \{[\s\S]*?)generate\(graph: Graph\): any;/,
+    "$1generate(graph: Graph): Layout2d | Layout3d | LayoutNd;",
   ],
   [
     /(export class Hde \{[\s\S]*?)constructor\(options: any\);/,
@@ -120,59 +120,59 @@ export const multilevelStressBaselinesDtsReplacements = [
   ],
   [
     /export function hde\([^;]+\): Layout2d;/,
-    "export function hde(graph: CsrGraph, options?: HdeOptions | null): Layout2d;",
+    "export function hde(graph: Graph, options?: HdeOptions | null): Layout2d;",
   ],
   [
     /export function hdeNd\([^;]+\): LayoutNd;/,
-    "export function hdeNd(graph: CsrGraph, options?: HdeNdOptions | null): LayoutNd;",
+    "export function hdeNd(graph: Graph, options?: HdeNdOptions | null): LayoutNd;",
   ],
   [
-    /static ortmannSparseStress\(graph: CsrGraph, options: any\): SgdSolver;/,
-    "static ortmannSparseStress(graph: CsrGraph, options?: OrtmannSparseStressOptions | null): SgdSolver;",
+    /static ortmannSparseStress\(graph: Graph, options: any\): SgdSolver;/,
+    "static ortmannSparseStress(graph: Graph, options?: OrtmannSparseStressOptions | null): SgdSolver;",
   ],
   [
     /(export class LargeVisSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class LargeVisSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: LargeVisOptions | null);",
+    /(export class LargeVisSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: LargeVisOptions | null);",
   ],
   [
     /(export class DrGraphSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class DrGraphSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: DrGraphOptions | null);",
+    /(export class DrGraphSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: DrGraphOptions | null);",
   ],
   [
     /(export class GraphCneSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class GraphCneSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: GraphCneOptions | null);",
+    /(export class GraphCneSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: GraphCneOptions | null);",
   ],
   [
     /(export class MaxentStressSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    runSteps(layout: Layout2d | Layout3d | LayoutNd, steps: number): SolverStatus;\n    run(layout: Layout2d | Layout3d | LayoutNd): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class MaxentStressSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: MaxentStressOptions | null);",
+    /(export class MaxentStressSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: MaxentStressOptions | null);",
   ],
   [
-    /(export class GripSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: GripOptions | null);",
+    /(export class GripSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: GripOptions | null);",
   ],
   [
-    /(export class GemSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: GemOptions | null);",
+    /(export class GemSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: GemOptions | null);",
   ],
   [
-    /(export class SelLayoutSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: SelOptions | null);",
+    /(export class SelLayoutSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: SelOptions | null);",
   ],
   [
     /(export class PfsPrimeOverlapRemoval \{[\s\S]*?)static fromRadii\([^;]+\): PfsPrimeOverlapRemoval;/,
@@ -183,7 +183,7 @@ export const multilevelStressBaselinesDtsReplacements = [
     "$1constructor(halfWidths: Float32Array | number[], halfHeights: Float32Array | number[], options?: PfsPrimeOptions | null);",
   ],
   [
-    /(export class SfcLayout \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: SfcOptions | null);",
+    /(export class SfcLayout \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: SfcOptions | null);",
   ],
 ];

@@ -5,7 +5,7 @@ use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, 
 use egraph::layout::{GraphCneConfig, GraphCneSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{GraphCneObjective, SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
@@ -63,7 +63,7 @@ pub struct JsGraphCneSolver {
 impl JsGraphCneSolver {
     /// Constructs a `GraphCneSolver` from `graph` and `GraphCneOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGraphCneSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsGraphCneSolver, JsValue> {
         let (cfg, target) = parse_graph_cne_options(options)?;
         let inner = match target {
             TargetKind::Layout2d => GraphCneInner::Dim2(

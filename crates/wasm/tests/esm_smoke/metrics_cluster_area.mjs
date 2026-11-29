@@ -5,7 +5,7 @@ import { assertJsError } from "./helpers.mjs";
 export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const {
     ClusterAreaReport,
-    CsrGraph,
+    Graph,
     Layout2d,
     MetricTarget,
     clusterAreaFaithfulness,
@@ -112,7 +112,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const imbLayout = Layout2d.fromCoords(imbCoords);
   const imbEdges = [];
   for (let i = 0; i < 23; i++) imbEdges.push(i, i + 1);
-  const imbGraph = CsrGraph.fromEdgeList(24, new Uint32Array(imbEdges));
+  const imbGraph = Graph.fromEdgeList(24, new Uint32Array(imbEdges));
   const detG05 = clusterAreaFaithfulnessDetail(imbLayout, imbLabels, { stevensGamma: 0.5 });
   const detG20 = clusterAreaFaithfulnessDetail(imbLayout, imbLabels, { stevensGamma: 2.0 });
   assert(detG05.p()[0] < detG20.p()[0]);
@@ -242,7 +242,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
 
   const l4_64 = Layout2d.fromCoords(new Float64Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]));
   const l4_32 = Layout2d.fromCoords(new Float32Array([0, 0, 0.1, 0, 4, 0, 4.1, 0]));
-  const g4 = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
+  const g4 = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
   const baseL4Caf = clusterAreaFaithfulness(l4_64, [0, 0, 1, 1]);
   assert(Math.abs(baseL4Caf - clusterAreaFaithfulness(l4_32, [0, 0, 1, 1])) < 1e-6);
 

@@ -10,7 +10,7 @@ use egraph::neighborhood::TwoHopSamplingMode;
 use egraph::spatial::FitFieldStats;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     SolverStatus, TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode,
 };
@@ -129,7 +129,7 @@ impl JsTsNetSolver {
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_row_normalized(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         w2: f64,
         max_2hop: Option<usize>,
         degree_beta: f64,
@@ -160,12 +160,12 @@ impl JsTsNetSolver {
 #[wasm_bindgen(js_class = TsNetSolver)]
 impl JsTsNetSolver {
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
         Self::pure_2hop(graph, options)
     }
 
     #[wasm_bindgen(js_name = pure2Hop)]
-    pub fn pure_2hop(graph: &JsCsrGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+    pub fn pure_2hop(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
         let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.pure2Hop")?;
         let g = graph.inner();
         let inner =
@@ -263,7 +263,7 @@ impl JsTsNetSolver {
 
     #[wasm_bindgen(js_name = fromGraphPartialBfs)]
     pub fn from_graph_partial_bfs(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.fromGraphPartialBfs")?;
@@ -290,7 +290,7 @@ impl JsTsNetSolver {
 
     #[wasm_bindgen(js_name = fromGraphRowNormalized)]
     pub fn from_graph_row_normalized(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;

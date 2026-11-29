@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{ManifoldKind, MetricTarget};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::manifold::JsManifoldLayout2d;
@@ -34,7 +34,7 @@ use wasm_bindgen_test::*;
 #[wasm_bindgen_test]
 fn stress_and_crossings_and_torus() {
     // 4-cycle with crossing diagonals (K4 without one edge or K4 full).
-    let k4 = JsCsrGraph::from_edge_list(
+    let k4 = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 1, 3],
         None,
@@ -83,7 +83,7 @@ fn stress_and_crossings_and_torus() {
 
     // Torus wrap crossing on [0, 1)^2.
     let two_edges =
-        JsCsrGraph::from_edge_list(4.0, &[0, 1, 2, 3], None, &JsValue::UNDEFINED, None).unwrap();
+        JsGraph::from_edge_list(4.0, &[0, 1, 2, 3], None, &JsValue::UNDEFINED, None).unwrap();
     let torus_layout = JsLayout2d::from_coords(&[0.9, 0.1, 0.1, 0.9, 0.9, 0.9, 0.1, 0.1]).unwrap();
     assert!(js_torus_crossing_number(&two_edges, &torus_layout).expect("torus") >= 1);
 }
@@ -143,7 +143,7 @@ fn neighborhood_proximity_geometry_and_prism() {
 
 #[wasm_bindgen_test]
 fn crosslessness_minimum_angle_degeneracy_nig_and_rta() {
-    let k4 = JsCsrGraph::from_edge_list(
+    let k4 = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 1, 3],
         None,
@@ -286,7 +286,7 @@ fn crosslessness_minimum_angle_degeneracy_nig_and_rta() {
 #[wasm_bindgen_test]
 fn crosslessness_directed_reciprocal_regression() {
     // 1. Single reciprocal pair: c_max == 0 -> crosslessness == 1.0.
-    let g_pair = JsCsrGraph::from_edge_list(
+    let g_pair = JsGraph::from_edge_list(
         2.0,
         &[0, 1, 1, 0],
         None,
@@ -310,7 +310,7 @@ fn crosslessness_directed_reciprocal_regression() {
     );
 
     // 2. Reciprocal 3-leaf star: adj_pairs > total_pairs, yet c_max == 0 -> crosslessness == 1.0.
-    let g_star = JsCsrGraph::from_edge_list(
+    let g_star = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 0, 0, 2, 2, 0, 0, 3, 3, 0],
         None,
@@ -334,7 +334,7 @@ fn crosslessness_directed_reciprocal_regression() {
     );
 
     // 3. 4-node 6-edge directed graph: adj_pairs (16) > total_pairs (15), c_max = 1, c = 1 -> 0.0.
-    let g_dir4 = JsCsrGraph::from_edge_list(
+    let g_dir4 = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 0, 3, 1, 3, 3, 0, 3, 1, 3, 2],
         None,

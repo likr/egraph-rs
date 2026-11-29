@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
 use egraph_wasm::linalg_chebyshev::{js_chebyshev_dog_jl_embedding, js_chebyshev_heat_spmv};
 use egraph_wasm::linalg_spectral::{
@@ -22,10 +22,9 @@ use wasm_bindgen_test::*;
 
 #[wasm_bindgen_test]
 fn empty_singleton_directed_and_error_handling() {
-    let empty =
-        JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).expect("empty");
+    let empty = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).expect("empty");
     let single =
-        JsCsrGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).expect("single");
+        JsGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).expect("single");
 
     assert!(
         js_select_maxmin_sp_pivots(&empty, &make_opts(&[("numPivots", JsValue::from_f64(5.0))]))
@@ -113,7 +112,7 @@ fn empty_singleton_directed_and_error_handling() {
     );
 
     // Directed graph symmetrized cleanly by 1+2-hop
-    let directed = JsCsrGraph::from_edge_list(
+    let directed = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 2, 2, 3],
         None,

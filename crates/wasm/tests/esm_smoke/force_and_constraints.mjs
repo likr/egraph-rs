@@ -4,7 +4,7 @@ import { assertJsError, readPkgText } from "./helpers.mjs";
 // Verify force models, post-processing, layering, constraints, and FDEB
 export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   const {
-    CsrGraph,
+    Graph,
     EdgePolylines,
     FdebSolver,
     ForceAtlas2Solver,
@@ -89,7 +89,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
       if (r + 1 < 4) edges.push(u, u + 4);
     }
   }
-  const grid = CsrGraph.fromEdgeList(16, new Uint32Array(edges));
+  const grid = Graph.fromEdgeList(16, new Uint32Array(edges));
   const initCoords = new Float32Array(32);
   for (let i = 0; i < 16; i++) {
     const ang = (2 * Math.PI * i) / 16;
@@ -243,7 +243,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   rectL.free();
 
   // Layering + generateLayeredConstraints + projectLayoutAxis
-  const cycGraph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 0, 2, 3]), null, { directed: true, sanitize: true });
+  const cycGraph = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 0, 2, 3]), null, { directed: true, sanitize: true });
   assert.deepEqual(Array.from(cycleEdges(cycGraph)), [2, 0]);
   const dag = removeCycles(cycGraph);
   assert.equal(cycleEdges(dag).length, 0);

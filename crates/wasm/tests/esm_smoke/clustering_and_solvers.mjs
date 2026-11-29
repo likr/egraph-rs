@@ -59,14 +59,14 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(dtsText.includes("export interface TsNetOptions {"));
   assert(dtsText.includes("jacobiPrecondition?: boolean | null;"));
   assert(dtsText.includes("export interface SparseBarrierDogOptions extends SparseBarrierOptions {"));
-  assert(dtsText.includes("static pure2Hop(graph: CsrGraph, options?: TsNetOptions | null): TsNetSolver;"));
-  assert(dtsText.includes("static sparseBarrierDog(graph: CsrGraph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
-  assert(dtsText.includes("static fromGraphDog(graph: CsrGraph, options?: GuMapDogOptions | null): GuMapSolver;"));
-  assert(dtsText.includes("constructor(graph: CsrGraph, options?: SpatialRefinerOptions | null);"));
-  assert(dtsText.includes("static fromGraph(graph: CsrGraph, options?: StressMajorizationOptions | null): StressMajorizationSolver;"));
-  assert(dtsText.includes("static fromGraph(graph: CsrGraph, options?: KamadaKawaiOptions | null): KamadaKawaiSolver;"));
+  assert(dtsText.includes("static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
+  assert(dtsText.includes("static fromGraphDog(graph: Graph, options?: GuMapDogOptions | null): GuMapSolver;"));
+  assert(dtsText.includes("constructor(graph: Graph, options?: SpatialRefinerOptions | null);"));
+  assert(dtsText.includes("static fromGraph(graph: Graph, options?: StressMajorizationOptions | null): StressMajorizationSolver;"));
+  assert(dtsText.includes("static fromGraph(graph: Graph, options?: KamadaKawaiOptions | null): KamadaKawaiSolver;"));
   assert(dtsText.includes("export function kmeansPlusPlus(points: Float64Array | number[], numNodes: number, dims: number, options?: KMeansOptions | null): KMeansResult;"));
-  assert(dtsText.includes("export function louvainCommunities(graph: CsrGraph, options?: LouvainOptions | null): LouvainResult;"));
+  assert(dtsText.includes("export function louvainCommunities(graph: Graph, options?: LouvainOptions | null): LouvainResult;"));
   assert(!dtsText.includes("_or_options: any"));
   assert(!dtsText.includes("n_epochs_or_options"));
   assert(!dtsText.includes("max_2hop_or_options"));
@@ -212,7 +212,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   for (let v = 1; v < 20; v++) {
     starEdges.push(0, v);
   }
-  const starGraph = eg.CsrGraph.fromEdgeList(20, new Uint32Array(starEdges), null, { directed: false, sanitize: true });
+  const starGraph = eg.Graph.fromEdgeList(20, new Uint32Array(starEdges), null, { directed: false, sanitize: true });
   const starInit = makeCircleCoords(20, 0.5);
   starInit[0] = 1.0;
   starInit[1] = 0.0;
@@ -351,7 +351,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   kkLayout.free();
 
   // Adversarial error checks raise recoverable JS Errors with .code (no WASM traps)
-  const dirGraph = eg.CsrGraph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]), null, { directed: true, sanitize: true });
+  const dirGraph = eg.Graph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]), null, { directed: true, sanitize: true });
   assertJsError(() => louvainCommunities(dirGraph), "louvain on directed graph", "InvalidInput");
   assertJsError(() => ManifoldLayout2d.zeros("hyperbolicPoincare", 4), "string manifold kind rejected", "InvalidInput");
   assertJsError(

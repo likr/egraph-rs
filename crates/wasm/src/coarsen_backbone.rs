@@ -4,13 +4,13 @@ use egraph::clustering::{
     CoarseLouvainConfig, align_clustered_centroids, louvain_coarsen,
     project_clustered_layout_with_radii,
 };
-use egraph::core::{CsrGraph, LayoutGenerator};
+use egraph::core::{Graph, LayoutGenerator};
 use egraph::layout::{
     CoarseBackbone, CoarseBackboneConfig, CoarseBackboneResult, CoarseBackboneStats,
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     CoarseDistanceBackend as JsCoarseDistanceBackend,
     CoarseEdgeLengthMode as JsCoarseEdgeLengthMode,
@@ -97,7 +97,7 @@ pub(crate) fn parse_coarse_backbone_config(
 #[wasm_bindgen(js_name = CoarsenedHierarchyResult)]
 #[derive(Debug, Clone)]
 pub struct JsCoarsenedHierarchyResult {
-    coarse_graph: CsrGraph<f32>,
+    coarse_graph: Graph<f32>,
     node_to_coarse: Vec<u32>,
     coarse_sizes: Vec<u32>,
     num_clusters: usize,
@@ -108,10 +108,10 @@ pub struct JsCoarsenedHierarchyResult {
 
 #[wasm_bindgen(js_class = CoarsenedHierarchyResult)]
 impl JsCoarsenedHierarchyResult {
-    /// Returns a cloned handle to the coarsest super-graph `CsrGraph`.
+    /// Returns a cloned handle to the coarsest super-graph `Graph`.
     #[wasm_bindgen(js_name = coarseGraph)]
-    pub fn coarse_graph(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.coarse_graph.clone())
+    pub fn coarse_graph(&self) -> JsGraph {
+        JsGraph::from_inner(self.coarse_graph.clone())
     }
 
     /// Returns the original-to-coarsest cluster assignment (`Uint32Array`).
@@ -160,7 +160,7 @@ impl JsCoarsenedHierarchyResult {
 /// Runs multi-level Louvain coarsening with resolution decay up to `maxCoarseNodes`.
 #[wasm_bindgen(js_name = louvainCoarsen)]
 pub fn js_louvain_coarsen(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsCoarsenedHierarchyResult, JsValue> {
     let cfg = parse_coarse_louvain_config(options, "louvainCoarsen")?;
@@ -238,7 +238,7 @@ pub fn js_align_clustered_centroids(
 pub struct JsCoarseBackboneResult {
     fine_layout: JsLayout2d,
     coarse_layout: JsLayout2d,
-    coarse_graph: CsrGraph<f32>,
+    coarse_graph: Graph<f32>,
     node_to_coarse: Vec<u32>,
     coarse_sizes: Vec<u32>,
     radii: Vec<f64>,
@@ -274,10 +274,10 @@ impl JsCoarseBackboneResult {
         self.coarse_layout.clone()
     }
 
-    /// Returns the coarsest `CsrGraph` (`f32`).
+    /// Returns the coarsest `Graph` (`f32`).
     #[wasm_bindgen(js_name = coarseGraph)]
-    pub fn coarse_graph(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.coarse_graph.clone())
+    pub fn coarse_graph(&self) -> JsGraph {
+        JsGraph::from_inner(self.coarse_graph.clone())
     }
 
     /// Returns the original-to-coarsest cluster IDs (`Uint32Array`).
@@ -357,14 +357,14 @@ impl JsCoarseBackboneResult {
 #[wasm_bindgen(js_name = CoarseBackbone)]
 #[derive(Debug, Clone)]
 pub struct JsCoarseBackbone {
-    graph: CsrGraph<f32>,
+    graph: Graph<f32>,
     config: CoarseBackboneConfig,
 }
 
 #[wasm_bindgen(js_class = CoarseBackbone)]
 impl JsCoarseBackbone {
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsCoarseBackbone, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsCoarseBackbone, JsValue> {
         let config = parse_coarse_backbone_config(options, "CoarseBackbone")?;
         Ok(Self {
             graph: graph.inner().clone(),
@@ -391,7 +391,7 @@ impl JsCoarseBackbone {
 /// Runs coarse Louvain edge-length-first area reservation and non-SPD backbone initialization.
 #[wasm_bindgen(js_name = coarseBackboneInit)]
 pub fn js_coarse_backbone_init(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsCoarseBackboneResult, JsValue> {
     let cfg = parse_coarse_backbone_config(options, "coarseBackboneInit")?;

@@ -1,11 +1,11 @@
 export const linalgNeighborhoodDtsReplacements = [
   [
     /(export class ChebyshevDogKernel \{[\s\S]*?)static withLandmarks\([^;]+\): ChebyshevDogKernel;/,
-    "$1static withLandmarks(graph: CsrGraph, landmarks: Uint32Array | number[], options?: ChebyshevDogKernelOptions | null): ChebyshevDogKernel;",
+    "$1static withLandmarks(graph: Graph, landmarks: Uint32Array | number[], options?: ChebyshevDogKernelOptions | null): ChebyshevDogKernel;",
   ],
   [
-    /(export class ChebyshevDogKernel \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: ChebyshevDogKernelOptions | null);",
+    /(export class ChebyshevDogKernel \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: ChebyshevDogKernelOptions | null);",
   ],
   [
     /(export class ChebyshevDogKernel \{[\s\S]*?)termsPsd\(\): Array<any>;/,
@@ -40,12 +40,12 @@ export const linalgNeighborhoodDtsReplacements = [
     "export function projectPsdSpectralFilter(terms: SpectralFilterTermsInput, options?: { lambdaMax?: number | null; degree?: number | null; epsPsd?: number | null } | null): PsdSpectralFilterProjection;",
   ],
   [
-    /export function symmetricNormalizedLaplacian\(graph: CsrGraph\): any;/,
-    "export function symmetricNormalizedLaplacian(graph: CsrGraph): SymmetricNormalizedLaplacianResult;",
+    /export function symmetricNormalizedLaplacian\(graph: Graph\): any;/,
+    "export function symmetricNormalizedLaplacian(graph: Graph): SymmetricNormalizedLaplacianResult;",
   ],
   [
     /export function laplacian\([^;]+\): CsrMatrix;/,
-    "export function laplacian(graph: CsrGraph, kindOrOptions?: LaplacianKind | { kind?: LaplacianKind | null } | null): CsrMatrix;",
+    "export function laplacian(graph: Graph, kindOrOptions?: LaplacianKind | { kind?: LaplacianKind | null } | null): CsrMatrix;",
   ],
   [
     /static fromCsr\(num_nodes: number, indptr: Uint32Array \| number\[\], indices: Uint32Array \| number\[\], distances: Float64Array \| number\[\]\): KnnGraph;/,
@@ -53,15 +53,15 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function selectMaxminSpPivots\([^;]+\): Uint32Array;/,
-    "export function selectMaxminSpPivots(graph: CsrGraph, options?: PivotMdsGeneratorOptions | null): Uint32Array;",
+    "export function selectMaxminSpPivots(graph: Graph, options?: PivotMdsGeneratorOptions | null): Uint32Array;",
   ],
   [
     /export function pivotMdsInit\([^;]+\): Layout2d;/,
-    "export function pivotMdsInit(graph: CsrGraph, options?: PivotMdsGeneratorOptions | null): Layout2d;",
+    "export function pivotMdsInit(graph: Graph, options?: PivotMdsGeneratorOptions | null): Layout2d;",
   ],
   [
     /export function pivotMds\([^;]+\): Layout2d;/,
-    "export function pivotMds(graph: CsrGraph, options?: PivotMdsGeneratorOptions | null): Layout2d;",
+    "export function pivotMds(graph: Graph, options?: PivotMdsGeneratorOptions | null): Layout2d;",
   ],
   [
     /export function pivotMdsFromDistances\([^;]+\): Layout2d;/,
@@ -69,15 +69,15 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function pivotMdsWithPivots\([^;]+\): Layout2d;/,
-    "export function pivotMdsWithPivots(graph: CsrGraph, pivots: Uint32Array | number[], options?: { targetStd?: number | null; seed?: number | bigint | null } | null): Layout2d;",
+    "export function pivotMdsWithPivots(graph: Graph, pivots: Uint32Array | number[], options?: { targetStd?: number | null; seed?: number | bigint | null } | null): Layout2d;",
   ],
   [
     /export function korenSpectralInit\([^;]+\): Layout2d;/,
-    "export function korenSpectralInit(graph: CsrGraph, options?: KorenSpectralGeneratorOptions | null): Layout2d;",
+    "export function korenSpectralInit(graph: Graph, options?: KorenSpectralGeneratorOptions | null): Layout2d;",
   ],
   [
     /export function smallestLaplacianEigenpairs\([^;]+\): EigenResult;/,
-    "export function smallestLaplacianEigenpairs(graph: CsrGraph, options?: SpectralEigenOptions | null): EigenResult;",
+    "export function smallestLaplacianEigenpairs(graph: Graph, options?: SpectralEigenOptions | null): EigenResult;",
   ],
   [
     /export function symmetricEigenJacobi\([^;]+\): EigenResult;/,
@@ -85,19 +85,19 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function rdMds\([^;]+\): LayoutNd;/,
-    "export function rdMds(graph: CsrGraph, options?: RdMdsGeneratorOptions | null): LayoutNd;",
+    "export function rdMds(graph: Graph, options?: RdMdsGeneratorOptions | null): LayoutNd;",
   ],
   [
     /export function computeResistanceEmbedding\([^;]+\): SpectralEmbeddingResult;/,
-    "export function computeResistanceEmbedding(graph: CsrGraph, options?: SpectralEmbeddingOptions | null): SpectralEmbeddingResult;",
+    "export function computeResistanceEmbedding(graph: Graph, options?: SpectralEmbeddingOptions | null): SpectralEmbeddingResult;",
   ],
   [
     /export function computeDiffusionEmbedding\([^;]+\): SpectralEmbeddingResult;/,
-    "export function computeDiffusionEmbedding(graph: CsrGraph, options?: SpectralEmbeddingOptions | null): SpectralEmbeddingResult;",
+    "export function computeDiffusionEmbedding(graph: Graph, options?: SpectralEmbeddingOptions | null): SpectralEmbeddingResult;",
   ],
   [
     /export function chebyshevHeatSpmv\([^;]+\): Float64Array;/,
-    "export function chebyshevHeatSpmv(graph: CsrGraph, vectors: Float64Array | number[], numCols: number, t: number, options?: ChebyshevHeatSpmvOptions | null): Float64Array;",
+    "export function chebyshevHeatSpmv(graph: Graph, vectors: Float64Array | number[], numCols: number, t: number, options?: ChebyshevHeatSpmvOptions | null): Float64Array;",
   ],
   [
     /export function chebyshevHeatSpmvMatrix\([^;]+\): Float64Array;/,
@@ -105,7 +105,7 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function chebyshevDogJlEmbedding\([^;]+\): Float64Array;/,
-    "export function chebyshevDogJlEmbedding(graph: CsrGraph, options?: ChebyshevDogJlOptions | null): Float64Array;",
+    "export function chebyshevDogJlEmbedding(graph: Graph, options?: ChebyshevDogJlOptions | null): Float64Array;",
   ],
   [
     /export function chebyshevDogJlEmbeddingMatrix\([^;]+\): Float64Array;/,
@@ -113,23 +113,23 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function anisotropicLaplacian\([^;]+\): AnisotropicLaplacianResult;/,
-    "export function anisotropicLaplacian(graph: CsrGraph, options?: AnisotropicLaplacianOptions | null): AnisotropicLaplacianResult;",
+    "export function anisotropicLaplacian(graph: Graph, options?: AnisotropicLaplacianOptions | null): AnisotropicLaplacianResult;",
   ],
   [
     /export function extractSparse1hop2hopPairs\([^;]+\): Sparse12HopPairs;/,
-    "export function extractSparse1hop2hopPairs(graph: CsrGraph, max2hopPerNode?: number | null, seed?: number | bigint | null): Sparse12HopPairs;",
+    "export function extractSparse1hop2hopPairs(graph: Graph, max2hopPerNode?: number | null, seed?: number | bigint | null): Sparse12HopPairs;",
   ],
   [
     /export function extractSparse1hop2hopPairsWithMode\([^;]+\): Sparse12HopPairs;/,
-    "export function extractSparse1hop2hopPairsWithMode(graph: CsrGraph, options?: TwoHopModeOptions | null): Sparse12HopPairs;",
+    "export function extractSparse1hop2hopPairsWithMode(graph: Graph, options?: TwoHopModeOptions | null): Sparse12HopPairs;",
   ],
   [
     /export function buildCapped12hopKnn\([^;]+\): TwoHopKnnResult;/,
-    "export function buildCapped12hopKnn(graph: CsrGraph, max2hopPerNode?: number | null, seed?: number | bigint | null): TwoHopKnnResult;",
+    "export function buildCapped12hopKnn(graph: Graph, max2hopPerNode?: number | null, seed?: number | bigint | null): TwoHopKnnResult;",
   ],
   [
     /export function partialBfsKnn\([^;]+\): KnnGraph;/,
-    "export function partialBfsKnn(graph: CsrGraph, k?: number | null, seed?: number | bigint | null): KnnGraph;",
+    "export function partialBfsKnn(graph: Graph, k?: number | null, seed?: number | bigint | null): KnnGraph;",
   ],
   [
     /export function normalizeLayout2d\([^;]+\): void;/,
@@ -141,23 +141,23 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function graph12hopRowNormalizedProbabilities\([^;]+\): SparseProbabilities;/,
-    "export function graph12hopRowNormalizedProbabilities(graph: CsrGraph, options?: TsNetRowNormalizedOptions | null): SparseProbabilities;",
+    "export function graph12hopRowNormalizedProbabilities(graph: Graph, options?: TsNetRowNormalizedOptions | null): SparseProbabilities;",
   ],
   [
     /export function graph12hopRowNormalizedProbabilitiesWithOptions\([^;]+\): SparseProbabilities;/,
-    "export function graph12hopRowNormalizedProbabilitiesWithOptions(graph: CsrGraph, options?: TsNetRowNormalizedOptions | null): SparseProbabilities;",
+    "export function graph12hopRowNormalizedProbabilitiesWithOptions(graph: Graph, options?: TsNetRowNormalizedOptions | null): SparseProbabilities;",
   ],
   [
     /export function computeNodewise2hopPerplexities\([^;]+\): Float64Array;/,
-    "export function computeNodewise2hopPerplexities(graph: CsrGraph, options?: PerplexityOptions | null): Float64Array;",
+    "export function computeNodewise2hopPerplexities(graph: Graph, options?: PerplexityOptions | null): Float64Array;",
   ],
   [
     /export function computeMedian2hopPerplexity\([^;]+\): number;/,
-    "export function computeMedian2hopPerplexity(graph: CsrGraph, options?: PerplexityOptions | null): number;",
+    "export function computeMedian2hopPerplexity(graph: Graph, options?: PerplexityOptions | null): number;",
   ],
   [
     /export function buildHybridAdaptiveKnn\([^;]+\): HybridKnnResult;/,
-    "export function buildHybridAdaptiveKnn(graph: CsrGraph, coords: Float64Array | number[], dim: number, perplexities: Float64Array | number[], options?: HybridAdaptiveKnnOptions | null): HybridKnnResult;",
+    "export function buildHybridAdaptiveKnn(graph: Graph, coords: Float64Array | number[], dim: number, perplexities: Float64Array | number[], options?: HybridAdaptiveKnnOptions | null): HybridKnnResult;",
   ],
   [
     /export function computeKnnProbabilities\([^;]+\): SparseProbabilities;/,
@@ -177,23 +177,23 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function computeRegularizedDogVaradhanLandmarks\([^;]+\): DogVaradhanLandmarks;/,
-    "export function computeRegularizedDogVaradhanLandmarks(graph: CsrGraph, options?: DogVaradhanOptions | null): DogVaradhanLandmarks;",
+    "export function computeRegularizedDogVaradhanLandmarks(graph: Graph, options?: DogVaradhanOptions | null): DogVaradhanLandmarks;",
   ],
   [
     /export function computeRegularizedDogVaradhanLandmarksFromMatrix\([^;]+\): DogVaradhanLandmarks;/,
-    "export function computeRegularizedDogVaradhanLandmarksFromMatrix(graph: CsrGraph, matrix: CsrMatrix, options?: DogVaradhanOptions | null): DogVaradhanLandmarks;",
+    "export function computeRegularizedDogVaradhanLandmarksFromMatrix(graph: Graph, matrix: CsrMatrix, options?: DogVaradhanOptions | null): DogVaradhanLandmarks;",
   ],
   [
-    /(export class ClassicalMds \{[\s\S]*?)generate\(graph: CsrGraph\): any;/,
-    "$1generate(graph: CsrGraph): Layout2d | Layout3d | LayoutNd;",
+    /(export class ClassicalMds \{[\s\S]*?)generate\(graph: Graph\): any;/,
+    "$1generate(graph: Graph): Layout2d | Layout3d | LayoutNd;",
   ],
   [
     /(export class ClassicalMds \{[\s\S]*?)constructor\(options: any\);/,
     "$1constructor(options?: ClassicalMdsOptions | null);",
   ],
   [
-    /(export class PivotMds \{[\s\S]*?)_generateDist\(\): any;\n\s*_generateGraph\(graph: CsrGraph\): any;\n\s*_generateWithReportDist\(\): PivotMdsReportResult;\n\s*_generateWithReportGraph\(graph: CsrGraph\): PivotMdsReportResult;/,
-    "$1generate(graph?: CsrGraph | null): Layout2d | Layout3d | LayoutNd;\n    generateWithReport(graph?: CsrGraph | null): PivotMdsReportResult;",
+    /(export class PivotMds \{[\s\S]*?)_generateDist\(\): any;\n\s*_generateGraph\(graph: Graph\): any;\n\s*_generateWithReportDist\(\): PivotMdsReportResult;\n\s*_generateWithReportGraph\(graph: Graph\): PivotMdsReportResult;/,
+    "$1generate(graph?: Graph | null): Layout2d | Layout3d | LayoutNd;\n    generateWithReport(graph?: Graph | null): PivotMdsReportResult;",
   ],
   [
     /(export class PivotMds \{[\s\S]*?)static fromPivotDistances\([^;]+\): PivotMds;/,
@@ -204,16 +204,16 @@ export const linalgNeighborhoodDtsReplacements = [
     "$1constructor(options?: PivotMdsGeneratorOptions | null);",
   ],
   [
-    /(export class RdMds \{[\s\S]*?)generate\(graph: CsrGraph\): any;/,
-    "$1generate(graph: CsrGraph): Layout2d | Layout3d | LayoutNd;",
+    /(export class RdMds \{[\s\S]*?)generate\(graph: Graph\): any;/,
+    "$1generate(graph: Graph): Layout2d | Layout3d | LayoutNd;",
   ],
   [
     /(export class RdMds \{[\s\S]*?)constructor\(options: any\);/,
     "$1constructor(options?: RdMdsGeneratorOptions | null);",
   ],
   [
-    /(export class KorenSpectral \{[\s\S]*?)generate\(graph: CsrGraph\): any;/,
-    "$1generate(graph: CsrGraph): Layout2d | Layout3d | LayoutNd;",
+    /(export class KorenSpectral \{[\s\S]*?)generate\(graph: Graph\): any;/,
+    "$1generate(graph: Graph): Layout2d | Layout3d | LayoutNd;",
   ],
   [
     /(export class KorenSpectral \{[\s\S]*?)constructor\(options: any\);/,
@@ -229,11 +229,11 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /(export class AmgPcgSolver \{[\s\S]*?)static fromGraphRegularizedLaplacian\([^;]+\): AmgPcgSolver;/,
-    "$1static fromGraphRegularizedLaplacian(graph: CsrGraph, gamma?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
+    "$1static fromGraphRegularizedLaplacian(graph: Graph, gamma?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
   ],
   [
     /(export class AmgPcgSolver \{[\s\S]*?)static fromGraphLaplacian\([^;]+\): AmgPcgSolver;/,
-    "$1static fromGraphLaplacian(graph: CsrGraph, kind?: AmgLaplacianKind | null, shift?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
+    "$1static fromGraphLaplacian(graph: Graph, kind?: AmgLaplacianKind | null, shift?: number | null, options?: AmgPcgOptions | null): AmgPcgSolver;",
   ],
   [
     /(export class AmgPcgSolver \{[\s\S]*?)solveBatch\([^;]+\): AmgPcgBatchResult;/,
@@ -241,11 +241,11 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function computeEffectiveResistances\([^;]+\): EffectiveResistanceResult;/,
-    "export function computeEffectiveResistances(graph: CsrGraph, options?: EffectiveResistanceOptions | null): EffectiveResistanceResult;",
+    "export function computeEffectiveResistances(graph: Graph, options?: EffectiveResistanceOptions | null): EffectiveResistanceResult;",
   ],
   [
     /export function resistanceCurvatureFlow\([^;]+\): ResistanceCurvatureFlowResult;/,
-    "export function resistanceCurvatureFlow(graph: CsrGraph, options?: ResistanceCurvatureFlowOptions | null): ResistanceCurvatureFlowResult;",
+    "export function resistanceCurvatureFlow(graph: Graph, options?: ResistanceCurvatureFlowOptions | null): ResistanceCurvatureFlowResult;",
   ],
 ];
 
@@ -260,27 +260,27 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class GuMapSolver \{[\s\S]*?)static fromGraphDog\([^;]+\): GuMapSolver;/,
-    "$1static fromGraphDog(graph: CsrGraph, options?: GuMapDogOptions | null): GuMapSolver;",
+    "$1static fromGraphDog(graph: Graph, options?: GuMapDogOptions | null): GuMapSolver;",
   ],
   [
     /(export class GuMapSolver \{[\s\S]*?)static fromLandmarks\([^;]+\): GuMapSolver;/,
-    "$1static fromLandmarks(graph: CsrGraph, landmarks: DogVaradhanLandmarks, options?: GuMapLandmarksOptions | null): GuMapSolver;",
+    "$1static fromLandmarks(graph: Graph, landmarks: DogVaradhanLandmarks, options?: GuMapLandmarksOptions | null): GuMapSolver;",
   ],
   [
     /(export class GuMapSolver \{[\s\S]*?)static fromKnn\([^;]+\): GuMapSolver;/,
     "$1static fromKnn(knn: KnnGraph, options?: GuMapOptions | null): GuMapSolver;",
   ],
   [
-    /(export class GuMapSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: GuMapDogOptions | null);",
+    /(export class GuMapSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: GuMapDogOptions | null);",
   ],
   [
     /(export class KamadaKawaiSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class KamadaKawaiSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: KamadaKawaiOptions | null);",
+    /(export class KamadaKawaiSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: KamadaKawaiOptions | null);",
   ],
   [
     /(export class KamadaKawaiSolver \{[\s\S]*?)static fromDistanceMatrix\([^;]+\): KamadaKawaiSolver;/,
@@ -288,7 +288,7 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class KamadaKawaiSolver \{[\s\S]*?)static fromGraph\([^;]+\): KamadaKawaiSolver;/,
-    "$1static fromGraph(graph: CsrGraph, options?: KamadaKawaiOptions | null): KamadaKawaiSolver;",
+    "$1static fromGraph(graph: Graph, options?: KamadaKawaiOptions | null): KamadaKawaiSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
@@ -299,8 +299,8 @@ export const clusteringSolversDtsReplacements = [
     "$1static fromPairsWithHinges(numNodes: number, springSrc: Uint32Array | number[], springTgt: Uint32Array | number[], springDij: Float32Array | number[], hingeSrc: Uint32Array | number[], hingeTgt: Uint32Array | number[], hingeDij: Float32Array | number[], options?: SgdPairsWithHingesOptions | null): SgdSolver;",
   ],
   [
-    /(export class SgdSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: SgdScheduleOptions | null);",
+    /(export class SgdSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: SgdScheduleOptions | null);",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static fromPairs\([^;]+\): SgdSolver;/,
@@ -308,31 +308,31 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static full\([^;]+\): SgdSolver;/,
-    "$1static full(graph: CsrGraph, options?: SgdScheduleOptions | null): SgdSolver;",
+    "$1static full(graph: Graph, options?: SgdScheduleOptions | null): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static omega\([^;]+\): SgdSolver;/,
-    "$1static omega(graph: CsrGraph, embedding: Float64Array | number[], dims: number, options?: OmegaSgdOptions | null): SgdSolver;",
+    "$1static omega(graph: Graph, embedding: Float64Array | number[], dims: number, options?: OmegaSgdOptions | null): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static randomPair\([^;]+\): SgdSolver;/,
-    "$1static randomPair(graph: CsrGraph, options?: RandomPairSgdOptions | null): SgdSolver;",
+    "$1static randomPair(graph: Graph, options?: RandomPairSgdOptions | null): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static sparseBarrierDog\([^;]+\): SgdSolver;/,
-    "$1static sparseBarrierDog(graph: CsrGraph, options?: SparseBarrierDogOptions | null): SgdSolver;",
+    "$1static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static sparseBarrierFromLandmarks\([^;]+\): SgdSolver;/,
-    "$1static sparseBarrierFromLandmarks(graph: CsrGraph, landmarks: DogVaradhanLandmarks, options?: SparseBarrierOptions | null): SgdSolver;",
+    "$1static sparseBarrierFromLandmarks(graph: Graph, landmarks: DogVaradhanLandmarks, options?: SparseBarrierOptions | null): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static streamingNegatives\([^;]+\): SgdSolver;/,
-    "$1static streamingNegatives(graph: CsrGraph, options?: StreamingNegativeOptions | null): SgdSolver;",
+    "$1static streamingNegatives(graph: Graph, options?: StreamingNegativeOptions | null): SgdSolver;",
   ],
   [
     /(export class SpatialIntruderRefiner \{[\s\S]*?)constructor\([^;]+\);/,
-    "$1constructor(graph: CsrGraph, options?: SpatialRefinerOptions | null);",
+    "$1constructor(graph: Graph, options?: SpatialRefinerOptions | null);",
   ],
   [
     /setKCap\(k_cap: number\): void;/,
@@ -348,11 +348,11 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class StressMajorizationSolver \{[\s\S]*?)static fromGraph\([^;]+\): StressMajorizationSolver;/,
-    "$1static fromGraph(graph: CsrGraph, options?: StressMajorizationOptions | null): StressMajorizationSolver;",
+    "$1static fromGraph(graph: Graph, options?: StressMajorizationOptions | null): StressMajorizationSolver;",
   ],
   [
-    /(export class StressMajorizationSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: StressMajorizationOptions | null);",
+    /(export class StressMajorizationSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: StressMajorizationOptions | null);",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)_step2d\(layout: Layout2d\): SolverStatus;/,
@@ -360,23 +360,23 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromGraphRowNormalizedWithOptions\([^;]+\): TsNetSolver;/,
-    "$1static fromGraphRowNormalizedWithOptions(graph: CsrGraph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
+    "$1static fromGraphRowNormalizedWithOptions(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromProbabilitiesWithStages\([^;]+\): TsNetSolver;/,
     "$1static fromProbabilitiesWithStages(probs: SparseProbabilities, stages: readonly (TsNetStage | TsNetStageOptions)[], options?: TsNetOptions | null): TsNetSolver;",
   ],
   [
-    /(export class TsNetSolver \{[\s\S]*?)constructor\(graph: CsrGraph, options: any\);/,
-    "$1constructor(graph: CsrGraph, options?: TsNetOptions | null);",
+    /(export class TsNetSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: TsNetOptions | null);",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromGraphPartialBfs\([^;]+\): TsNetSolver;/,
-    "$1static fromGraphPartialBfs(graph: CsrGraph, options?: TsNetPartialBfsOptions | null): TsNetSolver;",
+    "$1static fromGraphPartialBfs(graph: Graph, options?: TsNetPartialBfsOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromGraphRowNormalized\([^;]+\): TsNetSolver;/,
-    "$1static fromGraphRowNormalized(graph: CsrGraph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
+    "$1static fromGraphRowNormalized(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromKnn\([^;]+\): TsNetSolver;/,
@@ -388,7 +388,7 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static pure2Hop\([^;]+\): TsNetSolver;/,
-    "$1static pure2Hop(graph: CsrGraph, options?: TsNetOptions | null): TsNetSolver;",
+    "$1static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetStage \{[\s\S]*?)constructor\([^;]+\);/,
@@ -424,11 +424,11 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /static torusSpectralPhaseInit\([^;]+\): ManifoldLayout2d;/,
-    "static torusSpectralPhaseInit(graph: CsrGraph, seed?: number | bigint | null): ManifoldLayout2d;",
+    "static torusSpectralPhaseInit(graph: Graph, seed?: number | bigint | null): ManifoldLayout2d;",
   ],
   [
     /export function torusSpectralPhaseInit\([^;]+\): ManifoldLayout2d;/,
-    "export function torusSpectralPhaseInit(graph: CsrGraph, seed?: number | bigint | null): ManifoldLayout2d;",
+    "export function torusSpectralPhaseInit(graph: Graph, seed?: number | bigint | null): ManifoldLayout2d;",
   ],
   [
     /export function kmeansPlusPlus\([^;]+\): KMeansResult;/,
@@ -436,11 +436,11 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /export function labelPropagation\([^;]+\): LabelPropagationResult;/,
-    "export function labelPropagation(graph: CsrGraph, maxIterations?: number | null, seed?: number | bigint | null): LabelPropagationResult;",
+    "export function labelPropagation(graph: Graph, maxIterations?: number | null, seed?: number | bigint | null): LabelPropagationResult;",
   ],
   [
     /export function louvainCommunities\([^;]+\): LouvainResult;/,
-    "export function louvainCommunities(graph: CsrGraph, options?: LouvainOptions | null): LouvainResult;",
+    "export function louvainCommunities(graph: Graph, options?: LouvainOptions | null): LouvainResult;",
   ],
   [
     /export function projectClusteredLayout\([^;]+\): Layout2d;/,
@@ -448,6 +448,6 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /export function spectralClustering\([^;]+\): SpectralClusteringResult;/,
-    "export function spectralClustering(graph: CsrGraph, options?: SpectralClusteringOptions | null): SpectralClusteringResult;",
+    "export function spectralClustering(graph: Graph, options?: SpectralClusteringOptions | null): SpectralClusteringResult;",
   ],
 ];

@@ -25,7 +25,7 @@ fn assert_err_code(err: &JsValue, expected: &str) {
     assert_eq!(code.as_deref(), Some(expected), "unexpected error: {err:?}");
 }
 
-fn bfs_pivot_table(grid: &egraph_wasm::csr_graph::JsCsrGraph, pivots: &[u32]) -> Vec<f64> {
+fn bfs_pivot_table(grid: &egraph_wasm::csr_graph::JsGraph, pivots: &[u32]) -> Vec<f64> {
     let n = grid.num_nodes();
     let mut out = Vec::with_capacity(pivots.len() * n);
     for &p in pivots {

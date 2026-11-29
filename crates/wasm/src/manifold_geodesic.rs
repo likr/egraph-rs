@@ -8,7 +8,7 @@ use egraph::core::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, parse_seed_u64};
 use crate::manifold::JsManifoldLayout2d;
 
@@ -88,7 +88,7 @@ pub fn js_wrap_torus_point(x: f64, y: f64) -> Vec<f64> {
 /// Initializes a flat 2D torus `ManifoldLayout2d` via 4-mode spectral phase coordinates of $L_{\mathrm{sym}}$.
 #[wasm_bindgen(js_name = torusSpectralPhaseInit)]
 pub fn js_torus_spectral_phase_init(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     seed: &JsValue,
 ) -> Result<JsManifoldLayout2d, JsValue> {
     let seed_u64 = parse_seed_u64(seed)?;

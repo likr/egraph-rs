@@ -6,7 +6,7 @@ use egraph::layout::{SgdScheduleConfig, SgdSolver, SparseBarrierStats};
 use egraph::neighborhood::DogVaradhanStats;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{SgdScheduleKind as JsSgdScheduleKind, SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
@@ -213,12 +213,12 @@ impl JsSgdSolver {
 impl JsSgdSolver {
     /// Constructs a full all-pairs shortest-path SGD solver from `graph`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         Self::full(graph, options)
     }
 
     /// Constructs a full all-pairs shortest-path SGD solver from `graph`.
-    pub fn full(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
+    pub fn full(graph: &JsGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         let (sched, seed_u64, target) = parse_sgd_schedule_options(options, "SgdSolver.full")?;
         let max_mu = sched.max_mu;
         let inner = match target {

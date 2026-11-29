@@ -3,7 +3,7 @@
 use egraph::clustering::{LeidenConfig, LeidenResult, leiden};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::LeidenObjective as JsLeidenObjective;
 use crate::js_convert::{core_err_to_js, set_f64_prop, set_js_prop};
 use crate::js_options::{
@@ -77,10 +77,10 @@ impl JsLeidenResult {
     }
 }
 
-/// Detects communities on an undirected `CsrGraph` via the Leiden algorithm (`Modularity` or `CPM`).
+/// Detects communities on an undirected `Graph` via the Leiden algorithm (`Modularity` or `CPM`).
 #[wasm_bindgen(js_name = leidenCommunities)]
 pub fn js_leiden_communities(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsLeidenResult, JsValue> {
     let mut cfg = LeidenConfig::default();

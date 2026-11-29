@@ -8,7 +8,7 @@ use egraph::layout::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     FieldRepulsionBackend, FrBackend as JsFrBackend, SelLayoutBackend as JsSelLayoutBackend,
     SelWeightMapping as JsSelWeightMapping, SolverStatus, TargetKind,
@@ -35,7 +35,7 @@ pub struct JsGemSolver {
 impl JsGemSolver {
     /// Constructs a `GemSolver` from `graph` and optional `GemOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGemSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsGemSolver, JsValue> {
         let mut cfg = GemConfig::default();
         if check_options_arg(options, "GemSolver")? {
             cfg.edge_length = opt_f64_prop(options, "edgeLength", cfg.edge_length)?;
@@ -243,7 +243,7 @@ pub struct JsSelLayoutSolver {
 impl JsSelLayoutSolver {
     /// Constructs a `SelLayoutSolver` from `graph` and optional `SelOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSelLayoutSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsSelLayoutSolver, JsValue> {
         let mut cfg = SelConfig::default();
         if check_options_arg(options, "SelLayoutSolver")? {
             cfg.tree_depth = opt_usize_prop(options, "treeDepth", cfg.tree_depth)?;

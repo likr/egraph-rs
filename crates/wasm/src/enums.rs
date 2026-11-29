@@ -61,7 +61,7 @@ wasm_enum! {
 }
 
 wasm_enum! {
-    /// Scalar edge-weight storage precision supported by WebAssembly `CsrGraph`.
+    /// Scalar edge-weight storage precision supported by WebAssembly `Graph`.
     pub enum WeightDtype {
         Float32 = 0,
     }

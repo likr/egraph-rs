@@ -1,7 +1,7 @@
 //! WebAssembly bindings for 1+2-hop neighborhood extraction, adaptive perplexity, $k$-NN graphs,
 //! and sparse probability symmetrization from `egraph-neighborhood`.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::TwoHopSamplingMode as JsTwoHopSamplingMode;
 use crate::js_convert::{
     core_err_to_js, parse_non_negative_usize, parse_optional_usize, parse_seed_u64,
@@ -14,7 +14,7 @@ use crate::neighborhood_types::{
     JsHybridKnnResult, JsKnnGraph, JsSparse12HopPairs, JsSparseProbabilities, JsTwoHopCsr,
     JsTwoHopKnnResult,
 };
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph::neighborhood::{
     DEFAULT_MAX_PERPLEXITY, DEFAULT_MEDIAN_MIN_PERPLEXITY, DEFAULT_MEDIAN_PERPLEXITY_C,
     DEFAULT_NODEWISE_MIN_PERPLEXITY, DEFAULT_NODEWISE_PERPLEXITY_C, HybridKnnConfig,
@@ -43,8 +43,8 @@ const DEFAULT_MIN_DIST: f64 = 0.1;
 const DEFAULT_SPREAD: f64 = 1.0;
 const DEFAULT_SPARSE_MAX_2HOP: usize = 32;
 
-fn unweighted_f64_csr_to_f32(graph: &CsrGraph<f64>) -> Result<CsrGraph<f32>, JsValue> {
-    CsrGraph::<f32>::from_csr(
+fn unweighted_f64_csr_to_f32(graph: &Graph<f64>) -> Result<Graph<f32>, JsValue> {
+    Graph::<f32>::from_csr(
         graph.indptr(),
         graph.indices(),
         None,
@@ -56,7 +56,7 @@ fn unweighted_f64_csr_to_f32(graph: &CsrGraph<f64>) -> Result<CsrGraph<f32>, JsV
 
 /// Extracts canonical unweighted 1-hop and disjoint pure 2-hop CSR graphs.
 #[wasm_bindgen(js_name = extract1hop2hopCsr)]
-pub fn js_extract_1hop_2hop_csr(graph: &JsCsrGraph) -> Result<JsTwoHopCsr, JsValue> {
+pub fn js_extract_1hop_2hop_csr(graph: &JsGraph) -> Result<JsTwoHopCsr, JsValue> {
     let (adj1, adj2) = extract_1hop_2hop_csr(graph.inner()).map_err(core_err_to_js)?;
     let hop1 = unweighted_f64_csr_to_f32(&adj1)?;
     let hop2 = unweighted_f64_csr_to_f32(&adj2)?;
@@ -66,7 +66,7 @@ pub fn js_extract_1hop_2hop_csr(graph: &JsCsrGraph) -> Result<JsTwoHopCsr, JsVal
 /// Extracts canonical undirected 1-hop and hub-safe capped 2-hop vertex pair arrays `Sparse12HopPairs`.
 #[wasm_bindgen(js_name = extractSparse1hop2hopPairs)]
 pub fn js_extract_sparse_1hop_2hop_pairs(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     max_2hop_per_node: Option<f64>,
     seed: &JsValue,
 ) -> Result<JsSparse12HopPairs, JsValue> {
@@ -80,7 +80,7 @@ pub fn js_extract_sparse_1hop_2hop_pairs(
 /// Extracts canonical 1-hop and 2-hop pairs using an explicit `TwoHopSamplingMode` and optional `maxBridgeDegree`.
 #[wasm_bindgen(js_name = extractSparse1hop2hopPairsWithMode)]
 pub fn js_extract_sparse_1hop_2hop_pairs_with_mode(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSparse12HopPairs, JsValue> {
     let mut cap = DEFAULT_SPARSE_MAX_2HOP;
@@ -107,7 +107,7 @@ pub fn js_extract_sparse_1hop_2hop_pairs_with_mode(
 
 /// Builds a pure 1+2-hop CSR `KnnGraph` with `{1.0, 2.0}` distances and degree statistics.
 #[wasm_bindgen(js_name = buildPure2hopKnn)]
-pub fn js_build_pure_2hop_knn(graph: &JsCsrGraph) -> Result<JsTwoHopKnnResult, JsValue> {
+pub fn js_build_pure_2hop_knn(graph: &JsGraph) -> Result<JsTwoHopKnnResult, JsValue> {
     let (knn, k2_deg, stats) = build_pure_2hop_knn(graph.inner()).map_err(core_err_to_js)?;
     Ok(JsTwoHopKnnResult::from_parts(knn, k2_deg, stats))
 }
@@ -115,7 +115,7 @@ pub fn js_build_pure_2hop_knn(graph: &JsCsrGraph) -> Result<JsTwoHopKnnResult, J
 /// Builds a hub-safe capped 1+2-hop CSR `KnnGraph` with `{1.0, 2.0}` distances and degree statistics.
 #[wasm_bindgen(js_name = buildCapped12hopKnn)]
 pub fn js_build_capped_12hop_knn(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     max_2hop_per_node: Option<f64>,
     seed: &JsValue,
 ) -> Result<JsTwoHopKnnResult, JsValue> {
@@ -128,14 +128,14 @@ pub fn js_build_capped_12hop_knn(
 
 /// Computes exact distinct 1-hop + 2-hop neighborhood sizes $|B_2(u) \setminus \{u\}|$.
 #[wasm_bindgen(js_name = compute2hopNeighborhoodSizes)]
-pub fn js_compute_2hop_neighborhood_sizes(graph: &JsCsrGraph) -> Vec<u32> {
+pub fn js_compute_2hop_neighborhood_sizes(graph: &JsGraph) -> Vec<u32> {
     compute_2hop_neighborhood_sizes(graph.inner())
 }
 
 /// Computes per-node 2-hop adaptive perplexities.
 #[wasm_bindgen(js_name = computeNodewise2hopPerplexities)]
 pub fn js_compute_nodewise_2hop_perplexities(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<Vec<f64>, JsValue> {
     let mut c = DEFAULT_NODEWISE_PERPLEXITY_C;
@@ -152,7 +152,7 @@ pub fn js_compute_nodewise_2hop_perplexities(
 /// Computes scalar median 2-hop adaptive perplexity.
 #[wasm_bindgen(js_name = computeMedian2hopPerplexity)]
 pub fn js_compute_median_2hop_perplexity(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
     let mut c = DEFAULT_MEDIAN_PERPLEXITY_C;
@@ -169,7 +169,7 @@ pub fn js_compute_median_2hop_perplexity(
 /// Builds a hybrid 1+2-hop + two-step coarse `StaticKdTree` + full-$D$ reranked `KnnGraph`.
 #[wasm_bindgen(js_name = buildHybridAdaptiveKnn)]
 pub fn js_build_hybrid_adaptive_knn(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     coords: &[f64],
     dim: f64,
     perplexities: &[f64],
@@ -198,7 +198,7 @@ pub fn js_build_hybrid_adaptive_knn(
 /// Computes a $k$-NN graph via Partial BFS with deterministic Fisher-Yates tie-breaking.
 #[wasm_bindgen(js_name = partialBfsKnn)]
 pub fn js_partial_bfs_knn(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     k: Option<f64>,
     seed: &JsValue,
 ) -> Result<JsKnnGraph, JsValue> {
@@ -298,10 +298,10 @@ pub fn js_build_rerank_knn(
     Ok(JsKnnGraph::from_inner(inner))
 }
 
-/// Computes row-normalized symmetrized graph probabilities from a `CsrGraph`.
+/// Computes row-normalized symmetrized graph probabilities from a `Graph`.
 #[wasm_bindgen(js_name = graphRowNormalizedProbabilities)]
 pub fn js_graph_row_normalized_probabilities(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let inner = graph_row_normalized_probabilities(graph.inner()).map_err(core_err_to_js)?;
     Ok(JsSparseProbabilities::from_inner(inner))
@@ -310,7 +310,7 @@ pub fn js_graph_row_normalized_probabilities(
 /// Computes row-normalized symmetrized 1+2-hop probabilities with optional capping and `(d_i d_j)^(-degreeBeta)` decay.
 #[wasm_bindgen(js_name = graph12hopRowNormalizedProbabilities)]
 pub fn js_graph_12hop_row_normalized_probabilities(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;
@@ -337,7 +337,7 @@ pub fn js_graph_12hop_row_normalized_probabilities(
 /// Computes row-normalized symmetrized 1+2-hop probabilities with explicit `TwoHopSamplingMode` and `maxBridgeDegree`.
 #[wasm_bindgen(js_name = graph12hopRowNormalizedProbabilitiesWithOptions)]
 pub fn js_graph_12hop_row_normalized_probabilities_with_options(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;

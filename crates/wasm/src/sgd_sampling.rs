@@ -4,7 +4,7 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{SgdSolver, StreamingNegativeConfig};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::TargetKind;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{check_options_arg, opt_bool_prop, opt_f64_prop, opt_usize_prop};
@@ -18,7 +18,7 @@ impl JsSgdSolver {
     /// Constructs an Onoue (2026) random-pair sparse stress SGD solver combining 1-hop edges with
     /// sampled random pairs using exact shortest-path distances.
     #[wasm_bindgen(js_name = randomPair)]
-    pub fn random_pair(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
+    pub fn random_pair(graph: &JsGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         let (sched, seed_u64, target) =
             parse_sgd_schedule_options(options, "SgdSolver.randomPair")?;
         let max_mu = sched.max_mu;
@@ -72,7 +72,7 @@ impl JsSgdSolver {
     /// `k` randomly sampled partner pairs per node using Euclidean distances in a flat row-major
     /// `(numNodes, dims)` spectral embedding.
     pub fn omega(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         embedding: &[f64],
         dims: f64,
         options: &JsValue,
@@ -143,10 +143,7 @@ impl JsSgdSolver {
 
     /// Constructs a minimal-RAM SGD solver storing 1-hop springs and streaming non-edge negatives.
     #[wasm_bindgen(js_name = streamingNegatives)]
-    pub fn streaming_negatives(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsSgdSolver, JsValue> {
+    pub fn streaming_negatives(graph: &JsGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         let mut neg_cfg = StreamingNegativeConfig::default();
         let (sched, seed_u64, target) =
             parse_sgd_schedule_options(options, "SgdSolver.streamingNegatives")?;

@@ -1,4 +1,4 @@
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::layout_buffers::{JsLayout2d, JsLayoutNd, wasm_memory};
 use egraph_wasm::layout3d::JsLayout3d;
 use wasm_bindgen::JsValue;
@@ -10,7 +10,7 @@ fn csr_graph_from_csr_and_sanitization() {
     let indices = [1u32, 0, 2, 1];
     let weights = [1.5f32, 1.5, 2.5, 2.5];
 
-    let g = JsCsrGraph::from_csr(
+    let g = JsGraph::from_csr(
         &indptr,
         &indices,
         Some(weights.to_vec()),
@@ -31,7 +31,7 @@ fn csr_graph_from_csr_and_sanitization() {
     let dirty_weights = [9.0f32, 2.0, 1.5, 4.0, 1.5];
 
     assert!(
-        JsCsrGraph::from_csr(
+        JsGraph::from_csr(
             &dirty_indptr,
             &dirty_indices,
             Some(dirty_weights.to_vec()),
@@ -41,7 +41,7 @@ fn csr_graph_from_csr_and_sanitization() {
         .is_err()
     );
 
-    let sanitized = JsCsrGraph::from_csr(
+    let sanitized = JsGraph::from_csr(
         &dirty_indptr,
         &dirty_indices,
         Some(dirty_weights.to_vec()),
@@ -62,7 +62,7 @@ fn csr_graph_from_edge_list_and_options_object() {
     js_sys::Reflect::set(&opts, &"directed".into(), &JsValue::from_bool(true)).unwrap();
     js_sys::Reflect::set(&opts, &"sanitize".into(), &JsValue::from_bool(false)).unwrap();
 
-    let dg = JsCsrGraph::from_edge_list(3.0, &[0, 1, 0, 2], None, &opts, None)
+    let dg = JsGraph::from_edge_list(3.0, &[0, 1, 0, 2], None, &opts, None)
         .expect("directed unweighted edge list");
     assert!(dg.is_directed());
     assert_eq!(dg.num_nodes(), 3);
@@ -75,12 +75,12 @@ fn csr_graph_from_edge_list_and_options_object() {
 #[wasm_bindgen_test]
 fn csr_graph_adversarial_errors_return_js_error() {
     // Empty indptr
-    assert!(JsCsrGraph::from_csr(&[], &[], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_csr(&[], &[], None, &JsValue::UNDEFINED, None).is_err());
     // Out-of-bounds neighbor index
-    assert!(JsCsrGraph::from_csr(&[0, 1, 1], &[5], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_csr(&[0, 1, 1], &[5], None, &JsValue::UNDEFINED, None).is_err());
     // Non-finite weight
     assert!(
-        JsCsrGraph::from_csr(
+        JsGraph::from_csr(
             &[0, 1, 2],
             &[1, 0],
             Some(vec![f32::NAN, 1.0]),
@@ -90,13 +90,13 @@ fn csr_graph_adversarial_errors_return_js_error() {
         .is_err()
     );
     // Odd edge list length
-    assert!(JsCsrGraph::from_edge_list(3.0, &[0, 1, 2], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_edge_list(3.0, &[0, 1, 2], None, &JsValue::UNDEFINED, None).is_err());
     // Invalid numNodes (negative, fractional, NaN)
-    assert!(JsCsrGraph::from_edge_list(-1.0, &[], None, &JsValue::UNDEFINED, None).is_err());
-    assert!(JsCsrGraph::from_edge_list(1.5, &[], None, &JsValue::UNDEFINED, None).is_err());
-    assert!(JsCsrGraph::from_edge_list(f64::NAN, &[], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_edge_list(-1.0, &[], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_edge_list(1.5, &[], None, &JsValue::UNDEFINED, None).is_err());
+    assert!(JsGraph::from_edge_list(f64::NAN, &[], None, &JsValue::UNDEFINED, None).is_err());
     // Invalid options type
-    assert!(JsCsrGraph::from_csr(&[0, 0], &[], None, &JsValue::from_str("bad"), None).is_err());
+    assert!(JsGraph::from_csr(&[0, 0], &[], None, &JsValue::from_str("bad"), None).is_err());
 }
 
 #[wasm_bindgen_test]
@@ -179,7 +179,7 @@ fn csr_graph_degrees_subgraph_and_lcc() {
     // Disconnected graph: component {0,1} and larger component {2,3,4,5}
     let edges = [0u32, 1, 2, 3, 3, 4, 4, 5, 5, 2];
     let weights = [1.5f32, 2.0, 2.0, 2.0, 2.0];
-    let g = JsCsrGraph::from_edge_list(
+    let g = JsGraph::from_edge_list(
         6.0,
         &edges,
         Some(weights.to_vec()),
@@ -213,7 +213,7 @@ fn csr_graph_strict_weight_dtype_and_error_codes() {
         &JsValue::from_f64((egraph_wasm::enums::WeightDtype::Float32 as u32) as f64),
     )
     .unwrap();
-    let g_ok = JsCsrGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_enum, None)
+    let g_ok = JsGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_enum, None)
         .expect("WeightDtype::Float32 must succeed");
     assert_eq!(
         g_ok.weight_dtype(),
@@ -227,7 +227,7 @@ fn csr_graph_strict_weight_dtype_and_error_codes() {
         &JsValue::from_str("float32"),
     )
     .unwrap();
-    let err_str = JsCsrGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_str, None)
+    let err_str = JsGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f32_str, None)
         .expect_err("string float32 must fail fast");
     assert_eq!(
         js_sys::Reflect::get(&err_str, &"code".into())
@@ -243,7 +243,7 @@ fn csr_graph_strict_weight_dtype_and_error_codes() {
         &JsValue::from_str("float64"),
     )
     .unwrap();
-    let err = JsCsrGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f64, None)
+    let err = JsGraph::from_csr(&[0, 1, 2], &[1, 0], None, &opts_f64, None)
         .expect_err("float64 must fail fast");
     assert_eq!(
         js_sys::Reflect::get(&err, &"code".into())
@@ -252,7 +252,7 @@ fn csr_graph_strict_weight_dtype_and_error_codes() {
         Some("InvalidInput".to_owned())
     );
 
-    let bad_bounds = JsCsrGraph::from_csr(&[0, 1, 1], &[5], None, &JsValue::UNDEFINED, None)
+    let bad_bounds = JsGraph::from_csr(&[0, 1, 1], &[5], None, &JsValue::UNDEFINED, None)
         .expect_err("out-of-bounds index");
     let code = js_sys::Reflect::get(&bad_bounds, &"code".into())
         .unwrap()

@@ -108,7 +108,7 @@ try {
     const l3 = eg.Layout3d.fromCoords(new Float32Array([1, 2, 3, 4, 5, 6]));
     const lnd = eg.LayoutNd.fromCoords(2, 3, new Float32Array([1, 2, 3, 4, 5, 6]));
     const lm = eg.ManifoldLayout2d.fromCoords(eg.ManifoldKind.Torus2d, new Float32Array([0.1, 0.2, 0.3, 0.4]));
-    const polyGraph = eg.CsrGraph.fromEdgeList(2, new Uint32Array([0, 1]));
+    const polyGraph = eg.Graph.fromEdgeList(2, new Uint32Array([0, 1]));
     const poly = eg.EdgePolylines.straightLineFromGraph(polyGraph, l3);
     const v2Before = l2.coordsView();
     const v3Before = l3.coordsView();
@@ -185,7 +185,7 @@ try {
         if (r + 1 < rows) edges.push(u, u + cols);
       }
     }
-    const graph = eg.CsrGraph.fromEdgeList(n, new Uint32Array(edges), null, false, true);
+    const graph = eg.Graph.fromEdgeList(n, new Uint32Array(edges), null, false, true);
     const warmLayout = eg.Layout2d.init(n, 42);
     const warmSolver = eg.SgdSolver.randomPair(graph, { pairsPerNode: 2, iterations: 24, seed: 42 });
     const totalStart = performance.now();

@@ -4,7 +4,7 @@ use egraph::core::NodeExtents2d;
 use egraph::metrics::{MetricInputs, evaluate_metrics_with_inputs};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::core_err_to_js;
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -13,7 +13,7 @@ use crate::metrics_eval::parse_eval_options;
 use crate::metrics_report::JsMetricReport;
 
 fn evaluate_metrics_2d_inner(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     targets: &JsValue,
     options: &JsValue,
@@ -51,7 +51,7 @@ fn evaluate_metrics_2d_inner(
 /// Selectively evaluates quality metrics on `Layout2d` without an `originalLayout`.
 #[wasm_bindgen(js_name = _evaluateMetrics2d)]
 pub fn js_evaluate_metrics_2d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     targets: &JsValue,
     options: &JsValue,
@@ -62,7 +62,7 @@ pub fn js_evaluate_metrics_2d(
 /// Selectively evaluates quality metrics on `Layout2d` with a reference `originalLayout`.
 #[wasm_bindgen(js_name = _evaluateMetrics2dWithOriginal)]
 pub fn js_evaluate_metrics_2d_with_original(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     targets: &JsValue,
     options: &JsValue,
@@ -74,7 +74,7 @@ pub fn js_evaluate_metrics_2d_with_original(
 /// Selectively evaluates quality metrics on `Layout3d`, skipping unrequested work.
 #[wasm_bindgen(js_name = _evaluateMetrics3d)]
 pub fn js_evaluate_metrics_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     targets: &JsValue,
     options: &JsValue,
@@ -99,7 +99,7 @@ pub fn js_evaluate_metrics_3d(
 /// Selectively evaluates quality metrics on `LayoutNd`, skipping unrequested work.
 #[wasm_bindgen(js_name = _evaluateMetricsNd)]
 pub fn js_evaluate_metrics_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     targets: &JsValue,
     options: &JsValue,
@@ -123,7 +123,7 @@ pub fn js_evaluate_metrics_nd(
 /// Selectively evaluates quality metrics on `ManifoldLayout2d`, skipping unrequested work.
 #[wasm_bindgen(js_name = _evaluateMetricsManifold)]
 pub fn js_evaluate_metrics_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     targets: &JsValue,
     options: &JsValue,

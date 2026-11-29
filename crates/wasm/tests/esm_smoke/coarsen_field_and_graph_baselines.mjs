@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 
 // Louvain coarsen, pivoted RHGH landmarks, coarse backbone, centroid tether, PaCMAP backbone, and Screened Poisson field
 export function runCoarsenAndFieldSmoke({ eg, webPkg }) {
-  const { CsrGraph, DogVaradhanLandmarks, Layout2d, SgdSolver } = eg;
+  const { Graph, DogVaradhanLandmarks, Layout2d, SgdSolver } = eg;
 
   {
-    const g16 = CsrGraph.fromEdgeList(
+    const g16 = Graph.fromEdgeList(
       16,
       new Uint32Array([
         0, 1, 1, 2, 2, 3, 3, 0,
@@ -118,9 +118,9 @@ export function runCoarsenAndFieldSmoke({ eg, webPkg }) {
 
 // Multilevel, stress, force-directed, overlap-removal, and SFC baseline layouts
 export async function runGraphBaselinesSmoke({ eg, webPkg }) {
-  const { CsrGraph, Layout2d, SgdSolver } = eg;
+  const { Graph, Layout2d, SgdSolver } = eg;
 
-  const g8 = CsrGraph.fromEdgeList(
+  const g8 = Graph.fromEdgeList(
     8,
     new Uint32Array([
       0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3,

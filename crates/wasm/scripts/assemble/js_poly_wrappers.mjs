@@ -189,8 +189,8 @@ TsNetSolver.fromProbabilitiesWithConformal = function fromProbabilitiesWithConfo
 export const PivotMds = _PivotMds;
 PivotMds.prototype.generate = function generate(graph) {
   if (graph != null) {
-    if (!(graph instanceof CsrGraph)) {
-      throw makeDispatchError("InvalidInput", "PivotMds.generate(graph): expected a CsrGraph instance");
+    if (!(graph instanceof Graph)) {
+      throw makeDispatchError("InvalidInput", "PivotMds.generate(graph): expected a Graph instance");
     }
     return this._generateGraph(graph);
   }
@@ -198,8 +198,8 @@ PivotMds.prototype.generate = function generate(graph) {
 };
 PivotMds.prototype.generateWithReport = function generateWithReport(graph) {
   if (graph != null) {
-    if (!(graph instanceof CsrGraph)) {
-      throw makeDispatchError("InvalidInput", "PivotMds.generateWithReport(graph): expected a CsrGraph instance");
+    if (!(graph instanceof Graph)) {
+      throw makeDispatchError("InvalidInput", "PivotMds.generateWithReport(graph): expected a Graph instance");
     }
     return this._generateWithReportGraph(graph);
   }

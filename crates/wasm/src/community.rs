@@ -4,10 +4,10 @@ use egraph::clustering::{
     KMeansConfig, KMeansResult, LouvainConfig, LouvainResult, coarsen_graph, kmeans_plus_plus,
     louvain, project_clustered_layout,
 };
-use egraph::core::{CoreError, CsrGraph};
+use egraph::core::{CoreError, Graph};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, invalid_input_err, parse_non_negative_usize,
     set_f64_prop, set_js_prop,
@@ -188,7 +188,7 @@ impl JsLouvainResult {
 #[wasm_bindgen(js_name = CoarsenedGraphResult)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsCoarsenedGraphResult {
-    graph: CsrGraph<f32>,
+    graph: Graph<f32>,
     node_to_coarse: Vec<u32>,
     coarse_sizes: Vec<u32>,
     num_clusters: usize,
@@ -196,9 +196,9 @@ pub struct JsCoarsenedGraphResult {
 
 #[wasm_bindgen(js_class = CoarsenedGraphResult)]
 impl JsCoarsenedGraphResult {
-    /// Returns a cloned handle to the weighted undirected coarsened `CsrGraph`.
-    pub fn graph(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.graph.clone())
+    /// Returns a cloned handle to the weighted undirected coarsened `Graph`.
+    pub fn graph(&self) -> JsGraph {
+        JsGraph::from_inner(self.graph.clone())
     }
 
     /// Returns the compacted `0..numClusters` cluster ID for each original vertex (`Uint32Array`).
@@ -252,10 +252,10 @@ pub fn js_kmeans_plus_plus(
     })
 }
 
-/// Detects communities on an undirected `CsrGraph` via multi-level Louvain modularity optimization.
+/// Detects communities on an undirected `Graph` via multi-level Louvain modularity optimization.
 #[wasm_bindgen(js_name = louvainCommunities)]
 pub fn js_louvain_communities(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsLouvainResult, JsValue> {
     let mut cfg = LouvainConfig::default();
@@ -274,10 +274,10 @@ pub fn js_louvain_communities(
     Ok(JsLouvainResult { inner })
 }
 
-/// Coarsens an undirected `CsrGraph` by contracting vertices that share a cluster label.
+/// Coarsens an undirected `Graph` by contracting vertices that share a cluster label.
 #[wasm_bindgen(js_name = coarsenGraph)]
 pub fn js_coarsen_graph(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     labels: &[u32],
 ) -> Result<JsCoarsenedGraphResult, JsValue> {
     let coarse = coarsen_graph(graph.inner(), labels).map_err(core_err_to_js)?;

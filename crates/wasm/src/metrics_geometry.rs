@@ -1,7 +1,7 @@
 //! WebAssembly bindings for 2D stress, geodesic distortion, neighborhood preservation,
 //! proximity preservation, and BFS shortest-path metrics.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{DEFAULT_SEED, core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{check_options_arg, opt_seed_prop, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
@@ -46,7 +46,7 @@ pub(crate) fn parse_samples_and_seed(
 
 /// Computes closed-form Scale-Normalized Stress (`SNS`) in `[0.0, 1.0]` for `graph` and `layout`.
 #[wasm_bindgen(js_name = _scaleNormalizedStress2d)]
-pub fn js_scale_normalized_stress(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+pub fn js_scale_normalized_stress(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
     scale_normalized_stress(graph.inner(), &soa).map_err(core_err_to_js)
 }
@@ -54,7 +54,7 @@ pub fn js_scale_normalized_stress(graph: &JsCsrGraph, layout: &JsLayout2d) -> Re
 /// Computes detailed closed-form Scale-Normalized Stress (`SNS`) diagnostics for `graph` and `layout`.
 #[wasm_bindgen(js_name = _scaleNormalizedStressDetail2d)]
 pub fn js_scale_normalized_stress_detail(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
 ) -> Result<JsStressEvaluation, JsValue> {
     let soa = layout.inner().to_layout2d();
@@ -65,7 +65,7 @@ pub fn js_scale_normalized_stress_detail(
 /// Computes $O(kN)$ pivot-sampled Scale-Normalized Stress (`SNS`) (`options?: { numPivots?, seed? }`).
 #[wasm_bindgen(js_name = _sampledScaleNormalizedStress2d)]
 pub fn js_sampled_scale_normalized_stress(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -91,7 +91,7 @@ pub fn js_scale_normalized_stress_from_distances(
 /// on a `ManifoldLayout2d`.
 #[wasm_bindgen(js_name = geodesicDistortion)]
 pub fn js_geodesic_distortion(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
 ) -> Result<f64, JsValue> {
     geodesic_distortion(graph.inner(), layout.inner()).map_err(core_err_to_js)
@@ -100,7 +100,7 @@ pub fn js_geodesic_distortion(
 /// Computes `StaticKdTree`-accelerated 1-hop neighborhood preservation (`NP1`) in `[0.0, 1.0]`.
 #[wasm_bindgen(js_name = _neighborhoodPreservation1Hop2d)]
 pub fn js_neighborhood_preservation_1hop(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
 ) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
@@ -110,7 +110,7 @@ pub fn js_neighborhood_preservation_1hop(
 /// Computes `StaticKdTree`-accelerated 2-hop neighborhood preservation (`NP2`) in `[0.0, 1.0]`.
 #[wasm_bindgen(js_name = _neighborhoodPreservation2Hop2d)]
 pub fn js_neighborhood_preservation_2hop(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
 ) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
@@ -120,7 +120,7 @@ pub fn js_neighborhood_preservation_2hop(
 /// Estimates 1-hop neighborhood preservation (`NP1`) via vertex sampling (`options?: { numSamples?, seed? }`).
 #[wasm_bindgen(js_name = _sampledNp12d)]
 pub fn js_sampled_np1(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -133,7 +133,7 @@ pub fn js_sampled_np1(
 /// Estimates 2-hop neighborhood preservation (`NP2`) via vertex sampling (`options?: { numSamples?, seed? }`).
 #[wasm_bindgen(js_name = _sampledNp22d)]
 pub fn js_sampled_np2(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -145,21 +145,21 @@ pub fn js_sampled_np2(
 
 /// Computes Gabriel graph condition violations across `graph` edges under `layout`.
 #[wasm_bindgen(js_name = _gabrielGraphProperty2d)]
-pub fn js_gabriel_graph_property(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+pub fn js_gabriel_graph_property(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
     gabriel_graph_property(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 /// Computes Eades et al. (2017) unweighted shape-based Relative Neighborhood Graph preservation (`S_RNG`).
 #[wasm_bindgen(js_name = _drngPreservation2d)]
-pub fn js_drng_preservation(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+pub fn js_drng_preservation(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
     relative_neighborhood_preservation(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 /// Computes Eades et al. (2017) unweighted shape-based Gabriel Graph preservation (`S_GG`).
 #[wasm_bindgen(js_name = _dggPreservation2d)]
-pub fn js_dgg_preservation(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+pub fn js_dgg_preservation(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout2d();
     gabriel_graph_preservation(graph.inner(), &soa).map_err(core_err_to_js)
 }
@@ -167,7 +167,7 @@ pub fn js_dgg_preservation(graph: &JsCsrGraph, layout: &JsLayout2d) -> Result<f6
 /// Computes an all-pairs shortest-path flat row-major `N * N` distance matrix via BFS.
 #[wasm_bindgen(js_name = allPairsBfs)]
 pub fn js_all_pairs_bfs(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     unit_edge_length: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     all_pairs_bfs(
@@ -180,7 +180,7 @@ pub fn js_all_pairs_bfs(
 /// Runs single-source unweighted BFS from `source`, scaling each hop by `unitEdgeLength` (default `1.0`).
 #[wasm_bindgen(js_name = bfsSingleSource)]
 pub fn js_bfs_single_source(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     source: f64,
     unit_edge_length: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {

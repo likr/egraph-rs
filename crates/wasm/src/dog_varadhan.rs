@@ -1,6 +1,6 @@
 //! WebAssembly bindings for regularized DoG Varadhan landmark tables.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{check_options_arg, opt_maybe_f64_prop, parse_dog_config_from_options};
 use crate::linalg_matrix::JsCsrMatrix;
@@ -155,7 +155,7 @@ impl JsDogVaradhanLandmarks {
 /// Computes regularized DoG Varadhan landmark tables and optional coarse heat scaffold.
 #[wasm_bindgen(js_name = computeRegularizedDogVaradhanLandmarks)]
 pub fn js_compute_regularized_dog_varadhan_landmarks(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsDogVaradhanLandmarks, JsValue> {
     let cfg = parse_dog_config_from_options(options, "computeRegularizedDogVaradhanLandmarks")?;
@@ -171,7 +171,7 @@ pub fn js_compute_regularized_dog_varadhan_landmarks(
 /// with dynamic `[0, lambdaMax]` spectrum scaling.
 #[wasm_bindgen(js_name = computeRegularizedDogVaradhanLandmarksFromMatrix)]
 pub fn js_compute_regularized_dog_varadhan_landmarks_from_matrix(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     matrix: &JsCsrMatrix,
     options: &JsValue,
 ) -> Result<JsDogVaradhanLandmarks, JsValue> {

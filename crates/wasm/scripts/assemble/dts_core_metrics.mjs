@@ -1,4 +1,4 @@
-import { csrGraphOptionsDecl, metricsTypeDecls } from "./dts_types_metrics.mjs";
+import { graphOptionsDecl, metricsTypeDecls } from "./dts_types_metrics.mjs";
 
 const coordsViewDecl = `    /**
      * Returns a zero-copy \`Float32Array\` view over the interleaved coordinates
@@ -21,7 +21,7 @@ const pointsViewDecl = `    /**
     pointsView(): Float32Array;
 `;
 
-const edgePolylinesStaticDecls = `    static straightLineFromGraph(graph: CsrGraph, layout: Layout2d | Layout3d | LayoutNd): EdgePolylines;
+const edgePolylinesStaticDecls = `    static straightLineFromGraph(graph: Graph, layout: Layout2d | Layout3d | LayoutNd): EdgePolylines;
     static fromParts(edgeOffsets: Uint32Array | number[], points: Layout2d | Layout3d | LayoutNd): EdgePolylines;
 `;
 
@@ -83,12 +83,12 @@ const coreClassDtsReplacements = [
     "export function generateSbmGraph(blockSizes: Uint32Array | number[], options?: GenerateSbmGraphOptions | null): SbmGraphResult;",
   ],
   [
-    /export function generateWeightedGraph\([^;]+\): CsrGraph;/,
-    "export function generateWeightedGraph(numNodes: number, options?: GenerateWeightedGraphOptions | null): CsrGraph;",
+    /export function generateWeightedGraph\([^;]+\): Graph;/,
+    "export function generateWeightedGraph(numNodes: number, options?: GenerateWeightedGraphOptions | null): Graph;",
   ],
   [
-    /export function generateLayeredDag\([^;]+\): CsrGraph;/,
-    "export function generateLayeredDag(numLayers: number, nodesPerLayer: number, options?: GenerateLayeredDagOptions | null): CsrGraph;",
+    /export function generateLayeredDag\([^;]+\): Graph;/,
+    "export function generateLayeredDag(numLayers: number, nodesPerLayer: number, options?: GenerateLayeredDagOptions | null): Graph;",
   ],
   [
     /(export class DynamicKdTree \{[\s\S]*?)constructor\([^;]+\);/,
@@ -168,23 +168,23 @@ for (const [suffix, layoutType] of layoutTargets) {
   ]);
   internalHelperDtsReplacements.push([
     new RegExp(`export function _landmarkStratifiedRta${suffix}\\([^;]+\\): number;`),
-    `export function _landmarkStratifiedRta${suffix}(graph: CsrGraph, layout: ${layoutType}, options?: RtaOptions | null): number;`,
+    `export function _landmarkStratifiedRta${suffix}(graph: Graph, layout: ${layoutType}, options?: RtaOptions | null): number;`,
   ]);
   internalHelperDtsReplacements.push([
     new RegExp(`export function _landmarkStratifiedRtaDetail${suffix}\\([^;]+\\): RtaEvaluation;`),
-    `export function _landmarkStratifiedRtaDetail${suffix}(graph: CsrGraph, layout: ${layoutType}, options?: RtaOptions | null): RtaEvaluation;`,
+    `export function _landmarkStratifiedRtaDetail${suffix}(graph: Graph, layout: ${layoutType}, options?: RtaOptions | null): RtaEvaluation;`,
   ]);
   internalHelperDtsReplacements.push([
     new RegExp(`export function _sampledNp1${suffix}\\([^;]+\\): number;`),
-    `export function _sampledNp1${suffix}(graph: CsrGraph, layout: ${layoutType}, options?: SamplingSeedOptions | null): number;`,
+    `export function _sampledNp1${suffix}(graph: Graph, layout: ${layoutType}, options?: SamplingSeedOptions | null): number;`,
   ]);
   internalHelperDtsReplacements.push([
     new RegExp(`export function _sampledNp2${suffix}\\([^;]+\\): number;`),
-    `export function _sampledNp2${suffix}(graph: CsrGraph, layout: ${layoutType}, options?: SamplingSeedOptions | null): number;`,
+    `export function _sampledNp2${suffix}(graph: Graph, layout: ${layoutType}, options?: SamplingSeedOptions | null): number;`,
   ]);
   internalHelperDtsReplacements.push([
     new RegExp(`export function _sampledScaleNormalizedStress${suffix}\\([^;]+\\): number;`),
-    `export function _sampledScaleNormalizedStress${suffix}(graph: CsrGraph, layout: ${layoutType}, options?: SampledStressOptions | null): number;`,
+    `export function _sampledScaleNormalizedStress${suffix}(graph: Graph, layout: ${layoutType}, options?: SampledStressOptions | null): number;`,
   ]);
 }
 
@@ -209,21 +209,21 @@ export function applyCoreAndMetricsDts(wasmDts, wasmDtsPath) {
     indexDts = `/// <reference lib="esnext.disposable" />\n${indexDts}`;
   }
 
-  if (!indexDts.includes("export interface CsrGraphOptions")) {
+  if (!indexDts.includes("export interface GraphOptions")) {
     indexDts = indexDts.replace(
-      "export class CsrGraph {",
-      `${csrGraphOptionsDecl}export class CsrGraph {`,
+      "export class Graph {",
+      `${graphOptionsDecl}export class Graph {`,
     );
   }
 
   indexDts = indexDts.replace(
-    /static fromCsr\([^;]+\): CsrGraph;/,
-    `static fromCsr(indptr: Uint32Array | number[], indices: Uint32Array | number[], weights?: Float32Array | number[] | null, options?: boolean | CsrGraphOptions | null, sanitize?: boolean | null): CsrGraph;`,
+    /static fromCsr\([^;]+\): Graph;/,
+    `static fromCsr(indptr: Uint32Array | number[], indices: Uint32Array | number[], weights?: Float32Array | number[] | null, options?: boolean | GraphOptions | null, sanitize?: boolean | null): Graph;`,
   );
 
   indexDts = indexDts.replace(
-    /static fromEdgeList\([^;]+\): CsrGraph;/,
-    `static fromEdgeList(numNodes: number, edges: Uint32Array | number[], weights?: Float32Array | number[] | null, options?: boolean | CsrGraphOptions | null, sanitize?: boolean | null): CsrGraph;`,
+    /static fromEdgeList\([^;]+\): Graph;/,
+    `static fromEdgeList(numNodes: number, edges: Uint32Array | number[], weights?: Float32Array | number[] | null, options?: boolean | GraphOptions | null, sanitize?: boolean | null): Graph;`,
   );
 
   for (const clsName of ["Layout2d", "Layout3d", "LayoutNd", "ManifoldLayout2d"]) {
@@ -288,7 +288,7 @@ export function applyCoreAndMetricsDts(wasmDts, wasmDtsPath) {
 
   indexDts = indexDts.replace(
     /export function sampledCrosslessness\([^;]+\): number;/,
-    "export function sampledCrosslessness(graph: CsrGraph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
+    "export function sampledCrosslessness(graph: Graph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
   );
   indexDts = indexDts.replace(
     /export function adjustedPatchNig\([^;]+\): number;/,
@@ -312,27 +312,27 @@ export function applyCoreAndMetricsDts(wasmDts, wasmDtsPath) {
   );
   indexDts = indexDts.replace(
     /export function sampledCrossingNumber\([^;]+\): number;/,
-    "export function sampledCrossingNumber(graph: CsrGraph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
+    "export function sampledCrossingNumber(graph: Graph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics2d\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics2d(graph: CsrGraph, layout: Layout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetrics2d(graph: Graph, layout: Layout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics2dWithOriginal\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics2dWithOriginal(graph: CsrGraph, layout: Layout2d, targets: readonly MetricTarget[], options: MetricConfigOptions | null | undefined, originalLayout: Layout2d): MetricReport;",
+    "export function _evaluateMetrics2dWithOriginal(graph: Graph, layout: Layout2d, targets: readonly MetricTarget[], options: MetricConfigOptions | null | undefined, originalLayout: Layout2d): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetrics3d\([^;]+\): MetricReport;/,
-    "export function _evaluateMetrics3d(graph: CsrGraph, layout: Layout3d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetrics3d(graph: Graph, layout: Layout3d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetricsManifold\([^;]+\): MetricReport;/,
-    "export function _evaluateMetricsManifold(graph: CsrGraph, layout: ManifoldLayout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetricsManifold(graph: Graph, layout: ManifoldLayout2d, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
   indexDts = indexDts.replace(
     /export function _evaluateMetricsNd\([^;]+\): MetricReport;/,
-    "export function _evaluateMetricsNd(graph: CsrGraph, layout: LayoutNd, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
+    "export function _evaluateMetricsNd(graph: Graph, layout: LayoutNd, targets: readonly MetricTarget[], options?: MetricConfigOptions | null): MetricReport;",
   );
 
   return indexDts;

@@ -6,7 +6,7 @@ use egraph::layout::force::Exact;
 use egraph::layout::{ForceBackend, YifanHuConfig, YifanHuSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 use crate::js_convert::{core_err_to_js, unsupported_err};
@@ -40,7 +40,7 @@ pub struct JsYifanHuSolver {
 impl JsYifanHuSolver {
     /// Constructs a `YifanHuSolver` from `graph` and optional `YifanHuOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsYifanHuSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsYifanHuSolver, JsValue> {
         let mut cfg = YifanHuConfig::default();
         let has_opts = check_options_arg(options, "YifanHuSolver")?;
         let target = if has_opts {

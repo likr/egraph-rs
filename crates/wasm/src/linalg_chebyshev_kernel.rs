@@ -7,7 +7,7 @@ use egraph::linalg::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize, set_f64_prop,
     set_js_prop,
@@ -97,7 +97,7 @@ pub struct JsChebyshevDogKernel {
 impl JsChebyshevDogKernel {
     /// Builds a `ChebyshevDogKernel` from `graph` using Core-First MaxMin landmarks.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsChebyshevDogKernel, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsChebyshevDogKernel, JsValue> {
         let cfg = parse_chebyshev_dog_config(options, "ChebyshevDogKernel")?;
         let inner = ChebyshevDogKernel::build(graph.inner(), &cfg).map_err(core_err_to_js)?;
         Ok(Self { inner })
@@ -106,7 +106,7 @@ impl JsChebyshevDogKernel {
     /// Builds a `ChebyshevDogKernel` using explicitly provided `landmarks`.
     #[wasm_bindgen(js_name = withLandmarks)]
     pub fn with_landmarks(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmarks: &[u32],
         options: &JsValue,
     ) -> Result<JsChebyshevDogKernel, JsValue> {

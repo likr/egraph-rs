@@ -1,7 +1,7 @@
 //! WebAssembly bindings for the single-threaded Algebraic Multigrid Preconditioned Conjugate
 //! Gradient (`AmgPcgSolver`) linear solver.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{AmgLaplacianKind, SolverStatus};
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
 use crate::js_options::{parse_amg_pcg_config, req_enum};
@@ -203,7 +203,7 @@ impl JsAmgPcgSolver {
     /// Constructs an `AmgPcgSolver` for `I + gamma * L_sym` with exact `D^{1/2} 1` near-nullspace.
     #[wasm_bindgen(js_name = fromGraphRegularizedLaplacian)]
     pub fn from_graph_regularized_laplacian(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         gamma: Option<f64>,
         options: &JsValue,
     ) -> Result<JsAmgPcgSolver, JsValue> {
@@ -218,7 +218,7 @@ impl JsAmgPcgSolver {
     /// Constructs an `AmgPcgSolver` for a shifted graph Laplacian (`AmgLaplacianKind.Combinatorial` or `SymmetricNormalized`).
     #[wasm_bindgen(js_name = fromGraphLaplacian)]
     pub fn from_graph_laplacian(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         kind: &JsValue,
         shift: Option<f64>,
         options: &JsValue,

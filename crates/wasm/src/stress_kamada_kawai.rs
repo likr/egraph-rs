@@ -5,7 +5,7 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d}
 use egraph::layout::{KamadaKawaiConfig, KamadaKawaiSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
 use crate::js_options::{
@@ -57,7 +57,7 @@ pub struct JsKamadaKawaiSolver {
 }
 
 impl JsKamadaKawaiSolver {
-    fn from_graph_inner(graph: &JsCsrGraph, options: &JsValue, ctx: &str) -> Result<Self, JsValue> {
+    fn from_graph_inner(graph: &JsGraph, options: &JsValue, ctx: &str) -> Result<Self, JsValue> {
         let (cfg, target) = parse_kk_options(options, ctx)?;
         let inner = match target {
             TargetKind::Layout2d => KamadaKawaiInner::Dim2(
@@ -88,16 +88,13 @@ impl JsKamadaKawaiSolver {
 impl JsKamadaKawaiSolver {
     /// Constructs a `KamadaKawaiSolver` by computing APSP distances from `graph`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsKamadaKawaiSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsKamadaKawaiSolver, JsValue> {
         Self::from_graph_inner(graph, options, "KamadaKawaiSolver")
     }
 
     /// Constructs a `KamadaKawaiSolver` by computing APSP distances from `graph`.
     #[wasm_bindgen(js_name = fromGraph)]
-    pub fn from_graph(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsKamadaKawaiSolver, JsValue> {
+    pub fn from_graph(graph: &JsGraph, options: &JsValue) -> Result<JsKamadaKawaiSolver, JsValue> {
         Self::from_graph_inner(graph, options, "KamadaKawaiSolver.fromGraph")
     }
 

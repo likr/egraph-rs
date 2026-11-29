@@ -1,6 +1,6 @@
 //! WebAssembly bindings for $O(|E|)$ Chebyshev heat diffusion and DoG Johnson-Lindenstrauss embeddings.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, invalid_input_err, non_finite_err, parse_non_negative_usize,
     parse_optional_f64_sequence,
@@ -25,7 +25,7 @@ const DEFAULT_EPS_PSD: f64 = 1e-4;
 /// Applies Chebyshev heat diffusion $\exp(-t L_{\mathrm{sym}})$ to a row-major `(numNodes, numCols)` buffer.
 #[wasm_bindgen(js_name = chebyshevHeatSpmv)]
 pub fn js_chebyshev_heat_spmv(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     vectors: &[f64],
     num_cols: f64,
     t: f64,
@@ -194,7 +194,7 @@ pub fn js_chebyshev_dog_jl_embedding_matrix(
 /// Computes a deterministic R1/R2 regularized DoG JL spectral embedding `(numNodes, jlDim)`.
 #[wasm_bindgen(js_name = chebyshevDogJlEmbedding)]
 pub fn js_chebyshev_dog_jl_embedding(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<Vec<f64>, JsValue> {
     let (jl_dim_val, deg, seed_u64, deg_norm, eps_psd_val, t1, t2, alpha) =

@@ -1,7 +1,7 @@
 //! WebAssembly bindings for spectral graph layouts, MDS variants,
 //! Laplacian eigensolvers, and 2D layout normalization utilities.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize,
     parse_seed_u64,
@@ -30,10 +30,7 @@ const DEFAULT_N_MODES: usize = 16;
 
 /// Selects well-spaced shortest-path pivots via Core-First MaxMin BFS.
 #[wasm_bindgen(js_name = selectMaxminSpPivots)]
-pub fn js_select_maxmin_sp_pivots(
-    graph: &JsCsrGraph,
-    options: &JsValue,
-) -> Result<Vec<u32>, JsValue> {
+pub fn js_select_maxmin_sp_pivots(graph: &JsGraph, options: &JsValue) -> Result<Vec<u32>, JsValue> {
     let (pivots, seed_u64, min_deg) = if check_options_arg(options, "selectMaxminSpPivots")? {
         (
             opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?,
@@ -48,7 +45,7 @@ pub fn js_select_maxmin_sp_pivots(
 
 /// Computes a 2D `Layout2d` (`f32`) via Core-First MaxMin PivotMDS.
 #[wasm_bindgen(js_name = pivotMdsInit)]
-pub fn js_pivot_mds_init(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
+pub fn js_pivot_mds_init(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let mut cfg = PivotMdsConfig::default();
     if check_options_arg(options, "pivotMdsInit")? {
         cfg.num_pivots = opt_usize_prop(options, "numPivots", DEFAULT_NUM_PIVOTS)?;
@@ -65,10 +62,7 @@ pub fn js_pivot_mds_init(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayo
 
 /// Computes Koren's degree-normalized 2D spectral initialization `Layout2d` (`f32`).
 #[wasm_bindgen(js_name = korenSpectralInit)]
-pub fn js_koren_spectral_init(
-    graph: &JsCsrGraph,
-    options: &JsValue,
-) -> Result<JsLayout2d, JsValue> {
+pub fn js_koren_spectral_init(graph: &JsGraph, options: &JsValue) -> Result<JsLayout2d, JsValue> {
     let mut cfg = KorenSpectralConfig::default();
     if check_options_arg(options, "korenSpectralInit")? {
         let ts_val = get_prop(options, "targetStd")?;
@@ -94,7 +88,7 @@ pub fn js_koren_spectral_init(
 /// Computes the smallest `nModes` nontrivial eigenpairs of $L_{\mathrm{sym}}$.
 #[wasm_bindgen(js_name = smallestLaplacianEigenpairs)]
 pub fn js_smallest_laplacian_eigenpairs(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsEigenResult, JsValue> {
     let (modes, tol_val, max_iters_val, seed_u64) =
@@ -203,7 +197,7 @@ impl JsSpectralEmbeddingResult {
 
 /// Computes a 2D `Layout2d` (`f32`) using zero-guarded Classical MDS.
 #[wasm_bindgen(js_name = classicalMds2d)]
-pub fn js_classical_mds_2d(graph: &JsCsrGraph) -> Result<JsLayout2d, JsValue> {
+pub fn js_classical_mds_2d(graph: &JsGraph) -> Result<JsLayout2d, JsValue> {
     let layout = ClassicalMds::<Layout2d<f32>, f32>::new(graph.inner())
         .generate()
         .map_err(core_err_to_js)?;
@@ -212,7 +206,7 @@ pub fn js_classical_mds_2d(graph: &JsCsrGraph) -> Result<JsLayout2d, JsValue> {
 
 /// Computes a `LayoutNd` (`f32`) zero-guarded Resistance-Distance MDS spectral embedding (`RdMds`, Onoue 2026).
 #[wasm_bindgen(js_name = rdMds)]
-pub fn js_rd_mds(graph: &JsCsrGraph, options: &JsValue) -> Result<JsLayoutNd, JsValue> {
+pub fn js_rd_mds(graph: &JsGraph, options: &JsValue) -> Result<JsLayoutNd, JsValue> {
     let mut cfg = RdMdsConfig::default();
     let mut dims = 2usize;
     if check_options_arg(options, "rdMds")? {
@@ -299,7 +293,7 @@ pub fn js_representative_mds(
 /// Computes an Onoue (2026) effective-resistance spectral embedding $D^{-1/2} U \Lambda^{-1/2}$.
 #[wasm_bindgen(js_name = computeResistanceEmbedding)]
 pub fn js_compute_resistance_embedding(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSpectralEmbeddingResult, JsValue> {
     let (d, tol_val, m_iters, seed_u64, eps) =
@@ -336,7 +330,7 @@ pub fn js_compute_resistance_embedding(
 /// Computes heat-diffusion spectral embedding $D^{-1/2} U \exp(-0.5 t \Lambda)$.
 #[wasm_bindgen(js_name = computeDiffusionEmbedding)]
 pub fn js_compute_diffusion_embedding(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSpectralEmbeddingResult, JsValue> {
     let (d, p_val, t, tol_val, m_iters, seed_u64) =

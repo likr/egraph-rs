@@ -1,6 +1,6 @@
 //! Shared JavaScript/Rust primitive conversion, structured error helpers, and CSR edge-weight helpers.
 
-use egraph::core::{CoreError, CsrGraph};
+use egraph::core::{CoreError, Graph};
 use egraph_ffi::{ErrorKind, FfiError};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -187,7 +187,7 @@ pub(crate) fn parse_seed_u64(val: &JsValue) -> Result<u64, JsValue> {
     ))
 }
 
-pub(crate) fn csr_f64_to_f32(graph: &CsrGraph<f64>) -> Result<CsrGraph<f32>, JsValue> {
+pub(crate) fn csr_f64_to_f32(graph: &Graph<f64>) -> Result<Graph<f32>, JsValue> {
     let weights_f32: Option<Vec<f32>> = graph
         .weights()
         .map(|ws| {
@@ -202,7 +202,7 @@ pub(crate) fn csr_f64_to_f32(graph: &CsrGraph<f64>) -> Result<CsrGraph<f32>, JsV
                 .collect::<Result<Vec<f32>, JsValue>>()
         })
         .transpose()?;
-    CsrGraph::<f32>::from_csr(
+    Graph::<f32>::from_csr(
         graph.indptr(),
         graph.indices(),
         weights_f32.as_deref(),

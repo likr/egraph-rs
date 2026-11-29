@@ -6,7 +6,7 @@ use egraph::layout::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
@@ -171,7 +171,7 @@ pub struct JsSpatialIntruderRefiner {
 impl JsSpatialIntruderRefiner {
     /// Precomputes canonical 1-hop topology and hub-safe 2-hop structures for `graph`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSpatialIntruderRefiner, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsSpatialIntruderRefiner, JsValue> {
         let mut cfg = SpatialRefinerConfig::default();
         if check_options_arg(options, "SpatialIntruderRefiner")? {
             cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;

@@ -14,14 +14,14 @@ npm install egraph
 - **Strictly Single-Threaded**: Pure CPU Rust with deterministic seeded execution (`seed = 42` default), zero `rayon`, zero `std::thread`, zero Web Workers, and zero `SharedArrayBuffer`.
 - **Zero-Copy Linear Memory Views**: `coordsView()` on `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d` (plus `edgeOffsetsView()` / `pointsView()` on `EdgePolylines`, `labelsView()` on all 5 clustering result classes, and `centroidsView()` on `KMeansResult`) returns a cached typed-array view directly over WebAssembly linear memory and automatically refreshes if `memory.grow` detaches the `ArrayBuffer`.
 - **Target-Checked Cooperative Execution & TS Contracts**: TypeScript interfaces (`LayoutStorage`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`), typed `#[wasm_bindgen]` enums (`TargetKind`, `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `FieldRepulsionBackend`, `ForceBackend`, `MetricTarget`, `SolverStatus`, etc.), `step(layout)`, `runSteps(layout, k)`, `run(layout)`, and `runProgressive(solver, layout, onFrame, options?)`.
-- **Strict `camelCase`, `BigInt` Seeds, `.code` Errors & `f32` CSR**: `number | bigint` 64-bit seeds, structured `Error` `.code` (`EgraphErrorCode`), and strict `WeightDtype.Float32` validation on `CsrGraph`.
+- **Strict `camelCase`, `BigInt` Seeds, `.code` Errors & `f32` CSR**: `number | bigint` 64-bit seeds, structured `Error` `.code` (`EgraphErrorCode`), and strict `WeightDtype.Float32` validation on `Graph`.
 - **Comprehensive Layout, 3D & Non-Euclidean Engines**: `SgdSolver` (`full`, `randomPair`, `ortmannSparseStress`, `omega`), `StressMajorizationSolver`, `KamadaKawaiSolver`, `MaxentStressSolver`, `TsNetSolver` (`fromKnn`, `fromProbabilities`, `fromGraphPartialBfs`), `TFdpSolver`, `IbUmapSolver`, `GuMapSolver`, `SnapTFdpSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `ForceAtlas2Solver`, `YifanHuSolver`, `LinLogSolver`, `FruchtermanReingoldSolver`, `GemSolver`, `GripSolver`, `Layout3d` + `ArenaOctree3d`, `DynamicKdTree`, `EdgePolylines` + `FdebSolver(polylines)`, `ManifoldLayout2d` (`ManifoldKind.HyperbolicLorentz`, `toPoincareLayout`, `metric()` (`ManifoldMetricRecord`), `torusAutoPan`, geodesic crossings), `LayoutGenerator`s (`ClassicalMds`, `PivotMds`, `Hde`, `RdMds`, `KorenSpectral`, `SfcLayout`), `PfsPrimeOverlapRemoval`, `MetricReport` (`toRecord()`), `listDatasets` / synthetic generators, and `DijkstraWorkspace`.
 
 ## Quick Start (Browser / Bundler ESM)
 
 ```js
 import init, {
-  CsrGraph,
+  Graph,
   FieldRepulsionBackend,
   MetricTarget,
   PivotMds,
@@ -35,7 +35,7 @@ await init();
 // Build an undirected CSR graph (0 - 1 - 2 - 3 - 0)
 const indptr = new Uint32Array([0, 2, 4, 6, 8]);
 const indices = new Uint32Array([1, 3, 0, 2, 1, 3, 2, 0]);
-const graph = CsrGraph.fromCsr(indptr, indices);
+const graph = Graph.fromCsr(indptr, indices);
 
 // Initialize with normalized PivotMDS (f32 Layout2d)
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
@@ -72,11 +72,11 @@ console.log(report.toRecord());
 The same `"egraph"` import automatically resolves to the Node ESM loader via `"exports"`:
 
 ```js
-import init, { CsrGraph, FieldRepulsionBackend, PivotMds, TFdpSolver } from "egraph";
+import init, { Graph, FieldRepulsionBackend, PivotMds, TFdpSolver } from "egraph";
 
 await init();
 
-const graph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
+const graph = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0]));
 const layout = new PivotMds({ numPivots: 4, seed: 42 }).generate(graph);
 const solver = new TFdpSolver(graph, {
   alpha: 0.1,

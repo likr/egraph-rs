@@ -1,14 +1,14 @@
 //! WebAssembly bindings for cluster-faithful layout refinement, squarified treemaps,
 //! and Group-in-a-Box (`TR-GIB` / `FD-GIB`) solvers (`f32`).
 
-use egraph::core::{CsrGraph, IterativeSolver};
+use egraph::core::{Graph, IterativeSolver};
 use egraph::layout::{
     ClusterRefineConfig, ClusterRefineSolver, GroupInABoxConfig, GroupInABoxSolver,
     refine_cluster_layout, squarified_treemap,
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{
     ClusterRefineMethod as JsClusterRefineMethod, GibBoxLayoutMode as JsGibBoxLayoutMode,
     GibIntraLayoutMode as JsGibIntraLayoutMode, SolverStatus,
@@ -65,7 +65,7 @@ impl JsClusterRefineSolver {
     /// Constructs a `ClusterRefineSolver` with graph topology for `hac` mean edge-length scaling.
     #[wasm_bindgen(js_name = fromGraph)]
     pub fn from_graph(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         labels: &JsValue,
         options: &JsValue,
     ) -> Result<JsClusterRefineSolver, JsValue> {
@@ -160,7 +160,7 @@ pub fn js_refine_cluster_layout(
     let parsed_labels = parse_u32_sequence(labels, "labels")?;
     let cfg = parse_cluster_refine_config(options, "refineClusterLayout")?;
     let mut soa = layout.inner().to_layout2d();
-    let moved = refine_cluster_layout(&mut soa, &parsed_labels, None::<&CsrGraph<f32>>, &cfg)
+    let moved = refine_cluster_layout(&mut soa, &parsed_labels, None::<&Graph<f32>>, &cfg)
         .map_err(core_err_to_js)?;
     layout
         .inner_mut()
@@ -205,7 +205,7 @@ impl JsGroupInABoxSolver {
     /// Constructs a `GroupInABoxSolver` from `graph`, `labels`, and optional `GroupInABoxOptions`.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         labels: &JsValue,
         options: &JsValue,
     ) -> Result<JsGroupInABoxSolver, JsValue> {

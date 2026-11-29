@@ -6,7 +6,7 @@ use egraph::neighborhood::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{
@@ -143,7 +143,7 @@ impl JsRhghLandmarksResult {
 /// Computes pure-Rust pivoted `RHGH` landmark tables via `AmgPcgSolver` + JL diagonal probes.
 #[wasm_bindgen(js_name = computePivotedRhghLandmarks)]
 pub fn js_compute_pivoted_rhgh_landmarks(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsRhghLandmarksResult, JsValue> {
     let cfg = parse_rhgh_config(options, "computePivotedRhghLandmarks")?;
@@ -158,7 +158,7 @@ pub fn js_compute_pivoted_rhgh_landmarks(
 /// Computes pure-Rust pivoted `RHGH` landmark distances as `{ landmarks: RhghLandmarks, result: RhghLandmarksResult }`.
 #[wasm_bindgen(js_name = computePivotedRhghLandmarksResult)]
 pub fn js_compute_pivoted_rhgh_landmarks_result(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsRhghLandmarks, JsValue> {
     let cfg = parse_rhgh_config(options, "computePivotedRhghLandmarksResult")?;

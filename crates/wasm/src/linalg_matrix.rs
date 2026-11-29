@@ -1,7 +1,7 @@
 //! WebAssembly bindings for CSR sparse matrices, anisotropic Laplacians,
 //! eigensolver results, and $O(|E|)$ spectral moment summary statistics.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     core_err_to_js, non_finite_err, parse_non_negative_usize, parse_optional_usize, parse_seed_u64,
 };
@@ -311,7 +311,7 @@ impl JsSpectralMomentStats {
 
 /// Computes exact $O(|E|)$ spectral variance and degree summary statistics of $L_{\mathrm{sym}}$.
 #[wasm_bindgen(js_name = spectralMomentStats)]
-pub fn js_spectral_moment_stats(graph: &JsCsrGraph) -> JsSpectralMomentStats {
+pub fn js_spectral_moment_stats(graph: &JsGraph) -> JsSpectralMomentStats {
     JsSpectralMomentStats {
         inner: spectral_moment_stats(graph.inner()),
     }
@@ -320,7 +320,7 @@ pub fn js_spectral_moment_stats(graph: &JsCsrGraph) -> JsSpectralMomentStats {
 /// Constructs a symmetric PSD Coifman-Lafon anisotropic graph Laplacian `L_aniso`.
 #[wasm_bindgen(js_name = anisotropicLaplacian)]
 pub fn js_anisotropic_laplacian(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsAnisotropicLaplacianResult, JsValue> {
     let mut cfg = AnisotropicLaplacianConfig::default();

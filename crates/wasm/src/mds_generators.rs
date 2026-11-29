@@ -8,7 +8,7 @@ use egraph::linalg::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::TargetKind;
 use crate::hde::parse_hde_config;
 use crate::js_convert::{
@@ -61,7 +61,7 @@ impl JsClassicalMds {
         Ok(Self { target, config })
     }
 
-    pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+    pub fn generate(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
         match self.target {
             TargetKind::Layout2d => {
                 let l = ClassicalMds::<Layout2d<f32>, f32>::from_config(
@@ -200,7 +200,7 @@ impl JsPivotMds {
     }
 
     #[wasm_bindgen(js_name = _generateGraph)]
-    pub fn generate_graph(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+    pub fn generate_graph(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
         let (layout, _) = self.generate_inner(Some(graph))?;
         Ok(layout.into_js())
     }
@@ -214,7 +214,7 @@ impl JsPivotMds {
     #[wasm_bindgen(js_name = _generateWithReportGraph)]
     pub fn generate_with_report_graph(
         &self,
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
     ) -> Result<JsPivotMdsReportResult, JsValue> {
         let (layout, report) = self.generate_inner(Some(graph))?;
         Ok(JsPivotMdsReportResult::new(layout, report))
@@ -228,16 +228,16 @@ impl JsPivotMds {
 }
 
 impl JsPivotMds {
-    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsCsrGraph`.
-    pub fn generate(&self, graph: Option<&JsCsrGraph>) -> Result<JsValue, JsValue> {
+    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsGraph`.
+    pub fn generate(&self, graph: Option<&JsGraph>) -> Result<JsValue, JsValue> {
         let (layout, _) = self.generate_inner(graph)?;
         Ok(layout.into_js())
     }
 
-    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsCsrGraph`.
+    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsGraph`.
     pub fn generate_with_report(
         &self,
-        graph: Option<&JsCsrGraph>,
+        graph: Option<&JsGraph>,
     ) -> Result<JsPivotMdsReportResult, JsValue> {
         let (layout, report) = self.generate_inner(graph)?;
         Ok(JsPivotMdsReportResult::new(layout, report))
@@ -245,7 +245,7 @@ impl JsPivotMds {
 
     fn generate_inner(
         &self,
-        graph: Option<&JsCsrGraph>,
+        graph: Option<&JsGraph>,
     ) -> Result<
         (
             crate::mds_pivot_report::PivotMdsLayoutOut,
@@ -265,7 +265,7 @@ impl JsPivotMds {
                 self.config.clone(),
             ),
             (None, None) => Err(invalid_input_err(
-                "PivotMds.generate(graph) requires a CsrGraph argument unless constructed via PivotMds.fromPivotDistances",
+                "PivotMds.generate(graph) requires a Graph argument unless constructed via PivotMds.fromPivotDistances",
             )),
         }
     }
@@ -298,7 +298,7 @@ impl JsHde {
         })
     }
 
-    pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+    pub fn generate(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
         match self.target {
             TargetKind::Layout2d => {
                 let mut generator =
@@ -365,7 +365,7 @@ impl JsRdMds {
         Ok(Self { target, config })
     }
 
-    pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+    pub fn generate(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
         match self.target {
             TargetKind::Layout2d => {
                 let l =
@@ -423,7 +423,7 @@ impl JsKorenSpectral {
         Ok(Self { target, config })
     }
 
-    pub fn generate(&self, graph: &JsCsrGraph) -> Result<JsValue, JsValue> {
+    pub fn generate(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
         match self.target {
             TargetKind::Layout2d => {
                 let l = KorenSpectral::<Layout2d<f32>, f32>::from_config(

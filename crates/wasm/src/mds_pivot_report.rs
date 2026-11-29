@@ -1,6 +1,6 @@
 //! `PivotMdsReport`, `PivotMdsReportResult`, and pivot-major execution helpers for WebAssembly `PivotMds`.
 
-use egraph::core::{CsrGraph, Layout2d, Layout3d, LayoutNd};
+use egraph::core::{Graph, Layout2d, Layout3d, LayoutNd};
 use egraph::linalg::{PivotMds, PivotMdsConfig, PivotMdsReport};
 use wasm_bindgen::prelude::*;
 
@@ -132,7 +132,7 @@ macro_rules! run_pivot_from_dist {
 
 pub(crate) fn run_pivot_mds_graph(
     target: TargetKind,
-    graph: &CsrGraph<f32>,
+    graph: &Graph<f32>,
     pivots: Option<&[u32]>,
     cfg: PivotMdsConfig,
 ) -> Result<(PivotMdsLayoutOut, PivotMdsReport), JsValue> {

@@ -112,7 +112,7 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
     BackboneSolver,
     ClusterRefineSolver,
     CoarseBackbone,
-    CsrGraph,
+    Graph,
     ForbidOverlapRemoval,
     ForceAtlas2Solver,
     FruchtermanReingoldSolver,
@@ -139,13 +139,13 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
   const grid = makeGridGraph(eg, 3, 3);
   const layout = Layout2d.init(9, 42);
   const labels = new Uint32Array([0, 0, 0, 0, 1, 1, 1, 1, 1]);
-  const dag = CsrGraph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3]), undefined, true, false);
+  const dag = Graph.fromEdgeList(4, new Uint32Array([0, 1, 1, 2, 2, 3]), undefined, true, false);
   const radii = new Float32Array(9).fill(0.2);
 
   // 2. Reject string mode/target/dtype/metric arguments with InvalidInput
   const rejections = [
-    ["CsrGraph weightDtype string", () => CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, { weightDtype: "float32" })],
-    ["CsrGraph weightDtype float64 out of range", () => CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, { weightDtype: 1 })],
+    ["Graph weightDtype string", () => Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, { weightDtype: "float32" })],
+    ["Graph weightDtype float64 out of range", () => Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, { weightDtype: 1 })],
     ["ManifoldLayout2d.zeros string", () => ManifoldLayout2d.zeros("spherical", 4)],
     ["ManifoldLayout2d.init string", () => ManifoldLayout2d.init("torus2d", 4, { seed: 1 })],
     ["ManifoldLayout2d.fromLayout string", () => ManifoldLayout2d.fromLayout("hyperbolicPoincare", layout)],

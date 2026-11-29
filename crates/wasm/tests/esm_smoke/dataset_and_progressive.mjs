@@ -8,7 +8,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
     AmgPcgSolveResult,
     AmgPcgSolver,
     AnisotropicLaplacianResult,
-    CsrGraph,
+    Graph,
     CsrMatrix,
     EffectiveResistanceResult,
     GuMapSolver,
@@ -68,7 +68,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   assert.equal(typeof eg.loadDataset, "undefined");
   assert.equal(typeof webPkg.loadDataset, "undefined");
 
-  // Dataset + CsrGraph queries + LCC
+  // Dataset + Graph queries + LCC
   const karateCsv = await readKarateCsv();
   const karate = parseCsrCsv(karateCsv, false, false);
   assert.equal(karate.numNodes(), 34);
@@ -137,7 +137,7 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   mHyp.free();
 
   // Spatial + metrics helpers
-  const xGraph = CsrGraph.fromEdgeList(4, new Uint32Array([0, 3, 1, 2]), null, { directed: false, sanitize: true });
+  const xGraph = Graph.fromEdgeList(4, new Uint32Array([0, 3, 1, 2]), null, { directed: false, sanitize: true });
   const xLayout = Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
   const cPairs = crossingEdges(xGraph, xLayout);
   assert.equal(cPairs.length, 1);

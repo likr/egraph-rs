@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
 use egraph_wasm::linalg_chebyshev::js_chebyshev_dog_jl_embedding;
 use egraph_wasm::linalg_spectral::{
@@ -49,7 +49,7 @@ fn neighborhood_2hop_hybrid_knn_probabilities_fuzzy_and_varadhan() {
         js_extract_sparse_1hop_2hop_pairs(&g, Some(0.0), &JsValue::from_f64(42.0)).unwrap();
     assert_eq!(pairs_zero.num_1hop(), 11);
     assert_eq!(pairs_zero.num_2hop(), 0);
-    let empty_g = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let empty_g = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let empty_p = js_extract_sparse_1hop_2hop_pairs(&empty_g, None, &JsValue::UNDEFINED).unwrap();
     assert_eq!(empty_p.num_1hop(), 0);
     assert_eq!(empty_p.num_2hop(), 0);

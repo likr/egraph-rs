@@ -3,7 +3,7 @@ export const requiredCoreAndMetricsExports = [
   "Layout3d",
   "LayoutNd",
   "EdgePolylines",
-  "CsrGraph",
+  "Graph",
   "LargestConnectedComponentResult",
   "ArenaOctree3d",
   "DynamicKdTree",

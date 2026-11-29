@@ -5,7 +5,7 @@ use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, 
 use egraph::layout::{SnapTFdpConfig, SnapTFdpSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
@@ -63,7 +63,7 @@ pub struct JsSnapTFdpSolver {
 impl JsSnapTFdpSolver {
     /// Constructs a `SnapTFdpSolver` from `graph` and `SnapTFdpOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSnapTFdpSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsSnapTFdpSolver, JsValue> {
         let (cfg, target) = parse_snap_options(options)?;
         let inner = match target {
             TargetKind::Layout2d => SnapInner::Dim2(

@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::dog_varadhan::js_compute_regularized_dog_varadhan_landmarks;
 use egraph_wasm::enums::{SgdScheduleKind, SolverStatus};
 use egraph_wasm::linalg_spectral::js_pivot_mds_init;
@@ -113,8 +113,8 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
 
     // PacmapGraphSolver keepAll1hop=true retains all hub 1-hop edges beyond nNeighbors
     let star_edges: Vec<u32> = (1..=8u32).flat_map(|i| [0, i]).collect();
-    let star = JsCsrGraph::from_edge_list(9.0, &star_edges, None, &JsValue::from_bool(false), None)
-        .unwrap();
+    let star =
+        JsGraph::from_edge_list(9.0, &star_edges, None, &JsValue::from_bool(false), None).unwrap();
     let phase2_arr = js_sys::Array::of3(
         &JsValue::from_f64(2.0),
         &JsValue::from_f64(2.0),

@@ -6,7 +6,7 @@ use egraph::clustering::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, parse_optional_usize, parse_seed_u64, set_f64_prop, set_js_prop,
 };
@@ -132,10 +132,10 @@ impl JsSpectralClusteringResult {
     }
 }
 
-/// Performs Ng-Jordan-Weiss spectral clustering on an undirected `CsrGraph`.
+/// Performs Ng-Jordan-Weiss spectral clustering on an undirected `Graph`.
 #[wasm_bindgen(js_name = spectralClustering)]
 pub fn js_spectral_clustering(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSpectralClusteringResult, JsValue> {
     let mut cfg = SpectralClusteringConfig::default();
@@ -159,10 +159,10 @@ pub fn js_spectral_clustering(
     Ok(JsSpectralClusteringResult { inner })
 }
 
-/// Detects communities on an undirected `CsrGraph` via asynchronous Label Propagation.
+/// Detects communities on an undirected `Graph` via asynchronous Label Propagation.
 #[wasm_bindgen(js_name = labelPropagation)]
 pub fn js_label_propagation(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     max_iterations: Option<f64>,
     seed: &JsValue,
 ) -> Result<JsLabelPropagationResult, JsValue> {

@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::MetricTarget;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_crossings::{
@@ -184,7 +184,7 @@ fn selective_evaluate_metrics_and_adversarial_errors() {
         )
         .is_err()
     );
-    let empty_g = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let empty_g = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let empty_l = JsLayout2d::zeros(0.0).unwrap();
     assert_eq!(
         js_sampled_np1(&empty_g, &empty_l, &JsValue::UNDEFINED).unwrap(),
@@ -228,7 +228,7 @@ fn dataset_spatial_crossings_and_bfs_metrics() {
     assert_eq!(overlaps, vec![0, 1]);
 
     // X-shaped graph for crossings
-    let cross_graph = JsCsrGraph::from_edge_list(
+    let cross_graph = JsGraph::from_edge_list(
         4.0,
         &[0, 3, 1, 2],
         None,

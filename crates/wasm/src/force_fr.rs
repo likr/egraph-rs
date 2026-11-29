@@ -6,7 +6,7 @@ use egraph::layout::force::Exact;
 use egraph::layout::{FrBackend, FruchtermanReingoldConfig, FruchtermanReingoldSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{FrBackend as JsFrBackend, SolverStatus, TargetKind};
 use crate::force_classic::DEFAULT_BARNES_HUT_THETA;
 use crate::js_convert::{core_err_to_js, unsupported_err};
@@ -68,10 +68,7 @@ pub struct JsFruchtermanReingoldSolver {
 impl JsFruchtermanReingoldSolver {
     /// Constructs a `FruchtermanReingoldSolver` from `graph` and optional `FruchtermanReingoldOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsFruchtermanReingoldSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsFruchtermanReingoldSolver, JsValue> {
         let cfg = parse_fr_config(options, "FruchtermanReingoldSolver")?;
         let has_opts = check_options_arg(options, "FruchtermanReingoldSolver")?;
         let target = if has_opts {

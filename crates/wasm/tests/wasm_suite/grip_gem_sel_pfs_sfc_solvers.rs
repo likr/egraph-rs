@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{
     FieldRepulsionBackend, FrBackend, InterpolationOrder, SelLayoutBackend, SelWeightMapping,
     SfcCurveKind, TargetKind,
@@ -167,7 +167,7 @@ fn grip_gem_sel_pfs_prime_sfc_step_eq_run() {
     }
 
     // Degenerate N=0 / N=1 non-panic checks across solvers
-    let g0 = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let g0 = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let mut l0 = JsLayout2d::zeros(0.0).unwrap();
     JsGripSolver::new(&g0, &JsValue::UNDEFINED)
         .unwrap()
@@ -190,7 +190,7 @@ fn grip_gem_sel_pfs_prime_sfc_step_eq_run() {
         .generate()
         .unwrap();
 
-    let g1 = JsCsrGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let g1 = JsGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let mut l1 = JsLayout2d::zeros(1.0).unwrap();
     JsGripSolver::new(&g1, &JsValue::UNDEFINED)
         .unwrap()

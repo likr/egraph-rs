@@ -5,7 +5,7 @@ import { assertJsError, readPkgText } from "./helpers.mjs";
 export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
   const {
     AnisotropicLaplacianResult,
-    CsrGraph,
+    Graph,
     CsrMatrix,
     DogVaradhanLandmarks,
     EigenResult,
@@ -91,7 +91,7 @@ export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
       if (r + 1 < 4) gridEdges.push(id, id + 4);
     }
   }
-  const grid = CsrGraph.fromEdgeList(16, new Uint32Array(gridEdges));
+  const grid = Graph.fromEdgeList(16, new Uint32Array(gridEdges));
 
   const pivots = selectMaxminSpPivots(grid, { numPivots: 6 });
   assert(pivots instanceof Uint32Array);
@@ -180,8 +180,8 @@ export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
   assert(twoHop instanceof TwoHopCsr);
   const h1 = twoHop.hop1();
   const h2 = twoHop.hop2();
-  assert(h1 instanceof CsrGraph);
-  assert(h2 instanceof CsrGraph);
+  assert(h1 instanceof Graph);
+  assert(h2 instanceof Graph);
   assert.equal(h1.numEdges(), 24);
   assert(h2.numEdges() > 0);
   h1.free();
@@ -287,7 +287,7 @@ export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
 
   // Verify index.d.ts carries clean optional camelCase linalg/neighborhood options signatures
   const dtsText = await readPkgText("index.d.ts");
-  assert(dtsText.includes("pivotMdsInit(graph: CsrGraph, options?: PivotMdsGeneratorOptions | null): Layout2d;"));
-  assert(dtsText.includes("korenSpectralInit(graph: CsrGraph, options?: KorenSpectralGeneratorOptions | null): Layout2d;"));
+  assert(dtsText.includes("pivotMdsInit(graph: Graph, options?: PivotMdsGeneratorOptions | null): Layout2d;"));
+  assert(dtsText.includes("korenSpectralInit(graph: Graph, options?: KorenSpectralGeneratorOptions | null): Layout2d;"));
   assert(!dtsText.includes("target_std: any"));
 }

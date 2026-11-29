@@ -7,7 +7,7 @@ use egraph::dataset::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, csr_f64_to_f32, parse_non_negative_usize, set_f64_prop,
     set_js_prop,
@@ -101,12 +101,9 @@ pub fn js_dataset_info(name: &str) -> Option<JsDatasetInfo> {
         .map(|info| JsDatasetInfo { info })
 }
 
-/// Generates a deterministic undirected weighted `CsrGraph` with edge weights in `[minWeight, maxWeight]`.
+/// Generates a deterministic undirected weighted `Graph` with edge weights in `[minWeight, maxWeight]`.
 #[wasm_bindgen(js_name = generateWeightedGraph)]
-pub fn js_generate_weighted_graph(
-    num_nodes: f64,
-    options: &JsValue,
-) -> Result<JsCsrGraph, JsValue> {
+pub fn js_generate_weighted_graph(num_nodes: f64, options: &JsValue) -> Result<JsGraph, JsValue> {
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     let (deg, min_w, max_w, seed_u64) = if check_options_arg(options, "generateWeightedGraph")? {
         (
@@ -124,16 +121,16 @@ pub fn js_generate_weighted_graph(
         )
     };
     let g64 = generate_weighted_graph(n, deg, min_w, max_w, seed_u64).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }
 
-/// Generates a deterministic layered Directed Acyclic Graph (`CsrGraph`).
+/// Generates a deterministic layered Directed Acyclic Graph (`Graph`).
 #[wasm_bindgen(js_name = generateLayeredDag)]
 pub fn js_generate_layered_dag(
     num_layers: f64,
     nodes_per_layer: f64,
     options: &JsValue,
-) -> Result<JsCsrGraph, JsValue> {
+) -> Result<JsGraph, JsValue> {
     let layers = parse_non_negative_usize(num_layers, "numLayers")?;
     let per_layer = parse_non_negative_usize(nodes_per_layer, "nodesPerLayer")?;
     let (edge_prob, seed_u64) = if check_options_arg(options, "generateLayeredDag")? {
@@ -146,7 +143,7 @@ pub fn js_generate_layered_dag(
     };
     let g64 =
         generate_layered_dag(layers, per_layer, edge_prob, seed_u64).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }
 
 /// Generates a deterministic Stochastic Block Model graph returning `{ graph, labels }`.
@@ -164,7 +161,7 @@ pub fn js_generate_sbm_graph(block_sizes: &[u32], options: &JsValue) -> Result<J
     };
     let (g64, labels) =
         generate_sbm_graph(&sizes, p_intra, p_inter, seed_u64).map_err(core_err_to_js)?;
-    let graph = JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?);
+    let graph = JsGraph::from_inner(csr_f64_to_f32(&g64)?);
     let obj = js_sys::Object::new();
     set_js_prop(&obj, "graph", &graph.into())?;
     let labels_arr = js_sys::Uint32Array::from(labels.as_slice());
@@ -172,47 +169,44 @@ pub fn js_generate_sbm_graph(block_sizes: &[u32], options: &JsValue) -> Result<J
     Ok(obj.into())
 }
 
-/// Generates a periodic 2D torus mesh `CsrGraph` of size `rows x cols` (`>= 3x3`).
+/// Generates a periodic 2D torus mesh `Graph` of size `rows x cols` (`>= 3x3`).
 #[wasm_bindgen(js_name = generateTorusGrid)]
 pub fn js_generate_torus_grid(
     rows: f64,
     cols: f64,
     triangulated: Option<bool>,
-) -> Result<JsCsrGraph, JsValue> {
+) -> Result<JsGraph, JsValue> {
     let r = parse_non_negative_usize(rows, "rows")?;
     let c = parse_non_negative_usize(cols, "cols")?;
     let g64 = generate_torus_grid(r, c, triangulated.unwrap_or(false)).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }
 
-/// Generates a subdivided icosphere spherical geodesic mesh `CsrGraph`.
+/// Generates a subdivided icosphere spherical geodesic mesh `Graph`.
 #[wasm_bindgen(js_name = generateSphericalIcosphere)]
-pub fn js_generate_spherical_icosphere(subdivisions: Option<f64>) -> Result<JsCsrGraph, JsValue> {
+pub fn js_generate_spherical_icosphere(subdivisions: Option<f64>) -> Result<JsGraph, JsValue> {
     let sub = subdivisions
         .map(|s| parse_non_negative_usize(s, "subdivisions"))
         .transpose()?
         .unwrap_or(DEFAULT_ICOSPHERE_SUBDIVISIONS);
     let g64 = generate_spherical_icosphere(sub).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }
 
-/// Generates a closed UV spherical grid mesh `CsrGraph` with poles and `latitudes x longitudes` rings.
+/// Generates a closed UV spherical grid mesh `Graph` with poles and `latitudes x longitudes` rings.
 #[wasm_bindgen(js_name = generateSphericalGrid)]
-pub fn js_generate_spherical_grid(latitudes: f64, longitudes: f64) -> Result<JsCsrGraph, JsValue> {
+pub fn js_generate_spherical_grid(latitudes: f64, longitudes: f64) -> Result<JsGraph, JsValue> {
     let lats = parse_non_negative_usize(latitudes, "latitudes")?;
     let lons = parse_non_negative_usize(longitudes, "longitudes")?;
     let g64 = generate_spherical_grid(lats, lons).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }
 
-/// Generates a regular hyperbolic branching tree `CsrGraph` with `branchingFactor` and `depth`.
+/// Generates a regular hyperbolic branching tree `Graph` with `branchingFactor` and `depth`.
 #[wasm_bindgen(js_name = generateHyperbolicTree)]
-pub fn js_generate_hyperbolic_tree(
-    branching_factor: f64,
-    depth: f64,
-) -> Result<JsCsrGraph, JsValue> {
+pub fn js_generate_hyperbolic_tree(branching_factor: f64, depth: f64) -> Result<JsGraph, JsValue> {
     let bf = parse_non_negative_usize(branching_factor, "branchingFactor")?;
     let d = parse_non_negative_usize(depth, "depth")?;
     let g64 = generate_hyperbolic_tree(bf, d).map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(csr_f64_to_f32(&g64)?))
+    Ok(JsGraph::from_inner(csr_f64_to_f32(&g64)?))
 }

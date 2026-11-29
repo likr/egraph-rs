@@ -10,7 +10,7 @@ function buildGrid(eg, rows, cols) {
       if (r + 1 < rows) edges.push(u, u + cols);
     }
   }
-  return eg.CsrGraph.fromEdgeList(n, new Uint32Array(edges));
+  return eg.Graph.fromEdgeList(n, new Uint32Array(edges));
 }
 
 function pivotBfsFlat(eg, graph, pivots) {

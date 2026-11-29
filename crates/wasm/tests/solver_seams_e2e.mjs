@@ -31,7 +31,7 @@ function makeGridGraph(rows, cols) {
       if (r + 1 < rows) edges.push(u, u + cols);
     }
   }
-  return eg.CsrGraph.fromEdgeList(rows * cols, new Uint32Array(edges), null, {
+  return eg.Graph.fromEdgeList(rows * cols, new Uint32Array(edges), null, {
     directed: false,
     sanitize: true,
   });
@@ -205,8 +205,8 @@ function makeCircleCoords(n, radius = 1.0) {
     "DimensionMismatch",
   );
   assertErrorWithCode(
-    () => eg.CsrGraph.fromEdgeList(2, new Uint32Array([0, 1]), new Float32Array([1.0]), { weightDtype: "float64" }),
-    "CsrGraph float64 weightDtype",
+    () => eg.Graph.fromEdgeList(2, new Uint32Array([0, 1]), new Float32Array([1.0]), { weightDtype: "float64" }),
+    "Graph float64 weightDtype",
     "InvalidInput",
   );
 
@@ -238,7 +238,7 @@ function makeCircleCoords(n, radius = 1.0) {
 // 4. Verify boundary empty/singleton/zero-iter/zero-jitter and metrics workflow
 {
   for (const n of [0, 1]) {
-    const emptyGraph = eg.CsrGraph.fromEdgeList(n, new Uint32Array([]), null, { directed: false, sanitize: false });
+    const emptyGraph = eg.Graph.fromEdgeList(n, new Uint32Array([]), null, { directed: false, sanitize: false });
     for (const backend of [
       eg.FieldRepulsionBackend.IbFft,
       eg.FieldRepulsionBackend.BarnesHut,
@@ -283,7 +283,7 @@ function makeCircleCoords(n, radius = 1.0) {
 
 // 5. Verify ForceAtlas2Solver and LinLogSolver reject edgeWeightInfluence powf overflow at construction
 {
-  const gOverflow = eg.CsrGraph.fromEdgeList(
+  const gOverflow = eg.Graph.fromEdgeList(
     3,
     new Uint32Array([0, 1, 1, 2]),
     new Float32Array([1e20, 1e20]),

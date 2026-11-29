@@ -12,7 +12,7 @@ use egraph::neighborhood::DogVaradhanConfig;
 use egraph::spatial::IbFftConfig;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
 use crate::ib_umap_damping::parse_ib_umap_hub_damping;
@@ -129,10 +129,10 @@ pub struct JsIbUmapSolver {
 
 #[wasm_bindgen(js_class = IbUmapSolver)]
 impl JsIbUmapSolver {
-    /// Constructs an `IbUmapSolver` from a `CsrGraph` using $O(|E|)$ 1+2-hop pairs and
+    /// Constructs an `IbUmapSolver` from a `Graph` using $O(|E|)$ 1+2-hop pairs and
     /// regularized DoG Varadhan landmark ALT distances.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsIbUmapSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsIbUmapSolver, JsValue> {
         let (cfg, backend) = parse_ib_umap_config(options, "IbUmapSolver")?;
         let (max_2hop, mut dog_cfg) = if is_plain_js_object(options) {
             let max_2hop_val = opt_usize_prop(options, "max2hopPerNode", DEFAULT_IBUMAP_MAX_2HOP)?;
@@ -159,7 +159,7 @@ impl JsIbUmapSolver {
     /// Constructs an `IbUmapSolver` from precomputed `DogVaradhanLandmarks` and 1+2-hop pairs.
     #[wasm_bindgen(js_name = fromLandmarks)]
     pub fn from_landmarks(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmarks: &JsDogVaradhanLandmarks,
         max_2hop_or_options: &JsValue,
         options: &JsValue,

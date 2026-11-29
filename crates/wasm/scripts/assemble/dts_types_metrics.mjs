@@ -1,4 +1,4 @@
-export const csrGraphOptionsDecl = `/**
+export const graphOptionsDecl = `/**
  * Structured error codes attached to \`Error.code\` across WASM API failures.
  */
 export type EgraphErrorCode =
@@ -15,7 +15,7 @@ export type EgraphErrorCode =
 /**
  * Options controlling CSR / edge-list graph construction.
  */
-export interface CsrGraphOptions {
+export interface GraphOptions {
     directed?: boolean;
     sanitize?: boolean;
     weightDtype?: WeightDtype;
@@ -57,7 +57,7 @@ export interface IterativeSolver<TTarget = AnyLayout> {
  * One-shot deterministic layout generator interface.
  */
 export interface LayoutGenerator<TOutput = Layout2d> {
-    generate(graph?: CsrGraph): TOutput;
+    generate(graph?: Graph): TOutput;
 }
 
 /**
@@ -296,7 +296,7 @@ export interface DatasetInfoRecord {
 }
 
 export interface SbmGraphResult {
-    graph: CsrGraph;
+    graph: Graph;
     labels: Uint32Array;
 }
 

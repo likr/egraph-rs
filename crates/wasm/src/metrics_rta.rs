@@ -1,7 +1,7 @@
 //! WebAssembly bindings for Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`)
 //! across `Layout2d`, `Layout3d`, `LayoutNd`, and `ManifoldLayout2d`.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     DEFAULT_SEED, core_err_to_js, parse_rta_landmark_f64_sequence, parse_u32_sequence,
     set_f64_prop, set_js_prop,
@@ -95,33 +95,21 @@ fn parse_rta_landmark_options(options: &JsValue, ctx: &str) -> Result<(usize, u6
 }
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRta2d)]
-pub fn js_rta_2d(
-    graph: &JsCsrGraph,
-    layout: &JsLayout2d,
-    options: &JsValue,
-) -> Result<f64, JsValue> {
+pub fn js_rta_2d(graph: &JsGraph, layout: &JsLayout2d, options: &JsValue) -> Result<f64, JsValue> {
     let (nl, nt, md, seed_u64) = parse_rta_options(options, "landmarkStratifiedRta")?;
     let soa = layout.inner().to_layout2d();
     landmark_stratified_rta(graph.inner(), &soa, nl, nt, md, seed_u64).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRta3d)]
-pub fn js_rta_3d(
-    graph: &JsCsrGraph,
-    layout: &JsLayout3d,
-    options: &JsValue,
-) -> Result<f64, JsValue> {
+pub fn js_rta_3d(graph: &JsGraph, layout: &JsLayout3d, options: &JsValue) -> Result<f64, JsValue> {
     let (nl, nt, md, seed_u64) = parse_rta_options(options, "landmarkStratifiedRta")?;
     let soa = layout.inner().to_layout3d();
     landmark_stratified_rta(graph.inner(), &soa, nl, nt, md, seed_u64).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaNd)]
-pub fn js_rta_nd(
-    graph: &JsCsrGraph,
-    layout: &JsLayoutNd,
-    options: &JsValue,
-) -> Result<f64, JsValue> {
+pub fn js_rta_nd(graph: &JsGraph, layout: &JsLayoutNd, options: &JsValue) -> Result<f64, JsValue> {
     let (nl, nt, md, seed_u64) = parse_rta_options(options, "landmarkStratifiedRta")?;
     landmark_stratified_rta(graph.inner(), layout.inner(), nl, nt, md, seed_u64)
         .map_err(core_err_to_js)
@@ -129,7 +117,7 @@ pub fn js_rta_nd(
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaManifold)]
 pub fn js_rta_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -140,7 +128,7 @@ pub fn js_rta_manifold(
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaDetail2d)]
 pub fn js_rta_detail_2d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout2d,
     options: &JsValue,
 ) -> Result<JsRtaEvaluation, JsValue> {
@@ -153,7 +141,7 @@ pub fn js_rta_detail_2d(
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaDetail3d)]
 pub fn js_rta_detail_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     options: &JsValue,
 ) -> Result<JsRtaEvaluation, JsValue> {
@@ -166,7 +154,7 @@ pub fn js_rta_detail_3d(
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaDetailNd)]
 pub fn js_rta_detail_nd(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayoutNd,
     options: &JsValue,
 ) -> Result<JsRtaEvaluation, JsValue> {
@@ -178,7 +166,7 @@ pub fn js_rta_detail_nd(
 
 #[wasm_bindgen(js_name = _landmarkStratifiedRtaDetailManifold)]
 pub fn js_rta_detail_manifold(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsManifoldLayout2d,
     options: &JsValue,
 ) -> Result<JsRtaEvaluation, JsValue> {

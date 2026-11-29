@@ -4,7 +4,7 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{SgdSolver, SparseBarrierConfig};
 use wasm_bindgen::{JsCast, prelude::*};
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{BarrierSymmetry, SgdScheduleKind, TargetKind};
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
@@ -98,7 +98,7 @@ impl JsSgdSolver {
     /// Constructs a 3-tier Sparse Barrier SGD solver from precomputed `DogVaradhanLandmarks`.
     #[wasm_bindgen(js_name = sparseBarrierFromLandmarks)]
     pub fn sparse_barrier_from_landmarks(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         landmarks: &JsDogVaradhanLandmarks,
         options: &JsValue,
     ) -> Result<JsSgdSolver, JsValue> {
@@ -156,10 +156,7 @@ impl JsSgdSolver {
 
     /// Computes regularized Chebyshev DoG Varadhan landmarks and constructs a 3-tier Sparse Barrier SGD solver.
     #[wasm_bindgen(js_name = sparseBarrierDog)]
-    pub fn sparse_barrier_dog(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsSgdSolver, JsValue> {
+    pub fn sparse_barrier_dog(graph: &JsGraph, options: &JsValue) -> Result<JsSgdSolver, JsValue> {
         let (barrier_cfg, target, _) =
             parse_sparse_barrier_options(options, "SgdSolver.sparseBarrierDog")?;
         let dog_cfg = parse_dog_config_from_options(options, "SgdSolver.sparseBarrierDog")?;

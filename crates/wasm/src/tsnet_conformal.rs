@@ -6,7 +6,7 @@ use egraph::layout::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
     parse_u32_sequence,
@@ -450,7 +450,7 @@ impl JsUnifiedMetricAnchor {
 /// Computes continuous degree-normalized 1-hop slack-tether weights aligned with `probs.indices()`.
 #[wasm_bindgen(js_name = extract1hopTetherWeights)]
 pub fn js_extract_1hop_tether_weights(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     probs: &JsSparseProbabilities,
     options: &JsValue,
 ) -> Result<Vec<f32>, JsValue> {

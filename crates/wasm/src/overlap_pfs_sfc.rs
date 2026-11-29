@@ -1,11 +1,11 @@
 //! WebAssembly bindings for `PFS'` node overlap removal (`LayoutTransform`) and canonical
 //! community-ordered Space-Filling Curve (`SFC`) layout generator (`LayoutGenerator`, `f32`).
 
-use egraph::core::{CsrGraph, LayoutGenerator, LayoutTransform, NodeExtents2d};
+use egraph::core::{Graph, LayoutGenerator, LayoutTransform, NodeExtents2d};
 use egraph::layout::{PfsPrimeConfig, PfsPrimeOverlapRemoval, SfcConfig, SfcLayout};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::SfcCurveKind as JsSfcCurveKind;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_u32};
 use crate::js_options::{check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop};
@@ -93,7 +93,7 @@ impl JsPfsPrimeOverlapRemoval {
 #[wasm_bindgen(js_name = SfcLayout)]
 #[derive(Debug, Clone)]
 pub struct JsSfcLayout {
-    graph: CsrGraph<f32>,
+    graph: Graph<f32>,
     config: SfcConfig,
     vertex_order: Vec<u32>,
 }
@@ -102,7 +102,7 @@ pub struct JsSfcLayout {
 impl JsSfcLayout {
     /// Constructs an `SfcLayout` generator from `graph` and optional `SfcOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsSfcLayout, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsSfcLayout, JsValue> {
         let mut cfg = SfcConfig::default();
         if check_options_arg(options, "SfcLayout")? {
             if let Some(c) = opt_enum_prop::<JsSfcCurveKind>(options, "curve", "SfcLayout")? {

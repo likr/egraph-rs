@@ -5,7 +5,7 @@ use egraph::layout::stress::{BarnesHut as StressBarnesHut, Exact as StressExact}
 use egraph::layout::{GripConfig, GripSolver, MaxentStressConfig, MaxentStressSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{DEFAULT_BARNES_HUT_THETA, parse_force_backend_for_target};
 use crate::js_convert::{core_err_to_js, unsupported_err};
@@ -41,7 +41,7 @@ pub struct JsMaxentStressSolver {
 impl JsMaxentStressSolver {
     /// Constructs a `MaxentStressSolver` from `graph` and optional `MaxentStressOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsMaxentStressSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsMaxentStressSolver, JsValue> {
         let mut cfg = MaxentStressConfig::default();
         let has_opts = check_options_arg(options, "MaxentStressSolver")?;
         let target = if has_opts {
@@ -369,7 +369,7 @@ pub struct JsGripSolver {
 #[wasm_bindgen(js_class = GripSolver)]
 impl JsGripSolver {
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsGripSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsGripSolver, JsValue> {
         let mut cfg = GripConfig::default();
         if check_options_arg(options, "GripSolver")? {
             cfg.rounds_min = opt_usize_prop(options, "roundsMin", cfg.rounds_min)?;

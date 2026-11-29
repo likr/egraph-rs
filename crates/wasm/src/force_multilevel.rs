@@ -6,7 +6,7 @@ use egraph::layout::force::Exact;
 use egraph::layout::{ForceAtlas2Config, ForceAtlas2Solver, ForceBackend};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{ForceBackend as JsForceBackend, SolverStatus, TargetKind};
 use crate::force_classic::{build_force_backend, parse_force_backend_for_target};
 pub use crate::force_yifan_hu::JsYifanHuSolver;
@@ -41,7 +41,7 @@ pub struct JsForceAtlas2Solver {
 impl JsForceAtlas2Solver {
     /// Constructs a `ForceAtlas2Solver` from `graph` and optional `ForceAtlas2Options`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsForceAtlas2Solver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsForceAtlas2Solver, JsValue> {
         let mut cfg = ForceAtlas2Config::default();
         let mut node_radii: Option<Vec<f64>> = None;
         let has_opts = check_options_arg(options, "ForceAtlas2Solver")?;

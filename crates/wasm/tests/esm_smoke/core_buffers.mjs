@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 export function runCoreBuffersSmoke({ eg, webPkg }) {
-  const { CsrGraph, EdgePolylines, Layout2d, Layout3d, wasmMemory } = eg;
+  const { Graph, EdgePolylines, Layout2d, Layout3d, wasmMemory } = eg;
 
   assert.equal(typeof webPkg.Layout2d.prototype.coordsView, "function");
   assert.equal(typeof Layout2d.prototype.coordsView, "function");
@@ -9,13 +9,13 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
   assert.equal(typeof EdgePolylines.prototype.edgeOffsetsView, "function");
   assert.equal(typeof EdgePolylines.prototype.pointsView, "function");
 
-  // 1. CsrGraph.fromCsr: strict valid undirected weighted graph
+  // 1. Graph.fromCsr: strict valid undirected weighted graph
   {
     const indptr = new Uint32Array([0, 1, 3, 4]);
     const indices = new Uint32Array([1, 0, 2, 1]);
     const weights = new Float32Array([1.5, 1.5, 2.5, 2.5]);
 
-    const g = CsrGraph.fromCsr(indptr, indices, weights, {
+    const g = Graph.fromCsr(indptr, indices, weights, {
       directed: false,
       sanitize: false,
     });
@@ -28,18 +28,18 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     g.free();
   }
 
-  // 2. CsrGraph.fromCsr: default sanitization + boolean trailing params
+  // 2. Graph.fromCsr: default sanitization + boolean trailing params
   {
     const dirtyIndptr = new Uint32Array([0, 4, 5, 5]);
     const dirtyIndices = new Uint32Array([0, 2, 1, 2, 0]);
     const dirtyWeights = new Float32Array([9.0, 2.0, 1.5, 4.0, 1.5]);
 
     assert.throws(
-      () => CsrGraph.fromCsr(dirtyIndptr, dirtyIndices, dirtyWeights, false, false),
+      () => Graph.fromCsr(dirtyIndptr, dirtyIndices, dirtyWeights, false, false),
       Error,
     );
 
-    const sanitized = CsrGraph.fromCsr(dirtyIndptr, dirtyIndices, dirtyWeights);
+    const sanitized = Graph.fromCsr(dirtyIndptr, dirtyIndices, dirtyWeights);
     assert.equal(sanitized.numNodes(), 3);
     assert.equal(sanitized.numEdges(), 2);
     assert.deepEqual(Array.from(sanitized.indptr()), [0, 2, 3, 4]);
@@ -48,9 +48,9 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     sanitized.free();
   }
 
-  // 3. CsrGraph.fromEdgeList: directed and undirected
+  // 3. Graph.fromEdgeList: directed and undirected
   {
-    const dg = CsrGraph.fromEdgeList(
+    const dg = Graph.fromEdgeList(
       3,
       new Uint32Array([0, 1, 0, 2]),
       undefined,
@@ -64,7 +64,7 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     assert.equal(dg.weights(), undefined);
     dg.free();
 
-    const ug = CsrGraph.fromEdgeList(
+    const ug = Graph.fromEdgeList(
       3,
       new Uint32Array([0, 1, 1, 2]),
       new Float32Array([0.5, 1.25]),
@@ -166,7 +166,7 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     assert.equal(v3a[3], 2.0);
     assert.equal(v3a[5], 4.25);
 
-    const g = CsrGraph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]));
+    const g = Graph.fromEdgeList(3, new Uint32Array([0, 1, 1, 2]));
     const poly = EdgePolylines.straightLineFromGraph(g, l3);
     const offA = poly.edgeOffsetsView();
     const ptsA = poly.pointsView();
@@ -209,21 +209,21 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
 
   // 4c. Strict WeightDtype.Float32 acceptance and string rejection + typed error .code
   {
-    const gTyped = CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
+    const gTyped = Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
       weightDtype: eg.WeightDtype.Float32,
     });
     assert.equal(gTyped.weightDtype, eg.WeightDtype.Float32);
     gTyped.free();
     assert.throws(
       () =>
-        CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
+        Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
           weightDtype: "float32",
         }),
       (err) => err instanceof Error && err.code === "InvalidInput",
     );
     assert.throws(
       () =>
-        CsrGraph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
+        Graph.fromCsr(new Uint32Array([0, 1, 2]), new Uint32Array([1, 0]), undefined, {
           weightDtype: "float64",
         }),
       (err) => err instanceof Error && err.code === "InvalidInput",
@@ -252,16 +252,16 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
 
   // 6. Adversarial inputs must throw Error (never crash/unreachable trap)
   assert.throws(
-    () => CsrGraph.fromCsr(new Uint32Array([]), new Uint32Array([])),
+    () => Graph.fromCsr(new Uint32Array([]), new Uint32Array([])),
     Error,
   );
   assert.throws(
-    () => CsrGraph.fromCsr(new Uint32Array([0, 1, 1]), new Uint32Array([5])),
+    () => Graph.fromCsr(new Uint32Array([0, 1, 1]), new Uint32Array([5])),
     Error,
   );
   assert.throws(
     () =>
-      CsrGraph.fromCsr(
+      Graph.fromCsr(
         new Uint32Array([0, 1, 2]),
         new Uint32Array([1, 0]),
         new Float32Array([Number.NaN, 1.0]),
@@ -270,7 +270,7 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
   );
   assert.throws(
     () =>
-      CsrGraph.fromCsr(
+      Graph.fromCsr(
         new Uint32Array([0, 1, 2, 3]),
         new Uint32Array([1, 2, 0]),
         undefined,
@@ -279,19 +279,19 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
     Error,
   );
   assert.throws(
-    () => CsrGraph.fromCsr(new Uint32Array([0, 0]), new Uint32Array([]), undefined, { directed: "yes" }),
+    () => Graph.fromCsr(new Uint32Array([0, 0]), new Uint32Array([]), undefined, { directed: "yes" }),
     Error,
   );
   assert.throws(
-    () => CsrGraph.fromEdgeList(3, new Uint32Array([0, 1, 2])),
+    () => Graph.fromEdgeList(3, new Uint32Array([0, 1, 2])),
     Error,
   );
   assert.throws(
-    () => CsrGraph.fromEdgeList(-1, new Uint32Array([])),
+    () => Graph.fromEdgeList(-1, new Uint32Array([])),
     Error,
   );
   assert.throws(
-    () => CsrGraph.fromEdgeList(1.5, new Uint32Array([])),
+    () => Graph.fromEdgeList(1.5, new Uint32Array([])),
     Error,
   );
   assert.throws(
@@ -312,10 +312,10 @@ export function runCoreBuffersSmoke({ eg, webPkg }) {
 }
 
 export function runLegacyAbsenceSmoke({ eg }) {
+  assert.equal(typeof eg.Graph, "function", "expected Graph class export to be present");
   // Verify all legacy v5 globals and InfoMap are completely removed
   for (const removed of [
     "InfoMap",
-    "Graph",
     "DiGraph",
     "DrawingEuclidean2d",
     "DrawingHyperbolic2d",

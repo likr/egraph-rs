@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 
 // Community detection, overlap removal, backbone, and cluster separation metrics
 export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) {
-  const { CsrGraph, Layout2d, evaluateMetrics } = eg;
+  const { Graph, Layout2d, evaluateMetrics } = eg;
 
-  const g8 = CsrGraph.fromEdgeList(
+  const g8 = Graph.fromEdgeList(
     8,
     new Uint32Array([
       0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3,

@@ -4,7 +4,7 @@ use egraph_wasm::coarsen_backbone::{
     js_align_clustered_centroids, js_coarse_backbone_init, js_louvain_coarsen,
     js_project_clustered_layout_with_radii,
 };
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{CoarseDistanceBackend, CoarseEdgeLengthMode};
 use egraph_wasm::hde::{js_hde, js_hde_nd};
 use egraph_wasm::layout_buffers::JsLayout2d;
@@ -48,7 +48,7 @@ fn coarsen_rhgh_and_coarse_backbone() {
     edges.push(small as u32);
     edges.push((small + big - 1) as u32);
     edges.push(c0 as u32);
-    let chain = JsCsrGraph::from_edge_list(
+    let chain = JsGraph::from_edge_list(
         n as f64,
         &edges,
         None,
@@ -192,7 +192,7 @@ fn coarsen_rhgh_and_coarse_backbone() {
     }
     two_clique_edges.push(9);
     two_clique_edges.push(10);
-    let g_two = JsCsrGraph::from_edge_list(
+    let g_two = JsGraph::from_edge_list(
         20.0,
         &two_clique_edges,
         None,
@@ -283,11 +283,11 @@ fn hde_and_hde_nd_with_pivots_and_validation() {
     assert!(lnd_piv.is_all_finite());
 
     // N=0 and N=1 non-panic checks
-    let g0 = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let g0 = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     assert_eq!(js_hde(&g0, &JsValue::UNDEFINED).unwrap().len(), 0);
     assert_eq!(js_hde_nd(&g0, &opts_nd).unwrap().num_nodes(), 0);
 
-    let g1 = JsCsrGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let g1 = JsGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     assert_eq!(js_hde(&g1, &JsValue::UNDEFINED).unwrap().len(), 1);
     assert_eq!(js_hde_nd(&g1, &opts_nd).unwrap().num_nodes(), 1);
 

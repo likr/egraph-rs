@@ -1,12 +1,12 @@
 //! WebAssembly bindings for Quadrilateral Simmelian Backbone extraction and layout (`f32`).
 
-use egraph::core::CsrGraph;
+use egraph::core::Graph;
 use egraph::layout::{
     BackboneConfig, BackboneResult, BackboneSolver, extract_quadrilateral_backbone,
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{BackboneLayoutMode as JsBackboneLayoutMode, SolverStatus};
 use crate::js_convert::{core_err_to_js, csr_f64_to_f32, set_js_prop};
 use crate::js_options::{
@@ -52,7 +52,7 @@ pub struct JsBackboneResult {
     backbone_edges: Vec<u32>,
     simmelian_weights: Vec<f64>,
     edge_weights: Vec<f64>,
-    backbone_csr: CsrGraph<f32>,
+    backbone_csr: Graph<f32>,
 }
 
 impl JsBackboneResult {
@@ -94,10 +94,10 @@ impl JsBackboneResult {
         self.edge_weights.clone()
     }
 
-    /// Returns a cloned weighted undirected `CsrGraph` representing the reweighted backbone.
+    /// Returns a cloned weighted undirected `Graph` representing the reweighted backbone.
     #[wasm_bindgen(js_name = backboneCsr)]
-    pub fn backbone_csr(&self) -> JsCsrGraph {
-        JsCsrGraph::from_inner(self.backbone_csr.clone())
+    pub fn backbone_csr(&self) -> JsGraph {
+        JsGraph::from_inner(self.backbone_csr.clone())
     }
 
     /// Converts edge and weight arrays into a plain JavaScript object without requiring `serde`.
@@ -128,10 +128,10 @@ impl JsBackboneResult {
     }
 }
 
-/// Extracts the Quadrilateral Simmelian Backbone from an undirected `CsrGraph`.
+/// Extracts the Quadrilateral Simmelian Backbone from an undirected `Graph`.
 #[wasm_bindgen(js_name = extractQuadrilateralBackbone)]
 pub fn js_extract_quadrilateral_backbone(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsBackboneResult, JsValue> {
     let cfg = parse_backbone_config(options, "extractQuadrilateralBackbone")?;
@@ -150,7 +150,7 @@ pub struct JsBackboneSolver {
 impl JsBackboneSolver {
     /// Constructs a `BackboneSolver` from `graph` and optional `BackboneOptions`.
     #[wasm_bindgen(constructor)]
-    pub fn new(graph: &JsCsrGraph, options: &JsValue) -> Result<JsBackboneSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsBackboneSolver, JsValue> {
         let cfg = parse_backbone_config(options, "BackboneSolver")?;
         let inner = BackboneSolver::<f32>::new(graph.inner(), cfg).map_err(core_err_to_js)?;
         Ok(Self { inner })

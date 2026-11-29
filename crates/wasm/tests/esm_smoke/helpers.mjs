@@ -35,7 +35,7 @@ export function makeBarbellGraph(eg, k) {
     }
   }
   edges.push(k - 1, k);
-  return eg.CsrGraph.fromEdgeList(k * 2, new Uint32Array(edges), null, false, true);
+  return eg.Graph.fromEdgeList(k * 2, new Uint32Array(edges), null, false, true);
 }
 
 export function makeGridGraph(eg, rows, cols) {
@@ -47,7 +47,7 @@ export function makeGridGraph(eg, rows, cols) {
       if (r + 1 < rows) edges.push(u, u + cols);
     }
   }
-  return eg.CsrGraph.fromEdgeList(rows * cols, new Uint32Array(edges), null, false, true);
+  return eg.Graph.fromEdgeList(rows * cols, new Uint32Array(edges), null, false, true);
 }
 
 export function makeCircleCoords(n, radius = 1.0) {

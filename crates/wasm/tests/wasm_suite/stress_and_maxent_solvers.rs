@@ -1,6 +1,6 @@
 use crate::util;
 
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{ForceBackend, SolverStatus};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::stress_kamada::JsStressMajorizationSolver;
@@ -163,7 +163,7 @@ fn maxent_stress_step_eq_run_and_getters() {
     s_disc.run_2d(&mut l_disc).unwrap();
     assert!(l_disc.is_all_finite());
 
-    let g0 = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let g0 = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let mut s0 = JsMaxentStressSolver::new(&g0, &JsValue::UNDEFINED).unwrap();
     let mut l0 = JsLayout2d::zeros(0.0).unwrap();
     s0.run_2d(&mut l0).unwrap();

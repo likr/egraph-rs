@@ -1,7 +1,7 @@
 //! WebAssembly bindings for 3D (`Layout3d`) geometry, stress, neighborhood,
 //! proximity, and cluster separation metrics.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, parse_u32_sequence};
 use crate::layout3d::JsLayout3d;
 use crate::metrics_cluster_baselines::{
@@ -26,14 +26,14 @@ use egraph::metrics::{
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = _scaleNormalizedStress3d)]
-pub fn js_sns_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_sns_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     scale_normalized_stress(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _scaleNormalizedStressDetail3d)]
 pub fn js_sns_detail_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
 ) -> Result<JsStressEvaluation, JsValue> {
     let soa = layout.inner().to_layout3d();
@@ -43,7 +43,7 @@ pub fn js_sns_detail_3d(
 
 #[wasm_bindgen(js_name = _sampledScaleNormalizedStress3d)]
 pub fn js_sampled_sns_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -64,20 +64,20 @@ pub fn js_sns_from_distances_3d(
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation1Hop3d)]
-pub fn js_np1_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_np1_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     neighborhood_preservation_1hop(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _neighborhoodPreservation2Hop3d)]
-pub fn js_np2_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_np2_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     neighborhood_preservation_2hop(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _sampledNp13d)]
 pub fn js_sampled_np1_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -89,7 +89,7 @@ pub fn js_sampled_np1_3d(
 
 #[wasm_bindgen(js_name = _sampledNp23d)]
 pub fn js_sampled_np2_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     options: &JsValue,
 ) -> Result<f64, JsValue> {
@@ -100,7 +100,7 @@ pub fn js_sampled_np2_3d(
 }
 
 #[wasm_bindgen(js_name = _gabrielGraphProperty3d)]
-pub fn js_gabriel_property_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_gabriel_property_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     gabriel_graph_property(graph.inner(), &soa).map_err(core_err_to_js)
 }
@@ -112,26 +112,26 @@ pub fn js_node_resolution_3d(layout: &JsLayout3d) -> Result<f64, JsValue> {
 }
 
 #[wasm_bindgen(js_name = _drngPreservation3d)]
-pub fn js_drng_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_drng_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     relative_neighborhood_preservation(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _dggPreservation3d)]
-pub fn js_dgg_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_dgg_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     gabriel_graph_preservation(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengths3d)]
-pub fn js_ideal_edge_lengths_3d(graph: &JsCsrGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+pub fn js_ideal_edge_lengths_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
     let soa = layout.inner().to_layout3d();
     ideal_edge_lengths(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsWithUnit3d)]
 pub fn js_ideal_edge_lengths_with_unit_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
     unit_edge_length: f64,
 ) -> Result<f64, JsValue> {
@@ -141,7 +141,7 @@ pub fn js_ideal_edge_lengths_with_unit_3d(
 
 #[wasm_bindgen(js_name = _layoutDegeneracy3d)]
 pub fn js_layout_degeneracy_3d(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     layout: &JsLayout3d,
 ) -> Result<JsLayoutDegeneracy, JsValue> {
     let soa = layout.inner().to_layout3d();

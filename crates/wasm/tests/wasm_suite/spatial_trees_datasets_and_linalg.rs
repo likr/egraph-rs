@@ -2,7 +2,7 @@ use crate::util;
 
 use egraph_wasm::constraints_layering::js_transitive_reduction;
 use egraph_wasm::constraints_twin_declutter::{JsTwinDeclutterer, js_declutter_twins_2d};
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::datasets_catalog::{
     js_dataset_catalog, js_dataset_info, js_generate_hyperbolic_tree, js_generate_layered_dag,
     js_generate_sbm_graph, js_generate_spherical_grid, js_generate_spherical_icosphere,
@@ -141,7 +141,7 @@ fn datasets_catalog_and_synthetic_generators() {
 
 #[wasm_bindgen_test]
 fn dijkstra_chebyshev_kernel_declutter_rta_and_stages() {
-    let g = JsCsrGraph::from_edge_list(
+    let g = JsGraph::from_edge_list(
         4.0,
         &[0, 1, 1, 2],
         Some(vec![1.5, 2.5]),

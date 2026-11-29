@@ -9,7 +9,7 @@ use egraph_wasm::community::{
 };
 use egraph_wasm::community_leiden::js_leiden_communities;
 use egraph_wasm::community_spectral::{js_label_propagation, js_spectral_clustering};
-use egraph_wasm::csr_graph::JsCsrGraph;
+use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{
     BackboneLayoutMode, ClusterRefineMethod, GibBoxLayoutMode, GibIntraLayoutMode, LeidenObjective,
 };
@@ -102,8 +102,7 @@ fn clustering_kmeans_spectral_louvain_lpa_coarsen_and_project() {
 
     // Directed graph must be rejected by clustering & coarsening
     let directed =
-        JsCsrGraph::from_edge_list(3.0, &[0, 1, 1, 2], None, &JsValue::from_bool(true), None)
-            .unwrap();
+        JsGraph::from_edge_list(3.0, &[0, 1, 1, 2], None, &JsValue::from_bool(true), None).unwrap();
     assert!(
         js_spectral_clustering(&directed, &make_opts(&[("k", JsValue::from_f64(2.0))])).is_err()
     );
@@ -180,13 +179,13 @@ fn leiden_modularity_cpm_and_invalid_inputs() {
     assert_eq!(res_cpm.labels().len(), 8);
     assert!(res_cpm.num_communities() >= 1);
 
-    let empty = JsCsrGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let empty = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let res_empty = js_leiden_communities(&empty, &JsValue::UNDEFINED).unwrap();
     assert_eq!(res_empty.num_communities(), 0);
     assert!(res_empty.labels().is_empty());
 
     let directed =
-        JsCsrGraph::from_edge_list(2.0, &[0, 1], None, &JsValue::from_bool(true), None).unwrap();
+        JsGraph::from_edge_list(2.0, &[0, 1], None, &JsValue::from_bool(true), None).unwrap();
     assert!(js_leiden_communities(&directed, &JsValue::UNDEFINED).is_err());
 
     let bad_obj = make_opts(&[("objective", JsValue::from_str("cpm"))]);
@@ -239,7 +238,7 @@ fn backbone_extraction_and_solver_step_eq_run() {
     assert_layouts_bit_exact(&l_step, &l_run);
 
     let directed =
-        JsCsrGraph::from_edge_list(4.0, &[0, 1, 1, 2, 2, 3], None, &JsValue::TRUE, None).unwrap();
+        JsGraph::from_edge_list(4.0, &[0, 1, 1, 2, 2, 3], None, &JsValue::TRUE, None).unwrap();
     assert!(js_extract_quadrilateral_backbone(&directed, &JsValue::UNDEFINED).is_err());
     assert!(JsBackboneSolver::new(&directed, &JsValue::UNDEFINED).is_err());
 }

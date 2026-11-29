@@ -4,7 +4,7 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{OrtmannSparseStressConfig, SgdSolver};
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{OrtmannPivotStrategy, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_u32_sequence};
 use crate::js_options::{
@@ -42,7 +42,7 @@ impl JsSgdSolver {
     /// Constructs an Ortmann et al. (2016) Sparse Stress SGD solver.
     #[wasm_bindgen(js_name = ortmannSparseStress)]
     pub fn ortmann_sparse_stress(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsSgdSolver, JsValue> {
         let mut cfg = OrtmannSparseStressConfig::default();
@@ -89,7 +89,7 @@ impl JsSgdSolver {
     /// (`Float64Array`/`Uint32Array`/`Uint16Array`/`Uint8Array`/`number[]`).
     #[wasm_bindgen(js_name = ortmannSparseStressFromPivots)]
     pub fn ortmann_sparse_stress_from_pivots(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         pivots: &JsValue,
         pivot_distances_kn: &JsValue,
         options: &JsValue,

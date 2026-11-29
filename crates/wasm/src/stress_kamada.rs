@@ -4,7 +4,7 @@
 use egraph::core::ManifoldKind;
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, StressMajorizationBackend, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
@@ -30,7 +30,7 @@ pub struct JsStressMajorizationSolver {
 }
 
 impl JsStressMajorizationSolver {
-    fn from_graph_inner(graph: &JsCsrGraph, options: &JsValue, ctx: &str) -> Result<Self, JsValue> {
+    fn from_graph_inner(graph: &JsGraph, options: &JsValue, ctx: &str) -> Result<Self, JsValue> {
         let (cfg, target, backend) = parse_stress_options(options, ctx)?;
         let inner = build_stress_from_graph(graph, cfg, target, backend)?;
         Ok(Self {
@@ -44,17 +44,14 @@ impl JsStressMajorizationSolver {
 impl JsStressMajorizationSolver {
     /// Constructs a `StressMajorizationSolver` by computing APSP distances from `graph`.
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        graph: &JsCsrGraph,
-        options: &JsValue,
-    ) -> Result<JsStressMajorizationSolver, JsValue> {
+    pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsStressMajorizationSolver, JsValue> {
         Self::from_graph_inner(graph, options, "StressMajorizationSolver")
     }
 
     /// Constructs a `StressMajorizationSolver` by computing APSP distances from `graph`.
     #[wasm_bindgen(js_name = fromGraph)]
     pub fn from_graph(
-        graph: &JsCsrGraph,
+        graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsStressMajorizationSolver, JsValue> {
         Self::from_graph_inner(graph, options, "StressMajorizationSolver.fromGraph")

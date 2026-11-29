@@ -1,9 +1,9 @@
 //! WebAssembly bindings for 2D Delaunay triangulation, rectangle overlap sweeps, and CSV CSR parsing.
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, invalid_input_err};
 use crate::layout_buffers::JsLayout2d;
-use egraph::core::{CoreError, CsrGraph};
+use egraph::core::{CoreError, Graph};
 use egraph::dataset::parse_csr_csv;
 use egraph::spatial::{Delaunay2d, RectangleOverlapSweep};
 use wasm_bindgen::prelude::*;
@@ -59,7 +59,7 @@ pub fn js_delaunay_triangulation(layout: &JsLayout2d) -> Result<JsDelaunayResult
     })
 }
 
-fn csr_f64_to_f32_unweighted_or_checked(g64: CsrGraph<f64>) -> Result<CsrGraph<f32>, JsValue> {
+fn csr_f64_to_f32_unweighted_or_checked(g64: Graph<f64>) -> Result<Graph<f32>, JsValue> {
     let weights_f32: Option<Vec<f32>> = g64
         .weights()
         .map(|ws| {
@@ -67,14 +67,14 @@ fn csr_f64_to_f32_unweighted_or_checked(g64: CsrGraph<f64>) -> Result<CsrGraph<f
                 .map(|&w| {
                     let wf = w as f32;
                     if !wf.is_finite() {
-                        return Err(core_err_to_js(CoreError::non_finite("CsrGraph weight")));
+                        return Err(core_err_to_js(CoreError::non_finite("Graph weight")));
                     }
                     Ok(wf)
                 })
                 .collect::<Result<Vec<f32>, JsValue>>()
         })
         .transpose()?;
-    CsrGraph::<f32>::from_csr(
+    Graph::<f32>::from_csr(
         g64.indptr(),
         g64.indices(),
         weights_f32.as_deref(),
@@ -84,14 +84,14 @@ fn csr_f64_to_f32_unweighted_or_checked(g64: CsrGraph<f64>) -> Result<CsrGraph<f
     .map_err(core_err_to_js)
 }
 
-/// Converts the 2D Delaunay triangulation of `layout` directly into an unweighted `CsrGraph`.
+/// Converts the 2D Delaunay triangulation of `layout` directly into an unweighted `Graph`.
 #[wasm_bindgen(js_name = delaunayToCsr)]
-pub fn js_delaunay_to_csr(layout: &JsLayout2d) -> Result<JsCsrGraph, JsValue> {
+pub fn js_delaunay_to_csr(layout: &JsLayout2d) -> Result<JsGraph, JsValue> {
     let soa = layout.inner().to_layout2d();
     let dt = Delaunay2d::triangulate(&soa).map_err(core_err_to_js)?;
     let csr64 = dt.to_csr().map_err(core_err_to_js)?;
     let csr32 = csr_f64_to_f32_unweighted_or_checked(csr64)?;
-    Ok(JsCsrGraph::from_inner(csr32))
+    Ok(JsGraph::from_inner(csr32))
 }
 
 /// Finds all overlapping rectangle pairs `[i0, j0, i1, j1, ...]` (`i < j`) for `layout`
@@ -117,14 +117,14 @@ pub fn js_rectangle_overlaps(
     Ok(flat)
 }
 
-/// Parses an edge-list CSV string (`num_nodes,num_edges` header + `u,v` or weighted `u,v,w` rows) into a `CsrGraph`.
+/// Parses an edge-list CSV string (`num_nodes,num_edges` header + `u,v` or weighted `u,v,w` rows) into a `Graph`.
 #[wasm_bindgen(js_name = parseCsrCsv)]
 pub fn js_parse_csr_csv(
     csv: &str,
     directed: Option<bool>,
     sanitize: Option<bool>,
-) -> Result<JsCsrGraph, JsValue> {
+) -> Result<JsGraph, JsValue> {
     let g32 = parse_csr_csv::<f32>(csv, directed.unwrap_or(false), sanitize.unwrap_or(false))
         .map_err(core_err_to_js)?;
-    Ok(JsCsrGraph::from_inner(g32))
+    Ok(JsGraph::from_inner(g32))
 }

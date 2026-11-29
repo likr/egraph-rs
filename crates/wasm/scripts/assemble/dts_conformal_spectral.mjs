@@ -101,11 +101,11 @@ export interface TetherWeightsOptions {
 export const conformalAndSpectralDtsReplacements = [
   [
     /export function smallestSymLaplacianEigenpairsAmg\([^;]+\): EigenResult;/,
-    "export function smallestSymLaplacianEigenpairsAmg(graph: CsrGraph, options?: AmgDavidsonEigenOptions | null): EigenResult;",
+    "export function smallestSymLaplacianEigenpairsAmg(graph: Graph, options?: AmgDavidsonEigenOptions | null): EigenResult;",
   ],
   [
     /export function extract1hopTetherWeights\([^;]+\): Float32Array;/,
-    "export function extract1hopTetherWeights(graph: CsrGraph, probs: SparseProbabilities, options?: TetherWeightsOptions | null): Float32Array;",
+    "export function extract1hopTetherWeights(graph: Graph, probs: SparseProbabilities, options?: TetherWeightsOptions | null): Float32Array;",
   ],
   [
     /(export class PivotMdsReportResult \{[\s\S]*?)layout\(\): any;/,
@@ -113,7 +113,7 @@ export const conformalAndSpectralDtsReplacements = [
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static ortmannSparseStressFromPivots\([^;]+\): SgdSolver;/,
-    "$1static ortmannSparseStressFromPivots(graph: CsrGraph, pivots: Uint32Array | number[], pivotDistancesKn: PivotDistanceArrayLike, options?: OrtmannFromPivotsOptions | null): SgdSolver;",
+    "$1static ortmannSparseStressFromPivots(graph: Graph, pivots: Uint32Array | number[], pivotDistancesKn: PivotDistanceArrayLike, options?: OrtmannFromPivotsOptions | null): SgdSolver;",
   ],
   [
     /(export class IbUmapHubDamping \{[\s\S]*?)static explicit\([^;]+\): IbUmapHubDamping;/,

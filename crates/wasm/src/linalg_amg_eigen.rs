@@ -5,7 +5,7 @@ use egraph::linalg::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::csr_graph::JsCsrGraph;
+use crate::csr_graph::JsGraph;
 use crate::js_convert::{DEFAULT_SEED, core_err_to_js};
 use crate::js_options::{
     check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
@@ -22,7 +22,7 @@ const DEFAULT_AMG_MAX_ITERS: usize = 8;
 /// AMG-PCG-preconditioned block Generalized Davidson with explicit $v_0 = D^{1/2}\mathbf{1}$ deflation.
 #[wasm_bindgen(js_name = smallestSymLaplacianEigenpairsAmg)]
 pub fn js_smallest_sym_laplacian_eigenpairs_amg(
-    graph: &JsCsrGraph,
+    graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsEigenResult, JsValue> {
     let mut n_modes = DEFAULT_N_MODES;
