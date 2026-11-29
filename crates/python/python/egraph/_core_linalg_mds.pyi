@@ -12,6 +12,7 @@ from ._core_types import (
     _DtypeLike,
     _IndexArrayLike,
     _MatrixArrayLike,
+    _WeightArrayLike,
 )
 
 __all__ = [
@@ -165,6 +166,20 @@ class RdMds:
         seed: int = 42,
         degree_normalize: bool = True,
         target_std: float | None = None,
+        dtype: _DtypeLike | None = None,
+    ) -> RdMds: ...
+    @staticmethod
+    def from_eigenpairs(
+        lambdas: _WeightArrayLike,
+        vectors: _MatrixArrayLike,
+        inv_sqrt_deg: _WeightArrayLike | None = None,
+        *,
+        target: TargetKind | None = None,
+        dims: int | None = None,
+        eig_eps: float = 1e-10,
+        degree_normalize: bool = True,
+        target_std: float | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> RdMds: ...
     @property

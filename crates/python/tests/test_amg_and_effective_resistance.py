@@ -383,6 +383,78 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             (ValueError,), lambda: eg.compute_effective_resistances(g_513, exact=True)
         )
 
+    def test_rd_mds_from_eigenpairs_parity_and_validation(self) -> None:
+        grid = _make_grid(4, 5)
+        lams, vecs, inv_d, _ = eg.smallest_sym_laplacian_eigenpairs_amg(
+            grid, 3, seed=42, tol=1e-10
+        )
+
+        # Parity vs RdMds(grid) up to eigenvector sign flips per mode.
+        l_ref = eg.RdMds(grid, target=eg.TargetKind.Layout3d, seed=42).generate().coords()
+        l_eig = (
+            eg.RdMds.from_eigenpairs(lams, vecs, inv_d, target=eg.TargetKind.Layout3d, seed=42)
+            .generate()
+            .coords()
+        )
+        for col in range(3):
+            r = l_ref[:, col]
+            e = l_eig[:, col]
+            diff = min(float(np.max(np.abs(r - e))), float(np.max(np.abs(r + e))))
+            self.assertLess(diff, 1e-5)
+
+        # degree_normalize=False allows inv_sqrt_deg=None and works across float32 & LayoutNd.
+        l_nd = (
+            eg.RdMds.from_eigenpairs(
+                lams,
+                vecs,
+                None,
+                target=eg.TargetKind.LayoutNd,
+                dims=2,
+                degree_normalize=False,
+                target_std=1.0,
+                dtype=eg.Dtype.Float32,
+            )
+            .generate()
+            .coords()
+        )
+        self.assertEqual(l_nd.shape, (grid.num_nodes, 2))
+        self.assertEqual(l_nd.dtype, np.float32)
+        self.assertTrue(np.all(np.isfinite(l_nd)))
+
+        # Boundary n=0 / n=1 without panic.
+        l_empty = (
+            eg.RdMds.from_eigenpairs([0.0, 0.0], np.zeros((0, 2)), [], target=eg.TargetKind.Layout2d)
+            .generate()
+            .coords()
+        )
+        self.assertEqual(l_empty.shape, (0, 2))
+        l_empty0 = (
+            eg.RdMds.from_eigenpairs([], np.zeros((0, 0)), [], target=eg.TargetKind.Layout2d)
+            .generate()
+            .coords()
+        )
+        self.assertEqual(l_empty0.shape, (0, 2))
+
+        # Fail-fast validation at construction time.
+        with self.assertRaises(eg.InvalidInputError):
+            eg.RdMds.from_eigenpairs(lams, vecs, None, degree_normalize=True)
+        with self.assertRaises(eg.DimensionMismatchError):
+            eg.RdMds.from_eigenpairs(lams[:2], vecs, inv_d)
+        with self.assertRaises(eg.DimensionMismatchError):
+            eg.RdMds.from_eigenpairs(lams, vecs, inv_d[:-1])
+        with self.assertRaises(eg.NonFiniteValueError):
+            bad_lams = lams.copy()
+            bad_lams[0] = np.nan
+            eg.RdMds.from_eigenpairs(bad_lams, vecs, inv_d)
+        with self.assertRaises(eg.NonFiniteValueError):
+            bad_inv = inv_d.copy()
+            bad_inv[0] = np.inf
+            eg.RdMds.from_eigenpairs(lams, vecs, bad_inv)
+        with self.assertRaises(eg.InvalidInputError):
+            eg.RdMds.from_eigenpairs(lams, vecs, inv_d, eig_eps=-1.0)
+        with self.assertRaises(eg.InvalidInputError):
+            eg.RdMds.from_eigenpairs(lams, vecs, inv_d, target_std=0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
