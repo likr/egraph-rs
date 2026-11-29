@@ -4,19 +4,18 @@ use egraph::core::{
     RiemannianLayout,
 };
 use egraph::layout::{
-    BackboneConfig, BackboneSolver, DEFAULT_MAX_2HOP_PER_NODE, DefaultForceBackend,
-    DefaultFrBackend, DefaultMaxentBackend, DefaultStressStrategy, DefaultTFdpBackend,
-    DefaultTsNetBackend, DrGraphConfig, DrGraphSolver, ForceAtlas2Config, ForceAtlas2Solver,
-    ForceRepulsion, FrRepulsion, FruchtermanReingoldConfig, FruchtermanReingoldSolver, GemConfig,
-    GemSolver, GraphCneConfig, GraphCneSolver, GripConfig, GripSolver, GroupInABoxConfig,
-    GroupInABoxSolver, GuMapConfig, GuMapSolver, GuMapTarget, IbUmapConfig, IbUmapSolver,
-    KamadaKawaiConfig, KamadaKawaiSolver, LargeVisConfig, LargeVisSolver, LinLogConfig,
-    LinLogRepulsionBackend, LinLogSolver, MaxentRepulsion, MaxentStressConfig, MaxentStressSolver,
-    OrtmannSparseStressConfig, PacmapGraphConfig, PacmapGraphSolver, SelConfig, SelLayoutSolver,
-    SfcConfig, SfcLayout, SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver,
-    SparseBarrierConfig, StressMajorizationConfig, StressMajorizationSolver,
-    StressMajorizationStrategy, TFdpConfig, TFdpRepulsion, TFdpSolver, TsNetConfig, TsNetRepulsion,
-    TsNetSolver, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
+    BackboneConfig, BackboneSolver, DefaultForceBackend, DefaultFrBackend, DefaultMaxentBackend,
+    DefaultStressStrategy, DefaultTFdpBackend, DefaultTsNetBackend, DrGraphConfig, DrGraphSolver,
+    ForceAtlas2Config, ForceAtlas2Solver, ForceRepulsion, FrRepulsion, FruchtermanReingoldConfig,
+    FruchtermanReingoldSolver, GemConfig, GemSolver, GraphCneConfig, GraphCneSolver, GripConfig,
+    GripSolver, GroupInABoxConfig, GroupInABoxSolver, GuMapConfig, GuMapSolver, GuMapTarget,
+    IbUmapConfig, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver, LargeVisConfig,
+    LargeVisSolver, LinLogConfig, LinLogRepulsionBackend, LinLogSolver, MaxentRepulsion,
+    MaxentStressConfig, MaxentStressSolver, OrtmannSparseStressConfig, PacmapGraphConfig,
+    PacmapGraphSolver, SelConfig, SelLayoutSolver, SfcConfig, SfcLayout, SgdScheduleConfig,
+    SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig, StressMajorizationConfig,
+    StressMajorizationSolver, StressMajorizationStrategy, TFdpConfig, TFdpRepulsion, TFdpSolver,
+    TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
 };
 use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
 use egraph::neighborhood::{DogVaradhanConfig, TwoHopSamplingMode};
@@ -150,7 +149,7 @@ where
             let mut solver = TsNetSolver::<L>::from_graph_row_normalized_with_options(
                 graph,
                 0.5,
-                Some(DEFAULT_MAX_2HOP_PER_NODE),
+                Some(IbUmapConfig::default().max_2hop_per_node()),
                 0.0,
                 TwoHopSamplingMode::TwoStepRandomWalk,
                 None,
