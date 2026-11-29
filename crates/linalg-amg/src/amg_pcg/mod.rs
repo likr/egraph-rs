@@ -30,6 +30,7 @@
 mod builder;
 mod config;
 mod hierarchy;
+mod inverse_operator;
 mod operator;
 mod smoother;
 mod solver;
@@ -38,6 +39,7 @@ mod workspace;
 
 pub use builder::AmgPcgSolver;
 pub use config::{AmgPcgBatchResult, AmgPcgConfig, AmgPcgSolveResult};
+pub use inverse_operator::{AmgPcgInverseOperator, smallest_sym_laplacian_eigenpairs_amg};
 pub use workspace::AmgPcgWorkspace;
 
 pub(super) const RESIDUAL_RECOMPUTE_INTERVAL: usize = 50;
@@ -48,3 +50,5 @@ pub(super) const JACOBI_COARSEST_TOL: f64 = 1e-12;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_inverse_eigen;

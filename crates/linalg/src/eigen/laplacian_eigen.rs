@@ -1,7 +1,7 @@
 use egraph_core::{CoreError, CoreResult, CsrGraph, EdgeWeight};
 
 use crate::csr_matrix::symmetric_normalized_laplacian;
-use crate::operator::LinearOperator;
+use crate::operator::{DeflatedOperator, LinearOperator};
 
 use super::jacobi::symmetric_eigen_jacobi;
 use super::lanczos::LanczosEigen;
@@ -141,15 +141,55 @@ pub fn smallest_sym_laplacian_eigenpairs<W: EdgeWeight>(
     smallest_sym_laplacian_eigenpairs_with_config(graph, n_modes, &config)
 }
 
+/// Constructs the unit trivial nullspace eigenvector $v_0 = D^{1/2}\mathbf{1} / \|D^{1/2}\mathbf{1}\|$
+/// of $L_{\mathrm{sym}}$ from `inv_sqrt_deg`, returning `None` when all vertices are isolated
+/// (`inv_sqrt_deg` is all zero).
+pub(super) fn build_trivial_nullspace_unit(inv_sqrt_deg: &[f64]) -> CoreResult<Option<Vec<f64>>> {
+    let mut v0 = Vec::with_capacity(inv_sqrt_deg.len());
+    let mut norm_sq = 0.0_f64;
+    for &inv in inv_sqrt_deg {
+        if !inv.is_finite() {
+            return Err(CoreError::non_finite("inv_sqrt_deg"));
+        }
+        if inv < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "inv_sqrt_deg entries must be >= 0.0, got {inv}"
+            )));
+        }
+        let val = if inv > 0.0 { 1.0 / inv } else { 0.0 };
+        if !val.is_finite() {
+            return Err(CoreError::numerical_breakdown(
+                "1.0 / inv_sqrt_deg overflowed f64 while constructing v0",
+            ));
+        }
+        norm_sq += val * val;
+        v0.push(val);
+    }
+    let norm = norm_sq.sqrt();
+    if norm == 0.0 {
+        return Ok(None);
+    }
+    if !norm.is_finite() {
+        return Err(CoreError::numerical_breakdown(
+            "norm of trivial nullspace vector v0 overflowed f64",
+        ));
+    }
+    let inv_norm = 1.0 / norm;
+    for x in &mut v0 {
+        *x *= inv_norm;
+    }
+    Ok(Some(v0))
+}
+
 /// Computes the smallest `n_modes` nontrivial eigenpairs of $L_{\mathrm{sym}}$ via shift-invert
 /// block thick-restart Lanczos using an externally supplied inverse shifted operator
 /// `inv_shifted_op` representing $(L_{\mathrm{sym}} + \sigma I)^{-1}$ for `shift = sigma > 0`.
 ///
-/// Largest eigenvalues $\mu_i$ of $(L_{\mathrm{sym}} + \sigma I)^{-1}$ map back to the smallest
-/// eigenvalues $\lambda_i = 1 / \mu_i - \sigma$ of $L_{\mathrm{sym}}$, skipping the trivial
-/// $\lambda_0 \approx 0$ mode ($\mu_0 \approx 1/\sigma$). Supplying a preconditioned solver such as
-/// `AmgPcgSolver` via a [`LinearOperator<f64>`] adapter avoids coupling `egraph-linalg` or
-/// `egraph-linalg-mds` to specific linear-solver crates.
+/// Explicitly deflates the known trivial nullspace eigenvector $v_0 = D^{1/2}\mathbf{1}$
+/// reconstructed from `inv_sqrt_deg` so Lanczos searches strictly inside $v_0^\perp$ for
+/// `actual_modes` eigenpairs (without wasting iterations on the dominant $\mu_0 = 1/\sigma$
+/// mode), and uses a compact shift-invert default Krylov subspace `(2 * k + 8).max(24)` when
+/// `lanczos.subspace_dim` is `None`.
 pub fn smallest_eigenpairs_from_inverse_operator<O: LinearOperator<f64> + ?Sized>(
     inv_shifted_op: &mut O,
     inv_sqrt_deg: Vec<f64>,
@@ -176,11 +216,7 @@ pub fn smallest_eigenpairs_from_inverse_operator<O: LinearOperator<f64> + ?Sized
             "smallest_eigenpairs_from_inverse_operator::inv_sqrt_deg",
         ));
     }
-    if inv_sqrt_deg.iter().any(|v| !v.is_finite()) {
-        return Err(CoreError::non_finite(
-            "smallest_eigenpairs_from_inverse_operator::inv_sqrt_deg",
-        ));
-    }
+    let v0_opt = build_trivial_nullspace_unit(&inv_sqrt_deg)?;
     if n <= 1 {
         return Ok(EigenResult {
             lambdas: Vec::new(),
@@ -194,12 +230,23 @@ pub fn smallest_eigenpairs_from_inverse_operator<O: LinearOperator<f64> + ?Sized
     }
 
     let actual_modes = n_modes.min(n - 1);
-    let k_total = actual_modes + 1;
-    let (mu_desc, mu_vecs, iterations) =
-        lanczos.largest_eigenpairs_operator_with_iters(inv_shifted_op, k_total)?;
+    let max_dim = if v0_opt.is_some() { n - 1 } else { n };
+    let compact_subspace = ((2 * actual_modes + 8).max(24)).min(max_dim);
+    let eff_lanczos = if lanczos.subspace_dim.is_some() {
+        lanczos.clone()
+    } else {
+        lanczos.clone().with_subspace_dim(Some(compact_subspace))
+    };
+
+    let (mu_desc, vectors, iterations) = if let Some(ref v0) = v0_opt {
+        let mut deflated = DeflatedOperator::new(inv_shifted_op, v0);
+        eff_lanczos.largest_eigenpairs_operator_deflated(&mut deflated, actual_modes, Some(v0))?
+    } else {
+        eff_lanczos.largest_eigenpairs_operator_deflated(inv_shifted_op, actual_modes, None)?
+    };
 
     let mut lambdas = Vec::with_capacity(actual_modes);
-    for &mu in &mu_desc[1..=actual_modes] {
+    for &mu in &mu_desc {
         if !mu.is_finite() || mu <= 0.0 {
             return Err(CoreError::numerical_breakdown(
                 "inverse operator produced non-positive or non-finite Ritz value",
@@ -212,13 +259,6 @@ pub fn smallest_eigenpairs_from_inverse_operator<O: LinearOperator<f64> + ?Sized
             ));
         }
         lambdas.push(lam);
-    }
-
-    let mut vectors = vec![0.0_f64; n * actual_modes];
-    for row in 0..n {
-        for m in 0..actual_modes {
-            vectors[row * actual_modes + m] = mu_vecs[row * k_total + (1 + m)];
-        }
     }
 
     Ok(EigenResult {

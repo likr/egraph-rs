@@ -1,11 +1,15 @@
-//! Pure-Rust dense symmetric Jacobi eigensolver and SpMV-only block thick-restart Lanczos
-//! with two-pass Modified Gram-Schmidt reorthogonalization.
+//! Pure-Rust dense symmetric Jacobi eigensolver, SpMV-only block thick-restart Lanczos,
+//! and preconditioned block Generalized Davidson with two-pass Modified Gram-Schmidt
+//! reorthogonalization.
 
+mod davidson;
+mod davidson_config;
 mod jacobi;
 mod lanczos;
 mod laplacian_eigen;
 mod subspace;
 
+pub use davidson::{GeneralizedDavidsonEigen, smallest_sym_laplacian_eigenpairs_preconditioned};
 pub use jacobi::symmetric_eigen_jacobi;
 pub use lanczos::LanczosEigen;
 pub use laplacian_eigen::{
@@ -16,3 +20,7 @@ pub use subspace::SubspaceEigen;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_davidson;
+#[cfg(test)]
+mod tests_davidson_validation;

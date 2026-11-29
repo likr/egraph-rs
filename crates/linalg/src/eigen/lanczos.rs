@@ -168,32 +168,66 @@ impl LanczosEigen {
         op: &mut O,
         k: usize,
     ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
-        let n = op.dim();
-        self.validate_params(n, k)?;
+        self.largest_eigenpairs_operator_deflated(op, k, None)
+    }
 
-        let b = if k == 1 || n <= 64 {
+    pub(crate) fn largest_eigenpairs_operator_deflated<O: LinearOperator<f64> + ?Sized>(
+        &self,
+        op: &mut O,
+        k: usize,
+        deflate_unit: Option<&[f64]>,
+    ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
+        let n = op.dim();
+        let max_dim = if let Some(v0) = deflate_unit {
+            if v0.len() != n {
+                return Err(CoreError::dimension_mismatch(
+                    n,
+                    v0.len(),
+                    "LanczosEigen::deflate_unit",
+                ));
+            }
+            n.saturating_sub(1)
+        } else {
+            n
+        };
+        self.validate_params(max_dim, k)?;
+
+        let b = if k == 1 || max_dim <= 64 {
             1
         } else {
-            4.min(n / 8).max(1)
+            4.min(max_dim / 8).max(1)
         };
         let default_m = if b > 1 {
             (4 * k).max(64)
         } else {
             (3 * k).max(48)
         };
-        let mut m_sub = self.subspace_dim.unwrap_or(default_m).max(k + 2 * b).min(n);
-        if m_sub < n && b > 1 {
+        let mut m_sub = self
+            .subspace_dim
+            .unwrap_or(default_m)
+            .max(k + 2 * b)
+            .min(max_dim);
+        if m_sub < max_dim && b > 1 {
             m_sub = (m_sub / b).max(4) * b;
-            m_sub = m_sub.min(n);
+            m_sub = m_sub.min(max_dim);
         }
-        let eff_b = if m_sub == n { 1 } else { b };
+        let eff_b = if m_sub == max_dim { 1 } else { b };
 
-        let mut ws = SubspaceEigen::new(n, m_sub, eff_b);
+        let mut ws = SubspaceEigen::with_deflation(n, m_sub, eff_b, deflate_unit);
         let mut rng = DeterministicRng::from_seed_u64(self.seed);
 
         let mut tmp_vec = vec![0.0_f64; n];
         for c in 0..eff_b {
-            if !fill_random_unit_orthogonal_buf(&ws.q_vecs, c, &[], 0, n, &mut tmp_vec, &mut rng) {
+            if !fill_random_unit_orthogonal_buf(
+                &ws.q_vecs,
+                c,
+                &[],
+                0,
+                deflate_unit,
+                n,
+                &mut tmp_vec,
+                &mut rng,
+            ) {
                 return Err(CoreError::numerical_breakdown(
                     "failed to initialize orthogonal Lanczos starting block",
                 ));
@@ -202,7 +236,7 @@ impl LanczosEigen {
         }
 
         let mut start_j = 0usize;
-        let k_keep = if m_sub < n {
+        let k_keep = if m_sub < max_dim {
             (k + ((m_sub - k) / 3).max(2 * eff_b)).min(m_sub.saturating_sub(2 * eff_b))
         } else {
             k
@@ -219,11 +253,15 @@ impl LanczosEigen {
             let mut effective_m = m_sub;
 
             while j + eff_b <= m_sub {
-                for c in 0..eff_b {
-                    let q_jc = &ws.q_vecs[(j + c) * n..(j + c + 1) * n];
-                    let w_dst = &mut ws.w_block[c * n..(c + 1) * n];
-                    op.apply(q_jc, w_dst)?;
-                    w_orig_norms[c] = norm_slice(w_dst);
+                {
+                    let q_slice = &ws.q_vecs[j * n..(j + eff_b) * n];
+                    let x_cols: Vec<&[f64]> = q_slice.chunks_exact(n).collect();
+                    let mut y_cols: Vec<&mut [f64]> =
+                        ws.w_block[..eff_b * n].chunks_exact_mut(n).collect();
+                    op.apply_block(&x_cols, &mut y_cols)?;
+                }
+                for (c, w_norm) in w_orig_norms.iter_mut().enumerate().take(eff_b) {
+                    *w_norm = norm_slice(&ws.w_block[c * n..(c + 1) * n]);
                 }
 
                 ws.orthogonalize_w_against_q(j, start_j);
@@ -287,7 +325,7 @@ impl LanczosEigen {
             }
 
             if all_converged
-                || effective_m == n
+                || effective_m == max_dim
                 || effective_m < k_keep + eff_b
                 || iter + 1 == self.max_iters
             {

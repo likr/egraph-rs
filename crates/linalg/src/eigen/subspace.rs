@@ -19,11 +19,13 @@ pub(super) fn norm_slice(a: &[f64]) -> f64 {
     dot_slice(a, a).sqrt()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_random_unit_orthogonal_buf(
     basis: &[f64],
     num_existing: usize,
     extra_basis: &[f64],
     num_extra: usize,
+    deflate_unit: Option<&[f64]>,
     n: usize,
     dst: &mut [f64],
     rng: &mut DeterministicRng,
@@ -41,6 +43,12 @@ pub(super) fn fill_random_unit_orthogonal_buf(
         }
 
         for _pass in 0..2 {
+            if let Some(v0) = deflate_unit {
+                let d = dot_slice(v0, dst);
+                for (w, &qv) in dst.iter_mut().zip(v0.iter()) {
+                    *w -= d * qv;
+                }
+            }
             for prev in 0..num_existing {
                 let q = &basis[prev * n..(prev + 1) * n];
                 let d = dot_slice(q, dst);
@@ -76,6 +84,7 @@ pub struct SubspaceEigen {
     dim: usize,
     m_sub: usize,
     block_size: usize,
+    deflate: Option<Vec<f64>>,
     pub(super) q_vecs: Vec<f64>,
     pub(super) b_mat: Vec<f64>,
     pub(super) w_block: Vec<f64>,
@@ -87,10 +96,20 @@ impl SubspaceEigen {
     /// Allocates a subspace workspace for `dim`-dimensional vectors, Krylov capacity `m_sub`,
     /// and block width `block_size`.
     pub fn new(dim: usize, m_sub: usize, block_size: usize) -> Self {
+        Self::with_deflation(dim, m_sub, block_size, None)
+    }
+
+    pub(super) fn with_deflation(
+        dim: usize,
+        m_sub: usize,
+        block_size: usize,
+        deflate_unit: Option<&[f64]>,
+    ) -> Self {
         Self {
             dim,
             m_sub,
             block_size,
+            deflate: deflate_unit.map(|v| v.to_vec()),
             q_vecs: vec![0.0; (m_sub + block_size) * dim],
             b_mat: vec![0.0; m_sub * m_sub],
             w_block: vec![0.0; block_size * dim],
@@ -108,6 +127,15 @@ impl SubspaceEigen {
         let mut prev_coupling = vec![0.0_f64; b * b];
 
         for pass in 0..2 {
+            if let Some(ref v0) = self.deflate {
+                for c in 0..b {
+                    let w_c = &mut self.w_block[c * n..(c + 1) * n];
+                    let h = dot_slice(v0, w_c);
+                    for (wv, &qv) in w_c.iter_mut().zip(v0.iter()) {
+                        *wv -= h * qv;
+                    }
+                }
+            }
             for i in 0..num_q {
                 let q_i = &self.q_vecs[i * n..(i + 1) * n];
                 for c in 0..b {
@@ -173,7 +201,13 @@ impl SubspaceEigen {
                     }
                 }
             }
-            // Also sweep any residual overlap against Q[0..num_q].
+            // Also sweep any residual overlap against deflated direction and Q[0..num_q].
+            if let Some(ref v0) = self.deflate {
+                let h = dot_slice(v0, w_c);
+                for (wv, &qv) in w_c.iter_mut().zip(v0.iter()) {
+                    *wv -= h * qv;
+                }
+            }
             for i in 0..num_q {
                 let q_i = &self.q_vecs[i * n..(i + 1) * n];
                 let h = dot_slice(q_i, w_c);
@@ -194,7 +228,16 @@ impl SubspaceEigen {
                 // Invariant subspace reached on column c: keep R[c, c] = 0 and inject a fresh
                 // orthogonal direction so degenerate eigenspaces remain spanned.
                 self.r_block[c * b + c] = 0.0;
-                if fill_random_unit_orthogonal_buf(&self.q_vecs, num_q, left_dst, c, n, w_c, rng) {
+                if fill_random_unit_orthogonal_buf(
+                    &self.q_vecs,
+                    num_q,
+                    left_dst,
+                    c,
+                    self.deflate.as_deref(),
+                    n,
+                    w_c,
+                    rng,
+                ) {
                     rank_ok += 1;
                 } else {
                     return rank_ok;
@@ -233,6 +276,13 @@ impl SubspaceEigen {
 
         for r in 0..k_keep {
             for _pass in 0..2 {
+                if let Some(ref v0) = self.deflate {
+                    let r_off = r * n;
+                    let dot = dot_slice(v0, &self.q_vecs[r_off..r_off + n]);
+                    for k in 0..n {
+                        self.q_vecs[r_off + k] -= dot * v0[k];
+                    }
+                }
                 for prev in 0..r {
                     let mut dot = 0.0_f64;
                     for k in 0..n {
@@ -254,13 +304,19 @@ impl SubspaceEigen {
         }
 
         // Move Q_next (effective_m .. effective_m + b) into slots k_keep .. k_keep + b and
-        // preserve strict orthogonality against Q[0..k_keep].
+        // preserve strict orthogonality against deflated direction and Q[0..k_keep].
         let (left, right) = self.q_vecs.split_at_mut(effective_m * n);
         left[k_keep * n..(k_keep + b) * n].copy_from_slice(&right[..b * n]);
         let mut col_ok = vec![false; b];
         for (c, ok) in col_ok.iter_mut().enumerate() {
             let col_off = (k_keep + c) * n;
             for _pass in 0..2 {
+                if let Some(ref v0) = self.deflate {
+                    let dot = dot_slice(v0, &self.q_vecs[col_off..col_off + n]);
+                    for k in 0..n {
+                        self.q_vecs[col_off + k] -= dot * v0[k];
+                    }
+                }
                 for prev in 0..(k_keep + c) {
                     let mut dot = 0.0_f64;
                     for k in 0..n {
@@ -308,6 +364,7 @@ impl SubspaceEigen {
                     k_keep + c,
                     &[],
                     0,
+                    self.deflate.as_deref(),
                     n,
                     &mut tmp,
                     rng,
