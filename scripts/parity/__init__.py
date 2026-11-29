@@ -27,6 +27,9 @@ from parity.xtarget_clustering_and_manifolds import (
 from parity.xtarget_community_and_backbone_solvers import (
     run_cross_target_community_backbone_parity,
 )
+from parity.xtarget_conformal_and_spectral import (
+    run_cross_target_conformal_and_spectral_parity,
+)
 from parity.xtarget_core_dataset_manifold import (
     run_cross_target_core_dataset_manifold_parity,
 )
@@ -127,6 +130,7 @@ def run_all_suites(
             results.extend(run_cross_target_manifold_engines_crossings_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_rn_tsnet_declutter_dijkstra_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_layout3d_generators_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_conformal_and_spectral_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_error_contracts_parity(eg_mod, wasm_pkg))
 
     return results

@@ -1,0 +1,261 @@
+"""Cross-target Python <-> WASM parity checks for conformal TsNet, IbUmap hub damping, AMG Davidson, and integer pivot builders."""
+
+from __future__ import annotations
+
+import pathlib
+import time
+from typing import Any
+
+from parity.common import (
+    check_array_close,
+    make_grid_star_graph_spec,
+    resolve_wasm_entries,
+    run_node_json,
+)
+
+
+def run_cross_target_conformal_and_spectral_parity(
+    eg: Any, wasm_pkg: pathlib.Path
+) -> list[dict[str, Any]]:
+    """Verify Python <-> WASM parity across all conformal TsNet, IbUmap damping, AMG Davidson, and pivot APIs."""
+    import numpy as np
+
+    if not hasattr(eg, "smallest_sym_laplacian_eigenpairs_amg"):
+        return []
+    if resolve_wasm_entries(wasm_pkg) is None:
+        return []
+
+    t0 = time.perf_counter()
+    n, edges = make_grid_star_graph_spec()
+    g = eg.CsrGraph.from_edges(n, edges, directed=False, sanitize=True)
+
+    pivots = [0, 7, 27, 56, 63, 64]
+    dist_f64 = np.full((len(pivots), n), np.inf, dtype=np.float64)
+    for k, p in enumerate(pivots):
+        dist_f64[k, :] = eg.bfs_single_source(g, p)
+    dist_u16 = np.where(np.isfinite(dist_f64), dist_f64, np.iinfo(np.uint16).max).astype(np.uint16)
+
+    # 1. PivotMds.from_pivot_distances (u16) + PivotMdsReport
+    pmds_layout_py, pmds_rep_py = eg.PivotMds.from_pivot_distances(
+        dist_u16, target_std=1.0, seed=42, dtype=eg.Dtype.Float32
+    ).generate_with_report()
+    pmds_coords_py = pmds_layout_py.coords(copy=True).ravel()
+
+    # 2. SgdSolver.ortmann_sparse_stress_from_pivots (u16)
+    init_l2 = eg.Layout2d.init(n, seed=7, dtype=eg.Dtype.Float32)
+    ort_py = eg.SgdSolver.ortmann_sparse_stress_from_pivots(
+        g, pivots, dist_u16, iterations=12, seed=11, dtype=eg.Dtype.Float32
+    )
+    ort_l_py = init_l2.copy()
+    ort_py.run(ort_l_py)
+    ort_coords_py = ort_l_py.coords(copy=True).ravel()
+
+    # 3. AMG-PCG Generalized Davidson Laplacian eigensolver
+    amg_lams_py, _amg_vecs_py, amg_inv_d_py, amg_dense_py = (
+        eg.smallest_sym_laplacian_eigenpairs_amg(
+            g, 4, shift=1e-4, tol=1e-4, max_iterations=40, seed=42
+        )
+    )
+
+    # 4. IbUmap hub damping + hub_eta
+    probs = eg.graph_12hop_row_normalized_probabilities(g, max_2hop_per_node=16)
+    umap_py = eg.IbUmapSolver.from_fuzzy_set(
+        probs,
+        backend=eg.FieldRepulsionBackend.Exact,
+        iterations=6,
+        hub_damping_mode=eg.IbUmapHubDamping.median_row_sum(),
+        normalize_attraction_by_median_row_sum=True,
+        repulsive_eps=0.1,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    umap_eta_py = umap_py.hub_eta
+    umap_l_py = init_l2.copy()
+    umap_py.run(umap_l_py)
+    umap_coords_py = umap_l_py.coords(copy=True).ravel()
+
+    # 5. Conformal TsNet (extract_1hop_tether_weights + UnifiedMetricAnchor + ScreenedCauchy & GeneralizedCauchy)
+    tether_py = eg.extract_1hop_tether_weights(g, probs, degree_exponent=2.0)
+    anchor_py = eg.UnifiedMetricAnchor.from_hop_pivots(
+        n,
+        pivots,
+        dist_u16,
+        num_anchor_pivots=5,
+        weighting=eg.MetricAnchorWeighting.relative_long_range_gated(0.25, 2.0),
+        soft_eps=1e-4,
+    )
+    stage_py = eg.TsNetStage(
+        6,
+        exaggeration=2.0,
+        lambda_kl=1.0,
+        lambda_c=0.0,
+        lambda_metric=0.25,
+        coercive_1hop=0.5,
+        spring_1hop=0.1,
+        spring_deadzone=0.2,
+    )
+    ts_screened_py = eg.TsNetSolver.from_probabilities_with_conformal(
+        probs,
+        [stage_py],
+        edge_tether=tether_py,
+        metric_anchor=anchor_py,
+        repulsion_kernel=eg.FieldRepulsionKernel.screened_cauchy(0.35, min_screen=2.0),
+        final_lr_floor=0.25,
+        alpha_update_interval=2,
+        backend=eg.TsNetBackend.LinearFft,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    ts_scr_l_py = init_l2.copy()
+    ts_screened_py.run(ts_scr_l_py)
+    ts_scr_coords_py = ts_scr_l_py.coords(copy=True).ravel()
+
+    ts_gamma_py = eg.TsNetSolver.from_probabilities_with_conformal(
+        probs,
+        [stage_py],
+        edge_tether=tether_py,
+        metric_anchor=anchor_py,
+        repulsion_kernel=eg.FieldRepulsionKernel.generalized_cauchy(1.5),
+        final_lr_floor=0.25,
+        alpha_update_interval=2,
+        backend=eg.TsNetBackend.LinearFft,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    ts_gam_l_py = init_l2.copy()
+    ts_gamma_py.run(ts_gam_l_py)
+    ts_gam_coords_py = ts_gam_l_py.coords(copy=True).ravel()
+
+    spec_payload = {
+        "n": n,
+        "edges": [int(v) for edge in edges for v in edge],
+        "pivots": pivots,
+        "dist_u16": [int(v) for v in dist_u16.ravel()],
+        "init_coords": [float(v) for v in init_l2.coords(copy=True).ravel()],
+    }
+
+    node_body = """
+const g = mod.CsrGraph.fromEdgeList(spec.n, new Uint32Array(spec.edges));
+const pivots = new Uint32Array(spec.pivots);
+const distU16 = new Uint16Array(spec.dist_u16);
+const initL = mod.Layout2d.fromCoords(new Float32Array(spec.init_coords));
+
+const pmRes = mod.PivotMds.fromPivotDistances(distU16, spec.n, pivots.length, {
+  targetStd: 1.0,
+  seed: 42,
+}).generateWithReport();
+const pmCoords = Array.from(pmRes.layout().coordsView());
+const pmRep = pmRes.report();
+
+const ort = mod.SgdSolver.ortmannSparseStressFromPivots(g, pivots, distU16, {
+  iterations: 12,
+  seed: 11,
+});
+const ortL = initL.copy();
+ort.run(ortL);
+
+const eig = mod.smallestSymLaplacianEigenpairsAmg(g, {
+  nModes: 4,
+  shift: 1e-4,
+  tol: 1e-4,
+  maxIterations: 40,
+  seed: 42,
+});
+
+const probs = mod.graph12hopRowNormalizedProbabilities(g, { max2hopPerNode: 16 });
+const umap = mod.IbUmapSolver.fromFuzzySet(probs, {
+  backend: mod.FieldRepulsionBackend.Exact,
+  iterations: 6,
+  hubDampingMode: mod.IbUmapHubDamping.medianRowSum(),
+  normalizeAttractionByMedianRowSum: true,
+  repulsiveEps: 0.1,
+  seed: 42,
+});
+const umapL = initL.copy();
+umap.run(umapL);
+
+const tether = mod.extract1hopTetherWeights(g, probs, { degreeExponent: 2.0 });
+const anchor = mod.UnifiedMetricAnchor.fromHopPivots(spec.n, pivots, distU16, {
+  numAnchorPivots: 5,
+  weighting: mod.MetricAnchorWeighting.relativeLongRangeGated(0.25, 2.0),
+  softEps: 1e-4,
+});
+const stage = new mod.TsNetStage(6, {
+  exaggeration: 2.0,
+  lambdaKl: 1.0,
+  lambdaC: 0.0,
+  lambdaMetric: 0.25,
+  coercive1hop: 0.5,
+  spring1hop: 0.1,
+  springDeadzone: 0.2,
+});
+const tsScr = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tether, anchor, {
+  backend: mod.TsNetBackend.LinearFft,
+  repulsionKernel: mod.FieldRepulsionKernel.screenedCauchy(0.35, 2.0),
+  finalLrFloor: 0.25,
+  alphaUpdateInterval: 2,
+  seed: 42,
+});
+const tsScrL = initL.copy();
+tsScr.run(tsScrL);
+
+const tsGam = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tether, anchor, {
+  backend: mod.TsNetBackend.LinearFft,
+  repulsionKernel: mod.FieldRepulsionKernel.generalizedCauchy(1.5),
+  finalLrFloor: 0.25,
+  alphaUpdateInterval: 2,
+  seed: 42,
+});
+const tsGamL = initL.copy();
+tsGam.run(tsGamL);
+
+console.log(JSON.stringify({
+  pm_coords: pmCoords,
+  pm_eigs: Array.from(pmRep.eigenvalues()),
+  pm_emb2d: pmRep.embeddability2d,
+  pm_evr2: pmRep.explainedVarianceRatio(2),
+  ort_coords: Array.from(ortL.coordsView()),
+  amg_lams: Array.from(eig.lambdas()),
+  amg_inv_d: Array.from(eig.invSqrtDeg()),
+  amg_dense: eig.usedDenseFallback,
+  umap_eta: Array.from(umap.hubEta()),
+  umap_coords: Array.from(umapL.coordsView()),
+  tether: Array.from(tether),
+  anchor_weights: Array.from(anchor.weights()),
+  anchor_active_frac: anchor.activeFraction,
+  anchor_sum_wd2: anchor.sumWd2,
+  ts_scr_coords: Array.from(tsScrL.coordsView()),
+  ts_gam_coords: Array.from(tsGamL.coordsView()),
+}));
+"""
+
+    wasm_data = run_node_json(wasm_pkg, node_body, spec_payload)
+
+    check_array_close("xtarget.pmds_from_pivots.coords", pmds_coords_py, wasm_data["pm_coords"], tol=1e-4)
+    check_array_close("xtarget.pmds_from_pivots.eigs", pmds_rep_py.eigenvalues, wasm_data["pm_eigs"], tol=1e-9)
+    assert abs(float(pmds_rep_py.embeddability_2d) - float(wasm_data["pm_emb2d"])) < 1e-12
+    assert abs(float(pmds_rep_py.explained_variance_ratio(2)) - float(wasm_data["pm_evr2"])) < 1e-12
+
+    check_array_close("xtarget.ortmann_from_pivots.coords", ort_coords_py, wasm_data["ort_coords"], tol=1e-4)
+
+    check_array_close("xtarget.amg_davidson.lambdas", amg_lams_py, wasm_data["amg_lams"], tol=1e-6)
+    check_array_close("xtarget.amg_davidson.inv_sqrt_deg", amg_inv_d_py, wasm_data["amg_inv_d"], tol=1e-12)
+    assert bool(amg_dense_py) == bool(wasm_data["amg_dense"])
+
+    check_array_close("xtarget.ib_umap.hub_eta", umap_eta_py, wasm_data["umap_eta"], tol=1e-12)
+    check_array_close("xtarget.ib_umap.coords", umap_coords_py, wasm_data["umap_coords"], tol=1e-3)
+
+    check_array_close("xtarget.conformal.tether", tether_py, wasm_data["tether"], tol=1e-6)
+    check_array_close("xtarget.conformal.anchor_weights", anchor_py.weights, wasm_data["anchor_weights"], tol=1e-6)
+    assert abs(float(anchor_py.active_fraction) - float(wasm_data["anchor_active_frac"])) < 1e-12
+    assert abs(float(anchor_py.sum_wd2) - float(wasm_data["anchor_sum_wd2"])) < 1e-9
+    check_array_close("xtarget.conformal.ts_screened", ts_scr_coords_py, wasm_data["ts_scr_coords"], tol=1e-3)
+    check_array_close("xtarget.conformal.ts_gamma", ts_gam_coords_py, wasm_data["ts_gam_coords"], tol=1e-3)
+
+    return [
+        {
+            "case": "cross_target_conformal_and_spectral_py_vs_wasm",
+            "status": "pass",
+            "elapsed_sec": time.perf_counter() - t0,
+        }
+    ]
