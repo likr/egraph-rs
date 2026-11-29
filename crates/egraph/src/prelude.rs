@@ -20,8 +20,9 @@ pub use egraph_edge_routing::{FdebConfig, FdebSolver};
 #[cfg(feature = "linalg")]
 #[cfg_attr(docsrs, doc(cfg(feature = "linalg")))]
 pub use crate::linalg::{
-    AmgPcgConfig, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral,
-    KorenSpectralConfig, LinearOperator, PivotMds, PivotMdsConfig, RdMds, RdMdsConfig,
+    AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig,
+    GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig, LinearOperator,
+    PivotMds, PivotMdsConfig, PivotMdsReport, RdMds, RdMdsConfig,
 };
 
 #[cfg(feature = "neighborhood")]
@@ -40,18 +41,19 @@ pub use egraph_clustering::{
 pub use crate::layout::{
     Auto2d, Auto3d, CoarseBackbone, CoarseBackboneConfig, ConstraintProjector, DefaultForceBackend,
     DefaultIbUmapBackend, DefaultStressStrategy, DefaultTFdpBackend, DefaultTsNetBackend,
-    DrGraphConfig, DrGraphSolver, EuclideanPcg, FitFft, ForceAtlas2Config, ForceAtlas2Solver,
-    ForceBackend, ForceRepulsion, GeodesicGradient, GraphCneConfig, GraphCneSolver, GuMapConfig,
-    GuMapSolver, IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapRepulsion, IbUmapSolver,
-    KamadaKawaiConfig, KamadaKawaiSolver, LargeVisConfig, LargeVisSolver, LinearFft,
-    PacmapGraphConfig, PacmapGraphSolver, PrismConfig, PrismOverlapRemoval, ScreenedPoissonRefiner,
+    DrGraphConfig, DrGraphSolver, EuclideanPcg, FieldRepulsionKernel, FitFft, ForceAtlas2Config,
+    ForceAtlas2Solver, ForceBackend, ForceRepulsion, GeodesicGradient, GraphCneConfig,
+    GraphCneSolver, GuMapConfig, GuMapSolver, IbFft, IbUmapBackend2d, IbUmapConfig,
+    IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver,
+    LargeVisConfig, LargeVisSolver, LinearFft, MetricAnchorWeighting, PacmapGraphConfig,
+    PacmapGraphSolver, PrismConfig, PrismOverlapRemoval, ScreenedPoissonRefiner,
     ScreenedPoissonRefinerConfig, SeparationConstraint, Sgd2Config, Sgd2Solver, SgdPairBuffer,
     SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig,
     SpatialIntruderRefiner, SpatialRefinerConfig, StressMajorizationConfig,
     StressMajorizationSolver, StressMajorizationStrategy, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
     TFdpRepulsion, TFdpSolver, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetRepulsion,
-    TsNetSolver, TsNetStage, TwinDeclutterConfig, TwinDeclutterer, YifanHuConfig, YifanHuRepulsion,
-    YifanHuSolver, pacmap_graph_with_backbone,
+    TsNetSolver, TsNetStage, TwinDeclutterConfig, TwinDeclutterer, UnifiedMetricAnchor,
+    YifanHuConfig, YifanHuRepulsion, YifanHuSolver, pacmap_graph_with_backbone,
 };
 
 #[cfg(all(feature = "layout", feature = "baselines"))]

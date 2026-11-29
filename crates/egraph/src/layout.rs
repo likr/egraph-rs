@@ -52,7 +52,7 @@
 //! let _solver = TsNetSolver::<Layout3d<f64>, FitFft>::new(&g, TsNetConfig::pure_2hop());
 //! ```
 
-use egraph_core::{CoreResult, CsrGraph, Layout2d, LayoutGenerator, Scalar};
+use egraph_core::{CoreResult, CsrGraph, EdgeWeight, Layout2d, LayoutGenerator, Scalar};
 
 /// Composite multi-solver layout baselines (`BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`).
 pub use egraph_layout_composite as composite;
@@ -120,10 +120,13 @@ pub use egraph_layout_multilevel::{GripConfig, GripSolver, SfcConfig, SfcCurveKi
 pub use egraph_layout_neighbor::{
     Auto2d, Auto3d, DEFAULT_AUTO_EXACT_THRESHOLD, DEFAULT_IB_UMAP_REPULSIVE_EPS,
     DEFAULT_MAX_2HOP_PER_NODE, DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend,
-    FieldFftStats, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft, IbUmapBackend2d,
-    IbUmapConfig, IbUmapRepulsion, IbUmapSolver, LinearFft, RhoSchedule, TFdpBackend2d,
-    TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver, TsNetBackend2d, TsNetBackend3d,
-    TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage,
+    FieldFftStats, FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
+    IbUmapAttractionParams, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion,
+    IbUmapSolver, IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule,
+    TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver,
+    TFdpUpdateParams, TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
+    TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor,
+    compute_median_row_sum_hub_eta, extract_1hop_tether_weights, median_positive_row_sum,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
@@ -157,7 +160,7 @@ pub use egraph_layout_stress::{
 /// Validates `pacmap_cfg`, `backbone_cfg`, and graph weights before generating the coarse
 /// backbone layout and building the `PaCMAP-Graph` tier pairs.
 #[allow(clippy::type_complexity)]
-pub fn pacmap_graph_with_backbone<S: Scalar, W: Scalar>(
+pub fn pacmap_graph_with_backbone<S: Scalar, W: EdgeWeight>(
     graph: &CsrGraph<W>,
     pacmap_cfg: PacmapGraphConfig,
     backbone_cfg: &CoarseBackboneConfig,
