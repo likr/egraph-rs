@@ -209,9 +209,9 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
 
     /// Optional hook overriding the built-in metric skeleton anchor force evaluation.
     ///
-    /// Returning `Ok(None)` delegates to [`UnifiedMetricAnchor`].
-    /// Returning `Ok(Some(()))` indicates `met_forces` (row-major `layout.len() * tangent_dim`)
-    /// has been populated; returning `Err(e)` fails the step immediately without fallback.
+    /// Returning `None` delegates to [`UnifiedMetricAnchor`].
+    /// Returning `Some(Ok(()))` indicates `met_forces` (row-major `layout.len() * tangent_dim`)
+    /// has been populated; returning `Some(Err(e))` fails the step immediately without fallback.
     #[inline]
     fn try_compute_metric_anchor(
         &self,
@@ -219,8 +219,8 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         _layout: &L,
         _params: &TsNetMetricAnchorParams<'_>,
         _met_forces: &mut [f64],
-    ) -> CoreResult<Option<()>> {
-        Ok(None)
+    ) -> Option<CoreResult<()>> {
+        None
     }
 
     /// Returns telemetry counters from the most recent FFT field evaluation, if applicable.

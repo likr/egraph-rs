@@ -285,10 +285,10 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
         }
         if let Some(ref anc) = core.metric_anchor {
             let met_params = TsNetCore::metric_anchor_params(anc, false);
-            if backend
-                .try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)?
-                .is_some()
+            if let Some(res) =
+                backend.try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)
             {
+                res?;
                 if ws.met.iter().any(|v| !v.is_finite()) {
                     return Err(CoreError::non_finite(
                         "TsNetRepulsion::try_compute_metric_anchor::met_forces",
