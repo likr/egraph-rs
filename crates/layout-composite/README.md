@@ -2,7 +2,7 @@
 
 Single-threaded composite multi-solver graph layout algorithms for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-composite` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::composite::...;`).
+> **Recommended Entry Point**: `egraph-layout-composite` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.1`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::composite::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides composite multi-stage graph layout algorithms behind the opt-in `baseli
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-composite@6.0.0-beta.5 --features baselines
+cargo add egraph-layout-composite@6.0.0-rc.1 --features baselines
 ```
 
 ## Feature Flags

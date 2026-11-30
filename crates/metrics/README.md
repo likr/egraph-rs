@@ -2,7 +2,7 @@
 
 Unified single-threaded graph layout evaluation metrics dispatcher for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-metrics` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::metrics::...;`).
+> **Recommended Entry Point**: `egraph-metrics` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.1`) and import items via `use egraph::prelude::*;` (or `use egraph::metrics::...;`).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Re-exports all geometric and cluster evaluation metrics alongside the target-sel
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-metrics@6.0.0-beta.5
+cargo add egraph-metrics@6.0.0-rc.1
 ```
 
 ## Feature Flags

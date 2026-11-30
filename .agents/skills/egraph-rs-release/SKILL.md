@@ -22,7 +22,7 @@ Update every file below atomically when bumping `X.Y.Z-alpha.N` / `X.Y.Z-beta.N`
 7. **Root `package-lock.json` (`packages["crates/wasm"].version` AND `packages["examples/web"].version`)** — npm workspace lockfile at repository root; keep aligned with `crates/wasm/package.json` and `examples/web/package.json`.
 8. `CHANGELOG.md` (Keep a Changelog section matching the release version and date)
 9. `README.md` (header, Python Quick Start version/pip pin, Rust Quick Start `cargo add egraph-rs@...`)
-10. `crates/egraph/README.md` (`egraph-rs = "<version>"` Quick Start snippet)
+10. `crates/egraph/README.md` (`egraph-rs = "<version>"` Quick Start snippet) AND all 23 publishable subcrate READMEs (`crates/*/README.md`: `cargo add egraph-rs@<version>` and `cargo add egraph-<name>@<version>`)
 11. `crates/python/README.md` (`Version:` header and `pip install` examples)
 12. `crates/python/docs/source/getting_started/installation.rst` (`pip install` version pins)
 13. `crates/python/docs/source/getting_started/migration_v6.rst` (version mention)

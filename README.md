@@ -1,6 +1,6 @@
 # egraph
 
-A fast, strictly single-threaded pure-CPU graph drawing and layout library for **Native Rust** (`egraph-rs`), **Python** (`abi3-py310`), **WebAssembly/TypeScript** (pure ESM), and the **`egraph` CLI** (`6.0.0-beta.5`).
+A fast, strictly single-threaded pure-CPU graph drawing and layout library for **Native Rust** (`egraph-rs`), **Python** (`abi3-py310`), **WebAssembly/TypeScript** (pure ESM), and the **`egraph` CLI** (`6.0.0-rc.1`).
 
 ## Choosing an Algorithm
 
@@ -24,10 +24,10 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 
 ## Quick Start (Rust / crates.io)
 
-**Package: `egraph-rs` (`6.0.0-beta.5`, library crate `egraph`)**
+**Package: `egraph-rs` (`6.0.0-rc.1`, library crate `egraph`)**
 
 ```bash
-cargo add egraph-rs@6.0.0-beta.5
+cargo add egraph-rs@6.0.0-rc.1
 ```
 
 ```rust
@@ -72,10 +72,10 @@ See [crates/egraph/README.md](crates/egraph/README.md) for Rust feature flags an
 
 ## Quick Start (Python)
 
-**Version: `6.0.0-beta.5` (`6.0.0b5`)**
+**Version: `6.0.0-rc.1` (`6.0.0rc1`)**
 
 ```bash
-pip install --pre "egraph[interop,viz]==6.0.0b5"
+pip install --pre "egraph[interop,viz]==6.0.0rc1"
 ```
 
 ```python

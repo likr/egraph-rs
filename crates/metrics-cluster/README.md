@@ -2,7 +2,7 @@
 
 Single-threaded cluster-area faithfulness, community, and clustering baseline metrics for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-metrics-cluster` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::metrics::...;`).
+> **Recommended Entry Point**: `egraph-metrics-cluster` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.1`) and import items via `use egraph::prelude::*;` (or `use egraph::metrics::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides cluster-level layout evaluation metrics across Euclidean and non-Euclid
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-metrics-cluster@6.0.0-beta.5
+cargo add egraph-metrics-cluster@6.0.0-rc.1
 ```
 
 ## Feature Flags

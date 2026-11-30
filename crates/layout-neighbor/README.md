@@ -2,7 +2,7 @@
 
 Neighborhood-preserving `tsNET`, `GuMap`, `t-FDP`, and `ibUMAP` graph layout solvers for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-neighbor` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-beta.5`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::neighbor::...;`).
+> **Recommended Entry Point**: `egraph-layout-neighbor` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.1`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::neighbor::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides strictly single-threaded, cooperative `IterativeSolver` implementations
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-neighbor@6.0.0-beta.5
+cargo add egraph-layout-neighbor@6.0.0-rc.1
 ```
 
 ## Links

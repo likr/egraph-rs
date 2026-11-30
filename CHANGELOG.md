@@ -5,6 +5,32 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-rc.1] - 2026-11-30
+
+### Added
+
+- **Cross-Target `RdMds.from_eigenpairs` / `RdMds.fromEigenpairs` & `FieldFftStats` Parity (`egraph-python`, `egraph-wasm`)**:
+  - Exposed `RdMds.from_eigenpairs` in Python (`crates/python`) and `RdMds.fromEigenpairs` + `RdMds.generate(graph?)` in WebAssembly/TypeScript (`crates/wasm`) alongside `RdMdsFromEigenpairsOptions`, matching Rust `RdMds::from_eigenpairs`.
+  - Exported `FieldFftStats` and `lastFftStats()` on `TFdpSolver` and `IbUmapSolver` in WebAssembly/TypeScript (`crates/wasm`), matching Rust and Python.
+- **Sparse Metric Anchor Hook (`egraph-layout-neighbor`, `egraph-rs`)**:
+  - Added `TsNetMetricAnchorParams` (`#[non_exhaustive]`) and `TsNetRepulsion::try_compute_metric_anchor` returning `Option<CoreResult<()>>` (consistent with `try_compute_attraction` and `try_apply_update`) for external surface/manifold anchor overrides.
+
+### Changed
+
+- **Spatial FFT, IB-FFT, Metric Anchor & Ortmann SGD Performance (`egraph-spatial-fft`, `egraph-layout-neighbor`, `egraph-layout-sgd`)**:
+  - Upgraded `Fft2dWorkspace` to Radix-4/2 Cooley-Tukey FFTs with precomputed bit-reversal swaps, tiled column transforms, and pruned 2D transforms; added `G_dual` dual-cell CSR particle binning in `IbFft2d` and fused `FitField2d` gather-scatter kernels.
+  - Added internal `ActiveAnchorCsr` sparse active-entry indexing to `UnifiedMetricAnchor` for active-only anchor force evaluation.
+  - Streamed `OrtmannSparseProblem` / `SgdSolver::ortmann_sparse_stress*` pairs directly into `PairStorage` via `ProblemPairSink`, eliminating intermediate pair-vector allocations.
+- **SemVer Config Encapsulation (`egraph-spatial-trees`, `egraph-linalg`, `egraph-layout-constraints`)**:
+  - Privatized configurable fields and added `#[non_exhaustive]` on `ArenaQuadtree2d`, `ArenaOctree3d`, `DynamicKdTree`, `StaticKdTree`, `ChebyshevWorkspace`, and `ConstraintProjector`, standardizing on validated `with_*` builders, `set_* -> CoreResult<()>` setters, and getters (while keeping `Complex64`/`Complex32` value fields public).
+- **Removed Python `IbUmapSolver.current_rho` Dummy Getter (`egraph-python`)**:
+  - Removed the obsolete constant-`1.0` `IbUmapSolver.current_rho` property and `.pyi` stub entry, aligning Python with Rust and WebAssembly (`TFdpSolver.current_rho` remains unchanged).
+
+### Fixed
+
+- **Release Workflow Classifier & Conditional `--pre` Validation (`.github/workflows/release.yml`, `scripts/packaging_checks.py`)**:
+  - Enforced strict `Development Status` classifier checks across `alpha` (`3 - Alpha`), `beta`/`rc` (`4 - Beta`), and GA (`5 - Production/Stable`) tags in both `release.yml` and `scripts/packaging_checks.py`, and gated `--pre` in GitHub Release PyPI instructions on `is_prerelease == 'true'`.
+
 ## [6.0.0-beta.5] - 2026-11-29
 
 ### Added

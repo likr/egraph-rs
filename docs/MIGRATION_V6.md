@@ -22,6 +22,19 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
+## Upgrading from `v6.0.0-beta.5` to `v6.0.0-rc.1`
+
+1. **Privatized Stateful Config Fields (Rust)**:
+   - `ArenaQuadtree2d`, `ArenaOctree3d`, `DynamicKdTree`, `StaticKdTree`, `ChebyshevWorkspace`, and `ConstraintProjector` now mark configuration fields private and carry `#[non_exhaustive]`; use `.with_*()` builders, `.set_*()?` setters, and getter methods instead of direct struct field access.
+2. **`TsNetRepulsion::try_compute_metric_anchor` Return Type (Rust)**:
+   - External `TsNetRepulsion` implementations overriding `try_compute_metric_anchor` return `Option<CoreResult<()>>` (consistent with `try_compute_attraction` and `try_apply_update`: `None` to delegate, `Some(Ok(()))` when populated, `Some(Err(e))` to fail).
+3. **Python `IbUmapSolver.current_rho` Removal (Python)**:
+   - Remove any references to `IbUmapSolver.current_rho` (the constant-`1.0` dummy getter was removed in `6.0.0rc1` to match Rust and WebAssembly; `TFdpSolver.current_rho` is unaffected).
+4. **Cross-Target `RdMds.from_eigenpairs` / `fromEigenpairs` & `lastFftStats()` Parity (Python & WASM/TS)**:
+   - Use `RdMds.from_eigenpairs(...)` in Python or `RdMds.fromEigenpairs(...)` + `RdMds.generate(graph?)` in WebAssembly/TypeScript, and inspect FFT telemetry via `TFdpSolver.lastFftStats()` / `IbUmapSolver.lastFftStats()` returning `FieldFftStats`.
+
+---
+
 ## Upgrading from `v6.0.0-beta.4` to `v6.0.0-beta.5`
 
 1. **CSR Graph Rename (`CsrGraph` -> `Graph`)**:

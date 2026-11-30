@@ -1,8 +1,8 @@
 # `egraph` v6.0.0 GA API Freeze & Trait Redesign Specification
 
-**Date**: 2026-11-27 / **Baseline**: `v6.0.0-alpha.9` (finalized 28-crate workspace)  
+**Date**: 2026-11-27 / **Baseline**: `v6.0.0-alpha.9` (finalized 28-crate workspace) / **Release Candidate Verification**: `v6.0.0-rc.1` (2026-11-30)  
 **Objective**: Prior to the `v6.0.0` GA release and crates.io publication, resolve existing trait design limitations, SemVer lock-in, Cargo publishing boundaries, external dependency leaks, Python/WASM binding inconsistencies, and manifold geometry defects, establishing a stable API contract so future `v6.x` extensions (polygon surface graph drawing `SurfaceLayout`, new edge-bundling algorithms, dynamic constraints, 3D rendering, etc.) can be added with **zero breaking changes**.  
-**Status**: The API freeze architecture described in this specification (Decisions D1–D24 and the compile-time type-parameter backend design) has been implemented and frozen across the 28-crate workspace.
+**Status**: The API freeze architecture described in this specification (Decisions D1–D24 and the compile-time type-parameter backend design) has been implemented and frozen across the 28-crate workspace, with all pre-GA SemVer encapsulation and 3-target parity refinements verified for `v6.0.0-rc.1`.
 
 > [!IMPORTANT]
 > **Non-Negotiable Engineering Invariants (All Waves)**:
@@ -30,7 +30,7 @@ The 24 finalized architectural decisions are summarized below:
 | **D9** | **`Graph` / `Scalar` / `indptr`** | Standardize on `&Graph<W>` without a `GraphView` trait. Remove unnecessary `W: Scalar` bounds from unweighted constructors and 116 unweighted functions so `Graph<()>` works seamlessly; retain `indptr: &[u32]`; remove `Scalar` from `egraph::prelude`. |
 | **D10** | **Additional Auxiliary Traits & Abstractions (5 Items)** | Include (1) `SpatialIndex` / `NearestNeighborIndex` (replacing `NdSpatialIndex`), (2) node shape/constraint/pin-mask abstractions (`NodeExtents2d`, `NodeShape2d`, `PinMask`), (3) matrix-free `LinearOperator<S>`, (4) unified clustering traits (`CommunityDetector` / `Clusterer`), and (5) an opt-in `serde` feature. |
 | **D11** | **crates.io Publishing Boundaries, Visibility & MSRV** | Lock down internal `pub mod` items to `pub(crate)` with flat crate-root re-exports, curate `egraph::prelude` to core types/traits, mark `egraph-python`/`egraph-wasm`/`egraph-ffi`/`egraph-cli` as `publish = false`, and declare workspace `rust-version = "1.88"`. |
-| **D12** | **SemVer Hardening, Encapsulation & API Symmetry** | Apply `#[non_exhaustive]` + `with_*` builders across all 31 enums and 122 public-field structs; remove `Copy` from 74 evolvable Config/Report/Stats/Inputs/Result/Stage structs; make `TsNetConfig` variable-stage; encapsulate `SparseProbabilities`/`Sparse12HopPairs`/`PackedSymPair`; symmetrize `Layout2d`/`Layout3d`/`LayoutNd`/`InterleavedLayout2d`; unify slice `&[T]` inputs and `u32` layer/cluster IDs. |
+| **D12** | **SemVer Hardening, Encapsulation & API Symmetry** | Apply `#[non_exhaustive]` + `with_*` builders across all 31 enums and 122 public-field structs; remove `Copy` from 74 evolvable Config/Report/Stats/Inputs/Result/Stage structs; make `TsNetConfig` variable-stage; encapsulate `SparseProbabilities`/`Sparse12HopPairs`/`PackedSymPair` and stateful config fields (`ArenaQuadtree2d`, `ArenaOctree3d`, `DynamicKdTree`, `StaticKdTree`, `ChebyshevWorkspace`, `ConstraintProjector`); symmetrize `Layout2d`/`Layout3d`/`LayoutNd`/`InterleavedLayout2d`; unify slice `&[T]` inputs and `u32` layer/cluster IDs. |
 | **D13** | **External Dependency & Feature Cleanup (`rand`/`petgraph`/`delaunay`)** | (a) Remove `as_rng_core_mut()` and `impl RngCore` from `DeterministicRng` and exclude it from `prelude` to hide `ChaCha8Rng`; (b) remove all `petgraph` dependencies across the workspace (`crates/petgraph` deleted, `dataset` pure CSR, `GraphBuilder` added); (c) remove the `delaunay` feature and silent fallbacks, making `spade` unconditional. |
 | **D14** | **Python Bindings** | Convert 27 long positional parameter lists to `*` keyword-only arguments; adopt `Protocol`/`TypedDict` in `.pyi`; replace extensible `tuple`/untyped `dict` returns with frozen Result classes/`TypedDict`; introduce the `EgraphError(ValueError)` exception hierarchy; align with `Layout3d`/`EdgePolylines` and separated solver/generator classes. |
 | **D15** | **WASM / TypeScript Bindings** | Convert 34 multi-arg functions to `{ ...options }` objects; standardize option tokens to `camelCase`; support `seed: number | bigint`; attach `.code` (`EgraphErrorCode`) to structured errors; export TS `IterativeSolver`/`LayoutStorage`/`LayoutGenerator`/`LayoutTransform` interfaces, `Layout3d`, `EdgePolylines`, and separated classes. |
@@ -344,8 +344,8 @@ pub trait LayoutTransform {
 | `SgdSolver` | `IterativeSolver` | `layout-sgd` | `L: RiemannianLayout` (Stress / Barrier) | Separate `Sgd2Solver`; move 5 sampling solvers to `layout-embedding` and `coarse_backbone` to `layout-multilevel`; remove `ActiveLayoutKind`; integrate `run_schedule_window` |
 | *(split from `SgdSolver`)* | `Sgd2Solver` (`IterativeSolver`) | `layout-sgd` | `L: RiemannianLayout` | Standalone struct with `SO(2)`-invariant manifold trace preconditioning |
 | *(split from `SgdSolver`)* | `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver` (`IterativeSolver`) | `layout-embedding` (new) | `L: RiemannianLayout` | Separate per-algorithm structs; fix `PacmapGraph` rotation-invariant Riemannian Adam |
-| `FieldLayoutSolver` | `TFdpSolver`, `IbUmapSolver` (`IterativeSolver`) | `layout-neighbor` | `L: EuclideanLayout` / `Layout2d<S>` | Split into 2 dedicated types matching Python/WASM; remove `Option` `a()`/`b()` and dummy `current_rho()` |
-| `TsNetSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` (Exact) / `L: EuclideanLayout` (BarnesHut/FFT) | Compile-time backend parameter `B`, variable `Vec<TsNetStage>`, manifold velocity parallel transport |
+| `FieldLayoutSolver` | `TFdpSolver`, `IbUmapSolver` (`IterativeSolver`) | `layout-neighbor` | `L: EuclideanLayout` / `Layout2d<S>` | Split into 2 dedicated types matching Python/WASM; remove `Option` `a()`/`b()` and dummy `current_rho()` across Rust, Python, and WASM; expose `last_fft_stats()` / `lastFftStats()` (`FieldFftStats`) across all 3 targets |
+| `TsNetSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` (Exact) / `L: EuclideanLayout` (BarnesHut/FFT) | Compile-time backend parameter `B`, variable `Vec<TsNetStage>`, manifold velocity parallel transport, and `TsNetRepulsion::try_compute_metric_anchor` (`-> Option<CoreResult<()>>` with `TsNetMetricAnchorParams<'a>`) |
 | `GuMapSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` | Generic `RiemannianLayout` implementation |
 | `KamadaKawaiSolver` | `IterativeSolver` | `layout-stress` | `L: RiemannianLayout` | Generic `RiemannianLayout` + positive-definite Hessian check |
 | `StressMajorizationSolver` | `IterativeSolver` | `layout-stress` | `L: EuclideanLayout` (`EuclideanPcg`) / `L: RiemannianLayout` (`GeodesicGradient`) | Type-safe backend strategy parameter `S` |
@@ -371,7 +371,7 @@ pub trait LayoutTransform {
 | `SelLayoutSolver` | `IterativeSolver` | `layout-composite` (new) | `Layout2d<S>` | Exposes internal solver configs |
 | `GroupInABoxSolver` | `IterativeSolver` | `layout-composite` (new) | `Layout2d<S>` | Accepts `&[u32]` slices |
 
-In addition, `coarse_backbone` moves from `layout-sgd` to `CoarseBackbone` (`LayoutGenerator`) in `layout-multilevel`, and `linalg-mds` initializers become `PivotMds`, `ClassicalMds`, `Hde`, `RdMds`, and `KorenSpectral` (`LayoutGenerator<Output = L>`).
+In addition, `coarse_backbone` moves from `layout-sgd` to `CoarseBackbone` (`LayoutGenerator`) in `layout-multilevel`, and `linalg-mds` initializers become `PivotMds`, `ClassicalMds`, `Hde`, `RdMds` (including 3-target `from_eigenpairs` / `fromEigenpairs` + `generate(graph?)` parity), and `KorenSpectral` (`LayoutGenerator<Output = L>`).
 
 ### 3.2 Eliminating Mixed 2D/ND State Corruption & Type-Parameter Backends
 
@@ -410,7 +410,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 
 ### 4.2 Encapsulation, Data Types & API Symmetry (D12)
 
-- **Hide raw internal buffer fields**: Encapsulate `SparseProbabilities` and `Sparse12HopPairs` behind validated `from_csr` constructors and slice getters; prevent `PackedSymPair` from leaking into public signatures (`SgdPairBuffer` / `from_pair_buffer`).
+- **Hide raw internal buffer and stateful config fields**: Encapsulate `SparseProbabilities` and `Sparse12HopPairs` behind validated `from_csr` constructors and slice getters; prevent `PackedSymPair` from leaking into public signatures (`SgdPairBuffer` / `from_pair_buffer`); privatize configuration fields on stateful spatial/workspace/constraint types (`ArenaQuadtree2d`, `ArenaOctree3d`, `DynamicKdTree`, `StaticKdTree`, `ChebyshevWorkspace`, `ConstraintProjector`) behind `with_*` builders, `set_* -> CoreResult<()>` setters, getters, and `#[non_exhaustive]` (while pure value types `Complex64`/`Complex32` retain `pub re`/`pub im`).
 - **Accept `&[T]` slices instead of owned `Vec<T>`**: Standardize `GroupInABoxSolver::new`, `ClusterRefineSolver::new`, `SgdSolver::from_pairs*`, `LayoutNd::from_flat`, and 30+ constructors on `&[T]`.
 - **Standardize integer IDs on `u32`**: Use `u32` uniformly for DAG layers (`assign_layers`, `generate_layered_constraints`) and cluster/community IDs.
 
@@ -441,7 +441,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 2. **Modern `.pyi` Type Stubs**: Define `Protocol` interfaces (`LayoutStorage`, `IterativeSolver`, `LayoutGenerator`, `LayoutTransform`) and `TypedDict` types in `_core_types.pyi`, enforced via `mypy --strict` and `stubtest`.
 3. **Structured Return Types**: Replace extensible `tuple` / untyped `dict[str, Any]` returns with frozen Result classes (`KnnBuildResult`, `RhghLandmarksResult`, `AmgSolveResult`, `AmgBatchSolveResult`, `SpectralFilterProjection`, `MetricReport`, etc.) and `TypedDict`.
 4. **Exception Hierarchy**: Define `EgraphError(ValueError)` with typed subclasses (`InvalidInputError`, `DimensionMismatchError`, `IndexOutOfBoundsError(EgraphError, IndexError)`, `InvalidCsrError`, `NonFiniteValueError`, `UnsupportedOperationError`, `NumericalBreakdownError`, `BackendUnavailableError`, `DeviceLimitExceededError`).
-5. **Full Rust Parity**: Expose `Layout3d`, `EdgePolylines`, separated solver classes, `LayoutGenerator` structs, and `LayoutTransform` passes.
+5. **Full Rust Parity**: Expose `Layout3d`, `EdgePolylines`, separated solver classes, `LayoutGenerator` structs (`RdMds.from_eigenpairs`), `FieldFftStats` (`TFdpSolver`/`IbUmapSolver.last_fft_stats()`, with dummy `IbUmapSolver.current_rho` removed), and `LayoutTransform` passes.
 
 ### 5.2 WebAssembly / TypeScript (`crates/wasm`, `scripts/assemble/*.mjs`) (D15 / D16)
 
@@ -449,7 +449,7 @@ Furthermore, adopting **type parameter `B` for repulsion/solve backends with spa
 2. **Consistent `camelCase` Naming & Typed Enums**: Eliminate mixed `snake_case` option tokens, validate `(target, backend)` at construction, and expose native `#[wasm_bindgen]` enums.
 3. **64-Bit Seed Parity (`seed?: number | bigint`)**: Support both safe `number` and `bigint` seeds for bit-exact 64-bit parity with Rust and Python.
 4. **Strict `f32` `Graph` Contract (D16)**: Reject non-`f32` weight dtypes explicitly rather than silently ignoring `"float64"`.
-5. **Structured Errors & TS Interfaces**: Attach `.code: EgraphErrorCode` to thrown JS errors; define `LayoutStorage`, `IterativeSolver<TTarget>`, `LayoutGenerator<TOutput>`, `LayoutTransform<TTarget>`; add `memory.grow`-safe `coordsView()` / `edgeOffsetsView()` / `pointsView()` across `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`.
+5. **Structured Errors & TS Interfaces**: Attach `.code: EgraphErrorCode` to thrown JS errors; define `LayoutStorage`, `IterativeSolver<TTarget>`, `LayoutGenerator<TOutput>`, `LayoutTransform<TTarget>`; add `memory.grow`-safe `coordsView()` / `edgeOffsetsView()` / `pointsView()` across `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and `EdgePolylines`; expose full 3-target parity for `RdMds.fromEigenpairs` (`RdMdsFromEigenpairsOptions`, `RdMds.generate(graph?)`) and `FieldFftStats` (`TFdpSolver`/`IbUmapSolver.lastFftStats()`).
 
 ### 5.3 `egraph-ffi` Cleanup
 
