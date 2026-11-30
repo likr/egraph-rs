@@ -322,10 +322,6 @@ impl PyIbUmapSolver {
         self.inner.num_nodes()
     }
     #[getter]
-    fn current_rho(&self) -> f64 {
-        1.0
-    }
-    #[getter]
     fn num_edges(&self) -> usize {
         self.inner.num_edges()
     }

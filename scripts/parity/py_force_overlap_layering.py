@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import time
 from collections.abc import Callable
 from typing import Any
@@ -81,7 +80,7 @@ def run_force_overlap_layering_python_checks(eg: Any) -> list[dict[str, Any]]:
             lr = eg.Layout2d.from_coords(init16_typed)
             ls = eg.Layout2d.from_coords(init16_typed)
             assert ir.run(lr) == eg.SolverStatus.Completed
-            assert math.isclose(ir.current_rho, 1.0, rel_tol=1e-9)
+            assert not hasattr(ir, "current_rho")
             assert is_.run_steps(ls, 2) == eg.SolverStatus.Running
             while not is_.is_finished:
                 is_.step(ls)

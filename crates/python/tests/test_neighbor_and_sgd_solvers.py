@@ -190,7 +190,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
                 self.assertEqual(s_run.num_nodes, n)
                 self.assertEqual(s_run.total_iterations, 10)
                 self.assertEqual(s_run.dtype, dt)
-                self.assertAlmostEqual(s_run.current_rho, 1.0, places=6)
+                self.assertFalse(hasattr(s_run, "current_rho"))
                 self.assertIn("IbUmapSolver", repr(s_run))
 
                 s_run.run(l_run)
