@@ -23,6 +23,13 @@ VALID_CRATES_IO_CATEGORIES: frozenset[str] = frozenset(
     {"algorithms", "data-structures", "graphics", "mathematics", "science"}
 )
 KEYWORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$")
+SEMVER_VERSION_RE = re.compile(r"^(\d+\.\d+\.\d+)(?:-(alpha|beta|rc)\.(\d+))?$")
+DEV_STATUS_BY_PRE_KIND: dict[str | None, str] = {
+    "alpha": "Development Status :: 3 - Alpha",
+    "beta": "Development Status :: 4 - Beta",
+    "rc": "Development Status :: 4 - Beta",
+    None: "Development Status :: 5 - Production/Stable",
+}
 
 
 def load_toml(path: pathlib.Path) -> dict[str, Any]:
@@ -124,6 +131,28 @@ def _check_python_packaging(
         )
     if not any(re.match(r"^\s*numpy(\b|[<>=!~])", dep) for dep in proj_deps):
         issues.append("crates/python/pyproject.toml omits runtime numpy dependency")
+    _check_python_classifiers(ws_version, pyproj_data, issues)
+
+
+def _check_python_classifiers(ws_version: str | None, pyproj_data: dict[str, Any], issues: list[str]) -> None:
+    if ws_version is None:
+        return
+    match = SEMVER_VERSION_RE.fullmatch(ws_version)
+    if match is None:
+        issues.append(f"Cargo.toml [workspace.package].version ({ws_version!r}) must match X.Y.Z or X.Y.Z-(alpha|beta|rc).N")
+        return
+    expected = DEV_STATUS_BY_PRE_KIND[match.group(2)]
+    proj = pyproj_data.get("project")
+    raw_cls = proj.get("classifiers", []) if isinstance(proj, dict) else []
+    if not isinstance(raw_cls, list):
+        issues.append("crates/python/pyproject.toml [project].classifiers must be a list")
+        return
+    cls_strs = [str(c) for c in raw_cls]
+    if expected not in cls_strs:
+        issues.append(f"crates/python/pyproject.toml missing {expected!r} classifier for version {ws_version!r}")
+    for cls in cls_strs:
+        if cls.startswith("Development Status :: ") and cls != expected:
+            issues.append(f"crates/python/pyproject.toml must not contain {cls!r} classifier for version {ws_version!r}")
 
 
 def _check_wasm_packaging(

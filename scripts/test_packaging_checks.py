@@ -122,6 +122,33 @@ egraph-core.workspace = true
     )
 
 
+def _write_python_packaging(root: pathlib.Path, *, classifiers: list[str]) -> None:
+    py_dir = root / "crates" / "python"
+    py_dir.mkdir(parents=True, exist_ok=True)
+    (py_dir / "Cargo.toml").write_text(
+        """[package]
+name = "egraph-python"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+pyo3 = { version = "0.24", features = ["abi3-py310"] }
+""",
+        encoding="utf-8",
+    )
+    cls_lines = ", ".join(f'"{c}"' for c in classifiers)
+    (py_dir / "pyproject.toml").write_text(
+        f"""[project]
+name = "egraph"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+classifiers = [{cls_lines}]
+""",
+        encoding="utf-8",
+    )
+
+
 class PackagingChecksTests(unittest.TestCase):
     def test_valid_prerelease_workspace_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -257,6 +284,50 @@ class PackagingChecksTests(unittest.TestCase):
             )
             issues = pc.collect_packaging_issues(root, strict_all=True, strict_pub=True)
             self.assertEqual(issues, [])
+
+    def test_python_development_status_classifiers(self) -> None:
+        valid_cases = [
+            ("6.0.0-alpha.9", "6.0.0-alpha.9", ["Development Status :: 3 - Alpha"]),
+            ("6.0.0-beta.5", "6.0.0-beta.5", ["Development Status :: 4 - Beta"]),
+            ("6.0.0-rc.1", "6.0.0-rc.1", ["Development Status :: 4 - Beta"]),
+            ("6.0.0", "6.0.0", ["Development Status :: 5 - Production/Stable"]),
+        ]
+        for ws_ver, pin, cls in valid_cases:
+            pin_val = f"={pin}" if "-" in ws_ver else pin
+            with self.subTest(ws_ver=ws_ver), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                _write_minimal_workspace(root, ws_version=ws_ver, core_dep_pin=pin_val, facade_dep_pin=pin_val)
+                _write_python_packaging(root, classifiers=cls)
+                issues = pc.collect_packaging_issues(root, strict_all=True, strict_pub=True)
+                self.assertEqual(issues, [])
+
+        invalid_cases = [
+            ("6.0.0-alpha.9", ["Development Status :: 4 - Beta"]),
+            ("6.0.0-alpha.9", ["Development Status :: 5 - Production/Stable"]),
+            ("6.0.0-alpha.9", []),
+            ("6.0.0-beta.5", ["Development Status :: 3 - Alpha"]),
+            ("6.0.0-beta.5", ["Development Status :: 5 - Production/Stable"]),
+            ("6.0.0-beta.5", []),
+            ("6.0.0-rc.1", ["Development Status :: 3 - Alpha"]),
+            ("6.0.0-rc.1", ["Development Status :: 5 - Production/Stable"]),
+            ("6.0.0-rc.1", []),
+            ("6.0.0", ["Development Status :: 4 - Beta"]),
+            ("6.0.0", ["Development Status :: 4 - Beta", "Development Status :: 5 - Production/Stable"]),
+            ("6.0.0", ["Development Status :: 3 - Alpha"]),
+            ("6.0.0", []),
+            ("6.0.0-dev.1", ["Development Status :: 4 - Beta"]),
+        ]
+        for ws_ver, cls in invalid_cases:
+            pin_val = f"={ws_ver}" if "-" in ws_ver else ws_ver
+            with self.subTest(ws_ver=ws_ver, cls=cls), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                _write_minimal_workspace(root, ws_version=ws_ver, core_dep_pin=pin_val, facade_dep_pin=pin_val)
+                _write_python_packaging(root, classifiers=cls)
+                issues = pc.collect_packaging_issues(root, strict_all=True, strict_pub=True)
+                self.assertTrue(
+                    any("classifier" in i or "X.Y.Z-(alpha|beta|rc).N" in i for i in issues),
+                    issues,
+                )
 
 
 if __name__ == "__main__":
