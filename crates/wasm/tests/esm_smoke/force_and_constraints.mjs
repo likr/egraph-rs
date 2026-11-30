@@ -7,6 +7,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
     Graph,
     EdgePolylines,
     FdebSolver,
+    FieldFftStats,
     ForceAtlas2Solver,
     GuMapSolver,
     IbUmapSolver,
@@ -35,6 +36,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   const forceConstraintExports = [
     "EdgePolylines",
     "FdebSolver",
+    "FieldFftStats",
     "ForceAtlas2Solver",
     "IbUmapSolver",
     "PacmapGraphSolver",
@@ -76,6 +78,10 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   assert(dtsText.includes("wSep?: number | null;"));
   assert(dtsText.includes("withLandmarks("));
   assert(dtsText.includes("withLandmarkDistances("));
+  assert(dtsText.includes("export class FieldFftStats {"));
+  assert(dtsText.includes("lastFftStats(): FieldFftStats | undefined;"));
+  assert(dtsText.includes("export interface RdMdsFromEigenpairsOptions {"));
+  assert(dtsText.includes("static fromEigenpairs("));
   assert(dtsText.includes("export enum SgdScheduleKind {"));
   assert(dtsText.includes("Squared = 5"));
   assert(!dtsText.includes("options: any"));
@@ -97,12 +103,19 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
     initCoords[2 * i + 1] = Math.sin(ang);
   }
 
-  // TFdpSolver (new + fromKnn)
+  // TFdpSolver (new + fromKnn + lastFftStats)
   const tfdpRun = new TFdpSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, totalIterations: 8, seed: 42 });
   const tfdpStep = new TFdpSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, totalIterations: 8, seed: 42 });
+  assert.equal(tfdpRun.lastFftStats(), undefined);
   const lTfdpRun = Layout2d.fromCoords(initCoords);
   const lTfdpStep = Layout2d.fromCoords(initCoords);
   assert.equal(tfdpRun.run(lTfdpRun), eg.SolverStatus.Completed);
+  const tfdpStats = tfdpRun.lastFftStats();
+  assert(tfdpStats instanceof FieldFftStats);
+  assert(tfdpStats.totalFft2dCalls > 0 && tfdpStats.particleForwardFfts > 0);
+  assert(tfdpStats.kernelForwardFfts > 0 && tfdpStats.inverseFfts > 0);
+  assert(tfdpStats.nx > 0 && tfdpStats.ny > 0);
+  tfdpStats.free();
   while (!tfdpStep.isFinished) tfdpStep.step(lTfdpStep);
   assert.deepEqual(Array.from(lTfdpRun.coordsView()), Array.from(lTfdpStep.coordsView()));
   const tfdpKnn = TFdpSolver.fromKnn(
@@ -113,6 +126,7 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   );
   const l3 = Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 2, 0]));
   assert.equal(tfdpKnn.run(l3), eg.SolverStatus.Completed);
+  assert.equal(tfdpKnn.lastFftStats(), undefined);
   tfdpRun.free();
   tfdpStep.free();
   lTfdpRun.free();
@@ -120,14 +134,28 @@ export async function runForceAndConstraintsSmoke({ eg, webPkg }) {
   tfdpKnn.free();
   l3.free();
 
-  // IbUmapSolver
+  // IbUmapSolver (BarnesHut & IbFft lastFftStats)
   const ib = new IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.BarnesHut, iterations: 6, degree: 6, numLandmarks: 8 });
   const lIb = Layout2d.fromCoords(initCoords);
   assert.equal(ib.run(lIb), eg.SolverStatus.Completed);
+  assert.equal(ib.lastFftStats(), undefined);
   assert(ib.a > 0 && ib.b > 0);
   assert.equal(ib.backend, eg.FieldRepulsionBackend.BarnesHut);
   ib.free();
   lIb.free();
+
+  const ibFft = new IbUmapSolver(grid, { backend: eg.FieldRepulsionBackend.IbFft, iterations: 5, degree: 6, numLandmarks: 8, seed: 42 });
+  assert.equal(ibFft.lastFftStats(), undefined);
+  const lIbFft = Layout2d.fromCoords(initCoords);
+  assert.equal(ibFft.run(lIbFft), eg.SolverStatus.Completed);
+  const ibStats = ibFft.lastFftStats();
+  assert(ibStats instanceof FieldFftStats);
+  assert(ibStats.totalFft2dCalls > 0 && ibStats.particleForwardFfts > 0);
+  assert(ibStats.kernelForwardFfts > 0 && ibStats.inverseFfts > 0);
+  assert(ibStats.nx > 0 && ibStats.ny > 0);
+  ibStats.free();
+  ibFft.free();
+  lIbFft.free();
 
   // extractSparse1hop2hopPairs, GuMapSolver.fromLandmarks, IbUmapSolver.fromLandmarks
   const sparsePairs = extractSparse1hop2hopPairs(grid, 8, 42);

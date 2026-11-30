@@ -255,4 +255,80 @@ export function runConformalAndSpectralSmoke({ eg }) {
       }),
     (err) => err?.code === "InvalidInput",
   );
+
+  // 7. RdMds.fromEigenpairs + polymorphic RdMds.generate(graph?).
+  const grid4x5 = buildGrid(eg, 4, 5);
+  const n45 = grid4x5.numNodes();
+  const eigRd = eg.smallestSymLaplacianEigenpairsAmg(grid4x5, {
+    nModes: 3,
+    tol: 1e-10,
+    seed: 42,
+  });
+  const rdRef = new eg.RdMds({ target: eg.TargetKind.Layout3d, seed: 42 }).generate(grid4x5);
+  const rdEig = eg.RdMds.fromEigenpairs(eigRd.lambdas(), eigRd.vectors(), eigRd.invSqrtDeg(), {
+    target: eg.TargetKind.Layout3d,
+    seed: 42,
+  });
+  const lRdEig = rdEig.generate();
+  assert(rdRef instanceof eg.Layout3d && lRdEig instanceof eg.Layout3d);
+  const cRef = rdRef.coordsView();
+  const cEig = lRdEig.coordsView();
+  for (let col = 0; col < 3; col += 1) {
+    let maxPos = 0;
+    let maxNeg = 0;
+    for (let row = 0; row < n45; row += 1) {
+      const r = cRef[row * 3 + col];
+      const e = cEig[row * 3 + col];
+      maxPos = Math.max(maxPos, Math.abs(r - e));
+      maxNeg = Math.max(maxNeg, Math.abs(r + e));
+    }
+    assert(Math.min(maxPos, maxNeg) < 1e-5);
+  }
+
+  // degreeNormalize: false with options as 3rd arg and LayoutNd targetStd: 1.0.
+  const lRdNd = eg.RdMds.fromEigenpairs(eigRd.lambdas(), eigRd.vectors(), {
+    target: eg.TargetKind.LayoutNd,
+    dims: 2,
+    degreeNormalize: false,
+    targetStd: 1.0,
+  }).generate();
+  assert(lRdNd instanceof eg.LayoutNd);
+  assert.equal(lRdNd.dims, 2);
+  assert(lRdNd.isAllFinite());
+
+  // n=0 and numModes=0 boundary cases.
+  const lRdEmpty = eg.RdMds.fromEigenpairs([0, 0], [], [], {
+    target: eg.TargetKind.Layout2d,
+  }).generate();
+  assert(lRdEmpty instanceof eg.Layout2d && lRdEmpty.len() === 0);
+  const lRdZeroModes = eg.RdMds.fromEigenpairs([], [], {
+    degreeNormalize: false,
+    numNodes: 3,
+  }).generate();
+  assert(lRdZeroModes instanceof eg.Layout2d && lRdZeroModes.len() === 3);
+
+  // Polymorphic generate(graph?) dispatch & eager construction errors.
+  assert.throws(() => rdEig.generate(grid4x5), (err) => err?.code === "InvalidInput");
+  assert.throws(() => new eg.RdMds().generate(), (err) => err?.code === "InvalidInput");
+  assert.throws(
+    () =>
+      eg.RdMds.fromEigenpairs(new Set([0.1, 0.2]), eigRd.vectors(), eigRd.invSqrtDeg()),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () =>
+      eg.RdMds.fromEigenpairs(eigRd.lambdas(), eigRd.vectors(), eigRd.invSqrtDeg(), {
+        eigEps: -1.0,
+      }),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () =>
+      eg.RdMds.fromEigenpairs([Number.NaN, 0.2, 0.3], eigRd.vectors(), eigRd.invSqrtDeg()),
+    (err) => err?.code === "NonFiniteValue",
+  );
+  assert.throws(
+    () => eg.RdMds.fromEigenpairs([0.1, 0.2], eigRd.vectors(), eigRd.invSqrtDeg()),
+    (err) => err?.code === "DimensionMismatch",
+  );
 }

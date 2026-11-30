@@ -77,6 +77,24 @@ def run_cross_target_solvers_backbone_poisson_parity(
         min_grid_dim=32, max_grid_dim=128, seed=42, dtype=eg.Dtype.Float32,
     )
     tfdp_knn_py.run(l_tfdp_knn_py)
+    assert tfdp_knn_py.last_fft_stats() is None
+
+    l_tfdp_fft_py = eg.Layout2d.from_coords(init16_f32)
+    tfdp_fft_py = eg.TFdpSolver(
+        g16,
+        backend=eg.FieldRepulsionBackend.IbFft,
+        iterations=4,
+        interpolation_order=eg.InterpolationOrder.Bilinear,
+        intervals=16,
+        min_grid_dim=32,
+        max_grid_dim=128,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    assert tfdp_fft_py.last_fft_stats() is None
+    tfdp_fft_py.run(l_tfdp_fft_py)
+    tfdp_fft_stats_py = tfdp_fft_py.last_fft_stats()
+    assert tfdp_fft_stats_py is not None
 
     l_ib_py = eg.Layout2d.from_coords(init16_f32)
     ib_py = eg.IbUmapSolver(
@@ -97,7 +115,10 @@ def run_cross_target_solvers_backbone_poisson_parity(
         seed=42,
         dtype=eg.Dtype.Float32,
     )
+    assert ib_py.last_fft_stats() is None
     ib_py.run(l_ib_py)
+    ib_fft_stats_py = ib_py.last_fft_stats()
+    assert ib_fft_stats_py is not None
 
     lm_dog_default_py = eg.compute_regularized_dog_varadhan_landmarks(g16)
     sgd_dog_py = eg.SgdSolver.sparse_barrier_dog(g16, iterations=4, seed=42, min_degree=1, jl_dim=8, dtype=eg.Dtype.Float32)
@@ -204,13 +225,26 @@ const knnObj = mod.KnnGraph.fromCsr(16, new Uint32Array(spec.rerank_indptr), new
 const lTfdpKnn = mod.Layout2d.fromCoords(init16);
 const tfdpKnn = mod.TFdpSolver.fromKnn(knnObj, { backend: mod.FieldRepulsionBackend.Exact, iterations: 4, interpolationOrder: mod.InterpolationOrder.Bilinear, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42 });
 tfdpKnn.run(lTfdpKnn);
+assert.equal(tfdpKnn.lastFftStats(), undefined);
+
+const lTfdpFft = mod.Layout2d.fromCoords(init16);
+const tfdpFft = new mod.TFdpSolver(g16, {
+  backend: mod.FieldRepulsionBackend.IbFft, iterations: 4, interpolationOrder: mod.InterpolationOrder.Bilinear, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42,
+});
+assert.equal(tfdpFft.lastFftStats(), undefined);
+tfdpFft.run(lTfdpFft);
+const tfdpFftStats = tfdpFft.lastFftStats();
+assert.ok(tfdpFftStats && tfdpFftStats.totalFft2dCalls > 0);
 
 const lIb = mod.Layout2d.fromCoords(init16);
 const ib = new mod.IbUmapSolver(g16, {
   numLandmarks: 8, minDegree: 1, jlDim: 8, degreeNormalize: true, pExp: 0.5, epsPsd: 1e-4, tCoarse: 32.0,
   backend: mod.FieldRepulsionBackend.IbFft, iterations: 5, interpolationOrder: mod.InterpolationOrder.Bilinear, intervals: 16, minGridDim: 32, maxGridDim: 128, seed: 42,
 });
+assert.equal(ib.lastFftStats(), undefined);
 ib.run(lIb);
+const ibFftStats = ib.lastFftStats();
+assert.ok(ibFftStats && ibFftStats.totalFft2dCalls > 0);
 
 const lmDogDef = mod.computeRegularizedDogVaradhanLandmarks(g16);
 const sgdDog = mod.SgdSolver.sparseBarrierDog(g16, { iterations: 4, seed: 42, minDegree: 1, jlDim: 8 });
@@ -251,11 +285,20 @@ const spRef = mod.ScreenedPoissonRefiner.fromGraph(g16, {
 });
 spRef.run(lSpRef);
 
+const serializeFieldStats = (s) => ({
+  particle_forward_ffts: s.particleForwardFfts,
+  kernel_forward_ffts: s.kernelForwardFfts,
+  inverse_ffts: s.inverseFfts,
+  total_fft_2d_calls: s.totalFft2dCalls,
+  nx: s.nx,
+  ny: s.ny,
+});
 const out = {
   tsPartial: { coords: Array.from(lTs.coordsView()), ffts: fftStats.totalFft2dCalls, pFfts: fftStats.particleForwardFfts, progFrames: progFrames.length },
   tsRnCoords: Array.from(lTsRn.coordsView()),
   tfdpKnnCoords: Array.from(lTfdpKnn.coordsView()),
-  ib: { a: ib.a, b: ib.b, ab: Array.from(ib.ab), numEdges: ib.numEdges, ffts: ib.totalFft2dCalls, coords: Array.from(lIb.coordsView()) },
+  tfdpFft: { coords: Array.from(lTfdpFft.coordsView()), stats: serializeFieldStats(tfdpFftStats) },
+  ib: { a: ib.a, b: ib.b, ab: Array.from(ib.ab), numEdges: ib.numEdges, ffts: ib.totalFft2dCalls, coords: Array.from(lIb.coordsView()), stats: serializeFieldStats(ibFftStats) },
   lmDogDef: { table: Array.from(lmDogDef.table()), t1: lmDogDef.t1, t2: lmDogDef.t2, alpha: lmDogDef.alpha },
   dogStats: { degree: dogStats.degree, numLandmarks: dogStats.numLandmarks, t1: dogStats.t1, t2: dogStats.t2, alpha: dogStats.alpha },
   sgdDogCoords: Array.from(lSgdDog.coordsView()),
@@ -283,7 +326,7 @@ const out = {
 spRef.free?.(); lSpRef.free?.(); spEval.free?.(); lSpInit.free?.(); spField.free?.();
 fdeb.free?.(); polyFdeb.free?.(); lFdeb.free?.(); gmDog.free?.(); lmDogDef.free?.(); lSgdDog.free?.(); dogStats.free?.(); sgdDog.free?.();
 bbAligned.free?.(); bbCoarse.free?.(); bb.free?.(); g16Bb.free?.(); rhghLm.free?.(); rhghRes.free?.(); hier.free?.();
-ib.free?.(); lIb.free?.(); tfdpKnn.free?.(); lTfdpKnn.free?.(); knnObj.free?.();
+ibFftStats.free?.(); ib.free?.(); lIb.free?.(); tfdpFftStats.free?.(); tfdpFft.free?.(); lTfdpFft.free?.(); tfdpKnn.free?.(); lTfdpKnn.free?.(); knnObj.free?.();
 fftStats.free?.(); lTsRn.free?.(); tsRn.free?.(); tsPartial.free?.(); tsPartialProg.free?.(); lTs.free?.(); lTsProg.free?.(); g16.free?.();
 
 console.log(JSON.stringify(out));
@@ -307,6 +350,10 @@ console.log(JSON.stringify(out));
     check_close("TsNetSolver.from_graph_partial_bfs", l_ts_py.coords(copy=True), ws["tsPartial"]["coords"], 1e-4)
     check_close("TsNetSolver.from_graph_row_normalized(degree_beta=0.35)", l_ts_rn_py.coords(copy=True), ws["tsRnCoords"], 1e-4)
     check_close("TFdpSolver.from_knn(KnnGraph)", l_tfdp_knn_py.coords(copy=True), ws["tfdpKnnCoords"], 1e-4)
+    check_close("TFdpSolver.ibfft.coords", l_tfdp_fft_py.coords(copy=True), ws["tfdpFft"]["coords"], 1e-4)
+    for k in ("particle_forward_ffts", "kernel_forward_ffts", "inverse_ffts", "total_fft_2d_calls", "nx", "ny"):
+        assert int(tfdp_fft_stats_py[k]) == int(ws["tfdpFft"]["stats"][k]), f"TFdpSolver last_fft_stats {k}"
+        assert int(ib_fft_stats_py[k]) == int(ws["ib"]["stats"][k]), f"IbUmapSolver last_fft_stats {k}"
     assert ib_py.num_edges == ws["ib"]["numEdges"]
     assert ib_py.total_fft_2d_calls == ws["ib"]["ffts"]
     check_close("IbUmapSolver.ab", ib_py.ab, ws["ib"]["ab"], 1e-12, is_f32=False)

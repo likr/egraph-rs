@@ -84,7 +84,10 @@ fn nd_and_3d_solvers_generators_and_metrics() {
             .generate(Some(&grid))
             .unwrap(),
         JsHde::new(&opts_3d).unwrap().generate(&grid).unwrap(),
-        JsRdMds::new(&opts_3d).unwrap().generate(&grid).unwrap(),
+        JsRdMds::new(&opts_3d)
+            .unwrap()
+            .generate(Some(&grid))
+            .unwrap(),
         JsKorenSpectral::new(&opts_3d)
             .unwrap()
             .generate(&grid)

@@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
+use crate::field_fft_stats::JsFieldFftStats;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_u32_sequence, unsupported_err,
 };
@@ -341,5 +342,15 @@ impl JsTFdpSolver {
             TFdpInner::Dim3(s) => s.total_fft_2d_calls() as f64,
             TFdpInner::DimN(s) => s.total_fft_2d_calls() as f64,
         }
+    }
+
+    #[wasm_bindgen(js_name = lastFftStats)]
+    pub fn last_fft_stats(&self) -> Option<JsFieldFftStats> {
+        let st = match &self.inner {
+            TFdpInner::Dim2(s) => s.last_fft_stats(),
+            TFdpInner::Dim3(s) => s.last_fft_stats(),
+            TFdpInner::DimN(s) => s.last_fft_stats(),
+        };
+        st.map(JsFieldFftStats::from_core)
     }
 }

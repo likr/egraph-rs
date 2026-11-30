@@ -4,7 +4,7 @@
 use egraph::core::{CoreError, Layout2d, Layout3d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{
     ClassicalMds, ClassicalMdsConfig, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig,
-    PivotMdsConfig, RdMds, RdMdsConfig,
+    PivotMdsConfig, RdMdsConfig,
 };
 use wasm_bindgen::prelude::*;
 
@@ -22,6 +22,9 @@ use crate::js_options::{
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::linalg_mds::parse_optional_target_std;
+use crate::mds_eigenpairs::{
+    RdMdsEigenpairsSource, parse_rd_mds_from_eigenpairs, run_rd_mds_eigenpairs, run_rd_mds_graph,
+};
 use crate::mds_pivot_report::{
     JsPivotMdsReportResult, PivotDistSource, run_pivot_mds_dist, run_pivot_mds_graph,
 };
@@ -343,6 +346,7 @@ impl JsHde {
 pub struct JsRdMds {
     target: TargetKind,
     config: RdMdsConfig,
+    eigen_source: Option<RdMdsEigenpairsSource>,
 }
 
 #[wasm_bindgen(js_class = RdMds)]
@@ -366,33 +370,58 @@ impl JsRdMds {
                 config.target_std = parse_optional_target_std(&ts_val)?;
             }
         }
-        Ok(Self { target, config })
+        Ok(Self {
+            target,
+            config,
+            eigen_source: None,
+        })
     }
 
-    pub fn generate(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
-        match self.target {
-            TargetKind::Layout2d => {
-                let l =
-                    RdMds::<Layout2d<f32>, f32>::from_config(graph.inner(), self.config.clone())
-                        .generate()
-                        .map_err(core_err_to_js)?;
-                Ok(JsLayout2d::from_layout2d(&l).into())
-            }
-            TargetKind::Layout3d => {
-                let l =
-                    RdMds::<Layout3d<f32>, f32>::from_config(graph.inner(), self.config.clone())
-                        .generate()
-                        .map_err(core_err_to_js)?;
-                Ok(JsLayout3d::from_layout3d(&l).into())
-            }
-            TargetKind::LayoutNd => {
-                let l =
-                    RdMds::<LayoutNd<f32>, f32>::from_config(graph.inner(), self.config.clone())
-                        .generate()
-                        .map_err(core_err_to_js)?;
-                Ok(JsLayoutNd::from_inner(l).into())
-            }
-            TargetKind::Manifold2d => unreachable!(),
+    /// Constructs an `RdMds` generator from precomputed smallest nontrivial symmetric-Laplacian
+    /// eigenpairs `(lambdas, vectors, invSqrtDeg?, options?)`.
+    #[wasm_bindgen(js_name = fromEigenpairs)]
+    pub fn from_eigenpairs(
+        lambdas: &JsValue,
+        vectors: &JsValue,
+        inv_sqrt_deg_or_options: &JsValue,
+        options: &JsValue,
+    ) -> Result<JsRdMds, JsValue> {
+        let (target, config, src) =
+            parse_rd_mds_from_eigenpairs(lambdas, vectors, inv_sqrt_deg_or_options, options)?;
+        Ok(Self {
+            target,
+            config,
+            eigen_source: Some(src),
+        })
+    }
+
+    #[wasm_bindgen(js_name = _generateGraph)]
+    pub fn generate_graph(&self, graph: &JsGraph) -> Result<JsValue, JsValue> {
+        self.generate_inner(Some(graph))
+    }
+
+    #[wasm_bindgen(js_name = _generateEigenpairs)]
+    pub fn generate_eigenpairs(&self) -> Result<JsValue, JsValue> {
+        self.generate_inner(None)
+    }
+}
+
+impl JsRdMds {
+    /// Rust-side helper for `wasm_bindgen_test` suites accepting an optional borrowed `JsGraph`.
+    pub fn generate(&self, graph: Option<&JsGraph>) -> Result<JsValue, JsValue> {
+        self.generate_inner(graph)
+    }
+
+    fn generate_inner(&self, graph: Option<&JsGraph>) -> Result<JsValue, JsValue> {
+        match (&self.eigen_source, graph) {
+            (Some(src), None) => run_rd_mds_eigenpairs(self.target, src, self.config.clone()),
+            (Some(_), Some(_)) => Err(invalid_input_err(
+                "RdMds.fromEigenpairs().generate() does not accept a graph argument",
+            )),
+            (None, Some(g)) => run_rd_mds_graph(self.target, g.inner(), self.config.clone()),
+            (None, None) => Err(invalid_input_err(
+                "RdMds.generate(graph) requires a Graph argument unless constructed via RdMds.fromEigenpairs",
+            )),
         }
     }
 }

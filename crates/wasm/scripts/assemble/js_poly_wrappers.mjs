@@ -205,6 +205,16 @@ PivotMds.prototype.generateWithReport = function generateWithReport(graph) {
   }
   return this._generateWithReportDist();
 };
+export const RdMds = _RdMds;
+RdMds.prototype.generate = function generate(graph) {
+  if (graph != null) {
+    if (!(graph instanceof Graph)) {
+      throw makeDispatchError("InvalidInput", "RdMds.generate(graph): expected a Graph instance");
+    }
+    return this._generateGraph(graph);
+  }
+  return this._generateEigenpairs();
+};
 export const GuMapSolver = attachSolverDispatch(_GuMapSolver, allTargetFlags);
 export const FruchtermanReingoldSolver = attachSolverDispatch(_FruchtermanReingoldSolver, allTargetFlags);
 export const KamadaKawaiSolver = attachSolverDispatch(_KamadaKawaiSolver, allTargetFlags);

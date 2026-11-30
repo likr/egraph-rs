@@ -61,6 +61,16 @@ export interface RdMdsGeneratorOptions {
   seed?: number | bigint | null;
 }
 
+export interface RdMdsFromEigenpairsOptions {
+  target?: TargetKind | null;
+  dims?: number | null;
+  eigEps?: number | null;
+  degreeNormalize?: boolean | null;
+  targetStd?: number | null;
+  seed?: number | bigint | null;
+  numNodes?: number | null;
+}
+
 export interface KorenSpectralGeneratorOptions {
   target?: TargetKind | null;
   dims?: number | null;

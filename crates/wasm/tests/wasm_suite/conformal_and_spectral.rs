@@ -5,7 +5,7 @@ use egraph_wasm::ib_umap::JsIbUmapSolver;
 use egraph_wasm::ib_umap_damping::JsIbUmapHubDamping;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::linalg_amg_eigen::js_smallest_sym_laplacian_eigenpairs_amg;
-use egraph_wasm::mds_generators::JsPivotMds;
+use egraph_wasm::mds_generators::{JsPivotMds, JsRdMds};
 use egraph_wasm::neighborhood_knn::js_graph_12hop_row_normalized_probabilities;
 use egraph_wasm::sgd::JsSgdSolver;
 use egraph_wasm::tsnet::JsTsNetSolver;
@@ -15,7 +15,7 @@ use egraph_wasm::tsnet_conformal::{
 };
 use egraph_wasm::tsnet_stages::JsTsNetStage;
 use util::fixtures::{assert_layouts_bit_exact, enum_js, make_circle_layout, make_grid, make_opts};
-use wasm_bindgen::JsValue;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::*;
 
 fn assert_err_code(err: &JsValue, expected: &str) {
@@ -255,6 +255,196 @@ fn amg_davidson_and_ib_umap_hub_damping_and_conformal_tsnet() {
     assert_err_code(
         &JsPivotMds::from_pivot_distances(&nan_f64.into(), 4.0, 1.0, &JsValue::UNDEFINED)
             .unwrap_err(),
+        "NonFiniteValue",
+    );
+}
+
+fn read_layout_coords(layout_js: &JsValue) -> Vec<f32> {
+    let fn_val = js_sys::Reflect::get(layout_js, &JsValue::from_str("copyCoords"))
+        .expect("copyCoords property");
+    let func = fn_val
+        .dyn_into::<js_sys::Function>()
+        .expect("copyCoords function");
+    let res = func.call0(layout_js).expect("copyCoords call");
+    js_sys::Float32Array::from(res).to_vec()
+}
+
+#[wasm_bindgen_test]
+fn rd_mds_from_eigenpairs_parity_and_validation() {
+    let grid = make_grid(4, 5);
+    let n = grid.num_nodes();
+    let eig_opts = make_opts(&[
+        ("nModes", JsValue::from_f64(3.0)),
+        ("tol", JsValue::from_f64(1e-10)),
+        ("seed", JsValue::from_f64(42.0)),
+    ]);
+    let eig = js_smallest_sym_laplacian_eigenpairs_amg(&grid, &eig_opts).expect("amg eigenpairs");
+    let lams_arr: JsValue = js_sys::Float64Array::from(eig.lambdas().as_slice()).into();
+    let vecs_arr: JsValue = js_sys::Float64Array::from(eig.vectors().as_slice()).into();
+    let inv_arr: JsValue = js_sys::Float64Array::from(eig.inv_sqrt_deg().as_slice()).into();
+
+    let opts_3d = make_opts(&[
+        ("target", enum_js(TargetKind::Layout3d as u32)),
+        ("seed", JsValue::from_f64(42.0)),
+    ]);
+    let ref_val = JsRdMds::new(&opts_3d)
+        .expect("RdMds::new")
+        .generate(Some(&grid))
+        .expect("RdMds::generate(graph)");
+    let eig_gen = JsRdMds::from_eigenpairs(&lams_arr, &vecs_arr, &inv_arr, &opts_3d)
+        .expect("RdMds::fromEigenpairs");
+    let eig_val = eig_gen
+        .generate(None)
+        .expect("RdMds::fromEigenpairs.generate()");
+
+    let ref_coords = read_layout_coords(&ref_val);
+    let eig_coords = read_layout_coords(&eig_val);
+    assert_eq!(ref_coords.len(), n * 3);
+    assert_eq!(eig_coords.len(), n * 3);
+    for col in 0..3 {
+        let mut max_pos = 0.0_f32;
+        let mut max_neg = 0.0_f32;
+        for row in 0..n {
+            let r = ref_coords[row * 3 + col];
+            let e = eig_coords[row * 3 + col];
+            max_pos = max_pos.max((r - e).abs());
+            max_neg = max_neg.max((r + e).abs());
+        }
+        assert!(max_pos.min(max_neg) < 1e-5, "col {col} diff too large");
+    }
+
+    // degreeNormalize=false with omitted invSqrtDeg (options as 3rd arg or after null)
+    let opts_nd = make_opts(&[
+        ("target", enum_js(TargetKind::LayoutNd as u32)),
+        ("dims", JsValue::from_f64(2.0)),
+        ("degreeNormalize", JsValue::from_bool(false)),
+        ("targetStd", JsValue::from_f64(1.0)),
+    ]);
+    let nd_a = JsRdMds::from_eigenpairs(&lams_arr, &vecs_arr, &opts_nd, &JsValue::UNDEFINED)
+        .expect("fromEigenpairs options as 3rd arg")
+        .generate(None)
+        .expect("generate nd_a");
+    let nd_b = JsRdMds::from_eigenpairs(&lams_arr, &vecs_arr, &JsValue::NULL, &opts_nd)
+        .expect("fromEigenpairs null invSqrtDeg")
+        .generate(None)
+        .expect("generate nd_b");
+    let c_a = read_layout_coords(&nd_a);
+    let c_b = read_layout_coords(&nd_b);
+    assert_eq!(c_a.len(), n * 2);
+    assert!(c_a.iter().all(|v| v.is_finite()));
+    assert_eq!(c_a, c_b);
+
+    // Boundary n=0 and numModes=0 cases
+    let empty_f64: JsValue = js_sys::Float64Array::new_with_length(0).into();
+    let two_zeros: JsValue = js_sys::Float64Array::from(&[0.0, 0.0][..]).into();
+    let l_empty = JsRdMds::from_eigenpairs(&two_zeros, &empty_f64, &empty_f64, &JsValue::UNDEFINED)
+        .expect("n=0 numModes=2")
+        .generate(None)
+        .expect("generate empty");
+    assert!(read_layout_coords(&l_empty).is_empty());
+
+    let opts_zero_modes = make_opts(&[
+        ("degreeNormalize", JsValue::from_bool(false)),
+        ("numNodes", JsValue::from_f64(3.0)),
+    ]);
+    let l_zero_modes = JsRdMds::from_eigenpairs(
+        &empty_f64,
+        &empty_f64,
+        &opts_zero_modes,
+        &JsValue::UNDEFINED,
+    )
+    .expect("numNodes=3 numModes=0")
+    .generate(None)
+    .expect("generate zero modes");
+    assert_eq!(read_layout_coords(&l_zero_modes), vec![0.0; 6]);
+
+    // Graph vs eigenpairs dispatch mismatches
+    assert_err_code(&eig_gen.generate(Some(&grid)).unwrap_err(), "InvalidInput");
+    assert_err_code(
+        &JsRdMds::new(&opts_3d).unwrap().generate(None).unwrap_err(),
+        "InvalidInput",
+    );
+
+    // Eager construction validation failures
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(&lams_arr, &vecs_arr, &opts_nd, &opts_nd).unwrap_err(),
+        "InvalidInput",
+    );
+    let set_val: JsValue = js_sys::Set::new(&JsValue::UNDEFINED).into();
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(&set_val, &vecs_arr, &inv_arr, &JsValue::UNDEFINED).unwrap_err(),
+        "InvalidInput",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(
+            &lams_arr,
+            &vecs_arr,
+            &inv_arr,
+            &make_opts(&[("target", enum_js(TargetKind::Manifold2d as u32))]),
+        )
+        .unwrap_err(),
+        "UnsupportedOperation",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(
+            &lams_arr,
+            &vecs_arr,
+            &inv_arr,
+            &make_opts(&[
+                ("target", enum_js(TargetKind::LayoutNd as u32)),
+                ("dims", JsValue::from_f64(0.0)),
+            ]),
+        )
+        .unwrap_err(),
+        "InvalidInput",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(
+            &lams_arr,
+            &vecs_arr,
+            &inv_arr,
+            &make_opts(&[
+                ("target", enum_js(TargetKind::Layout2d as u32)),
+                ("dims", JsValue::from_f64(3.0)),
+            ]),
+        )
+        .unwrap_err(),
+        "DimensionMismatch",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(
+            &lams_arr,
+            &vecs_arr,
+            &inv_arr,
+            &make_opts(&[("eigEps", JsValue::from_f64(-1.0))]),
+        )
+        .unwrap_err(),
+        "InvalidInput",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(
+            &lams_arr,
+            &vecs_arr,
+            &inv_arr,
+            &make_opts(&[("targetStd", JsValue::from_f64(1e40))]),
+        )
+        .unwrap_err(),
+        "NonFiniteValue",
+    );
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(&lams_arr, &vecs_arr, &JsValue::NULL, &JsValue::UNDEFINED)
+            .unwrap_err(),
+        "InvalidInput",
+    );
+    let short_lams: JsValue = js_sys::Float64Array::from(&eig.lambdas()[..2]).into();
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(&short_lams, &vecs_arr, &inv_arr, &JsValue::UNDEFINED)
+            .unwrap_err(),
+        "DimensionMismatch",
+    );
+    let nan_lams: JsValue = js_sys::Float64Array::from(&[f64::NAN, 1.0, 2.0][..]).into();
+    assert_err_code(
+        &JsRdMds::from_eigenpairs(&nan_lams, &vecs_arr, &inv_arr, &JsValue::UNDEFINED).unwrap_err(),
         "NonFiniteValue",
     );
 }

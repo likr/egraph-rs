@@ -212,8 +212,12 @@ export const linalgNeighborhoodDtsReplacements = [
     "$1constructor(options?: PivotMdsGeneratorOptions | null);",
   ],
   [
-    /(export class RdMds \{[\s\S]*?)generate\(graph: Graph\): any;/,
-    "$1generate(graph: Graph): Layout2d | Layout3d | LayoutNd;",
+    /(export class RdMds \{[\s\S]*?)_generateEigenpairs\(\): any;\n\s*_generateGraph\(graph: Graph\): any;/,
+    "$1generate(graph?: Graph | null): Layout2d | Layout3d | LayoutNd;",
+  ],
+  [
+    /(export class RdMds \{[\s\S]*?)static fromEigenpairs\([^;]+\): RdMds;/,
+    "$1static fromEigenpairs(lambdas: Float64Array | Float32Array | number[], vectors: Float64Array | Float32Array | number[], options?: RdMdsFromEigenpairsOptions | null): RdMds;\n    static fromEigenpairs(lambdas: Float64Array | Float32Array | number[], vectors: Float64Array | Float32Array | number[], invSqrtDeg?: Float64Array | Float32Array | number[] | null, options?: RdMdsFromEigenpairsOptions | null): RdMds;",
   ],
   [
     /(export class RdMds \{[\s\S]*?)constructor\(options: any\);/,

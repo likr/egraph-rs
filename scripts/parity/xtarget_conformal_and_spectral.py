@@ -50,11 +50,40 @@ def run_cross_target_conformal_and_spectral_parity(
     ort_py.run(ort_l_py)
     ort_coords_py = ort_l_py.coords(copy=True).ravel()
 
-    # 3. AMG-PCG Generalized Davidson Laplacian eigensolver
-    amg_lams_py, _amg_vecs_py, amg_inv_d_py, amg_dense_py = (
+    # 3. AMG-PCG Generalized Davidson Laplacian eigensolver + RdMds.from_eigenpairs
+    amg_lams_py, amg_vecs_py, amg_inv_d_py, amg_dense_py = (
         eg.smallest_sym_laplacian_eigenpairs_amg(
             g, 4, shift=1e-4, tol=1e-4, max_iterations=40, seed=42
         )
+    )
+    rd_3d_py = (
+        eg.RdMds.from_eigenpairs(
+            amg_lams_py,
+            amg_vecs_py,
+            amg_inv_d_py,
+            target=eg.TargetKind.Layout3d,
+            seed=42,
+            dtype=eg.Dtype.Float32,
+        )
+        .generate()
+        .coords(copy=True)
+        .ravel()
+    )
+    rd_nd_py = (
+        eg.RdMds.from_eigenpairs(
+            amg_lams_py,
+            amg_vecs_py,
+            None,
+            target=eg.TargetKind.LayoutNd,
+            dims=2,
+            degree_normalize=False,
+            target_std=1.0,
+            seed=42,
+            dtype=eg.Dtype.Float32,
+        )
+        .generate()
+        .coords(copy=True)
+        .ravel()
     )
 
     # 4. IbUmap hub damping + hub_eta
@@ -156,6 +185,9 @@ def run_cross_target_conformal_and_spectral_parity(
         "edges": [int(v) for edge in edges for v in edge],
         "pivots": pivots,
         "dist_u16": [int(v) for v in dist_u16.ravel()],
+        "amg_lams": [float(v) for v in amg_lams_py.ravel()],
+        "amg_vecs": [float(v) for v in amg_vecs_py.ravel()],
+        "amg_inv_d": [float(v) for v in amg_inv_d_py.ravel()],
         "init_coords": [float(v) for v in init_l2.coords(copy=True).ravel()],
         "disc_n": disc_n,
         "disc_edges": [int(v) for edge in disc_edges for v in edge],
@@ -191,6 +223,28 @@ const eig = mod.smallestSymLaplacianEigenpairsAmg(g, {
   maxIterations: 40,
   seed: 42,
 });
+const rd3d = mod.RdMds.fromEigenpairs(
+  new Float64Array(spec.amg_lams),
+  new Float64Array(spec.amg_vecs),
+  new Float64Array(spec.amg_inv_d),
+  { target: mod.TargetKind.Layout3d, seed: 42 },
+).generate();
+const rdNd = mod.RdMds.fromEigenpairs(
+  new Float64Array(spec.amg_lams),
+  new Float64Array(spec.amg_vecs),
+  {
+    target: mod.TargetKind.LayoutNd,
+    dims: 2,
+    degreeNormalize: false,
+    targetStd: 1.0,
+    seed: 42,
+  },
+).generate();
+const rdE2e = mod.RdMds.fromEigenpairs(eig.lambdas(), eig.vectors(), eig.invSqrtDeg(), {
+  target: mod.TargetKind.Layout3d,
+  seed: 42,
+}).generate();
+assert.equal(rdE2e.isAllFinite(), true);
 
 const probs = mod.graph12hopRowNormalizedProbabilities(g, { max2hopPerNode: 16 });
 const umap = mod.IbUmapSolver.fromFuzzySet(probs, {
@@ -266,6 +320,8 @@ console.log(JSON.stringify({
   amg_lams: Array.from(eig.lambdas()),
   amg_inv_d: Array.from(eig.invSqrtDeg()),
   amg_dense: eig.usedDenseFallback,
+  rd_3d_coords: Array.from(rd3d.coordsView()),
+  rd_nd_coords: Array.from(rdNd.coordsView()),
   umap_eta: Array.from(umap.hubEta()),
   umap_coords: Array.from(umapL.coordsView()),
   tether: Array.from(tether),
@@ -295,6 +351,8 @@ console.log(JSON.stringify({
     check_array_close("xtarget.amg_davidson.lambdas", amg_lams_py, wasm_data["amg_lams"], tol=1e-6)
     check_array_close("xtarget.amg_davidson.inv_sqrt_deg", amg_inv_d_py, wasm_data["amg_inv_d"], tol=1e-12)
     assert bool(amg_dense_py) == bool(wasm_data["amg_dense"])
+    check_array_close("xtarget.rd_mds.from_eigenpairs_3d", rd_3d_py, wasm_data["rd_3d_coords"], tol=1e-5)
+    check_array_close("xtarget.rd_mds.from_eigenpairs_nd", rd_nd_py, wasm_data["rd_nd_coords"], tol=1e-5)
 
     check_array_close("xtarget.ib_umap.hub_eta", umap_eta_py, wasm_data["umap_eta"], tol=1e-12)
     check_array_close("xtarget.ib_umap.coords", umap_coords_py, wasm_data["umap_coords"], tol=1e-3)

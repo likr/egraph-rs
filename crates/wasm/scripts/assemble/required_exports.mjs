@@ -288,6 +288,7 @@ export const requiredClusteringSolversExports = [
 
 export const requiredForceOverlapExports = [
   "FdebSolver",
+  "FieldFftStats",
   "ForceAtlas2Solver",
   "IbUmapHubDamping",
   "IbUmapSolver",

@@ -38,6 +38,7 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
         assert_eq!(s_run.total_iterations(), Some(12));
         assert!(s_run.num_edges() > 0);
         assert!((s_run.current_rho() - 1.2).abs() < 1e-12);
+        assert!(s_run.last_fft_stats().is_none());
 
         let mut l_run = init.clone();
         let mut l_step = init.clone();
@@ -61,8 +62,17 @@ fn t_fdp_solver_all_backends_from_knn_and_step_eq_run() {
         assert_layouts_bit_exact(&l_run, &l_step);
         if backend == FieldRepulsionBackend::IbFft {
             assert!(s_run.total_fft_2d_calls() > 0.0);
+            let fft_stats = s_run
+                .last_fft_stats()
+                .expect("TFdpSolver IbFft lastFftStats");
+            assert!(fft_stats.total_fft_2d_calls() > 0.0);
+            assert!(fft_stats.particle_forward_ffts() > 0.0);
+            assert!(fft_stats.kernel_forward_ffts() > 0.0);
+            assert!(fft_stats.inverse_ffts() > 0.0);
+            assert!(fft_stats.nx() > 0 && fft_stats.ny() > 0);
         } else {
             assert_eq!(s_run.total_fft_2d_calls(), 0.0);
+            assert!(s_run.last_fft_stats().is_none());
         }
     }
 
@@ -152,6 +162,7 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
         assert_eq!(s_run.total_iterations(), Some(10));
         assert!(s_run.a() > 0.0 && s_run.b() > 0.0);
         assert!(s_run.num_edges() > 0);
+        assert!(s_run.last_fft_stats().is_none());
 
         let mut l_run = init.clone();
         let mut l_step = init.clone();
@@ -159,6 +170,20 @@ fn ib_umap_solver_all_constructors_and_step_eq_run() {
 
         assert_eq!(s_run.run(&mut l_run).unwrap(), SolverStatus::Completed);
         assert!(l_run.is_all_finite());
+        if backend == FieldRepulsionBackend::IbFft {
+            assert!(s_run.total_fft_2d_calls() > 0.0);
+            let fft_stats = s_run
+                .last_fft_stats()
+                .expect("IbUmapSolver IbFft lastFftStats");
+            assert!(fft_stats.total_fft_2d_calls() > 0.0);
+            assert!(fft_stats.particle_forward_ffts() > 0.0);
+            assert!(fft_stats.kernel_forward_ffts() > 0.0);
+            assert!(fft_stats.inverse_ffts() > 0.0);
+            assert!(fft_stats.nx() > 0 && fft_stats.ny() > 0);
+        } else {
+            assert_eq!(s_run.total_fft_2d_calls(), 0.0);
+            assert!(s_run.last_fft_stats().is_none());
+        }
         assert_eq!(
             s_step.run_steps(&mut l_step, 4.0).unwrap(),
             SolverStatus::Running

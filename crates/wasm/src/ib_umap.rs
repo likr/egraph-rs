@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{FieldRepulsionBackend, SolverStatus, TargetKind};
+use crate::field_fft_stats::JsFieldFftStats;
 use crate::ib_umap_damping::parse_ib_umap_hub_damping;
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_f64_sequence, parse_non_negative_usize,
@@ -342,6 +343,11 @@ impl JsIbUmapSolver {
     #[wasm_bindgen(getter, js_name = totalFft2dCalls)]
     pub fn total_fft_2d_calls(&self) -> f64 {
         self.inner.total_fft_2d_calls() as f64
+    }
+
+    #[wasm_bindgen(js_name = lastFftStats)]
+    pub fn last_fft_stats(&self) -> Option<JsFieldFftStats> {
+        self.inner.last_fft_stats().map(JsFieldFftStats::from_core)
     }
 
     #[wasm_bindgen(getter)]
