@@ -7,12 +7,13 @@ use super::workspace_kernels::validate_csr_indices_in_bounds;
 
 /// Zero-allocation-per-call tiled workspace (`t_prev`, `t_curr`, `t_next`, and L2-resident
 /// column tile accumulators) for fused Chebyshev SpMV / SpMM recurrences and JL embeddings.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ChebyshevWorkspace {
     /// L1 tail truncation tolerance passed to [`effective_chebyshev_len`] (`>= 0.0`, default `1e-12`).
-    pub tail_l1_tol: f64,
+    pub(super) tail_l1_tol: f64,
     /// Column tile width used during batched Chebyshev recurrences (`>= 1`, default `16`).
-    pub tile_cols: usize,
+    pub(super) tile_cols: usize,
     pub(super) t_prev: Vec<f64>,
     pub(super) t_curr: Vec<f64>,
     pub(super) t_next: Vec<f64>,

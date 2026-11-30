@@ -178,7 +178,7 @@ fn spectral_moment_stats(py: Python<'_>, graph: &PyGraph) -> PySpectralMomentSta
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, vectors, t, *, degree = None, lambda_max = StrictF64(ChebyshevDogConfig::default().lambda_max), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols)),
+    signature = (graph, vectors, t, *, degree = None, lambda_max = StrictF64(ChebyshevDogConfig::default().lambda_max), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol()), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols())),
     text_signature = "(graph, vectors, t, *, degree=None, lambda_max=2.0, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_heat_spmv<'py>(
@@ -235,7 +235,7 @@ fn chebyshev_heat_spmv<'py>(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(SpectrumEstimateConfig::default().seed), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols)),
+    signature = (matrix, vectors, t, *, degree = None, lambda_max = None, lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps), safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor), seed = StrictU64(SpectrumEstimateConfig::default().seed), tail_l1_tol = StrictF64(ChebyshevWorkspace::default().tail_l1_tol()), tile_cols = StrictUsize(ChebyshevWorkspace::default().tile_cols())),
     text_signature = "(matrix, vectors, t, *, degree=None, lambda_max=None, lanczos_steps=16, safety_factor=1.05, seed=42, tail_l1_tol=1e-12, tile_cols=16)"
 )]
 fn chebyshev_heat_spmv_matrix<'py>(

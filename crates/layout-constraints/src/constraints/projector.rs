@@ -17,12 +17,13 @@ pub(super) struct InternalConstraint {
 /// Uses intrusive singly-linked lists for block membership, flat CSR neighbor lists, and
 /// [`VisitStamp`] for $O(1)$ clear traversals with zero `HashMap`/`HashSet` allocations and
 /// zero recursion.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ConstraintProjector<S: Scalar = f64> {
     /// Constraint-violation feasibility tolerance (`default: 1e-9`).
-    pub violation_tol: f64,
+    pub(super) violation_tol: f64,
     /// Active-block Lagrange multiplier split tolerance (`default: 1e-9`).
-    pub split_lm_tol: f64,
+    pub(super) split_lm_tol: f64,
     pub(super) num_vars: usize,
     // Per-variable arena state.
     pub(super) block_of_var: Vec<u32>,

@@ -77,12 +77,13 @@ impl ArenaNode3d {
 ///
 /// Repeated calls to [`ArenaOctree3d::clear`] and [`ArenaOctree3d::build`] retain backing
 /// `Vec` capacities so iterative 3D layouts perform zero per-step heap allocations.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ArenaOctree3d<S: Scalar = f64> {
-    pub max_depth: usize,
-    pub coincident_dist_sq: f64,
-    pub entropy_min_dist: f64,
-    pub traversal_stack_cap: usize,
+    max_depth: usize,
+    coincident_dist_sq: f64,
+    entropy_min_dist: f64,
+    traversal_stack_cap: usize,
     nodes: Vec<ArenaNode3d>,
     coords_x: Vec<f64>,
     coords_y: Vec<f64>,

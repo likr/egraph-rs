@@ -34,15 +34,15 @@ pub fn js_chebyshev_heat_spmv(
             (
                 opt_f64_prop(options, "lambdaMax", dog_def.lambda_max)?,
                 opt_maybe_usize_prop(options, "degree")?,
-                opt_f64_prop(options, "tailL1Tol", ws_def.tail_l1_tol)?,
-                opt_usize_prop(options, "tileCols", ws_def.tile_cols)?,
+                opt_f64_prop(options, "tailL1Tol", ws_def.tail_l1_tol())?,
+                opt_usize_prop(options, "tileCols", ws_def.tile_cols())?,
             )
         } else {
             (
                 dog_def.lambda_max,
                 None,
-                ws_def.tail_l1_tol,
-                ws_def.tile_cols,
+                ws_def.tail_l1_tol(),
+                ws_def.tile_cols(),
             )
         };
     let deg = deg_opt.unwrap_or_else(|| adaptive_chebyshev_degree_scaled(t, lmax));
@@ -89,11 +89,11 @@ pub fn js_chebyshev_heat_spmv_matrix(
             (
                 opt_maybe_usize_prop(options, "degree")?,
                 opt_maybe_f64_prop(options, "lambdaMax")?,
-                opt_f64_prop(options, "tailL1Tol", ws_def.tail_l1_tol)?,
-                opt_usize_prop(options, "tileCols", ws_def.tile_cols)?,
+                opt_f64_prop(options, "tailL1Tol", ws_def.tail_l1_tol())?,
+                opt_usize_prop(options, "tileCols", ws_def.tile_cols())?,
             )
         } else {
-            (None, None, ws_def.tail_l1_tol, ws_def.tile_cols)
+            (None, None, ws_def.tail_l1_tol(), ws_def.tile_cols())
         };
     spec_cfg.validate().map_err(core_err_to_js)?;
     if vectors.iter().any(|v| !v.is_finite()) {

@@ -338,20 +338,19 @@ fn test_constraint_projector_r1_accessors_rollback_and_fail_fast_before_mutation
     ));
     assert_eq!(proj.split_lm_tol(), 0.0);
 
-    // Direct pub field edit fails fast in project_1d without mutating coords.
-    proj.violation_tol = -1.0;
+    // Invalid deferred builder config fails fast in project_1d without mutating coords.
+    let mut bad_viol = ConstraintProjector::<f64>::new(3).with_violation_tol(-1.0);
     let mut coords = [3.0, 1.0, 0.0];
     let constraints = [SeparationConstraint::new(0, 1, 1.0).unwrap()];
     assert!(matches!(
-        proj.project_1d(&mut coords, &constraints),
+        bad_viol.project_1d(&mut coords, &constraints),
         Err(CoreError::InvalidInput(_))
     ));
     assert_eq!(coords, [3.0, 1.0, 0.0]);
 
-    proj.violation_tol = 1e-9;
-    proj.split_lm_tol = f64::NAN;
+    let mut bad_split = ConstraintProjector::<f64>::new(3).with_split_lm_tol(f64::NAN);
     assert!(matches!(
-        proj.project_1d(&mut coords, &constraints),
+        bad_split.project_1d(&mut coords, &constraints),
         Err(CoreError::NonFiniteValue { .. })
     ));
     assert_eq!(coords, [3.0, 1.0, 0.0]);

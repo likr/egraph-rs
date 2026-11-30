@@ -35,9 +35,10 @@ use types::{KdEntry, KdNode};
 ///
 /// Distance computations and bounding-box pruning always execute in `f64` regardless of
 /// whether the input coordinates are `f32` or `f64`.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct StaticKdTree<const D: usize, S: Scalar = f64> {
-    pub leaf_size: usize,
+    leaf_size: usize,
     nodes: Vec<KdNode<D>>,
     entries: Vec<KdEntry<D>>,
     coords_by_id: Vec<[f64; D]>,

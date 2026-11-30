@@ -76,6 +76,7 @@ fn core_manifold_metric_and_layout_poincare_eps_contract() {
 #[cfg(feature = "spatial")]
 #[test]
 fn spatial_trees_configs_and_octree_arbitrary_depth_contract() {
+    use egraph::core::{Layout2d, Layout3d};
     use egraph::prelude::{ArenaOctree3d, ArenaQuadtree2d};
     use egraph::spatial::{DynamicKdTree, StaticKdTree};
 
@@ -95,6 +96,25 @@ fn spatial_trees_configs_and_octree_arbitrary_depth_contract() {
             .validate()
             .is_err()
     );
+    assert!(
+        ArenaQuadtree2d::<f64>::new()
+            .with_coincident_dist_sq(-1.0)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ArenaQuadtree2d::<f64>::new()
+            .with_entropy_min_dist(f64::NAN)
+            .validate()
+            .is_err()
+    );
+    let layout2 = Layout2d::<f64>::init(4, 7, 1.0).expect("layout2");
+    assert!(
+        ArenaQuadtree2d::<f64>::new()
+            .with_max_depth(0)
+            .build(&layout2)
+            .is_err()
+    );
 
     // ArenaOctree3d defaults, rollback, and arbitrary max_depth (1, 32, 64) on tight clusters.
     let mut oct = ArenaOctree3d::<f64>::new();
@@ -112,6 +132,31 @@ fn spatial_trees_configs_and_octree_arbitrary_depth_contract() {
     assert_eq!(oct.entropy_min_dist().to_bits(), 1e-6_f64.to_bits());
     assert!(oct.set_traversal_stack_cap(0).is_err());
     assert_eq!(oct.traversal_stack_cap(), 256);
+    assert!(
+        ArenaOctree3d::<f64>::new()
+            .with_max_depth(0)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ArenaOctree3d::<f64>::new()
+            .with_traversal_stack_cap(0)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ArenaOctree3d::<f64>::new()
+            .with_coincident_dist_sq(f64::NAN)
+            .validate()
+            .is_err()
+    );
+    let layout3 = Layout3d::<f64>::init(4, 7, 1.0).expect("layout3");
+    assert!(
+        ArenaOctree3d::<f64>::new()
+            .with_max_depth(0)
+            .build_3d(&layout3)
+            .is_err()
+    );
 
     let tight_cluster = [
         0.0,
@@ -154,6 +199,9 @@ fn spatial_trees_configs_and_octree_arbitrary_depth_contract() {
     assert!(skd.set_leaf_size(0).is_err());
     assert_eq!(skd.leaf_size(), 16);
     assert!(skd.clone().with_leaf_size(0).validate().is_err());
+    skd.set_leaf_size(4).expect("static set_leaf_size(4)");
+    assert_eq!(skd.leaf_size(), 4);
+    assert_eq!(skd.with_leaf_size(2).leaf_size(), 2);
 
     let flat2 = [0.0_f64, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     let mut dkd = DynamicKdTree::<f64>::from_flat(&flat2, 4, 2).expect("dynamic kdtree");
@@ -161,6 +209,9 @@ fn spatial_trees_configs_and_octree_arbitrary_depth_contract() {
     assert!(dkd.set_leaf_size(0).is_err());
     assert_eq!(dkd.leaf_size(), 16);
     assert!(dkd.clone().with_leaf_size(0).validate().is_err());
+    dkd.set_leaf_size(4).expect("dynamic set_leaf_size(4)");
+    assert_eq!(dkd.leaf_size(), 4);
+    assert_eq!(dkd.with_leaf_size(2).leaf_size(), 2);
 }
 
 #[cfg(feature = "linalg")]
@@ -228,6 +279,40 @@ fn linalg_spectrum_chebyshev_amg_and_pivot_mds_configs_contract() {
     assert_eq!(ws.tail_l1_tol().to_bits(), 1e-12_f64.to_bits());
     assert!(ws.set_tile_cols(0).is_err());
     assert_eq!(ws.tile_cols(), 16);
+    assert!(
+        ChebyshevWorkspace::default()
+            .with_tail_l1_tol(-1.0)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ChebyshevWorkspace::default()
+            .with_tail_l1_tol(f64::NAN)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ChebyshevWorkspace::default()
+            .with_tile_cols(0)
+            .validate()
+            .is_err()
+    );
+    let v_in = vec![1.0_f64; l_sym.num_nodes()];
+    let mut v_out = vec![7.0_f64; l_sym.num_nodes()];
+    assert!(
+        ChebyshevWorkspace::default()
+            .with_tail_l1_tol(-1.0)
+            .apply_vec(&l_sym, &[1.0], &v_in, &mut v_out)
+            .is_err()
+    );
+    assert!(v_out.iter().all(|&x| x.to_bits() == 7.0_f64.to_bits()));
+    assert!(
+        ChebyshevWorkspace::default()
+            .with_tile_cols(0)
+            .apply_vec(&l_sym, &[1.0], &v_in, &mut v_out)
+            .is_err()
+    );
+    assert!(v_out.iter().all(|&x| x.to_bits() == 7.0_f64.to_bits()));
 
     let mut lanczos = LanczosEigen::default();
     assert_eq!(lanczos.laplacian_shift().to_bits(), 2.5_f64.to_bits());
@@ -342,4 +427,51 @@ fn metrics_cluster_area_and_metric_configs_contract() {
     assert_eq!(mc.proximity_num_sectors(), 16);
     assert!(mc.set_distance_symmetry_tol(-1e-6).is_err());
     assert_eq!(mc.distance_symmetry_tol().to_bits(), 1e-9_f64.to_bits());
+}
+
+#[cfg(feature = "layout")]
+#[test]
+fn layout_constraint_projector_config_contract() {
+    use egraph::layout::{ConstraintProjector, SeparationConstraint};
+
+    let mut proj = ConstraintProjector::<f64>::new(3);
+    assert_eq!(proj.violation_tol().to_bits(), 1e-9_f64.to_bits());
+    assert_eq!(proj.split_lm_tol().to_bits(), 1e-9_f64.to_bits());
+
+    assert!(proj.set_violation_tol(-1e-9).is_err());
+    assert!(proj.set_violation_tol(f64::NAN).is_err());
+    assert_eq!(proj.violation_tol().to_bits(), 1e-9_f64.to_bits());
+    assert!(proj.set_split_lm_tol(-1e-9).is_err());
+    assert!(proj.set_split_lm_tol(f64::INFINITY).is_err());
+    assert_eq!(proj.split_lm_tol().to_bits(), 1e-9_f64.to_bits());
+
+    assert!(
+        ConstraintProjector::<f64>::new(3)
+            .with_violation_tol(-1.0)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        ConstraintProjector::<f64>::new(3)
+            .with_split_lm_tol(f64::NAN)
+            .validate()
+            .is_err()
+    );
+
+    let constraints = [SeparationConstraint::new(0, 1, 1.0).expect("valid constraint")];
+    let mut coords = [3.0_f64, 1.0, 0.0];
+    assert!(
+        ConstraintProjector::<f64>::new(3)
+            .with_violation_tol(-1.0)
+            .project_1d(&mut coords, &constraints)
+            .is_err()
+    );
+    assert_eq!(coords, [3.0, 1.0, 0.0]);
+    assert!(
+        ConstraintProjector::<f64>::new(3)
+            .with_split_lm_tol(f64::NAN)
+            .project_1d(&mut coords, &constraints)
+            .is_err()
+    );
+    assert_eq!(coords, [3.0, 1.0, 0.0]);
 }

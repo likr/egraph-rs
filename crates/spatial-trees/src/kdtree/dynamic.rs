@@ -19,9 +19,10 @@ pub(super) struct DynamicKdNode {
 /// const generics. Distance computations and bounding-box pruning always execute in `f64`,
 /// breaking ties deterministically by ascending original point index for exact parity with
 /// $O(N^2)$ brute-force search.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct DynamicKdTree<S: Scalar = f64> {
-    pub leaf_size: usize,
+    leaf_size: usize,
     pub(super) dims: usize,
     pub(super) num_nodes: usize,
     pub(super) nodes: Vec<DynamicKdNode>,

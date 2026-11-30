@@ -78,11 +78,12 @@ impl ArenaNode {
 ///
 /// Repeated calls to [`ArenaQuadtree2d::clear`] and [`ArenaQuadtree2d::build`] retain backing
 /// `Vec` capacities so iterative layouts perform zero per-step heap allocations.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ArenaQuadtree2d<S: Scalar = f64> {
-    pub max_depth: usize,
-    pub coincident_dist_sq: f64,
-    pub entropy_min_dist: f64,
+    max_depth: usize,
+    coincident_dist_sq: f64,
+    entropy_min_dist: f64,
     nodes: Vec<ArenaNode>,
     coords_x: Vec<f64>,
     coords_y: Vec<f64>,
