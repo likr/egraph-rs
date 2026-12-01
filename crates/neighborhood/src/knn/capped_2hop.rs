@@ -1,37 +1,48 @@
 //! Hub-safe capped 1+2-hop pair extraction (`Sparse12HopPairs`) and capped 1+2-hop [`KnnGraph`]
 //! construction in $O(|E| + N \cdot \mathrm{cap})$ time.
 
-use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph};
 
 use super::graph::{KnnGraph, KnnStats, Sparse12HopPairs};
-use super::two_hop::canonical_unweighted_1hop;
+
+#[path = "capped_2hop_extract.rs"]
+mod capped_2hop_extract;
+#[cfg(test)]
+#[path = "tests_permutation.rs"]
+mod tests_permutation;
+
+use capped_2hop_extract::{
+    extract_sparse_1hop_2hop_pairs_degree_ordered, extract_sparse_1hop_2hop_pairs_random_walk,
+};
 
 /// Strategy used by [`extract_sparse_1hop_2hop_pairs_with_mode`] to sample capped 2-hop pairs.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TwoHopSamplingMode {
-    /// Expands bridge neighbors in ascending `(deg(w), w)` order while unconditionally
-    /// suppressing super-hubs (`deg(w) > max(64, floor(sqrt(N)))`).
+    /// Expands bridge neighbors in ascending `deg(w)` order (shuffling equal-degree bridge runs
+    /// when a row exceeds budget) while unconditionally suppressing super-hubs
+    /// (`deg(w) > max(64, floor(sqrt(N)))`) and traversing truncated bridges via random-start
+    /// coprime-stride indexing.
     #[default]
     DegreeOrderedHubSuppressed,
     /// Uniform 2-step random walk with dead-end leaf filtering (`deg(w) > 1`), exact enumeration
-    /// when `sum(deg(w) - 1) <= max_2hop_per_node`, and up to `4 * max_2hop_per_node` draws
-    /// otherwise.
+    /// when `sum(deg(w) - 1) <= max_2hop_per_node`, and up to `4 * max_2hop_per_node` zero-bounce
+    /// draws otherwise.
     TwoStepRandomWalk,
 }
 
 /// Extracts canonical undirected 1-hop (`u < v`) and hub-safe capped 2-hop (`u < v`) node pairs
 /// without $O(N^2)$ pair explosion on star hubs.
 ///
-/// For each vertex `u`, 1-hop bridge candidates `w` are scanned in ascending `(deg(w), w)` order so
+/// For each vertex `u`, 1-hop bridge candidates `w` are scanned in ascending `deg(w)` order
+/// (with equal-degree tie runs shuffled in place when `sum(deg(w) - 1) > max_2hop_per_node`) so
 /// low-degree local bridges fill the `max_2hop_per_node` budget before higher-degree intermediates.
 /// Degree-1 neighbors are skipped (they only point back to `u`), and super-hubs with
 /// `deg(w) > max(64, floor(sqrt(N)))` are unconditionally suppressed while marking `u` as
-/// truncated (preventing barrel-mediated cross-cluster contamination). Non-hub neighbors `w` with
-/// `max_2hop_per_node < deg(w) <= max(64, floor(sqrt(N)))` are deterministically subsampled via
-/// `DeterministicRng::from_seed_u64(seed)`, which preserves exact vertex-permutation invariance
-/// whenever all expanded bridges satisfy `deg(w) <= max_2hop_per_node` and truncation does not
-/// split a tied-degree tier.
+/// truncated (preventing barrel-mediated cross-cluster contamination). Truncated bridges where
+/// `deg(w) - 1 > remaining` are traversed via allocation-free random-start coprime-stride indexing
+/// using `DeterministicRng::from_seed_u64(seed)`, eliminating vertex-ID bias while preserving exact
+/// vertex-permutation invariance whenever total valid candidates fit within `max_2hop_per_node`.
 pub fn extract_sparse_1hop_2hop_pairs<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,
@@ -69,239 +80,12 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
     }
 }
 
-#[inline]
-fn super_hub_degree_threshold(n_nodes: usize) -> usize {
-    64usize.max(n_nodes.isqrt())
-}
-
-#[inline]
-fn collect_1hop_pairs(adj1: &Graph<f64>) -> (Vec<u32>, Vec<u32>) {
-    let n = adj1.num_nodes();
-    let mut u1 = Vec::with_capacity(adj1.num_edges());
-    let mut v1 = Vec::with_capacity(adj1.num_edges());
-    for u in 0..n {
-        let u_u32 = u as u32;
-        for &v in adj1.neighbors(u) {
-            if u_u32 < v {
-                u1.push(u_u32);
-                v1.push(v);
-            }
-        }
-    }
-    (u1, v1)
-}
-
-#[inline]
-fn finish_2hop_pairs(
-    u1: Vec<u32>,
-    v1: Vec<u32>,
-    mut raw_2hop: Vec<(u32, u32)>,
-) -> Sparse12HopPairs {
-    raw_2hop.sort_unstable();
-    raw_2hop.dedup();
-    let mut u2 = Vec::with_capacity(raw_2hop.len());
-    let mut v2 = Vec::with_capacity(raw_2hop.len());
-    for (a, b) in raw_2hop {
-        u2.push(a);
-        v2.push(b);
-    }
-    Sparse12HopPairs::from_validated_parts(u1, v1, u2, v2)
-}
-
 pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, usize)> {
     extract_sparse_1hop_2hop_pairs_degree_ordered(graph, max_2hop_per_node, None, seed)
-}
-
-fn extract_sparse_1hop_2hop_pairs_degree_ordered<W>(
-    graph: &Graph<W>,
-    max_2hop_per_node: usize,
-    max_bridge_degree: Option<usize>,
-    seed: u64,
-) -> CoreResult<(Sparse12HopPairs, usize)> {
-    let adj1 = canonical_unweighted_1hop(graph)?;
-    let n = adj1.num_nodes();
-    if n <= 1 || adj1.nnz() == 0 {
-        return Ok((Sparse12HopPairs::default(), 0));
-    }
-
-    let (u1, v1) = collect_1hop_pairs(&adj1);
-
-    if max_2hop_per_node == 0 || n <= 2 {
-        let mut n_truncated_2hop = 0usize;
-        if max_2hop_per_node == 0 && n > 2 {
-            for u in 0..n {
-                if adj1
-                    .neighbors(u)
-                    .iter()
-                    .any(|&w| adj1.degree(w as usize) > 1)
-                {
-                    n_truncated_2hop += 1;
-                }
-            }
-        }
-        return Ok((
-            Sparse12HopPairs::from_validated_parts(u1, v1, Vec::new(), Vec::new()),
-            n_truncated_2hop,
-        ));
-    }
-
-    let hub_threshold = match max_bridge_degree {
-        Some(b) => super_hub_degree_threshold(n).min(b),
-        None => super_hub_degree_threshold(n),
-    };
-    let mut w_candidates: Vec<(usize, u32)> = Vec::new();
-    let mut rng = DeterministicRng::from_seed_u64(seed);
-    let mut stamp = VisitStamp::new(n);
-    let mut raw_2hop: Vec<(u32, u32)> = Vec::new();
-    let mut n_truncated_2hop = 0usize;
-
-    for u in 0..n {
-        let n1_u = adj1.neighbors(u);
-        if n1_u.is_empty() {
-            continue;
-        }
-        stamp.clear();
-        stamp.mark(u);
-        w_candidates.clear();
-        let mut truncated_u = false;
-        for &w in n1_u {
-            stamp.mark(w as usize);
-            let deg_w = adj1.degree(w as usize);
-            if deg_w <= 1 {
-                continue;
-            }
-            if deg_w > hub_threshold {
-                truncated_u = true;
-                continue;
-            }
-            w_candidates.push((deg_w, w));
-        }
-        w_candidates.sort_unstable();
-
-        let u_u32 = u as u32;
-        let mut collected = 0usize;
-        for &(deg_w, w) in &w_candidates {
-            let n1_w = adj1.neighbors(w as usize);
-            if deg_w <= max_2hop_per_node {
-                for &v in n1_w {
-                    if stamp.visit(v as usize) {
-                        raw_2hop.push(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
-                        collected += 1;
-                        if collected >= max_2hop_per_node {
-                            truncated_u = true;
-                            break;
-                        }
-                    }
-                }
-            } else {
-                truncated_u = true;
-                let n_draws = max_2hop_per_node.saturating_mul(2).min(deg_w);
-                for _ in 0..n_draws {
-                    let v = n1_w[rng.gen_range_usize(deg_w)];
-                    if stamp.visit(v as usize) {
-                        raw_2hop.push(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
-                        collected += 1;
-                        if collected >= max_2hop_per_node {
-                            break;
-                        }
-                    }
-                }
-            }
-            if collected >= max_2hop_per_node {
-                truncated_u = true;
-                break;
-            }
-        }
-        if truncated_u {
-            n_truncated_2hop += 1;
-        }
-    }
-
-    Ok((finish_2hop_pairs(u1, v1, raw_2hop), n_truncated_2hop))
-}
-
-fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
-    graph: &Graph<W>,
-    max_2hop_per_node: usize,
-    max_bridge_degree: Option<usize>,
-    seed: u64,
-) -> CoreResult<Sparse12HopPairs> {
-    let adj1 = canonical_unweighted_1hop(graph)?;
-    let n = adj1.num_nodes();
-    if n <= 1 || adj1.nnz() == 0 {
-        return Ok(Sparse12HopPairs::default());
-    }
-
-    let (u1, v1) = collect_1hop_pairs(&adj1);
-    if max_2hop_per_node == 0 || n <= 2 {
-        return Ok(Sparse12HopPairs::from_validated_parts(
-            u1,
-            v1,
-            Vec::new(),
-            Vec::new(),
-        ));
-    }
-
-    let mut non_leaf: Vec<u32> = Vec::new();
-    let mut rng = DeterministicRng::from_seed_u64(seed);
-    let mut stamp = VisitStamp::new(n);
-    let mut raw_2hop: Vec<(u32, u32)> = Vec::new();
-
-    for u in 0..n {
-        let n1_u = adj1.neighbors(u);
-        if n1_u.is_empty() {
-            continue;
-        }
-        stamp.clear();
-        stamp.mark(u);
-        non_leaf.clear();
-        let mut pot = 0usize;
-        for &w in n1_u {
-            stamp.mark(w as usize);
-            let deg_w = adj1.degree(w as usize);
-            // Skip dead-end leaves (deg == 1) so star+branch hubs do not waste random-walk
-            // draws bouncing straight back to u.
-            if deg_w > 1 && max_bridge_degree.is_none_or(|b| deg_w <= b) {
-                non_leaf.push(w);
-                pot = pot.saturating_add(deg_w - 1);
-            }
-        }
-        if non_leaf.is_empty() {
-            continue;
-        }
-
-        let u_u32 = u as u32;
-        if pot <= max_2hop_per_node {
-            for &w in &non_leaf {
-                for &v in adj1.neighbors(w as usize) {
-                    if stamp.visit(v as usize) {
-                        raw_2hop.push(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
-                    }
-                }
-            }
-        } else {
-            let max_draws = max_2hop_per_node.saturating_mul(4);
-            let mut collected = 0usize;
-            for _ in 0..max_draws {
-                let w = non_leaf[rng.gen_range_usize(non_leaf.len())];
-                let n1_w = adj1.neighbors(w as usize);
-                let v = n1_w[rng.gen_range_usize(n1_w.len())];
-                if stamp.visit(v as usize) {
-                    raw_2hop.push(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
-                    collected += 1;
-                    if collected >= max_2hop_per_node {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(finish_2hop_pairs(u1, v1, raw_2hop))
 }
 
 /// Builds a hub-safe capped 1+2-hop CSR [`KnnGraph`] with `{1.0, 2.0}` discrete distances,

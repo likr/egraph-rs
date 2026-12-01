@@ -360,3 +360,60 @@ fn test_sparse_12hop_pairs_and_knn_graph_encapsulation() {
     assert_eq!(indices, vec![1, 0]);
     assert_eq!(distances, vec![1.0, 1.0]);
 }
+
+#[test]
+fn test_degree_ordered_coprime_stride_and_triangle_exact_under_cap() {
+    // Bridge 1 has deg_w = 6 <= cap = 8, and bridge 2 has deg_w = 5 <= cap = 8.
+    // Vertex 0 connects to 2 (deg=5, 4 valid 2-hop: 10..=13) and 1 (deg=6, 5 valid 2-hop: 20..=24).
+    // Bridge 2 runs first (4 collected, remaining = 4), so bridge 1 has deg_w - 1 = 5 > remaining = 4
+    // and triggers coprime-stride sampling rather than ascending-ID prefix truncation.
+    let mut edges = vec![(0u32, 1u32), (0, 2)];
+    for v in 10..=13u32 {
+        edges.push((2, v));
+    }
+    for v in 20..=24u32 {
+        edges.push((1, v));
+    }
+    let g = Graph::<f64>::from_edges(25, &edges, None, false, false).unwrap();
+
+    let mut hit_24 = 0usize;
+    for seed in 0..64u64 {
+        let pairs = extract_sparse_1hop_2hop_pairs(&g, 8, seed).unwrap();
+        let p2: Vec<(u32, u32)> = pairs
+            .u2()
+            .iter()
+            .copied()
+            .zip(pairs.v2().iter().copied())
+            .collect();
+        for v in 10..=13u32 {
+            assert!(p2.contains(&(0, v)));
+        }
+        if p2.contains(&(0, 24)) {
+            hit_24 += 1;
+        }
+    }
+    assert!(
+        hit_24 > 30,
+        "coprime-stride should visit highest-ID neighbor 24 frequently, got {hit_24}/64"
+    );
+
+    // Triangle-heavy graph where pot = sum(deg_w - 1) > cap=4, yet distinct valid 2-hop pairs
+    // total only 2 <= 4: must extract both exact 2-hop pairs deterministically across all seeds.
+    let mut tri_edges = vec![
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (1, 2),
+        (2, 3),
+        (1, 3),
+        (1, 4),
+        (2, 5),
+    ];
+    tri_edges.sort_unstable();
+    let g_tri = Graph::<f64>::from_edges(6, &tri_edges, None, false, false).unwrap();
+    for seed in [1u64, 42, 999] {
+        let p = extract_sparse_1hop_2hop_pairs(&g_tri, 4, seed).unwrap();
+        let p2: Vec<(u32, u32)> = p.u2().iter().copied().zip(p.v2().iter().copied()).collect();
+        assert!(p2.contains(&(0, 4)) && p2.contains(&(0, 5)));
+    }
+}

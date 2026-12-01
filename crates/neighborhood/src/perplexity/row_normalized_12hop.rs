@@ -15,8 +15,9 @@ use super::symmetrize::scatter_symmetric_pairs;
 /// $P = (D_{\mathrm{row}}^{-1} A + A^T D_{\mathrm{row}}^{-1}) / (2 N)$ for $A = A_1 + w_2 A_2$.
 ///
 /// When `max_2hop_per_node` is `None`, exact uncapped 1+2-hop neighborhoods from
-/// [`extract_1hop_2hop_csr`] are used; when `Some(cap)`, 2-hop pairs are hub-safely
-/// capped via [`extract_sparse_1hop_2hop_pairs`] using `seed`.
+/// [`extract_1hop_2hop_csr`] are used; when `Some(cap)`, 2-hop pairs are capped via
+/// [`extract_sparse_1hop_2hop_pairs_with_mode`] using [`TwoHopSamplingMode::TwoStepRandomWalk`]
+/// and `seed`.
 pub fn graph_12hop_row_normalized_probabilities<W>(
     graph: &Graph<W>,
     w2: f64,
@@ -28,7 +29,7 @@ pub fn graph_12hop_row_normalized_probabilities<W>(
         w2,
         max_2hop_per_node,
         0.0,
-        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        TwoHopSamplingMode::TwoStepRandomWalk,
         None,
         seed,
     )
@@ -38,6 +39,8 @@ pub fn graph_12hop_row_normalized_probabilities<W>(
 /// $(d_i d_j)^{-\beta}$ applied to edge weights before row normalization and symmetrization:
 /// $A_{ij} = c_{ij} \cdot (\max(\deg_1(i), 1) \cdot \max(\deg_1(j), 1))^{-\beta}$, where
 /// $c_{ij} = 1$ for 1-hop edges and $c_{ij} = w_2$ for pure 2-hop edges.
+///
+/// Defaults to [`TwoHopSamplingMode::TwoStepRandomWalk`] when `max_2hop_per_node` is `Some(cap)`.
 pub fn graph_12hop_row_normalized_probabilities_with_degree_decay<W>(
     graph: &Graph<W>,
     w2: f64,
@@ -50,7 +53,7 @@ pub fn graph_12hop_row_normalized_probabilities_with_degree_decay<W>(
         w2,
         max_2hop_per_node,
         degree_beta,
-        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        TwoHopSamplingMode::TwoStepRandomWalk,
         None,
         seed,
     )

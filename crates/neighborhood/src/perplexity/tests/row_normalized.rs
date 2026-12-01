@@ -1,7 +1,9 @@
 use egraph_core::{CoreError, Graph};
 
 use super::super::*;
-use crate::knn::{extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs};
+use crate::knn::{
+    TwoHopSamplingMode, extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs_with_mode,
+};
 
 #[test]
 fn test_graph_12hop_row_normalized_probabilities_exact_and_capped() {
@@ -42,10 +44,18 @@ fn test_graph_12hop_row_normalized_probabilities_exact_and_capped() {
     }
     assert!((probs_uncapped.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
 
-    // 2. Capped (Some(3)): algebraically equal to symmetrize_row_normalized on capped pairs.
+    // 2. Capped (Some(3)): algebraically equal to symmetrize_row_normalized on capped pairs
+    // using the default TwoStepRandomWalk sampling mode.
     let cap = 3usize;
     let probs_capped = graph_12hop_row_normalized_probabilities(&g, 0.35, Some(cap), 77).unwrap();
-    let pairs = extract_sparse_1hop_2hop_pairs(&g, cap, 77).unwrap();
+    let pairs = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        cap,
+        TwoHopSamplingMode::TwoStepRandomWalk,
+        None,
+        77,
+    )
+    .unwrap();
     let mut adj_rows: Vec<Vec<(u32, f64)>> = vec![Vec::new(); n];
     for (&u, &v) in pairs.u1().iter().zip(pairs.v1().iter()) {
         adj_rows[u as usize].push((v, 1.0));
@@ -158,11 +168,18 @@ fn test_graph_12hop_row_normalized_degree_decay_and_underflow_guard() {
     }
     assert!((probs_uncapped.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
 
-    // Capped Some(3) exact match
+    // Capped Some(3) exact match with default TwoStepRandomWalk sampling
     let probs_capped =
         graph_12hop_row_normalized_probabilities_with_degree_decay(&g, 0.35, Some(3), beta, 77)
             .unwrap();
-    let pairs = extract_sparse_1hop_2hop_pairs(&g, 3, 77).unwrap();
+    let pairs = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        3,
+        TwoHopSamplingMode::TwoStepRandomWalk,
+        None,
+        77,
+    )
+    .unwrap();
     let mut deg1 = vec![0usize; n];
     for (&u, &v) in pairs.u1().iter().zip(pairs.v1().iter()) {
         deg1[u as usize] += 1;
@@ -236,13 +253,23 @@ fn test_graph_12hop_row_normalized_probabilities_suppresses_superhub_barrel_mass
     }
     let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
-    let p = graph_12hop_row_normalized_probabilities(&g, 0.5, Some(32), 42).unwrap();
-    assert!((p.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    // Explicit DegreeOrderedHubSuppressed suppresses super-hub 0 (deg = 120 > 64).
+    let p_sup = graph_12hop_row_normalized_probabilities_with_options(
+        &g,
+        0.5,
+        Some(32),
+        0.0,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
+    assert!((p_sup.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
 
     // Barrel leaves 6..=120 must only have 1-hop probability mass with super-hub 0 (zero cross-leaf
     // or leaf-to-cluster 2-hop mass).
     for leaf in 6..=120usize {
-        let (row_cols, _) = p.row(leaf);
+        let (row_cols, _) = p_sup.row(leaf);
         assert_eq!(
             row_cols,
             &[0],
@@ -250,6 +277,35 @@ fn test_graph_12hop_row_normalized_probabilities_suppresses_superhub_barrel_mass
             row_cols
         );
     }
+
+    // Default helpers align with TwoStepRandomWalk.
+    let p_default = graph_12hop_row_normalized_probabilities(&g, 0.5, Some(32), 42).unwrap();
+    let p_rw = graph_12hop_row_normalized_probabilities_with_options(
+        &g,
+        0.5,
+        Some(32),
+        0.0,
+        TwoHopSamplingMode::TwoStepRandomWalk,
+        None,
+        42,
+    )
+    .unwrap();
+    assert_eq!(p_default, p_rw);
+
+    let p_dd_default =
+        graph_12hop_row_normalized_probabilities_with_degree_decay(&g, 0.5, Some(32), 0.3, 42)
+            .unwrap();
+    let p_dd_rw = graph_12hop_row_normalized_probabilities_with_options(
+        &g,
+        0.5,
+        Some(32),
+        0.3,
+        TwoHopSamplingMode::TwoStepRandomWalk,
+        None,
+        42,
+    )
+    .unwrap();
+    assert_eq!(p_dd_default, p_dd_rw);
 }
 
 #[test]
