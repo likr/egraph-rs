@@ -57,10 +57,12 @@ pub struct TsNetUpdateParams<'a> {
     pub lambda_r: f64,
     /// Active stage persistent metric anchor weight.
     pub lambda_metric: f64,
-    /// Effective step learning rate (after stage capping and final-stage cosine annealing).
+    /// Effective step learning rate (after stage capping, Stage-1 warmup, and final-stage cosine annealing).
     pub effective_lr: f64,
     /// Momentum factor in `[0.0, 1.0)`.
     pub momentum: f64,
+    /// Optional per-vertex step displacement norm ceiling `||v_i||_2 <= cap`.
+    pub max_step_norm: Option<f64>,
 }
 
 /// Borrowed metric skeleton anchor state passed to [`TsNetRepulsion::try_compute_metric_anchor`].

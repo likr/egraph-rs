@@ -317,6 +317,7 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
         lambda_metric: stage.lambda_metric,
         effective_lr,
         momentum,
+        max_step_norm: core.config.max_step_norm,
     };
     if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
     {
@@ -373,7 +374,15 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
         };
         let raw_vx = momentum * ws.vel[2 * i] - lr_i * gx;
         let raw_vy = momentum * ws.vel[2 * i + 1] - lr_i * gy;
-        let (cvx, cvy) = clamp_manifold_tangent_step(layout, raw_vx, raw_vy);
+        let (mut cvx, mut cvy) = clamp_manifold_tangent_step(layout, raw_vx, raw_vy);
+        if let Some(cap) = core.config.max_step_norm {
+            let norm = cvx.hypot(cvy);
+            if norm > cap {
+                let scale = cap / norm;
+                cvx *= scale;
+                cvy *= scale;
+            }
+        }
         ws.vel[2 * i] = cvx;
         ws.vel[2 * i + 1] = cvy;
     }

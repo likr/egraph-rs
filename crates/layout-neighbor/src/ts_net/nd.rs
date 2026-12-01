@@ -166,6 +166,7 @@ fn apply_nd_update<S: Scalar>(
             effective_lr
         };
         let i_base = i * dims;
+        let mut vel_norm = 0.0_f64;
         for d in 0..dims {
             let idx = i_base + d;
             let x_d = coords[idx].to_f64();
@@ -190,8 +191,20 @@ fn apply_nd_update<S: Scalar>(
                 v = 0.0;
             }
             ws.vel[idx] = v;
-
-            let cand = x_d + v;
+            vel_norm = vel_norm.hypot(v);
+        }
+        if let Some(cap) = core.config.max_step_norm
+            && vel_norm > cap
+        {
+            let scale = cap / vel_norm;
+            for d in 0..dims {
+                ws.vel[i_base + d] *= scale;
+            }
+        }
+        for d in 0..dims {
+            let idx = i_base + d;
+            let x_d = coords[idx].to_f64();
+            let cand = x_d + ws.vel[idx];
             let new_val = if cand.is_finite() { cand } else { x_d };
             ws.attr[idx] = new_val;
             ws.mean[d] += new_val;
@@ -322,6 +335,7 @@ pub(super) fn step_nd<S: Scalar, B: TsNetRepulsion<LayoutNd<S>>>(
         lambda_metric: stage.lambda_metric,
         effective_lr,
         momentum: core.config.momentum,
+        max_step_norm: core.config.max_step_norm,
     };
     if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
     {

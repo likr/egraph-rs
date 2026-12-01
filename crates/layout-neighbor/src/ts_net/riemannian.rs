@@ -247,6 +247,7 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
         lambda_metric: stage.lambda_metric,
         effective_lr,
         momentum,
+        max_step_norm: core.config.max_step_norm,
     };
     if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
     {
@@ -273,7 +274,7 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
         } else {
             effective_lr
         };
-        let mut any_nonzero = false;
+        let mut norm = 0.0_f64;
         for d in 0..dims {
             let idx = i_base + d;
             let grad_kl = 4.0 * (ws.attr[idx] - ws.rep[idx]);
@@ -292,6 +293,19 @@ pub(super) fn step_riemannian<L: RiemannianLayout + ?Sized, B: TsNetRepulsion<L>
                 v = 0.0;
             }
             ws.vel[idx] = v;
+            norm = norm.hypot(v);
+        }
+        if let Some(cap) = core.config.max_step_norm
+            && norm > cap
+        {
+            let scale = cap / norm;
+            for d in 0..dims {
+                ws.vel[i_base + d] *= scale;
+            }
+        }
+        let mut any_nonzero = false;
+        for d in 0..dims {
+            let v = ws.vel[i_base + d];
             ws.delta_buf[d] = v;
             ws.vel_buf[d] = v;
             if v != 0.0 {

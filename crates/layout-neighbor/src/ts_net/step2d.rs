@@ -197,6 +197,7 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
         lambda_metric: stage.lambda_metric,
         effective_lr,
         momentum,
+        max_step_norm: core.config.max_step_norm,
     };
 
     if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
@@ -264,6 +265,14 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
             }
             if !vy.is_finite() {
                 vy = 0.0;
+            }
+            if let Some(cap) = core.config.max_step_norm {
+                let norm = vx.hypot(vy);
+                if norm > cap {
+                    let scale = cap / norm;
+                    vx *= scale;
+                    vy *= scale;
+                }
             }
             ws.vel[2 * i] = vx;
             ws.vel[2 * i + 1] = vy;

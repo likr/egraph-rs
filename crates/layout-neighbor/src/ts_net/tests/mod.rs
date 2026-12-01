@@ -4,6 +4,7 @@ mod convergence_and_backends;
 mod jacobi_and_lr;
 mod manifold;
 mod nd;
+mod safety_and_presets;
 
 use egraph_core::{DeterministicRng, Graph, Layout2d, Scalar};
 

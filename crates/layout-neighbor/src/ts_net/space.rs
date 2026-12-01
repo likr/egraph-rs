@@ -39,7 +39,12 @@ pub struct TsNetCore {
 
 impl TsNetCore {
     #[inline]
-    pub(super) fn effective_step_lr(&self, stage: &TsNetStage) -> f64 {
+    pub(super) fn effective_step_lr_with_base(&self, stage: &TsNetStage, stage_lr: f64) -> f64 {
+        let mut lr = stage_lr;
+        if self.stage_idx == 0 && self.config.lr_warmup_steps > 0 {
+            let step_num = (self.stage_iter + 1).min(self.config.lr_warmup_steps);
+            lr *= (step_num as f64) / (self.config.lr_warmup_steps as f64);
+        }
         if self.config.final_lr_floor < 1.0
             && stage.iterations > 1
             && self.stage_idx == self.last_nonzero_stage
@@ -47,10 +52,14 @@ impl TsNetCore {
             let t = (self.stage_iter as f64) / ((stage.iterations - 1) as f64);
             let floor = self.config.final_lr_floor;
             let mult = floor + 0.5 * (1.0 - floor) * (1.0 + (std::f64::consts::PI * t).cos());
-            self.active_stage_lr * mult
-        } else {
-            self.active_stage_lr
+            lr *= mult;
         }
+        lr
+    }
+
+    #[inline]
+    pub(super) fn effective_step_lr(&self, stage: &TsNetStage) -> f64 {
+        self.effective_step_lr_with_base(stage, self.active_stage_lr)
     }
 
     #[inline]

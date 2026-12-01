@@ -51,6 +51,16 @@ pub struct TsNetConfig {
     /// Minimum denominator floor when summing stage loss weights $\lambda_{\text{KL}} + \lambda_c + \lambda_r$
     /// (`default: 1e-12`, must be finite and `> 0.0`).
     pub min_lambda_sum: f64,
+    /// Number of linear Stage-1 learning-rate warmup iterations (`0` disables warmup).
+    pub lr_warmup_steps: usize,
+    /// Optional per-vertex step displacement norm ceiling `||v_i||_2 <= cap` (`None` disables).
+    pub max_step_norm: Option<f64>,
+    /// Two-hop affinity weight used by row-normalized [`TsNetSolver::rn_tsnet`](super::TsNetSolver::rn_tsnet)
+    /// (`default: 0.5`).
+    pub rn_w2: f64,
+    /// Per-node 2-hop candidate cap used by [`TsNetSolver::rn_tsnet`](super::TsNetSolver::rn_tsnet)
+    /// (`None` = uncapped, `default: Some(32)`).
+    pub rn_max_2hop: Option<usize>,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -108,8 +118,53 @@ impl TsNetConfig {
             final_lr_floor: 1.0,
             alpha_update_interval: 10,
             min_lambda_sum: 1e-12,
+            lr_warmup_steps: 0,
+            max_step_norm: None,
+            rn_w2: 0.5,
+            rn_max_2hop: Some(32),
             seed: 42,
         }
+    }
+
+    /// Returns the canonical Row-Normalized 1+2-Hop `RN-tsNET` preset configuration with
+    /// Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
+    pub fn rn_tsnet() -> Self {
+        Self::pure_2hop()
+            .with_lr_warmup_steps(25)
+            .with_max_step_norm(Some(2.0))
+    }
+
+    /// Returns the canonical 1-hop row-normalized `graph t-SNE` ($w_2 = 0$) preset configuration
+    /// with Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
+    pub fn graph_tsne() -> Self {
+        Self::rn_tsnet().with_rn_w2(0.0).with_rn_max_2hop(Some(0))
+    }
+
+    /// Returns the classic two-stage `L-tsNET` preset configuration (two 500-iteration stages
+    /// with $\lambda_r = 0.6$ in stage 2, fixed base learning rate `200.0`, and no Jacobi
+    /// preconditioning, warmup, or step-norm cap).
+    pub fn l_tsnet() -> Self {
+        Self::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(500)
+                    .with_exaggeration(4.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.1)
+                    .with_lambda_r(0.0),
+                TsNetStage::new()
+                    .with_iterations(500)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.01)
+                    .with_lambda_r(0.6),
+            ])
+            .with_learning_rate(Some(200.0))
+            .with_jacobi_precondition(false)
+            .with_lr_warmup_steps(0)
+            .with_max_step_norm(None)
+            .with_symmetrization(SymmetrizationMode::StandardTsne)
+            .with_seed(42)
     }
 
     /// Zero-gravity rational screened Cauchy + coercive 1-hop + persistent metric skeleton preset.
@@ -263,6 +318,19 @@ impl TsNetConfig {
             return Err(CoreError::invalid_input(
                 "min_lambda_sum must be finite and > 0.0",
             ));
+        }
+        if let Some(cap) = self.max_step_norm
+            && (!cap.is_finite() || cap <= 0.0)
+        {
+            return Err(CoreError::invalid_input(format!(
+                "max_step_norm must be finite and > 0.0, got {cap}"
+            )));
+        }
+        if !self.rn_w2.is_finite() || self.rn_w2 < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "rn_w2 must be finite and >= 0.0, got {}",
+                self.rn_w2
+            )));
         }
         Ok(())
     }

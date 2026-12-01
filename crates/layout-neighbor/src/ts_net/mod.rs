@@ -7,6 +7,7 @@
 
 mod config;
 mod config_accessors;
+mod config_setters;
 mod dim3;
 mod manifold;
 mod metric_anchor;
@@ -20,6 +21,7 @@ mod repulsion_impls;
 mod repulsion_wrappers;
 mod riemannian;
 mod solver;
+mod solver_presets;
 mod solver_with_backend;
 mod space;
 mod stage;
