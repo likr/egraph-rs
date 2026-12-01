@@ -204,9 +204,9 @@ impl JsTsNetSolver {
         let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.fromKnn")?;
         let has_opts = check_options_arg(options, "TsNetSolver.fromKnn")?;
         let uni = if has_opts {
-            opt_f64_prop(options, "uniformPerplexity", 30.0)?
+            opt_f64_prop(options, "uniformPerplexity", 15.0)?
         } else {
-            30.0
+            15.0
         };
         let perplexities: Option<Vec<f64>> = if has_opts {
             let p_val = get_prop(options, "perplexities")?;
@@ -268,14 +268,14 @@ impl JsTsNetSolver {
         let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.fromGraphPartialBfs")?;
         let has_opts = check_options_arg(options, "TsNetSolver.fromGraphPartialBfs")?;
         let k_val = if has_opts {
-            opt_usize_prop(options, "k", 30)?
+            opt_usize_prop(options, "k", 15)?
         } else {
-            30
+            15
         };
         let uni = if has_opts {
-            opt_f64_prop(options, "uniformPerplexity", 30.0)?
+            opt_f64_prop(options, "uniformPerplexity", 15.0)?
         } else {
-            30.0
+            15.0
         };
         let g = graph.inner();
         let inner = match backend {

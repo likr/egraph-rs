@@ -47,6 +47,73 @@ fn selective_evaluate_metrics_and_adversarial_errors() {
     )
     .expect("selective report");
 
+    let np_override = js_evaluate_metrics_2d(
+        &grid,
+        &layout,
+        &targets_js(&[
+            MetricTarget::SampledNp1,
+            MetricTarget::SampledNp2,
+            MetricTarget::SampledCrossingNumber,
+        ]),
+        &make_opts(&[
+            ("numSamples", JsValue::from_f64(64.0)),
+            ("npNumSamples", JsValue::from_f64(8.0)),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .expect("npNumSamples override report");
+    assert_eq!(
+        np_override.sampled_np1(),
+        Some(
+            js_sampled_np1(
+                &grid,
+                &layout,
+                &make_opts(&[
+                    ("numSamples", JsValue::from_f64(8.0)),
+                    ("seed", JsValue::from_f64(42.0)),
+                ]),
+            )
+            .unwrap()
+        )
+    );
+    assert_eq!(
+        np_override.sampled_np2(),
+        Some(
+            js_sampled_np2(
+                &grid,
+                &layout,
+                &make_opts(&[
+                    ("numSamples", JsValue::from_f64(8.0)),
+                    ("seed", JsValue::from_f64(42.0)),
+                ]),
+            )
+            .unwrap()
+        )
+    );
+    assert_eq!(
+        np_override.sampled_crossing_number(),
+        Some(
+            js_sampled_crossing_number(
+                &grid,
+                &layout,
+                &make_opts(&[
+                    ("numSamples", JsValue::from_f64(64.0)),
+                    ("seed", JsValue::from_f64(42.0)),
+                ]),
+            )
+            .unwrap()
+        )
+    );
+    assert!(
+        js_evaluate_metrics_2d(
+            &grid,
+            &layout,
+            &targets_js(&[MetricTarget::SampledNp1]),
+            &make_opts(&[("npNumSamples", JsValue::from_f64(0.0))]),
+        )
+        .is_err()
+    );
+
     assert!(report.scale_normalized_stress().is_some());
     assert!(report.neighborhood_preservation_2hop().is_some());
     assert!(report.sampled_np1().is_some());

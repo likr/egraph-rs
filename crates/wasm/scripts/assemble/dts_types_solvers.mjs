@@ -51,6 +51,7 @@ export interface TsNetOptions {
   target?: TargetKind | null;
   backend?: TsNetBackend | null;
   exactThreshold?: number | null;
+  stages?: readonly (TsNetStage | TsNetStageOptions)[] | null;
   stageIterations?: readonly [number, number] | readonly [number, number, number] | Uint32Array | number[] | null;
   learningRate?: number | null;
   learningRateDivisor?: number | null;
@@ -196,7 +197,6 @@ export interface SparseBarrierDogOptions extends SparseBarrierOptions {
   pExp?: number | null;
   epsPsd?: number | null;
   epsSim?: number | null;
-  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;
@@ -239,7 +239,6 @@ export interface GuMapDogOptions extends GuMapOptions {
   pExp?: number | null;
   epsPsd?: number | null;
   epsSim?: number | null;
-  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;
@@ -365,7 +364,6 @@ export interface IbUmapOptions {
   pExp?: number | null;
   epsPsd?: number | null;
   epsSim?: number | null;
-  dogEpsSim?: number | null;
   tCoarse?: number | null;
   t1?: number | null;
   t2?: number | null;

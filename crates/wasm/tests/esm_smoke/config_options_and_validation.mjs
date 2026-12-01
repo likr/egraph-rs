@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { assertJsError, makeGridGraph } from "./helpers.mjs";
+import { readFileSync } from "node:fs";
+import { assertJsError, makeCircleCoords, makeGridGraph } from "./helpers.mjs";
 
 export function runConfigOptionsAndValidationSmoke({ eg }) {
   const g = makeGridGraph(eg, 4, 4);
@@ -137,6 +138,116 @@ export function runConfigOptionsAndValidationSmoke({ eg }) {
       "findAbParams abFitNumSamples=0",
       "InvalidInput",
     );
+  }
+
+  // 6. TsNetSolver.fromKnn / fromGraphPartialBfs default k=15, uniformPerplexity=15.0 + stages .d.ts + no dog* aliases
+  {
+    const g40 = makeGridGraph(eg, 5, 8);
+    const init40 = makeCircleCoords(40, 1.0);
+    const knn35 = eg.partialBfsKnn(g40, 35, 42);
+
+    for (const [optsDef, opts15, opts30] of [
+      [undefined, { uniformPerplexity: 15.0 }, { uniformPerplexity: 30.0 }],
+      [{ seed: 7 }, { uniformPerplexity: 15.0, seed: 7 }, { uniformPerplexity: 30.0, seed: 7 }],
+    ]) {
+      const sDef = eg.TsNetSolver.fromKnn(knn35, optsDef);
+      const s15 = eg.TsNetSolver.fromKnn(knn35, opts15);
+      const s30 = eg.TsNetSolver.fromKnn(knn35, opts30);
+      const lDef = eg.Layout2d.fromCoords(init40);
+      const l15 = eg.Layout2d.fromCoords(init40);
+      const l30 = eg.Layout2d.fromCoords(init40);
+      sDef.step(lDef);
+      s15.step(l15);
+      s30.step(l30);
+      assert.deepEqual(Array.from(lDef.coordsView()), Array.from(l15.coordsView()));
+      assert.notDeepEqual(Array.from(lDef.coordsView()), Array.from(l30.coordsView()));
+      lDef.free();
+      l15.free();
+      l30.free();
+      sDef.free();
+      s15.free();
+      s30.free();
+    }
+
+    for (const [optsDef, opts15, opts30] of [
+      [undefined, { k: 15, uniformPerplexity: 15.0 }, { k: 30, uniformPerplexity: 30.0 }],
+      [{ seed: 7 }, { k: 15, uniformPerplexity: 15.0, seed: 7 }, { k: 30, uniformPerplexity: 30.0, seed: 7 }],
+    ]) {
+      const sDef = eg.TsNetSolver.fromGraphPartialBfs(g40, optsDef);
+      const s15 = eg.TsNetSolver.fromGraphPartialBfs(g40, opts15);
+      const s30 = eg.TsNetSolver.fromGraphPartialBfs(g40, opts30);
+      const lDef = eg.Layout2d.fromCoords(init40);
+      const l15 = eg.Layout2d.fromCoords(init40);
+      const l30 = eg.Layout2d.fromCoords(init40);
+      sDef.step(lDef);
+      s15.step(l15);
+      s30.step(l30);
+      assert.deepEqual(Array.from(lDef.coordsView()), Array.from(l15.coordsView()));
+      assert.notDeepEqual(Array.from(lDef.coordsView()), Array.from(l30.coordsView()));
+      lDef.free();
+      l15.free();
+      l30.free();
+      sDef.free();
+      s15.free();
+      s30.free();
+    }
+
+    const sStages = eg.TsNetSolver.pure2Hop(g, {
+      stages: [{ iterations: 2, exaggeration: 2.0 }, new eg.TsNetStage(2)],
+      seed: 42,
+    });
+    assert.equal(sStages.totalIterations, 4);
+    sStages.free();
+
+    const lmDef = eg.computeRegularizedDogVaradhanLandmarks(g40);
+    const lmAlias = eg.computeRegularizedDogVaradhanLandmarks(g40, {
+      dogDegree: 12,
+      dogNumLandmarks: 4,
+      dogDegreeNormalize: false,
+      dogPExp: 2.0,
+      dogEpsPsd: -1.0,
+      dogEpsSim: -1.0,
+      dogTCoarse: -1.0,
+      dogT1: 0.5,
+      dogT2: 5.0,
+      dogAlpha: 0.25,
+      dogBetaFloor: -1.0,
+    });
+    assert.equal(lmAlias.numLandmarks, lmDef.numLandmarks);
+    assert.equal(lmAlias.degree, lmDef.degree);
+    assert.equal(lmAlias.t1, lmDef.t1);
+    assert.equal(lmAlias.t2, lmDef.t2);
+    assert.equal(lmAlias.alpha, lmDef.alpha);
+    assert.deepEqual(Array.from(lmAlias.table()), Array.from(lmDef.table()));
+    assertJsError(
+      () => eg.computeRegularizedDogVaradhanLandmarks(g40, { epsSim: -1.0 }),
+      "canonical epsSim=-1 rejected",
+      "InvalidInput",
+    );
+
+    const dtsText = readFileSync(new URL("../../pkg/index.d.ts", import.meta.url), "utf8");
+    assert(dtsText.includes("stages?: readonly (TsNetStage | TsNetStageOptions)[] | null;"));
+    assert(dtsText.includes("npNumSamples?: number | null;"));
+    for (const removedAlias of [
+      "dogDegree",
+      "dogNumLandmarks",
+      "dogDegreeNormalize",
+      "dogPExp",
+      "dogEpsPsd",
+      "dogEpsSim",
+      "dogTCoarse",
+      "dogT1",
+      "dogT2",
+      "dogAlpha",
+      "dogBetaFloor",
+    ]) {
+      assert(!dtsText.includes(removedAlias), `index.d.ts must not leak removed alias ${removedAlias}`);
+    }
+
+    lmAlias.free();
+    lmDef.free();
+    knn35.free();
+    g40.free();
   }
 
   g.free();

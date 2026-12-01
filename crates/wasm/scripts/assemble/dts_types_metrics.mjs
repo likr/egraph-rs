@@ -289,6 +289,7 @@ export interface ClusterBaselineOptions {
 export interface MetricConfigOptions extends ClusterBaselineOptions {
     numPivots?: number | null;
     numSamples?: number | null;
+    npNumSamples?: number | null;
     seed?: number | bigint | null;
     idealEdgeLength?: number | null;
     labels?: Uint32Array | number[] | null;

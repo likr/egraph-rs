@@ -172,45 +172,19 @@ pub(crate) fn parse_dog_config_from_options(
     if check_options_arg(options, ctx)? {
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
 
-        let deg_primary = opt_maybe_usize_prop(options, "degree")?;
-        let deg_alt = opt_maybe_usize_prop(options, "dogDegree")?;
-        cfg.degree = deg_primary.or(deg_alt);
-
-        let lm_primary = opt_maybe_usize_prop(options, "numLandmarks")?;
-        let lm_alt = opt_maybe_usize_prop(options, "dogNumLandmarks")?;
-        cfg.n_landmarks = lm_primary.or(lm_alt).unwrap_or(cfg.n_landmarks);
-
+        cfg.degree = opt_maybe_usize_prop(options, "degree")?;
+        cfg.n_landmarks = opt_usize_prop(options, "numLandmarks", cfg.n_landmarks)?;
         cfg.min_degree = opt_usize_prop(options, "minDegree", cfg.min_degree)?;
         cfg.jl_dim = opt_usize_prop(options, "jlDim", cfg.jl_dim)?;
-
-        let dn_val = opt_maybe_bool_prop(options, "degreeNormalize")?;
-        let dn_alt = opt_maybe_bool_prop(options, "dogDegreeNormalize")?;
-        if let Some(dn) = dn_val.or(dn_alt) {
-            cfg.degree_normalize = dn;
-        }
-
-        let p_primary = opt_maybe_f64_prop(options, "pExp")?;
-        let p_alt = opt_maybe_f64_prop(options, "dogPExp")?;
-        cfg.p_exp = p_primary.or(p_alt).unwrap_or(cfg.p_exp);
-
-        let psd_primary = opt_maybe_f64_prop(options, "epsPsd")?;
-        let psd_alt = opt_maybe_f64_prop(options, "dogEpsPsd")?;
-        cfg.eps_psd = psd_primary.or(psd_alt).unwrap_or(cfg.eps_psd);
-
-        let sim_primary = opt_maybe_f64_prop(options, "epsSim")?;
-        let sim_alt = opt_maybe_f64_prop(options, "dogEpsSim")?;
-        cfg.eps_sim = sim_primary.or(sim_alt).unwrap_or(cfg.eps_sim);
-
-        let tc_primary = opt_maybe_f64_prop(options, "tCoarse")?;
-        let tc_alt = opt_maybe_f64_prop(options, "dogTCoarse")?;
-        cfg.t_coarse = tc_primary.or(tc_alt).unwrap_or(cfg.t_coarse);
-
-        cfg.t1 = opt_maybe_f64_prop(options, "t1")?.or(opt_maybe_f64_prop(options, "dogT1")?);
-        cfg.t2 = opt_maybe_f64_prop(options, "t2")?.or(opt_maybe_f64_prop(options, "dogT2")?);
-        cfg.alpha =
-            opt_maybe_f64_prop(options, "alpha")?.or(opt_maybe_f64_prop(options, "dogAlpha")?);
-        cfg.beta_floor = opt_maybe_f64_prop(options, "betaFloor")?
-            .or(opt_maybe_f64_prop(options, "dogBetaFloor")?);
+        cfg.degree_normalize = opt_bool_prop(options, "degreeNormalize", cfg.degree_normalize)?;
+        cfg.p_exp = opt_f64_prop(options, "pExp", cfg.p_exp)?;
+        cfg.eps_psd = opt_f64_prop(options, "epsPsd", cfg.eps_psd)?;
+        cfg.eps_sim = opt_f64_prop(options, "epsSim", cfg.eps_sim)?;
+        cfg.t_coarse = opt_f64_prop(options, "tCoarse", cfg.t_coarse)?;
+        cfg.t1 = opt_maybe_f64_prop(options, "t1")?;
+        cfg.t2 = opt_maybe_f64_prop(options, "t2")?;
+        cfg.alpha = opt_maybe_f64_prop(options, "alpha")?;
+        cfg.beta_floor = opt_maybe_f64_prop(options, "betaFloor")?;
 
         cfg.spectrum_config.seed = cfg.seed;
         let sc_val = get_prop(options, "spectrumConfig")?;

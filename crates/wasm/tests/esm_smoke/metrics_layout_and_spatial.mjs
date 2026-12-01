@@ -242,6 +242,30 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assert.equal(report.crossingNumber, undefined);
   assert.equal(report.idealEdgeLengths, undefined);
 
+  // npNumSamples overrides NP budget independently of numSamples
+  const npOverrideReport = evaluateMetrics(
+    grid,
+    gridLayout,
+    [
+      eg.MetricTarget.SampledNp1,
+      eg.MetricTarget.SampledNp2,
+      eg.MetricTarget.SampledCrossingNumber,
+    ],
+    { numSamples: 64, npNumSamples: 8, seed: 42 },
+  );
+  assert.equal(npOverrideReport.sampledNp1, sampledNp1(grid, gridLayout, { numSamples: 8, seed: 42 }));
+  assert.equal(npOverrideReport.sampledNp2, sampledNp2(grid, gridLayout, { numSamples: 8, seed: 42 }));
+  assert.equal(
+    npOverrideReport.sampledCrossingNumber,
+    sampledCrossingNumber(grid, gridLayout, { numSamples: 64, seed: 42 }),
+  );
+  npOverrideReport.free();
+  assertJsError(
+    () => evaluateMetrics(grid, gridLayout, [eg.MetricTarget.SampledNp1], { npNumSamples: 0 }),
+    "evaluateMetrics npNumSamples=0",
+    "InvalidInput",
+  );
+
   const report3d = evaluateMetrics(grid, gridLayout3d, [
     eg.MetricTarget.ScaleNormalizedStress,
     eg.MetricTarget.NeighborhoodPreservation2Hop,
@@ -337,6 +361,54 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assertJsError(() => evaluateMetrics(grid, gridLayout, ["sns"]), "string target element rejected", "InvalidInput");
   assertJsError(() => evaluateMetrics(grid, gridLayout, [999]), "out-of-range enum target", "InvalidInput");
   assertJsError(() => eg.delaunayTriangulation(nanLayout), "delaunay non-finite", "NonFiniteValue");
+
+  // originalLayout validation across Layout2d, Layout3d, LayoutNd, and ManifoldLayout2d
+  const gridLayoutNd = eg.LayoutNd.init(16, 4, { seed: 42 });
+  const gridManifold = ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicPoincare, 16, { seed: 42 });
+  for (const [label, targetLayout] of [
+    ["Layout3d", gridLayout3d],
+    ["LayoutNd", gridLayoutNd],
+    ["ManifoldLayout2d", gridManifold],
+  ]) {
+    assertJsError(
+      () => evaluateMetrics(grid, targetLayout, [eg.MetricTarget.ScaleNormalizedStress], { originalLayout: gridLayout }),
+      `${label} rejects originalLayout`,
+      "UnsupportedOperation",
+    );
+    const okNull = evaluateMetrics(grid, targetLayout, [eg.MetricTarget.ScaleNormalizedStress], { originalLayout: null });
+    assert(Number.isFinite(okNull.scaleNormalizedStress));
+    okNull.free();
+    for (const badOpts of [123, "bad", []]) {
+      assertJsError(
+        () => evaluateMetrics(grid, targetLayout, [eg.MetricTarget.ScaleNormalizedStress], badOpts),
+        `${label} non-object options (${JSON.stringify(badOpts)})`,
+        "InvalidInput",
+      );
+    }
+  }
+  for (const badOpts of [123, "bad", []]) {
+    assertJsError(
+      () => evaluateMetrics(grid, gridLayout, [eg.MetricTarget.ScaleNormalizedStress], badOpts),
+      `Layout2d non-object options (${JSON.stringify(badOpts)})`,
+      "InvalidInput",
+    );
+  }
+  for (const badOrig of ["bad", 123, gridLayout3d]) {
+    assertJsError(
+      () => evaluateMetrics(grid, gridLayout, [eg.MetricTarget.PrismDistortion], { originalLayout: badOrig }),
+      "Layout2d invalid originalLayout type",
+      "InvalidInput",
+    );
+  }
+  const prismRep = evaluateMetrics(grid, gridScaled, [eg.MetricTarget.PrismDistortion], {
+    originalLayout: gridLayout,
+  });
+  assert(prismRep.prismSigmaDist < 1e-5);
+  assert(prismRep.prismSigmaDisp < 1e-5);
+  prismRep.free();
+  gridLayoutNd.free();
+  gridManifold.free();
+
   shortLayout.free();
   nanLayout.free();
   grid.free();

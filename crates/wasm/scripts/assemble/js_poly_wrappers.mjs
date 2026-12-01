@@ -263,12 +263,30 @@ export const DynamicKdTree = new Proxy(_DynamicKdTree, {
 });
 
 export function evaluateMetrics(graph, layout, targets, ...args) {
-  if (layout instanceof _Layout3d) return _evaluateMetrics3d(graph, layout, targets, ...args);
-  if (layout instanceof _LayoutNd) return _evaluateMetricsNd(graph, layout, targets, ...args);
-  if (layout instanceof _ManifoldLayout2d) return _evaluateMetricsManifold(graph, layout, targets, ...args);
-  if (layout instanceof _Layout2d) {
-    const opt = args.length === 1 && args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] : null;
+  const opt = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] : null;
+  if (layout instanceof _Layout3d) {
     if (opt && opt.originalLayout != null) {
+      throw makeDispatchError("UnsupportedOperation", "evaluateMetrics: originalLayout is only supported for Layout2d");
+    }
+    return _evaluateMetrics3d(graph, layout, targets, ...args);
+  }
+  if (layout instanceof _LayoutNd) {
+    if (opt && opt.originalLayout != null) {
+      throw makeDispatchError("UnsupportedOperation", "evaluateMetrics: originalLayout is only supported for Layout2d");
+    }
+    return _evaluateMetricsNd(graph, layout, targets, ...args);
+  }
+  if (layout instanceof _ManifoldLayout2d) {
+    if (opt && opt.originalLayout != null) {
+      throw makeDispatchError("UnsupportedOperation", "evaluateMetrics: originalLayout is only supported for Layout2d");
+    }
+    return _evaluateMetricsManifold(graph, layout, targets, ...args);
+  }
+  if (layout instanceof _Layout2d) {
+    if (opt && opt.originalLayout != null) {
+      if (!(opt.originalLayout instanceof _Layout2d)) {
+        throw makeDispatchError("InvalidInput", "evaluateMetrics: options.originalLayout must be a Layout2d instance");
+      }
       return _evaluateMetrics2dWithOriginal(graph, layout, targets, opt, opt.originalLayout);
     }
     return _evaluateMetrics2d(graph, layout, targets, ...args);
