@@ -50,7 +50,7 @@ fn test_config_and_inputs_builders_feature_additive() {
         .with_patch_nig_pad_frac(0.05)
         .with_patch_nig_seed(11)
         .with_cluster_area(ClusterAreaConfig::new().with_g_max(64))
-        .with_baseline_config(cb.clone());
+        .with_cluster_baselines(cb.clone());
     assert!(cfg.validate().is_ok());
     assert_eq!(cfg.baseline_config(), &cb);
     assert_eq!(cfg.np_num_samples, 256);

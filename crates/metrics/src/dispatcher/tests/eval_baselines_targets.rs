@@ -238,8 +238,8 @@ fn test_eval_baselines_dispatcher_targets_and_extents() {
     ));
 
     // Lazy baseline config validation: invalid ClusterBaselineConfig ignored unless baseline targets requested.
-    let bad_cb_cfg =
-        MetricConfig::new().with_baseline_config(ClusterBaselineConfig::new().with_gong_gamma(2.0));
+    let bad_cb_cfg = MetricConfig::new()
+        .with_cluster_baselines(ClusterBaselineConfig::new().with_gong_gamma(2.0));
     assert!(bad_cb_cfg.validate().is_err());
     assert!(evaluate_metrics(&g, &layout, &[MetricTarget::AspectRatio], &bad_cb_cfg).is_ok());
     assert!(matches!(

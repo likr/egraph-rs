@@ -87,7 +87,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
         .with_np_seed(args.seed)
         .with_ideal_edge_length(args.ideal_edge_length)
         .with_cluster_area(cluster_area)
-        .with_baseline_config(cluster_baselines);
+        .with_cluster_baselines(cluster_baselines);
     cfg.validate()?;
 
     let sprawlter_extents = match (half_widths.as_deref(), half_heights.as_deref()) {

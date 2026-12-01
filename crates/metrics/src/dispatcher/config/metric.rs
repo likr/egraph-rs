@@ -211,11 +211,4 @@ impl MetricConfig {
         self.cluster_baselines = cluster_baselines;
         self
     }
-
-    /// Sets the configuration parameters for `eval-baselines` cluster/separation/Sprawlter targets.
-    #[inline]
-    pub fn with_baseline_config(mut self, cfg: ClusterBaselineConfig) -> Self {
-        self.cluster_baselines = cfg;
-        self
-    }
 }

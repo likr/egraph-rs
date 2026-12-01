@@ -33,7 +33,7 @@ fn baseline_test_cfg() -> MetricConfig {
         .with_sns_seed(11)
         .with_np_num_samples(64)
         .with_np_seed(11)
-        .with_baseline_config(ClusterBaselineConfig::new())
+        .with_cluster_baselines(ClusterBaselineConfig::new())
 }
 
 fn make_sample_graph_6() -> Graph<f64> {

@@ -121,7 +121,7 @@ pub(crate) fn parse_eval_options(
         } else {
             parse_cluster_baseline_config(options, seed_u64)?
         };
-        cfg = cfg.with_baseline_config(cb_cfg);
+        cfg = cfg.with_cluster_baselines(cb_cfg);
 
         let labels_val = get_prop(options, "labels")?;
         if !labels_val.is_null() && !labels_val.is_undefined() {

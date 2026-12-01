@@ -205,7 +205,7 @@ fn evaluate_metrics(
         .with_proximity_num_sectors(proximity_num_sectors.0)
         .with_distance_symmetry_tol(distance_symmetry_tol.0)
         .with_cluster_area(cluster_area)
-        .with_baseline_config(cluster_baselines);
+        .with_cluster_baselines(cluster_baselines);
 
     let hw_f32 = match (&owned_layout, hw_f64.as_deref()) {
         (
