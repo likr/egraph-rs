@@ -21,6 +21,7 @@ use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
 use egraph::neighborhood::DogVaradhanConfig;
 
 use crate::args::{InitMethod, LayoutMethod};
+use crate::compound_inputs::{ResolvedCompoundInputs, run_compound_layout_method};
 use crate::io::{CliError, CliResult};
 
 /// Builds an initial 2D layout using the requested [`InitMethod`].
@@ -399,6 +400,10 @@ pub fn run_layout_method_with_options(
             let cfg = SfcConfig::new().with_seed(seed);
             let mut generator = SfcLayout::<f64, f64>::from_config(graph, cfg);
             *layout = generator.generate()?;
+        }
+        LayoutMethod::Cose | LayoutMethod::Fcose | LayoutMethod::FcoseDraft => {
+            let inputs = ResolvedCompoundInputs::flat_defaults(graph)?;
+            run_compound_layout_method(graph, layout, method, None, inputs, seed)?;
         }
         other => unreachable!("unhandled 2D layout method {:?}", other),
     }

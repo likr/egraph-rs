@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
-use egraph::prelude::ManifoldKind;
-use serde::Serialize;
+use clap::{Args, Parser, Subcommand};
+
+pub use crate::args_enums::{
+    ClusterMethod, ClusterRefineArg, FcoseQualityArg, InitMethod, LayoutMethod, ManifoldArg,
+    OverlapRemovalArg,
+};
 
 /// Top-level `egraph` CLI parser.
 #[derive(Debug, Parser)]
@@ -28,226 +31,6 @@ pub enum Commands {
     Cluster(ClusterArgs),
     /// Run a reproducible layout + metrics timing benchmark.
     Bench(BenchArgs),
-}
-
-/// Supported layout algorithms.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LayoutMethod {
-    /// Pure 1+2-Hop adaptive Fit-tsNET (`TsNetSolver::from_graph_pure_2hop`).
-    #[value(name = "tsnet-pure2hop")]
-    TsnetPure2hop,
-    /// Row-normalized 1+2-hop adaptive tsNET (`TsNetSolver::rn_tsnet`, legacy alias for `rn-tsnet`).
-    #[value(name = "tsnet-rn")]
-    TsnetRn,
-    /// Canonical Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet`).
-    #[value(name = "rn-tsnet")]
-    RnTsnet,
-    /// Exact 1-hop row-normalized `graph t-SNE` (`w2 = 0.0`, `TsNetSolver::graph_tsne`).
-    #[value(name = "graph-tsne")]
-    GraphTsne,
-    /// Classic two-stage Partial-BFS `L-tsNET` (`TsNetSolver::l_tsnet`).
-    #[value(name = "l-tsnet")]
-    LTsnet,
-    /// Regularized Chebyshev DoG + 3-tier Sparse Barrier SGD (`SgdSolver::sparse_barrier_dog`).
-    #[value(name = "sgd-barrier-dog")]
-    SgdBarrierDog,
-    /// Full all-pairs shortest-path SGD (`SgdSolver::full`); `egraph-cli` exposes single-criteria SGD presets (`sgd-full`, `sgd-ortmann`, `sgd-barrier-dog`, etc.) and does not expose multi-criteria `(SGD)^2` (`sgd2`).
-    #[value(name = "sgd-full")]
-    SgdFull,
-    /// SNAP-tFDP streaming edge-attached negative SGD (`SnapTFdpSolver`).
-    #[value(name = "sgd-snap")]
-    SgdSnap,
-    /// 3-tier PaCMAP-Graph SGD (`PacmapGraphSolver`).
-    #[value(name = "sgd-pacmap")]
-    SgdPacmap,
-    /// Graph UMAP (`GuMapSolver::from_graph_dog`).
-    #[value(name = "gumap")]
-    Gumap,
-    /// Interpolation-FFT bounded Student-t FDP (`TFdpSolver`).
-    #[value(name = "tfdp")]
-    Tfdp,
-    /// Interpolation-FFT batch Graph UMAP (`IbUmapSolver`).
-    #[value(name = "ibumap")]
-    Ibumap,
-    /// Barnes-Hut ForceAtlas2 (`ForceAtlas2Solver`; its `linlog_mode` follows Jacomy et al. 2014 and differs from Noack `LinLogSolver`).
-    #[value(name = "fa2")]
-    Fa2,
-    /// Multilevel Yifan Hu (`YifanHuSolver`).
-    #[value(name = "yifanhu")]
-    YifanHu,
-    /// Stress Majorization (`StressMajorizationSolver`).
-    #[value(name = "stress")]
-    Stress,
-    /// Kamada-Kawai (`KamadaKawaiSolver`).
-    #[value(name = "kk")]
-    Kk,
-    /// Noack (2007/2009) true LinLog energy-model force-directed layout (`LinLogSolver`, distinct from `ForceAtlas2Config::linlog_mode`).
-    #[value(name = "linlog")]
-    Linlog,
-    /// Fruchterman-Reingold force-directed layout (`FruchtermanReingoldSolver`).
-    #[value(name = "fr")]
-    Fr,
-    /// Barnes-Hut ForceAtlas2 with overlap prevention (`ForceAtlas2Solver` with `prevent_overlap = true`).
-    #[value(name = "fa2-overlap")]
-    Fa2Overlap,
-    /// Quadrilateral Simmelian Backbone layout (`BackboneSolver`).
-    #[value(name = "backbone")]
-    Backbone,
-    /// Group-in-a-Box clustered layout (`GroupInABoxSolver`).
-    #[value(name = "gib")]
-    Gib,
-    /// High-Dimensional Embedding (`Hde`, Harel & Koren 2004).
-    #[value(name = "hde")]
-    Hde,
-    /// Ortmann et al. (2016) sparse stress SGD (`SgdSolver::ortmann_sparse_stress`).
-    #[value(name = "sgd-ortmann")]
-    SgdOrtmann,
-    /// Maxent-Stress layout with Barnes-Hut repulsion (`MaxentStressSolver`).
-    #[value(name = "maxent")]
-    Maxent,
-    /// LargeVis negative-sampling SGD layout (`LargeVisSolver`).
-    #[value(name = "largevis")]
-    Largevis,
-    /// DRGraph multilevel negative-sampling SGD layout (`DrGraphSolver`).
-    #[value(name = "drgraph")]
-    Drgraph,
-    /// Graph-CNE InfoNCE / Neg-tSNE contrastive SGD layout (`GraphCneSolver`).
-    #[value(name = "graph-cne")]
-    GraphCne,
-    /// Multilevel GRIP graph drawing (`GripSolver`, Gajer & Kobourov 2002).
-    #[value(name = "grip")]
-    Grip,
-    /// GEM adaptive temperature force-directed layout (`GemSolver`, Frick et al. 1995).
-    #[value(name = "gem")]
-    Gem,
-    /// Structural Entropy Layout with adaptive edge-weight modulation (`SelLayoutSolver`, Xue et al. 2025).
-    #[value(name = "sel")]
-    Sel,
-    /// Canonical community-ordered Hilbert/Morton space-filling curve baseline (`SfcLayout`, Muelder & Ma (2008) proxy; guarantees zero co-location).
-    #[value(name = "sfc")]
-    Sfc,
-}
-
-/// Supported layout initialization methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum InitMethod {
-    /// Normalized Core-First MaxMin PivotMDS (`PivotMds`).
-    #[value(name = "pivot-mds")]
-    PivotMds,
-    /// Koren degree-normalized spectral initialization (`KorenSpectral`).
-    #[value(name = "koren")]
-    Koren,
-    /// Deterministic uniform/Gaussian random initialization (`DeterministicRng`).
-    #[value(name = "random")]
-    Random,
-}
-
-/// Supported clustering methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ClusterMethod {
-    /// Two-phase multi-level Louvain modularity maximization.
-    #[value(name = "louvain")]
-    Louvain,
-    /// Leiden modularity maximization (`leiden` with `LeidenObjective::Modularity`).
-    #[value(name = "leiden-mod")]
-    LeidenMod,
-    /// Leiden Constant Potts Model maximization (`leiden` with `LeidenObjective::Cpm`).
-    #[value(name = "leiden-cpm")]
-    LeidenCpm,
-    /// Ng-Jordan-Weiss spectral clustering.
-    #[value(name = "spectral")]
-    Spectral,
-    /// Asynchronous deterministic Label Propagation.
-    #[value(name = "label-prop")]
-    LabelProp,
-    /// K-Means++ over normalized 2D PivotMDS coordinates.
-    #[value(name = "kmeans")]
-    Kmeans,
-}
-
-/// Post-layout cluster refinement strategy (`--cluster-refine`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ClusterRefineArg {
-    /// No cluster refinement.
-    #[default]
-    #[value(name = "none")]
-    None,
-    /// K-Means cluster assignment refinement (`ClusterRefineMethod::Kmeans`).
-    #[value(name = "kmeans")]
-    Kmeans,
-    /// Hierarchical Agglomerative Clustering refinement (`ClusterRefineMethod::Hac`).
-    #[value(name = "hac")]
-    Hac,
-}
-
-/// Post-layout node overlap removal strategy (`--overlap-removal`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum OverlapRemovalArg {
-    /// No overlap removal.
-    #[default]
-    #[value(name = "none")]
-    None,
-    /// Proximity stress overlap removal (`PrismOverlapRemoval`).
-    #[value(name = "prism")]
-    Prism,
-    /// Delaunay/KdTree GTree overlap removal (`GTreeOverlapRemoval`).
-    #[value(name = "gtree")]
-    Gtree,
-    /// FORBID stress-based overlap removal (`ForbidVariant::Forbid`).
-    #[value(name = "forbid")]
-    Forbid,
-    /// FORBID' stress-based overlap removal (`ForbidVariant::ForbidPrime`).
-    #[value(name = "forbid-prime")]
-    ForbidPrime,
-    /// Sparse FORBID overlap removal (`ForbidVariant::SparseForbid`).
-    #[value(name = "sparse-forbid")]
-    SparseForbid,
-    /// PFS' scanline node overlap removal (`PfsPrimeOverlapRemoval`).
-    #[value(name = "pfs-prime")]
-    PfsPrime,
-    /// Spatial-hash and golden-angle Vogel spiral twin/near-twin decluttering (`TwinDeclutterer`).
-    #[value(name = "twin-declutter")]
-    TwinDeclutter,
-}
-
-/// Non-Euclidean manifold geometry (`--manifold`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ManifoldArg {
-    /// Standard Euclidean layout (`Layout2d` / `LayoutNd`).
-    #[default]
-    #[value(name = "none")]
-    None,
-    /// Hyperbolic Poincaré open unit disk (`ManifoldKind::HyperbolicPoincare`).
-    #[value(name = "hyperbolic")]
-    Hyperbolic,
-    /// Hyperbolic 2D Lorentz / Gans hyperboloid coordinates (`ManifoldKind::HyperbolicLorentz`).
-    #[value(name = "hyperbolic-lorentz")]
-    HyperbolicLorentz,
-    /// Unit sphere $S^2$ (`ManifoldKind::Spherical`).
-    #[value(name = "spherical")]
-    Spherical,
-    /// Flat 2D torus $T^2 = [0, 1)^2$ (`ManifoldKind::Torus2d`).
-    #[value(name = "torus")]
-    Torus,
-}
-
-impl ManifoldArg {
-    /// Converts the CLI manifold option into [`ManifoldKind`], returning `None` for Euclidean mode.
-    pub fn to_manifold_kind(self) -> Option<ManifoldKind> {
-        match self {
-            Self::None => None,
-            Self::Hyperbolic => Some(ManifoldKind::HyperbolicPoincare),
-            Self::HyperbolicLorentz => Some(ManifoldKind::HyperbolicLorentz),
-            Self::Spherical => Some(ManifoldKind::Spherical),
-            Self::Torus => Some(ManifoldKind::Torus2d),
-        }
-    }
 }
 
 /// Arguments for `egraph layout`.
@@ -298,6 +81,21 @@ pub struct LayoutArgs {
     /// Optional community/cluster labels file (JSON or plain-text/CSV integer list) for `gib` and `--cluster-refine` (auto-clustered via Leiden when omitted).
     #[arg(long, value_name = "FILE")]
     pub labels: Option<PathBuf>,
+    /// Optional compound hierarchy parent indices JSON file (`[null, 0, ...]`, for `cose`/`fcose`/`fcose-draft`).
+    #[arg(long, value_name = "PATH")]
+    pub parents_json: Option<PathBuf>,
+    /// Optional per-node compound flags JSON file (`[true, false, ...]`, for `cose`/`fcose`/`fcose-draft`).
+    #[arg(long, value_name = "PATH")]
+    pub compound_flags_json: Option<PathBuf>,
+    /// Optional per-node bounding box sizes JSON file (`{"widths": [...], "heights": [...]}`, for `cose`/`fcose`/`fcose-draft`).
+    #[arg(long, value_name = "PATH")]
+    pub node_sizes_json: Option<PathBuf>,
+    /// Optional `fCoSE` constraints JSON file (`{"fixed": [...], "horizontal_alignments": [...], "vertical_alignments": [...], "relative_horizontal": [...], "relative_vertical": [...]}`).
+    #[arg(long, value_name = "PATH")]
+    pub fcose_constraints_json: Option<PathBuf>,
+    /// Quality preset for `fcose` / `fcose-draft` (`draft`, `default`, `proof`).
+    #[arg(long, value_enum)]
+    pub fcose_quality: Option<FcoseQualityArg>,
     /// Apply post-layout 2D spatial intruder refinement (`SpatialIntruderRefiner`).
     #[arg(long, default_value_t = false)]
     pub refine: bool,
@@ -348,7 +146,7 @@ pub struct MetricsArgs {
     /// Optional per-node rectangle half-heights file (JSON array or plain-text/CSV float list) for `sprawlter-nn` and `nor-metrics`.
     #[arg(long, value_name = "FILE")]
     pub sprawlter_half_heights: Option<PathBuf>,
-    /// Comma-separated metric targets (`sns,sampled-sns,geodesic-distortion,crossings,crossing-edges,crossing-angle,sampled-crossings,crosslessness,sampled-crosslessness,torus-crossing-number,crossing-edges-torus,np1,np2,sampled-np1,sampled-np2,gabriel,node-resolution,drng,dgg,aspect-ratio,angular-resolution,minimum-angle,minimum-angle-a1,layout-degeneracy,ideal-edge-lengths,prism-distortion,adjusted-patch-nig,cluster-area-faithfulness,gcaf,rta,distance-consistency,distribution-consistency,class-density-measure,histogram-density-measure,sepme-knng,sepme-knng2,sepme-rng,sepme-gab,sepme-gong,neighborhood-hit,silhouette-score,calinski-harabasz-score,davies-bouldin-score,cq-kmeans-ari,cq-kmeans-ami,cq-hac-hom,cq-hac-ami,pairwise-distance-overlap-error,sprawlter-nn,nor-metrics,nor,all`; note `drng`/`dgg` compute Eades et al. 2017 unweighted `S_RNG`/`S_GG`, distinct from deferred Hong et al. 2022 `dRNG`/`dGG` and Fang et al. 2025 `dcRNG`/`dcGG`).
+    /// Comma-separated metric targets (`sns,sampled-sns,geodesic-distortion,crossings,crossing-edges,crossing-angle,sampled-crossings,crosslessness,sampled-crosslessness,torus-crossing-number,crossing-edges-torus,np1,np2,sampled-np1,sampled-np2,gabriel,node-resolution,drng,dgg,degree-drng,degree-dgg,dcrng,dcgg,aspect-ratio,angular-resolution,minimum-angle,minimum-angle-a1,layout-degeneracy,ideal-edge-lengths,prism-distortion,adjusted-patch-nig,cluster-area-faithfulness,gcaf,rta,distance-consistency,distribution-consistency,class-density-measure,histogram-density-measure,sepme-knng,sepme-knng2,sepme-rng,sepme-gab,sepme-gong,neighborhood-hit,silhouette-score,calinski-harabasz-score,davies-bouldin-score,cq-kmeans-ari,cq-kmeans-ami,cq-hac-hom,cq-hac-ami,pairwise-distance-overlap-error,sprawlter-nn,nor-metrics,nor,all`; `drng`/`dgg` compute Eades et al. 2017 unweighted `S_RNG`/`S_GG`, `degree-drng`/`hong-drng` and `degree-dgg`/`hong-dgg` compute Hong et al. 2022 `dRNG`/`dGG`, and `dcrng`/`dcgg` compute Fang et al. 2025 `dcRNG`/`dcGG`).
     #[arg(long, default_value = "sns,crossings,np1,np2")]
     pub targets: String,
     /// Number of BFS pivot sources for `sampled-sns`.

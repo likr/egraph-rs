@@ -104,13 +104,36 @@ pub fn parse_metric_targets(spec: &str) -> CliResult<Vec<MetricTarget>> {
                 push_unique_target(&mut targets, MetricTarget::NodeResolution);
             }
             // Eades et al. (2017) unweighted shape-based S_RNG / S_GG (distinct from
-            // deferred Hong et al. 2022 dRNG/dGG and Fang et al. 2025 dcRNG/dcGG);
+            // Hong et al. 2022 dRNG/dGG and Fang et al. 2025 dcRNG/dcGG);
             // keep the legacy `drng`/`dgg` CLI target tokens intact for compatibility.
             "drng" | "relative-neighborhood-preservation" => {
                 push_unique_target(&mut targets, MetricTarget::RelativeNeighborhoodPreservation);
             }
             "dgg" | "gabriel-graph-preservation" => {
                 push_unique_target(&mut targets, MetricTarget::GabrielGraphPreservation);
+            }
+            // Hong et al. (2022) degree-aware shape-based dRNG / dGG.
+            "degree-drng" | "hong-drng" | "degree-relative-neighborhood-preservation" => {
+                push_unique_target(
+                    &mut targets,
+                    MetricTarget::DegreeRelativeNeighborhoodPreservation,
+                );
+            }
+            "degree-dgg" | "hong-dgg" | "degree-gabriel-graph-preservation" => {
+                push_unique_target(&mut targets, MetricTarget::DegreeGabrielGraphPreservation);
+            }
+            // Fang et al. (2025) degree-constrained shape-based dcRNG / dcGG.
+            "dcrng" | "dc-rng" | "degree-constrained-relative-neighborhood-preservation" => {
+                push_unique_target(
+                    &mut targets,
+                    MetricTarget::DegreeConstrainedRelativeNeighborhoodPreservation,
+                );
+            }
+            "dcgg" | "dc-gg" | "degree-constrained-gabriel-graph-preservation" => {
+                push_unique_target(
+                    &mut targets,
+                    MetricTarget::DegreeConstrainedGabrielGraphPreservation,
+                );
             }
             "aspect-ratio" => {
                 push_unique_target(&mut targets, MetricTarget::AspectRatio);

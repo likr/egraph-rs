@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use egraph::clustering::{LeidenConfig, leiden};
-use egraph::core::{CoreError, IterativeSolver, LayoutTransform, ManifoldKind};
+use egraph::core::{CoreError, IterativeSolver, Layout2d, LayoutTransform, ManifoldKind};
 use egraph::layout::{
     ClusterRefineConfig, ClusterRefineMethod, ClusterRefineSolver, ForbidConfig,
     ForbidOverlapRemoval, ForbidVariant, GTreeConfig, GTreeOverlapRemoval, PfsPrimeConfig,
@@ -10,6 +10,9 @@ use egraph::layout::{
 };
 
 use crate::args::{ClusterRefineArg, LayoutArgs, LayoutMethod, ManifoldArg, OverlapRemovalArg};
+use crate::compound_inputs::{
+    resolve_compound_inputs, run_compound_layout_method, validate_compound_layout_args,
+};
 use crate::io::{CliError, CliResult, resolve_graph};
 use crate::layout_methods::{
     build_initial_layout, is_sgd_solver_method, is_tsnet_method, run_layout_method_with_options,
@@ -109,6 +112,7 @@ fn validate_layout_args(args: &LayoutArgs, effective_overlap: OverlapRemovalArg)
             "prism-radius must be finite and > 0.0",
         )));
     }
+    validate_compound_layout_args(args)?;
     Ok(())
 }
 
@@ -301,31 +305,55 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
         labels = Some(leiden(&graph, &l_cfg)?.labels);
     }
 
-    let mut layout = match embedded_layout {
-        Some(l) => l,
-        None => build_initial_layout(&graph, args.init, args.seed)?,
-    };
-
-    if args.schedule_windows.is_some() || args.schedule_window_iters.is_some() {
-        run_sgd_with_windows_2d(
+    let mut layout = if matches!(
+        args.method,
+        LayoutMethod::Cose | LayoutMethod::Fcose | LayoutMethod::FcoseDraft
+    ) {
+        let compound_inputs = resolve_compound_inputs(
             &graph,
-            &mut layout,
-            args.method,
-            args.seed,
-            args.schedule_windows,
-            args.schedule_window_iters,
+            args.parents_json.as_deref(),
+            args.compound_flags_json.as_deref(),
+            args.node_sizes_json.as_deref(),
+            args.fcose_constraints_json.as_deref(),
         )?;
+        let mut cose_layout = Layout2d::zeros(graph.num_nodes());
+        run_compound_layout_method(
+            &graph,
+            &mut cose_layout,
+            args.method,
+            args.fcose_quality,
+            compound_inputs,
+            args.seed,
+        )?;
+        cose_layout
     } else {
-        run_layout_method_with_options(
-            &graph,
-            &mut layout,
-            args.method,
-            labels.as_deref(),
-            args.seed,
-            args.lr_warmup_steps,
-            args.max_step_norm,
-        )?;
-    }
+        let mut init_layout = match embedded_layout {
+            Some(l) => l,
+            None => build_initial_layout(&graph, args.init, args.seed)?,
+        };
+
+        if args.schedule_windows.is_some() || args.schedule_window_iters.is_some() {
+            run_sgd_with_windows_2d(
+                &graph,
+                &mut init_layout,
+                args.method,
+                args.seed,
+                args.schedule_windows,
+                args.schedule_window_iters,
+            )?;
+        } else {
+            run_layout_method_with_options(
+                &graph,
+                &mut init_layout,
+                args.method,
+                labels.as_deref(),
+                args.seed,
+                args.lr_warmup_steps,
+                args.max_step_norm,
+            )?;
+        }
+        init_layout
+    };
 
     if args.refine {
         let ref_cfg = SpatialRefinerConfig::new().with_seed(args.seed);

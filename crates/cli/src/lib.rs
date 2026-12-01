@@ -4,7 +4,9 @@
 //! `bench` subcommands backed by the `egraph` facade crate.
 
 mod args;
+mod args_enums;
 mod cluster_bench;
+mod compound_inputs;
 mod io;
 mod layout_exec;
 mod layout_methods;
@@ -15,6 +17,8 @@ mod output;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_compound_metrics;
 
 use clap::Parser;
 

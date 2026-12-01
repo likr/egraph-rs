@@ -169,10 +169,22 @@ pub struct MetricsOutput {
     pub sampled_np2: Option<f64>,
     pub gabriel_graph_property: Option<f64>,
     pub node_resolution: Option<f64>,
-    /// Eades et al. (2017) unweighted shape-based `S_RNG` (distinct from deferred Hong et al. 2022 `dRNG` and Fang et al. 2025 `dcRNG`).
+    /// Eades et al. (2017) unweighted shape-based `S_RNG` (distinct from Hong et al. 2022 `dRNG` and Fang et al. 2025 `dcRNG`).
     pub relative_neighborhood_preservation: Option<f64>,
-    /// Eades et al. (2017) unweighted shape-based `S_GG` (distinct from deferred Hong et al. 2022 `dGG` and Fang et al. 2025 `dcGG`).
+    /// Eades et al. (2017) unweighted shape-based `S_GG` (distinct from Hong et al. 2022 `dGG` and Fang et al. 2025 `dcGG`).
     pub gabriel_graph_preservation: Option<f64>,
+    /// Hong et al. (2022) degree-aware shape-based `dRNG` Mean Jaccard Similarity (`Q_{dRNG}`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degree_relative_neighborhood_preservation: Option<f64>,
+    /// Hong et al. (2022) degree-aware shape-based `dGG` Mean Jaccard Similarity (`Q_{dGG}`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degree_gabriel_graph_preservation: Option<f64>,
+    /// Fang et al. (2025) degree-constrained shape-based `dcRNG` Mean Jaccard Similarity (`Q_{dcRNG}`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degree_constrained_relative_neighborhood_preservation: Option<f64>,
+    /// Fang et al. (2025) degree-constrained shape-based `dcGG` Mean Jaccard Similarity (`Q_{dcGG}`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degree_constrained_gabriel_graph_preservation: Option<f64>,
     pub aspect_ratio: Option<f64>,
     pub angular_resolution: Option<f64>,
     pub minimum_angle: Option<f64>,
@@ -294,6 +306,13 @@ impl MetricsOutput {
             node_resolution: report.node_resolution,
             relative_neighborhood_preservation: report.relative_neighborhood_preservation,
             gabriel_graph_preservation: report.gabriel_graph_preservation,
+            degree_relative_neighborhood_preservation: report
+                .degree_relative_neighborhood_preservation,
+            degree_gabriel_graph_preservation: report.degree_gabriel_graph_preservation,
+            degree_constrained_relative_neighborhood_preservation: report
+                .degree_constrained_relative_neighborhood_preservation,
+            degree_constrained_gabriel_graph_preservation: report
+                .degree_constrained_gabriel_graph_preservation,
             aspect_ratio: report.aspect_ratio,
             angular_resolution: report.angular_resolution,
             minimum_angle: report.minimum_angle,
