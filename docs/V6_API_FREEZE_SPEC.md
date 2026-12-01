@@ -305,8 +305,10 @@ pub trait LayoutTransform {
 - **Eliminate `MetricLayout` -> Unify on `MetricSpace` / `EuclideanLayout`**:
   - Remove `evaluate_metrics_nd*` and 90+ `*_nd` / `*_manifold` duplicate functions, unifying on generic implementations (`scale_normalized_stress<W, L: MetricSpace>`, `neighborhood_preservation_2hop<L: EuclideanLayout>`, etc.).
   - Generalize `MetricInputs<'a, L: ?Sized = Layout2d<f64>>` so `original_layout: Option<&'a L>` supports 2D, 3D, and $N$-D distortion evaluation.
-- **Feature-Additive `MetricReport` / `MetricConfig`**:
+- **Feature-Additive `MetricReport` / `MetricConfig` & Proximity `MetricTarget`s**:
   - Mark `MetricReport` and `MetricConfig` `#[non_exhaustive]` and expose `eval-baselines` results through `pub fn baseline_metrics(&self) -> Option<&ClusterBaselineReport>` instead of `#[cfg]`-gated `pub` struct fields.
+  - Pair uniform scalar summary fields (`layout_degeneracy: Option<f64>`, `cluster_area_faithfulness: Option<f64>`) with optional structured sub-reports (`layout_degeneracy_detail: Option<LayoutDegeneracy>`, `cluster_area_report: Option<ClusterAreaReport>`) without flat sub-field duplication.
+  - Distinguish Eades et al. (2017) `S_RNG`/`S_GG` (`MetricTarget::{RelativeNeighborhoodPreservation, GabrielGraphPreservation}`), Hong et al. (2022) `dRNG`/`dGG` (`MetricTarget::{DegreeRelativeNeighborhoodPreservation, DegreeGabrielGraphPreservation}`), and Fang et al. (2025) `dcRNG`/`dcGG` (`MetricTarget::{DegreeConstrainedRelativeNeighborhoodPreservation, DegreeConstrainedGabrielGraphPreservation}`).
   - Separate `np_num_samples` / `np_seed` from `crossing_num_samples` / `crossing_seed`.
 - **Auxiliary Trait Cleanup**:
   - Remove `SgdScheduleWindowLayout<S>` in favor of `SgdSolver<L: RiemannianLayout>::run_schedule_window`.
@@ -345,7 +347,7 @@ pub trait LayoutTransform {
 | *(split from `SgdSolver`)* | `Sgd2Solver` (`IterativeSolver`) | `layout-sgd` | `L: RiemannianLayout` | Standalone struct with `SO(2)`-invariant manifold trace preconditioning |
 | *(split from `SgdSolver`)* | `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver` (`IterativeSolver`) | `layout-embedding` (new) | `L: RiemannianLayout` | Separate per-algorithm structs; fix `PacmapGraph` rotation-invariant Riemannian Adam |
 | `FieldLayoutSolver` | `TFdpSolver`, `IbUmapSolver` (`IterativeSolver`) | `layout-neighbor` | `L: EuclideanLayout` / `Layout2d<S>` | Split into 2 dedicated types matching Python/WASM; remove `Option` `a()`/`b()` and dummy `current_rho()` across Rust, Python, and WASM; expose `last_fft_stats()` / `lastFftStats()` (`FieldFftStats`) across all 3 targets |
-| `TsNetSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` (Exact) / `L: EuclideanLayout` (BarnesHut/FFT) | Compile-time backend parameter `B`, variable `Vec<TsNetStage>`, manifold velocity parallel transport, and `TsNetRepulsion::try_compute_metric_anchor` (`-> Option<CoreResult<()>>` with `TsNetMetricAnchorParams<'a>`) |
+| `TsNetSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` (Exact) / `L: EuclideanLayout` (BarnesHut/FFT) | Compile-time backend parameter `B`, variable `Vec<TsNetStage>`, `FitField2d<f32>` (`Fft2dWorkspaceF32` paired-real `Complex32` FFT path), canonical presets (`rn_tsnet`, `rn_tsnet_with_options`, `rn_tsnet_with_options_and_backend`, `graph_tsne`, `l_tsnet`), `lr_warmup_steps`, `max_step_norm`, `current_effective_lr()`, manifold velocity parallel transport, and `TsNetRepulsion::try_compute_metric_anchor` (`-> Option<CoreResult<()>>` with `TsNetMetricAnchorParams<'a>`) |
 | `GuMapSolver` | `IterativeSolver` | `layout-neighbor` | `L: RiemannianLayout` | Generic `RiemannianLayout` implementation |
 | `KamadaKawaiSolver` | `IterativeSolver` | `layout-stress` | `L: RiemannianLayout` | Generic `RiemannianLayout` + positive-definite Hessian check |
 | `StressMajorizationSolver` | `IterativeSolver` | `layout-stress` | `L: EuclideanLayout` (`EuclideanPcg`) / `L: RiemannianLayout` (`GeodesicGradient`) | Type-safe backend strategy parameter `S` |
@@ -369,7 +371,8 @@ pub trait LayoutTransform {
 | `ClusterRefineSolver` | `IterativeSolver` | `layout-refine` (new) | `Layout2d<S>` | Same |
 | `BackboneSolver` | `IterativeSolver` | `layout-composite` (new) | `Layout2d<S>` | Extracted as multi-solver composite crate |
 | `SelLayoutSolver` | `IterativeSolver` | `layout-composite` (new) | `Layout2d<S>` | Exposes internal solver configs |
-| `GroupInABoxSolver` | `IterativeSolver` | `layout-composite` (new) | `Layout2d<S>` | Accepts `&[u32]` slices |
+| `GroupInABoxSolver` | `IterativeSolver` | `layout-composite` (new, `baselines`) | `Layout2d<S>` | Accepts `&[u32]` slices |
+| *(new baseline)* | `CoseSolver` (`IterativeSolver`), `FcoseSolver` (`IterativeSolver`), `FcoseDraftGenerator` (`LayoutGenerator`) | `layout-composite` (`baselines`) | `Layout2d<S>` | Doğrusöz et al. (2009) `CoSE` (`CoseConfig`, `CoseRepulsionBackend`, `CosePhase`) & Balcı & Doğrusöz (2022) `fCoSE` (`FcoseConfig`, `FcoseQuality`, `FcoseConstraints`), shared `CompoundHierarchy` / `CompoundRect` / `CompoundNodeBounds` (`default_node_width`, `default_node_height`, `default_padding`, `default_extents`), and `seed = 42` defaults |
 
 In addition, `coarse_backbone` moves from `layout-sgd` to `CoarseBackbone` (`LayoutGenerator`) in `layout-multilevel`, and `linalg-mds` initializers become `PivotMds`, `ClassicalMds`, `Hde`, `RdMds` (including 3-target `from_eigenpairs` / `fromEigenpairs` + `generate(graph?)` parity), and `KorenSpectral` (`LayoutGenerator<Output = L>`).
 
@@ -609,28 +612,28 @@ flowchart TD
 |---|---|---|---|
 | `core` | `egraph-core` | Updated (`true`) | 4-layer geometry traits, `RepulsionBackend<L>`, `Layout3d`, `EdgePolylines`, `IterativeSolver`/`LayoutGenerator`/`LayoutTransform`, `Graph` `W: Scalar` removal + `GraphBuilder`, `DeterministicRng` encapsulation, `#[non_exhaustive]`, opt-in `serde`, private submodules |
 | `spatial-trees` | `egraph-spatial-trees` | Updated (`true`) | `NearestNeighborIndex`/`SpatialIndex`, unconditional `spade`, `EuclideanStorageRef/Mut`, `#[non_exhaustive]`, private submodules |
-| `spatial-fft` | `egraph-spatial-fft` | Updated (`true`) | `Layout2d`/`EuclideanStorageRef`, `#[non_exhaustive]` + `Copy` removal, private submodules |
+| `spatial-fft` | `egraph-spatial-fft` | Updated (`true`) | `Layout2d`/`EuclideanStorageRef`, `FitField2d<f32>` (internal `Fft2dWorkspaceF32` paired-real `Complex32` FFT path), `R2cFft2dWorkspaceF32`, `#[non_exhaustive]` + `Copy` removal, private submodules |
 | `spatial-crossings` | `egraph-spatial-crossings` | Updated (`true`) | Sealed `TorusLayoutView`, `#[non_exhaustive]` crossing types, private submodules |
 | `spatial` | `egraph-spatial` | **Removed** | Thin umbrella removed; re-exported directly as `egraph::spatial` |
 | `linalg` | `egraph-linalg` | Updated (`true`) | Matrix-free `LinearOperator<S>`, `W: Scalar` removal on unweighted functions, `#[non_exhaustive]` + `Copy` removal |
 | `linalg-amg` | `egraph-linalg-amg` | Updated (`true`) | `LinearOperator<S>` integration, `#[non_exhaustive]` + `Copy` removal |
 | `linalg-mds` | `egraph-linalg-mds` | Updated (`true`) | `PivotMds`, `ClassicalMds`, `Hde`, `RdMds`, `KorenSpectral` structs (`LayoutGenerator`), `#[non_exhaustive]` |
-| `neighborhood` | `egraph-neighborhood` | Updated (`true`) | Direct `egraph-spatial-trees` dependency, encapsulated `SparseProbabilities`/`Sparse12HopPairs`, `#[non_exhaustive]` + `Copy` removal |
+| `neighborhood` | `egraph-neighborhood` | Updated (`true`) | Direct `egraph-spatial-trees` dependency, `TwoHopSamplingMode::TwoStepRandomWalk` default (`extract_sparse_1hop_2hop_pairs`, `build_capped_12hop_knn`, `graph_12hop_row_normalized_probabilities*` defaulting to `w2 = 0.5, max_2hop_per_node = Some(32)` with keyword-only `*` in Python), `apply_relative_distance_floor` (`eps_dist = 1e-6, min_ratio = 0.5`), encapsulated `SparseProbabilities`/`Sparse12HopPairs`, `#[non_exhaustive]` + `Copy` removal |
 | `cluster` → `clustering` | `egraph-clustering` | **Renamed** (`true`) | Renamed directory to `crates/clustering`, added `CommunityDetector`/`Clusterer` traits, `u32` IDs, `&[T]` inputs |
 | `edge-routing` | `egraph-edge-routing` | **Created** (`true`) | Houses `EdgePolylines<L>`-based `FdebSolver` and future edge-routing solvers |
 | `layout-sgd` | `egraph-layout-sgd` | Updated (`true`) | Focused on stress/barrier `SgdSolver` and `Sgd2Solver`; removed `ActiveLayoutKind`/`SgdScheduleWindowLayout`/`PackedSymPair` leaks; fixed manifold preconditioning |
 | `layout-embedding` | `egraph-layout-embedding` | **Created** (`true`) | Houses `PacmapGraphSolver`, `LargeVisSolver`, `DrGraphSolver`, `GraphCneSolver`, `SnapTFdpSolver` |
-| `layout-neighbor` | `egraph-layout-neighbor` | Updated (`true`) | Split `TFdpSolver` + `IbUmapSolver`, variable-stage `TsNetConfig`, typed repulsion backends, `TsNetSolver` parallel transport |
+| `layout-neighbor` | `egraph-layout-neighbor` | Updated (`true`) | Split `TFdpSolver` + `IbUmapSolver`, variable-stage `TsNetConfig`, `TsNetSolver` presets (`rn_tsnet`, `rn_tsnet_with_options*`, `graph_tsne`, `l_tsnet`, `lr_warmup_steps`, `max_step_norm`, `current_effective_lr`), `FitField2d<f32>`, typed repulsion backends, `TsNetSolver` parallel transport |
 | `layout-stress` | `egraph-layout-stress` | Updated (`true`) | Unified geometry traits, removed `ActiveLayoutKind`, fixed `Maxent` 2D/ND aliasing and `KamadaKawai` Hessian check |
 | `layout-force` | `egraph-layout-force` | Updated (`true`) | Removed `ContinuousFdp`, moved `fdeb` to `edge-routing`, unified `EuclideanLayout` + `RepulsionBackend` |
 | `layout-constraints` | `egraph-layout-constraints` | Updated (`true`) | `LayoutTransform` for `PfsPrimeOverlapRemoval`/`TwinDeclutterer`, `NodeExtents2d`/`NodeShape2d`/`PinMask`, unconditional `spade`, `u32` layer IDs |
 | `layout-multilevel` | `egraph-layout-multilevel` | Updated (`true`) | Leaf multilevel engines only (`GripSolver`, `SfcLayout`, `CoarseBackbone`), zero inter-`layout-*` dependencies |
 | `layout-refine` | `egraph-layout-refine` | **Created** (`true`) | Houses `SpatialIntruderRefiner`, `ScreenedPoissonRefiner`, `ClusterRefineSolver` |
-| `layout-composite` | `egraph-layout-composite` | **Created** (`true`) | Houses `BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver` |
+| `layout-composite` | `egraph-layout-composite` | **Created** (`true`) | Houses `BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`, and (`baselines`) `CoseSolver`, `FcoseSolver`, `FcoseDraftGenerator`, `CompoundHierarchy`, `CompoundNodeBounds` default helpers (`default_node_width`, `default_node_height`, `default_padding`, `default_extents`), `CompoundRect` (`seed = 42` default) |
 | `layout` | `egraph-layout` | **Removed** | Thin umbrella removed; re-exported directly as `egraph::layout` |
-| `metrics-geometry` | `egraph-metrics-geometry` | Updated (`true`) | Removed `NdSpatialIndex`, unified metrics over `MetricSpace`/`EuclideanLayout` |
+| `metrics-geometry` | `egraph-metrics-geometry` | Updated (`true`) | Removed `NdSpatialIndex`, unified metrics over `MetricSpace`/`EuclideanLayout`, added Hong 2022 `dRNG`/`dGG` and Fang 2025 `dcRNG`/`dcGG` proximity metrics alongside Eades 2017 `S_RNG`/`S_GG` (`relative_neighborhood_*`, `gabriel_graph_*`) |
 | `metrics-cluster` | `egraph-metrics-cluster` | Updated (`true`) | Integrated `MetricSpace`/`EuclideanLayout`, `eval-baselines` hardening, `#[non_exhaustive]` |
-| `metrics` | `egraph-metrics` | Updated (`true`) | Removed `MetricLayout`/`evaluate_metrics_nd*`, feature-additive `MetricReport`/`MetricConfig`, separated `np_num_samples`/`np_seed` |
+| `metrics` | `egraph-metrics` | Updated (`true`) | Removed `MetricLayout`/`evaluate_metrics_nd*`, feature-additive `MetricReport` (`layout_degeneracy_detail`, `cluster_area_report`)/`MetricConfig`, Hong 2022 / Fang 2025 `MetricTarget` variants, separated `np_num_samples`/`np_seed` |
 | `dataset` | `egraph-dataset` | Updated (`true`) | Removed `petgraph` dependency/feature; pure `Graph` loaders |
 | `petgraph` | `egraph-petgraph` | **Removed** | Removed crate and workspace member |
 | `egraph` | `egraph-rs` | Updated (`true`) | Renamed Cargo package to `egraph-rs` (`[lib] name = "egraph"`), added `serde`, curated `prelude`, re-exported `spatial`/`layout`/`edge_routing` |
