@@ -351,3 +351,148 @@ fn cli_help_includes_extended_methods_and_clarified_docstrings() {
         );
     }
 }
+
+#[test]
+fn cli_tsnet_presets_and_safety_flags() {
+    let layout_help = run_egraph(&["layout", "--help"]);
+    for token in [
+        "rn-tsnet",
+        "graph-tsne",
+        "l-tsnet",
+        "--lr-warmup-steps",
+        "--max-step-norm",
+    ] {
+        assert!(layout_help.contains(token), "layout --help missing {token}");
+    }
+    let bench_help = run_egraph(&["bench", "--help"]);
+    for method in ["rn-tsnet", "graph-tsne", "l-tsnet"] {
+        assert!(bench_help.contains(method), "bench --help missing {method}");
+    }
+
+    let tsnet_rn_out = run_egraph(&[
+        "layout",
+        "--dataset",
+        "karate",
+        "--method",
+        "tsnet-rn",
+        "--seed",
+        "42",
+    ]);
+    let tsnet_rn_json: serde_json::Value =
+        serde_json::from_str(&tsnet_rn_out).expect("parse tsnet-rn");
+
+    for method in ["rn-tsnet", "graph-tsne", "l-tsnet"] {
+        let out1 = run_egraph(&[
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            method,
+            "--seed",
+            "42",
+        ]);
+        let out2 = run_egraph(&[
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            method,
+            "--seed",
+            "42",
+        ]);
+        let v1: serde_json::Value = serde_json::from_str(&out1).expect("parse 1");
+        let v2: serde_json::Value = serde_json::from_str(&out2).expect("parse 2");
+        assert_eq!(v1["method"], method);
+        assert_eq!(v1["coords"], v2["coords"], "{method}: deterministic");
+        assert_finite_layout_json(&v1, 34, method);
+        if method == "rn-tsnet" {
+            assert_eq!(
+                v1["coords"], tsnet_rn_json["coords"],
+                "rn-tsnet and tsnet-rn must produce identical coordinates"
+            );
+        }
+
+        let ovr = run_egraph(&[
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            method,
+            "--lr-warmup-steps",
+            "10",
+            "--max-step-norm",
+            "1.5",
+            "--seed",
+            "42",
+        ]);
+        let v_ovr: serde_json::Value = serde_json::from_str(&ovr).expect("parse override");
+        assert_finite_layout_json(&v_ovr, 34, &format!("{method}/overrides"));
+
+        let bench_out = run_egraph(&[
+            "bench",
+            "--dataset",
+            "karate",
+            "--method",
+            method,
+            "--seed",
+            "42",
+        ]);
+        let b_val: serde_json::Value = serde_json::from_str(&bench_out).expect("parse bench");
+        assert_eq!(b_val["method"], method);
+        assert!(b_val["neighborhood_preservation_2hop"].as_f64().is_some());
+    }
+
+    let torus_out = run_egraph(&[
+        "layout",
+        "--dataset",
+        "karate",
+        "--method",
+        "graph-tsne",
+        "--manifold",
+        "torus",
+        "--lr-warmup-steps",
+        "8",
+        "--max-step-norm",
+        "1.0",
+        "--seed",
+        "42",
+    ]);
+    let torus_val: serde_json::Value = serde_json::from_str(&torus_out).expect("parse torus");
+    assert_eq!(torus_val["manifold"], "torus");
+    assert_finite_layout_json(&torus_val, 34, "graph-tsne/torus");
+
+    let bin = env!("CARGO_BIN_EXE_egraph");
+    let bad_non_tsnet = Command::new(bin)
+        .args([
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            "stress",
+            "--lr-warmup-steps",
+            "10",
+        ])
+        .output()
+        .expect("execute egraph binary");
+    assert!(
+        !bad_non_tsnet.status.success(),
+        "expected --lr-warmup-steps on non-tsnet method to fail"
+    );
+
+    let bad_norm = Command::new(bin)
+        .args([
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            "rn-tsnet",
+            "--max-step-norm",
+            "0.0",
+        ])
+        .output()
+        .expect("execute egraph binary");
+    assert!(
+        !bad_norm.status.success(),
+        "expected --max-step-norm 0.0 to fail"
+    );
+}

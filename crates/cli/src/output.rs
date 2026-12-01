@@ -67,6 +67,80 @@ impl From<ClusterAreaDetail> for GcafDetailOutput {
     }
 }
 
+/// Detailed layout degeneracy diagnostics serialized when `layout-degeneracy` is evaluated.
+#[derive(Debug, Serialize)]
+pub struct LayoutDegeneracyDetailOutput {
+    pub num_nodes: usize,
+    pub num_edges: usize,
+    pub duplicate_nodes_f32: usize,
+    pub duplicate_ratio_f32: f64,
+    pub duplicate_nodes_f64: usize,
+    pub duplicate_ratio_f64: f64,
+    pub excess_duplicate_ratio: f64,
+    pub near_collision_ratio: f64,
+    pub zero_length_edges: usize,
+    pub zero_length_edge_ratio: f64,
+    pub bbox_width: f64,
+    pub bbox_height: f64,
+    pub is_bbox_degenerate: bool,
+}
+
+impl From<LayoutDegeneracy> for LayoutDegeneracyDetailOutput {
+    fn from(deg: LayoutDegeneracy) -> Self {
+        Self {
+            num_nodes: deg.num_nodes,
+            num_edges: deg.num_edges,
+            duplicate_nodes_f32: deg.duplicate_nodes_f32,
+            duplicate_ratio_f32: deg.duplicate_ratio_f32,
+            duplicate_nodes_f64: deg.duplicate_nodes_f64,
+            duplicate_ratio_f64: deg.duplicate_ratio_f64,
+            excess_duplicate_ratio: deg.excess_duplicate_ratio,
+            near_collision_ratio: deg.near_collision_ratio,
+            zero_length_edges: deg.zero_length_edges,
+            zero_length_edge_ratio: deg.zero_length_edge_ratio,
+            bbox_width: deg.bbox_width,
+            bbox_height: deg.bbox_height,
+            is_bbox_degenerate: deg.is_bbox_degenerate,
+        }
+    }
+}
+
+/// Structured G-CAF summary sub-report serialized when `cluster-area-faithfulness` (`gcaf`) is evaluated.
+#[derive(Debug, Serialize)]
+pub struct ClusterAreaReportOutput {
+    pub caf: f64,
+    pub purity_adj: f64,
+    pub prop_vis: f64,
+    pub res_density: f64,
+    pub res_deconv: f64,
+    pub res_combined: f64,
+    pub spatial_coherence: f64,
+    pub in_frac: f64,
+    pub effective_boundary_r95: f64,
+    pub g_eff: usize,
+    pub num_clusters: usize,
+    pub num_nodes: usize,
+}
+
+impl From<ClusterAreaReport> for ClusterAreaReportOutput {
+    fn from(report: ClusterAreaReport) -> Self {
+        Self {
+            caf: report.caf,
+            purity_adj: report.purity_adj,
+            prop_vis: report.prop_vis,
+            res_density: report.res_density,
+            res_deconv: report.res_deconv,
+            res_combined: report.res_combined,
+            spatial_coherence: report.spatial_coherence,
+            in_frac: report.in_frac,
+            effective_boundary_r95: report.effective_boundary_r95,
+            g_eff: report.g_eff,
+            num_clusters: report.num_clusters,
+            num_nodes: report.num_nodes,
+        }
+    }
+}
+
 /// JSON output payload for `egraph metrics`.
 #[derive(Debug, Serialize)]
 pub struct MetricsOutput {
@@ -105,6 +179,8 @@ pub struct MetricsOutput {
     pub minimum_angle_a1: Option<f64>,
     pub layout_degeneracy: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_degeneracy_detail: Option<LayoutDegeneracyDetailOutput>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub degeneracy_excess_duplicate_ratio: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub degeneracy_near_collision_ratio: Option<f64>,
@@ -115,6 +191,8 @@ pub struct MetricsOutput {
     pub prism_sigma_disp: Option<f64>,
     pub adjusted_patch_nig: Option<f64>,
     pub cluster_area_faithfulness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cluster_area_report: Option<ClusterAreaReportOutput>,
     pub gcaf_purity_adj: Option<f64>,
     pub gcaf_prop_vis: Option<f64>,
     pub gcaf_res_density: Option<f64>,
@@ -189,7 +267,9 @@ impl MetricsOutput {
     ) -> Self {
         let crossing_edges_count = report.crossing_edges.as_ref().map(Vec::len);
         let crossing_edges_torus_count = report.crossing_edges_torus.as_ref().map(Vec::len);
-        let baselines = report.baseline_metrics();
+        let baselines = report.baseline_metrics().cloned();
+        let effective_degeneracy = degeneracy.or(report.layout_degeneracy_detail);
+        let effective_gcaf_report = gcaf_report.or(report.cluster_area_report);
         Self {
             source,
             num_nodes,
@@ -219,54 +299,61 @@ impl MetricsOutput {
             minimum_angle: report.minimum_angle,
             minimum_angle_a1: report.minimum_angle_a1,
             layout_degeneracy: report.layout_degeneracy,
-            degeneracy_excess_duplicate_ratio: degeneracy
+            degeneracy_excess_duplicate_ratio: effective_degeneracy
                 .as_ref()
                 .map(|d| d.excess_duplicate_ratio),
-            degeneracy_near_collision_ratio: degeneracy.as_ref().map(|d| d.near_collision_ratio),
+            degeneracy_near_collision_ratio: effective_degeneracy
+                .as_ref()
+                .map(|d| d.near_collision_ratio),
+            layout_degeneracy_detail: effective_degeneracy.map(LayoutDegeneracyDetailOutput::from),
             ideal_edge_lengths: report.ideal_edge_lengths,
             prism_sigma_dist: report.prism_sigma_dist,
             prism_sigma_disp: report.prism_sigma_disp,
             adjusted_patch_nig: report.adjusted_patch_nig,
-            cluster_area_faithfulness: gcaf_report
+            cluster_area_faithfulness: effective_gcaf_report
                 .as_ref()
                 .map(|r| r.caf)
                 .or(report.cluster_area_faithfulness),
-            gcaf_purity_adj: gcaf_report.as_ref().map(|r| r.purity_adj),
-            gcaf_prop_vis: gcaf_report.as_ref().map(|r| r.prop_vis),
-            gcaf_res_density: gcaf_report.as_ref().map(|r| r.res_density),
-            gcaf_res_deconv: gcaf_report.as_ref().map(|r| r.res_deconv),
-            gcaf_res_combined: gcaf_report.as_ref().map(|r| r.res_combined),
-            gcaf_spatial_coherence: gcaf_report.as_ref().map(|r| r.spatial_coherence),
-            gcaf_in_frac: gcaf_report.as_ref().map(|r| r.in_frac),
-            gcaf_num_clusters: gcaf_report.as_ref().map(|r| r.num_clusters),
-            effective_boundary_r95: gcaf_report.as_ref().map(|r| r.effective_boundary_r95),
-            g_eff: gcaf_report.as_ref().map(|r| r.g_eff),
+            gcaf_purity_adj: effective_gcaf_report.as_ref().map(|r| r.purity_adj),
+            gcaf_prop_vis: effective_gcaf_report.as_ref().map(|r| r.prop_vis),
+            gcaf_res_density: effective_gcaf_report.as_ref().map(|r| r.res_density),
+            gcaf_res_deconv: effective_gcaf_report.as_ref().map(|r| r.res_deconv),
+            gcaf_res_combined: effective_gcaf_report.as_ref().map(|r| r.res_combined),
+            gcaf_spatial_coherence: effective_gcaf_report.as_ref().map(|r| r.spatial_coherence),
+            gcaf_in_frac: effective_gcaf_report.as_ref().map(|r| r.in_frac),
+            gcaf_num_clusters: effective_gcaf_report.as_ref().map(|r| r.num_clusters),
+            effective_boundary_r95: effective_gcaf_report
+                .as_ref()
+                .map(|r| r.effective_boundary_r95),
+            g_eff: effective_gcaf_report.as_ref().map(|r| r.g_eff),
+            cluster_area_report: effective_gcaf_report.map(ClusterAreaReportOutput::from),
             gcaf_detail: gcaf_detail.map(GcafDetailOutput::from),
             landmark_stratified_rta: report.landmark_stratified_rta,
-            distance_consistency: baselines.and_then(|b| b.distance_consistency),
-            distribution_consistency: baselines.and_then(|b| b.distribution_consistency),
-            class_density_measure: baselines.and_then(|b| b.class_density_measure),
-            histogram_density_measure: baselines.and_then(|b| b.histogram_density_measure),
-            sepme_knng: baselines.and_then(|b| b.sepme_knng),
-            sepme_rng: baselines.and_then(|b| b.sepme_rng),
-            sepme_gab: baselines.and_then(|b| b.sepme_gab),
-            sepme_gong: baselines.and_then(|b| b.sepme_gong),
-            neighborhood_hit: baselines.and_then(|b| b.neighborhood_hit),
-            silhouette_score: baselines.and_then(|b| b.silhouette_score),
-            calinski_harabasz_score: baselines.and_then(|b| b.calinski_harabasz_score),
-            davies_bouldin_score: baselines.and_then(|b| b.davies_bouldin_score),
-            cq_kmeans_ari: baselines.and_then(|b| b.cq_kmeans_ari),
-            cq_kmeans_ami: baselines.and_then(|b| b.cq_kmeans_ami),
-            cq_hac_hom: baselines.and_then(|b| b.cq_hac_hom),
-            cq_hac_ami: baselines.and_then(|b| b.cq_hac_ami),
+            distance_consistency: baselines.as_ref().and_then(|b| b.distance_consistency),
+            distribution_consistency: baselines.as_ref().and_then(|b| b.distribution_consistency),
+            class_density_measure: baselines.as_ref().and_then(|b| b.class_density_measure),
+            histogram_density_measure: baselines.as_ref().and_then(|b| b.histogram_density_measure),
+            sepme_knng: baselines.as_ref().and_then(|b| b.sepme_knng),
+            sepme_rng: baselines.as_ref().and_then(|b| b.sepme_rng),
+            sepme_gab: baselines.as_ref().and_then(|b| b.sepme_gab),
+            sepme_gong: baselines.as_ref().and_then(|b| b.sepme_gong),
+            neighborhood_hit: baselines.as_ref().and_then(|b| b.neighborhood_hit),
+            silhouette_score: baselines.as_ref().and_then(|b| b.silhouette_score),
+            calinski_harabasz_score: baselines.as_ref().and_then(|b| b.calinski_harabasz_score),
+            davies_bouldin_score: baselines.as_ref().and_then(|b| b.davies_bouldin_score),
+            cq_kmeans_ari: baselines.as_ref().and_then(|b| b.cq_kmeans_ari),
+            cq_kmeans_ami: baselines.as_ref().and_then(|b| b.cq_kmeans_ami),
+            cq_hac_hom: baselines.as_ref().and_then(|b| b.cq_hac_hom),
+            cq_hac_ami: baselines.as_ref().and_then(|b| b.cq_hac_ami),
             pairwise_distance_overlap_error: baselines
+                .as_ref()
                 .and_then(|b| b.pairwise_distance_overlap_error),
-            sprawlter_nn: baselines.and_then(|b| b.sprawlter_nn),
-            nor_oo_nni: baselines.and_then(|b| b.nor_oo_nni),
-            nor_sp_ch_a: baselines.and_then(|b| b.nor_sp_ch_a),
-            nor_gs_bb_iar: baselines.and_then(|b| b.nor_gs_bb_iar),
-            nor_nm_dm_imse: baselines.and_then(|b| b.nor_nm_dm_imse),
-            nor_el_rsd: baselines.and_then(|b| b.nor_el_rsd),
+            sprawlter_nn: baselines.as_ref().and_then(|b| b.sprawlter_nn),
+            nor_oo_nni: baselines.as_ref().and_then(|b| b.nor_oo_nni),
+            nor_sp_ch_a: baselines.as_ref().and_then(|b| b.nor_sp_ch_a),
+            nor_gs_bb_iar: baselines.as_ref().and_then(|b| b.nor_gs_bb_iar),
+            nor_nm_dm_imse: baselines.as_ref().and_then(|b| b.nor_nm_dm_imse),
+            nor_el_rsd: baselines.as_ref().and_then(|b| b.nor_el_rsd),
         }
     }
 }

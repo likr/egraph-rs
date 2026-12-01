@@ -395,6 +395,8 @@ fn execute_layout_rejects_conflicting_prism_and_overlap_removal_for_rust_callers
             schedule_windows: None,
             schedule_window_iters: None,
             manifold_rescale_final: None,
+            lr_warmup_steps: None,
+            max_step_norm: None,
             labels: None,
             refine: false,
             cluster_refine: ClusterRefineArg::None,
@@ -406,5 +408,71 @@ fn execute_layout_rejects_conflicting_prism_and_overlap_removal_for_rust_callers
         };
         let err = execute_layout(&args).expect_err("runtime conflict guard");
         assert!(matches!(err, CliError::InvalidInput(_)));
+    }
+}
+
+#[test]
+fn cli_parses_and_validates_tsnet_presets_and_safety_flags() {
+    for (method_str, expected) in [
+        ("tsnet-rn", LayoutMethod::TsnetRn),
+        ("rn-tsnet", LayoutMethod::RnTsnet),
+        ("graph-tsne", LayoutMethod::GraphTsne),
+        ("l-tsnet", LayoutMethod::LTsnet),
+    ] {
+        let parsed = Cli::try_parse_from([
+            "egraph",
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            method_str,
+            "--lr-warmup-steps",
+            "15",
+            "--max-step-norm",
+            "1.75",
+        ])
+        .expect("parse tsnet preset and safety flags");
+        match parsed.command {
+            Commands::Layout(args) => {
+                assert_eq!(args.method, expected);
+                assert_eq!(args.lr_warmup_steps, Some(15));
+                assert_eq!(args.max_step_norm, Some(1.75));
+            }
+            _ => panic!("expected Layout command"),
+        }
+    }
+
+    let non_tsnet = Cli::try_parse_from([
+        "egraph",
+        "layout",
+        "--dataset",
+        "karate",
+        "--method",
+        "stress",
+        "--lr-warmup-steps",
+        "10",
+    ])
+    .expect("parse non-tsnet with warmup");
+    if let Commands::Layout(args) = non_tsnet.command {
+        let err = execute_layout(&args).expect_err("reject warmup on non-tsnet method");
+        assert!(matches!(err, CliError::InvalidInput(_)));
+    }
+
+    for bad_norm in ["0.0", "-1.0", "NaN", "inf"] {
+        let bad = Cli::try_parse_from([
+            "egraph",
+            "layout",
+            "--dataset",
+            "karate",
+            "--method",
+            "rn-tsnet",
+            "--max-step-norm",
+            bad_norm,
+        ])
+        .expect("parse bad max-step-norm");
+        if let Commands::Layout(args) = bad.command {
+            let err = execute_layout(&args).expect_err("reject invalid max-step-norm");
+            assert!(matches!(err, CliError::Core(_)));
+        }
     }
 }

@@ -65,6 +65,15 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
             .as_f64()
             .is_some()
     );
+    assert!(metrics_from_json.get("layout_degeneracy_detail").is_none());
+    let area_rep_json = metrics_from_json["cluster_area_report"]
+        .as_object()
+        .expect("cluster_area_report object");
+    assert!(
+        (area_rep_json["caf"].as_f64().expect("caf") - caf_json).abs() < 1e-12
+            && area_rep_json["num_nodes"].as_u64() == Some(34)
+            && area_rep_json["g_eff"] == metrics_from_json["g_eff"]
+    );
 
     // 2. Plain-text/CSV labels + `gcaf` alias must match JSON result.
     let txt_body = format!(
@@ -107,6 +116,7 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
     let metrics_all: serde_json::Value =
         serde_json::from_str(&out_all).expect("parse all metrics json");
     assert!(metrics_all["cluster_area_faithfulness"].is_null());
+    assert!(metrics_all.get("cluster_area_report").is_none());
     assert!(metrics_all["adjusted_patch_nig"].is_null());
     assert!(metrics_all["gcaf_detail"].is_null());
     assert!(metrics_all["scale_normalized_stress"].as_f64().is_some());
@@ -114,6 +124,22 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
         metrics_all["landmark_stratified_rta"].as_f64().is_some(),
         "expected all standard metrics including landmark_stratified_rta"
     );
+    let deg_all_det = metrics_all["layout_degeneracy_detail"]
+        .as_object()
+        .expect("layout_degeneracy_detail on --targets all");
+    assert_eq!(deg_all_det["num_nodes"].as_u64(), Some(34));
+    assert_eq!(deg_all_det["num_edges"].as_u64(), Some(78));
+    assert_eq!(
+        deg_all_det["excess_duplicate_ratio"].as_f64(),
+        metrics_all["degeneracy_excess_duplicate_ratio"].as_f64()
+    );
+    assert_eq!(
+        deg_all_det["near_collision_ratio"].as_f64(),
+        metrics_all["degeneracy_near_collision_ratio"].as_f64()
+    );
+    assert!(deg_all_det["bbox_width"].as_f64().is_some());
+    assert!(deg_all_det["bbox_height"].as_f64().is_some());
+    assert!(deg_all_det["is_bbox_degenerate"].is_boolean());
 
     // 4. `--targets all` WITH `--labels` auto-includes `gcaf` and `adjusted-patch-nig`
     // and populates G-CAF summary fields + effective_boundary_r95 + g_eff (with gcaf_detail=null).
@@ -156,6 +182,27 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
     );
     assert_eq!(metrics_all_comm["g_eff"].as_u64(), Some(12));
     assert!(metrics_all_comm["gcaf_detail"].is_null());
+    let area_rep_all = metrics_all_comm["cluster_area_report"]
+        .as_object()
+        .expect("cluster_area_report on --targets all --labels");
+    assert_eq!(area_rep_all["caf"].as_f64(), Some(caf_all_comm));
+    assert_eq!(
+        area_rep_all["purity_adj"].as_f64(),
+        metrics_all_comm["gcaf_purity_adj"].as_f64()
+    );
+    assert_eq!(
+        area_rep_all["prop_vis"].as_f64(),
+        metrics_all_comm["gcaf_prop_vis"].as_f64()
+    );
+    assert_eq!(
+        area_rep_all["res_combined"].as_f64(),
+        metrics_all_comm["gcaf_res_combined"].as_f64()
+    );
+    assert_eq!(
+        area_rep_all["spatial_coherence"].as_f64(),
+        metrics_all_comm["gcaf_spatial_coherence"].as_f64()
+    );
+    assert_eq!(area_rep_all["g_eff"].as_u64(), Some(12));
 
     // 5. Explicit `--targets adjusted-patch-nig` with `--labels`.
     let out_patch_nig = run_egraph(&[
@@ -207,6 +254,17 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
     assert_eq!(
         metrics_gcaf_custom["effective_boundary_r95"].as_f64(),
         Some(2.5)
+    );
+    let area_rep_custom = metrics_gcaf_custom["cluster_area_report"]
+        .as_object()
+        .expect("cluster_area_report with --gcaf-detail");
+    assert_eq!(
+        area_rep_custom["effective_boundary_r95"].as_f64(),
+        Some(2.5)
+    );
+    assert_eq!(
+        area_rep_custom["caf"].as_f64(),
+        metrics_gcaf_custom["cluster_area_faithfulness"].as_f64()
     );
     let k_clusters = metrics_gcaf_custom["gcaf_num_clusters"]
         .as_u64()

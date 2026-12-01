@@ -3,8 +3,7 @@ use std::time::Instant;
 use egraph::core::{CoreError, NodeExtents2d};
 use egraph::metrics::{
     ClusterAreaConfig, ClusterBaselineConfig, MetricConfig, MetricInputs, MetricTarget,
-    cluster_area_faithfulness, cluster_area_faithfulness_detail, evaluate_metrics_with_inputs,
-    layout_degeneracy,
+    cluster_area_faithfulness_detail, evaluate_metrics_with_inputs,
 };
 
 use crate::args::MetricsArgs;
@@ -97,42 +96,31 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
         _ => unreachable!("validated half_widths.is_some() == half_heights.is_some()"),
     };
 
-    let want_degeneracy = targets.contains(&MetricTarget::LayoutDegeneracy);
     let t0 = Instant::now();
-    let (report, degeneracy, gcaf_report, gcaf_detail) = match &loaded_layout {
+    let (report, gcaf_report, gcaf_detail) = match &loaded_layout {
         LoadedLayout::Euclidean2d(layout) => {
             let inputs = MetricInputs::new()
                 .with_labels(labels.as_deref())
                 .with_original_layout(original_layout.as_ref())
                 .with_sprawlter_extents(sprawlter_extents);
             let want_gcaf = targets.contains(&MetricTarget::ClusterAreaFaithfulness);
-            let non_gcaf_targets: Vec<MetricTarget> = targets
-                .iter()
-                .copied()
-                .filter(|t| *t != MetricTarget::ClusterAreaFaithfulness)
-                .collect();
-            let report =
-                evaluate_metrics_with_inputs(&graph, layout, &non_gcaf_targets, &cfg, &inputs)?;
-            let deg = if want_degeneracy {
-                Some(layout_degeneracy(&graph, layout)?)
-            } else {
-                None
-            };
-            let (gcaf_report, gcaf_detail) = if want_gcaf {
+            if want_gcaf && args.gcaf_detail {
                 let lbls = labels.as_deref().ok_or_else(|| {
                     CoreError::invalid_input("ClusterAreaFaithfulness target requires labels")
                 })?;
-                if args.gcaf_detail {
-                    let det = cluster_area_faithfulness_detail(layout, lbls, &cfg.cluster_area)?;
-                    (Some(det.report.clone()), Some(det))
-                } else {
-                    let rep = cluster_area_faithfulness(layout, lbls, &cfg.cluster_area)?;
-                    (Some(rep), None)
-                }
+                let non_gcaf_targets: Vec<MetricTarget> = targets
+                    .iter()
+                    .copied()
+                    .filter(|t| *t != MetricTarget::ClusterAreaFaithfulness)
+                    .collect();
+                let report =
+                    evaluate_metrics_with_inputs(&graph, layout, &non_gcaf_targets, &cfg, &inputs)?;
+                let det = cluster_area_faithfulness_detail(layout, lbls, &cfg.cluster_area)?;
+                (report, Some(det.report.clone()), Some(det))
             } else {
-                (None, None)
-            };
-            (report, deg, gcaf_report, gcaf_detail)
+                let report = evaluate_metrics_with_inputs(&graph, layout, &targets, &cfg, &inputs)?;
+                (report, None, None)
+            }
         }
         LoadedLayout::Euclidean3d(layout_3d) => {
             if original_layout.is_some() {
@@ -144,12 +132,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, layout_3d, &targets, &cfg, &inputs)?;
-            let deg = if want_degeneracy {
-                Some(layout_degeneracy(&graph, layout_3d)?)
-            } else {
-                None
-            };
-            (report, deg, None, None)
+            (report, None, None)
         }
         LoadedLayout::Nd(nd_layout) => {
             if original_layout.is_some() {
@@ -161,12 +144,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, nd_layout, &targets, &cfg, &inputs)?;
-            let deg = if want_degeneracy {
-                Some(layout_degeneracy(&graph, nd_layout)?)
-            } else {
-                None
-            };
-            (report, deg, None, None)
+            (report, None, None)
         }
         LoadedLayout::Manifold(m_layout) => {
             if original_layout.is_some() {
@@ -178,12 +156,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, m_layout, &targets, &cfg, &inputs)?;
-            let deg = if want_degeneracy {
-                Some(layout_degeneracy(&graph, m_layout)?)
-            } else {
-                None
-            };
-            (report, deg, None, None)
+            (report, None, None)
         }
     };
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -194,7 +167,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
         graph.num_edges(),
         elapsed_ms,
         report,
-        degeneracy,
+        None,
         gcaf_report,
         gcaf_detail,
     ))

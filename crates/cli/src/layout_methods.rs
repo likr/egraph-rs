@@ -18,7 +18,7 @@ use egraph::layout::{
     TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
 };
 use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
-use egraph::neighborhood::{DogVaradhanConfig, TwoHopSamplingMode};
+use egraph::neighborhood::DogVaradhanConfig;
 
 use crate::args::{InitMethod, LayoutMethod};
 use crate::io::{CliError, CliResult};
@@ -63,6 +63,33 @@ pub fn is_sgd_solver_method(method: LayoutMethod) -> bool {
     )
 }
 
+/// Returns `true` when `method` is backed by [`TsNetSolver`].
+pub fn is_tsnet_method(method: LayoutMethod) -> bool {
+    matches!(
+        method,
+        LayoutMethod::TsnetPure2hop
+            | LayoutMethod::TsnetRn
+            | LayoutMethod::RnTsnet
+            | LayoutMethod::GraphTsne
+            | LayoutMethod::LTsnet
+    )
+}
+
+fn apply_tsnet_overrides(
+    mut cfg: TsNetConfig,
+    lr_warmup_steps: Option<usize>,
+    max_step_norm: Option<f64>,
+) -> CliResult<TsNetConfig> {
+    if let Some(steps) = lr_warmup_steps {
+        cfg = cfg.with_lr_warmup_steps(steps);
+    }
+    if let Some(cap) = max_step_norm {
+        cfg = cfg.with_max_step_norm(Some(cap));
+    }
+    cfg.validate()?;
+    Ok(cfg)
+}
+
 /// Constructs an [`SgdSolver`] for any [`SgdSolver`]-backed [`LayoutMethod`].
 pub fn build_sgd_solver<L: RiemannianLayout + 'static>(
     graph: &Graph<f64>,
@@ -89,13 +116,15 @@ pub fn build_sgd_solver<L: RiemannianLayout + 'static>(
     }
 }
 
-/// Runs a Riemannian-compatible layout method on `layout`. Returns `Ok(false)` when `method`
-/// requires a Euclidean or 2D-only solver.
-pub fn run_riemannian_method<L>(
+/// Runs a Riemannian-compatible layout method on `layout` with optional tsNET warmup / step-norm
+/// overrides. Returns `Ok(false)` when `method` requires a Euclidean or 2D-only solver.
+pub fn run_riemannian_method_with_tsnet_options<L>(
     graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
+    lr_warmup_steps: Option<usize>,
+    max_step_norm: Option<f64>,
 ) -> CliResult<bool>
 where
     L: RiemannianLayout
@@ -140,21 +169,39 @@ where
             solver.run(layout)?;
         }
         LayoutMethod::TsnetPure2hop => {
-            let cfg = TsNetConfig::pure_2hop().with_seed(seed);
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::pure_2hop().with_seed(seed),
+                lr_warmup_steps,
+                max_step_norm,
+            )?;
             let mut solver = TsNetSolver::<L>::from_graph_pure_2hop(graph, cfg)?;
             solver.run(layout)?;
         }
-        LayoutMethod::TsnetRn => {
-            let cfg = TsNetConfig::new().with_seed(seed);
-            let mut solver = TsNetSolver::<L>::from_graph_row_normalized_with_options(
-                graph,
-                0.5,
-                Some(IbUmapConfig::default().max_2hop_per_node()),
-                0.0,
-                TwoHopSamplingMode::TwoStepRandomWalk,
-                None,
-                cfg,
+        LayoutMethod::TsnetRn | LayoutMethod::RnTsnet => {
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::rn_tsnet().with_seed(seed),
+                lr_warmup_steps,
+                max_step_norm,
             )?;
+            let mut solver = TsNetSolver::<L>::rn_tsnet(graph, cfg)?;
+            solver.run(layout)?;
+        }
+        LayoutMethod::GraphTsne => {
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::graph_tsne().with_seed(seed),
+                lr_warmup_steps,
+                max_step_norm,
+            )?;
+            let mut solver = TsNetSolver::<L>::graph_tsne(graph, cfg)?;
+            solver.run(layout)?;
+        }
+        LayoutMethod::LTsnet => {
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::l_tsnet().with_seed(seed),
+                lr_warmup_steps,
+                max_step_norm,
+            )?;
+            let mut solver = TsNetSolver::<L>::l_tsnet(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::Gumap => {
@@ -184,13 +231,15 @@ where
     Ok(true)
 }
 
-/// Runs a Euclidean-compatible layout method on `layout` (excluding `Hde` and 2D-only presets).
-/// Returns `Ok(false)` when `method` is `Hde` or a 2D-only solver.
-pub fn run_euclidean_method<L>(
+/// Runs a Euclidean-compatible layout method on `layout` with optional tsNET warmup / step-norm
+/// overrides. Returns `Ok(false)` when `method` is `Hde` or a 2D-only solver.
+pub fn run_euclidean_method_with_tsnet_options<L>(
     graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
+    lr_warmup_steps: Option<usize>,
+    max_step_norm: Option<f64>,
 ) -> CliResult<bool>
 where
     L: EuclideanLayout
@@ -210,7 +259,14 @@ where
     <L as DefaultMaxentBackend>::Backend: MaxentRepulsion<L> + Default,
     <L as DefaultStressStrategy>::Strategy: StressMajorizationStrategy<L> + Default,
 {
-    if run_riemannian_method(graph, layout, method, seed)? {
+    if run_riemannian_method_with_tsnet_options(
+        graph,
+        layout,
+        method,
+        seed,
+        lr_warmup_steps,
+        max_step_norm,
+    )? {
         return Ok(true);
     }
     match method {
@@ -270,7 +326,28 @@ pub fn run_layout_method_with_labels(
     labels: Option<&[u32]>,
     seed: u64,
 ) -> CliResult<()> {
-    if run_euclidean_method(graph, layout, method, seed)? {
+    run_layout_method_with_options(graph, layout, method, labels, seed, None, None)
+}
+
+/// Runs the selected layout solver in-place on `layout`, forwarding optional `labels` and
+/// optional tsNET warmup / step-norm overrides.
+pub fn run_layout_method_with_options(
+    graph: &Graph<f64>,
+    layout: &mut Layout2d<f64>,
+    method: LayoutMethod,
+    labels: Option<&[u32]>,
+    seed: u64,
+    lr_warmup_steps: Option<usize>,
+    max_step_norm: Option<f64>,
+) -> CliResult<()> {
+    if run_euclidean_method_with_tsnet_options(
+        graph,
+        layout,
+        method,
+        seed,
+        lr_warmup_steps,
+        max_step_norm,
+    )? {
         return Ok(());
     }
     match method {

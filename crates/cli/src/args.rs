@@ -37,9 +37,18 @@ pub enum LayoutMethod {
     /// Pure 1+2-Hop adaptive Fit-tsNET (`TsNetSolver::from_graph_pure_2hop`).
     #[value(name = "tsnet-pure2hop")]
     TsnetPure2hop,
-    /// Row-normalized 1+2-hop adaptive tsNET (`TsNetSolver::from_graph_row_normalized_with_options` with `Auto` backend and `TwoStepRandomWalk`).
+    /// Row-normalized 1+2-hop adaptive tsNET (`TsNetSolver::rn_tsnet`, legacy alias for `rn-tsnet`).
     #[value(name = "tsnet-rn")]
     TsnetRn,
+    /// Canonical Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet`).
+    #[value(name = "rn-tsnet")]
+    RnTsnet,
+    /// Exact 1-hop row-normalized `graph t-SNE` (`w2 = 0.0`, `TsNetSolver::graph_tsne`).
+    #[value(name = "graph-tsne")]
+    GraphTsne,
+    /// Classic two-stage Partial-BFS `L-tsNET` (`TsNetSolver::l_tsnet`).
+    #[value(name = "l-tsnet")]
+    LTsnet,
     /// Regularized Chebyshev DoG + 3-tier Sparse Barrier SGD (`SgdSolver::sparse_barrier_dog`).
     #[value(name = "sgd-barrier-dog")]
     SgdBarrierDog,
@@ -280,6 +289,12 @@ pub struct LayoutArgs {
     /// Final geodesic scale applied via `ManifoldLayout2d::rescale_geodesic` (`--manifold != none` only).
     #[arg(long, value_name = "SCALE")]
     pub manifold_rescale_final: Option<f64>,
+    /// Stage-1 linear learning-rate warmup step count override for tsNET methods (`0` disables warmup).
+    #[arg(long, value_name = "STEPS")]
+    pub lr_warmup_steps: Option<usize>,
+    /// Per-vertex step displacement norm ceiling override for tsNET methods (`> 0.0`).
+    #[arg(long, value_name = "CAP", allow_negative_numbers = true)]
+    pub max_step_norm: Option<f64>,
     /// Optional community/cluster labels file (JSON or plain-text/CSV integer list) for `gib` and `--cluster-refine` (auto-clustered via Leiden when omitted).
     #[arg(long, value_name = "FILE")]
     pub labels: Option<PathBuf>,

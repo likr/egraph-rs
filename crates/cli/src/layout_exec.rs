@@ -12,12 +12,12 @@ use egraph::layout::{
 use crate::args::{ClusterRefineArg, LayoutArgs, LayoutMethod, ManifoldArg, OverlapRemovalArg};
 use crate::io::{CliError, CliResult, resolve_graph};
 use crate::layout_methods::{
-    build_initial_layout, is_sgd_solver_method, run_layout_method_with_labels,
+    build_initial_layout, is_sgd_solver_method, is_tsnet_method, run_layout_method_with_options,
 };
 use crate::layout_nd_manifold::{
     build_initial_3d_layout, build_initial_manifold_layout, build_initial_nd_layout,
-    run_layout_method_3d, run_layout_method_manifold, run_layout_method_nd,
-    run_sgd_with_windows_2d,
+    run_layout_method_3d_with_tsnet_options, run_layout_method_manifold_with_tsnet_options,
+    run_layout_method_nd_with_tsnet_options, run_sgd_with_windows_2d,
 };
 use crate::metrics_targets::load_labels_from_path;
 use crate::output::LayoutOutput;
@@ -88,6 +88,20 @@ fn validate_layout_args(args: &LayoutArgs, effective_overlap: OverlapRemovalArg)
                 .to_string(),
         ));
     }
+    if let Some(cap) = args.max_step_norm
+        && (!cap.is_finite() || cap <= 0.0)
+    {
+        return Err(CliError::Core(CoreError::invalid_input(
+            "max-step-norm must be finite and > 0.0",
+        )));
+    }
+    if (args.lr_warmup_steps.is_some() || args.max_step_norm.is_some())
+        && !is_tsnet_method(args.method)
+    {
+        return Err(CliError::InvalidInput(
+            "--lr-warmup-steps / --max-step-norm require a tsNET layout method".to_string(),
+        ));
+    }
     if effective_overlap != OverlapRemovalArg::None
         && (!args.prism_radius.is_finite() || args.prism_radius <= 0.0)
     {
@@ -123,7 +137,14 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
 
     if args.dims == 3 {
         let mut layout_3d = build_initial_3d_layout(&graph, args.init, args.seed)?;
-        run_layout_method_3d(&graph, &mut layout_3d, args.method, args.seed)?;
+        run_layout_method_3d_with_tsnet_options(
+            &graph,
+            &mut layout_3d,
+            args.method,
+            args.seed,
+            args.lr_warmup_steps,
+            args.max_step_norm,
+        )?;
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let n = graph.num_nodes();
         let x = layout_3d.x().to_vec();
@@ -162,7 +183,14 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
 
     if args.dims != 2 {
         let mut nd_layout = build_initial_nd_layout(&graph, args.init, args.dims, args.seed)?;
-        run_layout_method_nd(&graph, &mut nd_layout, args.method, args.seed)?;
+        run_layout_method_nd_with_tsnet_options(
+            &graph,
+            &mut nd_layout,
+            args.method,
+            args.seed,
+            args.lr_warmup_steps,
+            args.max_step_norm,
+        )?;
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let n = graph.num_nodes();
         let mut x = Vec::with_capacity(n);
@@ -212,7 +240,7 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             args.torus_aspect,
             args.seed,
         )?;
-        run_layout_method_manifold(
+        run_layout_method_manifold_with_tsnet_options(
             &graph,
             &mut manifold_layout,
             args.method,
@@ -221,6 +249,8 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             args.schedule_window_iters,
             args.manifold_scale,
             args.manifold_rescale_final,
+            args.lr_warmup_steps,
+            args.max_step_norm,
         )?;
         if args.torus_auto_pan && kind == ManifoldKind::Torus2d {
             manifold_layout = manifold_layout.torus_auto_pan(&graph)?;
@@ -286,12 +316,14 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             args.schedule_window_iters,
         )?;
     } else {
-        run_layout_method_with_labels(
+        run_layout_method_with_options(
             &graph,
             &mut layout,
             args.method,
             labels.as_deref(),
             args.seed,
+            args.lr_warmup_steps,
+            args.max_step_norm,
         )?;
     }
 
