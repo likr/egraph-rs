@@ -1,12 +1,14 @@
 use egraph_core::Scalar;
 
+use crate::Complex32;
+
 use super::IbFft2d;
 use super::config::{
     BinnedParticle, DualCell, IbFftGridSpec, cell_grid_indices, cell_origin_axis, stencil_axis,
 };
 
 impl<S: Scalar> IbFft2d<S> {
-    pub(super) fn bin_particles_g_dual(&mut self, xs: &[S], ys: &[S], spec: &IbFftGridSpec) {
+    pub(crate) fn bin_particles_g_dual(&mut self, xs: &[S], ys: &[S], spec: &IbFftGridSpec) {
         let n = xs.len();
         let grid_cells = spec.nx * spec.ny;
         if self.bin_counts.len() < grid_cells {
@@ -85,17 +87,24 @@ impl<S: Scalar> IbFft2d<S> {
         }
     }
 
-    pub(super) fn scatter_g_dual(&mut self, spec: &IbFftGridSpec) {
+    fn scatter_g_dual_cells_slice<F>(
+        active_cells: &[DualCell],
+        binned: &[BinnedParticle],
+        spec: &IbFftGridSpec,
+        mut add_entry: F,
+    ) where
+        F: FnMut(usize, f64, f64, f64),
+    {
         let order = spec.effective_order;
         let pad_nx = spec.pad_nx;
 
-        for cell in &self.active_cells {
+        for cell in active_cells {
             let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
             let mut local_1 = [[0.0_f64; 4]; 4];
             let mut local_x = [[0.0_f64; 4]; 4];
             let mut local_y = [[0.0_f64; 4]; 4];
 
-            for p in &self.binned[cell.start..cell.end] {
+            for p in &binned[cell.start..cell.end] {
                 for k in 0..len {
                     let w_k = p.wv[k];
                     for l in 0..len {
@@ -110,11 +119,121 @@ impl<S: Scalar> IbFft2d<S> {
             for k in 0..len {
                 let row_off = v_idx[k] * pad_nx;
                 for l in 0..len {
-                    let idx = row_off + u_idx[l];
-                    self.grid_1_fft[idx].re += local_1[k][l];
-                    self.grid_xy_fft[idx].re += local_x[k][l];
-                    self.grid_xy_fft[idx].im += local_y[k][l];
+                    add_entry(
+                        row_off + u_idx[l],
+                        local_1[k][l],
+                        local_x[k][l],
+                        local_y[k][l],
+                    );
                 }
+            }
+        }
+    }
+
+    pub(super) fn scatter_g_dual(&mut self, spec: &IbFftGridSpec) {
+        let grid_1 = &mut self.grid_1_fft;
+        let grid_xy = &mut self.grid_xy_fft;
+        Self::scatter_g_dual_cells_slice(
+            &self.active_cells,
+            &self.binned,
+            spec,
+            |idx, w1, wx, wy| {
+                grid_1[idx].re += w1;
+                grid_xy[idx].re += wx;
+                grid_xy[idx].im += wy;
+            },
+        );
+    }
+
+    pub(crate) fn scatter_g_dual_f32(
+        &self,
+        spec: &IbFftGridSpec,
+        grid_1: &mut [Complex32],
+        grid_xy: &mut [Complex32],
+    ) {
+        Self::scatter_g_dual_cells_slice(
+            &self.active_cells,
+            &self.binned,
+            spec,
+            |idx, w1, wx, wy| {
+                grid_1[idx].re += w1 as f32;
+                grid_xy[idx].re += wx as f32;
+                grid_xy[idx].im += wy as f32;
+            },
+        );
+    }
+
+    pub(crate) fn gather_g_dual_re_f32<F>(
+        &self,
+        spec: &IbFftGridSpec,
+        grid: &[Complex32],
+        mut on_particle: F,
+    ) where
+        F: FnMut(usize, &BinnedParticle, f64),
+    {
+        let order = spec.effective_order;
+        let pad_nx = spec.pad_nx;
+        for cell in &self.active_cells {
+            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
+            let mut tile_re = [[0.0_f64; 4]; 4];
+            for k in 0..len {
+                let row_off = v_idx[k] * pad_nx;
+                for l in 0..len {
+                    tile_re[k][l] = grid[row_off + u_idx[l]].re as f64;
+                }
+            }
+            for (offset, p) in self.binned[cell.start..cell.end].iter().enumerate() {
+                let pos = cell.start + offset;
+                let mut acc = 0.0;
+                for k in 0..len {
+                    let mut r = 0.0;
+                    for l in 0..len {
+                        r += p.wu[l] * tile_re[k][l];
+                    }
+                    acc += p.wv[k] * r;
+                }
+                on_particle(pos, p, acc);
+            }
+        }
+    }
+
+    pub(crate) fn gather_g_dual_re_im_f32<F>(
+        &self,
+        spec: &IbFftGridSpec,
+        grid: &[Complex32],
+        mut on_particle: F,
+    ) where
+        F: FnMut(usize, &BinnedParticle, f64, f64),
+    {
+        let order = spec.effective_order;
+        let pad_nx = spec.pad_nx;
+        for cell in &self.active_cells {
+            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
+            let mut tile_re = [[0.0_f64; 4]; 4];
+            let mut tile_im = [[0.0_f64; 4]; 4];
+            for k in 0..len {
+                let row_off = v_idx[k] * pad_nx;
+                for l in 0..len {
+                    let val = grid[row_off + u_idx[l]];
+                    tile_re[k][l] = val.re as f64;
+                    tile_im[k][l] = val.im as f64;
+                }
+            }
+            for (offset, p) in self.binned[cell.start..cell.end].iter().enumerate() {
+                let pos = cell.start + offset;
+                let mut acc_re = 0.0;
+                let mut acc_im = 0.0;
+                for k in 0..len {
+                    let mut r_re = 0.0;
+                    let mut r_im = 0.0;
+                    for l in 0..len {
+                        r_re += p.wu[l] * tile_re[k][l];
+                        r_im += p.wu[l] * tile_im[k][l];
+                    }
+                    acc_re += p.wv[k] * r_re;
+                    acc_im += p.wv[k] * r_im;
+                }
+                on_particle(pos, p, acc_re, acc_im);
             }
         }
     }

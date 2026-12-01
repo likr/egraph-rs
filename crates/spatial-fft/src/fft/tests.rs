@@ -1,3 +1,7 @@
+use std::f64::consts::TAU;
+
+use crate::Complex32;
+
 use super::*;
 
 fn brute_force_dft_1d(input: &[Complex64], inverse: bool) -> Vec<Complex64> {
@@ -248,5 +252,149 @@ fn test_fft_2d_pruned_forward_and_inverse_match_full_fft() {
     assert!(matches!(
         ws_pruned.fft_2d_pruned_inverse(&mut dummy, 4, 4, 2, 5),
         Err(CoreError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn test_fft_f32_1d_matches_f64_and_roundtrips() {
+    let mut ws32 = Fft2dWorkspaceF32::new();
+    let mut ws64 = Fft2dWorkspace::new();
+    for &n in &[1usize, 2, 4, 8, 16, 32, 64, 128, 256, 512] {
+        let orig32: Vec<Complex32> = (0..n)
+            .map(|i| Complex32::new((i as f32 * 0.37).sin(), (i as f32 * 0.21).cos()))
+            .collect();
+        let mut buf64: Vec<Complex64> = orig32
+            .iter()
+            .map(|c| Complex64::new(c.re as f64, c.im as f64))
+            .collect();
+        let mut buf32 = orig32.clone();
+
+        ws32.fft_1d(&mut buf32, false).unwrap();
+        ws64.fft_1d(&mut buf64, false).unwrap();
+        let tol = 1e-4 * (1.0 + (n as f32) / 256.0);
+        for (a, b) in buf32.iter().zip(buf64.iter()) {
+            assert!(
+                (a.re as f64 - b.re).abs() < tol as f64,
+                "n={n}: {} vs {}",
+                a.re,
+                b.re
+            );
+            assert!(
+                (a.im as f64 - b.im).abs() < tol as f64,
+                "n={n}: {} vs {}",
+                a.im,
+                b.im
+            );
+        }
+
+        ws32.fft_1d(&mut buf32, true).unwrap();
+        for (a, b) in buf32.iter().zip(orig32.iter()) {
+            assert!((a.re - b.re).abs() < 1e-5, "n={n}: {} vs {}", a.re, b.re);
+            assert!((a.im - b.im).abs() < 1e-5, "n={n}: {} vs {}", a.im, b.im);
+        }
+    }
+}
+
+#[test]
+fn test_fft_f32_2d_convolve_telemetry_reuse_and_pruned() {
+    let mut ws32 = Fft2dWorkspaceF32::new();
+    let mut ws64 = Fft2dWorkspace::new();
+    let w = 16;
+    let h = 32;
+
+    let signal32: Vec<Complex32> = (0..w * h)
+        .map(|i| Complex32::new(((i * 7 % 19) as f32) * 0.1, ((i * 3 % 11) as f32) * -0.05))
+        .collect();
+    let kernel32: Vec<Complex32> = (0..w * h)
+        .map(|i| Complex32::new(1.0 / (1.0 + (i % 9) as f32), 0.0))
+        .collect();
+
+    let mut kernel_fft32 = kernel32.clone();
+    ws32.fft_2d(&mut kernel_fft32, w, h, false).unwrap();
+    let mut conv32 = signal32.clone();
+    ws32.convolve_2d_in_place(&mut conv32, &kernel_fft32, w, h)
+        .unwrap();
+    assert_eq!(ws32.fft_2d_call_count(), 3);
+
+    let mut kernel_fft64: Vec<Complex64> = kernel32
+        .iter()
+        .map(|c| Complex64::new(c.re as f64, c.im as f64))
+        .collect();
+    ws64.fft_2d(&mut kernel_fft64, w, h, false).unwrap();
+    let mut conv64: Vec<Complex64> = signal32
+        .iter()
+        .map(|c| Complex64::new(c.re as f64, c.im as f64))
+        .collect();
+    ws64.convolve_2d_in_place(&mut conv64, &kernel_fft64, w, h)
+        .unwrap();
+
+    for (a, b) in conv32.iter().zip(conv64.iter()) {
+        assert!((a.re as f64 - b.re).abs() < 1e-4);
+        assert!((a.im as f64 - b.im).abs() < 1e-4);
+    }
+
+    let col_cap = ws32.col_buf_capacity();
+    let (p0_tw, p0_sw) = ws32.plan_capacities(0);
+    let (p1_tw, p1_sw) = ws32.plan_capacities(1);
+    ws32.reset_fft_2d_call_count();
+    assert_eq!(ws32.fft_2d_call_count(), 0);
+
+    let mut conv32_again = signal32;
+    ws32.convolve_2d_in_place(&mut conv32_again, &kernel_fft32, w, h)
+        .unwrap();
+    assert_eq!(ws32.fft_2d_call_count(), 2);
+    assert_eq!(ws32.col_buf_capacity(), col_cap);
+    assert_eq!(ws32.plan_capacities(0), (p0_tw, p0_sw));
+    assert_eq!(ws32.plan_capacities(1), (p1_tw, p1_sw));
+
+    // Pruned forward and inverse parity against full 2D FFT on f32.
+    let mut ws_full = Fft2dWorkspaceF32::new();
+    let mut ws_pruned = Fft2dWorkspaceF32::new();
+    let active_rows = 12;
+    let active_cols = 10;
+    let mut full_buf = vec![Complex32::ZERO; w * h];
+    for r in 0..active_rows {
+        for c in 0..w {
+            let idx = r * w + c;
+            full_buf[idx] = Complex32::new(
+                ((idx * 17 + 3) % 31) as f32 * 0.125 - 1.5,
+                ((idx * 11 + 5) % 23) as f32 * 0.1 - 1.0,
+            );
+        }
+    }
+    let mut pruned_buf = full_buf.clone();
+    ws_full.fft_2d(&mut full_buf, w, h, false).unwrap();
+    ws_pruned
+        .fft_2d_pruned_forward(&mut pruned_buf, w, h, active_rows)
+        .unwrap();
+    for (a, b) in pruned_buf.iter().zip(full_buf.iter()) {
+        assert!((a.re - b.re).abs() < 1e-5 && (a.im - b.im).abs() < 1e-5);
+    }
+
+    let mut full_inv = full_buf.clone();
+    let mut pruned_inv = full_buf;
+    ws_full.fft_2d(&mut full_inv, w, h, true).unwrap();
+    ws_pruned
+        .fft_2d_pruned_inverse(&mut pruned_inv, w, h, active_cols, active_rows)
+        .unwrap();
+    for r in 0..active_rows {
+        for c in 0..active_cols {
+            let idx = r * w + c;
+            assert!((pruned_inv[idx].re - full_inv[idx].re).abs() < 1e-5);
+            assert!((pruned_inv[idx].im - full_inv[idx].im).abs() < 1e-5);
+        }
+    }
+
+    assert!(matches!(
+        ws32.fft_1d(&mut [], false),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        ws32.fft_2d(&mut [Complex32::ZERO; 12], 3, 4, false),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        ws32.fft_2d(&mut [Complex32::ZERO; 8], 4, 4, false),
+        Err(CoreError::DimensionMismatch { .. })
     ));
 }

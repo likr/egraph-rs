@@ -1,15 +1,16 @@
-//! Reusable in-place Radix-4/2 Cooley-Tukey 1D/2D FFT workspace in `f64` with call telemetry.
+//! Reusable in-place Radix-4/2 Cooley-Tukey 1D/2D FFT workspaces in `f64` and `f32` with call telemetry.
 
-use std::f64::consts::TAU;
 use std::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign};
 
 use egraph_core::{CoreError, CoreResult};
 
+mod fft_f32;
 mod kernels;
 #[cfg(test)]
 mod tests;
 
-use kernels::{fft_1d_dispatched, transform_columns};
+pub(crate) use fft_f32::Fft2dWorkspaceF32;
+use kernels::{Plan1d, ensure_plan, fft_1d_dispatched, fft_2d_pruned_inner, validate_2d_dims};
 
 /// Double-precision complex scalar for 1D and 2D Fast Fourier Transforms.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -112,48 +113,6 @@ impl MulAssign for Complex64 {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-struct Plan1d {
-    len: usize,
-    /// Precomputed bit-reversal swap pairs `(i, j)` with `i < j`.
-    swaps: Vec<(u32, u32)>,
-    /// Precomputed forward unit roots `exp(-i * 2*pi * k / len)` for `k in 0..(3 * len / 4)`.
-    twiddles_fwd: Vec<Complex64>,
-}
-
-impl Plan1d {
-    fn configure(&mut self, len: usize) {
-        if self.len == len {
-            return;
-        }
-        self.len = len;
-        self.swaps.clear();
-        self.twiddles_fwd.clear();
-        if len <= 1 {
-            return;
-        }
-
-        let log2_n = len.trailing_zeros();
-        let shift = usize::BITS - log2_n;
-        for i in 0..len {
-            let j = i.reverse_bits() >> shift;
-            if i < j {
-                self.swaps.push((i as u32, j as u32));
-            }
-        }
-
-        if len >= 8 {
-            let tw_len = (3 * len) / 4;
-            self.twiddles_fwd.reserve(tw_len);
-            let step = -TAU / (len as f64);
-            for k in 0..tw_len {
-                let (s, c) = ((k as f64) * step).sin_cos();
-                self.twiddles_fwd.push(Complex64::new(c, s));
-            }
-        }
-    }
-}
-
 /// Reusable workspace for zero-allocation repeated 1D and 2D Radix-4/2 FFTs in `f64`.
 ///
 /// Caches 1D twiddle tables and bit-reversal swaps for up to two power-of-two axes
@@ -162,7 +121,7 @@ impl Plan1d {
 #[derive(Debug, Clone, Default)]
 pub struct Fft2dWorkspace {
     col_buf: Vec<Complex64>,
-    plans: [Plan1d; 2],
+    plans: [Plan1d<Complex64>; 2],
     next_plan_slot: usize,
     fft_2d_calls: u64,
 }
@@ -196,7 +155,7 @@ impl Fft2dWorkspace {
                 "FFT length must be a non-zero power of two, got {n}"
             )));
         }
-        let slot = self.ensure_plan(n);
+        let slot = ensure_plan(&mut self.plans, &mut self.next_plan_slot, n);
         let plan = &self.plans[slot];
         fft_1d_dispatched(data, &plan.swaps, &plan.twiddles_fwd, inverse);
         Ok(())
@@ -212,9 +171,20 @@ impl Fft2dWorkspace {
         height: usize,
         inverse: bool,
     ) -> CoreResult<()> {
-        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d")?;
+        validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d")?;
         self.fft_2d_calls += 1;
-        self.fft_2d_pruned_inner(data, width, height, width, height, height, inverse);
+        fft_2d_pruned_inner(
+            &mut self.plans,
+            &mut self.next_plan_slot,
+            &mut self.col_buf,
+            data,
+            width,
+            height,
+            width,
+            height,
+            height,
+            inverse,
+        );
         Ok(())
     }
 
@@ -229,14 +199,25 @@ impl Fft2dWorkspace {
         height: usize,
         active_rows: usize,
     ) -> CoreResult<()> {
-        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_forward")?;
+        validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_forward")?;
         if active_rows == 0 || active_rows > height {
             return Err(CoreError::invalid_input(format!(
                 "active_rows must be in 1..={height}, got {active_rows}"
             )));
         }
         self.fft_2d_calls += 1;
-        self.fft_2d_pruned_inner(data, width, height, width, active_rows, height, false);
+        fft_2d_pruned_inner(
+            &mut self.plans,
+            &mut self.next_plan_slot,
+            &mut self.col_buf,
+            data,
+            width,
+            height,
+            width,
+            active_rows,
+            height,
+            false,
+        );
         Ok(())
     }
 
@@ -253,7 +234,7 @@ impl Fft2dWorkspace {
         active_cols: usize,
         active_rows: usize,
     ) -> CoreResult<()> {
-        self.validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_inverse")?;
+        validate_2d_dims(data, width, height, "Fft2dWorkspace::fft_2d_pruned_inverse")?;
         if active_cols == 0 || active_cols > width {
             return Err(CoreError::invalid_input(format!(
                 "active_cols must be in 1..={width}, got {active_cols}"
@@ -265,78 +246,19 @@ impl Fft2dWorkspace {
             )));
         }
         self.fft_2d_calls += 1;
-        self.fft_2d_pruned_inner(data, width, height, active_cols, height, active_rows, true);
+        fft_2d_pruned_inner(
+            &mut self.plans,
+            &mut self.next_plan_slot,
+            &mut self.col_buf,
+            data,
+            width,
+            height,
+            active_cols,
+            height,
+            active_rows,
+            true,
+        );
         Ok(())
-    }
-
-    fn validate_2d_dims(
-        &self,
-        data: &[Complex64],
-        width: usize,
-        height: usize,
-        op: &'static str,
-    ) -> CoreResult<()> {
-        if width == 0 || !width.is_power_of_two() {
-            return Err(CoreError::invalid_input(format!(
-                "2D FFT width must be a non-zero power of two, got {width}"
-            )));
-        }
-        if height == 0 || !height.is_power_of_two() {
-            return Err(CoreError::invalid_input(format!(
-                "2D FFT height must be a non-zero power of two, got {height}"
-            )));
-        }
-        let expected = width
-            .checked_mul(height)
-            .ok_or_else(|| CoreError::invalid_input("2D FFT dimensions overflow usize"))?;
-        if data.len() != expected {
-            return Err(CoreError::dimension_mismatch(expected, data.len(), op));
-        }
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn fft_2d_pruned_inner(
-        &mut self,
-        data: &mut [Complex64],
-        width: usize,
-        height: usize,
-        active_cols: usize,
-        active_read_rows: usize,
-        active_write_rows: usize,
-        inverse: bool,
-    ) {
-        let (row_slot, col_slot) = self.ensure_plan_pair(width, height);
-
-        if width > 1 {
-            let row_plan = &self.plans[row_slot];
-            for row in 0..active_read_rows {
-                let start = row * width;
-                fft_1d_dispatched(
-                    &mut data[start..start + width],
-                    &row_plan.swaps,
-                    &row_plan.twiddles_fwd,
-                    inverse,
-                );
-            }
-        }
-
-        if height > 1 {
-            let col_plan = &self.plans[col_slot];
-            transform_columns(
-                data,
-                width,
-                height,
-                0,
-                active_cols,
-                active_read_rows,
-                active_write_rows,
-                &mut self.col_buf,
-                &col_plan.swaps,
-                &col_plan.twiddles_fwd,
-                inverse,
-            );
-        }
     }
 
     /// Performs in-place 2D frequency-domain convolution `IFFT(FFT(signal) * kernel_fft)`.
@@ -362,53 +284,5 @@ impl Fft2dWorkspace {
             *s *= k;
         }
         self.fft_2d(signal, width, height, true)
-    }
-
-    fn ensure_plan_pair(&mut self, width: usize, height: usize) -> (usize, usize) {
-        if width == height {
-            let slot = self.ensure_plan(width);
-            return (slot, slot);
-        }
-        if self.plans[0].len == width {
-            if self.plans[1].len != height {
-                self.plans[1].configure(height);
-            }
-            self.next_plan_slot = 0;
-            return (0, 1);
-        }
-        if self.plans[1].len == width {
-            if self.plans[0].len != height {
-                self.plans[0].configure(height);
-            }
-            self.next_plan_slot = 1;
-            return (1, 0);
-        }
-        if self.plans[0].len == height {
-            self.plans[1].configure(width);
-            self.next_plan_slot = 0;
-            return (1, 0);
-        }
-        if self.plans[1].len == height {
-            self.plans[0].configure(width);
-            self.next_plan_slot = 1;
-            return (0, 1);
-        }
-        self.plans[0].configure(width);
-        self.plans[1].configure(height);
-        self.next_plan_slot = 0;
-        (0, 1)
-    }
-
-    fn ensure_plan(&mut self, len: usize) -> usize {
-        if self.plans[0].len == len {
-            return 0;
-        }
-        if self.plans[1].len == len {
-            return 1;
-        }
-        let slot = self.next_plan_slot;
-        self.next_plan_slot = 1 - slot;
-        self.plans[slot].configure(len);
-        slot
     }
 }

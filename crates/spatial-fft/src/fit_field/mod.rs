@@ -4,16 +4,22 @@
 //! particle-grid forward 2D FFTs from `4` down to `2` and reduces total `fft_2d` calls per
 //! iteration from `10` (unfused) to `8` (or `5` when entropy is disabled).
 
+use std::any::TypeId;
+
 use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Scalar};
 
 use crate::fft::Fft2dWorkspace;
 use crate::ibfft::{IbFft2d, IbFftGridSpec};
 
 mod kernels;
+mod r2c_f32;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_f32;
 mod types;
 
+use r2c_f32::F32FieldState;
 pub use types::{FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldStats};
 
 /// Fused C1 (Student-$t$ KL) + C2 (entropy) 2D FFT field evaluator.
@@ -21,6 +27,7 @@ pub use types::{FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldSt
 pub struct FitField2d<S: Scalar = f64> {
     config: FitFieldConfig,
     ws: Fft2dWorkspace,
+    f32_state: F32FieldState,
     ibfft: IbFft2d<S>,
     // Per-particle intermediate potentials in `f64`, indexed sequentially by binned position.
     phi_1_k2: Vec<f64>,
@@ -44,6 +51,7 @@ impl<S: Scalar> FitField2d<S> {
         Ok(Self {
             config,
             ws: Fft2dWorkspace::new(),
+            f32_state: F32FieldState::default(),
             ibfft,
             phi_1_k2: Vec::new(),
             h1: Vec::new(),
@@ -89,16 +97,24 @@ impl<S: Scalar> FitField2d<S> {
         &self.last_stats
     }
 
-    /// Returns cumulative 2D FFT calls executed by the owned [`Fft2dWorkspace`].
+    /// Returns cumulative 2D FFT calls executed by the owned FFT workspace.
     #[inline]
     pub fn fft_2d_call_count(&self) -> u64 {
-        self.ws.fft_2d_call_count()
+        if TypeId::of::<S>() == TypeId::of::<f32>() {
+            self.f32_state.ws.fft_2d_call_count()
+        } else {
+            self.ws.fft_2d_call_count()
+        }
     }
 
-    /// Resets the owned [`Fft2dWorkspace`] call counter.
+    /// Resets the owned FFT workspace call counter.
     #[inline]
     pub fn reset_fft_2d_call_count(&mut self) {
-        self.ws.reset_fft_2d_call_count();
+        if TypeId::of::<S>() == TypeId::of::<f32>() {
+            self.f32_state.ws.reset_fft_2d_call_count();
+        } else {
+            self.ws.reset_fft_2d_call_count();
+        }
     }
 
     /// Evaluates fused C1 KL repulsion and (when enabled) C2 entropy repulsion on `layout`.
@@ -170,6 +186,10 @@ impl<S: Scalar> FitField2d<S> {
         let n = xs.len();
         out.resize_and_zero(n, self.config.compute_entropy);
         self.last_stats = FitFieldStats::default();
+
+        if TypeId::of::<S>() == TypeId::of::<f32>() {
+            return self.evaluate_xy_f32(xs, ys, out);
+        }
 
         let count_before = self.ws.fft_2d_call_count();
         let particle_fwds = self.ibfft.prepare_xy(&mut self.ws, xs, ys)?;

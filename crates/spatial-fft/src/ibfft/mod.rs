@@ -148,26 +148,28 @@ impl<S: Scalar> IbFft2d<S> {
         }
     }
 
-    /// Slice-based variant of [`IbFft2d::prepare`].
-    pub fn prepare_xy(&mut self, ws: &mut Fft2dWorkspace, xs: &[S], ys: &[S]) -> CoreResult<u64> {
+    /// Validates coordinates, computes the adaptive [`IbFftGridSpec`], and bins particles into
+    /// `G_dual` without allocating `Complex64` FFT grids.
+    pub(crate) fn prepare_g_dual_spec(
+        &mut self,
+        xs: &[S],
+        ys: &[S],
+        context: &'static str,
+    ) -> CoreResult<Option<IbFftGridSpec>> {
         if xs.len() != ys.len() {
-            return Err(CoreError::dimension_mismatch(
-                xs.len(),
-                ys.len(),
-                "IbFft2d::prepare_xy",
-            ));
+            return Err(CoreError::dimension_mismatch(xs.len(), ys.len(), context));
         }
         let n = xs.len();
         for i in 0..n {
             if !xs[i].is_finite() || !ys[i].is_finite() {
-                return Err(CoreError::non_finite("IbFft2d::prepare_xy"));
+                return Err(CoreError::non_finite(context));
             }
         }
         self.num_points = n;
         if n < 2 {
             self.spec = None;
             self.active_cells.clear();
-            return Ok(0);
+            return Ok(None);
         }
 
         let mut min_x = xs[0].to_f64();
@@ -184,6 +186,16 @@ impl<S: Scalar> IbFft2d<S> {
         }
 
         let spec = IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config);
+        self.bin_particles_g_dual(xs, ys, &spec);
+        self.spec = Some(spec.clone());
+        Ok(Some(spec))
+    }
+
+    /// Slice-based variant of [`IbFft2d::prepare`].
+    pub fn prepare_xy(&mut self, ws: &mut Fft2dWorkspace, xs: &[S], ys: &[S]) -> CoreResult<u64> {
+        let Some(spec) = self.prepare_g_dual_spec(xs, ys, "IbFft2d::prepare_xy")? else {
+            return Ok(0);
+        };
 
         let pad_len = spec.pad_nx * spec.pad_ny;
         self.grid_1_fft.resize(pad_len, Complex64::ZERO);
@@ -193,9 +205,7 @@ impl<S: Scalar> IbFft2d<S> {
         self.kernel_buf.resize(pad_len, Complex64::ZERO);
         self.conv_buf.resize(pad_len, Complex64::ZERO);
 
-        self.bin_particles_g_dual(xs, ys, &spec);
         self.scatter_g_dual(&spec);
-        self.spec = Some(spec.clone());
 
         ws.fft_2d_pruned_forward(&mut self.grid_1_fft, spec.pad_nx, spec.pad_ny, spec.ny)?;
         ws.fft_2d_pruned_forward(&mut self.grid_xy_fft, spec.pad_nx, spec.pad_ny, spec.ny)?;
