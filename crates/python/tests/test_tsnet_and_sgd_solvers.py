@@ -442,6 +442,25 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
         self.assertEqual(s_m2.current_effective_lr, 0.0)
         self.assertTrue(np.all(np.isfinite(ml.coords())))
 
+        # Verify rn_tsnet defaults rn_max_2hop=32 while explicit rn_max_2hop=None runs uncapped
+        self.assertEqual(inspect.signature(eg.TsNetSolver.rn_tsnet).parameters["rn_max_2hop"].default, 32)
+        g_dense2 = eg.Graph.from_edges(
+            48,
+            [(0, i) for i in range(1, 41)] + [(i, i + 1) for i in range(1, 47)],
+            directed=False,
+            sanitize=True,
+        )
+        c_dense2 = _seeded_coords(48, seed=13, scale=1.0)
+        s_rn_cap32 = eg.TsNetSolver.rn_tsnet(g_dense2, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42)
+        s_rn_uncap = eg.TsNetSolver.rn_tsnet(
+            g_dense2, rn_max_2hop=None, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42
+        )
+        l_cap32 = eg.Layout2d.from_coords(c_dense2)
+        l_uncap = eg.Layout2d.from_coords(c_dense2)
+        s_rn_cap32.run(l_cap32)
+        s_rn_uncap.run(l_uncap)
+        self.assertFalse(np.allclose(l_cap32.coords(copy=True), l_uncap.coords(copy=True)))
+
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.rn_tsnet(g, rn_w2=-0.1))
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.rn_tsnet(g, max_step_norm=0.0))
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.l_tsnet(g, stage_iterations=(2, 2, 2)))

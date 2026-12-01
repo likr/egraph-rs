@@ -353,7 +353,7 @@ class TsNetSolver:
         target: TargetKind | None = None,
         backend: TsNetBackend | None = None,
         rn_w2: float | None = None,
-        rn_max_2hop: int | None = None,
+        rn_max_2hop: int | None = 32,
         stage_iterations: Sequence[int] | None = None,
         exaggeration: float | None = None,
         lambda_c_stage1: float | None = None,

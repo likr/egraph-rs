@@ -418,8 +418,8 @@ impl PyTsNetSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, *, target = None, backend = None, rn_w2 = None, rn_max_2hop = None, stage_iterations = None, exaggeration = None, lambda_c_stage1 = None, lambda_c_stage2 = None, lambda_c_stage3 = None, lambda_r_stage3 = None, learning_rate = None, learning_rate_divisor = None, jacobi_precondition = None, momentum = None, epsilon_r = None, theta = StrictF64(NeighborBarnesHut::default().theta), intervals = StrictUsize(IbFftConfig::default().intervals), interpolation_order = None, min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim), max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim), min_lambda_sum = None, exact_threshold = StrictUsize(Auto2d::default().exact_threshold), min_total_z = StrictF64(NeighborExact::default().min_total_z), entropy_min_dist = StrictF64(NeighborExact::default().entropy_min_dist), quadtree_max_depth = StrictUsize(NeighborBarnesHut::default().quadtree_max_depth), coincident_dist_sq = StrictF64(NeighborBarnesHut::default().coincident_dist_sq), lr_warmup_steps = None, max_step_norm = None, seed = StrictU64(TsNetConfig::default().seed), dtype = None),
-        text_signature = "(graph, *, target=None, backend=None, rn_w2=None, rn_max_2hop=None, stage_iterations=None, exaggeration=None, lambda_c_stage1=None, lambda_c_stage2=None, lambda_c_stage3=None, lambda_r_stage3=None, learning_rate=None, learning_rate_divisor=None, jacobi_precondition=None, momentum=None, epsilon_r=None, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, min_lambda_sum=None, exact_threshold=256, min_total_z=1e-12, entropy_min_dist=1e-12, quadtree_max_depth=32, coincident_dist_sq=1e-12, lr_warmup_steps=None, max_step_norm=None, seed=42, dtype=None)"
+        signature = (graph, *, target = None, backend = None, rn_w2 = None, rn_max_2hop = Some(StrictUsize(32)), stage_iterations = None, exaggeration = None, lambda_c_stage1 = None, lambda_c_stage2 = None, lambda_c_stage3 = None, lambda_r_stage3 = None, learning_rate = None, learning_rate_divisor = None, jacobi_precondition = None, momentum = None, epsilon_r = None, theta = StrictF64(NeighborBarnesHut::default().theta), intervals = StrictUsize(IbFftConfig::default().intervals), interpolation_order = None, min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim), max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim), min_lambda_sum = None, exact_threshold = StrictUsize(Auto2d::default().exact_threshold), min_total_z = StrictF64(NeighborExact::default().min_total_z), entropy_min_dist = StrictF64(NeighborExact::default().entropy_min_dist), quadtree_max_depth = StrictUsize(NeighborBarnesHut::default().quadtree_max_depth), coincident_dist_sq = StrictF64(NeighborBarnesHut::default().coincident_dist_sq), lr_warmup_steps = None, max_step_norm = None, seed = StrictU64(TsNetConfig::default().seed), dtype = None),
+        text_signature = "(graph, *, target=None, backend=None, rn_w2=None, rn_max_2hop=32, stage_iterations=None, exaggeration=None, lambda_c_stage1=None, lambda_c_stage2=None, lambda_c_stage3=None, lambda_r_stage3=None, learning_rate=None, learning_rate_divisor=None, jacobi_precondition=None, momentum=None, epsilon_r=None, theta=0.5, intervals=25, interpolation_order=None, min_grid_dim=64, max_grid_dim=512, min_lambda_sum=None, exact_threshold=256, min_total_z=1e-12, entropy_min_dist=1e-12, quadtree_max_depth=32, coincident_dist_sq=1e-12, lr_warmup_steps=None, max_step_norm=None, seed=42, dtype=None)"
     )]
     fn rn_tsnet(
         py: Python<'_>,
@@ -457,7 +457,8 @@ impl PyTsNetSolver {
     ) -> PyResult<Self> {
         let bo = tsnet_backend_opts! { exact_threshold, min_total_z, entropy_min_dist, quadtree_max_depth, coincident_dist_sq };
         let lr2_none: Option<StrictF64> = None;
-        let opts = tsnet_preset_opts! { stage_iterations, exaggeration, lambda_c_stage1, lambda_c_stage2, lr2_none, lambda_c_stage3, lambda_r_stage3, learning_rate, learning_rate_divisor, jacobi_precondition, momentum, epsilon_r, theta, intervals, interpolation_order, min_grid_dim, max_grid_dim, min_lambda_sum, lr_warmup_steps, max_step_norm, rn_w2, rn_max_2hop, bo, seed };
+        let rm2_opt = Some(rn_max_2hop.map(|v| v.0));
+        let opts = tsnet_preset_opts! { stage_iterations, exaggeration, lambda_c_stage1, lambda_c_stage2, lr2_none, lambda_c_stage3, lambda_r_stage3, learning_rate, learning_rate_divisor, jacobi_precondition, momentum, epsilon_r, theta, intervals, interpolation_order, min_grid_dim, max_grid_dim, min_lambda_sum, lr_warmup_steps, max_step_norm, rn_w2, rm2_opt, bo, seed };
         tsnet_call! { build_rn_tsnet, py, graph, target.unwrap_or(PyTargetKind::Layout2d), backend.unwrap_or(PyTsNetBackend::Auto), opts, dtype.unwrap_or(ScalarDtype::F64) }
     }
 
@@ -503,7 +504,7 @@ impl PyTsNetSolver {
         let (lr2_none, rw2_none, rm2_none): (
             Option<StrictF64>,
             Option<StrictF64>,
-            Option<StrictUsize>,
+            Option<Option<usize>>,
         ) = (None, None, None);
         let opts = tsnet_preset_opts! { stage_iterations, exaggeration, lambda_c_stage1, lambda_c_stage2, lr2_none, lambda_c_stage3, lambda_r_stage3, learning_rate, learning_rate_divisor, jacobi_precondition, momentum, epsilon_r, theta, intervals, interpolation_order, min_grid_dim, max_grid_dim, min_lambda_sum, lr_warmup_steps, max_step_norm, rw2_none, rm2_none, bo, seed };
         tsnet_call! { build_graph_tsne, py, graph, target.unwrap_or(PyTargetKind::Layout2d), backend.unwrap_or(PyTsNetBackend::Auto), opts, dtype.unwrap_or(ScalarDtype::F64) }
@@ -551,7 +552,7 @@ impl PyTsNetSolver {
             Option<StrictF64>,
             Option<StrictF64>,
             Option<StrictF64>,
-            Option<StrictUsize>,
+            Option<Option<usize>>,
         ) = (None, None, None, None);
         let opts = tsnet_preset_opts! { stage_iterations, exaggeration, lambda_c_stage1, lambda_c_stage2, lambda_r_stage2, lc3_none, lr3_none, learning_rate, learning_rate_divisor, jacobi_precondition, momentum, epsilon_r, theta, intervals, interpolation_order, min_grid_dim, max_grid_dim, min_lambda_sum, lr_warmup_steps, max_step_norm, rw2_none, rm2_none, bo, seed };
         tsnet_call! { build_l_tsnet, py, graph, target.unwrap_or(PyTargetKind::Layout2d), backend.unwrap_or(PyTsNetBackend::Auto), opts, dtype.unwrap_or(ScalarDtype::F64) }

@@ -38,7 +38,7 @@ macro_rules! tsnet_preset_opts {
             lr_warmup_steps: $lws.map(|v| v.0),
             max_step_norm: $msn.map(|v| v.0),
             rn_w2: $rw2.map(|v| v.0),
-            rn_max_2hop: $rm2.map(|v| v.0),
+            rn_max_2hop: $rm2,
             backend_opts: $bo,
             seed: $seed.0,
         }
