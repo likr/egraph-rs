@@ -76,10 +76,12 @@ pub use egraph_layout_stress as stress;
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_composite::{
-    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver, GibBox, GibBoxLayoutMode,
-    GibIntraLayoutMode, GroupInABoxConfig, GroupInABoxSolver, SelConfig, SelLayoutBackend,
-    SelLayoutSolver, SelWeightMapping, extract_quadrilateral_backbone,
-    extract_quadrilateral_backbone_unweighted, squarified_treemap,
+    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver, CompoundHierarchy,
+    CompoundNodeBounds, CompoundRect, CoseConfig, CosePhase, CoseRepulsionBackend, CoseSolver,
+    FcoseConfig, FcoseConstraints, FcoseDraftGenerator, FcoseQuality, FcoseSolver, GibBox,
+    GibBoxLayoutMode, GibIntraLayoutMode, GroupInABoxConfig, GroupInABoxSolver, SelConfig,
+    SelLayoutBackend, SelLayoutSolver, SelWeightMapping, augment_graph_with_cluster_parents,
+    extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted, squarified_treemap,
 };
 pub use egraph_layout_constraints::{
     ConstraintProjector, LayeringMethod, PrismConfig, PrismOverlapRemoval, SeparationConstraint,

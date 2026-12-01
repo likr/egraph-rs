@@ -10,7 +10,7 @@ readme = "README.md"
 documentation = "https://docs.rs/egraph-layout-composite"
 keywords = ["graph-drawing", "backbone", "group-in-a-box", "composite", "layout"]
 categories = ["algorithms", "science"]
-include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs"]
+include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs", "tests/**/*.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -27,6 +27,7 @@ baselines = [
     "dep:egraph-layout-sgd",
     "dep:egraph-layout-stress",
     "dep:egraph-linalg",
+    "dep:egraph-linalg-mds",
     "dep:egraph-spatial-trees",
 ]
 
@@ -38,4 +39,5 @@ egraph-layout-neighbor = { workspace = true, optional = true }
 egraph-layout-sgd = { workspace = true, optional = true }
 egraph-layout-stress = { workspace = true, optional = true }
 egraph-linalg = { workspace = true, optional = true }
+egraph-linalg-mds = { workspace = true, optional = true }
 egraph-spatial-trees = { workspace = true, optional = true }

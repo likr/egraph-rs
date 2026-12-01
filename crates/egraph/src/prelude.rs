@@ -59,13 +59,15 @@ pub use crate::layout::{
 #[cfg(all(feature = "layout", feature = "baselines"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "layout", feature = "baselines"))))]
 pub use crate::layout::{
-    BackboneConfig, BackboneSolver, ClusterRefineConfig, ClusterRefineSolver, DefaultFrBackend,
-    DefaultMaxentBackend, ForbidConfig, ForbidOverlapRemoval, FrBackend, FrRepulsion,
+    BackboneConfig, BackboneSolver, ClusterRefineConfig, ClusterRefineSolver, CompoundHierarchy,
+    CompoundNodeBounds, CompoundRect, CoseConfig, CosePhase, CoseRepulsionBackend, CoseSolver,
+    DefaultFrBackend, DefaultMaxentBackend, FcoseConfig, FcoseConstraints, FcoseDraftGenerator,
+    FcoseQuality, FcoseSolver, ForbidConfig, ForbidOverlapRemoval, FrBackend, FrRepulsion,
     FruchtermanReingoldConfig, FruchtermanReingoldSolver, GTreeConfig, GTreeOverlapRemoval,
     GemConfig, GemSolver, Grid, GripConfig, GripSolver, GroupInABoxConfig, GroupInABoxSolver,
     LinLogConfig, LinLogRepulsionBackend, LinLogSolver, MaxentRepulsion, MaxentStressConfig,
     MaxentStressSolver, PfsPrimeConfig, PfsPrimeOverlapRemoval, SelConfig, SelLayoutSolver,
-    SfcConfig, SfcLayout,
+    SfcConfig, SfcLayout, augment_graph_with_cluster_parents,
 };
 
 #[cfg(feature = "metrics")]

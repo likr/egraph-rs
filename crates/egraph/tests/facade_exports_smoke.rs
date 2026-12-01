@@ -385,3 +385,52 @@ fn metrics_eval_baselines_histogram_smoke() {
     let hdm = egraph::metrics::histogram_density_measure(&layout, &labels, 8).expect("hdm");
     assert!(hdm.is_finite());
 }
+
+#[cfg(all(feature = "layout", feature = "baselines"))]
+#[test]
+fn layout_baselines_cose_and_fcose_exports_smoke() {
+    let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false)
+        .expect("graph");
+    let (aug, parents) = augment_graph_with_cluster_parents(&g, &[0, 0, 1, 1]).expect("augment");
+    let hierarchy = CompoundHierarchy::new(&aug, &parents).expect("hierarchy");
+    let bounds = CompoundNodeBounds::uniform(aug.num_nodes(), 20.0, 20.0)
+        .expect("bounds")
+        .with_padding(8.0);
+
+    let cose_cfg = CoseConfig::new()
+        .with_max_iterations(15)
+        .with_repulsion_backend(CoseRepulsionBackend::Exact);
+    let mut cose =
+        CoseSolver::<f64>::new(&aug, hierarchy.clone(), bounds.clone(), cose_cfg).expect("cose");
+    let mut cose_layout = Layout2d::<f64>::zeros(aug.num_nodes());
+    assert!(cose.run(&mut cose_layout).expect("cose run").is_finished());
+    let _: CosePhase = cose.phase();
+    let rects: &[CompoundRect<f64>] = cose.compound_bounds();
+    assert_eq!(rects.len(), aug.num_nodes());
+
+    let constraints = FcoseConstraints::new()
+        .add_fixed(0, 0.0, 0.0)
+        .add_relative_horizontal(0, 1, 40.0);
+    let fcose_cfg = FcoseConfig::from_quality(FcoseQuality::Default).with_max_iterations(10);
+    let mut draft_gen = FcoseDraftGenerator::new(
+        &aug,
+        hierarchy.clone(),
+        bounds.clone(),
+        constraints.clone(),
+        fcose_cfg.clone(),
+    )
+    .expect("draft gen");
+    let draft = draft_gen.generate().expect("draft");
+    assert_eq!(draft.len(), aug.num_nodes());
+
+    let mut fcose =
+        FcoseSolver::<f64>::new(&aug, hierarchy, bounds, constraints, fcose_cfg).expect("fcose");
+    let mut fcose_layout = Layout2d::<f64>::zeros(aug.num_nodes());
+    assert!(
+        fcose
+            .run(&mut fcose_layout)
+            .expect("fcose run")
+            .is_finished()
+    );
+    assert!(fcose_layout.x()[1] - fcose_layout.x()[0] >= 40.0 - 1e-9);
+}

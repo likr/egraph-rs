@@ -6,6 +6,12 @@
 #[cfg(feature = "baselines")]
 mod backbone;
 #[cfg(feature = "baselines")]
+mod compound;
+#[cfg(feature = "baselines")]
+mod cose;
+#[cfg(feature = "baselines")]
+mod fcose;
+#[cfg(feature = "baselines")]
 mod group_in_a_box;
 #[cfg(feature = "baselines")]
 mod sel;
@@ -18,7 +24,18 @@ pub use backbone::{
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
+pub use compound::{
+    CompoundHierarchy, CompoundNodeBounds, CompoundRect, augment_graph_with_cluster_parents,
+};
+#[cfg(feature = "baselines")]
+#[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
+pub use cose::{CoseConfig, CosePhase, CoseRepulsionBackend, CoseSolver};
+#[cfg(feature = "baselines")]
+#[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_spatial_trees::squarified_treemap;
+#[cfg(feature = "baselines")]
+#[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
+pub use fcose::{FcoseConfig, FcoseConstraints, FcoseDraftGenerator, FcoseQuality, FcoseSolver};
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use group_in_a_box::{
