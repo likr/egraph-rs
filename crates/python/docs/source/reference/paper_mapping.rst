@@ -556,13 +556,13 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - Kruiger, J. F., Rauber, P. E., Martins, R. M., Kerren, A., Kobourov, S., & Telea, A. C. (2017). "Graph Layouts by t-SNE." *Computer Graphics Forum*, 36(3), 283–294.
    * - Relative Neighborhood Graph Preservation (``S_RNG``)
      - ``relative_neighborhood_preservation``
-     - ``drng_preservation``
-     - ``drngPreservation``
+     - ``relative_neighborhood_preservation``
+     - ``relativeNeighborhoodPreservation``
      - Eades, P., Hong, S.-H., Nguyen, A., & Klein, K. (2017). "Shape-Based Quality Metrics for Large Graph Visualization." *Journal of Graph Algorithms and Applications*, 21(1), 29–53.
    * - Gabriel Graph Preservation (``S_GG``)
      - ``gabriel_graph_preservation``
-     - ``dgg_preservation``
-     - ``dggPreservation``
+     - ``gabriel_graph_preservation``
+     - ``gabrielGraphPreservation``
      - Eades, P., Hong, S.-H., Nguyen, A., & Klein, K. (2017). "Shape-Based Quality Metrics for Large Graph Visualization." *Journal of Graph Algorithms and Applications*, 21(1), 29–53.
    * - Degree-Aware Relative Neighborhood Preservation (``dRNG``)
      - ``degree_relative_neighborhood_preservation``

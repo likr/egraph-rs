@@ -43,7 +43,7 @@ Standalone Stress, Proximity, Crossing, Overlap, and Cluster Metrics
 
 All published metrics can also be called directly for fine-grained inspection:
 
-* **Stress & Neighborhoods**: :func:`egraph.scale_normalized_stress`, :func:`egraph.neighborhood_preservation_1hop`, :func:`egraph.neighborhood_preservation_2hop`, and Eades et al. (2017) unweighted shape-based proximity preservation :func:`egraph.drng_preservation` (:math:`S_{\mathrm{RNG}}`) and :func:`egraph.dgg_preservation` (:math:`S_{\mathrm{GG}}`).
+* **Stress & Neighborhoods**: :func:`egraph.scale_normalized_stress`, :func:`egraph.neighborhood_preservation_1hop`, :func:`egraph.neighborhood_preservation_2hop`, and Eades et al. (2017) unweighted shape-based proximity preservation :func:`egraph.relative_neighborhood_preservation` (:math:`S_{\mathrm{RNG}}`) and :func:`egraph.gabriel_graph_preservation` (:math:`S_{\mathrm{GG}}`).
 * **Crossings & Overlap Removal**: :func:`egraph.crosslessness`, :func:`egraph.sweep_crossing_number`, :func:`egraph.prism_distortion`, :func:`egraph.nor_metrics`, :func:`egraph.sprawlter_nn`.
 * **Cluster Separation & Agreement**: :func:`egraph.distance_consistency`, :func:`egraph.silhouette_score`, :func:`egraph.partition_agreement`, :func:`egraph.cq_kmeans`, :func:`egraph.cq_hac`.
 
@@ -59,8 +59,8 @@ All published metrics can also be called directly for fine-grained inspection:
     sns = eg.scale_normalized_stress(sbm, layout)
     np1 = eg.neighborhood_preservation_1hop(sbm, layout)
     np2 = eg.neighborhood_preservation_2hop(sbm, layout)
-    drng = eg.drng_preservation(sbm, layout)
-    dgg = eg.dgg_preservation(sbm, layout)
+    srng = eg.relative_neighborhood_preservation(sbm, layout)
+    sgg = eg.gabriel_graph_preservation(sbm, layout)
     cl = eg.crosslessness(sbm, layout)
     scn = eg.sweep_crossing_number(sbm, layout)
 
@@ -82,7 +82,7 @@ All published metrics can also be called directly for fine-grained inspection:
     ch = eg.cq_hac(layout, labels)
 
     assert sns >= 0.0 and 0.0 <= np1 <= 1.0 and 0.0 <= np2 <= 1.0
-    assert 0.0 <= drng <= 1.0 and 0.0 <= dgg <= 1.0 and 0.0 <= cl <= 1.0 and scn >= 0.0
+    assert 0.0 <= srng <= 1.0 and 0.0 <= sgg <= 1.0 and 0.0 <= cl <= 1.0 and scn >= 0.0
     assert sigma_dist >= 0.0 and sigma_disp >= 0.0 and nor.oo_nni >= 0.0 and spw >= 0.0
     assert 0.0 <= dsc <= 1.0 and -1.0 <= sil <= 1.0 and pa.ari <= 1.0
     assert ck.ari <= 1.0 and ch.homogeneity <= 1.0

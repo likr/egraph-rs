@@ -67,8 +67,8 @@ fn graph_row_normalized_probabilities(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, w2 = StrictF64(0.5), max_2hop_per_node = None, *, degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, seed = StrictU64(42)),
-    text_signature = "(graph, w2=0.5, max_2hop_per_node=None, *, degree_beta=0.0, mode=None, max_bridge_degree=None, seed=42)"
+    signature = (graph, *, w2 = StrictF64(0.5), max_2hop_per_node = Some(StrictUsize(32)), degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, seed = StrictU64(42)),
+    text_signature = "(graph, *, w2=0.5, max_2hop_per_node=32, degree_beta=0.0, mode=None, max_bridge_degree=None, seed=42)"
 )]
 fn graph_12hop_row_normalized_probabilities(
     py: Python<'_>,

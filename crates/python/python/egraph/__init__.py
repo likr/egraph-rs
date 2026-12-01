@@ -15,6 +15,7 @@ from ._core_metrics_cluster import *
 from ._core_metrics_geometry import *
 from ._core_metrics_report import *
 from ._core_neighborhood import *
+from ._core_solvers_compound import *
 from ._core_solvers_conformal import *
 from ._core_solvers_fdp import *
 from ._core_solvers_force import *
@@ -307,11 +308,9 @@ __all__ = [
     "degree_relative_neighborhood_preservation",
     "delaunay_to_csr",
     "delaunay_triangulation",
-    "dgg_preservation",
     "dijkstra_single_source",
     "distance_consistency",
     "distribution_consistency",
-    "drng_preservation",
     "edge_angle",
     "evaluate_metrics",
     "extract_1hop_2hop_csr",
@@ -323,6 +322,7 @@ __all__ = [
     "from_networkx",
     "from_scipy_csr",
     "gabriel_graph_edges",
+    "gabriel_graph_preservation",
     "gabriel_graph_property",
     "generate_hyperbolic_tree",
     "generate_layered_constraints",
@@ -395,6 +395,7 @@ __all__ = [
     "rectangle_overlaps",
     "refine_cluster_layout",
     "relative_neighborhood_edges",
+    "relative_neighborhood_preservation",
     "remove_cycles",
     "representative_mds",
     "resistance_curvature_flow",

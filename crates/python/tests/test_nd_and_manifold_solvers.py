@@ -213,7 +213,7 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
         self.assertEqual(s_pack.run(l2), eg.SolverStatus.Completed)
         self.assertTrue(l2.is_all_finite())
 
-        # TsNetStage, from_probabilities_with_stages, learning_rate_divisor, auto backend, two_step_random_walk
+        # TsNetStage, from_probabilities_with_stages, learning_rate_divisor, auto backend, TwoStepRandomWalk
         knn = eg.build_pure_2hop_knn(g).knn
         probs = eg.compute_knn_probabilities(knn, 3.0)
         stages = [

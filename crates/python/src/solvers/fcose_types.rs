@@ -1,6 +1,6 @@
 //! Configuration types for `fCoSE` (Balcı & Doğrusöz, 2022).
 
-use egraph::layout::FcoseConfig;
+use egraph::layout::{CompoundNodeBounds, FcoseConfig};
 use pyo3::prelude::*;
 
 use crate::enums::{PyCoseRepulsionBackend, PyFcoseQuality};
@@ -23,9 +23,9 @@ impl Default for PyFcoseConfig {
     fn default() -> Self {
         Self {
             core: FcoseConfig::default(),
-            padding: 10.0,
-            default_node_width: 30.0,
-            default_node_height: 30.0,
+            padding: CompoundNodeBounds::<f64>::default_padding(),
+            default_node_width: CompoundNodeBounds::<f64>::default_node_width(),
+            default_node_height: CompoundNodeBounds::<f64>::default_node_height(),
         }
     }
 }
@@ -116,12 +116,12 @@ impl PyFcoseConfig {
             cooling_factor = None,
             convergence_threshold = None,
             max_displacement = StrictF64(FcoseConfig::<f64>::default().max_displacement),
-            padding = StrictF64(10.0),
-            default_node_width = StrictF64(30.0),
-            default_node_height = StrictF64(30.0),
+            padding = StrictF64(CompoundNodeBounds::<f64>::default_padding()),
+            default_node_width = StrictF64(CompoundNodeBounds::<f64>::default_node_width()),
+            default_node_height = StrictF64(CompoundNodeBounds::<f64>::default_node_height()),
             repulsion_backend = None
         ),
-        text_signature = "(*, quality=None, seed=0, max_iterations=None, sampling_size=None, use_spectral_init=True, ideal_edge_length=50.0, nesting_factor=10.0, edge_elasticity=100.0, repulsion_strength=4500.0, repulsion_range=350.0, gravity_strength=0.4, compound_gravity_strength=1.5, initial_temperature=100.0, phase3_temperature_factor=0.2, cooling_factor=None, convergence_threshold=None, max_displacement=100.0, padding=10.0, default_node_width=30.0, default_node_height=30.0, repulsion_backend=None)"
+        text_signature = "(*, quality=None, seed=42, max_iterations=None, sampling_size=None, use_spectral_init=True, ideal_edge_length=50.0, nesting_factor=10.0, edge_elasticity=100.0, repulsion_strength=4500.0, repulsion_range=350.0, gravity_strength=0.4, compound_gravity_strength=1.5, initial_temperature=100.0, phase3_temperature_factor=0.2, cooling_factor=None, convergence_threshold=None, max_displacement=100.0, padding=10.0, default_node_width=30.0, default_node_height=30.0, repulsion_backend=None)"
     )]
     fn new(
         quality: Option<PyFcoseQuality>,

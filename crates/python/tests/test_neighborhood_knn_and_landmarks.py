@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import unittest
 from typing import Any, Callable
 
@@ -169,8 +170,33 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         p12_star = eg.graph_12hop_row_normalized_probabilities(g_star, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, seed=42)
         self.assertAlmostEqual(float(np.sum(p12_star.values())), 1.0, places=12)
 
-        # Default sampling mode alignment: row-normalized probabilities default to TwoStepRandomWalk,
-        # while extract_sparse_1hop_2hop_pairs preserves DegreeOrderedHubSuppressed default.
+        # Default options: w2=0.5, max_2hop_per_node=32, mode=TwoStepRandomWalk, seed=42;
+        # positional w2 / max_2hop_per_node must raise TypeError.
+        sig_p12 = inspect.signature(eg.graph_12hop_row_normalized_probabilities).parameters
+        self.assertEqual(sig_p12["w2"].kind, inspect.Parameter.KEYWORD_ONLY)
+        self.assertEqual(sig_p12["w2"].default, 0.5)
+        self.assertEqual(sig_p12["max_2hop_per_node"].kind, inspect.Parameter.KEYWORD_ONLY)
+        self.assertEqual(sig_p12["max_2hop_per_node"].default, 32)
+        p12_star_def = eg.graph_12hop_row_normalized_probabilities(g_star)
+        p12_star_exp = eg.graph_12hop_row_normalized_probabilities(
+            g_star,
+            w2=0.5,
+            max_2hop_per_node=32,
+            mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
+            seed=42,
+        )
+        p12_star_uncap = eg.graph_12hop_row_normalized_probabilities(g_star, max_2hop_per_node=None)
+        np.testing.assert_array_equal(p12_star_def.indptr(), p12_star_exp.indptr())
+        np.testing.assert_array_equal(p12_star_def.indices(), p12_star_exp.indices())
+        np.testing.assert_array_equal(p12_star_def.values(), p12_star_exp.values())
+        self.assertLess(p12_star_def.nnz, p12_star_uncap.nnz)
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.graph_12hop_row_normalized_probabilities(g, 0.5),  # type: ignore[call-arg]
+        )
+
+        # Default sampling mode alignment: both row-normalized probabilities and
+        # extract_sparse_1hop_2hop_pairs default to TwoStepRandomWalk.
         g_hub = eg.Graph.from_edges(
             24,
             [(0, i) for i in range(1, 13)] + [(i, i + 12) for i in range(1, 12)],
@@ -190,11 +216,15 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         np.testing.assert_array_equal(p12_def.values(), p12_rw.values())
 
         sp_def = eg.extract_sparse_1hop_2hop_pairs(g_hub, max_2hop_per_node=3, seed=42)
+        sp_rw = eg.extract_sparse_1hop_2hop_pairs(
+            g_hub, max_2hop_per_node=3, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, seed=42
+        )
+        np.testing.assert_array_equal(sp_def.u2(), sp_rw.u2())
+        np.testing.assert_array_equal(sp_def.v2(), sp_rw.v2())
         sp_deg = eg.extract_sparse_1hop_2hop_pairs(
             g_hub, max_2hop_per_node=3, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed, seed=42
         )
-        np.testing.assert_array_equal(sp_def.u2(), sp_deg.u2())
-        np.testing.assert_array_equal(sp_def.v2(), sp_deg.v2())
+        self.assertEqual(sp_deg.num_1hop, sp_def.num_1hop)
         p12_extreme = eg.graph_12hop_row_normalized_probabilities(g, w2=0.5, max_2hop_per_node=4, degree_beta=200.0, seed=42)
         self.assertTrue(np.all(np.isfinite(p12_extreme.values())))
         self.assert_no_panic_raises(

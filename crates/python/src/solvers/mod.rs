@@ -60,6 +60,7 @@ mod tsnet_presets;
 mod tsnet;
 mod tsnet_config;
 mod tsnet_conformal;
+mod tsnet_methods;
 mod yifan_hu;
 
 #[cfg(test)]

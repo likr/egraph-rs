@@ -71,12 +71,12 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
         )
         self.assertAlmostEqual(
             subset["relative_neighborhood_preservation"],
-            eg.drng_preservation(g, layout),
+            eg.relative_neighborhood_preservation(g, layout),
             places=12,
         )
         self.assertAlmostEqual(
             subset["gabriel_graph_preservation"],
-            eg.dgg_preservation(g, layout),
+            eg.gabriel_graph_preservation(g, layout),
             places=12,
         )
 

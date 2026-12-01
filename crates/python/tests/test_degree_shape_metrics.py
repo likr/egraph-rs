@@ -75,11 +75,11 @@ def _brute_force_degree_proximity(
 
 
 class TestDegreeShapeMetrics(unittest.TestCase):
-    def test_legacy_eades_2017_preserved(self) -> None:
-        self.assertIn("S_RNG", eg.drng_preservation.__doc__ or "")
-        self.assertIn("Eades", eg.drng_preservation.__doc__ or "")
-        self.assertIn("S_GG", eg.dgg_preservation.__doc__ or "")
-        self.assertIn("Eades", eg.dgg_preservation.__doc__ or "")
+    def test_eades_2017_shape_metrics_docstrings(self) -> None:
+        self.assertIn("S_RNG", eg.relative_neighborhood_preservation.__doc__ or "")
+        self.assertIn("Eades", eg.relative_neighborhood_preservation.__doc__ or "")
+        self.assertIn("S_GG", eg.gabriel_graph_preservation.__doc__ or "")
+        self.assertIn("Eades", eg.gabriel_graph_preservation.__doc__ or "")
 
     def test_oracle_parity_2d_3d_nd_and_sectors(self) -> None:
         edges_in = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (4, 5), (0, 4)]

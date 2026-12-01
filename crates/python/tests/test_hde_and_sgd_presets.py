@@ -169,10 +169,10 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertIsNone(sig_sfc.parameters["resolution_order"].default)
 
         # Verify clarified docstrings.
-        self.assertIn("S_RNG", eg.drng_preservation.__doc__ or "")
-        self.assertIn("Eades", eg.drng_preservation.__doc__ or "")
-        self.assertIn("S_GG", eg.dgg_preservation.__doc__ or "")
-        self.assertIn("Eades", eg.dgg_preservation.__doc__ or "")
+        self.assertIn("S_RNG", eg.relative_neighborhood_preservation.__doc__ or "")
+        self.assertIn("Eades", eg.relative_neighborhood_preservation.__doc__ or "")
+        self.assertIn("S_GG", eg.gabriel_graph_preservation.__doc__ or "")
+        self.assertIn("Eades", eg.gabriel_graph_preservation.__doc__ or "")
         self.assertIn("S_RNG", eg.evaluate_metrics.__doc__ or "")
         self.assertIn("S_GG", eg.evaluate_metrics.__doc__ or "")
         self.assertIn("Ahmed", eg.Sgd2Solver.__doc__ or "")

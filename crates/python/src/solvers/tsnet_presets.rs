@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 use crate::csr_graph::PyGraph;
 use crate::enums::{PyTargetKind, PyTsNetBackend};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::ScalarDtype;
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 
 use super::tsnet::PyTsNetSolver;
 use super::tsnet_config::{
@@ -15,7 +15,7 @@ use super::tsnet_config::{
 };
 
 macro_rules! tsnet_preset_opts {
-    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $lws:expr, $msn:expr, $rw2:expr, $rm2:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $lws:expr, $msn:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             exaggeration: $ex.map(|v| v.0),
@@ -37,17 +37,18 @@ macro_rules! tsnet_preset_opts {
             min_lambda_sum: $mls.map(|v| v.0),
             lr_warmup_steps: $lws.map(|v| v.0),
             max_step_norm: $msn.map(|v| v.0),
-            rn_w2: $rw2.map(|v| v.0),
-            rn_max_2hop: $rm2,
             backend_opts: $bo,
             seed: $seed.0,
         }
     };
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_rn_tsnet(
     py: Python<'_>,
     graph: &PyGraph,
+    w2: StrictF64,
+    max_2hop_per_node: Option<StrictUsize>,
     target: PyTargetKind,
     backend: PyTsNetBackend,
     opts: TsNetStageOpts<'_, '_>,
@@ -67,8 +68,9 @@ pub(super) fn build_rn_tsnet(
         opts,
     )?;
     let g = graph.inner();
+    let (w2_val, max_2hop_val) = (w2.0, max_2hop_per_node.map(|v| v.0));
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
-        S::rn_tsnet_with_backend(&*g, cfg, b)
+        S::rn_tsnet_with_options_and_backend(&*g, w2_val, max_2hop_val, cfg, b)
     })?;
     Ok(PyTsNetSolver::from_inner(inner))
 }

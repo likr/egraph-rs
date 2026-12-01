@@ -392,8 +392,6 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) min_lambda_sum: Option<f64>,
     pub(super) lr_warmup_steps: Option<usize>,
     pub(super) max_step_norm: Option<f64>,
-    pub(super) rn_w2: Option<f64>,
-    pub(super) rn_max_2hop: Option<Option<usize>>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
@@ -491,8 +489,6 @@ pub(super) fn build_tsnet_config_and_backend(
         .with_min_lambda_sum(opts.min_lambda_sum.unwrap_or(base_cfg.min_lambda_sum))
         .with_lr_warmup_steps(opts.lr_warmup_steps.unwrap_or(base_cfg.lr_warmup_steps))
         .with_max_step_norm(opts.max_step_norm.or(base_cfg.max_step_norm))
-        .with_rn_w2(opts.rn_w2.unwrap_or(base_cfg.rn_w2))
-        .with_rn_max_2hop(opts.rn_max_2hop.unwrap_or(base_cfg.rn_max_2hop))
         .with_seed(opts.seed);
     cfg.validate().map_err(core_error_to_py)?;
     Ok((cfg, resolved))

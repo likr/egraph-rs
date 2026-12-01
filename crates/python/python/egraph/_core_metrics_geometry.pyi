@@ -49,11 +49,10 @@ __all__ = [
     "degree_gabriel_graph_preservation",
     "degree_relative_neighborhood_edges",
     "degree_relative_neighborhood_preservation",
-    "dgg_preservation",
-    "drng_preservation",
     "edge_angle",
     "evaluate_metrics",
     "gabriel_graph_edges",
+    "gabriel_graph_preservation",
     "gabriel_graph_property",
     "geodesic_distortion",
     "ideal_edge_lengths",
@@ -70,6 +69,7 @@ __all__ = [
     "prism_distortion",
     "prism_distortion_with_edges",
     "relative_neighborhood_edges",
+    "relative_neighborhood_preservation",
     "sampled_crossing_number",
     "sampled_crosslessness",
     "sampled_np1",
@@ -119,14 +119,6 @@ def crosslessness(graph: Graph, layout: Layout2d) -> float: ...
 def crosslessness_from_count(graph: Graph, crossings: float) -> float: ...
 
 def max_crossing_pairs(graph: Graph) -> int: ...
-
-def dgg_preservation(
-    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
-) -> float: ...
-
-def drng_preservation(
-    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
-) -> float: ...
 
 def degree_gabriel_graph_edges(
     graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
@@ -207,6 +199,10 @@ def evaluate_metrics(
 
 def gabriel_graph_edges(layout: _AnyLayout) -> npt.NDArray[np.uint32]: ...
 
+def gabriel_graph_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
+
 def gabriel_graph_property(graph: Graph, layout: _AnyLayout) -> float: ...
 
 def geodesic_distortion(graph: Graph, layout: ManifoldLayout2d) -> float: ...
@@ -252,6 +248,10 @@ def prism_distortion_with_edges(
 ) -> tuple[float, float]: ...
 
 def relative_neighborhood_edges(layout: _AnyLayout) -> npt.NDArray[np.uint32]: ...
+
+def relative_neighborhood_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
 
 def sampled_crossing_number(
     graph: Graph,

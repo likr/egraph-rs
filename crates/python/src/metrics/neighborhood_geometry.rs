@@ -87,7 +87,7 @@ fn sampled_np2(
     signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
     text_signature = "(graph, layout, *, proximity_num_sectors=16)"
 )]
-fn drng_preservation(
+fn relative_neighborhood_preservation(
     py: Python<'_>,
     graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
@@ -107,7 +107,7 @@ fn drng_preservation(
     signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
     text_signature = "(graph, layout, *, proximity_num_sectors=16)"
 )]
-fn dgg_preservation(
+fn gabriel_graph_preservation(
     py: Python<'_>,
     graph: &PyGraph,
     layout: MetricLayoutInput<'_>,
@@ -341,8 +341,8 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(neighborhood_preservation_2hop, m)?)?;
     m.add_function(wrap_pyfunction!(sampled_np1, m)?)?;
     m.add_function(wrap_pyfunction!(sampled_np2, m)?)?;
-    m.add_function(wrap_pyfunction!(drng_preservation, m)?)?;
-    m.add_function(wrap_pyfunction!(dgg_preservation, m)?)?;
+    m.add_function(wrap_pyfunction!(relative_neighborhood_preservation, m)?)?;
+    m.add_function(wrap_pyfunction!(gabriel_graph_preservation, m)?)?;
     m.add_function(wrap_pyfunction!(gabriel_graph_property, m)?)?;
     m.add_function(wrap_pyfunction!(node_resolution, m)?)?;
     m.add_function(wrap_pyfunction!(gabriel_graph_edges, m)?)?;

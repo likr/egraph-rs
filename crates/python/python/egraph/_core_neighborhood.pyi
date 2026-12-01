@@ -401,9 +401,9 @@ def find_ab_params(
 
 def graph_12hop_row_normalized_probabilities(
     graph: Graph,
-    w2: float = 0.5,
-    max_2hop_per_node: int | None = None,
     *,
+    w2: float = 0.5,
+    max_2hop_per_node: int | None = 32,
     degree_beta: float = 0.0,
     mode: TwoHopSamplingMode | None = None,
     max_bridge_degree: int | None = None,

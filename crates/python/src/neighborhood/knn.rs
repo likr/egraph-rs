@@ -27,6 +27,8 @@ fn extract_1hop_2hop_csr(py: Python<'_>, graph: &PyGraph) -> PyResult<(PyGraph, 
 }
 
 /// Extract canonical undirected 1-hop and hub-safe capped 2-hop vertex pairs ``Sparse12HopPairs``.
+///
+/// Defaults ``mode`` to ``TwoHopSamplingMode.TwoStepRandomWalk`` with ``max_bridge_degree=None``.
 #[pyfunction]
 #[pyo3(
     signature = (graph, *, max_2hop_per_node = StrictUsize(32), seed = StrictU64(42), mode = None, max_bridge_degree = None),
@@ -41,7 +43,7 @@ fn extract_sparse_1hop_2hop_pairs(
     max_bridge_degree: Option<StrictUsize>,
 ) -> PyResult<PySparse12HopPairs> {
     let sampling_mode = mode
-        .unwrap_or(PyTwoHopSamplingMode::DegreeOrderedHubSuppressed)
+        .unwrap_or(PyTwoHopSamplingMode::TwoStepRandomWalk)
         .to_core();
     let g = graph.inner();
     let cap = max_2hop_per_node.0;
@@ -72,7 +74,7 @@ fn build_pure_2hop_knn(py: Python<'_>, graph: &PyGraph) -> PyResult<PyKnnBuildRe
     Ok(PyKnnBuildResult::new(knn, Some(k2_deg), stats))
 }
 
-/// Build a hub-safe capped 1+2-hop `KnnGraph` with `{1.0, 2.0}` distances, `k2_deg`, and summary `stats`.
+/// Build a hub-safe capped 1+2-hop ``KnnGraph`` with ``{1.0, 2.0}`` distances, ``k2_deg``, and summary ``stats`` using ``TwoHopSamplingMode.TwoStepRandomWalk`` sampling.
 #[pyfunction]
 #[pyo3(
     signature = (graph, *, max_2hop_per_node = StrictUsize(32), seed = StrictU64(42)),

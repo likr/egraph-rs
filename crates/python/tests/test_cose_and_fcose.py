@@ -64,6 +64,12 @@ class TestCoseAndFcose(unittest.TestCase):
         g, parents = _make_compound_sample()
         h = eg.CompoundHierarchy(g, parents=parents)
 
+        cfg_def = eg.CoseConfig()
+        self.assertEqual(cfg_def.seed, 42)
+        self.assertEqual(cfg_def.padding, 10.0)
+        self.assertEqual(cfg_def.default_node_width, 30.0)
+        self.assertEqual(cfg_def.default_node_height, 30.0)
+
         for dtype in (eg.Dtype.Float64, eg.Dtype.Float32):
             for backend in (eg.CoseRepulsionBackend.Grid, eg.CoseRepulsionBackend.Exact):
                 cfg = eg.CoseConfig(
@@ -134,6 +140,10 @@ class TestCoseAndFcose(unittest.TestCase):
         h = eg.CompoundHierarchy(g, parents=parents)
 
         cfg_proof = eg.FcoseConfig(quality=eg.FcoseQuality.Proof)
+        self.assertEqual(cfg_proof.seed, 42)
+        self.assertEqual(cfg_proof.padding, 10.0)
+        self.assertEqual(cfg_proof.default_node_width, 30.0)
+        self.assertEqual(cfg_proof.default_node_height, 30.0)
         self.assertEqual(cfg_proof.max_iterations, 4000)
         self.assertEqual(cfg_proof.sampling_size, 100)
 

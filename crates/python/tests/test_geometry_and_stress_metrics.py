@@ -174,7 +174,7 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
         # Torus crossing wrap fixture.
         coords_torus = np.array([[0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.1, 0.1]])
 
-        # 4x4 grid for NP1/NP2/S_RNG(drng)/S_GG(dgg)/Gabriel/node_resolution/aspect_ratio.
+        # 4x4 grid for NP1/NP2/S_RNG/S_GG/Gabriel/node_resolution/aspect_ratio.
         grid_g, grid_l64 = _make_grid(4, 4)
 
         # Star graph for angular_resolution.
@@ -216,8 +216,12 @@ class TestGeometryAndStressMetrics(unittest.TestCase):
             self.assertAlmostEqual(
                 eg.neighborhood_preservation_2hop(grid_g, l_grid), 1.0, places=6
             )
-            self.assertAlmostEqual(eg.drng_preservation(grid_g, l_grid), 1.0, places=6)
-            self.assertAlmostEqual(eg.dgg_preservation(grid_g, l_grid), 1.0, places=6)
+            self.assertAlmostEqual(
+                eg.relative_neighborhood_preservation(grid_g, l_grid), 1.0, places=6
+            )
+            self.assertAlmostEqual(
+                eg.gabriel_graph_preservation(grid_g, l_grid), 1.0, places=6
+            )
             self.assertAlmostEqual(eg.gabriel_graph_property(grid_g, l_grid), 0.0, places=6)
             self.assertGreater(eg.node_resolution(l_grid), 0.0)
             self.assertAlmostEqual(eg.aspect_ratio(l_grid), 1.0, places=6)

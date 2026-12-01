@@ -52,8 +52,9 @@ enum ExtractedOriginal {
 ///
 /// Supports `Layout2d`, `LayoutNd`, and `ManifoldLayout2d`. Releases the Python GIL during
 /// computation and returns a typed `MetricReport` whose unrequested attributes evaluate to `None`.
-/// Note: `drng_preservation` (`S_RNG`) and `dgg_preservation` (`S_GG`) measure graph-edge
-/// proximity preservation, distinct from `sepme_rng` and `sepme_gab` cluster-separation scores.
+/// Note: `relative_neighborhood_preservation` (`S_RNG`) and `gabriel_graph_preservation` (`S_GG`)
+/// measure graph-edge proximity preservation, distinct from `sepme_rng` and `sepme_gab`
+/// cluster-separation scores.
 #[pyfunction]
 #[pyo3(
     signature = (
