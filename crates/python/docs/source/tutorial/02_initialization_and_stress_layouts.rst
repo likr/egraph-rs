@@ -87,7 +87,7 @@ Stochastic Gradient Descent (``SgdSolver``)
 * ``SgdSolver.full(graph, ...)``: Exact all-pairs shortest-path SGD (Zheng et al., 2019).
 * ``SgdSolver.random_pair(graph, pairs_per_node=..., ...)``: Random-pair sparse stress SGD for larger graphs (Onoue, 2026).
 * ``SgdSolver.ortmann_sparse_stress(graph, pivot_strategy=..., ...)``: Sparse pivot-based stress with :class:`egraph.OrtmannPivotStrategy` (``KmeansSp``, ``MaxminRandomSp``, ``MaxminSp``) (Ortmann et al., 2016).
-* ``SgdSolver.omega(graph, embedding, k=..., ...)``: Resistance-distance stress guided by an ``RdMds`` spectral embedding (Onoue, 2026).
+* ``SgdSolver.omega(graph, embedding, *, k=..., min_dist=..., ...)``: Resistance-distance stress guided by an ``RdMds`` spectral embedding (Onoue, 2026).
 
 .. testcode:: python
 

@@ -8,12 +8,12 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 |---|---|
 | **Fast algebraic / spectral initialization** | `PivotMds` (Brandes & Pich, 2007), `ClassicalMds` (Torgerson, 1952), `Hde` (Harel & Koren, 2004), `RdMds` (Onoue, 2026), `KorenSpectral` (Koren, 2005) |
 | **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2005), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `random_pair` and `omega`, Onoue, 2026) |
-| **Local neighborhood preservation** | `TsNetSolver` (Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
+| **Local neighborhood preservation** | `TsNetSolver` (`pure_2hop`, `rn_tsnet`, `graph_tsne`, `l_tsnet`; Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
 | **Force-directed & multilevel** | `ForceAtlas2Solver` (Jacomy et al., 2014), `YifanHuSolver` (Hu, 2005), `FruchtermanReingoldSolver` (Fruchterman & Reingold, 1991), `LinLogSolver` (Noack, 2007), `GemSolver` (Frick et al., 1995), `GripSolver` (Gajer & Kobourov, 2002) |
-| **Communities, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011; Chaturvedi et al., 2014), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
+| **Communities, compound graphs, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011; Chaturvedi et al., 2014), `CoseSolver` (Doğrusöz et al., 2009), `FcoseSolver` + `FcoseDraftGenerator` (Balcı & Doğrusöz, 2022), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
 | **Post-processing & edge routing** | `PrismOverlapRemoval` (Gansner & Hu, 2010), `GTreeOverlapRemoval` (Nachmanson et al., 2016), `ForbidOverlapRemoval` (Giovannangeli et al., 2023), `PfsPrimeOverlapRemoval` (Hayashi et al., 1998), `EdgePolylines` + `FdebSolver` (Holten & van Wijk, 2009) |
 | **3D, $N$-D & non-Euclidean spaces** | `Layout3d` + `ArenaOctree3d`, `LayoutNd`, `ManifoldLayout2d` (Poincaré disk, Lorentz hyperboloid, sphere $S^2$, flat 2D torus) |
-| **Layout quality evaluation** | `evaluate_metrics` -> `MetricReport` (`SNS`, `geodesic_distortion`, `NP1`/`NP2`, crossings, `S_RNG`/`S_GG`, `DSC`, `Silhouette`, `NOR`, `Sprawlter-NN`) |
+| **Layout quality evaluation** | `evaluate_metrics` -> `MetricReport` (`SNS`, `geodesic_distortion`, `NP1`/`NP2` with separate `np_num_samples`, crossings, `S_RNG`/`S_GG`, `dGG`/`dRNG`, `dcGG`/`dcRNG`, `DSC`, `Silhouette`, `NOR`, `Sprawlter-NN`) |
 
 ## Core Architecture (v6)
 
@@ -218,8 +218,8 @@ egraph-rs/
 │   ├── layout-constraints/      # egraph-layout-constraints: Layering, VPSC/1D constraints, PRISM/GTree/Forbid, PfsPrime overlap removal
 │   ├── layout-multilevel/       # egraph-layout-multilevel: GripSolver, SfcLayout, multilevel placement
 │   ├── layout-refine/           # egraph-layout-refine: ClusterRefineSolver and post-layout refinement utilities
-│   ├── layout-composite/        # egraph-layout-composite: BackboneSolver, SelLayoutSolver, GroupInABoxSolver
-│   ├── metrics-geometry/        # egraph-metrics-geometry: SNS, geodesic distortion, crossings, NP1/NP2, S_RNG/S_GG, PRISM distortion
+│   ├── layout-composite/        # egraph-layout-composite: BackboneSolver, SelLayoutSolver, GroupInABoxSolver, CoseSolver, FcoseSolver, FcoseDraftGenerator
+│   ├── metrics-geometry/        # egraph-metrics-geometry: SNS, geodesic distortion, crossings, NP1/NP2, S_RNG/S_GG, dGG/dRNG, dcGG/dcRNG, PRISM distortion
 │   ├── metrics-cluster/         # egraph-metrics-cluster: DSC, DC, CDM, SepMe, Silhouette, ARI/AMI, CQ, Sprawlter-NN, NOR
 │   ├── metrics/                 # egraph-metrics: MetricReport & selective evaluate_metrics dispatcher
 │   ├── egraph/                  # egraph-rs ([lib] name = "egraph"): Public Rust facade crate (re-exporting spatial, edge_routing, linalg, layout, etc.)
