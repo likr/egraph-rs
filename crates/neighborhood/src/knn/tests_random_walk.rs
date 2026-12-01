@@ -129,17 +129,16 @@ fn test_two_step_random_walk_pot_gt_cap_and_max_bridge_degree() {
         assert!(!(1..=29).contains(&a) && !(1..=29).contains(&b));
     }
 
-    // DegreeOrderedHubSuppressed with None matches extract_sparse_1hop_2hop_pairs identically.
+    // TwoStepRandomWalk (default) with None matches extract_sparse_1hop_2hop_pairs identically.
     let p_default = extract_sparse_1hop_2hop_pairs(&g, 8, 42).unwrap();
-    let p_mode_default = extract_sparse_1hop_2hop_pairs_with_mode(
-        &g,
-        8,
-        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
-        None,
-        42,
-    )
-    .unwrap();
+    let p_mode_default =
+        extract_sparse_1hop_2hop_pairs_with_mode(&g, 8, TwoHopSamplingMode::default(), None, 42)
+            .unwrap();
     assert_eq!(p_default, p_mode_default);
+    assert_eq!(
+        TwoHopSamplingMode::default(),
+        TwoHopSamplingMode::TwoStepRandomWalk
+    );
 }
 
 #[test]
@@ -237,4 +236,51 @@ fn test_two_step_random_walk_zero_bounce_on_degree2_bridges() {
             "seed {seed} collected only {zero_deg2}/8 2-hop pairs across degree-2 bridges"
         );
     }
+}
+
+#[test]
+fn test_two_step_random_walk_n_truncated_2hop_accounting() {
+    // 1. max_2hop_per_node == 0 && n > 2 counts every node with a neighbor w having deg(w) > 1.
+    // Path 0-1-2-3 plus isolated edge 4-5: nodes {0, 1, 2, 3} each touch a bridge with deg > 1,
+    // while nodes {4, 5} only touch deg == 1.
+    let g_zero =
+        Graph::<f64>::from_edges(6, &[(0, 1), (1, 2), (2, 3), (4, 5)], None, false, false).unwrap();
+    let (p_zero, trunc_zero) = extract_sparse_1hop_2hop_pairs_inner(&g_zero, 0, 42).unwrap();
+    assert!(p_zero.u2().is_empty());
+    assert_eq!(trunc_zero, 4);
+    let (_, _, stats_zero) = build_capped_12hop_knn(&g_zero, 0, 42).unwrap();
+    assert_eq!(stats_zero.n_truncated_2hop, 4);
+
+    // n == 2 never reports 2-hop truncation even at cap == 0.
+    let g_two = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+    let (_, trunc_two) = extract_sparse_1hop_2hop_pairs_inner(&g_two, 0, 42).unwrap();
+    assert_eq!(trunc_two, 0);
+
+    // 2. pot > max_2hop_per_node counts truncated nodes while pot <= cap yields 0.
+    // Star(5) 0-{1,2,3,4}: deg(0)=4, pot(0)=0 (leaves only), pot(leaf)=3.
+    let g_star5 =
+        Graph::<f64>::from_edges(5, &[(0, 1), (0, 2), (0, 3), (0, 4)], None, false, false).unwrap();
+    let (_, _, stats_cap2) = build_capped_12hop_knn(&g_star5, 2, 42).unwrap();
+    assert_eq!(stats_cap2.n_truncated_2hop, 4);
+    let (_, _, stats_cap3) = build_capped_12hop_knn(&g_star5, 3, 42).unwrap();
+    assert_eq!(stats_cap3.n_truncated_2hop, 0);
+
+    // 3. max_bridge_degree skipping counts nodes even when all bridges are skipped (non_leaf empty).
+    // Node 0 -> 1 (deg=4: 0,2,3,4), plus disjoint path 5-6-7 (max deg=2 <= 2).
+    let g_bridge = Graph::<f64>::from_edges(
+        8,
+        &[(0, 1), (1, 2), (1, 3), (1, 4), (5, 6), (6, 7)],
+        None,
+        false,
+        false,
+    )
+    .unwrap();
+    // With max_bridge_degree = Some(2) and cap = 10 (>= all remaining pot):
+    // nodes {0, 2, 3, 4} each skip bridge 1 (deg=4 > 2); node 1 only has deg=1 neighbors;
+    // nodes {5, 6, 7} have pot <= 1 <= 10. Exact count = 4.
+    let (p_bridge, trunc_bridge) =
+        capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk(&g_bridge, 10, Some(2), 42)
+            .unwrap();
+    assert_eq!(trunc_bridge, 4);
+    assert_eq!(p_bridge.num_2hop(), 1); // only (5, 7)
 }

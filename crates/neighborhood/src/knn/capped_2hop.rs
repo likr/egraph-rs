@@ -11,9 +11,11 @@ mod capped_2hop_extract;
 #[path = "tests_permutation.rs"]
 mod tests_permutation;
 
-use capped_2hop_extract::{
-    extract_sparse_1hop_2hop_pairs_degree_ordered, extract_sparse_1hop_2hop_pairs_random_walk,
-};
+use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_degree_ordered;
+#[cfg(not(test))]
+use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_random_walk;
+#[cfg(test)]
+pub(super) use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_random_walk;
 
 /// Strategy used by [`extract_sparse_1hop_2hop_pairs_with_mode`] to sample capped 2-hop pairs.
 #[non_exhaustive]
@@ -23,26 +25,25 @@ pub enum TwoHopSamplingMode {
     /// when a row exceeds budget) while unconditionally suppressing super-hubs
     /// (`deg(w) > max(64, floor(sqrt(N)))`) and traversing truncated bridges via random-start
     /// coprime-stride indexing.
-    #[default]
     DegreeOrderedHubSuppressed,
     /// Uniform 2-step random walk with dead-end leaf filtering (`deg(w) > 1`), exact enumeration
     /// when `sum(deg(w) - 1) <= max_2hop_per_node`, and up to `4 * max_2hop_per_node` zero-bounce
     /// draws otherwise.
+    #[default]
     TwoStepRandomWalk,
 }
 
 /// Extracts canonical undirected 1-hop (`u < v`) and hub-safe capped 2-hop (`u < v`) node pairs
 /// without $O(N^2)$ pair explosion on star hubs.
 ///
-/// For each vertex `u`, 1-hop bridge candidates `w` are scanned in ascending `deg(w)` order
-/// (with equal-degree tie runs shuffled in place when `sum(deg(w) - 1) > max_2hop_per_node`) so
-/// low-degree local bridges fill the `max_2hop_per_node` budget before higher-degree intermediates.
-/// Degree-1 neighbors are skipped (they only point back to `u`), and super-hubs with
-/// `deg(w) > max(64, floor(sqrt(N)))` are unconditionally suppressed while marking `u` as
-/// truncated (preventing barrel-mediated cross-cluster contamination). Truncated bridges where
-/// `deg(w) - 1 > remaining` are traversed via allocation-free random-start coprime-stride indexing
-/// using `DeterministicRng::from_seed_u64(seed)`, eliminating vertex-ID bias while preserving exact
-/// vertex-permutation invariance whenever total valid candidates fit within `max_2hop_per_node`.
+/// Delegates to [`TwoHopSamplingMode::default`] ([`TwoHopSamplingMode::TwoStepRandomWalk`] with
+/// `max_bridge_degree = None`): dead-end leaves (`deg(w) <= 1`) are filtered out, rows whose
+/// two-step walk potential satisfies `sum(deg(w) - 1) <= max_2hop_per_node` are enumerated
+/// exactly (preserving vertex-permutation invariance), and larger rows perform up to
+/// `4 * max_2hop_per_node` zero-bounce two-step random walks seeded via
+/// `DeterministicRng::from_seed_u64(seed)`. Use [`extract_sparse_1hop_2hop_pairs_with_mode`] to
+/// select [`TwoHopSamplingMode::DegreeOrderedHubSuppressed`] or an explicit `max_bridge_degree`
+/// cap on intermediate vertices.
 pub fn extract_sparse_1hop_2hop_pairs<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,
@@ -61,23 +62,23 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
     max_bridge_degree: Option<usize>,
     seed: u64,
 ) -> CoreResult<Sparse12HopPairs> {
-    match mode {
+    let (pairs, _) = match mode {
         TwoHopSamplingMode::DegreeOrderedHubSuppressed => {
-            let (pairs, _) = extract_sparse_1hop_2hop_pairs_degree_ordered(
+            extract_sparse_1hop_2hop_pairs_degree_ordered(
                 graph,
                 max_2hop_per_node,
                 max_bridge_degree,
                 seed,
-            )?;
-            Ok(pairs)
+            )?
         }
         TwoHopSamplingMode::TwoStepRandomWalk => extract_sparse_1hop_2hop_pairs_random_walk(
             graph,
             max_2hop_per_node,
             max_bridge_degree,
             seed,
-        ),
-    }
+        )?,
+    };
+    Ok(pairs)
 }
 
 pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
@@ -85,12 +86,20 @@ pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
     max_2hop_per_node: usize,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, usize)> {
-    extract_sparse_1hop_2hop_pairs_degree_ordered(graph, max_2hop_per_node, None, seed)
+    match TwoHopSamplingMode::default() {
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed => {
+            extract_sparse_1hop_2hop_pairs_degree_ordered(graph, max_2hop_per_node, None, seed)
+        }
+        TwoHopSamplingMode::TwoStepRandomWalk => {
+            extract_sparse_1hop_2hop_pairs_random_walk(graph, max_2hop_per_node, None, seed)
+        }
+    }
 }
 
 /// Builds a hub-safe capped 1+2-hop CSR [`KnnGraph`] with `{1.0, 2.0}` discrete distances,
 /// per-node neighborhood sizes `k2_deg`, and summary [`KnnStats`] in $O(|E| + N \cdot \mathrm{cap})$
-/// time via [`extract_sparse_1hop_2hop_pairs`] and a 2-way lexicographic merge scatter.
+/// time via [`extract_sparse_1hop_2hop_pairs`] ([`TwoHopSamplingMode::default`]) and a 2-way
+/// lexicographic merge scatter.
 pub fn build_capped_12hop_knn<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,

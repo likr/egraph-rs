@@ -256,25 +256,35 @@ pub(super) fn extract_sparse_1hop_2hop_pairs_degree_ordered<W>(
     Ok((finish_2hop_pairs(u1, v1, raw_2hop), n_truncated_2hop))
 }
 
-pub(super) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
+pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,
     max_bridge_degree: Option<usize>,
     seed: u64,
-) -> CoreResult<Sparse12HopPairs> {
+) -> CoreResult<(Sparse12HopPairs, usize)> {
     let adj1 = canonical_unweighted_1hop(graph)?;
     let n = adj1.num_nodes();
     if n <= 1 || adj1.nnz() == 0 {
-        return Ok(Sparse12HopPairs::default());
+        return Ok((Sparse12HopPairs::default(), 0));
     }
 
     let (u1, v1) = collect_1hop_pairs(&adj1);
     if max_2hop_per_node == 0 || n <= 2 {
-        return Ok(Sparse12HopPairs::from_validated_parts(
-            u1,
-            v1,
-            Vec::new(),
-            Vec::new(),
+        let mut n_truncated_2hop = 0usize;
+        if max_2hop_per_node == 0 && n > 2 {
+            for u in 0..n {
+                if adj1
+                    .neighbors(u)
+                    .iter()
+                    .any(|&w| adj1.degree(w as usize) > 1)
+                {
+                    n_truncated_2hop += 1;
+                }
+            }
+        }
+        return Ok((
+            Sparse12HopPairs::from_validated_parts(u1, v1, Vec::new(), Vec::new()),
+            n_truncated_2hop,
         ));
     }
 
@@ -282,6 +292,7 @@ pub(super) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
     let mut rng = DeterministicRng::from_seed_u64(seed);
     let mut stamp = VisitStamp::new(n);
     let mut raw_2hop: Vec<(u32, u32)> = Vec::new();
+    let mut n_truncated_2hop = 0usize;
 
     for u in 0..n {
         let n1_u = adj1.neighbors(u);
@@ -291,16 +302,25 @@ pub(super) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
         stamp.clear();
         stamp.mark(u);
         non_leaf.clear();
+        let mut skipped_bridge = false;
         let mut pot = 0usize;
         for &w in n1_u {
             stamp.mark(w as usize);
             let deg_w = adj1.degree(w as usize);
             // Skip dead-end leaves (deg == 1) so star+branch hubs do not waste random-walk
             // draws bouncing straight back to u.
-            if deg_w > 1 && max_bridge_degree.is_none_or(|b| deg_w <= b) {
-                non_leaf.push(w);
-                pot = pot.saturating_add(deg_w - 1);
+            if deg_w <= 1 {
+                continue;
             }
+            if max_bridge_degree.is_some_and(|b| deg_w > b) {
+                skipped_bridge = true;
+                continue;
+            }
+            non_leaf.push(w);
+            pot = pot.saturating_add(deg_w - 1);
+        }
+        if skipped_bridge || pot > max_2hop_per_node {
+            n_truncated_2hop += 1;
         }
         if non_leaf.is_empty() {
             continue;
@@ -335,5 +355,5 @@ pub(super) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
         }
     }
 
-    Ok(finish_2hop_pairs(u1, v1, raw_2hop))
+    Ok((finish_2hop_pairs(u1, v1, raw_2hop), n_truncated_2hop))
 }

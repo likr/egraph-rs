@@ -347,7 +347,14 @@ fn test_tied_degree_hubs_and_truncated_bridge_balanced_coverage() {
     let g_hub = Graph::<f64>::from_edges(m, &hub_edges, None, false, false).unwrap();
     let mut leaf_counts = vec![0usize; m - 2];
     for seed in 0..400u64 {
-        let pairs = extract_sparse_1hop_2hop_pairs(&g_hub, 8, seed).unwrap();
+        let pairs = extract_sparse_1hop_2hop_pairs_with_mode(
+            &g_hub,
+            8,
+            TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+            None,
+            seed,
+        )
+        .unwrap();
         for (&a, &b) in pairs.u2().iter().zip(pairs.v2().iter()) {
             if a == 0 {
                 leaf_counts[(b as usize) - 2] += 1;

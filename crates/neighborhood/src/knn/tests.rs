@@ -172,7 +172,15 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
     ]);
     let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let cap = 8usize;
-    let (p_base, n_trunc) = extract_sparse_1hop_2hop_pairs_inner(&g, cap, 42).unwrap();
+    let p_base = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        cap,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
+    let (_, n_trunc) = extract_sparse_1hop_2hop_pairs_inner(&g, cap, 42).unwrap();
     assert!(n_trunc >= 115);
 
     let pairs_2: Vec<(u32, u32)> = p_base
@@ -206,7 +214,14 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
             .map(|&(u, v)| (perm[u as usize], perm[v as usize]))
             .collect();
         let g_perm = Graph::<f64>::from_edges(n, &perm_edges, None, false, false).unwrap();
-        let p_perm = extract_sparse_1hop_2hop_pairs(&g_perm, cap, 42).unwrap();
+        let p_perm = extract_sparse_1hop_2hop_pairs_with_mode(
+            &g_perm,
+            cap,
+            TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+            None,
+            42,
+        )
+        .unwrap();
 
         let map_pairs = |us: &[u32], vs: &[u32]| -> Vec<(u32, u32)> {
             let mut mapped: Vec<(u32, u32)> = us
@@ -257,9 +272,25 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
         edges.push((90, v));
     }
     let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
-    let (p1, trunc1) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
-    let (p2, trunc2) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
+    let p1 = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        8,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
+    let p2 = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        8,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
     assert_eq!(p1, p2);
+    let (_, trunc1) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
+    let (_, trunc2) = extract_sparse_1hop_2hop_pairs_inner(&g, 8, 42).unwrap();
     assert_eq!(trunc1, trunc2);
     assert!(trunc1 > 0);
 
@@ -284,7 +315,14 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
 
     // Even at cap = 5 (matching deg(90) = 5), low-degree bridge 90 MUST fill all 4 exact
     // neighbors before hub 1 (deg = 40) is sampled.
-    let p_cap5 = extract_sparse_1hop_2hop_pairs(&g, 5, 42).unwrap();
+    let p_cap5 = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        5,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
     let pairs_cap5: Vec<(u32, u32)> = p_cap5
         .u2()
         .iter()
@@ -305,7 +343,14 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
         .chain((2..=64u32).map(|v| (1, v)))
         .collect();
     let g_64 = Graph::<f64>::from_edges(n, &edges_64, None, false, false).unwrap();
-    let p_64 = extract_sparse_1hop_2hop_pairs(&g_64, 8, 42).unwrap();
+    let p_64 = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g_64,
+        8,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
     assert!(
         p_64.u2()
             .iter()
@@ -318,11 +363,19 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
         .chain((2..=65u32).map(|v| (1, v)))
         .collect();
     let g_65 = Graph::<f64>::from_edges(n, &edges_65, None, false, false).unwrap();
-    let (p_65, trunc_65) = extract_sparse_1hop_2hop_pairs_inner(&g_65, 8, 42).unwrap();
+    let p_65 = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g_65,
+        8,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        None,
+        42,
+    )
+    .unwrap();
     assert!(
         p_65.u2().is_empty(),
         "deg=65 must be suppressed as super-hub"
     );
+    let (_, trunc_65) = extract_sparse_1hop_2hop_pairs_inner(&g_65, 8, 42).unwrap();
     assert!(trunc_65 > 0);
 }
 
@@ -378,7 +431,14 @@ fn test_degree_ordered_coprime_stride_and_triangle_exact_under_cap() {
 
     let mut hit_24 = 0usize;
     for seed in 0..64u64 {
-        let pairs = extract_sparse_1hop_2hop_pairs(&g, 8, seed).unwrap();
+        let pairs = extract_sparse_1hop_2hop_pairs_with_mode(
+            &g,
+            8,
+            TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+            None,
+            seed,
+        )
+        .unwrap();
         let p2: Vec<(u32, u32)> = pairs
             .u2()
             .iter()
@@ -412,7 +472,14 @@ fn test_degree_ordered_coprime_stride_and_triangle_exact_under_cap() {
     tri_edges.sort_unstable();
     let g_tri = Graph::<f64>::from_edges(6, &tri_edges, None, false, false).unwrap();
     for seed in [1u64, 42, 999] {
-        let p = extract_sparse_1hop_2hop_pairs(&g_tri, 4, seed).unwrap();
+        let p = extract_sparse_1hop_2hop_pairs_with_mode(
+            &g_tri,
+            4,
+            TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+            None,
+            seed,
+        )
+        .unwrap();
         let p2: Vec<(u32, u32)> = p.u2().iter().copied().zip(p.v2().iter().copied()).collect();
         assert!(p2.contains(&(0, 4)) && p2.contains(&(0, 5)));
     }

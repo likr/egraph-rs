@@ -110,19 +110,18 @@ pub fn graph_12hop_row_normalized_probabilities_with_options<W>(
             build_uncapped_12hop_rn(n, &adj1, &adj2, w2, degree_beta)
         }
         Some(cap) => {
-            let sp = if sampling_mode == TwoHopSamplingMode::DegreeOrderedHubSuppressed
-                && max_bridge_degree.is_none()
-            {
-                extract_sparse_1hop_2hop_pairs(graph, cap, seed)?
-            } else {
-                extract_sparse_1hop_2hop_pairs_with_mode(
-                    graph,
-                    cap,
-                    sampling_mode,
-                    max_bridge_degree,
-                    seed,
-                )?
-            };
+            let sp =
+                if sampling_mode == TwoHopSamplingMode::default() && max_bridge_degree.is_none() {
+                    extract_sparse_1hop_2hop_pairs(graph, cap, seed)?
+                } else {
+                    extract_sparse_1hop_2hop_pairs_with_mode(
+                        graph,
+                        cap,
+                        sampling_mode,
+                        max_bridge_degree,
+                        seed,
+                    )?
+                };
             build_capped_12hop_rn(n, &sp, w2, degree_beta)
         }
     }
