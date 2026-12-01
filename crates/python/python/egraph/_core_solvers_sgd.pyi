@@ -243,9 +243,9 @@ class SgdSolver:
     def omega(
         graph: Graph,
         embedding: _MatrixArrayLike | Layout2d | Layout3d | LayoutNd,
+        *,
         k: int = 30,
         min_dist: float = 1e-3,
-        *,
         target: TargetKind | None = None,
         iterations: int = 60,
         eps: float = 0.01,
@@ -283,6 +283,7 @@ class SgdSolver:
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> SgdSolver: ...
+    def validate_target(self, layout: _AnyLayout) -> None: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
     def run_steps(self, layout: _AnyLayout, steps: int) -> SolverStatus: ...
     def run(self, layout: _AnyLayout) -> SolverStatus: ...

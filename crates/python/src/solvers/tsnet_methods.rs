@@ -5,15 +5,15 @@ use pyo3::prelude::*;
 use crate::enums::PySolverStatus;
 use crate::solver_common::SolverAction;
 
-use super::layout_dispatch::{DualTargetSolver, execute_target_action, validate_target_space};
+use super::layout_dispatch::{DualTargetSolver, check_target_space, execute_target_action};
 use super::tsnet::PyTsNetSolver;
 
 pub(super) fn validate_target(
-    solver: &mut PyTsNetSolver,
+    solver: &PyTsNetSolver,
     py: Python<'_>,
     layout: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    validate_target_space(&solver.inner, &mut solver.locked_manifold, py, layout)
+    check_target_space(&solver.inner, solver.locked_manifold, py, layout)
 }
 
 pub(super) fn exec_action(

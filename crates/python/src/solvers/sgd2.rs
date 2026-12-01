@@ -11,7 +11,7 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, TargetLayout, dispatch_riemannian_target,
+    DualTargetSolver, SolverAction, TargetLayout, check_target_space, dispatch_riemannian_target,
     execute_target_action, extract_target_layout, impl_riemannian_target_solver,
     match_riemannian_target, write_back_target_layout,
 };
@@ -80,6 +80,11 @@ impl PySgd2Solver {
             inner,
             locked_manifold: None,
         })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, self.locked_manifold, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

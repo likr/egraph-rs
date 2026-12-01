@@ -1,6 +1,6 @@
 //! Selective multi-metric evaluation dispatcher (`evaluate_metrics`).
 
-use egraph::core::{CoreResult, NodeExtents2d, Scalar};
+use egraph::core::{CoreError, CoreResult, NodeExtents2d, Scalar};
 use egraph::metrics as egraph_metrics;
 use egraph_metrics::{
     ClusterAreaConfig, ClusterBaselineConfig, MetricConfig, MetricInputs, MetricTarget,
@@ -64,6 +64,7 @@ enum ExtractedOriginal {
         *,
         num_pivots = StrictUsize(MetricConfig::default().sns_num_pivots),
         num_samples = StrictUsize(MetricConfig::default().crossing_num_samples),
+        np_num_samples = None,
         seed = StrictU64(MetricConfig::default().sns_seed),
         ideal_edge_length = StrictF64(MetricConfig::default().ideal_edge_length),
         labels = None,
@@ -99,7 +100,7 @@ enum ExtractedOriginal {
         proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors),
         distance_symmetry_tol = StrictF64(MetricConfig::default().distance_symmetry_tol),
     ),
-    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0, proximity_num_sectors=16, distance_symmetry_tol=1e-9)"
+    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, np_num_samples=None, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0, proximity_num_sectors=16, distance_symmetry_tol=1e-9)"
 )]
 #[allow(clippy::too_many_arguments)]
 fn evaluate_metrics(
@@ -109,6 +110,7 @@ fn evaluate_metrics(
     targets: &Bound<'_, PyAny>,
     num_pivots: StrictUsize,
     num_samples: StrictUsize,
+    np_num_samples: Option<StrictUsize>,
     seed: StrictU64,
     ideal_edge_length: StrictF64,
     labels: Option<&Bound<'_, PyAny>>,
@@ -164,6 +166,16 @@ fn evaluate_metrics(
         Layout2dInner::F32(buf) => ExtractedOriginal::F32(buf.to_layout2d()),
     });
     let owned_layout = layout.extract_owned()?;
+    if original_layout.is_some()
+        && !matches!(
+            owned_layout,
+            OwnedMetricLayout::F64_2d(_) | OwnedMetricLayout::F32_2d(_)
+        )
+    {
+        return Err(core_error_to_py(CoreError::unsupported(
+            "original_layout is only supported for 2D Euclidean layouts",
+        )));
+    }
 
     let cluster_area = ClusterAreaConfig::new()
         .with_g_max(g_max.0)
@@ -191,7 +203,7 @@ fn evaluate_metrics(
         .with_sns_seed(seed.0)
         .with_crossing_num_samples(num_samples.0)
         .with_crossing_seed(seed.0)
-        .with_np_num_samples(num_samples.0)
+        .with_np_num_samples(np_num_samples.map_or(num_samples.0, |v| v.0))
         .with_np_seed(seed.0)
         .with_ideal_edge_length(ideal_edge_length.0)
         .with_rta_num_landmarks(num_landmarks.0)

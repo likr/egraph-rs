@@ -482,6 +482,16 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             (ValueError,), lambda: eg.SnapTFdpSolver(graph, max_attr_step=0.0)
         )
 
+    def test_sgd_omega_keyword_only_parameters(self) -> None:
+        graph = _make_grid(3, 3)
+        emb_2d = eg.Layout2d.init(graph.num_nodes, seed=42)
+        with self.assertRaises(TypeError):
+            eg.SgdSolver.omega(graph, emb_2d, 4)  # type: ignore[call-arg]
+        with self.assertRaises(TypeError):
+            eg.SgdSolver.omega(graph, emb_2d, 4, 1e-3)  # type: ignore[call-arg]
+        solver = eg.SgdSolver.omega(graph, emb_2d, k=4, min_dist=1e-3, iterations=4, seed=42)
+        self.assertEqual(solver.total_iterations, 4)
+
 
 if __name__ == "__main__":
     unittest.main()

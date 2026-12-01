@@ -242,8 +242,9 @@ pub(crate) fn write_back_solver_layout3d(
     }
 }
 
-pub(crate) trait DualIterativeSolver: Send {
+pub(crate) trait DualIterativeSolver: Send + Sync {
     fn dtype(&self) -> ScalarDtype;
+    fn validate_target_layout(&self, layout: &SolverLayout) -> CoreResult<()>;
     fn step_layout(&mut self, layout: &mut SolverLayout) -> CoreResult<SolverStatus>;
     fn run_steps_layout(
         &mut self,
@@ -270,6 +271,23 @@ macro_rules! impl_dual_solver {
                 match self {
                     Self::F64(_) => $crate::ffi_convert::ScalarDtype::F64,
                     Self::F32(_) => $crate::ffi_convert::ScalarDtype::F32,
+                }
+            }
+
+            fn validate_target_layout(
+                &self,
+                layout: &$crate::solver_common::SolverLayout,
+            ) -> egraph::core::CoreResult<()> {
+                match (self, layout) {
+                    (Self::F64(s), $crate::solver_common::SolverLayout::F64(l)) => {
+                        egraph::core::IterativeSolver::validate_target(s, l)
+                    }
+                    (Self::F32(s), $crate::solver_common::SolverLayout::F32(l)) => {
+                        egraph::core::IterativeSolver::validate_target(s, l)
+                    }
+                    _ => Err(egraph::core::CoreError::invalid_input(
+                        "internal solver layout dtype mismatch",
+                    )),
                 }
             }
 
@@ -355,6 +373,17 @@ pub(crate) enum SolverAction {
     Step,
     RunSteps(usize),
     Run,
+}
+
+pub(crate) fn execute_validate_target<I: DualIterativeSolver>(
+    inner: &I,
+    py: Python<'_>,
+    layout: &Bound<'_, PyLayout2d>,
+) -> PyResult<()> {
+    let target_dtype = inner.dtype();
+    let soa = extract_solver_layout(layout, target_dtype)?;
+    py.detach(|| inner.validate_target_layout(&soa))
+        .map_err(core_error_to_py)
 }
 
 pub(crate) fn execute_solver_action<I: DualIterativeSolver>(

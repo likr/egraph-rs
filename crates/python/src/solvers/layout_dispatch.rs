@@ -27,6 +27,26 @@ pub(crate) trait DualTargetSolver: Send + Sync {
     fn run_raw(&mut self, layout: &mut TargetLayout) -> CoreResult<SolverStatus>;
 }
 
+pub(crate) fn check_target_space<S: DualTargetSolver>(
+    inner: &S,
+    locked_manifold: Option<ManifoldKind>,
+    py: Python<'_>,
+    layout: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let extracted = extract_target_layout(layout, inner.target_kind(), inner.dtype())?;
+    if let (Some(prev), Some(curr)) = (locked_manifold, extracted.manifold_kind())
+        && prev != curr
+    {
+        return Err(unsupported_operation_err(format!(
+            "manifold solver is locked to {}, got {}",
+            PyManifoldKind::from_core(prev).repr_str(),
+            PyManifoldKind::from_core(curr).repr_str()
+        )));
+    }
+    py.detach(|| inner.validate_raw(&extracted))
+        .map_err(core_error_to_py)
+}
+
 pub(crate) fn validate_target_space<S: DualTargetSolver>(
     inner: &S,
     locked_manifold: &mut Option<ManifoldKind>,

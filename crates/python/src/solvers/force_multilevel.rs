@@ -12,7 +12,9 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::force_multilevel_inner::{ForceAtlas2Inner, build_force_atlas2};
-use super::layout_dispatch::{DualTargetSolver, SolverAction, execute_target_action};
+use super::layout_dispatch::{
+    DualTargetSolver, SolverAction, check_target_space, execute_target_action,
+};
 
 /// Cooperative ForceAtlas2 force-directed layout solver.
 #[pyclass(name = "ForceAtlas2Solver", module = "egraph._core")]
@@ -122,6 +124,11 @@ impl PyForceAtlas2Solver {
             radii_vec,
         )?;
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, None, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

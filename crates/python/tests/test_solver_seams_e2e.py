@@ -9,6 +9,7 @@ from typing import Any
 import egraph as eg
 import egraph._core as eg_core
 import egraph._core_core as eg_core_core
+from egraph._core_types import IterativeSolver
 import numpy as np
 import numpy.typing as npt
 
@@ -357,6 +358,95 @@ class TestSolverSeamsE2E(unittest.TestCase):
             eg.LinLogSolver(
                 g_sum, edge_weight_influence=1.0, repulsion_model=eg.LinLogRepulsion.EdgeRepulsion
             )
+
+    def test_validate_target_across_all_32_iterative_solvers(self) -> None:
+        g = _make_grid(3, 3)
+        n = g.num_nodes
+        valid_coords = _circle_coords(n)
+        valid_lay = eg.Layout2d.from_coords(valid_coords)
+        wrong_lay = eg.Layout2d.init(n + 1, seed=7)
+        nan_lay = valid_lay.copy()
+        nan_lay.coords(copy=False)[0, 0] = float("nan")
+
+        solvers: list[IterativeSolver[eg.Layout2d]] = [
+            eg.BackboneSolver(g, iterations=4, seed=42),
+            eg.ClusterRefineSolver([0] * n, max_iterations=4, seed=42),
+            eg.CoseSolver(g),
+            eg.FcoseSolver(g),
+            eg.GemSolver(g, seed=42),
+            eg.SelLayoutSolver(g, seed=42),
+            eg.GroupInABoxSolver(g, [0] * n),
+            eg.IbUmapSolver(g, backend=eg.FieldRepulsionBackend.Exact, iterations=4, seed=42),
+            eg.PrismOverlapRemoval([0.25] * n, [0.25] * n),
+            eg.GTreeOverlapRemoval([0.25] * n, [0.25] * n),
+            eg.ForbidOverlapRemoval([0.25] * n, [0.25] * n),
+            eg.ScreenedPoissonRefiner(n, grid_size=64, iterations=4),
+            eg.SpatialIntruderRefiner(g, iterations=2, seed=42),
+            eg.GripSolver(g, seed=42),
+            eg.DrGraphSolver(g, iterations=4, seed=42),
+            eg.LinLogSolver(g, iterations=4, seed=42),
+            eg.FruchtermanReingoldSolver(g, iterations=4, seed=42),
+            eg.ForceAtlas2Solver(g, iterations=4, seed=42),
+            eg.GraphCneSolver(g, iterations=4, seed=42),
+            eg.GuMapSolver(g, iterations=4, seed=42),
+            eg.LargeVisSolver(g, iterations=4, seed=42),
+            eg.PacmapGraphSolver(g, phase_iterations=(1, 1, 1), seed=42),
+            eg.SgdSolver(g, iterations=4, seed=42),
+            eg.Sgd2Solver(g, iterations=4, seed=42),
+            eg.SnapTFdpSolver(g, iterations=4, seed=42),
+            eg.KamadaKawaiSolver(g, max_iterations=4),
+            eg.StressMajorizationSolver(g, max_iterations=4),
+            eg.MaxentStressSolver(g),
+            eg.YifanHuSolver(g, max_iterations_per_level=4),
+            eg.TFdpSolver(g, backend=eg.FieldRepulsionBackend.Exact, iterations=4, seed=42),
+            eg.TsNetSolver(g, eg.TsNetBackend.Exact, seed=42),
+        ]
+        self.assertEqual(len(solvers), 31)
+
+        for solver in solvers:
+            self.assertIsInstance(solver, IterativeSolver)
+            status_before = solver.status
+            iter_before = solver.iteration
+            coords_before = valid_lay.coords(copy=True)
+            solver.validate_target(valid_lay)
+            self.assertEqual(solver.status, status_before)
+            self.assertEqual(solver.iteration, iter_before)
+            np.testing.assert_array_equal(valid_lay.coords(copy=True), coords_before)
+            with self.assert_no_panic_raises((eg.DimensionMismatchError,)):
+                solver.validate_target(wrong_lay)
+            with self.assert_no_panic_raises((eg.NonFiniteValueError,)):
+                solver.validate_target(nan_lay)
+            self.assertEqual(solver.status, status_before)
+            self.assertEqual(solver.iteration, iter_before)
+
+        # 32nd solver: FdebSolver targeting EdgePolylines
+        polylines = eg.EdgePolylines.straight_line(g, valid_lay)
+        fdeb = eg.FdebSolver(polylines, cycles=2, steps_per_cycle=2)
+        self.assertIsInstance(fdeb, IterativeSolver)
+        fdeb.validate_target(polylines)
+        self.assertEqual(fdeb.iteration, 0)
+        g_small = _make_grid(2, 2)
+        wrong_poly = eg.EdgePolylines.straight_line(
+            g_small, eg.Layout2d.from_coords(_circle_coords(g_small.num_nodes))
+        )
+        with self.assert_no_panic_raises((eg.DimensionMismatchError,)):
+            fdeb.validate_target(wrong_poly)
+        poly_3d = eg.EdgePolylines.straight_line(g, eg.Layout3d.init(n, seed=1))
+        with self.assert_no_panic_raises((eg.DimensionMismatchError, eg.UnsupportedOperationError)):
+            fdeb.validate_target(poly_3d)
+
+        # validate_target does not lock manifold kind prior to first step, and enforces lock afterwards
+        poincare_lay = eg.ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicPoincare, n, seed=1)
+        spherical_lay = eg.ManifoldLayout2d.init(eg.ManifoldKind.Spherical, n, seed=2)
+        m_solver = eg.SgdSolver(g, target=eg.TargetKind.Manifold2d, iterations=4, seed=42)
+        m_solver.validate_target(poincare_lay)
+        m_solver.step(spherical_lay)
+        locked_iter = m_solver.iteration
+        locked_status = m_solver.status
+        with self.assert_no_panic_raises((eg.UnsupportedOperationError,)):
+            m_solver.validate_target(poincare_lay)
+        self.assertEqual(m_solver.iteration, locked_iter)
+        self.assertEqual(m_solver.status, locked_status)
 
 
 if __name__ == "__main__":

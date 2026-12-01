@@ -11,8 +11,9 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
-    DualIterativeSolver, SolverAction, SolverLayout, execute_solver_action, extract_solver_layout,
-    format_optional_usize, vec_f64_to_f32_checked, write_back_solver_layout,
+    DualIterativeSolver, SolverAction, SolverLayout, execute_solver_action,
+    execute_validate_target, extract_solver_layout, format_optional_usize, vec_f64_to_f32_checked,
+    write_back_solver_layout,
 };
 
 impl_dual_solver!(PrismInner, PrismOverlapRemoval);
@@ -211,6 +212,11 @@ impl PyPrismOverlapRemoval {
             }
         };
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

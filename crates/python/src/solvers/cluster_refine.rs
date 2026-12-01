@@ -13,8 +13,9 @@ use crate::ffi_convert::{
 };
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{
-    DualIterativeSolver, SolverAction, SolverLayout, execute_solver_action, extract_solver_layout,
-    format_optional_usize, impl_dual_solver, write_back_solver_layout,
+    DualIterativeSolver, SolverAction, SolverLayout, execute_solver_action,
+    execute_validate_target, extract_solver_layout, format_optional_usize, impl_dual_solver,
+    write_back_solver_layout,
 };
 
 impl_dual_solver!(ClusterRefineInner, ClusterRefineSolver);
@@ -144,6 +145,12 @@ impl PyClusterRefineSolver {
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    /// Validate that `layout` matches this refiner's expected node count and finite-coordinate invariant.
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     /// Execute one cluster refinement round in place on `layout` while releasing the GIL.

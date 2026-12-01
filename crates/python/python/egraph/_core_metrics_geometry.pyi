@@ -161,6 +161,7 @@ def evaluate_metrics(
     *,
     num_pivots: int = 64,
     num_samples: int = 4096,
+    np_num_samples: int | None = None,
     seed: int = 42,
     ideal_edge_length: float = 1.0,
     labels: _IndexArrayLike | None = None,

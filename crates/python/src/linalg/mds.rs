@@ -14,6 +14,7 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
 use crate::layout3d::PyLayout3d;
+use crate::solver_common::format_optional_usize;
 
 pub(super) fn validate_euclidean_target_dims(
     target: PyTargetKind,
@@ -302,6 +303,20 @@ impl PyClassicalMds {
                 "ClassicalMds does not support TargetKind.Manifold2d",
             )),
         }
+    }
+
+    fn __repr__(&self) -> String {
+        let (source_kind, num_nodes) = match &self.source {
+            MdsSource::Graph(g) => ("graph", g.num_nodes()),
+            MdsSource::Distances { num_nodes, .. } => ("distances", *num_nodes),
+        };
+        format!(
+            "ClassicalMds(source={source_kind:?}, num_nodes={}, target={}, dims={}, dtype={})",
+            num_nodes,
+            self.target.repr_str(),
+            format_optional_usize(self.config.dims),
+            self.dtype.to_py().repr_str(),
+        )
     }
 }
 

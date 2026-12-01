@@ -11,8 +11,8 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, dispatch_riemannian_target, execute_target_action,
-    impl_riemannian_target_solver, match_riemannian_target,
+    DualTargetSolver, SolverAction, check_target_space, dispatch_riemannian_target,
+    execute_target_action, impl_riemannian_target_solver, match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(LargeVisInner, LargeVisSolver);
@@ -83,6 +83,11 @@ impl PyLargeVisSolver {
             inner,
             locked_manifold: None,
         })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, self.locked_manifold, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

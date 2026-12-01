@@ -35,6 +35,8 @@ mod screened_poisson_field;
 mod screened_poisson_refiner;
 mod screened_poisson_stats;
 mod sfc;
+#[macro_use]
+mod sgd_builders;
 mod sgd;
 mod sgd2;
 mod sgd_barrier;

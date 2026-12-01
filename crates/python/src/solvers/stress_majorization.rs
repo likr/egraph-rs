@@ -15,8 +15,8 @@ use crate::solver_common::format_optional_usize;
 
 use super::distance_extract::extract_distance_matrix_2d;
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, execute_target_action, extract_target_layout,
-    validate_target_space,
+    DualTargetSolver, SolverAction, check_target_space, execute_target_action,
+    extract_target_layout, validate_target_space,
 };
 use super::stress_majorization_inner::{
     StressMajorizationInner, StressStrategyChoice, match_stress_inner, match_stress_target,
@@ -335,6 +335,11 @@ impl PyStressMajorizationSolver {
             inner,
             locked_manifold: None,
         })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, self.locked_manifold, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

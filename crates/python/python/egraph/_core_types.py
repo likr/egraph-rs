@@ -4,7 +4,7 @@ from typing import Any, Protocol, TypedDict, TypeVar, runtime_checkable
 
 import numpy.typing as npt
 
-from egraph._core import (
+from ._core_enum_types import (
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,
     BarrierSymmetry as BarrierSymmetry,
@@ -13,7 +13,6 @@ from egraph._core import (
     CoarseEdgeLengthMode as CoarseEdgeLengthMode,
     CoseRepulsionBackend as CoseRepulsionBackend,
     DensityFieldKernel as DensityFieldKernel,
-    Dtype as Dtype,
     FcoseQuality as FcoseQuality,
     FieldRepulsionBackend as FieldRepulsionBackend,
     ForbidVariant as ForbidVariant,
@@ -28,19 +27,22 @@ from egraph._core import (
     LayoutAxis as LayoutAxis,
     LeidenObjective as LeidenObjective,
     LinLogRepulsion as LinLogRepulsion,
-    ManifoldKind as ManifoldKind,
     MetricTarget as MetricTarget,
     OrtmannPivotStrategy as OrtmannPivotStrategy,
     SelLayoutBackend as SelLayoutBackend,
     SelWeightMapping as SelWeightMapping,
     SfcCurveKind as SfcCurveKind,
     SgdScheduleKind as SgdScheduleKind,
-    SolverStatus as SolverStatus,
     StressMajorizationBackend as StressMajorizationBackend,
     SuggestedGeometry as SuggestedGeometry,
-    TargetKind as TargetKind,
     TsNetBackend as TsNetBackend,
     TwoHopSamplingMode as TwoHopSamplingMode,
+)
+from egraph._core import (
+    Dtype as Dtype,
+    ManifoldKind as ManifoldKind,
+    SolverStatus as SolverStatus,
+    TargetKind as TargetKind,
 )
 
 _L_contra = TypeVar("_L_contra", contravariant=True)
@@ -93,6 +95,7 @@ class IterativeSolver(Protocol[_L_contra]):
     def total_iterations(self) -> int | None: ...
     @property
     def is_finished(self) -> bool: ...
+    def validate_target(self, layout: _L_contra) -> None: ...
     def step(self, layout: _L_contra) -> SolverStatus: ...
     def run_steps(self, layout: _L_contra, steps: int) -> SolverStatus: ...
     def run(self, layout: _L_contra) -> SolverStatus: ...

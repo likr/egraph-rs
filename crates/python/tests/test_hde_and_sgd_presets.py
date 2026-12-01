@@ -457,6 +457,29 @@ class TestHdeAndSgdPresets(unittest.TestCase):
         self.assertEqual(f32_lay.dtype, eg.Dtype.Float32)
         self.assertTrue(f32_lay.is_all_finite())
 
+    def test_mds_and_spectral_generator_reprs(self) -> None:
+        graph = _make_grid(3, 3)
+        n = graph.num_nodes
+        dist = np.abs(np.subtract.outer(np.arange(n, dtype=np.float64), np.arange(n, dtype=np.float64))) + np.eye(n) * 0.0
+        pivot_dist = dist[:, :4].copy()
+        lambdas = np.array([0.2, 0.5], dtype=np.float64)
+        vectors = np.ones((n, 2), dtype=np.float64) / math.sqrt(float(n))
+        generators: list[tuple[str, Any]] = [
+            ("Hde(", eg.Hde(graph, dimensions=4, seed=42)),
+            ("ClassicalMds(", eg.ClassicalMds(graph)),
+            ("ClassicalMds(", eg.ClassicalMds.from_distances(dist)),
+            ("PivotMds(", eg.PivotMds(graph, num_pivots=4, seed=42)),
+            ("PivotMds(", eg.PivotMds.from_distances(pivot_dist)),
+            ("RdMds(", eg.RdMds(graph, seed=42)),
+            ("RdMds(", eg.RdMds.from_eigenpairs(lambdas, vectors, degree_normalize=False)),
+            ("KorenSpectral(", eg.KorenSpectral(graph, seed=42)),
+        ]
+        for prefix, gen in generators:
+            rendered = repr(gen)
+            self.assertEqual(rendered, repr(gen))
+            self.assertTrue(rendered.startswith(prefix), msg=rendered)
+            self.assertTrue(rendered.endswith(")"), msg=rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

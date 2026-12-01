@@ -402,6 +402,74 @@ class TestClusterBaselinesAndMetricsDispatch(unittest.TestCase):
             ),
         )
 
+    def test_evaluate_metrics_np_num_samples_and_original_layout_fail_fast(self) -> None:
+        g, lay2d = _make_grid(4, 4)
+        n = g.num_nodes
+        rng = np.random.default_rng(7)
+        jittered = eg.Layout2d.from_coords(
+            lay2d.coords(copy=True) + rng.normal(0.0, 0.25, size=(n, 2))
+        )
+
+        # np_num_samples defaults to num_samples and can differ independently
+        default_res = eg.evaluate_metrics(
+            g,
+            jittered,
+            [eg.MetricTarget.SampledNp1, eg.MetricTarget.SampledNp2],
+            num_samples=6,
+            seed=11,
+        )
+        explicit_same = eg.evaluate_metrics(
+            g,
+            jittered,
+            [eg.MetricTarget.SampledNp1, eg.MetricTarget.SampledNp2],
+            num_samples=6,
+            np_num_samples=6,
+            seed=11,
+        )
+        self.assertEqual(default_res["sampled_np1"], explicit_same["sampled_np1"])
+        self.assertEqual(default_res["sampled_np2"], explicit_same["sampled_np2"])
+
+        split_res = eg.evaluate_metrics(
+            g,
+            jittered,
+            [
+                eg.MetricTarget.SampledCrosslessness,
+                eg.MetricTarget.SampledNp1,
+                eg.MetricTarget.SampledNp2,
+            ],
+            num_samples=12,
+            np_num_samples=6,
+            seed=11,
+        )
+        cross_only_12 = eg.evaluate_metrics(
+            g,
+            jittered,
+            [eg.MetricTarget.SampledCrosslessness],
+            num_samples=12,
+            seed=11,
+        )
+        self.assertEqual(split_res["sampled_np1"], explicit_same["sampled_np1"])
+        self.assertEqual(split_res["sampled_np2"], explicit_same["sampled_np2"])
+        self.assertEqual(
+            split_res["sampled_crosslessness"], cross_only_12["sampled_crosslessness"]
+        )
+
+        # original_layout on non-2D layouts fails fast before hw_f32 conversion
+        nan_hw = [float("nan")] * n
+        lay3d = eg.Layout3d.init(n, seed=1, dtype=eg.Dtype.Float32)
+        lay_nd = eg.LayoutNd.init(n, 4, seed=1)
+        lay_manifold = eg.ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicPoincare, n, seed=1)
+        for non_2d in (lay3d, lay_nd, lay_manifold):
+            with self.assertRaises(eg.UnsupportedOperationError) as ctx:
+                eg.evaluate_metrics(
+                    g,
+                    non_2d,
+                    [eg.MetricTarget.PrismDistortion],
+                    sprawlter_half_widths=nan_hw,
+                    original_layout=lay2d,
+                )
+            self.assertIn("original_layout is only supported for 2D Euclidean layouts", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

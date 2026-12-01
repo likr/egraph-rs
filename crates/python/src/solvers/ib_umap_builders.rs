@@ -100,6 +100,16 @@ impl DualIterativeSolver for IbUmapInner {
         }
     }
 
+    fn validate_target_layout(&self, layout: &SolverLayout) -> CoreResult<()> {
+        match (self, layout) {
+            (Self::F64(s), SolverLayout::F64(l)) => IterativeSolver::validate_target(s, l),
+            (Self::F32(s), SolverLayout::F32(l)) => IterativeSolver::validate_target(s, l),
+            _ => Err(CoreError::invalid_input(
+                "internal solver layout dtype mismatch",
+            )),
+        }
+    }
+
     fn step_layout(&mut self, layout: &mut SolverLayout) -> CoreResult<SolverStatus> {
         match (self, layout) {
             (Self::F64(s), SolverLayout::F64(l)) => IterativeSolver::step(s, l),

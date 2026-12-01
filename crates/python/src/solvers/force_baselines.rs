@@ -21,7 +21,8 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
-    DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
+    DualIterativeSolver, SolverAction, execute_solver_action, execute_validate_target,
+    format_optional_usize,
 };
 
 use super::t_fdp_builders::build_t_fdp_backend_2d;
@@ -104,6 +105,11 @@ impl PyGemSolver {
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
@@ -369,6 +375,11 @@ impl PySelLayoutSolver {
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

@@ -11,7 +11,8 @@ use crate::ffi_convert::{ScalarDtype, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
-    DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
+    DualIterativeSolver, SolverAction, execute_solver_action, execute_validate_target,
+    format_optional_usize,
 };
 
 use super::compound::{
@@ -220,6 +221,12 @@ impl PyFcoseSolver {
             }
         };
         Ok(Self { inner })
+    }
+
+    /// Validate that `layout` matches this solver's expected node count and finite-coordinate invariant.
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     /// Execute one fCoSE Phase III iteration in place on `layout` while releasing the GIL.

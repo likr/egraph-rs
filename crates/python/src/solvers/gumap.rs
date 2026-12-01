@@ -16,8 +16,8 @@ use super::gumap_builders::{
     build_gumap_from_landmarks,
 };
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, execute_target_action, impl_riemannian_target_solver,
-    match_riemannian_target,
+    DualTargetSolver, SolverAction, check_target_space, execute_target_action,
+    impl_riemannian_target_solver, match_riemannian_target,
 };
 
 impl_riemannian_target_solver!(GuMapInner, GuMapSolver);
@@ -312,6 +312,11 @@ impl PyGuMapSolver {
             &opts,
             dtype.unwrap_or(ScalarDtype::F64),
         )
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, self.locked_manifold, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

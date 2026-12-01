@@ -5,77 +5,57 @@ use egraph::neighborhood::DogVaradhanConfig;
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyBarrierSymmetry, PySgdScheduleKind, PyTargetKind};
+use crate::enums::PyTargetKind;
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract_u32_1d};
+use crate::ffi_convert::{ScalarDtype, extract_u32_1d};
 use crate::neighborhood::PyDogVaradhanLandmarks;
 
 use super::sgd::PySgdSolver;
+use super::sgd_builders::{SgdBarrierArgs, SgdDogArgs, SgdSchedArgs};
 use super::sgd_core::{SgdInner, build_schedule_config};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_sparse_barrier_from_landmarks(
     py: Python<'_>,
     graph: &PyGraph,
     landmarks: &PyDogVaradhanLandmarks,
     pivots: Option<&Bound<'_, PyAny>>,
-    target: PyTargetKind,
-    max_2hop_per_node: StrictUsize,
-    hinge_repulsion: bool,
-    delta_rel: StrictF64,
-    barrier_sym: PyBarrierSymmetry,
-    omega_1: StrictF64,
-    omega_2: StrictF64,
-    gamma_non2: StrictF64,
-    ht_repulsion: bool,
-    min_ratio: StrictF64,
-    eps_dist: StrictF64,
-    neg_per_node: Option<StrictUsize>,
-    num_pivots: StrictUsize,
-    core_pivots: bool,
-    degree_weight_beta: StrictF64,
-    iterations: StrictUsize,
-    eps: StrictF64,
-    schedule: PySgdScheduleKind,
-    step_scale: StrictF64,
-    max_mu: Option<StrictF64>,
-    seed: StrictU64,
-    dtype: ScalarDtype,
+    b: SgdBarrierArgs,
+    s: SgdSchedArgs,
 ) -> PyResult<PySgdSolver> {
     let sched = build_schedule_config(
-        iterations.0,
-        eps.0,
-        schedule,
-        step_scale.0,
-        max_mu.map(|v| v.0),
+        s.iterations.0,
+        s.eps.0,
+        s.schedule,
+        s.step_scale.0,
+        s.max_mu.map(|v| v.0),
     )?;
     let pivots_vec = match pivots {
         Some(obj) if !obj.is_none() => Some(extract_u32_1d(obj, "pivots")?),
         _ => None,
     };
     let cfg = SparseBarrierConfig::new()
-        .with_max_2hop_per_node(max_2hop_per_node.0)
-        .with_hinge_repulsion(hinge_repulsion)
-        .with_delta_rel(delta_rel.0)
-        .with_barrier_sym(barrier_sym.to_core())
-        .with_omega_1(omega_1.0)
-        .with_omega_2(omega_2.0)
-        .with_gamma_non2(gamma_non2.0)
-        .with_ht_repulsion(ht_repulsion)
-        .with_min_ratio(min_ratio.0)
-        .with_eps_dist(eps_dist.0)
-        .with_neg_per_node(neg_per_node.map(|v| v.0))
-        .with_num_pivots(num_pivots.0)
-        .with_core_pivots(core_pivots)
-        .with_degree_weight_beta(degree_weight_beta.0)
+        .with_max_2hop_per_node(b.max_2hop_per_node.0)
+        .with_hinge_repulsion(b.hinge_repulsion)
+        .with_delta_rel(b.delta_rel.0)
+        .with_barrier_sym(b.barrier_sym.to_core())
+        .with_omega_1(b.omega_1.0)
+        .with_omega_2(b.omega_2.0)
+        .with_gamma_non2(b.gamma_non2.0)
+        .with_ht_repulsion(b.ht_repulsion)
+        .with_min_ratio(b.min_ratio.0)
+        .with_eps_dist(b.eps_dist.0)
+        .with_neg_per_node(b.neg_per_node.map(|v| v.0))
+        .with_num_pivots(b.num_pivots.0)
+        .with_core_pivots(b.core_pivots)
+        .with_degree_weight_beta(b.degree_weight_beta.0)
         .with_schedule(sched)
-        .with_seed(seed.0);
+        .with_seed(s.seed.0);
     let g = graph.inner();
     let lm = landmarks.inner();
     let (inner, b_stats) = py
         .detach(|| {
             let piv = pivots_vec.as_deref();
-            match (target, dtype) {
+            match (s.target, s.dtype) {
                 (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                     SgdSolver::sparse_barrier_from_landmarks(&*g, lm, piv, &cfg)
                         .map(|(s, st)| (SgdInner::L2F64(s), st))
@@ -114,86 +94,54 @@ pub(super) fn build_sparse_barrier_from_landmarks(
     Ok(PySgdSolver::with_stats(inner, Some(b_stats), None))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_sparse_barrier_dog(
     py: Python<'_>,
     graph: &PyGraph,
-    target: PyTargetKind,
-    degree: Option<StrictUsize>,
-    num_landmarks: StrictUsize,
-    degree_normalize: bool,
-    p_exp: StrictF64,
-    eps_psd: StrictF64,
-    t_coarse: StrictF64,
-    t1: Option<StrictF64>,
-    t2: Option<StrictF64>,
-    alpha: Option<StrictF64>,
-    beta_floor: Option<StrictF64>,
-    min_degree: StrictUsize,
-    jl_dim: StrictUsize,
-    max_2hop_per_node: StrictUsize,
-    hinge_repulsion: bool,
-    delta_rel: StrictF64,
-    barrier_sym: PyBarrierSymmetry,
-    omega_1: StrictF64,
-    omega_2: StrictF64,
-    gamma_non2: StrictF64,
-    ht_repulsion: bool,
-    min_ratio: StrictF64,
-    eps_dist: StrictF64,
-    neg_per_node: Option<StrictUsize>,
-    num_pivots: StrictUsize,
-    core_pivots: bool,
-    degree_weight_beta: StrictF64,
-    iterations: StrictUsize,
-    eps: StrictF64,
-    schedule: PySgdScheduleKind,
-    step_scale: StrictF64,
-    max_mu: Option<StrictF64>,
-    seed: StrictU64,
-    dtype: ScalarDtype,
+    d: SgdDogArgs,
+    b: SgdBarrierArgs,
+    s: SgdSchedArgs,
 ) -> PyResult<PySgdSolver> {
     let sched = build_schedule_config(
-        iterations.0,
-        eps.0,
-        schedule,
-        step_scale.0,
-        max_mu.map(|v| v.0),
+        s.iterations.0,
+        s.eps.0,
+        s.schedule,
+        s.step_scale.0,
+        s.max_mu.map(|v| v.0),
     )?;
     let dog_cfg = DogVaradhanConfig::new()
-        .with_t1(t1.map(|v| v.0))
-        .with_t2(t2.map(|v| v.0))
-        .with_alpha(alpha.map(|v| v.0))
-        .with_beta_floor(beta_floor.map(|v| v.0))
-        .with_degree(degree.map(|v| v.0))
-        .with_n_landmarks(num_landmarks.0)
-        .with_min_degree(min_degree.0)
-        .with_jl_dim(jl_dim.0)
-        .with_eps_psd(eps_psd.0)
-        .with_degree_normalize(degree_normalize)
-        .with_p_exp(p_exp.0)
-        .with_t_coarse(t_coarse.0)
-        .with_seed(seed.0);
+        .with_t1(d.t1.map(|v| v.0))
+        .with_t2(d.t2.map(|v| v.0))
+        .with_alpha(d.alpha.map(|v| v.0))
+        .with_beta_floor(d.beta_floor.map(|v| v.0))
+        .with_degree(d.degree.map(|v| v.0))
+        .with_n_landmarks(d.num_landmarks.0)
+        .with_min_degree(d.min_degree.0)
+        .with_jl_dim(d.jl_dim.0)
+        .with_eps_psd(d.eps_psd.0)
+        .with_degree_normalize(d.degree_normalize)
+        .with_p_exp(d.p_exp.0)
+        .with_t_coarse(d.t_coarse.0)
+        .with_seed(s.seed.0);
     let barrier_cfg = SparseBarrierConfig::new()
-        .with_max_2hop_per_node(max_2hop_per_node.0)
-        .with_hinge_repulsion(hinge_repulsion)
-        .with_delta_rel(delta_rel.0)
-        .with_barrier_sym(barrier_sym.to_core())
-        .with_omega_1(omega_1.0)
-        .with_omega_2(omega_2.0)
-        .with_gamma_non2(gamma_non2.0)
-        .with_ht_repulsion(ht_repulsion)
-        .with_min_ratio(min_ratio.0)
-        .with_eps_dist(eps_dist.0)
-        .with_neg_per_node(neg_per_node.map(|v| v.0))
-        .with_num_pivots(num_pivots.0)
-        .with_core_pivots(core_pivots)
-        .with_degree_weight_beta(degree_weight_beta.0)
+        .with_max_2hop_per_node(b.max_2hop_per_node.0)
+        .with_hinge_repulsion(b.hinge_repulsion)
+        .with_delta_rel(b.delta_rel.0)
+        .with_barrier_sym(b.barrier_sym.to_core())
+        .with_omega_1(b.omega_1.0)
+        .with_omega_2(b.omega_2.0)
+        .with_gamma_non2(b.gamma_non2.0)
+        .with_ht_repulsion(b.ht_repulsion)
+        .with_min_ratio(b.min_ratio.0)
+        .with_eps_dist(b.eps_dist.0)
+        .with_neg_per_node(b.neg_per_node.map(|v| v.0))
+        .with_num_pivots(b.num_pivots.0)
+        .with_core_pivots(b.core_pivots)
+        .with_degree_weight_beta(b.degree_weight_beta.0)
         .with_schedule(sched)
-        .with_seed(seed.0);
+        .with_seed(s.seed.0);
     let g = graph.inner();
     let (inner, b_stats, d_stats) = py
-        .detach(|| match (target, dtype) {
+        .detach(|| match (s.target, s.dtype) {
             (PyTargetKind::Layout2d, ScalarDtype::F64) => {
                 SgdSolver::sparse_barrier_dog(&*g, &dog_cfg, &barrier_cfg)
                     .map(|(s, b, d)| (SgdInner::L2F64(s), b, d))

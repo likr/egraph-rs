@@ -11,8 +11,8 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
-    DualIterativeSolver, SolverAction, execute_solver_action, format_optional_usize,
-    vec_f64_to_f32_checked,
+    DualIterativeSolver, SolverAction, execute_solver_action, execute_validate_target,
+    format_optional_usize, vec_f64_to_f32_checked,
 };
 
 impl_dual_solver!(GTreeInner, GTreeOverlapRemoval);
@@ -136,6 +136,11 @@ impl PyGTreeOverlapRemoval {
             }
         };
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
@@ -364,6 +369,11 @@ impl PyForbidOverlapRemoval {
             }
         };
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

@@ -14,7 +14,9 @@ use crate::errors::{core_error_to_py, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
-use super::layout_dispatch::{DualTargetSolver, SolverAction, TargetLayout, execute_target_action};
+use super::layout_dispatch::{
+    DualTargetSolver, SolverAction, TargetLayout, check_target_space, execute_target_action,
+};
 
 enum ResolvedFrBackend {
     Euclid23(FrBackend),
@@ -319,6 +321,11 @@ impl PyFruchtermanReingoldSolver {
             inner,
             locked_manifold: None,
         })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, self.locked_manifold, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

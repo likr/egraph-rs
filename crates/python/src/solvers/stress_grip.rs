@@ -11,7 +11,7 @@ use crate::impl_dual_solver;
 use crate::layout_buffers::PyLayout2d;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction as DualSolverAction, execute_solver_action,
-    format_optional_usize,
+    execute_validate_target, format_optional_usize,
 };
 
 impl_dual_solver!(GripInner, GripSolver);
@@ -83,6 +83,11 @@ impl PyGripSolver {
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyLayout2d>) -> PyResult<()> {
+        execute_validate_target(&self.inner, py, layout)
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

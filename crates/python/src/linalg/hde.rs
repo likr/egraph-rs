@@ -13,6 +13,7 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
 use crate::layout3d::PyLayout3d;
+use crate::solver_common::format_optional_usize;
 
 /// Cooperative Harel-Koren High-Dimensional Embedding (`Hde`) layout generator.
 #[pyclass(name = "Hde", module = "egraph._core")]
@@ -160,6 +161,17 @@ impl PyHde {
                 "Hde does not support TargetKind.Manifold2d",
             )),
         }
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "Hde(num_nodes={}, target={}, dimensions={}, output_dims={}, dtype={})",
+            self.graph.num_nodes(),
+            self.target.repr_str(),
+            self.config.dimensions,
+            format_optional_usize(self.config.output_dims),
+            self.dtype.to_py().repr_str(),
+        )
     }
 }
 

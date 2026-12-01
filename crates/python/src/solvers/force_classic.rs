@@ -14,7 +14,8 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::solver_common::format_optional_usize;
 
 use super::layout_dispatch::{
-    DualTargetSolver, SolverAction, TargetLayout, execute_target_action, extract_target_layout,
+    DualTargetSolver, SolverAction, TargetLayout, check_target_space, execute_target_action,
+    extract_target_layout,
 };
 
 pub(super) enum ResolvedForceBackend {
@@ -305,6 +306,12 @@ impl PyLinLogSolver {
             })
             .map_err(core_error_to_py)?;
         Ok(Self { inner })
+    }
+
+    /// Validate that `layout` matches this solver's expected target space, dtype, node count, and finite-coordinate invariant.
+    #[pyo3(signature = (layout), text_signature = "($self, layout)")]
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_target_space(&self.inner, None, py, layout)
     }
 
     /// Execute one LinLog iteration in place on `layout`.

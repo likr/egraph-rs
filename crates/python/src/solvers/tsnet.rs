@@ -541,7 +541,7 @@ impl PyTsNetSolver {
     }
 
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]
-    fn validate_target(&mut self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
+    fn validate_target(&self, py: Python<'_>, layout: &Bound<'_, PyAny>) -> PyResult<()> {
         validate_target(self, py, layout)
     }
     #[pyo3(signature = (layout), text_signature = "($self, layout)")]

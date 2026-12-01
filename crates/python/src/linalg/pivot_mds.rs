@@ -14,6 +14,7 @@ use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, extract
 use crate::layout_buffers::PyLayout2d;
 use crate::layout_nd::PyLayoutNd;
 use crate::pivot_distance_extract::{PivotDistanceMatrix, extract_pivot_distances_2d};
+use crate::solver_common::format_optional_usize;
 
 /// Cooperative Pivot Multidimensional Scaling (`PivotMds`) layout generator.
 #[pyclass(name = "PivotMds", module = "egraph._core")]
@@ -200,6 +201,22 @@ impl PyPivotMds {
             self.target,
             self.dtype,
             self.config.clone(),
+        )
+    }
+
+    fn __repr__(&self) -> String {
+        let (source_kind, num_nodes) = match &self.source {
+            PivotSource::Graph(g) => ("graph", g.num_nodes()),
+            PivotSource::Distances { num_nodes, .. } => ("distances", *num_nodes),
+            PivotSource::PivotDistances { num_nodes, .. } => ("pivot_distances", *num_nodes),
+        };
+        format!(
+            "PivotMds(source={source_kind:?}, num_nodes={}, target={}, num_pivots={}, dims={}, dtype={})",
+            num_nodes,
+            self.target.repr_str(),
+            self.config.num_pivots,
+            format_optional_usize(self.config.dims),
+            self.dtype.to_py().repr_str(),
         )
     }
 }
