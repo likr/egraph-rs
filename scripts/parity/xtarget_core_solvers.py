@@ -100,6 +100,14 @@ def run_cross_target_core_solvers_parity(
             out[tag] = l_rn.coords(copy=True)
             out[f"{tag}_ffts"] = int(sv_rn.total_fft_2d_calls)
 
+        l_rn_def = eg.Layout2d.from_coords(c16)
+        sv_rn_def = eg.TsNetSolver.from_graph_row_normalized(
+            g16, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum
+        )
+        sv_rn_def.run(l_rn_def)
+        out["tsnet_rn_default"] = l_rn_def.coords(copy=True)
+        out["tsnet_rn_default_ffts"] = int(sv_rn_def.total_fft_2d_calls)
+
         sgd_map = {
             "sgd_full": eg.SgdSolver.full(g16, iterations=10, eps=0.01, schedule=eg.SgdScheduleKind.Exponential, step_scale=1.0, seed=42, dtype=dtype_enum),
             "sgd_dog": eg.SgdSolver.sparse_barrier_dog(g16, degree=15, num_landmarks=8, iterations=10, eps=0.01, seed=42, dtype=dtype_enum),
@@ -274,6 +282,12 @@ for (const [tag, w2Val, capVal, bk] of [
   solvers[`${tag}_ffts`] = res.solverRun.totalFft2dCalls;
   res.solverRun.free?.(); res.solverStep.free?.();
 }
+{
+  const res = runPairAndCheckStep(() => mod.TsNetSolver.fromGraphRowNormalized(g16, { stageIterations: [4, 4, 4], seed: 42 }), init16, 5);
+  solvers.tsnet_rn_default = res.coords;
+  solvers.tsnet_rn_default_ffts = res.solverRun.totalFft2dCalls;
+  res.solverRun.free?.(); res.solverStep.free?.();
+}
 
 const sgdSpecs = [
   ['sgd_full', () => mod.SgdSolver.full(g16, { iterations: 10, eps: 0.01, kind: mod.SgdScheduleKind.Exponential, stepScale: 1.0, seed: 42 })],
@@ -433,6 +447,7 @@ console.log(JSON.stringify({ solvers_available: true, solvers }));
         "tsnet_exact",
         "tsnet_rn_uncapped",
         "tsnet_rn_capped",
+        "tsnet_rn_default",
         "sgd_full",
         "sgd_dog",
         "sgd_rp",
@@ -453,7 +468,7 @@ console.log(JSON.stringify({ solvers_available: true, solvers }));
 
     for bk in ("fit_fft", "linear_fft", "barnes_hut", "exact"):
         assert py32[f"tsnet_{bk}_ffts"] == ws_sol[f"tsnet_{bk}_ffts"]
-    for tag in ("tsnet_rn_uncapped", "tsnet_rn_capped"):
+    for tag in ("tsnet_rn_uncapped", "tsnet_rn_capped", "tsnet_rn_default"):
         assert py32[f"{tag}_ffts"] == ws_sol[f"{tag}_ffts"]
     for sk in ("sgd_full", "sgd_dog", "sgd_rp", "sgd_omega", "sgd_stream", "sgd_hinges"):
         assert py32[f"{sk}_springs"] == ws_sol[f"{sk}_springs"]

@@ -130,6 +130,32 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
             assert ts_s.status == eg.SolverStatus.Completed
             assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True))
 
+        # TsNetSolver canonical presets (rn_tsnet, graph_tsne, l_tsnet)
+        for mk_preset in (
+            bind_call(eg.TsNetSolver.rn_tsnet, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
+            bind_call(eg.TsNetSolver.graph_tsne, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
+            bind_call(eg.TsNetSolver.l_tsnet, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4), seed=42, dtype=dtype_enum),
+        ):
+            pr_r = mk_preset()
+            pr_s = mk_preset()
+            assert pr_r.current_effective_lr > 0.0
+            lr = eg.Layout2d.from_coords(init_typed)
+            ls = eg.Layout2d.from_coords(init_typed)
+            assert pr_r.run(lr) == eg.SolverStatus.Completed
+            assert pr_r.current_effective_lr == 0.0
+            assert pr_s.run_steps(ls, 3) == eg.SolverStatus.Running
+            while not pr_s.is_finished:
+                pr_s.step(ls)
+            assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True))
+
+        for n_edge in (0, 1, 2):
+            g_edge = eg.Graph.from_edges(n_edge, [(0, 1)] if n_edge == 2 else [], directed=False, sanitize=True)
+            sv_edge = eg.TsNetSolver.l_tsnet(g_edge, stage_iterations=(2, 2), seed=42, dtype=dtype_enum)
+            l_edge = eg.Layout2d.init(n_edge, seed=7, dtype=dtype_enum)
+            expected_status = eg.SolverStatus.Converged if n_edge <= 1 else eg.SolverStatus.Completed
+            assert sv_edge.run(l_edge) == expected_status
+            assert sv_edge.is_finished and l_edge.is_all_finite()
+
         # SgdSolver variants
         sgd_builders: list[tuple[str, Callable[[], Any]]] = [
             ("full", bind_call(eg.SgdSolver.full, g16, iterations=10, seed=42, dtype=dtype_enum)),

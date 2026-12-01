@@ -45,10 +45,29 @@ def run_cross_target_embeddings_knn_probs_parity(
     assert capped_k2_py is not None
     row_probs_py = eg.graph_row_normalized_probabilities(g16)
     row_probs12_py = eg.graph_12hop_row_normalized_probabilities(g16, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, seed=42)
+    row_probs12_rw_py = eg.graph_12hop_row_normalized_probabilities(
+        g16, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, seed=42
+    )
+    assert list(row_probs12_py.indices()) == list(row_probs12_rw_py.indices())
+    assert list(row_probs12_py.values()) == list(row_probs12_rw_py.values())
     sampled_sns_strat_py = float(eg.sampled_scale_normalized_stress(g16, cmds_py, num_pivots=4, seed=42))
     sym_probs_py = eg.symmetrize_row_normalized(3, [0, 1, 2, 3], [1, 2, 0], [1.0, 1.0, 1.0])
     prio_py = eg.build_gumap_12hop_priority_csr(3, [0], [1], [1.0], [0, 1], [2, 2], [2.0, 2.0], tier2_margin=1.1)
     f1_py, f2_py, f3_py, floor_py = eg.apply_relative_distance_floor([1e-6, 1.0], [2.0], [4.0], eps_dist=1e-3, min_ratio=0.1)
+
+    labels16 = [0] * 8 + [1] * 8
+    mrep_py = eg.evaluate_metrics(
+        g16,
+        cmds_py,
+        [eg.MetricTarget.LayoutDegeneracy, eg.MetricTarget.ClusterAreaFaithfulness],
+        labels=labels16,
+    )
+    deg_det_py = mrep_py.layout_degeneracy_detail
+    car_py = mrep_py.cluster_area_report
+    assert deg_det_py is not None and car_py is not None
+    assert car_py.cluster_ids is None and car_py.counts is None
+    assert mrep_py["layout_degeneracy_detail"] == deg_det_py
+    assert mrep_py["cluster_area_report"].caf == car_py.caf
 
     spec_payload = {
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
@@ -73,6 +92,9 @@ const rerank = mod.buildRerankKnn(new Float64Array(spec.diff_coords), 16, spec.d
 const cappedKnn = mod.buildCapped12hopKnn(g16, 4, 42);
 const rowProbs = mod.graphRowNormalizedProbabilities(g16);
 const rowProbs12 = mod.graph12hopRowNormalizedProbabilities(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, seed: 42 });
+const rowProbs12Rw = mod.graph12hopRowNormalizedProbabilitiesWithOptions(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, seed: 42 });
+assert.deepEqual(Array.from(rowProbs12.indices()), Array.from(rowProbs12Rw.indices()));
+assert.deepEqual(Array.from(rowProbs12.values()), Array.from(rowProbs12Rw.values()));
 const sampledSnsStrat = mod.sampledScaleNormalizedStress(g16, cmds, { numPivots: 4, seed: 42 });
 const symProbs = mod.symmetrizeRowNormalized(3, new Uint32Array([0, 1, 2, 3]), new Uint32Array([1, 2, 0]), new Float64Array([1, 1, 1]));
 const prio = mod.buildGumap12hopPriorityCsr(3, new Uint32Array([0]), new Uint32Array([1]), new Float64Array([1]), new Uint32Array([0, 1]), new Uint32Array([2, 2]), new Float64Array([2, 2]), { tier2Margin: 1.1 });
@@ -80,6 +102,15 @@ const d1 = new Float64Array([1e-6, 1.0]);
 const d2 = new Float64Array([2.0]);
 const d3 = new Float64Array([4.0]);
 const floorVal = mod.applyRelativeDistanceFloor(d1, d2, d3, { epsDist: 1e-3, minRatio: 0.1 });
+const labels16 = new Uint32Array([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
+const mrep = mod.evaluateMetrics(g16, cmds, [mod.MetricTarget.LayoutDegeneracy, mod.MetricTarget.ClusterAreaFaithfulness], { labels: labels16 });
+const mrepRec = mrep.toRecord();
+const degDetHandle = mrep.layoutDegeneracyDetail;
+const carHandle = mrep.clusterAreaReport;
+assert.ok(degDetHandle && carHandle);
+assert.equal(carHandle.clusterIds(), undefined);
+assert.equal(carHandle.counts(), undefined);
+assert.equal(mrepRec.clusterAreaReport.uniqueLabels, undefined);
 
 const out = {
   cmdsCoords, robCoords, rdCoords, sampledSnsStrat,
@@ -93,8 +124,17 @@ const out = {
   symProbs: { indptr: Array.from(symProbs.indptr()), indices: Array.from(symProbs.indices()), values: Array.from(symProbs.values()) },
   prio: { indptr: Array.from(prio.indptr()), indices: Array.from(prio.indices()), dists: Array.from(prio.distances()) },
   floor: { d1: Array.from(d1), d2: Array.from(d2), d3: Array.from(d3), val: floorVal },
+  mrep: {
+    degScalar: mrep.layoutDegeneracy,
+    degDetail: degDetHandle.toRecord(),
+    degRec: mrepRec.layoutDegeneracyDetail,
+    cafScalar: mrep.clusterAreaFaithfulness,
+    car: carHandle.toRecord(),
+    carRec: mrepRec.clusterAreaReport,
+  },
 };
 
+carHandle.free?.(); degDetHandle.free?.(); mrep.free?.(); rowProbs12Rw.free?.();
 prio.free?.(); symProbs.free?.(); rowProbs12.free?.(); rowProbs.free?.();
 cappedKnn.free?.(); rerank.free?.(); repNd.free?.(); diffEmb.free?.(); resEmb.free?.();
 rd.free?.(); rob.free?.(); cmds.free?.(); g16.free?.();
@@ -154,6 +194,33 @@ console.log(JSON.stringify(out));
     check_close("apply_relative_distance_floor/d2", f2_py, ws["floor"]["d2"], 1e-12, is_f32=False)
     check_close("apply_relative_distance_floor/d3", f3_py, ws["floor"]["d3"], 1e-12, is_f32=False)
     check_close("apply_relative_distance_floor/val", [floor_py], [ws["floor"]["val"]], 1e-12, is_f32=False)
+
+    mr_ws = ws["mrep"]
+    check_close("MetricReport.layout_degeneracy_detail/scalar", [mrep_py.layout_degeneracy], [mr_ws["degScalar"]], 1e-12, is_f32=False)
+    for deg_src in (mr_ws["degDetail"], mr_ws["degRec"]):
+        assert deg_det_py.num_nodes == deg_src["numNodes"]
+        assert deg_det_py.num_edges == deg_src["numEdges"]
+        assert deg_det_py.zero_length_edges == deg_src["zeroLengthEdges"]
+        assert deg_det_py.is_bbox_degenerate == deg_src["isBboxDegenerate"]
+        check_close(
+            "MetricReport.layout_degeneracy_detail/ratios",
+            [deg_det_py.excess_duplicate_ratio, deg_det_py.near_collision_ratio, deg_det_py.duplicate_ratio_f32],
+            [deg_src["excessDuplicateRatio"], deg_src["nearCollisionRatio"], deg_src["duplicateRatioF32"]],
+            1e-12,
+            is_f32=False,
+        )
+    check_close("MetricReport.cluster_area_report/caf", [mrep_py.cluster_area_faithfulness], [mr_ws["cafScalar"]], 1e-12, is_f32=False)
+    for car_src in (mr_ws["car"], mr_ws["carRec"]):
+        assert car_py.g_eff == car_src["gEff"]
+        assert car_py.num_clusters == car_src["numClusters"]
+        assert car_py.num_nodes == car_src["numNodes"]
+        check_close(
+            "MetricReport.cluster_area_report/scalars",
+            [car_py.caf, car_py.purity_adj, car_py.prop_vis, car_py.res_combined, car_py.spatial_coherence, car_py.effective_boundary_r95],
+            [car_src["caf"], car_src["purityAdj"], car_src["propVis"], car_src["resCombined"], car_src["spatialCoherence"], car_src["effectiveBoundaryR95"]],
+            1e-12,
+            is_f32=False,
+        )
 
     return [{
         "case": "cross_target_embeddings_knn_probs_py_vs_wasm",
