@@ -174,19 +174,16 @@ impl TsNetRepulsion<Layout2d<f64>> for SpyLrAndNormHook {
 fn test_config_presets_accessors_and_rollback_setters() {
     let p2h = TsNetConfig::pure_2hop();
     assert!(p2h.lr_warmup_steps() == 0 && p2h.max_step_norm().is_none());
-    assert!(p2h.rn_w2().to_bits() == 0.5_f64.to_bits() && p2h.rn_max_2hop() == Some(32));
 
     let rn = TsNetConfig::rn_tsnet();
     assert!(rn.stages().len() == 3 && rn.learning_rate().is_none() && rn.jacobi_precondition());
     assert!(rn.learning_rate_divisor() == 3.0 && rn.momentum() == 0.8);
     assert!(rn.lr_warmup_steps() == 25 && rn.max_step_norm() == Some(2.0));
-    assert!(rn.rn_w2().to_bits() == 0.5_f64.to_bits() && rn.rn_max_2hop() == Some(32));
     assert!(rn.symmetrization() == SymmetrizationMode::StandardTsne && rn.seed() == 42);
     rn.validate().unwrap();
 
     let gt = TsNetConfig::graph_tsne();
     assert!(gt.lr_warmup_steps() == 25 && gt.max_step_norm() == Some(2.0));
-    assert!(gt.rn_w2().to_bits() == 0.0_f64.to_bits() && gt.rn_max_2hop() == Some(0));
     assert_eq!(gt.stages(), rn.stages());
     gt.validate().unwrap();
 
@@ -212,16 +209,6 @@ fn test_config_presets_accessors_and_rollback_setters() {
     assert_eq!(cfg.max_step_norm(), Some(3.5));
     cfg.set_max_step_norm(None).unwrap();
     assert_eq!(cfg.max_step_norm(), None);
-    for bad_w2 in [-0.1, f64::NAN, f64::INFINITY] {
-        assert!(cfg.set_rn_w2(bad_w2).is_err());
-        assert_eq!(cfg.rn_w2(), 0.5);
-    }
-    cfg.set_rn_w2(0.0).unwrap();
-    assert_eq!(cfg.rn_w2(), 0.0);
-    cfg.set_rn_max_2hop(None).unwrap();
-    assert_eq!(cfg.rn_max_2hop(), None);
-    cfg.set_rn_max_2hop(Some(16)).unwrap();
-    assert_eq!(cfg.rn_max_2hop(), Some(16));
 }
 
 #[test]
@@ -268,11 +255,11 @@ fn test_high_degree_hub_graph_stage1_span_bounded_under_rn_tsnet() {
 
     let unguarded = TsNetConfig::pure_2hop()
         .with_jacobi_precondition(false)
-        .with_rn_w2(0.0)
-        .with_rn_max_2hop(Some(0))
         .with_stages(make_stages(20, 0, 0, 0.0));
-    let mut s_bad = TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_with_backend(
+    let mut s_bad = TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_with_options_and_backend(
         &graph,
+        0.0,
+        Some(0),
         unguarded,
         FitFft::new(),
     )
@@ -484,14 +471,32 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
         SExact::graph_tsne(&grid, TsNetConfig::graph_tsne().with_stages(st.clone())).unwrap();
     let s_gt_ovr =
         SExact::graph_tsne(&grid, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
-    let s_rn = SExact::rn_tsnet(
+    let s_rn = SExact::rn_tsnet_with_options(
         &grid,
-        TsNetConfig::rn_tsnet()
-            .with_rn_w2(0.0)
-            .with_rn_max_2hop(Some(0))
-            .with_stages(st),
+        0.0,
+        Some(0),
+        TsNetConfig::rn_tsnet().with_stages(st.clone()),
     )
     .unwrap();
     assert_eq!(s_gt.probabilities_csr(), s_rn.probabilities_csr());
     assert_eq!(s_gt_ovr.probabilities_csr(), s_rn.probabilities_csr());
+
+    let s_rn_default =
+        SExact::rn_tsnet(&grid, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
+    let s_rn_explicit = SExact::rn_tsnet_with_options(
+        &grid,
+        0.5,
+        Some(32),
+        TsNetConfig::rn_tsnet().with_stages(st),
+    )
+    .unwrap();
+    assert_eq!(
+        s_rn_default.probabilities_csr(),
+        s_rn_explicit.probabilities_csr()
+    );
+    for bad_w2 in [-0.1, f64::NAN, f64::INFINITY] {
+        assert!(
+            SExact::rn_tsnet_with_options(&grid, bad_w2, None, TsNetConfig::rn_tsnet()).is_err()
+        );
+    }
 }

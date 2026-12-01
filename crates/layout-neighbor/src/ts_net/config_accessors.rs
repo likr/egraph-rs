@@ -118,18 +118,6 @@ impl TsNetConfig {
         self.max_step_norm
     }
 
-    /// Returns the 2-hop weight used by `TsNetSolver::rn_tsnet`.
-    #[inline]
-    pub fn rn_w2(&self) -> f64 {
-        self.rn_w2
-    }
-
-    /// Returns the per-node 2-hop cap used by `TsNetSolver::rn_tsnet`.
-    #[inline]
-    pub fn rn_max_2hop(&self) -> Option<usize> {
-        self.rn_max_2hop
-    }
-
     /// Returns the deterministic RNG seed.
     #[inline]
     pub fn seed(&self) -> u64 {
@@ -247,18 +235,6 @@ impl TsNetConfig {
     /// Sets the optional per-vertex step displacement norm ceiling `max_step_norm`.
     pub fn with_max_step_norm(mut self, max_step_norm: Option<f64>) -> Self {
         self.max_step_norm = max_step_norm;
-        self
-    }
-
-    /// Sets the 2-hop weight used by `TsNetSolver::rn_tsnet`.
-    pub fn with_rn_w2(mut self, rn_w2: f64) -> Self {
-        self.rn_w2 = rn_w2;
-        self
-    }
-
-    /// Sets the per-node 2-hop cap used by `TsNetSolver::rn_tsnet`.
-    pub fn with_rn_max_2hop(mut self, rn_max_2hop: Option<usize>) -> Self {
-        self.rn_max_2hop = rn_max_2hop;
         self
     }
 

@@ -11,11 +11,24 @@ where
     B: TsNetRepulsion<L> + Default,
 {
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the canonical `RN-tsNET`
-    /// row-normalized 1+2-hop pipeline (`config.rn_w2`, `config.rn_max_2hop`,
+    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(32)`,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`]) and `B::default()`.
     #[inline]
     pub fn rn_tsnet<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
         Self::rn_tsnet_with_backend(graph, config, B::default())
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`
+    /// row-normalized 1+2-hop pipeline with explicit `w2` and `max_2hop_per_node` overrides,
+    /// [`TwoHopSamplingMode::TwoStepRandomWalk`], and `B::default()`.
+    #[inline]
+    pub fn rn_tsnet_with_options<W>(
+        graph: &Graph<W>,
+        w2: f64,
+        max_2hop_per_node: Option<usize>,
+        config: TsNetConfig,
+    ) -> CoreResult<Self> {
+        Self::rn_tsnet_with_options_and_backend(graph, w2, max_2hop_per_node, config, B::default())
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using exact 1-hop row-normalized
@@ -40,18 +53,30 @@ where
     B: TsNetRepulsion<L>,
 {
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the canonical `RN-tsNET`
-    /// row-normalized 1+2-hop pipeline (`config.rn_w2`, `config.rn_max_2hop`,
+    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(32)`,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`]) and an explicit repulsion `backend`.
     pub fn rn_tsnet_with_backend<W>(
         graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
-        config.validate()?;
+        Self::rn_tsnet_with_options_and_backend(graph, 0.5, Some(32), config, backend)
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`
+    /// row-normalized 1+2-hop pipeline with explicit `w2` and `max_2hop_per_node` overrides,
+    /// [`TwoHopSamplingMode::TwoStepRandomWalk`], and an explicit repulsion `backend`.
+    pub fn rn_tsnet_with_options_and_backend<W>(
+        graph: &Graph<W>,
+        w2: f64,
+        max_2hop_per_node: Option<usize>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
         Self::from_graph_row_normalized_with_options_with_backend(
             graph,
-            config.rn_w2,
-            config.rn_max_2hop,
+            w2,
+            max_2hop_per_node,
             0.0,
             TwoHopSamplingMode::TwoStepRandomWalk,
             None,

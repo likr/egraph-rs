@@ -55,12 +55,6 @@ pub struct TsNetConfig {
     pub lr_warmup_steps: usize,
     /// Optional per-vertex step displacement norm ceiling `||v_i||_2 <= cap` (`None` disables).
     pub max_step_norm: Option<f64>,
-    /// Two-hop affinity weight used by row-normalized [`TsNetSolver::rn_tsnet`](super::TsNetSolver::rn_tsnet)
-    /// (`default: 0.5`).
-    pub rn_w2: f64,
-    /// Per-node 2-hop candidate cap used by [`TsNetSolver::rn_tsnet`](super::TsNetSolver::rn_tsnet)
-    /// (`None` = uncapped, `default: Some(32)`).
-    pub rn_max_2hop: Option<usize>,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -120,8 +114,6 @@ impl TsNetConfig {
             min_lambda_sum: 1e-12,
             lr_warmup_steps: 0,
             max_step_norm: None,
-            rn_w2: 0.5,
-            rn_max_2hop: Some(32),
             seed: 42,
         }
     }
@@ -137,7 +129,7 @@ impl TsNetConfig {
     /// Returns the canonical 1-hop row-normalized `graph t-SNE` ($w_2 = 0$) preset configuration
     /// with Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
     pub fn graph_tsne() -> Self {
-        Self::rn_tsnet().with_rn_w2(0.0).with_rn_max_2hop(Some(0))
+        Self::rn_tsnet()
     }
 
     /// Returns the classic two-stage `L-tsNET` preset configuration (two 500-iteration stages
@@ -324,12 +316,6 @@ impl TsNetConfig {
         {
             return Err(CoreError::invalid_input(format!(
                 "max_step_norm must be finite and > 0.0, got {cap}"
-            )));
-        }
-        if !self.rn_w2.is_finite() || self.rn_w2 < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "rn_w2 must be finite and >= 0.0, got {}",
-                self.rn_w2
             )));
         }
         Ok(())

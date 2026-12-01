@@ -225,28 +225,6 @@ impl TsNetConfig {
         Ok(self)
     }
 
-    /// Validates and updates `rn_w2`, rolling back on error.
-    pub fn set_rn_w2(&mut self, rn_w2: f64) -> CoreResult<&mut Self> {
-        let prev = self.rn_w2;
-        self.rn_w2 = rn_w2;
-        if let Err(err) = self.validate() {
-            self.rn_w2 = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and updates `rn_max_2hop`, rolling back on error.
-    pub fn set_rn_max_2hop(&mut self, rn_max_2hop: Option<usize>) -> CoreResult<&mut Self> {
-        let prev = self.rn_max_2hop;
-        self.rn_max_2hop = rn_max_2hop;
-        if let Err(err) = self.validate() {
-            self.rn_max_2hop = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
     /// Validates and updates `seed`, rolling back on error.
     pub fn set_seed(&mut self, seed: u64) -> CoreResult<&mut Self> {
         let prev = self.seed;

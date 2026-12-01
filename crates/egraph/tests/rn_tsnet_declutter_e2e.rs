@@ -195,8 +195,6 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     let (twin_graph, _) = make_planted_twin_hub_clique_graph();
     let n_twin = twin_graph.num_nodes();
     let gt_cfg = TsNetConfig::graph_tsne().with_seed(42);
-    assert_eq!(gt_cfg.rn_w2().to_bits(), 0.0_f64.to_bits());
-    assert_eq!(gt_cfg.rn_max_2hop(), Some(0));
 
     let mut gt_solver =
         TsNetSolver::<Layout2d<f64>>::graph_tsne(&twin_graph, gt_cfg).expect("graph_tsne init");
@@ -205,16 +203,14 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     // Undirected simple graph 1-hop affinities contain only direct edges (`2 * |E|`).
     assert_eq!(indices.len(), twin_graph.num_edges() * 2);
 
-    let rn_1hop_cfg = TsNetConfig::rn_tsnet()
-        .with_rn_w2(0.0)
-        .with_rn_max_2hop(Some(0))
-        .with_seed(42);
+    let rn_1hop_cfg = TsNetConfig::rn_tsnet().with_seed(42);
     let rn_1hop_solver =
-        TsNetSolver::<Layout2d<f64>>::rn_tsnet(&twin_graph, rn_1hop_cfg).expect("rn 1hop init");
+        TsNetSolver::<Layout2d<f64>>::rn_tsnet_with_options(&twin_graph, 0.0, Some(0), rn_1hop_cfg)
+            .expect("rn 1hop init");
     assert_eq!(
         (indptr, indices, p_vals),
         rn_1hop_solver.probabilities_csr(),
-        "graph_tsne must match rn_tsnet configured with w2=0 and max_2hop=Some(0)"
+        "graph_tsne must match rn_tsnet_with_options configured with w2=0 and max_2hop=Some(0)"
     );
 
     let rn_2hop_solver =
