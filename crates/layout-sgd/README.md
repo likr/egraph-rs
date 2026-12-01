@@ -2,7 +2,7 @@
 
 Single-threaded stochastic gradient descent stress and sparse barrier layout solvers for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-sgd` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.1`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::sgd::...;`).
+> **Recommended Entry Point**: `egraph-layout-sgd` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::sgd::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides cooperative `IterativeSolver` SGD layout optimizers across 2D, 3D, $N$-
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-sgd@6.0.0-rc.1
+cargo add egraph-layout-sgd@6.0.0-rc.2
 ```
 
 ## Links

@@ -22,6 +22,25 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
+## Upgrading from `v6.0.0-rc.1` to `v6.0.0-rc.2`
+
+1. **Rust `MetricConfig::with_baseline_config` Removal (Rust)**:
+   - Replace `MetricConfig::with_baseline_config(...)` with `MetricConfig::with_cluster_baselines(...)`.
+2. **Python `SgdSolver.omega` Keyword-Only Parameters (Python)**:
+   - `SgdSolver.omega(graph, embedding, *, k=30, min_dist=1e-3, ...)` now requires `k` and `min_dist` to be passed by keyword (`2` positional arguments only).
+   - All `32` Python `IterativeSolver` classes now uniformly expose `validate_target(layout)`.
+3. **WASM `TsNetSolver` Defaults, `TsNetOptions.stages`, and `dog*` Alias Removal (WASM/TS)**:
+   - `TsNetSolver.fromKnn` now defaults `uniformPerplexity = 15.0` and `TsNetSolver.fromGraphPartialBfs` defaults `k = 15, uniformPerplexity = 15.0` (matching Python and docs).
+   - Removed the 11 `dog*`-prefixed duplicate option aliases (`dogEpsSim`, `dogDegree`, etc.) in `GuMapOptions`, `IbUmapOptions`, and `SparseBarrierDogOptions`; use canonical unprefixed option names (`epsSim`, `degree`, etc.).
+   - `TsNetOptions.stages` is now typed in `index.d.ts`.
+4. **`np_num_samples` / `npNumSamples` / `--np-num-samples` & Fail-Fast `originalLayout` Guard (Python, WASM/TS, CLI)**:
+   - `evaluate_metrics` (`np_num_samples=None`), `evaluateMetrics` (`MetricConfigOptions.npNumSamples`), and `egraph metrics` (`--np-num-samples`) expose separate neighborhood-preservation sample budgets.
+   - Passing `original_layout` / `originalLayout` on `Layout3d`, `LayoutNd`, or `ManifoldLayout2d` now fails fast with `UnsupportedOperation` across Python, WASM/TS, and CLI.
+5. **Eades 2017 vs. Hong 2022 / Fang 2025 Proximity Naming & Compound Solvers (All Targets)**:
+   - Eades et al. (2017) `S_RNG`/`S_GG` functions use `relative_neighborhood_preservation`/`gabriel_graph_preservation` (WASM: `relativeNeighborhoodPreservation`/`gabrielGraphPreservation`), cleanly separated from Hong et al. (2022) `dGG`/`dRNG` (`degree_*_preservation`) and Fang et al. (2025) `dcGG`/`dcRNG` (`degree_constrained_*_preservation`), alongside new `CoseSolver` / `FcoseSolver` / `FcoseDraftGenerator` compound layout APIs and `TsNetSolver` presets (`pure_2hop`, `rn_tsnet`, `graph_tsne`, `l_tsnet`).
+
+---
+
 ## Upgrading from `v6.0.0-beta.5` to `v6.0.0-rc.1`
 
 1. **Privatized Stateful Config Fields (Rust)**:

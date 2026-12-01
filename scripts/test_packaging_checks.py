@@ -290,6 +290,7 @@ class PackagingChecksTests(unittest.TestCase):
             ("6.0.0-alpha.9", "6.0.0-alpha.9", ["Development Status :: 3 - Alpha"]),
             ("6.0.0-beta.5", "6.0.0-beta.5", ["Development Status :: 4 - Beta"]),
             ("6.0.0-rc.1", "6.0.0-rc.1", ["Development Status :: 4 - Beta"]),
+            ("6.0.0-rc.2", "6.0.0-rc.2", ["Development Status :: 4 - Beta"]),
             ("6.0.0", "6.0.0", ["Development Status :: 5 - Production/Stable"]),
         ]
         for ws_ver, pin, cls in valid_cases:
@@ -311,6 +312,9 @@ class PackagingChecksTests(unittest.TestCase):
             ("6.0.0-rc.1", ["Development Status :: 3 - Alpha"]),
             ("6.0.0-rc.1", ["Development Status :: 5 - Production/Stable"]),
             ("6.0.0-rc.1", []),
+            ("6.0.0-rc.2", ["Development Status :: 3 - Alpha"]),
+            ("6.0.0-rc.2", ["Development Status :: 5 - Production/Stable"]),
+            ("6.0.0-rc.2", []),
             ("6.0.0", ["Development Status :: 4 - Beta"]),
             ("6.0.0", ["Development Status :: 4 - Beta", "Development Status :: 5 - Production/Stable"]),
             ("6.0.0", ["Development Status :: 3 - Alpha"]),

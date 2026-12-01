@@ -5,6 +5,41 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-rc.2] - 2026-12-01
+
+### Added
+
+- **Unbiased 2-Hop Neighborhood Sampling & Paired-Real `f32` FFT (`egraph-neighborhood`, `egraph-spatial-fft`)**:
+  - Eliminated vertex-ID ordering bias and zero-bounce waste in capped 2-hop extraction (`egraph-neighborhood`).
+  - Added a paired-real `f32` FFT path in `FitField2d<f32>` (`egraph-spatial-fft`), accelerating single-precision field repulsion.
+- **`TsNetConfig` Safety Valves & Canonical Presets (`egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Added `lr_warmup_steps`, `max_step_norm`, and `current_effective_lr` safety controls alongside canonical presets `pure_2hop`, `rn_tsnet`, `graph_tsne`, and `l_tsnet` (plus WASM `lambdaRStage2`, CLI `--method rn-tsnet` / `graph-tsne` / `l-tsnet`, and typed `TsNetOptions.stages` in TypeScript `.d.ts`).
+- **Compound Force Solvers (`CoSE` / `fCoSE`) & Degree-Shape Proximity Metrics (`dGG`/`dRNG`/`dcGG`/`dcRNG`)**:
+  - Added Doğrusöz et al. (2009) `CoseSolver` and Balcı & Doğrusöz (2022) `FcoseDraftGenerator` + `FcoseSolver` (`CompoundHierarchy`, `CompoundNodeBounds`, `CompoundRect`, `FcoseConstraints`, `FcoseQuality`, `CoseRepulsionBackend`) across `egraph-layout-composite`, `egraph-rs`, Python, WASM/TS, and CLI.
+  - Added Hong et al. (2022) `dGG`/`dRNG` (`degree_gabriel_graph_preservation`, `degree_relative_neighborhood_preservation`) and Fang et al. (2025) `dcGG`/`dcRNG` (`degree_constrained_gabriel_graph_preservation`, `degree_constrained_relative_neighborhood_preservation`) across `egraph-metrics-geometry`, `egraph-metrics`, Python, WASM/TS, and CLI.
+- **Detailed `MetricReport` Diagnostics & Separate NP Sampling Budget**:
+  - Exposed `layout_degeneracy_detail` and `cluster_area_report` (`ClusterAreaReport`) on `MetricReport` across Rust, Python, WASM/TS, and CLI detailed JSON output.
+  - Added `np_num_samples` (`evaluate_metrics` in Python), `npNumSamples` (`MetricConfigOptions` in WASM/TS), and `--np-num-samples` (`egraph metrics` in CLI) matching `MetricConfig::np_num_samples`.
+- **Python `IterativeSolver.validate_target` & Generator `__repr__`**:
+  - Exposed `validate_target(layout)` uniformly across all 32 Python `IterativeSolver` classes and the `IterativeSolver` `Protocol`, and implemented `__repr__` on `Hde`, `ClassicalMds`, `PivotMds`, `RdMds`, and `KorenSpectral`.
+
+### Changed
+
+- **Pre-GA Cross-Target API Alignment & Cleanup**:
+  - Unified `TwoHopSamplingMode::default()` to `TwoStepRandomWalk`, removed dead `rn_w2`/`rn_max_2hop` fields from `TsNetConfig`, and standardized `CoseConfig`/`FcoseConfig` `seed = 42` and `CompoundNodeBounds` defaults across Rust, Python, and WASM/TS.
+  - Aligned Eades et al. (2017) `S_RNG`/`S_GG` function names (`relative_neighborhood_preservation` / `gabriel_graph_preservation`, `relativeNeighborhoodPreservation` / `gabrielGraphPreservation`) cleanly distinct from Hong et al. (2022) `dGG`/`dRNG` and Fang et al. (2025) `dcGG`/`dcRNG`, and removed legacy CLI aliases and flat duplicate `MetricReport` fields.
+  - Removed duplicate `MetricConfig::with_baseline_config` in `egraph-metrics`, standardizing all callers on `MetricConfig::with_cluster_baselines`.
+  - Aligned WASM `TsNetSolver.fromKnn` (`uniformPerplexity = 15.0`) and `TsNetSolver.fromGraphPartialBfs` (`k = 15`, `uniformPerplexity = 15.0`) defaults with Python and documentation, and removed the 11 duplicate `dog*`-prefixed WASM option aliases (`dogEpsSim`, etc.).
+  - Moved `k` and `min_dist` after `*` (keyword-only) in Python `SgdSolver.omega(graph, embedding, *, k=30, min_dist=0.001, ...)`.
+  - Hardened `evaluate_metrics` (Python) and `evaluateMetrics` (WASM/TS) to fail fast with `UnsupportedOperation` when `original_layout` / `originalLayout` is passed on non-2D layouts (`Layout3d`, `LayoutNd`, `ManifoldLayout2d`), and `InvalidInput` on `Layout2d` if `originalLayout` is not a `Layout2d` instance.
+  - Clarified 3D layout/metrics support (`2D, 3D, N-D, or manifold`) in `egraph-cli` help text.
+
+### Fixed
+
+- **Cumulative `TwinDeclutterer` Telemetry & `tsNET` Preset Edge Cases**:
+  - Preserved cumulative moved node counts across `TwinDeclutterer` passes (`egraph-layout-constraints`).
+  - Fixed Python `TsNetSolver.rn_tsnet(..., rn_max_2hop=None)` to request uncapped 2-hop sampling and preserved the 2-stage schedule in WASM `TsNetSolver.lTsnet`.
+
 ## [6.0.0-rc.1] - 2026-11-30
 
 ### Added

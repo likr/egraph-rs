@@ -2,7 +2,7 @@
 
 Unified, strictly single-threaded pure-Rust graph drawing and layout facade crate.
 
-> **Package vs. Library Name**: Install from crates.io as **`egraph-rs`** (`Cargo.toml`: `egraph-rs = "=6.0.0-rc.1"`) and import in Rust code as **`use egraph::prelude::*;`**.
+> **Package vs. Library Name**: Install from crates.io as **`egraph-rs`** (`Cargo.toml`: `egraph-rs = "=6.0.0-rc.2"`) and import in Rust code as **`use egraph::prelude::*;`**.
 
 ## Quick Start
 
@@ -10,7 +10,7 @@ Add `egraph-rs` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-egraph-rs = "=6.0.0-rc.1"
+egraph-rs = "=6.0.0-rc.2"
 ```
 
 Then construct a zero-copy `Graph`, initialize with `PivotMds`, run a cooperative `IterativeSolver`, and evaluate selective layout metrics:
