@@ -168,6 +168,33 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         self.assertAlmostEqual(float(np.sum(p12_cap.values())), 12.0 / 13.0, places=12)
         p12_star = eg.graph_12hop_row_normalized_probabilities(g_star, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, seed=42)
         self.assertAlmostEqual(float(np.sum(p12_star.values())), 1.0, places=12)
+
+        # Default sampling mode alignment: row-normalized probabilities default to TwoStepRandomWalk,
+        # while extract_sparse_1hop_2hop_pairs preserves DegreeOrderedHubSuppressed default.
+        g_hub = eg.Graph.from_edges(
+            24,
+            [(0, i) for i in range(1, 13)] + [(i, i + 12) for i in range(1, 12)],
+            directed=False,
+            sanitize=True,
+        )
+        p12_def = eg.graph_12hop_row_normalized_probabilities(g_hub, w2=0.5, max_2hop_per_node=3, seed=42)
+        p12_rw = eg.graph_12hop_row_normalized_probabilities(
+            g_hub,
+            w2=0.5,
+            max_2hop_per_node=3,
+            mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
+            seed=42,
+        )
+        np.testing.assert_array_equal(p12_def.indptr(), p12_rw.indptr())
+        np.testing.assert_array_equal(p12_def.indices(), p12_rw.indices())
+        np.testing.assert_array_equal(p12_def.values(), p12_rw.values())
+
+        sp_def = eg.extract_sparse_1hop_2hop_pairs(g_hub, max_2hop_per_node=3, seed=42)
+        sp_deg = eg.extract_sparse_1hop_2hop_pairs(
+            g_hub, max_2hop_per_node=3, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed, seed=42
+        )
+        np.testing.assert_array_equal(sp_def.u2(), sp_deg.u2())
+        np.testing.assert_array_equal(sp_def.v2(), sp_deg.v2())
         p12_extreme = eg.graph_12hop_row_normalized_probabilities(g, w2=0.5, max_2hop_per_node=4, degree_beta=200.0, seed=42)
         self.assertTrue(np.all(np.isfinite(p12_extreme.values())))
         self.assert_no_panic_raises(

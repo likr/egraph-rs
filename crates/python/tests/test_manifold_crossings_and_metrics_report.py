@@ -180,6 +180,28 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertIsNotNone(rep.nor_oo_nni)
         self.assertIsNone(rep.geodesic_distortion)
 
+        # Detailed MetricReport sub-reports (layout_degeneracy_detail & cluster_area_report)
+        deg_detail = rep.layout_degeneracy_detail
+        assert deg_detail is not None
+        self.assertIsInstance(deg_detail, eg.LayoutDegeneracy)
+        self.assertEqual(deg_detail, eg.layout_degeneracy(g, l2_adj))
+        self.assertEqual(rep["layout_degeneracy_detail"], deg_detail)
+        self.assertIn("layout_degeneracy_detail", rep)
+
+        caf_report = rep.cluster_area_report
+        assert caf_report is not None
+        self.assertIsInstance(caf_report, eg.ClusterAreaReport)
+        assert rep.cluster_area_faithfulness is not None
+        self.assertAlmostEqual(caf_report.caf, rep.cluster_area_faithfulness, places=12)
+        self.assertEqual(caf_report.num_clusters, 2)
+        self.assertEqual(caf_report.num_nodes, 8)
+        self.assertIsNone(caf_report.cluster_ids)
+        self.assertIn("cluster_area_report", rep)
+        self.assertIs(rep["cluster_area_report"].num_nodes, 8)
+        rep_dict = rep.to_dict()
+        self.assertEqual(rep_dict["layout_degeneracy_detail"], deg_detail)
+        self.assertAlmostEqual(rep_dict["cluster_area_report"].caf, caf_report.caf, places=12)
+
         rep_m = eg.evaluate_metrics(
             g,
             m_tor,
@@ -192,6 +214,8 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertIsNotNone(rep_m.geodesic_distortion)
         self.assertIsNotNone(rep_m.torus_crossing_number)
         self.assertIsNotNone(rep_m.crossing_edges_torus)
+        self.assertIsNone(rep_m.layout_degeneracy_detail)
+        self.assertIsNone(rep_m.cluster_area_report)
         self.assertAlmostEqual(rep_m["geodesic_distortion"], eg.geodesic_distortion(g, m_tor), places=12)
 
         # Standalone details & N-D / Manifold metrics

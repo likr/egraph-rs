@@ -5,8 +5,10 @@ use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
+use super::cluster_eval_types::PyClusterAreaReport;
 use super::nd_manifold_helpers::{crossing_pairs_to_py_dicts, torus_crossings_to_py_dicts};
 use super::report_fields::{CANONICAL_KEYS, is_field_present, lookup_field};
+use super::result_types::PyLayoutDegeneracy;
 
 /// Typed selective metric evaluation report returned by `evaluate_metrics`.
 ///
@@ -124,6 +126,13 @@ impl PyMetricReport {
         self.inner.layout_degeneracy
     }
     #[getter]
+    fn layout_degeneracy_detail(&self) -> Option<PyLayoutDegeneracy> {
+        self.inner
+            .layout_degeneracy_detail
+            .clone()
+            .map(|inner| PyLayoutDegeneracy { inner })
+    }
+    #[getter]
     fn ideal_edge_lengths(&self) -> Option<f64> {
         self.inner.ideal_edge_lengths
     }
@@ -142,6 +151,13 @@ impl PyMetricReport {
     #[getter]
     fn cluster_area_faithfulness(&self) -> Option<f64> {
         self.inner.cluster_area_faithfulness
+    }
+    #[getter]
+    fn cluster_area_report(&self) -> Option<PyClusterAreaReport> {
+        self.inner
+            .cluster_area_report
+            .clone()
+            .map(PyClusterAreaReport::from_report)
     }
     #[getter]
     fn landmark_stratified_rta(&self) -> Option<f64> {

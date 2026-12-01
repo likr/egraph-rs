@@ -50,6 +50,8 @@ mod t_fdp_builders;
 mod target_layout;
 #[macro_use]
 mod tsnet_builders;
+#[macro_use]
+mod tsnet_presets;
 mod tsnet;
 mod tsnet_config;
 mod tsnet_conformal;

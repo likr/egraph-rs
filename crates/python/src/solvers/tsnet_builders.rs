@@ -38,25 +38,30 @@ macro_rules! tsnet_backend_opts {
 }
 
 macro_rules! tsnet_stage_opts {
-    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $lws:expr, $msn:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
-            exaggeration: $ex.0,
-            lambda_c_stage1: $lc1.0,
-            lambda_c_stage2: $lc2.0,
-            lambda_c_stage3: $lc3.0,
-            lambda_r_stage3: $lr3.0,
+            exaggeration: Some($ex.0),
+            lambda_c_stage1: Some($lc1.0),
+            lambda_c_stage2: Some($lc2.0),
+            lambda_r_stage2: None,
+            lambda_c_stage3: Some($lc3.0),
+            lambda_r_stage3: Some($lr3.0),
             learning_rate: $lr.map(|v| v.0),
-            learning_rate_divisor: $lrd.0,
-            jacobi_precondition: $jp,
-            momentum: $mom.0,
-            epsilon_r: $eps.0,
+            learning_rate_divisor: Some($lrd.0),
+            jacobi_precondition: Some($jp),
+            momentum: Some($mom.0),
+            epsilon_r: Some($eps.0),
             theta: $th.0,
             intervals: $iv.0,
-            interpolation_order: $ord.unwrap_or(InterpolationOrderArg(3)).0,
+            interpolation_order: $ord.map(|v| v.0),
             min_grid_dim: $ming.0,
             max_grid_dim: $maxg.0,
-            min_lambda_sum: $mls.0,
+            min_lambda_sum: Some($mls.0),
+            lr_warmup_steps: $lws.map(|v| v.0),
+            max_step_norm: $msn.map(|v| v.0),
+            rn_w2: None,
+            rn_max_2hop: None,
             backend_opts: $bo,
             seed: $seed.0,
         }
@@ -69,24 +74,29 @@ macro_rules! tsnet_call {
     };
 }
 
-pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize; 3]> {
+pub(super) fn parse_stage_iterations_len(
+    obj: &Bound<'_, PyAny>,
+    expected_len: usize,
+) -> PyResult<Vec<usize>> {
     if is_non_sequence_container(obj) {
-        return Err(PyTypeError::new_err(
-            "stage_iterations must be a sequence of 3 positive integers",
-        ));
+        return Err(PyTypeError::new_err(format!(
+            "stage_iterations must be a sequence of {expected_len} positive integers"
+        )));
     }
     if let Ok(arr) = obj.cast::<PyUntypedArray>()
         && arr.ndim() != 1
     {
         return Err(dimension_mismatch_err(format!(
-            "stage_iterations must be a 1D sequence of 3 positive integers, got {}D",
+            "stage_iterations must be a 1D sequence of {expected_len} positive integers, got {}D",
             arr.ndim()
         )));
     }
     let iter = obj.try_iter().map_err(|_| {
-        PyTypeError::new_err("stage_iterations must be a sequence of 3 positive integers")
+        PyTypeError::new_err(format!(
+            "stage_iterations must be a sequence of {expected_len} positive integers"
+        ))
     })?;
-    let mut vals = Vec::with_capacity(3);
+    let mut vals = Vec::with_capacity(expected_len);
     for item_res in iter {
         let item = item_res?;
         let val = extract_non_negative_usize(&item, "stage_iterations entry")?;
@@ -97,13 +107,13 @@ pub(super) fn parse_stage_iterations(obj: &Bound<'_, PyAny>) -> PyResult<[usize;
         }
         vals.push(val);
     }
-    if vals.len() != 3 {
+    if vals.len() != expected_len {
         return Err(dimension_mismatch_err(format!(
-            "stage_iterations must have length 3, got {}",
+            "stage_iterations must have length {expected_len}, got {}",
             vals.len()
         )));
     }
-    Ok([vals[0], vals[1], vals[2]])
+    Ok(vals)
 }
 
 macro_rules! dispatch_tsnet_ctor {
@@ -165,15 +175,16 @@ pub(super) fn build_pure_2hop(
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::pure_2hop(),
         target,
         backend,
-        perplexity_c.0,
-        min_perplexity.0,
-        max_perplexity.0,
-        power.0,
-        sigma_iters.0,
-        sigma_tolerance.0,
-        row_normalize,
+        Some(perplexity_c.0),
+        Some(min_perplexity.0),
+        Some(max_perplexity.0),
+        Some(power.0),
+        Some(sigma_iters.0),
+        Some(sigma_tolerance.0),
+        Some(row_normalize),
         opts,
     )?;
     let g = graph.inner();
@@ -198,17 +209,17 @@ pub(super) fn build_from_knn(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::default(),
         target,
         backend,
-        def.perplexity_c,
-        def.min_perplexity,
-        def.max_perplexity,
-        power.0,
-        sigma_iters.0,
-        sigma_tolerance.0,
-        row_normalize,
+        None,
+        None,
+        None,
+        Some(power.0),
+        Some(sigma_iters.0),
+        Some(sigma_tolerance.0),
+        Some(row_normalize),
         opts,
     )?;
     let knn_ref = knn.inner();
@@ -231,17 +242,17 @@ pub(super) fn build_from_probabilities(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::default(),
         target,
         backend,
-        def.perplexity_c,
-        def.min_perplexity,
-        def.max_perplexity,
-        def.power,
-        def.sigma_iters,
-        def.sigma_tolerance,
-        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(false),
         opts,
     )?;
     let probs_owned = probs.inner().clone();
@@ -270,10 +281,12 @@ pub(super) fn build_from_probabilities_with_stages(
     epsilon_r: StrictF64,
     theta: StrictF64,
     intervals: StrictUsize,
-    interpolation_order: usize,
+    interpolation_order: Option<usize>,
     min_grid_dim: StrictUsize,
     max_grid_dim: StrictUsize,
     min_lambda_sum: StrictF64,
+    lr_warmup_steps: Option<StrictUsize>,
+    max_step_norm: Option<StrictF64>,
     backend_opts: TsNetBackendOpts,
     seed: StrictU64,
     dtype: ScalarDtype,
@@ -299,38 +312,43 @@ pub(super) fn build_from_probabilities_with_stages(
         _ => None,
     };
     let anchor_opt = metric_anchor.map(|a| a.inner.clone());
-    let def = TsNetConfig::default();
     let opts = TsNetStageOpts {
         stage_iterations: None,
-        exaggeration: def.stages[0].exaggeration,
-        lambda_c_stage1: def.stages[0].lambda_c,
-        lambda_c_stage2: def.stages[1].lambda_c,
-        lambda_c_stage3: def.stages[2].lambda_c,
-        lambda_r_stage3: def.stages[2].lambda_r,
+        exaggeration: None,
+        lambda_c_stage1: None,
+        lambda_c_stage2: None,
+        lambda_r_stage2: None,
+        lambda_c_stage3: None,
+        lambda_r_stage3: None,
         learning_rate: learning_rate.map(|v| v.0),
-        learning_rate_divisor: learning_rate_divisor.0,
-        jacobi_precondition,
-        momentum: momentum.0,
-        epsilon_r: epsilon_r.0,
+        learning_rate_divisor: Some(learning_rate_divisor.0),
+        jacobi_precondition: Some(jacobi_precondition),
+        momentum: Some(momentum.0),
+        epsilon_r: Some(epsilon_r.0),
         theta: theta.0,
         intervals: intervals.0,
         interpolation_order,
         min_grid_dim: min_grid_dim.0,
         max_grid_dim: max_grid_dim.0,
-        min_lambda_sum: min_lambda_sum.0,
+        min_lambda_sum: Some(min_lambda_sum.0),
+        lr_warmup_steps: lr_warmup_steps.map(|v| v.0),
+        max_step_norm: max_step_norm.map(|v| v.0),
+        rn_w2: None,
+        rn_max_2hop: None,
         backend_opts,
         seed: seed.0,
     };
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::default(),
         target,
         backend,
-        def.perplexity_c,
-        def.min_perplexity,
-        def.max_perplexity,
-        def.power,
-        def.sigma_iters,
-        def.sigma_tolerance,
-        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(false),
         opts,
     )?;
     let mut cfg = cfg
@@ -369,17 +387,17 @@ pub(super) fn build_from_graph_partial_bfs(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::default(),
         target,
         backend,
-        def.perplexity_c,
-        def.min_perplexity,
-        def.max_perplexity,
-        power.0,
-        sigma_iters.0,
-        sigma_tolerance.0,
-        row_normalize,
+        None,
+        None,
+        None,
+        Some(power.0),
+        Some(sigma_iters.0),
+        Some(sigma_tolerance.0),
+        Some(row_normalize),
         opts,
     )?;
     let g = graph.inner();
@@ -404,17 +422,17 @@ pub(super) fn build_from_graph_row_normalized(
     opts: TsNetStageOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    let def = TsNetConfig::default();
     let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::default(),
         target,
         backend,
-        def.perplexity_c,
-        def.min_perplexity,
-        def.max_perplexity,
-        def.power,
-        def.sigma_iters,
-        def.sigma_tolerance,
-        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(false),
         opts,
     )?;
     let g = graph.inner();

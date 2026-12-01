@@ -1,0 +1,130 @@
+//! Preset constructor builders for `TsNetSolver` (`rn_tsnet`, `graph_tsne`, `l_tsnet`).
+
+use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
+use egraph::layout::{TsNetConfig, TsNetSolver};
+use pyo3::prelude::*;
+
+use crate::csr_graph::PyGraph;
+use crate::enums::{PyTargetKind, PyTsNetBackend};
+use crate::errors::core_error_to_py;
+use crate::ffi_convert::ScalarDtype;
+
+use super::tsnet::PyTsNetSolver;
+use super::tsnet_config::{
+    ResolvedTsNetBackend, TsNetInner, TsNetStageOpts, build_tsnet_config_and_backend,
+};
+
+macro_rules! tsnet_preset_opts {
+    ($si:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $lrd:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $mls:expr, $lws:expr, $msn:expr, $rw2:expr, $rm2:expr, $bo:expr, $seed:expr) => {
+        super::tsnet_config::TsNetStageOpts {
+            stage_iterations: $si,
+            exaggeration: $ex.map(|v| v.0),
+            lambda_c_stage1: $lc1.map(|v| v.0),
+            lambda_c_stage2: $lc2.map(|v| v.0),
+            lambda_r_stage2: $lr2.map(|v| v.0),
+            lambda_c_stage3: $lc3.map(|v| v.0),
+            lambda_r_stage3: $lr3.map(|v| v.0),
+            learning_rate: $lr.map(|v| v.0),
+            learning_rate_divisor: $lrd.map(|v| v.0),
+            jacobi_precondition: $jp,
+            momentum: $mom.map(|v| v.0),
+            epsilon_r: $eps.map(|v| v.0),
+            theta: $th.0,
+            intervals: $iv.0,
+            interpolation_order: $ord.map(|v| v.0),
+            min_grid_dim: $ming.0,
+            max_grid_dim: $maxg.0,
+            min_lambda_sum: $mls.map(|v| v.0),
+            lr_warmup_steps: $lws.map(|v| v.0),
+            max_step_norm: $msn.map(|v| v.0),
+            rn_w2: $rw2.map(|v| v.0),
+            rn_max_2hop: $rm2.map(|v| v.0),
+            backend_opts: $bo,
+            seed: $seed.0,
+        }
+    };
+}
+
+pub(super) fn build_rn_tsnet(
+    py: Python<'_>,
+    graph: &PyGraph,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
+    opts: TsNetStageOpts<'_, '_>,
+    dtype: ScalarDtype,
+) -> PyResult<PyTsNetSolver> {
+    let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::rn_tsnet(),
+        target,
+        backend,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        opts,
+    )?;
+    let g = graph.inner();
+    let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
+        S::rn_tsnet_with_backend(&*g, cfg, b)
+    })?;
+    Ok(PyTsNetSolver::from_inner(inner))
+}
+
+pub(super) fn build_graph_tsne(
+    py: Python<'_>,
+    graph: &PyGraph,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
+    opts: TsNetStageOpts<'_, '_>,
+    dtype: ScalarDtype,
+) -> PyResult<PyTsNetSolver> {
+    let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::graph_tsne(),
+        target,
+        backend,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        opts,
+    )?;
+    let g = graph.inner();
+    let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
+        S::graph_tsne_with_backend(&*g, cfg, b)
+    })?;
+    Ok(PyTsNetSolver::from_inner(inner))
+}
+
+pub(super) fn build_l_tsnet(
+    py: Python<'_>,
+    graph: &PyGraph,
+    target: PyTargetKind,
+    backend: PyTsNetBackend,
+    opts: TsNetStageOpts<'_, '_>,
+    dtype: ScalarDtype,
+) -> PyResult<PyTsNetSolver> {
+    let (cfg, resolved) = build_tsnet_config_and_backend(
+        TsNetConfig::l_tsnet(),
+        target,
+        backend,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        opts,
+    )?;
+    let g = graph.inner();
+    let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
+        S::l_tsnet_with_backend(&*g, cfg, b)
+    })?;
+    Ok(PyTsNetSolver::from_inner(inner))
+}

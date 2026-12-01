@@ -7,7 +7,6 @@ use egraph::core::{
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
 use egraph::layout::{
     Auto2d, Auto3d, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetSolver,
-    TsNetStage,
 };
 use egraph::neighborhood::SymmetrizationMode;
 use egraph::spatial::{IbFftConfig, InterpolationOrder};
@@ -19,7 +18,7 @@ use crate::ffi_convert::ScalarDtype;
 
 use super::fit_field_stats::PyFitFieldStats;
 use super::layout_dispatch::{DualTargetSolver, TargetLayout};
-use super::tsnet_builders::parse_stage_iterations;
+use super::tsnet_builders::parse_stage_iterations_len;
 
 pub(super) enum ResolvedTsNetBackend {
     L2(TsNetBackend2d),
@@ -291,6 +290,18 @@ impl TsNetInner {
             Self::M2F32(s) => s.current_stage_lr(),
         }
     }
+    pub(super) fn current_effective_lr(&self) -> f64 {
+        match self {
+            Self::L2F64(s) => s.current_effective_lr(),
+            Self::L2F32(s) => s.current_effective_lr(),
+            Self::L3F64(s) => s.current_effective_lr(),
+            Self::L3F32(s) => s.current_effective_lr(),
+            Self::NdF64(s) => s.current_effective_lr(),
+            Self::NdF32(s) => s.current_effective_lr(),
+            Self::M2F64(s) => s.current_effective_lr(),
+            Self::M2F32(s) => s.current_effective_lr(),
+        }
+    }
     pub(super) fn resolved_backend(&self) -> PyTsNetBackend {
         let n = self.num_nodes();
         match self {
@@ -362,41 +373,49 @@ impl TsNetInner {
 
 pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) stage_iterations: Option<&'a Bound<'py, PyAny>>,
-    pub(super) exaggeration: f64,
-    pub(super) lambda_c_stage1: f64,
-    pub(super) lambda_c_stage2: f64,
-    pub(super) lambda_c_stage3: f64,
-    pub(super) lambda_r_stage3: f64,
+    pub(super) exaggeration: Option<f64>,
+    pub(super) lambda_c_stage1: Option<f64>,
+    pub(super) lambda_c_stage2: Option<f64>,
+    pub(super) lambda_r_stage2: Option<f64>,
+    pub(super) lambda_c_stage3: Option<f64>,
+    pub(super) lambda_r_stage3: Option<f64>,
     pub(super) learning_rate: Option<f64>,
-    pub(super) learning_rate_divisor: f64,
-    pub(super) jacobi_precondition: bool,
-    pub(super) momentum: f64,
-    pub(super) epsilon_r: f64,
+    pub(super) learning_rate_divisor: Option<f64>,
+    pub(super) jacobi_precondition: Option<bool>,
+    pub(super) momentum: Option<f64>,
+    pub(super) epsilon_r: Option<f64>,
     pub(super) theta: f64,
     pub(super) intervals: usize,
-    pub(super) interpolation_order: usize,
+    pub(super) interpolation_order: Option<usize>,
     pub(super) min_grid_dim: usize,
     pub(super) max_grid_dim: usize,
-    pub(super) min_lambda_sum: f64,
+    pub(super) min_lambda_sum: Option<f64>,
+    pub(super) lr_warmup_steps: Option<usize>,
+    pub(super) max_step_norm: Option<f64>,
+    pub(super) rn_w2: Option<f64>,
+    pub(super) rn_max_2hop: Option<usize>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_tsnet_config_and_backend(
+    base_cfg: TsNetConfig,
     target: PyTargetKind,
     backend: PyTsNetBackend,
-    perplexity_c: f64,
-    min_perplexity: f64,
-    max_perplexity: f64,
-    power: f64,
-    sigma_iters: usize,
-    sigma_tolerance: f64,
-    row_normalize: bool,
+    perplexity_c: Option<f64>,
+    min_perplexity: Option<f64>,
+    max_perplexity: Option<f64>,
+    power: Option<f64>,
+    sigma_iters: Option<usize>,
+    sigma_tolerance: Option<f64>,
+    row_normalize: Option<bool>,
     opts: TsNetStageOpts<'_, '_>,
 ) -> PyResult<(TsNetConfig, ResolvedTsNetBackend)> {
-    let order =
-        InterpolationOrder::from_order(opts.interpolation_order).map_err(core_error_to_py)?;
+    let order = match opts.interpolation_order {
+        Some(ord) => InterpolationOrder::from_order(ord).map_err(core_error_to_py)?,
+        None => IbFftConfig::default().order,
+    };
     let ibfft = IbFftConfig::default()
         .with_order(order)
         .with_intervals(opts.intervals)
@@ -404,55 +423,76 @@ pub(super) fn build_tsnet_config_and_backend(
         .with_max_grid_dim(opts.max_grid_dim);
     let resolved =
         validate_and_resolve_tsnet_backend(target, backend, opts.theta, ibfft, &opts.backend_opts)?;
-    let canon = TsNetConfig::canonical_stages();
-    let stage_iterations = match opts.stage_iterations {
-        Some(obj) if !obj.is_none() => parse_stage_iterations(obj)?,
-        _ => [
-            canon[0].iterations,
-            canon[1].iterations,
-            canon[2].iterations,
-        ],
+    let mut stages = base_cfg.stages.clone();
+    if let Some(obj) = opts.stage_iterations
+        && !obj.is_none()
+    {
+        let iters = parse_stage_iterations_len(obj, stages.len())?;
+        for (stage, &it) in stages.iter_mut().zip(iters.iter()) {
+            stage.iterations = it;
+        }
+    }
+    if let Some(ex) = opts.exaggeration
+        && let Some(s0) = stages.get_mut(0)
+    {
+        s0.exaggeration = ex;
+    }
+    if let Some(lc1) = opts.lambda_c_stage1
+        && let Some(s0) = stages.get_mut(0)
+    {
+        s0.lambda_c = lc1;
+    }
+    if let Some(lc2) = opts.lambda_c_stage2
+        && let Some(s1) = stages.get_mut(1)
+    {
+        s1.lambda_c = lc2;
+    }
+    if let Some(lr2) = opts.lambda_r_stage2
+        && let Some(s1) = stages.get_mut(1)
+    {
+        s1.lambda_r = lr2;
+    }
+    if let Some(lc3) = opts.lambda_c_stage3
+        && let Some(s2) = stages.get_mut(2)
+    {
+        s2.lambda_c = lc3;
+    }
+    if let Some(lr3) = opts.lambda_r_stage3
+        && let Some(s2) = stages.get_mut(2)
+    {
+        s2.lambda_r = lr3;
+    }
+    let sym = match row_normalize {
+        Some(true) => SymmetrizationMode::RowNormalized,
+        Some(false) => SymmetrizationMode::StandardTsne,
+        None => base_cfg.symmetrization,
     };
-    let stages = vec![
-        TsNetStage::new()
-            .with_iterations(stage_iterations[0])
-            .with_exaggeration(opts.exaggeration)
-            .with_lambda_kl(canon[0].lambda_kl)
-            .with_lambda_c(opts.lambda_c_stage1)
-            .with_lambda_r(canon[0].lambda_r),
-        TsNetStage::new()
-            .with_iterations(stage_iterations[1])
-            .with_exaggeration(canon[1].exaggeration)
-            .with_lambda_kl(canon[1].lambda_kl)
-            .with_lambda_c(opts.lambda_c_stage2)
-            .with_lambda_r(canon[1].lambda_r),
-        TsNetStage::new()
-            .with_iterations(stage_iterations[2])
-            .with_exaggeration(canon[2].exaggeration)
-            .with_lambda_kl(canon[2].lambda_kl)
-            .with_lambda_c(opts.lambda_c_stage3)
-            .with_lambda_r(opts.lambda_r_stage3),
-    ];
-    let sym = if row_normalize {
-        SymmetrizationMode::RowNormalized
-    } else {
-        SymmetrizationMode::StandardTsne
-    };
-    let cfg = TsNetConfig::new()
-        .with_perplexity_c(perplexity_c)
-        .with_min_perplexity(min_perplexity)
-        .with_max_perplexity(max_perplexity)
-        .with_power(power)
-        .with_sigma_iters(sigma_iters)
-        .with_sigma_tolerance(sigma_tolerance)
+    let cfg = base_cfg
+        .clone()
+        .with_perplexity_c(perplexity_c.unwrap_or(base_cfg.perplexity_c))
+        .with_min_perplexity(min_perplexity.unwrap_or(base_cfg.min_perplexity))
+        .with_max_perplexity(max_perplexity.unwrap_or(base_cfg.max_perplexity))
+        .with_power(power.unwrap_or(base_cfg.power))
+        .with_sigma_iters(sigma_iters.unwrap_or(base_cfg.sigma_iters))
+        .with_sigma_tolerance(sigma_tolerance.unwrap_or(base_cfg.sigma_tolerance))
         .with_symmetrization(sym)
         .with_stages(stages)
-        .with_learning_rate(opts.learning_rate)
-        .with_learning_rate_divisor(opts.learning_rate_divisor)
-        .with_jacobi_precondition(opts.jacobi_precondition)
-        .with_momentum(opts.momentum)
-        .with_epsilon_r(opts.epsilon_r)
-        .with_min_lambda_sum(opts.min_lambda_sum)
+        .with_learning_rate(opts.learning_rate.or(base_cfg.learning_rate))
+        .with_learning_rate_divisor(
+            opts.learning_rate_divisor
+                .unwrap_or(base_cfg.learning_rate_divisor),
+        )
+        .with_jacobi_precondition(
+            opts.jacobi_precondition
+                .unwrap_or(base_cfg.jacobi_precondition),
+        )
+        .with_momentum(opts.momentum.unwrap_or(base_cfg.momentum))
+        .with_epsilon_r(opts.epsilon_r.unwrap_or(base_cfg.epsilon_r))
+        .with_min_lambda_sum(opts.min_lambda_sum.unwrap_or(base_cfg.min_lambda_sum))
+        .with_lr_warmup_steps(opts.lr_warmup_steps.unwrap_or(base_cfg.lr_warmup_steps))
+        .with_max_step_norm(opts.max_step_norm.or(base_cfg.max_step_norm))
+        .with_rn_w2(opts.rn_w2.unwrap_or(base_cfg.rn_w2))
+        .with_rn_max_2hop(opts.rn_max_2hop.map(Some).unwrap_or(base_cfg.rn_max_2hop))
         .with_seed(opts.seed);
     cfg.validate().map_err(core_error_to_py)?;
     Ok((cfg, resolved))

@@ -4,9 +4,11 @@ use egraph::metrics::MetricReport;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 
+use super::cluster_eval_types::PyClusterAreaReport;
 use super::nd_manifold_helpers::{crossing_pairs_to_py_dicts, torus_crossings_to_py_dicts};
+use super::result_types::PyLayoutDegeneracy;
 
-pub(super) const CANONICAL_KEYS: [&str; 53] = [
+pub(super) const CANONICAL_KEYS: [&str; 55] = [
     "scale_normalized_stress",
     "sampled_scale_normalized_stress",
     "geodesic_distortion",
@@ -31,11 +33,13 @@ pub(super) const CANONICAL_KEYS: [&str; 53] = [
     "minimum_angle",
     "minimum_angle_a1",
     "layout_degeneracy",
+    "layout_degeneracy_detail",
     "ideal_edge_lengths",
     "prism_sigma_dist",
     "prism_sigma_disp",
     "adjusted_patch_nig",
     "cluster_area_faithfulness",
+    "cluster_area_report",
     "landmark_stratified_rta",
     "distance_consistency",
     "distribution_consistency",
@@ -108,11 +112,19 @@ pub(super) fn lookup_field(
         "minimum_angle" => opt_f64_py(py, r.minimum_angle)?,
         "minimum_angle_a1" => opt_f64_py(py, r.minimum_angle_a1)?,
         "layout_degeneracy" => opt_f64_py(py, r.layout_degeneracy)?,
+        "layout_degeneracy_detail" => match r.layout_degeneracy_detail.clone() {
+            Some(inner) => Some(PyLayoutDegeneracy { inner }.into_py_any(py)?),
+            None => None,
+        },
         "ideal_edge_lengths" => opt_f64_py(py, r.ideal_edge_lengths)?,
         "prism_sigma_dist" => opt_f64_py(py, r.prism_sigma_dist)?,
         "prism_sigma_disp" => opt_f64_py(py, r.prism_sigma_disp)?,
         "adjusted_patch_nig" => opt_f64_py(py, r.adjusted_patch_nig)?,
         "cluster_area_faithfulness" => opt_f64_py(py, r.cluster_area_faithfulness)?,
+        "cluster_area_report" => match r.cluster_area_report.clone() {
+            Some(rep) => Some(PyClusterAreaReport::from_report(rep).into_py_any(py)?),
+            None => None,
+        },
         "landmark_stratified_rta" => opt_f64_py(py, r.landmark_stratified_rta)?,
         "distance_consistency" => opt_f64_py(
             py,
@@ -196,11 +208,13 @@ pub(super) fn is_field_present(r: &MetricReport, key: &str) -> Option<bool> {
         "minimum_angle" => r.minimum_angle.is_some(),
         "minimum_angle_a1" => r.minimum_angle_a1.is_some(),
         "layout_degeneracy" => r.layout_degeneracy.is_some(),
+        "layout_degeneracy_detail" => r.layout_degeneracy_detail.is_some(),
         "ideal_edge_lengths" => r.ideal_edge_lengths.is_some(),
         "prism_sigma_dist" => r.prism_sigma_dist.is_some(),
         "prism_sigma_disp" => r.prism_sigma_disp.is_some(),
         "adjusted_patch_nig" => r.adjusted_patch_nig.is_some(),
         "cluster_area_faithfulness" => r.cluster_area_faithfulness.is_some(),
+        "cluster_area_report" => r.cluster_area_report.is_some(),
         "landmark_stratified_rta" => r.landmark_stratified_rta.is_some(),
         "distance_consistency" => r
             .baseline_metrics()

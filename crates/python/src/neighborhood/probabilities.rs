@@ -81,7 +81,7 @@ fn graph_12hop_row_normalized_probabilities(
     seed: StrictU64,
 ) -> PyResult<PySparseProbabilities> {
     let sampling_mode = mode
-        .unwrap_or(PyTwoHopSamplingMode::DegreeOrderedHubSuppressed)
+        .unwrap_or(PyTwoHopSamplingMode::TwoStepRandomWalk)
         .to_core();
     let g = graph.inner();
     let w2_val = w2.0;
