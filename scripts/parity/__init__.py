@@ -34,6 +34,9 @@ from parity.xtarget_core_dataset_manifold import (
     run_cross_target_core_dataset_manifold_parity,
 )
 from parity.xtarget_core_solvers import run_cross_target_core_solvers_parity
+from parity.xtarget_degree_shape_and_cose import (
+    run_cross_target_degree_shape_and_cose_parity,
+)
 from parity.xtarget_embeddings_and_knn_probs import (
     run_cross_target_embeddings_knn_probs_parity,
 )
@@ -146,5 +149,6 @@ def run_all_suites(
             results.extend(run_cross_target_graph_manifold_trees_spectral_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_neighborhood_umap_tsnet_options_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_solver_config_options_validation_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_degree_shape_and_cose_parity(eg_mod, wasm_pkg))
 
     return results

@@ -299,9 +299,9 @@ if [[ "$RUN_PYTHON" -eq 1 ]]; then
       test_cluster_area_faithfulness.py test_cluster_area_faithfulness_weights.py
       test_cluster_baselines_and_metrics_dispatch.py test_clustering_and_manifold.py test_coarse_backbone.py
       test_community_and_clustered_layouts.py test_conformal_and_spectral_extensions.py
-      test_constraints_and_layering.py test_csr_and_layout2d.py
-      test_docstrings.py test_force_and_overlap_solvers.py test_force_bundling_and_validation.py
-      test_geometry_and_stress_metrics.py test_grip_gem_sel_pfs_sfc.py
+      test_constraints_and_layering.py test_cose_and_fcose.py test_csr_and_layout2d.py
+      test_degree_shape_metrics.py test_docstrings.py test_force_and_overlap_solvers.py
+      test_force_bundling_and_validation.py test_geometry_and_stress_metrics.py test_grip_gem_sel_pfs_sfc.py
       test_gumap_refiner_and_stress_solvers.py test_hde_and_sgd_presets.py test_interop.py
       test_layout3d_polylines_and_errors.py test_manifold_crossings_and_metrics_report.py
       test_maxent_stress_solver.py
