@@ -1,7 +1,13 @@
-//! Spatial proximity metrics (`gabriel_graph_property`, `node_resolution`, and Eades et al.
-//! 2017 unweighted shape-based `S_RNG` / `S_GG`) across arbitrary [`MetricSpace`] layouts,
-//! accelerated via [`NearestNeighborIndex`] for Euclidean spaces.
+//! Spatial proximity metrics (`gabriel_graph_property`, `node_resolution`, Eades et al.
+//! 2017 unweighted `S_RNG` / `S_GG`, Hong et al. 2022 degree-aware `dRNG` / `dGG`, and Fang et al.
+//! 2025 degree-constrained `dcRNG` / `dcGG`) across arbitrary [`MetricSpace`] layouts, accelerated
+//! via [`NearestNeighborIndex`] for Euclidean spaces.
 
+mod degree_constrained;
+mod degree_euclidean;
+mod degree_metric;
+mod degree_sectors;
+mod degree_shape;
 mod euclidean_pruning;
 pub(crate) mod exact_predicates;
 mod metric_fallback;
@@ -14,6 +20,37 @@ use egraph_core::{CoreResult, EuclideanLayout, Graph, MetricSpace};
 use egraph_spatial_trees::NearestNeighborIndex;
 
 use crate::spatial_index::{try_build_spatial_index, validate_graph_layout, validate_index_layout};
+
+pub use degree_constrained::{
+    degree_constrained_gabriel_graph_edges, degree_constrained_gabriel_graph_edges_with_index,
+    degree_constrained_gabriel_graph_edges_with_index_and_sectors,
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    degree_constrained_gabriel_graph_preservation,
+    degree_constrained_gabriel_graph_preservation_with_index,
+    degree_constrained_gabriel_graph_preservation_with_index_and_sectors,
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    degree_constrained_relative_neighborhood_edges,
+    degree_constrained_relative_neighborhood_edges_with_index,
+    degree_constrained_relative_neighborhood_edges_with_index_and_sectors,
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    degree_constrained_relative_neighborhood_preservation,
+    degree_constrained_relative_neighborhood_preservation_with_index,
+    degree_constrained_relative_neighborhood_preservation_with_index_and_sectors,
+    degree_constrained_relative_neighborhood_preservation_with_sectors,
+};
+pub use degree_shape::{
+    degree_gabriel_graph_edges, degree_gabriel_graph_edges_with_index,
+    degree_gabriel_graph_edges_with_index_and_sectors, degree_gabriel_graph_edges_with_sectors,
+    degree_gabriel_graph_preservation, degree_gabriel_graph_preservation_with_index,
+    degree_gabriel_graph_preservation_with_index_and_sectors,
+    degree_gabriel_graph_preservation_with_sectors, degree_relative_neighborhood_edges,
+    degree_relative_neighborhood_edges_with_index,
+    degree_relative_neighborhood_edges_with_index_and_sectors,
+    degree_relative_neighborhood_edges_with_sectors, degree_relative_neighborhood_preservation,
+    degree_relative_neighborhood_preservation_with_index,
+    degree_relative_neighborhood_preservation_with_index_and_sectors,
+    degree_relative_neighborhood_preservation_with_sectors,
+};
 
 use euclidean_pruning::{
     gabriel_graph_property_euclidean_with_index, node_resolution_euclidean_with_index,

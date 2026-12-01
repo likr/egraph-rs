@@ -36,7 +36,8 @@ pub struct MetricConfig {
     pub patch_nig_pad_frac: f64,
     /// Explicit RNG seed for the permutation null in `AdjustedPatchNig`.
     pub patch_nig_seed: u64,
-    /// Number of angular sectors for 2D proximity pruning in `S_RNG` and `S_GG` (`>= 1`, default `16`).
+    /// Number of angular sectors for 2D proximity pruning in `S_RNG`, `S_GG`, `dRNG`, `dGG`,
+    /// `dcRNG`, and `dcGG` (`>= 1`, default `16`).
     pub proximity_num_sectors: usize,
     /// Relative tolerance for distance-matrix symmetry checks (`>= 0.0`, default `1e-9`).
     pub distance_symmetry_tol: f64,

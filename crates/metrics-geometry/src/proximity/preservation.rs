@@ -14,9 +14,10 @@ use super::sector_pruning::{ProximityMode, validate_num_sectors};
 /// (`S_RNG`) in `[0.0, 1.0]` as Mean Jaccard Similarity (`MJS`) between undirected graph
 /// 1-hop neighborhoods and spatial `RNG(layout)` across any [`MetricSpace`].
 ///
-/// Note: This implements the classical unweighted `S_RNG` metric of Eades et al. (JGAA 2017),
-/// not Hong et al. (PacificVis 2022) degree-sensitive `dRNG` or Fang et al. (PacificVis 2025)
-/// degree-constrained `dcRNG`. Input graphs are deduplicated as undirected simple neighborhoods.
+/// Note: This implements the classical unweighted `S_RNG` metric of Eades et al. (JGAA 2017);
+/// see [`super::degree_relative_neighborhood_preservation`] for Hong et al. (PacificVis 2022)
+/// `dRNG` and [`super::degree_constrained_relative_neighborhood_preservation`] for Fang et al.
+/// (PacificVis 2025) `dcRNG`. Input graphs are deduplicated as undirected simple neighborhoods.
 /// Returns `0.0` for `N == 0`, and scores `N == 1` or mutually isolated vertices as `1.0`.
 pub fn relative_neighborhood_preservation<W, L: MetricSpace + 'static>(
     graph: &Graph<W>,
@@ -94,9 +95,10 @@ pub fn relative_neighborhood_preservation_with_index_and_sectors<
 /// in `[0.0, 1.0]` as Mean Jaccard Similarity (`MJS`) between undirected graph 1-hop
 /// neighborhoods and spatial `GG(layout)` across any [`MetricSpace`].
 ///
-/// Note: This implements the classical unweighted `S_GG` metric of Eades et al. (JGAA 2017),
-/// not Hong et al. (PacificVis 2022) degree-sensitive `dGG` or Fang et al. (PacificVis 2025)
-/// degree-constrained `dcGG`. Input graphs are deduplicated as undirected simple neighborhoods.
+/// Note: This implements the classical unweighted `S_GG` metric of Eades et al. (JGAA 2017);
+/// see [`super::degree_gabriel_graph_preservation`] for Hong et al. (PacificVis 2022) `dGG` and
+/// [`super::degree_constrained_gabriel_graph_preservation`] for Fang et al. (PacificVis 2025)
+/// `dcGG`. Input graphs are deduplicated as undirected simple neighborhoods.
 /// Returns `0.0` for `N == 0`, and scores `N == 1` or mutually isolated vertices as `1.0`.
 pub fn gabriel_graph_preservation<W, L: MetricSpace + 'static>(
     graph: &Graph<W>,
@@ -192,6 +194,50 @@ pub(super) fn mean_jaccard_graph_vs_edges<W>(graph: &Graph<W>, prox_edges: &[(u3
             if in_ng.visit(v as usize) {
                 deg_g += 1;
             }
+        }
+        let prox_row = &prox_adj[i];
+        let deg_p = prox_row.len();
+        if deg_g == 0 && deg_p == 0 {
+            sum_jaccard += 1.0;
+            continue;
+        }
+        let mut intersection = 0usize;
+        for &v in prox_row {
+            if in_ng.is_visited(v as usize) {
+                intersection += 1;
+            }
+        }
+        let union = deg_g + deg_p - intersection;
+        sum_jaccard += intersection as f64 / union as f64;
+    }
+
+    sum_jaccard / n as f64
+}
+
+/// Evaluates Mean Jaccard Similarity (`MJS`) between precomputed simple undirected adjacency
+/// lists `adj` (sorted, deduplicated, self-loop-free) and spatial proximity edges `prox_edges`.
+pub(super) fn mean_jaccard_adj_vs_edges(adj: &[Vec<u32>], prox_edges: &[(u32, u32)]) -> f64 {
+    let n = adj.len();
+    if n == 0 {
+        return 0.0;
+    }
+
+    let mut prox_adj = vec![Vec::new(); n];
+    for &(u, v) in prox_edges {
+        prox_adj[u as usize].push(v);
+        prox_adj[v as usize].push(u);
+    }
+
+    let mut in_ng = VisitStamp::new(n);
+    let mut sum_jaccard = 0.0_f64;
+
+    for i in 0..n {
+        in_ng.clear();
+        in_ng.mark(i);
+        let row = &adj[i];
+        let deg_g = row.len();
+        for &v in row {
+            in_ng.mark(v as usize);
         }
         let prox_row = &prox_adj[i];
         let deg_p = prox_row.len();

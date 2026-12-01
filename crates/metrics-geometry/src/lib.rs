@@ -11,9 +11,12 @@
 //! - Neighborhood (`neighborhood_preservation_*`, `sampled_neighborhood_preservation_*`):
 //!   [`egraph_spatial_trees::NearestNeighborIndex`]-accelerated 1-hop and 2-hop neighborhood
 //!   preservation across arbitrary [`egraph_core::MetricSpace`] layouts.
-//! - Proximity (`gabriel_graph_*`, `relative_neighborhood_*`, `node_resolution*`):
-//!   Gabriel graph property, hinge node resolution, and Eades et al. (2017) unweighted shape-based
-//!   `S_RNG` / `S_GG` preservation metrics.
+//! - Proximity (`gabriel_graph_*`, `relative_neighborhood_*`, `degree_gabriel_graph_*`,
+//!   `degree_relative_neighborhood_*`, `degree_constrained_gabriel_graph_*`,
+//!   `degree_constrained_relative_neighborhood_*`, `node_resolution*`):
+//!   Gabriel graph property, hinge node resolution, Eades et al. (2017) unweighted shape-based
+//!   `S_RNG` / `S_GG`, Hong et al. (2022) degree-aware `dRNG` / `dGG`, and Fang et al. (2025)
+//!   degree-constrained `dcRNG` / `dcGG` preservation metrics.
 //! - Geometry (`LayoutDegeneracy`, `MinimumAngleSummary`, `PrismDistortion`, `aspect_ratio`,
 //!   `angular_resolution`, `edge_angle`, `ideal_edge_lengths*`, `layout_degeneracy*`,
 //!   `minimum_angle*`, `prism_distortion*`).
@@ -53,15 +56,40 @@ pub use neighborhood::{
     sampled_neighborhood_preservation_2hop, sampled_neighborhood_preservation_2hop_with_index,
 };
 pub use proximity::{
-    gabriel_graph_edges, gabriel_graph_edges_with_index,
-    gabriel_graph_edges_with_index_and_sectors, gabriel_graph_edges_with_sectors,
-    gabriel_graph_preservation, gabriel_graph_preservation_with_index,
-    gabriel_graph_preservation_with_index_and_sectors, gabriel_graph_preservation_with_sectors,
-    gabriel_graph_property, gabriel_graph_property_with_index, node_resolution,
-    node_resolution_with_index, relative_neighborhood_edges,
-    relative_neighborhood_edges_with_index, relative_neighborhood_edges_with_index_and_sectors,
-    relative_neighborhood_edges_with_sectors, relative_neighborhood_preservation,
-    relative_neighborhood_preservation_with_index,
+    degree_constrained_gabriel_graph_edges, degree_constrained_gabriel_graph_edges_with_index,
+    degree_constrained_gabriel_graph_edges_with_index_and_sectors,
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    degree_constrained_gabriel_graph_preservation,
+    degree_constrained_gabriel_graph_preservation_with_index,
+    degree_constrained_gabriel_graph_preservation_with_index_and_sectors,
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    degree_constrained_relative_neighborhood_edges,
+    degree_constrained_relative_neighborhood_edges_with_index,
+    degree_constrained_relative_neighborhood_edges_with_index_and_sectors,
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    degree_constrained_relative_neighborhood_preservation,
+    degree_constrained_relative_neighborhood_preservation_with_index,
+    degree_constrained_relative_neighborhood_preservation_with_index_and_sectors,
+    degree_constrained_relative_neighborhood_preservation_with_sectors, degree_gabriel_graph_edges,
+    degree_gabriel_graph_edges_with_index, degree_gabriel_graph_edges_with_index_and_sectors,
+    degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation,
+    degree_gabriel_graph_preservation_with_index,
+    degree_gabriel_graph_preservation_with_index_and_sectors,
+    degree_gabriel_graph_preservation_with_sectors, degree_relative_neighborhood_edges,
+    degree_relative_neighborhood_edges_with_index,
+    degree_relative_neighborhood_edges_with_index_and_sectors,
+    degree_relative_neighborhood_edges_with_sectors, degree_relative_neighborhood_preservation,
+    degree_relative_neighborhood_preservation_with_index,
+    degree_relative_neighborhood_preservation_with_index_and_sectors,
+    degree_relative_neighborhood_preservation_with_sectors, gabriel_graph_edges,
+    gabriel_graph_edges_with_index, gabriel_graph_edges_with_index_and_sectors,
+    gabriel_graph_edges_with_sectors, gabriel_graph_preservation,
+    gabriel_graph_preservation_with_index, gabriel_graph_preservation_with_index_and_sectors,
+    gabriel_graph_preservation_with_sectors, gabriel_graph_property,
+    gabriel_graph_property_with_index, node_resolution, node_resolution_with_index,
+    relative_neighborhood_edges, relative_neighborhood_edges_with_index,
+    relative_neighborhood_edges_with_index_and_sectors, relative_neighborhood_edges_with_sectors,
+    relative_neighborhood_preservation, relative_neighborhood_preservation_with_index,
     relative_neighborhood_preservation_with_index_and_sectors,
     relative_neighborhood_preservation_with_sectors,
 };

@@ -27,6 +27,34 @@ impl MetricReport {
         self.cluster_area_report.as_ref()
     }
 
+    /// Returns the Hong et al. (2022) degree-aware `dRNG` preservation score (`Q_{dRNG}`) when
+    /// [`MetricTarget::DegreeRelativeNeighborhoodPreservation`] was evaluated.
+    #[inline]
+    pub fn degree_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.degree_relative_neighborhood_preservation
+    }
+
+    /// Returns the Hong et al. (2022) degree-aware `dGG` preservation score (`Q_{dGG}`) when
+    /// [`MetricTarget::DegreeGabrielGraphPreservation`] was evaluated.
+    #[inline]
+    pub fn degree_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.degree_gabriel_graph_preservation
+    }
+
+    /// Returns the Fang et al. (2025) degree-constrained `dcRNG` preservation score (`Q_{dcRNG}`)
+    /// when [`MetricTarget::DegreeConstrainedRelativeNeighborhoodPreservation`] was evaluated.
+    #[inline]
+    pub fn degree_constrained_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.degree_constrained_relative_neighborhood_preservation
+    }
+
+    /// Returns the Fang et al. (2025) degree-constrained `dcGG` preservation score (`Q_{dcGG}`)
+    /// when [`MetricTarget::DegreeConstrainedGabrielGraphPreservation`] was evaluated.
+    #[inline]
+    pub fn degree_constrained_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.degree_constrained_gabriel_graph_preservation
+    }
+
     /// Returns the cluster/separation/NOR baseline sub-report when `eval-baselines` targets
     /// were requested and evaluated.
     #[inline]
@@ -62,6 +90,10 @@ pub(super) struct RequestedFlags {
     pub(super) node_resolution: bool,
     pub(super) s_rng: bool,
     pub(super) s_gg: bool,
+    pub(super) d_rng: bool,
+    pub(super) d_gg: bool,
+    pub(super) dc_rng: bool,
+    pub(super) dc_gg: bool,
     pub(super) aspect_ratio: bool,
     pub(super) angular_resolution: bool,
     pub(super) minimum_angle: bool,
@@ -136,6 +168,12 @@ impl RequestedFlags {
                 MetricTarget::NodeResolution => flags.node_resolution = true,
                 MetricTarget::RelativeNeighborhoodPreservation => flags.s_rng = true,
                 MetricTarget::GabrielGraphPreservation => flags.s_gg = true,
+                MetricTarget::DegreeRelativeNeighborhoodPreservation => flags.d_rng = true,
+                MetricTarget::DegreeGabrielGraphPreservation => flags.d_gg = true,
+                MetricTarget::DegreeConstrainedRelativeNeighborhoodPreservation => {
+                    flags.dc_rng = true;
+                }
+                MetricTarget::DegreeConstrainedGabrielGraphPreservation => flags.dc_gg = true,
                 MetricTarget::AspectRatio => flags.aspect_ratio = true,
                 MetricTarget::AngularResolution => flags.angular_resolution = true,
                 MetricTarget::MinimumAngle => flags.minimum_angle = true,
@@ -225,6 +263,10 @@ impl RequestedFlags {
             || self.node_resolution
             || self.s_rng
             || self.s_gg
+            || self.d_rng
+            || self.d_gg
+            || self.dc_rng
+            || self.dc_gg
             || self.layout_degeneracy;
         #[cfg(feature = "eval-baselines")]
         {

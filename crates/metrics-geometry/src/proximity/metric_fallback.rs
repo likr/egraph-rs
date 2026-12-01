@@ -10,7 +10,7 @@ use egraph_core::{
 use crate::extract_unique_edges;
 use crate::spatial_index::metric_diameter;
 
-fn manifold_geodesic_interpolate_point<S: Scalar>(
+pub(super) fn manifold_geodesic_interpolate_point<S: Scalar>(
     layout: &ManifoldLayout2d<S>,
     i: usize,
     j: usize,
@@ -41,7 +41,7 @@ fn manifold_geodesic_interpolate_point<S: Scalar>(
     }
 }
 
-fn manifold_point_distance_to_node<S: Scalar>(
+pub(super) fn manifold_point_distance_to_node<S: Scalar>(
     layout: &ManifoldLayout2d<S>,
     pt: (f64, f64),
     q: usize,
@@ -173,7 +173,7 @@ fn gabriel_graph_property_manifold_impl<W, S: Scalar>(
 
 type DistanceAndSortedNeighbors = (Vec<f64>, Vec<Vec<(usize, f64)>>);
 
-fn build_distance_matrix_and_sorted_neighbors<L: MetricSpace + ?Sized>(
+pub(super) fn build_distance_matrix_and_sorted_neighbors<L: MetricSpace + ?Sized>(
     layout: &L,
 ) -> DistanceAndSortedNeighbors {
     let n = layout.len();

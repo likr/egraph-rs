@@ -1,3 +1,5 @@
+mod degree_constrained_tests;
+mod degree_shape_tests;
 mod directed_and_errors;
 mod parity_and_boundaries;
 mod regressions;

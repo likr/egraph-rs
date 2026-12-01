@@ -48,6 +48,14 @@ pub enum MetricTarget {
     /// Eades et al. (2017) unweighted shape-based 1-hop vs Gabriel Graph Mean Jaccard Similarity (`S_GG`;
     /// distinct from Hong et al. 2022 `dGG` and Fang et al. 2025 `dcGG`).
     GabrielGraphPreservation,
+    /// Hong et al. (2022) degree-aware shape-based 1-hop vs `dRNG` Mean Jaccard Similarity (`Q_{dRNG}`).
+    DegreeRelativeNeighborhoodPreservation,
+    /// Hong et al. (2022) degree-aware shape-based 1-hop vs `dGG` Mean Jaccard Similarity (`Q_{dGG}`).
+    DegreeGabrielGraphPreservation,
+    /// Fang et al. (2025) degree-constrained shape-based 1-hop vs `dcRNG` Mean Jaccard Similarity (`Q_{dcRNG}`).
+    DegreeConstrainedRelativeNeighborhoodPreservation,
+    /// Fang et al. (2025) degree-constrained shape-based 1-hop vs `dcGG` Mean Jaccard Similarity (`Q_{dcGG}`).
+    DegreeConstrainedGabrielGraphPreservation,
     /// PCA singular-value aspect ratio ($\sigma_2 / \sigma_1$).
     AspectRatio,
     /// Exponential angular-resolution penalty at shared vertices.
@@ -243,6 +251,14 @@ pub struct MetricReport {
     pub relative_neighborhood_preservation: Option<f64>,
     /// Unweighted shape-based `S_GG` Mean Jaccard Similarity.
     pub gabriel_graph_preservation: Option<f64>,
+    /// Hong et al. (2022) degree-aware shape-based `dRNG` Mean Jaccard Similarity (`Q_{dRNG}`).
+    pub degree_relative_neighborhood_preservation: Option<f64>,
+    /// Hong et al. (2022) degree-aware shape-based `dGG` Mean Jaccard Similarity (`Q_{dGG}`).
+    pub degree_gabriel_graph_preservation: Option<f64>,
+    /// Fang et al. (2025) degree-constrained shape-based `dcRNG` Mean Jaccard Similarity (`Q_{dcRNG}`).
+    pub degree_constrained_relative_neighborhood_preservation: Option<f64>,
+    /// Fang et al. (2025) degree-constrained shape-based `dcGG` Mean Jaccard Similarity (`Q_{dcGG}`).
+    pub degree_constrained_gabriel_graph_preservation: Option<f64>,
     /// PCA singular-value aspect ratio.
     pub aspect_ratio: Option<f64>,
     /// Exponential angular-resolution penalty.
