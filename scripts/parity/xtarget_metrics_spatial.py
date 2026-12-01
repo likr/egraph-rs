@@ -7,6 +7,8 @@ import time
 from typing import Any
 
 from parity.common import (
+    assert_non_panic_error,
+    bind_call,
     make_adjusted_coords,
     make_fixture_coords,
     make_fixtures,
@@ -60,6 +62,35 @@ def run_cross_target_metrics_spatial_parity(
         report = eg.evaluate_metrics(
             fg, l32, targets, num_pivots=4, num_samples=5, seed=42
         )
+        np_override_targets = [
+            eg.MetricTarget.SampledCrossingNumber,
+            eg.MetricTarget.SampledNp1,
+            eg.MetricTarget.SampledNp2,
+        ]
+        rep_np_split = eg.evaluate_metrics(
+            fg, l32, np_override_targets, num_samples=3, np_num_samples=9, seed=42
+        )
+        rep_np_fallback = eg.evaluate_metrics(
+            fg, l32, np_override_targets, num_samples=3, np_num_samples=None, seed=42
+        )
+        assert abs(float(rep_np_split.sampled_crossing_number) - float(eg.sampled_crossing_number(fg, l32, num_samples=3, seed=42))) < 1e-12
+        assert abs(float(rep_np_split.sampled_np1) - float(eg.sampled_np1(fg, l32, num_samples=9, seed=42))) < 1e-12
+        assert abs(float(rep_np_split.sampled_np2) - float(eg.sampled_np2(fg, l32, num_samples=9, seed=42))) < 1e-12
+        assert abs(float(rep_np_fallback.sampled_np1) - float(eg.sampled_np1(fg, l32, num_samples=3, seed=42))) < 1e-12
+        if name == "cycle_12":
+            assert_non_panic_error(
+                "py/evaluate_metrics/np_num_samples_0",
+                bind_call(
+                    eg.evaluate_metrics,
+                    fg,
+                    l32,
+                    [eg.MetricTarget.SampledNp1],
+                    num_samples=3,
+                    np_num_samples=0,
+                    seed=42,
+                ),
+                expected_types=(eg.InvalidInputError,),
+            )
         dt_edges, dt_tris = eg.delaunay_triangulation(l32)
 
         py_results[name] = {
@@ -72,6 +103,10 @@ def run_cross_target_metrics_spatial_parity(
             "sampled_np2_sub": float(eg.sampled_np2(fg, l32, num_samples=5, seed=42)),
             "sampled_np1_full": float(eg.sampled_np1(fg, l32, num_samples=n, seed=42)),
             "sampled_np2_full": float(eg.sampled_np2(fg, l32, num_samples=n, seed=42)),
+            "np_split_crossing": float(rep_np_split.sampled_crossing_number),
+            "np_split_np1": float(rep_np_split.sampled_np1),
+            "np_split_np2": float(rep_np_split.sampled_np2),
+            "np_fallback_np1": float(rep_np_fallback.sampled_np1),
             "prism_sigma_dist": float(sig_dist),
             "prism_sigma_disp": float(sig_disp),
             "evaluate_metrics": {k: float(v) for k, v in report.to_dict().items()},
@@ -116,6 +151,29 @@ for (const c of spec) {
     { numPivots: 4, numSamples: 5, seed: 42 },
   );
   const rec = rep.toRecord();
+  const npTargets = [
+    mod.MetricTarget.SampledCrossingNumber,
+    mod.MetricTarget.SampledNp1,
+    mod.MetricTarget.SampledNp2,
+  ];
+  const repNpSplit = mod.evaluateMetrics(g, l, npTargets, { numSamples: 3, npNumSamples: 9, seed: 42 });
+  const repNpFallback = mod.evaluateMetrics(g, l, npTargets, { numSamples: 3, npNumSamples: null, seed: 42 });
+  const recNpSplit = repNpSplit.toRecord();
+  const recNpFallback = repNpFallback.toRecord();
+  assert.ok(Math.abs(recNpSplit.sampledCrossingNumber - mod.sampledCrossingNumber(g, l, { numSamples: 3, seed: 42 })) < 1e-12);
+  assert.ok(Math.abs(recNpSplit.sampledNp1 - mod.sampledNp1(g, l, { numSamples: 9, seed: 42 })) < 1e-12);
+  assert.ok(Math.abs(recNpSplit.sampledNp2 - mod.sampledNp2(g, l, { numSamples: 9, seed: 42 })) < 1e-12);
+  assert.ok(Math.abs(recNpFallback.sampledNp1 - mod.sampledNp1(g, l, { numSamples: 3, seed: 42 })) < 1e-12);
+  if (c.name === 'cycle_12') {
+    let caught = false;
+    try {
+      mod.evaluateMetrics(g, l, [mod.MetricTarget.SampledNp1], { numSamples: 3, npNumSamples: 0, seed: 42 });
+    } catch (err) {
+      assert.equal(err.code, 'InvalidInput');
+      caught = true;
+    }
+    assert.ok(caught, 'wasm/evaluateMetrics/npNumSamples_0 must throw InvalidInput');
+  }
 
   let delaunayCounts = null;
   if (typeof mod.delaunayTriangulation === 'function') {
@@ -136,6 +194,10 @@ for (const c of spec) {
     sampled_np2_sub: mod.sampledNp2(g, l, { numSamples: 5, seed: 42 }),
     sampled_np1_full: mod.sampledNp1(g, l, { numSamples: c.n, seed: 42 }),
     sampled_np2_full: mod.sampledNp2(g, l, { numSamples: c.n, seed: 42 }),
+    np_split_crossing: recNpSplit.sampledCrossingNumber,
+    np_split_np1: recNpSplit.sampledNp1,
+    np_split_np2: recNpSplit.sampledNp2,
+    np_fallback_np1: recNpFallback.sampledNp1,
     prism_sigma_dist: pd.sigmaDist,
     prism_sigma_disp: pd.sigmaDisp,
     evaluate_metrics: {
@@ -153,6 +215,8 @@ for (const c of spec) {
   };
 
   pd.free?.();
+  repNpFallback.free?.();
+  repNpSplit.free?.();
   rep.free?.();
   g.free?.();
   l.free?.();
@@ -186,6 +250,10 @@ console.log(JSON.stringify({ metrics_available: true, cases: out }));
             ("sampled_np2_sub", "sampled_np2_sub"),
             ("sampled_np1_full", "sampled_np1_full"),
             ("sampled_np2_full", "sampled_np2_full"),
+            ("np_split_crossing", "np_split_crossing"),
+            ("np_split_np1", "np_split_np1"),
+            ("np_split_np2", "np_split_np2"),
+            ("np_fallback_np1", "np_fallback_np1"),
             ("prism_sigma_dist", "prism_sigma_dist"),
             ("prism_sigma_disp", "prism_sigma_disp"),
         ):

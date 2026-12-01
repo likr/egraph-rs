@@ -17,6 +17,7 @@ from parity.py_embedding_classic_solvers import (
 from parity.py_force_overlap_layering import run_force_overlap_layering_python_checks
 from parity.py_gcaf import run_gcaf_python_checks
 from parity.py_linalg_neighborhood import run_linalg_neighborhood_python_checks
+from parity.py_solver_validate_target import run_solver_validate_target_checks
 from parity.wasm_node_metrics_and_community import run_wasm_node_parity
 from parity.xtarget_classic_and_overlap_baselines import (
     run_cross_target_classic_overlap_baselines_parity,
@@ -101,6 +102,8 @@ def run_csr_layout_python_suite(eg: Any) -> list[dict[str, Any]]:
         results.extend(run_community_baselines_python_checks(eg))
     if hasattr(eg, "hde"):
         results.extend(run_embedding_classic_solvers_python_checks(eg))
+    if hasattr(eg, "CoseSolver"):
+        results.extend(run_solver_validate_target_checks(eg))
 
     assert not hasattr(eg, "InfoMap"), "InfoMap must not be exposed on egraph"
     assert "InfoMap" not in getattr(eg, "__all__", []), "InfoMap must not be in egraph.__all__"

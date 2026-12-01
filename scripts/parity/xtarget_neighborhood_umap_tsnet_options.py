@@ -30,6 +30,7 @@ def _run_py_checks(eg: Any) -> dict[str, Any]:
     n_gs, edges_gs = make_grid_star_graph_spec()
     g_gs = eg.Graph.from_edges(n_gs, edges_gs, directed=False, sanitize=True)
     knn_gs = eg.partial_bfs_knn(g_gs, k=6, seed=42)
+    knn_gs20 = eg.partial_bfs_knn(g_gs, k=20, seed=42)
 
     # 1. PerplexityConfig functions: omitted == explicit defaults AND custom options
     nw_def = eg.compute_nodewise_2hop_perplexities(g_gs)
@@ -127,6 +128,36 @@ def _run_py_checks(eg: Any) -> dict[str, Any]:
     ts_coords = l_ts.coords(copy=True).ravel()
     ts_backend = int(sv_ts.resolved_backend)
 
+    # TsNetSolver.from_graph_partial_bfs & from_knn default equivalence (k=15, uniform_perplexity=15.0)
+    def run_ts_gs(solver: Any) -> Any:
+        lay = eg.Layout2d.init(n_gs, seed=17, dtype=eg.Dtype.Float32)
+        solver.run(lay)
+        return lay.coords(copy=True).ravel()
+
+    bfs_def = run_ts_gs(eg.TsNetSolver.from_graph_partial_bfs(
+        g_gs, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    bfs_exp15 = run_ts_gs(eg.TsNetSolver.from_graph_partial_bfs(
+        g_gs, k=15, uniform_perplexity=15.0, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    bfs_30 = run_ts_gs(eg.TsNetSolver.from_graph_partial_bfs(
+        g_gs, k=30, uniform_perplexity=30.0, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    assert np.array_equal(bfs_def, bfs_exp15), "TsNet.from_graph_partial_bfs default must equal k=15, uniform_perplexity=15.0"
+    assert not np.allclose(bfs_def, bfs_30), "TsNet.from_graph_partial_bfs default (15) must diverge from (30)"
+
+    knn_def = run_ts_gs(eg.TsNetSolver.from_knn(
+        knn_gs20, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    knn_exp15 = run_ts_gs(eg.TsNetSolver.from_knn(
+        knn_gs20, uniform_perplexity=15.0, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    knn_30 = run_ts_gs(eg.TsNetSolver.from_knn(
+        knn_gs20, uniform_perplexity=30.0, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+    ))
+    assert np.array_equal(knn_def, knn_exp15), "TsNet.from_knn default must equal uniform_perplexity=15.0"
+    assert not np.allclose(knn_def, knn_30), "TsNet.from_knn default (15.0) must diverge from 30.0"
+
     l_gm = eg.Layout2d.init(16, seed=17, dtype=eg.Dtype.Float32)
     eg.GuMapSolver.from_graph_dog(
         g16,
@@ -208,6 +239,8 @@ def _run_py_checks(eg: Any) -> dict[str, Any]:
         "ib_cust": ib_cust,
         "ts_coords": ts_coords,
         "ts_backend": ts_backend,
+        "bfs_def": bfs_def,
+        "knn_def": knn_def,
         "gm_coords": gm_coords,
         "pm_coords": pm_coords,
         "sn_coords": sn_coords,
@@ -235,6 +268,7 @@ const expectCode = (label, expectedCode, fn) => {
 
 const gGs = mod.Graph.fromEdgeList(spec.n_gs, new Uint32Array(spec.edges_gs));
 const knnGs = mod.partialBfsKnn(gGs, 6, 42);
+const knnGs20 = mod.partialBfsKnn(gGs, 20, 42);
 const nwDef = mod.computeNodewise2hopPerplexities(gGs);
 const nwExp = mod.computeNodewise2hopPerplexities(gGs, { c: 0.9, minPerplexity: 5.0, maxPerplexity: 1200.0 });
 assert.deepEqual(Array.from(nwDef), Array.from(nwExp));
@@ -290,6 +324,43 @@ svTs.run(lTs);
 const tsBackend = svTs.resolvedBackend;
 const tsCoords = Array.from(lTs.coordsView());
 
+const runTsGs = (sv) => {
+  const lay = mod.Layout2d.init(spec.n_gs, { seed: 17 });
+  sv.run(lay);
+  const res = Array.from(lay.coordsView());
+  sv.free?.(); lay.free?.();
+  return res;
+};
+const bfsDef = runTsGs(mod.TsNetSolver.fromGraphPartialBfs(gGs, { backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+const bfsExp15 = runTsGs(mod.TsNetSolver.fromGraphPartialBfs(gGs, { k: 15, uniformPerplexity: 15.0, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+const bfs30 = runTsGs(mod.TsNetSolver.fromGraphPartialBfs(gGs, { k: 30, uniformPerplexity: 30.0, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+assert.deepEqual(bfsDef, bfsExp15);
+assert.ok(bfsDef.some((v, i) => Math.abs(v - bfs30[i]) > 1e-6), 'WASM fromGraphPartialBfs default must diverge from k=30, uniformPerplexity=30');
+{
+  const lNoOpt = mod.Layout2d.init(spec.n_gs, { seed: 17 });
+  const lOpt15 = mod.Layout2d.init(spec.n_gs, { seed: 17 });
+  const sNoOpt = mod.TsNetSolver.fromGraphPartialBfs(gGs);
+  const sOpt15 = mod.TsNetSolver.fromGraphPartialBfs(gGs, { k: 15, uniformPerplexity: 15.0 });
+  sNoOpt.step(lNoOpt); sOpt15.step(lOpt15);
+  assert.deepEqual(Array.from(lNoOpt.coordsView()), Array.from(lOpt15.coordsView()));
+  sNoOpt.free?.(); sOpt15.free?.(); lNoOpt.free?.(); lOpt15.free?.();
+}
+
+const knnDef = runTsGs(mod.TsNetSolver.fromKnn(knnGs20, { backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+const knnExp15 = runTsGs(mod.TsNetSolver.fromKnn(knnGs20, { uniformPerplexity: 15.0, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+const knn30 = runTsGs(mod.TsNetSolver.fromKnn(knnGs20, { uniformPerplexity: 30.0, backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 }));
+assert.deepEqual(knnDef, knnExp15);
+assert.ok(knnDef.some((v, i) => Math.abs(v - knn30[i]) > 1e-6), 'WASM fromKnn default must diverge from uniformPerplexity=30');
+{
+  const lNoOpt = mod.Layout2d.init(spec.n_gs, { seed: 17 });
+  const lOpt15 = mod.Layout2d.init(spec.n_gs, { seed: 17 });
+  const sNoOpt = mod.TsNetSolver.fromKnn(knnGs20);
+  const sOpt15 = mod.TsNetSolver.fromKnn(knnGs20, { uniformPerplexity: 15.0 });
+  sNoOpt.step(lNoOpt); sOpt15.step(lOpt15);
+  assert.deepEqual(Array.from(lNoOpt.coordsView()), Array.from(lOpt15.coordsView()));
+  sNoOpt.free?.(); sOpt15.free?.(); lNoOpt.free?.(); lOpt15.free?.();
+}
+
 const lGm = mod.Layout2d.init(16, { seed: 17 });
 const svGm = mod.GuMapSolver.fromGraphDog(g16, {
   iterations: 8, learningRate: 0.2, tier2Margin: 1.25, minDistSqClamp: 1e-6, repulsiveDistSqEps: 1e-3,
@@ -338,11 +409,11 @@ const out = {
   nwCust: Array.from(nwCust), medCust, kpCust: Array.from(kpCust.values()),
   fzCust: Array.from(fzCust.values()), abCust,
   ibDef, ib30, ibEps, ibCust,
-  tsBackend, tsCoords, gmCoords, pmCoords, snCoords, sgd2Coords, sgd2Getters,
+  tsBackend, tsCoords, bfsDef, knnDef, gmCoords, pmCoords, snCoords, sgd2Coords, sgd2Getters,
 };
 svSgd2.free?.(); lSgd2.free?.(); svSn.free?.(); lSn.free?.(); svPm.free?.(); lPm.free?.();
 svGm.free?.(); lGm.free?.(); svTs.free?.(); lTs.free?.();
-g16.free?.(); gCirc.free?.(); fzCust.free?.(); kpCust.free?.(); knnGs.free?.(); gGs.free?.();
+g16.free?.(); gCirc.free?.(); fzCust.free?.(); kpCust.free?.(); knnGs20.free?.(); knnGs.free?.(); gGs.free?.();
 console.log(JSON.stringify(out));
 """
 
@@ -381,6 +452,8 @@ def run_cross_target_neighborhood_umap_tsnet_options_parity(
 
     assert py["ts_backend"] == ws["tsBackend"]
     max_diff = max(max_diff, check_array_close("ts/cust", py["ts_coords"], ws["tsCoords"], 5e-4))
+    max_diff = max(max_diff, check_array_close("ts/bfs_def15", py["bfs_def"], ws["bfsDef"], 1e-4))
+    max_diff = max(max_diff, check_array_close("ts/knn_def15", py["knn_def"], ws["knnDef"], 1e-4))
     max_diff = max(max_diff, check_array_close("gm/cust", py["gm_coords"], ws["gmCoords"], 1e-4))
     max_diff = max(max_diff, check_array_close("pm/cust", py["pm_coords"], ws["pmCoords"], 1e-4))
     max_diff = max(max_diff, check_array_close("sn/cust", py["sn_coords"], ws["snCoords"], 1e-4))

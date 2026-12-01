@@ -108,6 +108,7 @@ def run_cross_target_error_contracts_parity(
     assert fd_fail.status == eg.SolverStatus.Failed and fd_fail.is_finished
 
     # 3. Keyword-only '*' TypeError enforcement in Python
+    emb8 = np.asarray(eg.rd_mds(g8, dims=4, seed=42).coords(copy=True), dtype=np.float64)
     kw_only_calls: list[tuple[str, Any]] = [
         ("PivotMds", lambda: eg.PivotMds(g8, eg.TargetKind.Layout2d)),
         ("ClassicalMds", lambda: eg.ClassicalMds(g8, eg.TargetKind.Layout2d)),
@@ -119,10 +120,35 @@ def run_cross_target_error_contracts_parity(
         ("FruchtermanReingoldSolver", lambda: eg.FruchtermanReingoldSolver(g8, 5)),
         ("FdebSolver", lambda: eg.FdebSolver(poly_fail, 1)),
         ("from_graph_partial_bfs", lambda: eg.TsNetSolver.from_graph_partial_bfs(g8, 15, 15.0)),
+        ("SgdSolver.omega_k", lambda: eg.SgdSolver.omega(g8, emb8, 15)),
+        ("SgdSolver.omega_min_dist", lambda: eg.SgdSolver.omega(g8, emb8, 15, 0.01)),
         ("generate_hyperbolic_tree", lambda: eg.generate_hyperbolic_tree(2, 3)),
     ]
     for lbl, fn in kw_only_calls:
         _assert_py_error(f"py/kw_only/{lbl}", TypeError, fn)
+    omega_kw = eg.SgdSolver.omega(g8, emb8, k=4, min_dist=0.01, iterations=4, seed=42, dtype=eg.Dtype.Float32)
+    l_omega8 = eg.Layout2d.init(8, seed=17, dtype=eg.Dtype.Float32)
+    omega_kw.run(l_omega8)
+    assert l_omega8.is_all_finite()
+
+    # 3b. original_layout fail-fast UnsupportedOperationError on non-2D layouts
+    orig8 = eg.Layout2d.init(8, seed=42, dtype=eg.Dtype.Float32)
+    non2d_targets: list[tuple[str, Any]] = [
+        ("3d", eg.Layout3d.init(8, seed=42, dtype=eg.Dtype.Float32)),
+        ("nd", eg.LayoutNd.init(8, 3, seed=42, dtype=eg.Dtype.Float32)),
+        ("manifold", eg.ManifoldLayout2d.init(eg.ManifoldKind.HyperbolicPoincare, 8, seed=42, dtype=eg.Dtype.Float32)),
+    ]
+    for ltag, lay_non2d in non2d_targets:
+        _assert_py_error(
+            f"py/eval/orig_{ltag}_sns",
+            eg.UnsupportedOperationError,
+            lambda lay_arg=lay_non2d: eg.evaluate_metrics(g8, lay_arg, [eg.MetricTarget.ScaleNormalizedStress], original_layout=orig8),
+        )
+        _assert_py_error(
+            f"py/eval/orig_{ltag}_prism",
+            eg.UnsupportedOperationError,
+            lambda lay_arg=lay_non2d: eg.evaluate_metrics(g8, lay_arg, [eg.MetricTarget.PrismDistortion], original_layout=orig8),
+        )
 
     # 4. 64-bit seed > 2^53 - 1 parity baseline in Python
     seed64_a = 9007199254740993  # 2^53 + 1
@@ -219,6 +245,21 @@ expectCode('wasm/code/IndexOutOfBounds', 'IndexOutOfBounds', () => mod.dijkstraS
 expectCode('wasm/code/InvalidCsr', 'InvalidCsr', () => mod.Graph.fromCsr(new Uint32Array([0, 5]), new Uint32Array([0])));
 expectCode('wasm/code/NonFiniteValue', 'NonFiniteValue', () => mod.Layout3d.fromCoords(new Float32Array([Number.NaN, 0, 0, 1, 0, 0])));
 expectCode('wasm/code/UnsupportedOperation', 'UnsupportedOperation', () => new mod.IbUmapSolver(g8, { target: mod.TargetKind.Layout3d }));
+
+// originalLayout fail-fast UnsupportedOperation on Layout3d / LayoutNd / ManifoldLayout2d
+const orig8 = mod.Layout2d.init(8, { seed: 42 });
+const l8_3d = mod.Layout3d.init(8, { seed: 42 });
+const l8_nd = mod.LayoutNd.init(8, 3, { seed: 42 });
+const l8_mani = mod.ManifoldLayout2d.init(mod.ManifoldKind.HyperbolicPoincare, 8, { seed: 42 });
+for (const [ltag, layNon2d] of [['3d', l8_3d], ['nd', l8_nd], ['manifold', l8_mani]]) {
+  expectCode(`wasm/eval/orig_${ltag}_sns`, 'UnsupportedOperation', () => mod.evaluateMetrics(g8, layNon2d, [mod.MetricTarget.ScaleNormalizedStress], { originalLayout: orig8 }));
+  expectCode(`wasm/eval/orig_${ltag}_prism`, 'UnsupportedOperation', () => mod.evaluateMetrics(g8, layNon2d, [mod.MetricTarget.PrismDistortion], { originalLayout: orig8 }));
+}
+expectCode('wasm/eval/orig_2d_bad_type', 'InvalidInput', () => mod.evaluateMetrics(g8, orig8, [mod.MetricTarget.ScaleNormalizedStress], { originalLayout: l8_3d }));
+const repNullOrig = mod.evaluateMetrics(g8, orig8, [mod.MetricTarget.ScaleNormalizedStress], { originalLayout: null });
+assert.ok(Number.isFinite(repNullOrig.scaleNormalizedStress));
+repNullOrig.free?.();
+l8_mani.free?.(); l8_nd.free?.(); l8_3d.free?.(); orig8.free?.();
 
 const frFail = new mod.FruchtermanReingoldSolver(g2, { iterations: 5, initialTemperature: 1e38, k: 1e58 });
 const lFail = mod.Layout2d.fromCoords(new Float32Array([-3.4e38, 0, -2.4e38, 0]));
