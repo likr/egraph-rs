@@ -11,3 +11,4 @@ mod metrics_degree_shape;
 mod metrics_gcaf;
 mod metrics_gcaf_guards;
 mod metrics_nor_prism;
+mod metrics_np_samples_and_help;

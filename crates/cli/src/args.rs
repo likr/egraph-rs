@@ -23,9 +23,9 @@ pub struct Cli {
 /// Supported CLI subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Compute a 2D, N-D, or manifold graph layout and output coordinates + execution stats as JSON.
+    /// Compute a 2D, 3D, N-D, or manifold graph layout and output coordinates + execution stats as JSON.
     Layout(LayoutArgs),
-    /// Evaluate quality metrics on a graph and an existing 2D, N-D, or manifold JSON layout.
+    /// Evaluate quality metrics on a graph and an existing 2D, 3D, N-D, or manifold JSON layout.
     Metrics(MetricsArgs),
     /// Cluster a graph using Louvain, Leiden, spectral clustering, label propagation, or K-Means++.
     Cluster(ClusterArgs),
@@ -108,7 +108,7 @@ pub struct LayoutArgs {
     /// Post-layout node overlap removal method (`none`, `prism`, `gtree`, `forbid`, `forbid-prime`, `sparse-forbid`, `pfs-prime`, `twin-declutter`; default: `none`).
     #[arg(long, value_enum)]
     pub overlap_removal: Option<OverlapRemovalArg>,
-    /// Uniform node half-extent radius used when overlap removal (`--overlap-removal` or `--prism`) is enabled.
+    /// Uniform node half-extent radius (`> 0.0`) used when overlap removal (`--overlap-removal` or `--prism`) is enabled.
     #[arg(long, visible_alias = "overlap-radius", default_value_t = 0.05)]
     pub prism_radius: f64,
     /// Deterministic RNG seed.
@@ -128,7 +128,7 @@ pub struct MetricsArgs {
     /// Embedded benchmark dataset name.
     #[arg(long, value_name = "NAME", conflicts_with = "input")]
     pub dataset: Option<String>,
-    /// Input 2D, N-D, or manifold coordinates JSON file.
+    /// Input 2D, 3D, N-D, or manifold coordinates JSON file.
     #[arg(long, value_name = "FILE")]
     pub layout: PathBuf,
     /// Optional reference 2D coordinates JSON file required for `prism-distortion` and `nor-metrics`.
@@ -152,9 +152,12 @@ pub struct MetricsArgs {
     /// Number of BFS pivot sources for `sampled-sns`.
     #[arg(long, default_value_t = 64)]
     pub num_pivots: usize,
-    /// Number of edge-pair / node samples for `sampled-crossings`, `sampled-np1`, and `sampled-np2`.
+    /// Number of edge-pair / node samples for `sampled-crossings`, `sampled-crosslessness`, `sampled-np1`, and `sampled-np2` (also default for `--np-num-samples`).
     #[arg(long, default_value_t = 4096)]
     pub num_samples: usize,
+    /// Optional number of vertex samples for `sampled-np1` and `sampled-np2` (defaults to `--num-samples` when omitted).
+    #[arg(long, value_name = "N")]
+    pub np_num_samples: Option<usize>,
     /// Ideal edge length fallback for unweighted graphs.
     #[arg(long, default_value_t = 1.0)]
     pub ideal_edge_length: f64,

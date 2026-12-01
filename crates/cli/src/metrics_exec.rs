@@ -83,7 +83,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
         .with_sns_seed(args.seed)
         .with_crossing_num_samples(args.num_samples)
         .with_crossing_seed(args.seed)
-        .with_np_num_samples(args.num_samples)
+        .with_np_num_samples(args.np_num_samples.unwrap_or(args.num_samples))
         .with_np_seed(args.seed)
         .with_ideal_edge_length(args.ideal_edge_length)
         .with_cluster_area(cluster_area)
