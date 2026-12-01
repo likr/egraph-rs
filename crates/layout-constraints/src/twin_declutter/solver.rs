@@ -51,7 +51,7 @@ impl<S: Scalar> TwinDeclutterer<S> {
         self.last_cluster_count
     }
 
-    /// Returns the number of vertices repositioned in the most recent pass.
+    /// Returns the cumulative number of vertices repositioned in the most recent `apply` call.
     #[inline]
     pub fn last_moved_count(&self) -> usize {
         self.last_moved_count
@@ -121,7 +121,7 @@ fn clamp_finite_scalar<S: Scalar>(val: f64) -> S {
 }
 
 impl<S: Scalar> TwinDeclutterer<S> {
-    fn run_single_pass(&mut self, layout: &mut Layout2d<S>) -> CoreResult<bool> {
+    fn run_single_pass(&mut self, layout: &mut Layout2d<S>) -> CoreResult<(bool, usize)> {
         let n = layout.len();
 
         // Canonicalize `-0.0 -> +0.0` in f64 workspace and detect bounding box.
@@ -192,9 +192,8 @@ impl<S: Scalar> TwinDeclutterer<S> {
                 ys_mut[vid] = clamp_finite_scalar(cy + r * theta.sin());
             }
             self.last_cluster_count = 1;
-            self.last_moved_count = n;
             self.last_pass_count += 1;
-            return Ok(true);
+            return Ok((true, n));
         }
 
         // Step 1: Lexicographic exact deduplication into unique coordinate points.
@@ -311,8 +310,7 @@ impl<S: Scalar> TwinDeclutterer<S> {
 
         let max_cluster_size = cluster_sizes.iter().copied().max().unwrap_or(0);
         if max_cluster_size < 2 {
-            self.last_moved_count = 0;
-            return Ok(true);
+            return Ok((true, 0));
         }
 
         // Step 4: Group vertices by cluster and compute cluster centroids for StaticKdTree.
@@ -402,9 +400,8 @@ impl<S: Scalar> TwinDeclutterer<S> {
             moved += m;
         }
 
-        self.last_moved_count = moved;
         self.last_pass_count += 1;
-        Ok(false)
+        Ok((false, moved))
     }
 }
 
@@ -423,11 +420,15 @@ impl<S: Scalar> LayoutTransform for TwinDeclutterer<S> {
             return Ok(());
         }
 
+        let mut total_moved = 0usize;
         for _ in 0..self.config.iterations {
-            if self.run_single_pass(target)? {
+            let (done, moved) = self.run_single_pass(target)?;
+            total_moved += moved;
+            if done {
                 break;
             }
         }
+        self.last_moved_count = total_moved;
         Ok(())
     }
 }

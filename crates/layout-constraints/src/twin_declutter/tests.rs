@@ -190,3 +190,129 @@ fn test_twin_declutter_large_finite_coordinates_preserve_finiteness() {
     let _ = declutter_twins_2d(&mut multi32, &cfg).unwrap();
     assert!(multi32.is_all_finite());
 }
+
+#[test]
+fn test_twin_declutter_cumulative_moved_count_across_passes_and_early_exit() {
+    let cfg = TwinDeclutterConfig::default();
+
+    // Clean layout: 0 passes, 0 moved.
+    let mut clean = Layout2d::from_xy(vec![0.0_f64, 5.0, 10.0], vec![0.0, 5.0, 0.0]).unwrap();
+    let mut t_clean = TwinDeclutterer::new(cfg.clone()).unwrap();
+    t_clean.apply(&mut clean).unwrap();
+    assert_eq!(t_clean.last_pass_count(), 0);
+    assert_eq!(t_clean.last_moved_count(), 0);
+
+    // Multi-pass early exit: pass 1 moves 8 twin vertices (5 + 3), pass 2 hits
+    // `max_cluster_size < 2` and exits early without clobbering `last_moved_count()`.
+    let mut two_clusters = Layout2d::from_xy(
+        vec![0.0_f64, 0.0, 0.0, 0.0, 1e-7, 10.0, 10.0, 10.0, 0.0],
+        vec![0.0_f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0],
+    )
+    .unwrap();
+    let mut t_early = TwinDeclutterer::new(cfg.clone()).unwrap();
+    t_early.apply(&mut two_clusters).unwrap();
+    assert_eq!(t_early.last_pass_count(), 1);
+    assert_eq!(t_early.last_moved_count(), 8);
+
+    // Degenerate all-coincident layout: single spiral fanout moves all vertices.
+    let mut coincident = Layout2d::from_xy(vec![2.0_f64; 7], vec![-1.0_f64; 7]).unwrap();
+    let mut t_deg = TwinDeclutterer::new(cfg).unwrap();
+    t_deg.apply(&mut coincident).unwrap();
+    assert_eq!(t_deg.last_pass_count(), 1);
+    assert_eq!(t_deg.last_moved_count(), 7);
+
+    // Multi-pass accumulation when `r_cap_rel < eps_rel` keeps cluster members within `eps`.
+    let multi_cfg = TwinDeclutterConfig::new()
+        .with_eps_rel(1e-2)
+        .with_r_cap_rel(1e-4)
+        .with_iterations(3);
+    let mut multi_pass =
+        Layout2d::from_xy(vec![0.0_f64, 0.0, 0.0, 10.0], vec![0.0, 0.0, 0.0, 0.0]).unwrap();
+    let mut t_multi = TwinDeclutterer::new(multi_cfg).unwrap();
+    t_multi.apply(&mut multi_pass).unwrap();
+    assert_eq!(t_multi.last_pass_count(), 3);
+    assert_eq!(t_multi.last_moved_count(), 9);
+}
+
+#[test]
+fn test_twin_declutter_twin_heavy_collapsed_cluster_fixture() {
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+
+    // Hub 0 at (0, 0) with 16 collapsed twin leaves at (0, 0).
+    let hub0 = 0usize;
+    xs.push(0.0_f64);
+    ys.push(0.0_f64);
+    for i in 0..16 {
+        let vid = xs.len();
+        xs.push((i as f64) * 1e-9);
+        ys.push(((i % 3) as f64) * 1e-9);
+        edges.push((hub0, vid));
+    }
+    for i in 1..16 {
+        edges.push((i, i + 1));
+    }
+
+    // Hub 1 at (10, 0) with 14 collapsed twin leaves around (10, 0).
+    let hub1 = xs.len();
+    xs.push(10.0_f64);
+    ys.push(0.0_f64);
+    for i in 0..14 {
+        let vid = xs.len();
+        xs.push(10.0 + (i as f64) * 1e-8);
+        ys.push(((i % 2) as f64) * 1e-8);
+        edges.push((hub1, vid));
+    }
+
+    // Hub 2 at (0, 10) with 10 exact twin leaves and bridge edges.
+    let hub2 = xs.len();
+    xs.push(0.0_f64);
+    ys.push(10.0_f64);
+    for _ in 0..10 {
+        let vid = xs.len();
+        xs.push(0.0);
+        ys.push(10.0);
+        edges.push((hub2, vid));
+    }
+    edges.push((hub0, hub1));
+    edges.push((hub1, hub2));
+    edges.push((hub2, hub0));
+
+    let n = xs.len();
+    let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+    let mut declutterer = TwinDeclutterer::new(TwinDeclutterConfig::default()).unwrap();
+    declutterer.apply(&mut layout).unwrap();
+
+    assert!(declutterer.last_pass_count() >= 1);
+    assert_eq!(declutterer.last_moved_count(), n);
+
+    let min_x = layout.x().iter().copied().fold(f64::INFINITY, f64::min);
+    let max_x = layout.x().iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min_y = layout.y().iter().copied().fold(f64::INFINITY, f64::min);
+    let max_y = layout.y().iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let diag = (max_x - min_x).hypot(max_y - min_y);
+    let tau = 1e-7 * diag;
+
+    let tree = StaticKdTree::<2, f64>::from_layout(&layout).unwrap();
+    let mut near_collisions = 0usize;
+    for i in 0..n {
+        let (_, d2) = tree.nearest_excluding_self(i).unwrap().unwrap();
+        if d2.sqrt() <= tau {
+            near_collisions += 1;
+        }
+    }
+    let near_collision_ratio = (near_collisions as f64) / (n as f64);
+    assert!(
+        near_collision_ratio < 0.01,
+        "expected near_collision_ratio < 0.01, got {near_collision_ratio}"
+    );
+
+    let zero_length_edges = edges
+        .iter()
+        .filter(|&&(u, v)| {
+            (layout.x()[u] - layout.x()[v]).hypot(layout.y()[u] - layout.y()[v]) == 0.0
+        })
+        .count();
+    assert_eq!(zero_length_edges, 0);
+}
