@@ -50,7 +50,7 @@ fn check_non_negative<S: Scalar>(val: S, name: &'static str, ctx: &'static str) 
 pub struct FcoseConfig<S: Scalar = f64> {
     /// Quality preset controlling default iteration budget, sampling size, and cooling.
     pub quality: FcoseQuality,
-    /// Deterministic PRNG seed (`default: 0`).
+    /// Deterministic PRNG seed (`default: 42`).
     pub seed: u64,
     /// Maximum Phase III iterations (`>= 1`, `default: 2500` or `4000` for `Proof`).
     pub max_iterations: usize,
@@ -108,7 +108,7 @@ impl<S: Scalar> FcoseConfig<S> {
         };
         Self {
             quality,
-            seed: 0,
+            seed: 42,
             max_iterations,
             sampling_size,
             use_spectral_init: true,
@@ -369,5 +369,20 @@ impl<S: Scalar> FcoseConfig<S> {
             "FcoseConfig::max_displacement",
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FcoseConfig, FcoseQuality};
+
+    #[test]
+    fn default_seed_is_42() {
+        assert_eq!(FcoseConfig::<f64>::default().seed, 42);
+        assert_eq!(FcoseConfig::<f32>::new().seed, 42);
+        assert_eq!(
+            FcoseConfig::<f64>::from_quality(FcoseQuality::Proof).seed,
+            42
+        );
     }
 }

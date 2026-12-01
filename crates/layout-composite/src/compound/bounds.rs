@@ -4,8 +4,6 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 
 use super::CompoundHierarchy;
 
-const DEFAULT_PADDING: f64 = 10.0;
-
 #[inline]
 fn validate_non_negative<S: Scalar>(val: S, ctx: &'static str) -> CoreResult<()> {
     if !val.is_finite() {
@@ -113,6 +111,34 @@ pub struct CompoundNodeBounds<S: Scalar = f64> {
 }
 
 impl<S: Scalar> CompoundNodeBounds<S> {
+    /// Returns the canonical default node width (`30.0`).
+    #[inline]
+    pub const fn default_node_width() -> f64 {
+        30.0
+    }
+
+    /// Returns the canonical default node height (`30.0`).
+    #[inline]
+    pub const fn default_node_height() -> f64 {
+        30.0
+    }
+
+    /// Returns the canonical default compound interior padding (`10.0`).
+    #[inline]
+    pub const fn default_padding() -> f64 {
+        10.0
+    }
+
+    /// Creates node bounds for `num_nodes` vertices using the canonical default node
+    /// dimensions (`30.0` x `30.0`) and default compound padding (`10.0`).
+    pub fn default_extents(num_nodes: usize) -> CoreResult<Self> {
+        Self::uniform(
+            num_nodes,
+            S::from_f64(Self::default_node_width()),
+            S::from_f64(Self::default_node_height()),
+        )
+    }
+
     /// Creates uniform `(width, height)` node bounds for `num_nodes` vertices with default
     /// compound padding (`10.0`).
     pub fn uniform(num_nodes: usize, width: S, height: S) -> CoreResult<Self> {
@@ -121,7 +147,7 @@ impl<S: Scalar> CompoundNodeBounds<S> {
         Ok(Self {
             widths: vec![width; num_nodes],
             heights: vec![height; num_nodes],
-            padding: S::from_f64(DEFAULT_PADDING),
+            padding: S::from_f64(Self::default_padding()),
         })
     }
 
@@ -144,7 +170,7 @@ impl<S: Scalar> CompoundNodeBounds<S> {
         Ok(Self {
             widths: widths.to_vec(),
             heights: heights.to_vec(),
-            padding: S::from_f64(DEFAULT_PADDING),
+            padding: S::from_f64(Self::default_padding()),
         })
     }
 
@@ -263,4 +289,42 @@ pub(crate) fn update_compound_bounds_bottom_up<S: Scalar>(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CompoundNodeBounds;
+
+    #[test]
+    fn default_accessors_and_extents() {
+        assert_eq!(CompoundNodeBounds::<f64>::default_node_width(), 30.0);
+        assert_eq!(CompoundNodeBounds::<f64>::default_node_height(), 30.0);
+        assert_eq!(CompoundNodeBounds::<f64>::default_padding(), 10.0);
+
+        let b0 = CompoundNodeBounds::<f64>::default_extents(0).expect("empty bounds");
+        assert_eq!(b0.num_nodes(), 0);
+        assert!(b0.widths().is_empty());
+        assert!(b0.heights().is_empty());
+        assert_eq!(b0.padding(), 10.0);
+        assert!(b0.validate().is_ok());
+
+        let b3 = CompoundNodeBounds::<f64>::default_extents(3).expect("f64 bounds");
+        assert_eq!(b3.num_nodes(), 3);
+        assert_eq!(b3.widths(), &[30.0, 30.0, 30.0]);
+        assert_eq!(b3.heights(), &[30.0, 30.0, 30.0]);
+        assert_eq!(b3.padding(), 10.0);
+        assert!(b3.validate().is_ok());
+
+        let b_f32 = CompoundNodeBounds::<f32>::default_extents(2).expect("f32 bounds");
+        assert_eq!(b_f32.widths(), &[30.0_f32, 30.0_f32]);
+        assert_eq!(b_f32.heights(), &[30.0_f32, 30.0_f32]);
+        assert_eq!(b_f32.padding(), 10.0_f32);
+        assert!(b_f32.validate().is_ok());
+
+        let b_dim = CompoundNodeBounds::from_dimensions(&[12.0, 18.0], &[8.0, 16.0]).unwrap();
+        assert_eq!(
+            b_dim.padding(),
+            CompoundNodeBounds::<f64>::default_padding()
+        );
+    }
 }

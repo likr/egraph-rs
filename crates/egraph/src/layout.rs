@@ -54,7 +54,7 @@
 
 use egraph_core::{CoreResult, EdgeWeight, Graph, Layout2d, LayoutGenerator, Scalar};
 
-/// Composite multi-solver layout baselines (`BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`).
+/// Composite multi-solver layout baselines (`BackboneSolver`, `SelLayoutSolver`, `GroupInABoxSolver`, `CoseSolver`, `FcoseSolver`).
 pub use egraph_layout_composite as composite;
 /// Separation constraints, DAG layering, transitive reduction, and overlap removal.
 pub use egraph_layout_constraints as constraints;

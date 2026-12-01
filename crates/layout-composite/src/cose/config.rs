@@ -58,7 +58,7 @@ fn check_non_negative<S: Scalar>(val: S, name: &'static str, ctx: &'static str) 
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoseConfig<S: Scalar = f64> {
-    /// Deterministic PRNG seed (`default: 0`).
+    /// Deterministic PRNG seed (`default: 42`).
     pub seed: u64,
     /// Maximum total iterations across all phases (`>= 1`, `default: 2500`).
     pub max_iterations: usize,
@@ -93,7 +93,7 @@ pub struct CoseConfig<S: Scalar = f64> {
 impl<S: Scalar> Default for CoseConfig<S> {
     fn default() -> Self {
         Self {
-            seed: 0,
+            seed: 42,
             max_iterations: 2500,
             ideal_edge_length: S::from_f64(50.0),
             nesting_factor: S::from_f64(10.0),
@@ -306,5 +306,16 @@ impl<S: Scalar> CoseConfig<S> {
             "CoseConfig::max_displacement",
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CoseConfig;
+
+    #[test]
+    fn default_seed_is_42() {
+        assert_eq!(CoseConfig::<f64>::default().seed, 42);
+        assert_eq!(CoseConfig::<f32>::new().seed, 42);
     }
 }
