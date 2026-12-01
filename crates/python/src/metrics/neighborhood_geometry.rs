@@ -170,6 +170,172 @@ fn relative_neighborhood_edges<'py>(
     pairs_to_u32_array2(py, edges)
 }
 
+/// Compute Hong et al. (2022) degree-aware Gabriel Graph preservation (`Q_{dGG}`) in `[0.0, 1.0]`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_gabriel_graph_preservation(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_gabriel_graph_preservation_with_sectors(&*g, l, sectors)
+    })
+}
+
+/// Extract Hong et al. (2022) degree-aware Gabriel Graph (`dGG`) edges `(u, v)` (`u < v`) as a `(E, 2)` `uint32` NumPy array.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_gabriel_graph_edges<'py>(
+    py: Python<'py>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'py>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    let edges = dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_gabriel_graph_edges_with_sectors(&*g, l, sectors)
+    })?;
+    pairs_to_u32_array2(py, edges)
+}
+
+/// Compute Hong et al. (2022) degree-aware Relative Neighborhood Graph preservation (`Q_{dRNG}`) in `[0.0, 1.0]`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_relative_neighborhood_preservation(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_relative_neighborhood_preservation_with_sectors(&*g, l, sectors)
+    })
+}
+
+/// Extract Hong et al. (2022) degree-aware Relative Neighborhood Graph (`dRNG`) edges `(u, v)` (`u < v`) as a `(E, 2)` `uint32` NumPy array.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_relative_neighborhood_edges<'py>(
+    py: Python<'py>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'py>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    let edges = dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_relative_neighborhood_edges_with_sectors(&*g, l, sectors)
+    })?;
+    pairs_to_u32_array2(py, edges)
+}
+
+/// Compute Fang et al. (2025) degree-constrained Gabriel Graph preservation (`Q_{dcGG}`) in `[0.0, 1.0]`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_constrained_gabriel_graph_preservation(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_constrained_gabriel_graph_preservation_with_sectors(&*g, l, sectors)
+    })
+}
+
+/// Extract Fang et al. (2025) degree-constrained Gabriel Graph (`dcGG`) edges `(u, v)` (`u < v`) as a `(E, 2)` `uint32` NumPy array.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_constrained_gabriel_graph_edges<'py>(
+    py: Python<'py>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'py>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    let edges = dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_constrained_gabriel_graph_edges_with_sectors(&*g, l, sectors)
+    })?;
+    pairs_to_u32_array2(py, edges)
+}
+
+/// Compute Fang et al. (2025) degree-constrained Relative Neighborhood Graph preservation (`Q_{dcRNG}`) in `[0.0, 1.0]`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_constrained_relative_neighborhood_preservation(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_constrained_relative_neighborhood_preservation_with_sectors(
+            &*g, l, sectors,
+        )
+    })
+}
+
+/// Extract Fang et al. (2025) degree-constrained Relative Neighborhood Graph (`dcRNG`) edges `(u, v)` (`u < v`) as a `(E, 2)` `uint32` NumPy array.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, proximity_num_sectors=16)"
+)]
+fn degree_constrained_relative_neighborhood_edges<'py>(
+    py: Python<'py>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'py>,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let sectors = proximity_num_sectors.0;
+    let edges = dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::degree_constrained_relative_neighborhood_edges_with_sectors(&*g, l, sectors)
+    })?;
+    pairs_to_u32_array2(py, edges)
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(neighborhood_preservation_1hop, m)?)?;
     m.add_function(wrap_pyfunction!(neighborhood_preservation_2hop, m)?)?;
@@ -181,5 +347,25 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(node_resolution, m)?)?;
     m.add_function(wrap_pyfunction!(gabriel_graph_edges, m)?)?;
     m.add_function(wrap_pyfunction!(relative_neighborhood_edges, m)?)?;
+    m.add_function(wrap_pyfunction!(degree_gabriel_graph_preservation, m)?)?;
+    m.add_function(wrap_pyfunction!(degree_gabriel_graph_edges, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        degree_relative_neighborhood_preservation,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(degree_relative_neighborhood_edges, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        degree_constrained_gabriel_graph_preservation,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(degree_constrained_gabriel_graph_edges, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        degree_constrained_relative_neighborhood_preservation,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        degree_constrained_relative_neighborhood_edges,
+        m
+    )?)?;
     Ok(())
 }

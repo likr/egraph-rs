@@ -106,6 +106,23 @@ impl PyMetricReport {
         self.inner.gabriel_graph_preservation
     }
     #[getter]
+    fn degree_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.inner.degree_relative_neighborhood_preservation
+    }
+    #[getter]
+    fn degree_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.inner.degree_gabriel_graph_preservation
+    }
+    #[getter]
+    fn degree_constrained_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.inner
+            .degree_constrained_relative_neighborhood_preservation
+    }
+    #[getter]
+    fn degree_constrained_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.inner.degree_constrained_gabriel_graph_preservation
+    }
+    #[getter]
     fn aspect_ratio(&self) -> Option<f64> {
         self.inner.aspect_ratio
     }

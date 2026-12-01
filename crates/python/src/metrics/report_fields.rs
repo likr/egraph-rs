@@ -8,7 +8,7 @@ use super::cluster_eval_types::PyClusterAreaReport;
 use super::nd_manifold_helpers::{crossing_pairs_to_py_dicts, torus_crossings_to_py_dicts};
 use super::result_types::PyLayoutDegeneracy;
 
-pub(super) const CANONICAL_KEYS: [&str; 55] = [
+pub(super) const CANONICAL_KEYS: [&str; 59] = [
     "scale_normalized_stress",
     "sampled_scale_normalized_stress",
     "geodesic_distortion",
@@ -28,6 +28,10 @@ pub(super) const CANONICAL_KEYS: [&str; 55] = [
     "node_resolution",
     "relative_neighborhood_preservation",
     "gabriel_graph_preservation",
+    "degree_relative_neighborhood_preservation",
+    "degree_gabriel_graph_preservation",
+    "degree_constrained_relative_neighborhood_preservation",
+    "degree_constrained_gabriel_graph_preservation",
     "aspect_ratio",
     "angular_resolution",
     "minimum_angle",
@@ -107,6 +111,16 @@ pub(super) fn lookup_field(
             opt_f64_py(py, r.relative_neighborhood_preservation)?
         }
         "gabriel_graph_preservation" => opt_f64_py(py, r.gabriel_graph_preservation)?,
+        "degree_relative_neighborhood_preservation" => {
+            opt_f64_py(py, r.degree_relative_neighborhood_preservation)?
+        }
+        "degree_gabriel_graph_preservation" => opt_f64_py(py, r.degree_gabriel_graph_preservation)?,
+        "degree_constrained_relative_neighborhood_preservation" => {
+            opt_f64_py(py, r.degree_constrained_relative_neighborhood_preservation)?
+        }
+        "degree_constrained_gabriel_graph_preservation" => {
+            opt_f64_py(py, r.degree_constrained_gabriel_graph_preservation)?
+        }
         "aspect_ratio" => opt_f64_py(py, r.aspect_ratio)?,
         "angular_resolution" => opt_f64_py(py, r.angular_resolution)?,
         "minimum_angle" => opt_f64_py(py, r.minimum_angle)?,
@@ -203,6 +217,16 @@ pub(super) fn is_field_present(r: &MetricReport, key: &str) -> Option<bool> {
         "node_resolution" => r.node_resolution.is_some(),
         "relative_neighborhood_preservation" => r.relative_neighborhood_preservation.is_some(),
         "gabriel_graph_preservation" => r.gabriel_graph_preservation.is_some(),
+        "degree_relative_neighborhood_preservation" => {
+            r.degree_relative_neighborhood_preservation.is_some()
+        }
+        "degree_gabriel_graph_preservation" => r.degree_gabriel_graph_preservation.is_some(),
+        "degree_constrained_relative_neighborhood_preservation" => r
+            .degree_constrained_relative_neighborhood_preservation
+            .is_some(),
+        "degree_constrained_gabriel_graph_preservation" => {
+            r.degree_constrained_gabriel_graph_preservation.is_some()
+        }
         "aspect_ratio" => r.aspect_ratio.is_some(),
         "angular_resolution" => r.angular_resolution.is_some(),
         "minimum_angle" => r.minimum_angle.is_some(),

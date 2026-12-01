@@ -8,9 +8,9 @@ use egraph::clustering::LeidenObjective;
 use egraph::core::{ManifoldKind, SolverStatus};
 use egraph::layout::{
     BackboneLayoutMode, BarrierSymmetry, ClusterRefineMethod, CoarseDistanceBackend,
-    CoarseEdgeLengthMode, ForbidVariant, GibBoxLayoutMode, GibIntraLayoutMode, GraphCneObjective,
-    LayeringMethod, LinLogRepulsion, OrtmannPivotStrategy, SelLayoutBackend, SelWeightMapping,
-    SfcCurveKind, SgdScheduleKind,
+    CoarseEdgeLengthMode, CoseRepulsionBackend, FcoseQuality, ForbidVariant, GibBoxLayoutMode,
+    GibIntraLayoutMode, GraphCneObjective, LayeringMethod, LinLogRepulsion, OrtmannPivotStrategy,
+    SelLayoutBackend, SelWeightMapping, SfcCurveKind, SgdScheduleKind,
 };
 use egraph::linalg::{LaplacianKind, SuggestedGeometry};
 use egraph::metrics::MetricTarget;
@@ -609,6 +609,26 @@ py_enum_mapped! {
 }
 
 py_enum_mapped! {
+    /// Intra-graph sibling repulsion backend for `CoseSolver` and `FcoseSolver`.
+    pub enum PyCoseRepulsionBackend (name = "CoseRepulsionBackend") <-> CoseRepulsionBackend {
+        /// Spatial cell grid for $O(|V|)$ average-case range-limited sibling repulsion.
+        Grid = 0 => Grid,
+        /// Exact $O(|V_{\text{owner}}|^2)$ pairwise sibling repulsion within `repulsion_range`.
+        Exact = 1 => Exact,
+    }
+}
+
+py_enum_mapped! {
+    /// Quality preset for `FcoseConfig` (`Default` vs `Proof`).
+    pub enum PyFcoseQuality (name = "FcoseQuality") <-> FcoseQuality {
+        /// Balanced speed/quality preset (`max_iterations=2500`, `sampling_size=50`).
+        Default = 0 => Default,
+        /// Higher-accuracy preset (`max_iterations=4000`, `sampling_size=100`).
+        Proof = 1 => Proof,
+    }
+}
+
+py_enum_mapped! {
     /// Quality metric selector for `evaluate_metrics`.
     #[allow(missing_docs)]
     pub enum PyMetricTarget (name = "MetricTarget") <-> MetricTarget {
@@ -631,6 +651,10 @@ py_enum_mapped! {
         NodeResolution = 16 => NodeResolution,
         RelativeNeighborhoodPreservation = 17 => RelativeNeighborhoodPreservation,
         GabrielGraphPreservation = 18 => GabrielGraphPreservation,
+        DegreeRelativeNeighborhoodPreservation = 48 => DegreeRelativeNeighborhoodPreservation,
+        DegreeGabrielGraphPreservation = 49 => DegreeGabrielGraphPreservation,
+        DegreeConstrainedRelativeNeighborhoodPreservation = 50 => DegreeConstrainedRelativeNeighborhoodPreservation,
+        DegreeConstrainedGabrielGraphPreservation = 51 => DegreeConstrainedGabrielGraphPreservation,
         AspectRatio = 19 => AspectRatio,
         AngularResolution = 20 => AngularResolution,
         MinimumAngle = 21 => MinimumAngle,
@@ -663,7 +687,7 @@ py_enum_mapped! {
     }
 }
 
-/// Register all 34 native enum classes on `egraph._core`.
+/// Register all 36 native enum classes on `egraph._core`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTargetKind>()?;
     m.add_class::<PyDtype>()?;
@@ -698,6 +722,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySfcCurveKind>()?;
     m.add_class::<PySelWeightMapping>()?;
     m.add_class::<PySelLayoutBackend>()?;
+    m.add_class::<PyCoseRepulsionBackend>()?;
+    m.add_class::<PyFcoseQuality>()?;
     m.add_class::<PyMetricTarget>()?;
     Ok(())
 }

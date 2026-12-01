@@ -41,6 +41,14 @@ __all__ = [
     "crossing_summary",
     "crosslessness",
     "crosslessness_from_count",
+    "degree_constrained_gabriel_graph_edges",
+    "degree_constrained_gabriel_graph_preservation",
+    "degree_constrained_relative_neighborhood_edges",
+    "degree_constrained_relative_neighborhood_preservation",
+    "degree_gabriel_graph_edges",
+    "degree_gabriel_graph_preservation",
+    "degree_relative_neighborhood_edges",
+    "degree_relative_neighborhood_preservation",
     "dgg_preservation",
     "drng_preservation",
     "edge_angle",
@@ -117,6 +125,38 @@ def dgg_preservation(
 ) -> float: ...
 
 def drng_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
+
+def degree_gabriel_graph_edges(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> npt.NDArray[np.uint32]: ...
+
+def degree_gabriel_graph_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
+
+def degree_relative_neighborhood_edges(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> npt.NDArray[np.uint32]: ...
+
+def degree_relative_neighborhood_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
+
+def degree_constrained_gabriel_graph_edges(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> npt.NDArray[np.uint32]: ...
+
+def degree_constrained_gabriel_graph_preservation(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> float: ...
+
+def degree_constrained_relative_neighborhood_edges(
+    graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
+) -> npt.NDArray[np.uint32]: ...
+
+def degree_constrained_relative_neighborhood_preservation(
     graph: Graph, layout: _AnyLayout, *, proximity_num_sectors: int = 16
 ) -> float: ...
 

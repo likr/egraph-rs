@@ -382,6 +382,26 @@ class SelLayoutBackend:
     def __repr__(self) -> str: ...
 
 @final
+class CoseRepulsionBackend:
+    Grid: CoseRepulsionBackend
+    Exact: CoseRepulsionBackend
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
+class FcoseQuality:
+    Default: FcoseQuality
+    Proof: FcoseQuality
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
 class MetricTarget:
     ScaleNormalizedStress: MetricTarget
     SampledScaleNormalizedStress: MetricTarget
@@ -402,6 +422,10 @@ class MetricTarget:
     NodeResolution: MetricTarget
     RelativeNeighborhoodPreservation: MetricTarget
     GabrielGraphPreservation: MetricTarget
+    DegreeRelativeNeighborhoodPreservation: MetricTarget
+    DegreeGabrielGraphPreservation: MetricTarget
+    DegreeConstrainedRelativeNeighborhoodPreservation: MetricTarget
+    DegreeConstrainedGabrielGraphPreservation: MetricTarget
     AspectRatio: MetricTarget
     AngularResolution: MetricTarget
     MinimumAngle: MetricTarget
@@ -502,9 +526,11 @@ __all__: list[str] = [
     "ClusterRefineMethod",
     "CoarseDistanceBackend",
     "CoarseEdgeLengthMode",
+    "CoseRepulsionBackend",
     "CrossingPairDict",
     "DensityFieldKernel",
     "Dtype",
+    "FcoseQuality",
     "FieldRepulsionBackend",
     "ForbidVariant",
     "ForceBackend",
