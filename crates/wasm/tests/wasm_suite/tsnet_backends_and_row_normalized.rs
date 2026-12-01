@@ -305,6 +305,58 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert!((l_s.current_stage_lr() - 200.0).abs() < 1e-12);
     assert!((l_s.current_effective_lr() - 200.0).abs() < 1e-12);
 
+    // lTsnet preserves 2-stage schedule when stage-level options (exaggeration, stageIterations,
+    // lambdaRStage2) are passed, and fails fast on 3-stage options.
+    let mut l_exagg = JsTsNetSolver::l_tsnet(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("exaggeration", JsValue::from_f64(2.0)),
+            (
+                "stageIterations",
+                js_sys::Array::of2(&4.0.into(), &4.0.into()).into(),
+            ),
+            ("lambdaRStage2", JsValue::from_f64(0.4)),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(l_exagg.total_iterations(), Some(8));
+    let mut l_exagg_layout = make_circle_layout(40, 1.0);
+    assert_eq!(
+        l_exagg.run_2d(&mut l_exagg_layout).unwrap(),
+        SolverStatus::Completed
+    );
+    assert_eq!(l_exagg.stage_index(), 1);
+    assert!(l_exagg_layout.is_all_finite());
+
+    let l_exagg_only = JsTsNetSolver::l_tsnet(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("exaggeration", JsValue::from_f64(2.0)),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(l_exagg_only.total_iterations(), Some(1000));
+
+    for bad_l_opts in [
+        make_opts(&[(
+            "stageIterations",
+            js_sys::Array::of3(&4.0.into(), &4.0.into(), &4.0.into()).into(),
+        )]),
+        make_opts(&[("lambdaCStage3", JsValue::from_f64(0.0))]),
+        make_opts(&[("lambdaRStage3", JsValue::from_f64(0.0))]),
+    ] {
+        let err = JsTsNetSolver::l_tsnet(&hub40, &bad_l_opts)
+            .expect_err("2-stage lTsnet must reject 3-stage overrides");
+        assert_eq!(
+            js_sys::Reflect::get(&err, &"code".into())
+                .unwrap()
+                .as_string(),
+            Some("InvalidInput".to_owned())
+        );
+    }
+
     // lTsnet edge cases n == 0 and n == 1
     let g0 = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
     let mut l0 = JsLayout2d::zeros(0.0).unwrap();

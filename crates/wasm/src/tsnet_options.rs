@@ -68,12 +68,9 @@ pub(crate) fn tsnet_resolved_backend_3d(
 
 pub(crate) fn parse_stage_iterations_val(
     si_val: &JsValue,
-    default: [usize; 3],
-) -> Result<[usize; 3], JsValue> {
-    if si_val.is_undefined() || si_val.is_null() {
-        return Ok(default);
-    }
-    let mut vals = Vec::with_capacity(3);
+    expected_len: usize,
+) -> Result<Vec<usize>, JsValue> {
+    let mut vals = Vec::with_capacity(expected_len);
     if let Some(arr) = si_val.dyn_ref::<js_sys::Uint32Array>() {
         for v in arr.to_vec() {
             vals.push(v as usize);
@@ -84,7 +81,9 @@ pub(crate) fn parse_stage_iterations_val(
                 invalid_input_err(format!("failed to iterate stageIterations: {err:?}"))
             })?
             .ok_or_else(|| {
-                invalid_input_err("stageIterations must be a 3-element integer array")
+                invalid_input_err(format!(
+                    "stageIterations must be a {expected_len}-element integer array"
+                ))
             })?;
         for item_res in iter {
             let item = item_res.map_err(|err| {
@@ -96,17 +95,17 @@ pub(crate) fn parse_stage_iterations_val(
             vals.push(parse_non_negative_usize(num, "stageIterations")?);
         }
     } else {
-        return Err(invalid_input_err(
-            "stageIterations must be a 3-element integer array",
-        ));
-    }
-    if vals.len() != 3 {
         return Err(invalid_input_err(format!(
-            "stageIterations must have length 3, got {}",
+            "stageIterations must be a {expected_len}-element integer array"
+        )));
+    }
+    if vals.len() != expected_len {
+        return Err(invalid_input_err(format!(
+            "stageIterations must have length {expected_len}, got {}",
             vals.len()
         )));
     }
-    Ok([vals[0], vals[1], vals[2]])
+    Ok(vals)
 }
 
 pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, JsValue> {
@@ -352,65 +351,70 @@ pub(crate) fn parse_tsnet_options_with_base(
             opt_bool_prop(options, "jacobiPrecondition", cfg.jacobi_precondition)?;
 
         let stages_val = get_prop(options, "stages")?;
-        let si_val = get_prop(options, "stageIterations")?;
-        let exagg_val = get_prop(options, "exaggeration")?;
-        let lc1_val = get_prop(options, "lambdaCStage1")?;
-        let lc2_val = get_prop(options, "lambdaCStage2")?;
-        let lc3_val = get_prop(options, "lambdaCStage3")?;
-        let lr3_val = get_prop(options, "lambdaRStage3")?;
-        let is_present = |v: &JsValue| !v.is_undefined() && !v.is_null();
-        if is_present(&stages_val) {
+        if !stages_val.is_undefined() && !stages_val.is_null() {
             cfg.stages = parse_stages_array(&stages_val)?;
-        } else if is_present(&si_val)
-            || is_present(&exagg_val)
-            || is_present(&lc1_val)
-            || is_present(&lc2_val)
-            || is_present(&lc3_val)
-            || is_present(&lr3_val)
-        {
-            let (def_iters, def_exagg, def_lc1, def_lc2, def_lc3, def_lr3) =
-                if cfg.stages.len() == 3 {
-                    (
-                        [
-                            cfg.stages[0].iterations,
-                            cfg.stages[1].iterations,
-                            cfg.stages[2].iterations,
-                        ],
-                        cfg.stages[0].exaggeration,
-                        cfg.stages[0].lambda_c,
-                        cfg.stages[1].lambda_c,
-                        cfg.stages[2].lambda_c,
-                        cfg.stages[2].lambda_r,
-                    )
-                } else {
-                    ([250, 250, 500], 4.0, 0.1, 0.01, 0.0, 0.0)
-                };
-            let iters = parse_stage_iterations_val(&si_val, def_iters)?;
-            let exagg = opt_f64_prop(options, "exaggeration", def_exagg)?;
-            let lc1 = opt_f64_prop(options, "lambdaCStage1", def_lc1)?;
-            let lc2 = opt_f64_prop(options, "lambdaCStage2", def_lc2)?;
-            let lc3 = opt_f64_prop(options, "lambdaCStage3", def_lc3)?;
-            let lr3 = opt_f64_prop(options, "lambdaRStage3", def_lr3)?;
-            cfg.stages = vec![
-                TsNetStage::new()
-                    .with_iterations(iters[0])
-                    .with_exaggeration(exagg)
-                    .with_lambda_kl(1.0)
-                    .with_lambda_c(lc1)
-                    .with_lambda_r(0.0),
-                TsNetStage::new()
-                    .with_iterations(iters[1])
-                    .with_exaggeration(1.0)
-                    .with_lambda_kl(1.0)
-                    .with_lambda_c(lc2)
-                    .with_lambda_r(0.0),
-                TsNetStage::new()
-                    .with_iterations(iters[2])
-                    .with_exaggeration(1.0)
-                    .with_lambda_kl(1.0)
-                    .with_lambda_c(lc3)
-                    .with_lambda_r(lr3),
-            ];
+        } else {
+            let si_val = get_prop(options, "stageIterations")?;
+            if !si_val.is_undefined() && !si_val.is_null() {
+                let iters = parse_stage_iterations_val(&si_val, cfg.stages.len())?;
+                for (stage, iter_count) in cfg.stages.iter_mut().zip(iters) {
+                    stage.iterations = iter_count;
+                }
+            }
+            let exagg_val = get_prop(options, "exaggeration")?;
+            if !exagg_val.is_undefined() && !exagg_val.is_null() {
+                let exagg = opt_f64_prop(options, "exaggeration", 1.0)?;
+                let s0 = cfg.stages.get_mut(0).ok_or_else(|| {
+                    invalid_input_err("exaggeration requires at least 1 optimization stage")
+                })?;
+                s0.exaggeration = exagg;
+            }
+            let lc1_val = get_prop(options, "lambdaCStage1")?;
+            if !lc1_val.is_undefined() && !lc1_val.is_null() {
+                let lc1 = opt_f64_prop(options, "lambdaCStage1", 0.0)?;
+                let s0 = cfg.stages.get_mut(0).ok_or_else(|| {
+                    invalid_input_err("lambdaCStage1 requires at least 1 optimization stage")
+                })?;
+                s0.lambda_c = lc1;
+            }
+            let lc2_val = get_prop(options, "lambdaCStage2")?;
+            if !lc2_val.is_undefined() && !lc2_val.is_null() {
+                let lc2 = opt_f64_prop(options, "lambdaCStage2", 0.0)?;
+                let s1 = cfg.stages.get_mut(1).ok_or_else(|| {
+                    invalid_input_err("lambdaCStage2 requires at least 2 optimization stages")
+                })?;
+                s1.lambda_c = lc2;
+            }
+            let lr2_val = get_prop(options, "lambdaRStage2")?;
+            if !lr2_val.is_undefined() && !lr2_val.is_null() {
+                let lr2 = opt_f64_prop(options, "lambdaRStage2", 0.0)?;
+                let s1 = cfg.stages.get_mut(1).ok_or_else(|| {
+                    invalid_input_err("lambdaRStage2 requires at least 2 optimization stages")
+                })?;
+                s1.lambda_r = lr2;
+            }
+            let lc3_val = get_prop(options, "lambdaCStage3")?;
+            if !lc3_val.is_undefined() && !lc3_val.is_null() {
+                let lc3 = opt_f64_prop(options, "lambdaCStage3", 0.0)?;
+                let n_stages = cfg.stages.len();
+                let s2 = cfg.stages.get_mut(2).ok_or_else(|| {
+                    invalid_input_err(format!(
+                        "lambdaCStage3 requires at least 3 stages, got {n_stages}"
+                    ))
+                })?;
+                s2.lambda_c = lc3;
+            }
+            let lr3_val = get_prop(options, "lambdaRStage3")?;
+            if !lr3_val.is_undefined() && !lr3_val.is_null() {
+                let lr3 = opt_f64_prop(options, "lambdaRStage3", 0.0)?;
+                let n_stages = cfg.stages.len();
+                let s2 = cfg.stages.get_mut(2).ok_or_else(|| {
+                    invalid_input_err(format!(
+                        "lambdaRStage3 requires at least 3 stages, got {n_stages}"
+                    ))
+                })?;
+                s2.lambda_r = lr3;
+            }
         }
         cfg.learning_rate = opt_override_f64_prop(options, "learningRate", cfg.learning_rate)?;
         cfg.learning_rate_divisor =

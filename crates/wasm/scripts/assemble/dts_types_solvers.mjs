@@ -51,7 +51,7 @@ export interface TsNetOptions {
   target?: TargetKind | null;
   backend?: TsNetBackend | null;
   exactThreshold?: number | null;
-  stageIterations?: readonly [number, number, number] | Uint32Array | number[] | null;
+  stageIterations?: readonly [number, number] | readonly [number, number, number] | Uint32Array | number[] | null;
   learningRate?: number | null;
   learningRateDivisor?: number | null;
   perplexityC?: number | null;
@@ -61,6 +61,7 @@ export interface TsNetOptions {
   lambdaCStage1?: number | null;
   lambdaCStage2?: number | null;
   lambdaCStage3?: number | null;
+  lambdaRStage2?: number | null;
   lambdaRStage3?: number | null;
   momentum?: number | null;
   epsilonR?: number | null;

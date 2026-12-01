@@ -58,6 +58,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const dtsText = await readPkgText("index.d.ts");
   assert(dtsText.includes("export interface TsNetOptions {"));
   assert(dtsText.includes("jacobiPrecondition?: boolean | null;"));
+  assert(dtsText.includes("lambdaRStage2?: number | null;"));
   assert(dtsText.includes("lrWarmupSteps?: number | null;"));
   assert(dtsText.includes("maxStepNorm?: number | null;"));
   assert(dtsText.includes("rnW2?: number | null;"));
@@ -253,6 +254,45 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(Math.abs(lTsnetPreset.currentStageLr - 200) < 1e-12);
   assert(Math.abs(lTsnetPreset.currentEffectiveLr - 200) < 1e-12);
   lTsnetPreset.free();
+
+  // lTsnet preserves 2-stage schedule with exaggeration, accepts 2-element stageIterations + lambdaRStage2,
+  // and fails fast on 3-stage overrides.
+  const lTsnetExagg = TsNetSolver.lTsnet(grid, {
+    backend: eg.TsNetBackend.Exact,
+    exaggeration: 2.0,
+    stageIterations: [4, 4],
+    lambdaRStage2: 0.4,
+    seed: 42,
+  });
+  assert.equal(lTsnetExagg.totalIterations, 8);
+  const lExaggLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
+  assert.equal(lTsnetExagg.run(lExaggLayout), eg.SolverStatus.Completed);
+  assert.equal(lTsnetExagg.stageIndex, 1);
+  assert(lExaggLayout.isAllFinite());
+  lTsnetExagg.free();
+  lExaggLayout.free();
+
+  const lTsnetExaggDefaultIters = TsNetSolver.lTsnet(ring110, {
+    backend: eg.TsNetBackend.Exact,
+    exaggeration: 2.0,
+  });
+  assert.equal(lTsnetExaggDefaultIters.totalIterations, 1000);
+  const lExaggRunLayout = eg.Layout2d.fromCoords(makeCircleCoords(110, 1.0));
+  lTsnetExaggDefaultIters.runSteps(lExaggRunLayout, 260);
+  assert.equal(lTsnetExaggDefaultIters.stageIndex, 0);
+  lTsnetExaggDefaultIters.free();
+  lExaggRunLayout.free();
+
+  assertJsError(
+    () => TsNetSolver.lTsnet(grid, { stageIterations: [4, 4, 4] }),
+    "lTsnet 3-element stageIterations rejected",
+    "InvalidInput",
+  );
+  assertJsError(
+    () => TsNetSolver.lTsnet(grid, { lambdaCStage3: 0.0 }),
+    "lTsnet lambdaCStage3 rejected",
+    "InvalidInput",
+  );
   ring110.free();
 
   const g1 = eg.Graph.fromEdgeList(1, new Uint32Array([]));
