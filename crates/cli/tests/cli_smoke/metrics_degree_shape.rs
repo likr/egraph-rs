@@ -3,7 +3,7 @@ use std::fs;
 use crate::common::{run_egraph, temp_dir};
 
 #[test]
-fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
+fn cli_metrics_shape_and_degree_shape_targets() {
     let dir = temp_dir("degree_shape_metrics");
     let layout_2d_path = dir.join("karate_2d.json");
     let layout_3d_path = dir.join("karate_3d.json");
@@ -36,7 +36,7 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
     let p2d = layout_2d_path.to_str().expect("utf8 path");
     let p3d = layout_3d_path.to_str().expect("utf8 path");
 
-    // 1. Evaluate legacy S_RNG/S_GG alongside Hong 2022 dRNG/dGG and Fang 2025 dcRNG/dcGG.
+    // 1. Evaluate Eades 2017 S_RNG/S_GG alongside Hong 2022 dRNG/dGG and Fang 2025 dcRNG/dcGG.
     let out_all_6 = run_egraph(&[
         "metrics",
         "--dataset",
@@ -44,7 +44,7 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         "--layout",
         p2d,
         "--targets",
-        "drng,dgg,degree-drng,degree-dgg,dcrng,dcgg",
+        "srng,sgg,drng,dgg,dcrng,dcgg",
     ]);
     let v: serde_json::Value = serde_json::from_str(&out_all_6).expect("parse 6 proximity metrics");
     let keys = [
@@ -65,7 +65,7 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         );
     }
 
-    // Legacy S_RNG/S_GG remain distinct from degree-aware dRNG/dGG on karate.
+    // Eades S_RNG/S_GG remain distinct from degree-aware dRNG/dGG on karate.
     assert!(
         (v["relative_neighborhood_preservation"].as_f64().unwrap()
             - v["degree_relative_neighborhood_preservation"]
@@ -89,10 +89,10 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         "--layout",
         p2d,
         "--targets",
-        "hong-drng,hong-dgg,degree-constrained-relative-neighborhood-preservation,degree-constrained-gabriel-graph-preservation",
+        "s-rng,s-gg,d-rng,d-gg,degree-constrained-relative-neighborhood-preservation,degree-constrained-gabriel-graph-preservation",
     ]);
     let va: serde_json::Value = serde_json::from_str(&out_aliases).expect("parse aliases");
-    for key in &keys[2..] {
+    for key in &keys {
         let s1 = v[key].as_f64().expect("primary score");
         let s2 = va[key].as_f64().expect("alias score");
         assert!(
@@ -101,7 +101,7 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         );
     }
 
-    // 3. Long hyphenated Hong 2022 aliases match too.
+    // 3. Long hyphenated Eades 2017 & Hong 2022 aliases match too.
     let out_long = run_egraph(&[
         "metrics",
         "--dataset",
@@ -109,25 +109,15 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         "--layout",
         p2d,
         "--targets",
-        "degree-relative-neighborhood-preservation,degree-gabriel-graph-preservation",
+        "relative-neighborhood-preservation,gabriel-graph-preservation,degree-drng,degree-dgg,degree-relative-neighborhood-preservation,degree-gabriel-graph-preservation",
     ]);
     let vl: serde_json::Value = serde_json::from_str(&out_long).expect("parse long aliases");
-    assert!(
-        (v["degree_relative_neighborhood_preservation"]
-            .as_f64()
-            .unwrap()
-            - vl["degree_relative_neighborhood_preservation"]
-                .as_f64()
-                .unwrap())
-        .abs()
-            < 1e-12
-    );
-    assert!(
-        (v["degree_gabriel_graph_preservation"].as_f64().unwrap()
-            - vl["degree_gabriel_graph_preservation"].as_f64().unwrap())
-        .abs()
-            < 1e-12
-    );
+    for key in &keys[..4] {
+        assert!(
+            (v[key].as_f64().unwrap() - vl[key].as_f64().unwrap()).abs() < 1e-12,
+            "long alias mismatch for {key}"
+        );
+    }
 
     // 4. Works on 3D layouts as well.
     let out_3d = run_egraph(&[
@@ -137,7 +127,7 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         "--layout",
         p3d,
         "--targets",
-        "degree-drng,degree-dgg,dcrng,dcgg",
+        "drng,dgg,dcrng,dcgg",
     ]);
     let v3d: serde_json::Value = serde_json::from_str(&out_3d).expect("parse 3d degree metrics");
     for key in &keys[2..] {
@@ -164,20 +154,10 @@ fn cli_metrics_degree_shape_targets_and_legacy_drng_dgg_intact() {
         );
     }
 
-    // 6. Help output documents legacy and new tokens clearly.
+    // 6. Help output documents Eades/Hong/Fang tokens clearly.
     let help = run_egraph(&["metrics", "--help"]);
     for token in [
-        "drng",
-        "dgg",
-        "degree-drng",
-        "degree-dgg",
-        "dcrng",
-        "dcgg",
-        "S_RNG",
-        "S_GG",
-        "dRNG",
-        "dGG",
-        "dcRNG",
+        "srng", "sgg", "drng", "dgg", "dcrng", "dcgg", "S_RNG", "S_GG", "dRNG", "dGG", "dcRNG",
         "dcGG",
     ] {
         assert!(help.contains(token), "metrics --help missing {token}");

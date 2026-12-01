@@ -14,25 +14,25 @@ use crate::metrics_targets::parse_metric_targets;
 #[test]
 fn parse_metric_targets_expands_all_with_dedup_and_validation() {
     let all_only = parse_metric_targets("all").expect("all");
-    assert_eq!(all_only.len(), 22);
+    assert_eq!(all_only.len(), 26);
     assert!(!all_only.contains(&MetricTarget::ClusterAreaFaithfulness));
 
     let all_gcaf = parse_metric_targets("all,gcaf").expect("all,gcaf");
-    assert_eq!(all_gcaf.len(), 23);
+    assert_eq!(all_gcaf.len(), 27);
     assert_eq!(
         all_gcaf.last(),
         Some(&MetricTarget::ClusterAreaFaithfulness)
     );
 
     let gcaf_all = parse_metric_targets("gcaf,all").expect("gcaf,all");
-    assert_eq!(gcaf_all.len(), 23);
+    assert_eq!(gcaf_all.len(), 27);
     assert_eq!(
         gcaf_all.first(),
         Some(&MetricTarget::ClusterAreaFaithfulness)
     );
 
     let sns_all = parse_metric_targets("sns,all,all,gcaf,gcaf").expect("dedup");
-    assert_eq!(sns_all.len(), 23);
+    assert_eq!(sns_all.len(), 27);
     assert_eq!(sns_all.first(), Some(&MetricTarget::ScaleNormalizedStress));
     assert_eq!(sns_all.last(), Some(&MetricTarget::ClusterAreaFaithfulness));
 
@@ -62,7 +62,7 @@ fn parse_metric_targets_expands_all_with_dedup_and_validation() {
 #[test]
 fn parse_metric_targets_parses_all_18_eval_baseline_targets_and_aliases() {
     let all_only = parse_metric_targets("all").expect("all");
-    assert_eq!(all_only.len(), 22);
+    assert_eq!(all_only.len(), 26);
 
     let all_18 = parse_metric_targets(
         "dsc,dc,cdm,hdm,sepme-knng,sepme-rng,sepme-gab,sepme-gong,neighborhood-hit,silhouette,calinski-harabasz,davies-bouldin,cq-kmeans-ari,cq-kmeans-ami,cq-hac-hom,cq-hac-ami,pairwise-distance-overlap-error,sprawlter-nn",
@@ -315,20 +315,20 @@ fn cli_parses_extended_layout_methods_and_pfs_prime_flags() {
 
 #[test]
 fn cli_parses_manifold_nd_and_schedule_window_flags() {
-    let parsed_tsnet_rn = Cli::try_parse_from([
+    let parsed_rn_tsnet = Cli::try_parse_from([
         "egraph",
         "layout",
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--dims",
         "3",
     ])
-    .expect("parse tsnet-rn and dims");
-    match parsed_tsnet_rn.command {
+    .expect("parse rn-tsnet and dims");
+    match parsed_rn_tsnet.command {
         Commands::Layout(args) => {
-            assert_eq!(args.method, LayoutMethod::TsnetRn);
+            assert_eq!(args.method, LayoutMethod::RnTsnet);
             assert_eq!(args.dims, 3);
             assert_eq!(args.manifold, ManifoldArg::None);
         }
@@ -419,7 +419,6 @@ fn execute_layout_rejects_conflicting_prism_and_overlap_removal_for_rust_callers
 #[test]
 fn cli_parses_and_validates_tsnet_presets_and_safety_flags() {
     for (method_str, expected) in [
-        ("tsnet-rn", LayoutMethod::TsnetRn),
         ("rn-tsnet", LayoutMethod::RnTsnet),
         ("graph-tsne", LayoutMethod::GraphTsne),
         ("l-tsnet", LayoutMethod::LTsnet),

@@ -192,10 +192,6 @@ pub struct MetricsOutput {
     pub layout_degeneracy: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout_degeneracy_detail: Option<LayoutDegeneracyDetailOutput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub degeneracy_excess_duplicate_ratio: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub degeneracy_near_collision_ratio: Option<f64>,
     pub ideal_edge_lengths: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prism_sigma_dist: Option<f64>,
@@ -205,16 +201,6 @@ pub struct MetricsOutput {
     pub cluster_area_faithfulness: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster_area_report: Option<ClusterAreaReportOutput>,
-    pub gcaf_purity_adj: Option<f64>,
-    pub gcaf_prop_vis: Option<f64>,
-    pub gcaf_res_density: Option<f64>,
-    pub gcaf_res_deconv: Option<f64>,
-    pub gcaf_res_combined: Option<f64>,
-    pub gcaf_spatial_coherence: Option<f64>,
-    pub gcaf_in_frac: Option<f64>,
-    pub gcaf_num_clusters: Option<usize>,
-    pub effective_boundary_r95: Option<f64>,
-    pub g_eff: Option<usize>,
     pub gcaf_detail: Option<GcafDetailOutput>,
     pub landmark_stratified_rta: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -266,22 +252,21 @@ pub struct MetricsOutput {
 }
 
 impl MetricsOutput {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_report(
         source: String,
         num_nodes: usize,
         num_edges: usize,
         elapsed_ms: f64,
         report: MetricReport,
-        degeneracy: Option<LayoutDegeneracy>,
-        gcaf_report: Option<ClusterAreaReport>,
         gcaf_detail: Option<ClusterAreaDetail>,
     ) -> Self {
         let crossing_edges_count = report.crossing_edges.as_ref().map(Vec::len);
         let crossing_edges_torus_count = report.crossing_edges_torus.as_ref().map(Vec::len);
         let baselines = report.baseline_metrics().cloned();
-        let effective_degeneracy = degeneracy.or(report.layout_degeneracy_detail);
-        let effective_gcaf_report = gcaf_report.or(report.cluster_area_report);
+        let effective_gcaf_report = gcaf_detail
+            .as_ref()
+            .map(|d| d.report.clone())
+            .or(report.cluster_area_report);
         Self {
             source,
             num_nodes,
@@ -318,13 +303,9 @@ impl MetricsOutput {
             minimum_angle: report.minimum_angle,
             minimum_angle_a1: report.minimum_angle_a1,
             layout_degeneracy: report.layout_degeneracy,
-            degeneracy_excess_duplicate_ratio: effective_degeneracy
-                .as_ref()
-                .map(|d| d.excess_duplicate_ratio),
-            degeneracy_near_collision_ratio: effective_degeneracy
-                .as_ref()
-                .map(|d| d.near_collision_ratio),
-            layout_degeneracy_detail: effective_degeneracy.map(LayoutDegeneracyDetailOutput::from),
+            layout_degeneracy_detail: report
+                .layout_degeneracy_detail
+                .map(LayoutDegeneracyDetailOutput::from),
             ideal_edge_lengths: report.ideal_edge_lengths,
             prism_sigma_dist: report.prism_sigma_dist,
             prism_sigma_disp: report.prism_sigma_disp,
@@ -333,18 +314,6 @@ impl MetricsOutput {
                 .as_ref()
                 .map(|r| r.caf)
                 .or(report.cluster_area_faithfulness),
-            gcaf_purity_adj: effective_gcaf_report.as_ref().map(|r| r.purity_adj),
-            gcaf_prop_vis: effective_gcaf_report.as_ref().map(|r| r.prop_vis),
-            gcaf_res_density: effective_gcaf_report.as_ref().map(|r| r.res_density),
-            gcaf_res_deconv: effective_gcaf_report.as_ref().map(|r| r.res_deconv),
-            gcaf_res_combined: effective_gcaf_report.as_ref().map(|r| r.res_combined),
-            gcaf_spatial_coherence: effective_gcaf_report.as_ref().map(|r| r.spatial_coherence),
-            gcaf_in_frac: effective_gcaf_report.as_ref().map(|r| r.in_frac),
-            gcaf_num_clusters: effective_gcaf_report.as_ref().map(|r| r.num_clusters),
-            effective_boundary_r95: effective_gcaf_report
-                .as_ref()
-                .map(|r| r.effective_boundary_r95),
-            g_eff: effective_gcaf_report.as_ref().map(|r| r.g_eff),
             cluster_area_report: effective_gcaf_report.map(ClusterAreaReportOutput::from),
             gcaf_detail: gcaf_detail.map(GcafDetailOutput::from),
             landmark_stratified_rta: report.landmark_stratified_rta,

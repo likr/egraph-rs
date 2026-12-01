@@ -5,7 +5,7 @@ use egraph::prelude::{CoreError, MetricTarget};
 
 use crate::io::{CliError, CliResult};
 
-const ALL_STANDARD_METRIC_TARGETS: [MetricTarget; 22] = [
+const ALL_STANDARD_METRIC_TARGETS: [MetricTarget; 26] = [
     MetricTarget::ScaleNormalizedStress,
     MetricTarget::SampledScaleNormalizedStress,
     MetricTarget::CrossingNumber,
@@ -21,6 +21,10 @@ const ALL_STANDARD_METRIC_TARGETS: [MetricTarget; 22] = [
     MetricTarget::NodeResolution,
     MetricTarget::RelativeNeighborhoodPreservation,
     MetricTarget::GabrielGraphPreservation,
+    MetricTarget::DegreeRelativeNeighborhoodPreservation,
+    MetricTarget::DegreeGabrielGraphPreservation,
+    MetricTarget::DegreeConstrainedRelativeNeighborhoodPreservation,
+    MetricTarget::DegreeConstrainedGabrielGraphPreservation,
     MetricTarget::AspectRatio,
     MetricTarget::AngularResolution,
     MetricTarget::MinimumAngle,
@@ -103,23 +107,21 @@ pub fn parse_metric_targets(spec: &str) -> CliResult<Vec<MetricTarget>> {
             "node-resolution" => {
                 push_unique_target(&mut targets, MetricTarget::NodeResolution);
             }
-            // Eades et al. (2017) unweighted shape-based S_RNG / S_GG (distinct from
-            // Hong et al. 2022 dRNG/dGG and Fang et al. 2025 dcRNG/dcGG);
-            // keep the legacy `drng`/`dgg` CLI target tokens intact for compatibility.
-            "drng" | "relative-neighborhood-preservation" => {
+            // Eades et al. (2017) unweighted shape-based S_RNG / S_GG.
+            "srng" | "s-rng" | "relative-neighborhood-preservation" => {
                 push_unique_target(&mut targets, MetricTarget::RelativeNeighborhoodPreservation);
             }
-            "dgg" | "gabriel-graph-preservation" => {
+            "sgg" | "s-gg" | "gabriel-graph-preservation" => {
                 push_unique_target(&mut targets, MetricTarget::GabrielGraphPreservation);
             }
             // Hong et al. (2022) degree-aware shape-based dRNG / dGG.
-            "degree-drng" | "hong-drng" | "degree-relative-neighborhood-preservation" => {
+            "drng" | "d-rng" | "degree-drng" | "degree-relative-neighborhood-preservation" => {
                 push_unique_target(
                     &mut targets,
                     MetricTarget::DegreeRelativeNeighborhoodPreservation,
                 );
             }
-            "degree-dgg" | "hong-dgg" | "degree-gabriel-graph-preservation" => {
+            "dgg" | "d-gg" | "degree-dgg" | "degree-gabriel-graph-preservation" => {
                 push_unique_target(&mut targets, MetricTarget::DegreeGabrielGraphPreservation);
             }
             // Fang et al. (2025) degree-constrained shape-based dcRNG / dcGG.
@@ -232,7 +234,7 @@ pub fn parse_metric_targets(spec: &str) -> CliResult<Vec<MetricTarget>> {
     Ok(targets)
 }
 
-/// Loads cluster/community labels from a JSON file (`{"labels": [...]}` / `{"community_labels": [...]}` / `[...]`)
+/// Loads cluster/community labels from a JSON file (`{"labels": [...]}` / `[...]`)
 /// or a plain-text/CSV integer list, validating that all entries are `u32` integers and that
 /// the label count matches `expected_nodes`.
 pub fn load_labels_from_path(path: &Path, expected_nodes: usize) -> CliResult<Vec<u32>> {
@@ -253,13 +255,6 @@ pub fn load_labels_from_path(path: &Path, expected_nodes: usize) -> CliResult<Ve
             field.as_array().ok_or_else(|| {
                 CliError::InvalidInput(format!(
                     "'labels' field in '{}' must be a JSON array of integers",
-                    path.display()
-                ))
-            })?
-        } else if let Some(field) = val.get("community_labels") {
-            field.as_array().ok_or_else(|| {
-                CliError::InvalidInput(format!(
-                    "'community_labels' field in '{}' must be a JSON array of integers",
                     path.display()
                 ))
             })?

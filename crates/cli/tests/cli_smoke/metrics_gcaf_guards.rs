@@ -140,10 +140,10 @@ fn cli_metrics_cluster_area_faithfulness_error_guards() {
             "non-array labels",
         ),
         (
-            "bad_comm_not_array.json",
-            r#"{"community_labels": 123}"#,
-            "'community_labels' field",
-            "non-array community_labels",
+            "bad_legacy_schema.json",
+            r#"{"other_key": [0, 1]}"#,
+            "unrecognized labels JSON schema",
+            "unrecognized object key schema",
         ),
         (
             "bad_other_schema.json",

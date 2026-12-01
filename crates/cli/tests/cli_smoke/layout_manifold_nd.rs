@@ -7,15 +7,15 @@ fn parse_json(raw: &str, ctx: &str) -> serde_json::Value {
 }
 
 #[test]
-fn cli_tsnet_rn_and_twin_declutter() {
-    let dir = temp_dir("tsnet_rn_twin_declutter");
+fn cli_rn_tsnet_and_twin_declutter() {
+    let dir = temp_dir("rn_tsnet_twin_declutter");
 
     let rn1 = run_egraph(&[
         "layout",
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--seed",
         "42",
     ]);
@@ -24,28 +24,28 @@ fn cli_tsnet_rn_and_twin_declutter() {
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--seed",
         "42",
     ]);
-    let v1 = parse_json(&rn1, "tsnet-rn 1");
-    let v2 = parse_json(&rn2, "tsnet-rn 2");
-    assert_eq!(v1["method"], "tsnet-rn");
+    let v1 = parse_json(&rn1, "rn-tsnet 1");
+    let v2 = parse_json(&rn2, "rn-tsnet 2");
+    assert_eq!(v1["method"], "rn-tsnet");
     assert_eq!(v1["dims"], 2);
     assert_eq!(v1["coords"], v2["coords"]);
-    assert_finite_layout_json(&v1, 34, "tsnet-rn");
+    assert_finite_layout_json(&v1, 34, "rn-tsnet");
 
     let bench_rn = run_egraph(&[
         "bench",
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--seed",
         "42",
     ]);
-    let bench_val = parse_json(&bench_rn, "bench tsnet-rn");
-    assert_eq!(bench_val["method"], "tsnet-rn");
+    let bench_val = parse_json(&bench_rn, "bench rn-tsnet");
+    assert_eq!(bench_val["method"], "rn-tsnet");
     assert!(
         bench_val["neighborhood_preservation_2hop"]
             .as_f64()
@@ -57,7 +57,7 @@ fn cli_tsnet_rn_and_twin_declutter() {
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--overlap-removal",
         "twin-declutter",
         "--seed",
@@ -80,11 +80,21 @@ fn cli_tsnet_rn_and_twin_declutter() {
         "layout-degeneracy,crossing-edges",
     ]);
     let deg_val = parse_json(&deg_out, "deg out");
-    assert_eq!(deg_val["degeneracy_excess_duplicate_ratio"], 0.0);
+    assert_eq!(
+        deg_val["layout_degeneracy_detail"]["excess_duplicate_ratio"],
+        0.0
+    );
     assert!(
-        deg_val["degeneracy_near_collision_ratio"]
+        deg_val["layout_degeneracy_detail"]["near_collision_ratio"]
             .as_f64()
             .is_some()
+    );
+    assert!(
+        !deg_val
+            .as_object()
+            .expect("deg_val object")
+            .keys()
+            .any(|k| k.starts_with("degeneracy_"))
     );
     assert!(deg_val["crossing_edges_count"].as_u64().is_some());
 
@@ -96,7 +106,7 @@ fn cli_nd_layouts_and_metrics() {
     let dir = temp_dir("nd_layouts_metrics");
 
     for method in [
-        "tsnet-rn",
+        "rn-tsnet",
         "tsnet-pure2hop",
         "sgd-full",
         "stress",
@@ -148,11 +158,15 @@ fn cli_nd_layouts_and_metrics() {
             assert!(m_val["neighborhood_preservation_2hop"].as_f64().is_some());
             assert!(m_val["layout_degeneracy"].as_f64().is_some());
             assert!(
-                m_val["degeneracy_excess_duplicate_ratio"]
+                m_val["layout_degeneracy_detail"]["excess_duplicate_ratio"]
                     .as_f64()
                     .is_some()
             );
-            assert!(m_val["degeneracy_near_collision_ratio"].as_f64().is_some());
+            assert!(
+                m_val["layout_degeneracy_detail"]["near_collision_ratio"]
+                    .as_f64()
+                    .is_some()
+            );
         }
     }
 
@@ -289,7 +303,7 @@ fn cli_manifold_layouts_schedule_windows_and_metrics() {
         "--dataset",
         "karate",
         "--method",
-        "tsnet-rn",
+        "rn-tsnet",
         "--init",
         "koren",
         "--manifold",
@@ -298,9 +312,9 @@ fn cli_manifold_layouts_schedule_windows_and_metrics() {
         "--seed",
         "42",
     ]);
-    let tr_val = parse_json(&torus_rn, "torus tsnet-rn");
+    let tr_val = parse_json(&torus_rn, "torus rn-tsnet");
     assert_eq!(tr_val["manifold"], "torus");
-    assert_finite_layout_json(&tr_val, 34, "torus tsnet-rn");
+    assert_finite_layout_json(&tr_val, 34, "torus rn-tsnet");
 
     let _ = fs::remove_dir_all(&dir);
 }

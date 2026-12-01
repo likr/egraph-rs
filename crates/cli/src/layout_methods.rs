@@ -69,7 +69,6 @@ pub fn is_tsnet_method(method: LayoutMethod) -> bool {
     matches!(
         method,
         LayoutMethod::TsnetPure2hop
-            | LayoutMethod::TsnetRn
             | LayoutMethod::RnTsnet
             | LayoutMethod::GraphTsne
             | LayoutMethod::LTsnet
@@ -178,7 +177,7 @@ where
             let mut solver = TsNetSolver::<L>::from_graph_pure_2hop(graph, cfg)?;
             solver.run(layout)?;
         }
-        LayoutMethod::TsnetRn | LayoutMethod::RnTsnet => {
+        LayoutMethod::RnTsnet => {
             let cfg = apply_tsnet_overrides(
                 TsNetConfig::rn_tsnet().with_seed(seed),
                 lr_warmup_steps,

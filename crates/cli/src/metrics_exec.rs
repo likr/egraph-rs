@@ -97,7 +97,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
     };
 
     let t0 = Instant::now();
-    let (report, gcaf_report, gcaf_detail) = match &loaded_layout {
+    let (report, gcaf_detail) = match &loaded_layout {
         LoadedLayout::Euclidean2d(layout) => {
             let inputs = MetricInputs::new()
                 .with_labels(labels.as_deref())
@@ -116,10 +116,10 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 let report =
                     evaluate_metrics_with_inputs(&graph, layout, &non_gcaf_targets, &cfg, &inputs)?;
                 let det = cluster_area_faithfulness_detail(layout, lbls, &cfg.cluster_area)?;
-                (report, Some(det.report.clone()), Some(det))
+                (report, Some(det))
             } else {
                 let report = evaluate_metrics_with_inputs(&graph, layout, &targets, &cfg, &inputs)?;
-                (report, None, None)
+                (report, None)
             }
         }
         LoadedLayout::Euclidean3d(layout_3d) => {
@@ -132,7 +132,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, layout_3d, &targets, &cfg, &inputs)?;
-            (report, None, None)
+            (report, None)
         }
         LoadedLayout::Nd(nd_layout) => {
             if original_layout.is_some() {
@@ -144,7 +144,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, nd_layout, &targets, &cfg, &inputs)?;
-            (report, None, None)
+            (report, None)
         }
         LoadedLayout::Manifold(m_layout) => {
             if original_layout.is_some() {
@@ -156,7 +156,7 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
                 .with_labels(labels.as_deref())
                 .with_sprawlter_extents(sprawlter_extents);
             let report = evaluate_metrics_with_inputs(&graph, m_layout, &targets, &cfg, &inputs)?;
-            (report, None, None)
+            (report, None)
         }
     };
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -167,8 +167,6 @@ pub fn execute_metrics(args: &MetricsArgs) -> CliResult<MetricsOutput> {
         graph.num_edges(),
         elapsed_ms,
         report,
-        None,
-        gcaf_report,
         gcaf_detail,
     ))
 }

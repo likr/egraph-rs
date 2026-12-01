@@ -11,9 +11,6 @@ use serde::Deserialize;
 use crate::args::{FcoseQualityArg, LayoutArgs, LayoutMethod, ManifoldArg};
 use crate::io::{CliError, CliResult};
 
-const DEFAULT_NODE_WIDTH: f64 = 30.0;
-const DEFAULT_NODE_HEIGHT: f64 = 30.0;
-
 /// Validated compound-graph hierarchy, node sizes, and `fCoSE` constraints for CLI execution.
 pub struct ResolvedCompoundInputs {
     pub hierarchy: CompoundHierarchy,
@@ -27,9 +24,10 @@ impl ResolvedCompoundInputs {
         let hierarchy = CompoundHierarchy::flat(graph);
         let bounds = CompoundNodeBounds::uniform(
             graph.num_nodes(),
-            DEFAULT_NODE_WIDTH,
-            DEFAULT_NODE_HEIGHT,
-        )?;
+            CompoundNodeBounds::<f64>::default_node_width(),
+            CompoundNodeBounds::<f64>::default_node_height(),
+        )?
+        .with_padding(CompoundNodeBounds::<f64>::default_padding());
         Ok(Self {
             hierarchy,
             bounds,
@@ -259,7 +257,12 @@ pub fn resolve_compound_inputs(
 
     let bounds = match node_sizes_json {
         Some(p) => load_node_sizes_json(p, n)?,
-        None => CompoundNodeBounds::uniform(n, DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT)?,
+        None => CompoundNodeBounds::uniform(
+            n,
+            CompoundNodeBounds::<f64>::default_node_width(),
+            CompoundNodeBounds::<f64>::default_node_height(),
+        )?
+        .with_padding(CompoundNodeBounds::<f64>::default_padding()),
     };
 
     let constraints = match fcose_constraints_json {

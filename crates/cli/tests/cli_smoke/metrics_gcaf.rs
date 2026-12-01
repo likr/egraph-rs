@@ -72,8 +72,9 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
     assert!(
         (area_rep_json["caf"].as_f64().expect("caf") - caf_json).abs() < 1e-12
             && area_rep_json["num_nodes"].as_u64() == Some(34)
-            && area_rep_json["g_eff"] == metrics_from_json["g_eff"]
+            && area_rep_json["g_eff"].as_u64() == Some(12)
     );
+    assert!(metrics_from_json.get("g_eff").is_none());
 
     // 2. Plain-text/CSV labels + `gcaf` alias must match JSON result.
     let txt_body = format!(
@@ -129,20 +130,32 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
         .expect("layout_degeneracy_detail on --targets all");
     assert_eq!(deg_all_det["num_nodes"].as_u64(), Some(34));
     assert_eq!(deg_all_det["num_edges"].as_u64(), Some(78));
-    assert_eq!(
-        deg_all_det["excess_duplicate_ratio"].as_f64(),
-        metrics_all["degeneracy_excess_duplicate_ratio"].as_f64()
-    );
-    assert_eq!(
-        deg_all_det["near_collision_ratio"].as_f64(),
-        metrics_all["degeneracy_near_collision_ratio"].as_f64()
-    );
+    assert!(deg_all_det["excess_duplicate_ratio"].as_f64().is_some());
+    assert!(deg_all_det["near_collision_ratio"].as_f64().is_some());
     assert!(deg_all_det["bbox_width"].as_f64().is_some());
     assert!(deg_all_det["bbox_height"].as_f64().is_some());
     assert!(deg_all_det["is_bbox_degenerate"].is_boolean());
+    assert!(
+        !metrics_all
+            .as_object()
+            .expect("metrics_all object")
+            .keys()
+            .any(|k| k.starts_with("degeneracy_"))
+    );
+    for deg_key in [
+        "degree_relative_neighborhood_preservation",
+        "degree_gabriel_graph_preservation",
+        "degree_constrained_relative_neighborhood_preservation",
+        "degree_constrained_gabriel_graph_preservation",
+    ] {
+        assert!(
+            metrics_all[deg_key].as_f64().is_some(),
+            "expected {deg_key} in --targets all"
+        );
+    }
 
     // 4. `--targets all` WITH `--labels` auto-includes `gcaf` and `adjusted-patch-nig`
-    // and populates G-CAF summary fields + effective_boundary_r95 + g_eff (with gcaf_detail=null).
+    // and populates `cluster_area_report` (with `gcaf_detail=null`, without flat duplicate keys).
     let out_all_comm = run_egraph(&[
         "metrics",
         "--dataset",
@@ -164,44 +177,30 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
         metrics_all_comm["adjusted_patch_nig"].as_f64().is_some(),
         "expected non-null adjusted_patch_nig for --targets all --labels"
     );
-    assert!(metrics_all_comm["gcaf_purity_adj"].as_f64().is_some());
-    assert!(metrics_all_comm["gcaf_prop_vis"].as_f64().is_some());
-    assert!(metrics_all_comm["gcaf_res_density"].as_f64().is_some());
-    assert!(metrics_all_comm["gcaf_res_deconv"].as_f64().is_some());
-    assert!(metrics_all_comm["gcaf_res_combined"].as_f64().is_some());
-    assert!(
-        metrics_all_comm["gcaf_spatial_coherence"]
-            .as_f64()
-            .is_some()
-    );
-    assert!(metrics_all_comm["gcaf_in_frac"].as_f64().is_some());
-    assert!(metrics_all_comm["gcaf_num_clusters"].as_u64().is_some());
-    assert_eq!(
-        metrics_all_comm["effective_boundary_r95"].as_f64(),
-        Some(2.0)
-    );
-    assert_eq!(metrics_all_comm["g_eff"].as_u64(), Some(12));
     assert!(metrics_all_comm["gcaf_detail"].is_null());
+    assert!(
+        !metrics_all_comm
+            .as_object()
+            .expect("metrics_all_comm object")
+            .keys()
+            .any(|k| (k.starts_with("gcaf_") && k != "gcaf_detail")
+                || k == "effective_boundary_r95"
+                || k == "g_eff"),
+        "unexpected flat duplicate G-CAF fields in metrics output"
+    );
     let area_rep_all = metrics_all_comm["cluster_area_report"]
         .as_object()
         .expect("cluster_area_report on --targets all --labels");
     assert_eq!(area_rep_all["caf"].as_f64(), Some(caf_all_comm));
-    assert_eq!(
-        area_rep_all["purity_adj"].as_f64(),
-        metrics_all_comm["gcaf_purity_adj"].as_f64()
-    );
-    assert_eq!(
-        area_rep_all["prop_vis"].as_f64(),
-        metrics_all_comm["gcaf_prop_vis"].as_f64()
-    );
-    assert_eq!(
-        area_rep_all["res_combined"].as_f64(),
-        metrics_all_comm["gcaf_res_combined"].as_f64()
-    );
-    assert_eq!(
-        area_rep_all["spatial_coherence"].as_f64(),
-        metrics_all_comm["gcaf_spatial_coherence"].as_f64()
-    );
+    assert!(area_rep_all["purity_adj"].as_f64().is_some());
+    assert!(area_rep_all["prop_vis"].as_f64().is_some());
+    assert!(area_rep_all["res_density"].as_f64().is_some());
+    assert!(area_rep_all["res_deconv"].as_f64().is_some());
+    assert!(area_rep_all["res_combined"].as_f64().is_some());
+    assert!(area_rep_all["spatial_coherence"].as_f64().is_some());
+    assert!(area_rep_all["in_frac"].as_f64().is_some());
+    assert!(area_rep_all["num_clusters"].as_u64().is_some());
+    assert_eq!(area_rep_all["effective_boundary_r95"].as_f64(), Some(2.0));
     assert_eq!(area_rep_all["g_eff"].as_u64(), Some(12));
 
     // 5. Explicit `--targets adjusted-patch-nig` with `--labels`.
@@ -251,10 +250,6 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
     ]);
     let metrics_gcaf_custom: serde_json::Value =
         serde_json::from_str(&out_gcaf_custom).expect("parse custom gcaf detail json");
-    assert_eq!(
-        metrics_gcaf_custom["effective_boundary_r95"].as_f64(),
-        Some(2.5)
-    );
     let area_rep_custom = metrics_gcaf_custom["cluster_area_report"]
         .as_object()
         .expect("cluster_area_report with --gcaf-detail");
@@ -266,9 +261,9 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
         area_rep_custom["caf"].as_f64(),
         metrics_gcaf_custom["cluster_area_faithfulness"].as_f64()
     );
-    let k_clusters = metrics_gcaf_custom["gcaf_num_clusters"]
+    let k_clusters = area_rep_custom["num_clusters"]
         .as_u64()
-        .expect("gcaf_num_clusters") as usize;
+        .expect("cluster_area_report.num_clusters") as usize;
     assert!(k_clusters >= 2);
     let detail_obj = metrics_gcaf_custom["gcaf_detail"]
         .as_object()
@@ -339,35 +334,11 @@ fn cli_metrics_cluster_area_faithfulness_and_formats() {
         );
     }
 
-    // 8. JSON schemas ({"community_labels": [...]}, bare [...]) and empty --targets "".
+    // 8. Bare JSON array `[...]` schema and empty `--targets ""`.
     let shifted_labels: Vec<u64> = labels
         .iter()
         .map(|v| 100_000 + v.as_u64().expect("u64 label"))
         .collect();
-    let comm_obj_path = dir.join("karate_comm_labels.json");
-    fs::write(
-        &comm_obj_path,
-        serde_json::json!({ "community_labels": shifted_labels }).to_string(),
-    )
-    .expect("write community_labels json");
-    let out_comm_obj = run_egraph(&[
-        "metrics",
-        "--dataset",
-        "karate",
-        "--layout",
-        layout_path.to_str().expect("utf8 path"),
-        "--targets",
-        "gcaf",
-        "--labels",
-        comm_obj_path.to_str().expect("utf8 path"),
-    ]);
-    let metrics_comm_obj: serde_json::Value =
-        serde_json::from_str(&out_comm_obj).expect("parse community_labels metrics json");
-    let caf_comm_obj = metrics_comm_obj["cluster_area_faithfulness"]
-        .as_f64()
-        .expect("cluster_area_faithfulness float");
-    assert!((caf_comm_obj - caf_json).abs() < 1e-12);
-
     let bare_arr_path = dir.join("karate_bare_labels.json");
     fs::write(
         &bare_arr_path,

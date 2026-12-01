@@ -9,9 +9,6 @@ pub enum LayoutMethod {
     /// Pure 1+2-Hop adaptive Fit-tsNET (`TsNetSolver::from_graph_pure_2hop`).
     #[value(name = "tsnet-pure2hop")]
     TsnetPure2hop,
-    /// Row-normalized 1+2-hop adaptive tsNET (`TsNetSolver::rn_tsnet`, legacy alias for `rn-tsnet`).
-    #[value(name = "tsnet-rn")]
-    TsnetRn,
     /// Canonical Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet`).
     #[value(name = "rn-tsnet")]
     RnTsnet,

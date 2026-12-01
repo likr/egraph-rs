@@ -334,7 +334,9 @@ fn cli_help_includes_extended_methods_and_clarified_docstrings() {
 
     let metrics_help = run_egraph(&["metrics", "--help"]);
     assert!(
-        metrics_help.contains("drng")
+        metrics_help.contains("srng")
+            && metrics_help.contains("sgg")
+            && metrics_help.contains("drng")
             && metrics_help.contains("dgg")
             && metrics_help.contains("S_RNG")
             && metrics_help.contains("S_GG")
@@ -369,18 +371,6 @@ fn cli_tsnet_presets_and_safety_flags() {
         assert!(bench_help.contains(method), "bench --help missing {method}");
     }
 
-    let tsnet_rn_out = run_egraph(&[
-        "layout",
-        "--dataset",
-        "karate",
-        "--method",
-        "tsnet-rn",
-        "--seed",
-        "42",
-    ]);
-    let tsnet_rn_json: serde_json::Value =
-        serde_json::from_str(&tsnet_rn_out).expect("parse tsnet-rn");
-
     for method in ["rn-tsnet", "graph-tsne", "l-tsnet"] {
         let out1 = run_egraph(&[
             "layout",
@@ -405,12 +395,6 @@ fn cli_tsnet_presets_and_safety_flags() {
         assert_eq!(v1["method"], method);
         assert_eq!(v1["coords"], v2["coords"], "{method}: deterministic");
         assert_finite_layout_json(&v1, 34, method);
-        if method == "rn-tsnet" {
-            assert_eq!(
-                v1["coords"], tsnet_rn_json["coords"],
-                "rn-tsnet and tsnet-rn must produce identical coordinates"
-            );
-        }
 
         let ovr = run_egraph(&[
             "layout",

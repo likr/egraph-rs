@@ -9,13 +9,13 @@ use crate::layout_exec::execute_layout;
 use crate::metrics_targets::parse_metric_targets;
 
 #[test]
-fn parse_metric_targets_preserves_legacy_drng_dgg_and_parses_degree_shape_targets() {
-    let legacy = parse_metric_targets(
-        "drng,dgg,relative-neighborhood-preservation,gabriel-graph-preservation",
+fn parse_metric_targets_parses_shape_and_degree_shape_targets() {
+    let eades = parse_metric_targets(
+        "srng,s-rng,s_rng,relative-neighborhood-preservation,sgg,s-gg,s_gg,gabriel-graph-preservation",
     )
-    .expect("legacy drng/dgg");
+    .expect("Eades 2017 srng/sgg");
     assert_eq!(
-        legacy,
+        eades,
         vec![
             MetricTarget::RelativeNeighborhoodPreservation,
             MetricTarget::GabrielGraphPreservation,
@@ -23,7 +23,7 @@ fn parse_metric_targets_preserves_legacy_drng_dgg_and_parses_degree_shape_target
     );
 
     let degree_aliases = parse_metric_targets(
-        "degree-drng,hong-drng,DEGREE_RELATIVE_NEIGHBORHOOD_PRESERVATION,degree-dgg,hong-dgg,degree_gabriel_graph_preservation",
+        "drng,d-rng,d_rng,degree-drng,DEGREE_RELATIVE_NEIGHBORHOOD_PRESERVATION,dgg,d-gg,d_gg,degree-dgg,degree_gabriel_graph_preservation",
     )
     .expect("Hong 2022 degree-aware targets");
     assert_eq!(
@@ -45,6 +45,9 @@ fn parse_metric_targets_preserves_legacy_drng_dgg_and_parses_degree_shape_target
             MetricTarget::DegreeConstrainedGabrielGraphPreservation,
         ]
     );
+
+    let err = parse_metric_targets("invalid-shape-target").expect_err("unknown shape target");
+    assert!(matches!(err, CliError::InvalidInput(_)));
 }
 
 #[test]
