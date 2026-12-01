@@ -164,6 +164,10 @@ export interface MetricReportRecord {
     nodeResolution?: number;
     relativeNeighborhoodPreservation?: number;
     gabrielGraphPreservation?: number;
+    degreeRelativeNeighborhoodPreservation?: number;
+    degreeGabrielGraphPreservation?: number;
+    degreeConstrainedRelativeNeighborhoodPreservation?: number;
+    degreeConstrainedGabrielGraphPreservation?: number;
     aspectRatio?: number;
     angularResolution?: number;
     minimumAngle?: number;

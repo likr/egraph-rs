@@ -12,7 +12,9 @@ import { runCommunityOverlapAndClusterMetricsSmoke } from "./esm_smoke/community
 import { runConfigOptionsAndValidationSmoke } from "./esm_smoke/config_options_and_validation.mjs";
 import { runConformalAndSpectralSmoke } from "./esm_smoke/conformal_and_spectral.mjs";
 import { runCoreBuffersSmoke, runLegacyAbsenceSmoke } from "./esm_smoke/core_buffers.mjs";
+import { runCoseAndFcoseSmoke } from "./esm_smoke/cose_and_fcose.mjs";
 import { runDatasetAndProgressiveSmoke } from "./esm_smoke/dataset_and_progressive.mjs";
+import { runDegreeShapeMetricsSmoke } from "./esm_smoke/degree_shape_metrics.mjs";
 import { runEnumValidationSmoke } from "./esm_smoke/enum_rejection.mjs";
 import { runForceAndConstraintsSmoke } from "./esm_smoke/force_and_constraints.mjs";
 import { runLinalgAndNeighborhoodSmoke } from "./esm_smoke/linalg_and_neighborhood.mjs";
@@ -41,6 +43,8 @@ await runSpatialTreesDatasetsAndNdSmoke(ctx);
 runConformalAndSpectralSmoke(ctx);
 runConfigOptionsAndValidationSmoke(ctx);
 runEnumValidationSmoke(ctx);
+runDegreeShapeMetricsSmoke(ctx);
+await runCoseAndFcoseSmoke(ctx);
 
 // Run TypeScript declaration typechecking (requires local `tsc` binary)
 {

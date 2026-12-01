@@ -135,6 +135,27 @@ impl JsMetricReport {
         self.inner.gabriel_graph_preservation
     }
 
+    #[wasm_bindgen(getter, js_name = degreeRelativeNeighborhoodPreservation)]
+    pub fn degree_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.inner.degree_relative_neighborhood_preservation
+    }
+
+    #[wasm_bindgen(getter, js_name = degreeGabrielGraphPreservation)]
+    pub fn degree_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.inner.degree_gabriel_graph_preservation
+    }
+
+    #[wasm_bindgen(getter, js_name = degreeConstrainedRelativeNeighborhoodPreservation)]
+    pub fn degree_constrained_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.inner
+            .degree_constrained_relative_neighborhood_preservation
+    }
+
+    #[wasm_bindgen(getter, js_name = degreeConstrainedGabrielGraphPreservation)]
+    pub fn degree_constrained_gabriel_graph_preservation(&self) -> Option<f64> {
+        self.inner.degree_constrained_gabriel_graph_preservation
+    }
+
     #[wasm_bindgen(getter, js_name = aspectRatio)]
     pub fn aspect_ratio(&self) -> Option<f64> {
         self.inner.aspect_ratio

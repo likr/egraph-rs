@@ -9,10 +9,19 @@ use crate::metrics_cluster_baselines::{
     parse_nh_k, parse_pdoe_bins, parse_sepme_k,
 };
 use crate::metrics_crossings::JsLayoutDegeneracy;
-use crate::metrics_geometry::{parse_pivots_and_seed, parse_samples_and_seed};
+use crate::metrics_geometry::{
+    flatten_edges, parse_pivots_and_seed, parse_proximity_num_sectors, parse_samples_and_seed,
+};
 use crate::metrics_summaries::JsStressEvaluation;
 use egraph::metrics::{
-    calinski_harabasz_score, cq_hac, cq_kmeans, davies_bouldin_score, distance_consistency,
+    calinski_harabasz_score, cq_hac, cq_kmeans, davies_bouldin_score,
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    degree_constrained_relative_neighborhood_preservation_with_sectors,
+    degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
+    degree_relative_neighborhood_edges_with_sectors,
+    degree_relative_neighborhood_preservation_with_sectors, distance_consistency,
     distribution_consistency, gabriel_graph_edges, gabriel_graph_preservation,
     gabriel_graph_property, ideal_edge_lengths, ideal_edge_lengths_with_unit, layout_degeneracy,
     neighborhood_hit, neighborhood_preservation_1hop, neighborhood_preservation_2hop,
@@ -300,4 +309,119 @@ pub fn js_pdoe_3d(
     let bins = parse_pdoe_bins(options, "pairwiseDistanceOverlapError")?;
     let soa = layout.inner().to_layout3d();
     pairwise_distance_overlap_error(&soa, &parsed_labels, bins).map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeGabrielGraphPreservation3d)]
+pub fn js_degree_gabriel_graph_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeGabrielGraphPreservation")?;
+    let soa = layout.inner().to_layout3d();
+    degree_gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeGabrielGraphEdges3d)]
+pub fn js_degree_gabriel_graph_edges_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "degreeGabrielGraphEdges")?;
+    let soa = layout.inner().to_layout3d();
+    degree_gabriel_graph_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeRelativeNeighborhoodPreservation3d)]
+pub fn js_degree_relative_neighborhood_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeRelativeNeighborhoodPreservation",
+    )?;
+    let soa = layout.inner().to_layout3d();
+    degree_relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeRelativeNeighborhoodEdges3d)]
+pub fn js_degree_relative_neighborhood_edges_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeRelativeNeighborhoodEdges")?;
+    let soa = layout.inner().to_layout3d();
+    degree_relative_neighborhood_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeConstrainedGabrielGraphPreservation3d)]
+pub fn js_degree_constrained_gabriel_graph_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedGabrielGraphPreservation",
+    )?;
+    let soa = layout.inner().to_layout3d();
+    degree_constrained_gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeConstrainedGabrielGraphEdges3d)]
+pub fn js_degree_constrained_gabriel_graph_edges_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeConstrainedGabrielGraphEdges")?;
+    let soa = layout.inner().to_layout3d();
+    degree_constrained_gabriel_graph_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeConstrainedRelativeNeighborhoodPreservation3d)]
+pub fn js_degree_constrained_relative_neighborhood_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedRelativeNeighborhoodPreservation",
+    )?;
+    let soa = layout.inner().to_layout3d();
+    degree_constrained_relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+#[wasm_bindgen(js_name = _degreeConstrainedRelativeNeighborhoodEdges3d)]
+pub fn js_degree_constrained_relative_neighborhood_edges_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedRelativeNeighborhoodEdges",
+    )?;
+    let soa = layout.inner().to_layout3d();
+    degree_constrained_relative_neighborhood_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
 }

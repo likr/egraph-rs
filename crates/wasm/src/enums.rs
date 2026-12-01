@@ -455,5 +455,25 @@ wasm_enum! {
         PairwiseDistanceOverlapError = 45 => PairwiseDistanceOverlapError,
         SprawlterNn = 46 => SprawlterNn,
         NorMetrics = 47 => NorMetrics,
+        DegreeRelativeNeighborhoodPreservation = 48 => DegreeRelativeNeighborhoodPreservation,
+        DegreeGabrielGraphPreservation = 49 => DegreeGabrielGraphPreservation,
+        DegreeConstrainedRelativeNeighborhoodPreservation = 50 => DegreeConstrainedRelativeNeighborhoodPreservation,
+        DegreeConstrainedGabrielGraphPreservation = 51 => DegreeConstrainedGabrielGraphPreservation,
+    }
+}
+
+wasm_enum! {
+    /// Intra-graph sibling repulsion acceleration backend for `CoseSolver` and `FcoseSolver`.
+    pub enum CoseRepulsionBackend => egraph::layout::CoseRepulsionBackend {
+        Grid = 0 => Grid,
+        Exact = 1 => Exact,
+    }
+}
+
+wasm_enum! {
+    /// Quality preset for `FcoseDraftGenerator` and `FcoseSolver`.
+    pub enum FcoseQuality => egraph::layout::FcoseQuality {
+        Default = 0 => Default,
+        Proof = 1 => Proof,
     }
 }

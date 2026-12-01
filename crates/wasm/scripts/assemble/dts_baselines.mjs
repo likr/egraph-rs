@@ -186,4 +186,32 @@ export const multilevelStressBaselinesDtsReplacements = [
     /(export class SfcLayout \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
     "$1constructor(graph: Graph, options?: SfcOptions | null);",
   ],
+  [
+    /export function augmentGraphWithClusterParents\([^;]+\): any;/,
+    "export function augmentGraphWithClusterParents(graph: Graph, clusterIds: Uint32Array | number[]): AugmentedClusterGraphResult;",
+  ],
+  [
+    /(export class CoseSolver \{[\s\S]*?)compoundBounds\(\): Array<any>;/,
+    "$1compoundBounds(): CompoundRectRecord[];",
+  ],
+  [
+    /(export class CoseSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: CoseOptions | null);",
+  ],
+  [
+    /(export class FcoseDraftGenerator \{[\s\S]*?)compoundBounds\(\): Array<any>;/,
+    "$1compoundBounds(): CompoundRectRecord[];",
+  ],
+  [
+    /(export class FcoseDraftGenerator \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: FcoseOptions | null);",
+  ],
+  [
+    /(export class FcoseSolver \{[\s\S]*?)compoundBounds\(\): Array<any>;/,
+    "$1compoundBounds(): CompoundRectRecord[];",
+  ],
+  [
+    /(export class FcoseSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
+    "$1constructor(graph: Graph, options?: FcoseOptions | null);",
+  ],
 ];

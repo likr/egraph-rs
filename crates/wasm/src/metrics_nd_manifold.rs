@@ -6,10 +6,19 @@ use crate::js_convert::core_err_to_js;
 use crate::layout_buffers::JsLayoutNd;
 use crate::manifold::JsManifoldLayout2d;
 use crate::metrics_crossings::JsLayoutDegeneracy;
-use crate::metrics_geometry::{parse_pivots_and_seed, parse_samples_and_seed};
+use crate::metrics_geometry::{
+    flatten_edges, parse_pivots_and_seed, parse_proximity_num_sectors, parse_samples_and_seed,
+};
 use crate::metrics_summaries::JsStressEvaluation;
 use egraph::metrics::{
-    gabriel_graph_edges, gabriel_graph_preservation, gabriel_graph_property, ideal_edge_lengths,
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    degree_constrained_relative_neighborhood_preservation_with_sectors,
+    degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
+    degree_relative_neighborhood_edges_with_sectors,
+    degree_relative_neighborhood_preservation_with_sectors, gabriel_graph_edges,
+    gabriel_graph_preservation, gabriel_graph_property, ideal_edge_lengths,
     ideal_edge_lengths_with_unit, layout_degeneracy, neighborhood_preservation_1hop,
     neighborhood_preservation_2hop, node_resolution, relative_neighborhood_edges,
     relative_neighborhood_preservation, sampled_neighborhood_preservation_1hop,
@@ -294,3 +303,103 @@ pub fn js_relative_neighborhood_edges_manifold(
     }
     Ok(flat)
 }
+
+macro_rules! impl_degree_metric_nd_manifold {
+    ($fn_nd:ident, $js_nd:literal, $fn_m:ident, $js_m:literal, $ctx:literal, $core:ident, $ret:ty, $map:expr) => {
+        #[wasm_bindgen(js_name = $js_nd)]
+        pub fn $fn_nd(g: &JsGraph, l: &JsLayoutNd, s: &JsValue) -> Result<$ret, JsValue> {
+            let k = parse_proximity_num_sectors(s, $ctx)?;
+            $core(g.inner(), l.inner(), k)
+                .map($map)
+                .map_err(core_err_to_js)
+        }
+        #[wasm_bindgen(js_name = $js_m)]
+        pub fn $fn_m(g: &JsGraph, l: &JsManifoldLayout2d, s: &JsValue) -> Result<$ret, JsValue> {
+            let k = parse_proximity_num_sectors(s, $ctx)?;
+            $core(g.inner(), l.inner(), k)
+                .map($map)
+                .map_err(core_err_to_js)
+        }
+    };
+}
+
+impl_degree_metric_nd_manifold!(
+    js_degree_gabriel_pres_nd,
+    "_degreeGabrielGraphPreservationNd",
+    js_degree_gabriel_pres_manifold,
+    "_degreeGabrielGraphPreservationManifold",
+    "degreeGabrielGraphPreservation",
+    degree_gabriel_graph_preservation_with_sectors,
+    f64,
+    |v| v
+);
+impl_degree_metric_nd_manifold!(
+    js_degree_gabriel_edges_nd,
+    "_degreeGabrielGraphEdgesNd",
+    js_degree_gabriel_edges_manifold,
+    "_degreeGabrielGraphEdgesManifold",
+    "degreeGabrielGraphEdges",
+    degree_gabriel_graph_edges_with_sectors,
+    Vec<u32>,
+    flatten_edges
+);
+impl_degree_metric_nd_manifold!(
+    js_degree_rng_pres_nd,
+    "_degreeRelativeNeighborhoodPreservationNd",
+    js_degree_rng_pres_manifold,
+    "_degreeRelativeNeighborhoodPreservationManifold",
+    "degreeRelativeNeighborhoodPreservation",
+    degree_relative_neighborhood_preservation_with_sectors,
+    f64,
+    |v| v
+);
+impl_degree_metric_nd_manifold!(
+    js_degree_rng_edges_nd,
+    "_degreeRelativeNeighborhoodEdgesNd",
+    js_degree_rng_edges_manifold,
+    "_degreeRelativeNeighborhoodEdgesManifold",
+    "degreeRelativeNeighborhoodEdges",
+    degree_relative_neighborhood_edges_with_sectors,
+    Vec<u32>,
+    flatten_edges
+);
+impl_degree_metric_nd_manifold!(
+    js_dc_gabriel_pres_nd,
+    "_degreeConstrainedGabrielGraphPreservationNd",
+    js_dc_gabriel_pres_manifold,
+    "_degreeConstrainedGabrielGraphPreservationManifold",
+    "degreeConstrainedGabrielGraphPreservation",
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    f64,
+    |v| v
+);
+impl_degree_metric_nd_manifold!(
+    js_dc_gabriel_edges_nd,
+    "_degreeConstrainedGabrielGraphEdgesNd",
+    js_dc_gabriel_edges_manifold,
+    "_degreeConstrainedGabrielGraphEdgesManifold",
+    "degreeConstrainedGabrielGraphEdges",
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    Vec<u32>,
+    flatten_edges
+);
+impl_degree_metric_nd_manifold!(
+    js_dc_rng_pres_nd,
+    "_degreeConstrainedRelativeNeighborhoodPreservationNd",
+    js_dc_rng_pres_manifold,
+    "_degreeConstrainedRelativeNeighborhoodPreservationManifold",
+    "degreeConstrainedRelativeNeighborhoodPreservation",
+    degree_constrained_relative_neighborhood_preservation_with_sectors,
+    f64,
+    |v| v
+);
+impl_degree_metric_nd_manifold!(
+    js_dc_rng_edges_nd,
+    "_degreeConstrainedRelativeNeighborhoodEdgesNd",
+    js_dc_rng_edges_manifold,
+    "_degreeConstrainedRelativeNeighborhoodEdgesManifold",
+    "degreeConstrainedRelativeNeighborhoodEdges",
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    Vec<u32>,
+    flatten_edges
+);

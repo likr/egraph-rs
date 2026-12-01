@@ -137,6 +137,100 @@ export interface SfcOptions {
   seed?: number | bigint | null;
 }
 
+export interface CompoundRectRecord {
+  centerX: number;
+  centerY: number;
+  width: number;
+  height: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export interface AugmentedClusterGraphResult {
+  graph: Graph;
+  parents: Int32Array;
+}
+
+export interface CoseOptions {
+  parents?: Int32Array | Uint32Array | readonly (number | null | undefined)[] | null;
+  compoundFlags?: readonly boolean[] | Uint8Array | null;
+  widths?: Float32Array | Float64Array | readonly number[] | null;
+  heights?: Float32Array | Float64Array | readonly number[] | null;
+  padding?: number | null;
+  defaultNodeWidth?: number | null;
+  defaultNodeHeight?: number | null;
+  seed?: number | bigint | null;
+  maxIterations?: number | null;
+  idealEdgeLength?: number | null;
+  nestingFactor?: number | null;
+  edgeElasticity?: number | null;
+  repulsionStrength?: number | null;
+  repulsionRange?: number | null;
+  gravityStrength?: number | null;
+  compoundGravityStrength?: number | null;
+  initialTemperature?: number | null;
+  coolingFactor?: number | null;
+  convergenceThreshold?: number | null;
+  maxDisplacement?: number | null;
+  incremental?: boolean | null;
+  repulsionBackend?: CoseRepulsionBackend | null;
+}
+
+export interface FcoseFixedConstraint {
+  node: number;
+  x: number;
+  y: number;
+}
+
+export interface FcoseRelativeConstraint {
+  u?: number;
+  v?: number;
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
+  gap: number;
+}
+
+export interface FcoseConstraintsOptions {
+  fixed?: readonly (readonly [number, number, number] | FcoseFixedConstraint)[] | null;
+  horizontalAlignments?: readonly (Uint32Array | readonly number[])[] | null;
+  verticalAlignments?: readonly (Uint32Array | readonly number[])[] | null;
+  relativeHorizontal?: readonly (readonly [number, number, number] | FcoseRelativeConstraint)[] | null;
+  relativeVertical?: readonly (readonly [number, number, number] | FcoseRelativeConstraint)[] | null;
+}
+
+export interface FcoseOptions {
+  parents?: Int32Array | Uint32Array | readonly (number | null | undefined)[] | null;
+  compoundFlags?: readonly boolean[] | Uint8Array | null;
+  widths?: Float32Array | Float64Array | readonly number[] | null;
+  heights?: Float32Array | Float64Array | readonly number[] | null;
+  padding?: number | null;
+  defaultNodeWidth?: number | null;
+  defaultNodeHeight?: number | null;
+  constraints?: FcoseConstraintsOptions | null;
+  quality?: FcoseQuality | null;
+  seed?: number | bigint | null;
+  maxIterations?: number | null;
+  samplingSize?: number | null;
+  useSpectralInit?: boolean | null;
+  idealEdgeLength?: number | null;
+  nestingFactor?: number | null;
+  edgeElasticity?: number | null;
+  repulsionStrength?: number | null;
+  repulsionRange?: number | null;
+  gravityStrength?: number | null;
+  compoundGravityStrength?: number | null;
+  initialTemperature?: number | null;
+  phase3TemperatureFactor?: number | null;
+  coolingFactor?: number | null;
+  convergenceThreshold?: number | null;
+  maxDisplacement?: number | null;
+  repulsionBackend?: CoseRepulsionBackend | null;
+}
+
 export interface YifanHuOptions {
   target?: TargetKind | null;
   backend?: ForceBackend | null;

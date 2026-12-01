@@ -2,13 +2,22 @@
 //! proximity preservation, and BFS shortest-path metrics.
 
 use crate::csr_graph::JsGraph;
-use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
-use crate::js_options::{check_options_arg, opt_seed_prop_with_default, opt_usize_prop};
+use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
+use crate::js_options::{
+    check_options_arg, is_plain_js_object, opt_seed_prop_with_default, opt_usize_prop,
+};
 use crate::layout_buffers::JsLayout2d;
 use crate::manifold::JsManifoldLayout2d;
 use crate::metrics_summaries::JsStressEvaluation;
 use egraph::metrics::{
-    BfsScratch, MetricConfig, all_pairs_bfs, bfs_single_source, gabriel_graph_preservation,
+    BfsScratch, MetricConfig, all_pairs_bfs, bfs_single_source,
+    degree_constrained_gabriel_graph_edges_with_sectors,
+    degree_constrained_gabriel_graph_preservation_with_sectors,
+    degree_constrained_relative_neighborhood_edges_with_sectors,
+    degree_constrained_relative_neighborhood_preservation_with_sectors,
+    degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
+    degree_relative_neighborhood_edges_with_sectors,
+    degree_relative_neighborhood_preservation_with_sectors, gabriel_graph_preservation,
     gabriel_graph_property, geodesic_distortion, neighborhood_preservation_1hop,
     neighborhood_preservation_2hop, relative_neighborhood_preservation,
     sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_2hop,
@@ -16,6 +25,34 @@ use egraph::metrics::{
     scale_normalized_stress_from_distances,
 };
 use wasm_bindgen::prelude::*;
+
+pub(crate) fn parse_proximity_num_sectors(val: &JsValue, ctx: &str) -> Result<usize, JsValue> {
+    if val.is_undefined() || val.is_null() {
+        return Ok(MetricConfig::default().proximity_num_sectors);
+    }
+    if let Some(num) = val.as_f64() {
+        return parse_non_negative_usize(num, "proximityNumSectors");
+    }
+    if is_plain_js_object(val) {
+        return opt_usize_prop(
+            val,
+            "proximityNumSectors",
+            MetricConfig::default().proximity_num_sectors,
+        );
+    }
+    Err(invalid_input_err(format!(
+        "{ctx}: proximityNumSectors must be a positive integer, options object, null, or undefined"
+    )))
+}
+
+pub(crate) fn flatten_edges(edges: Vec<(u32, u32)>) -> Vec<u32> {
+    let mut flat = Vec::with_capacity(edges.len() * 2);
+    for (u, v) in edges {
+        flat.push(u);
+        flat.push(v);
+    }
+    flat
+}
 
 pub(crate) fn parse_pivots_and_seed(options: &JsValue, ctx: &str) -> Result<(usize, u64), JsValue> {
     let m_def = MetricConfig::default();
@@ -192,4 +229,127 @@ pub fn js_bfs_single_source(
     )
     .map_err(core_err_to_js)?;
     Ok(dists.to_vec())
+}
+
+/// Computes Hong et al. (2022) degree-aware Gabriel Graph preservation (`Q_{dGG}`) on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeGabrielGraphPreservation2d)]
+pub fn js_degree_gabriel_graph_preservation_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeGabrielGraphPreservation")?;
+    let soa = layout.inner().to_layout2d();
+    degree_gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+/// Extracts Hong et al. (2022) degree-aware Gabriel Graph (`dGG`) edges on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeGabrielGraphEdges2d)]
+pub fn js_degree_gabriel_graph_edges_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "degreeGabrielGraphEdges")?;
+    let soa = layout.inner().to_layout2d();
+    degree_gabriel_graph_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+/// Computes Hong et al. (2022) degree-aware Relative Neighborhood Graph preservation (`Q_{dRNG}`) on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeRelativeNeighborhoodPreservation2d)]
+pub fn js_degree_relative_neighborhood_preservation_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeRelativeNeighborhoodPreservation",
+    )?;
+    let soa = layout.inner().to_layout2d();
+    degree_relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+/// Extracts Hong et al. (2022) degree-aware Relative Neighborhood Graph (`dRNG`) edges on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeRelativeNeighborhoodEdges2d)]
+pub fn js_degree_relative_neighborhood_edges_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeRelativeNeighborhoodEdges")?;
+    let soa = layout.inner().to_layout2d();
+    degree_relative_neighborhood_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+/// Computes Fang et al. (2025) degree-constrained Gabriel Graph preservation (`Q_{dcGG}`) on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeConstrainedGabrielGraphPreservation2d)]
+pub fn js_degree_constrained_gabriel_graph_preservation_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedGabrielGraphPreservation",
+    )?;
+    let soa = layout.inner().to_layout2d();
+    degree_constrained_gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+/// Extracts Fang et al. (2025) degree-constrained Gabriel Graph (`dcGG`) edges on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeConstrainedGabrielGraphEdges2d)]
+pub fn js_degree_constrained_gabriel_graph_edges_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "degreeConstrainedGabrielGraphEdges")?;
+    let soa = layout.inner().to_layout2d();
+    degree_constrained_gabriel_graph_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
+}
+
+/// Computes Fang et al. (2025) degree-constrained Relative Neighborhood Graph preservation (`Q_{dcRNG}`) on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeConstrainedRelativeNeighborhoodPreservation2d)]
+pub fn js_degree_constrained_relative_neighborhood_preservation_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedRelativeNeighborhoodPreservation",
+    )?;
+    let soa = layout.inner().to_layout2d();
+    degree_constrained_relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
+}
+
+/// Extracts Fang et al. (2025) degree-constrained Relative Neighborhood Graph (`dcRNG`) edges on `Layout2d`.
+#[wasm_bindgen(js_name = _degreeConstrainedRelativeNeighborhoodEdges2d)]
+pub fn js_degree_constrained_relative_neighborhood_edges_2d(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<Vec<u32>, JsValue> {
+    let sectors = parse_proximity_num_sectors(
+        proximity_num_sectors,
+        "degreeConstrainedRelativeNeighborhoodEdges",
+    )?;
+    let soa = layout.inner().to_layout2d();
+    degree_constrained_relative_neighborhood_edges_with_sectors(graph.inner(), &soa, sectors)
+        .map(flatten_edges)
+        .map_err(core_err_to_js)
 }

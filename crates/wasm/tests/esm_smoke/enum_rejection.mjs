@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assertJsError, makeGridGraph } from "./helpers.mjs";
 
-const ALL_34_ENUMS = [
+const ALL_36_ENUMS = [
   ["TargetKind", { Layout2d: 0, Layout3d: 1, LayoutNd: 2, Manifold2d: 3 }],
   ["WeightDtype", { Float32: 0 }],
   ["ManifoldKind", { HyperbolicPoincare: 0, HyperbolicLorentz: 1, Spherical: 2, Torus2d: 3 }],
@@ -86,13 +86,19 @@ const ALL_34_ENUMS = [
       PairwiseDistanceOverlapError: 45,
       SprawlterNn: 46,
       NorMetrics: 47,
+      DegreeRelativeNeighborhoodPreservation: 48,
+      DegreeGabrielGraphPreservation: 49,
+      DegreeConstrainedRelativeNeighborhoodPreservation: 50,
+      DegreeConstrainedGabrielGraphPreservation: 51,
     },
   ],
+  ["CoseRepulsionBackend", { Grid: 0, Exact: 1 }],
+  ["FcoseQuality", { Default: 0, Proof: 1 }],
 ];
 
 export function runEnumValidationSmoke({ eg, webPkg }) {
-  // 1. Verify all 34 enums are exported on both Node loader and web index.js
-  for (const [enumName, expectedVariants] of ALL_34_ENUMS) {
+  // 1. Verify all 36 enums are exported on both Node loader and web index.js
+  for (const [enumName, expectedVariants] of ALL_36_ENUMS) {
     for (const [pkgLabel, pkg] of [["eg", eg], ["webPkg", webPkg]]) {
       const enumObj = pkg[enumName];
       assert.equal(typeof enumObj, "object", `missing enum ${enumName} on ${pkgLabel}`);
@@ -112,6 +118,9 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
     BackboneSolver,
     ClusterRefineSolver,
     CoarseBackbone,
+    CoseSolver,
+    FcoseDraftGenerator,
+    FcoseSolver,
     Graph,
     ForbidOverlapRemoval,
     ForceAtlas2Solver,
@@ -187,6 +196,10 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
     ["SfcLayout curve string", () => new SfcLayout(grid, { curve: "hilbert" })],
     ["SelLayoutSolver mapping string", () => new SelLayoutSolver(grid, { mapping: "sigmoid" })],
     ["SelLayoutSolver layoutBackend string", () => new SelLayoutSolver(grid, { layoutBackend: "fr" })],
+    ["CoseSolver repulsionBackend string", () => new CoseSolver(grid, { repulsionBackend: "exact" })],
+    ["FcoseDraftGenerator quality string", () => new FcoseDraftGenerator(grid, { quality: "proof" })],
+    ["FcoseSolver quality string", () => new FcoseSolver(grid, { quality: "proof" })],
+    ["FcoseSolver repulsionBackend string", () => new FcoseSolver(grid, { repulsionBackend: "grid" })],
     ["Enum float discriminant rejected", () => new TFdpSolver(grid, { backend: 1.5 })],
     ["Enum negative discriminant rejected", () => new TFdpSolver(grid, { backend: -1 })],
     ["Enum boolean discriminant rejected", () => new TFdpSolver(grid, { backend: true })],
