@@ -27,8 +27,8 @@ export function runDegreeShapeMetricsSmoke({ eg, webPkg }) {
     degreeConstrainedGabrielGraphEdges,
     degreeConstrainedRelativeNeighborhoodPreservation,
     degreeConstrainedRelativeNeighborhoodEdges,
-    dggPreservation,
-    drngPreservation,
+    gabrielGraphPreservation,
+    relativeNeighborhoodPreservation,
     evaluateMetrics,
   } = eg;
 
@@ -77,12 +77,18 @@ export function runDegreeShapeMetricsSmoke({ eg, webPkg }) {
   const lnd = LayoutNd.fromCoords(8, 3, coords3d);
   const lmani = ManifoldLayout2d.init(ManifoldKind.Spherical, 8, { seed: 42, scale: 0.35 });
 
-  // Legacy Eades 2017 functions stay intact
-  assert(Number.isFinite(dggPreservation(g, l2d)));
-  assert(Number.isFinite(drngPreservation(g, l2d)));
+  // Eades 2017 unweighted shape-based S_GG / S_RNG
+  assert(Number.isFinite(gabrielGraphPreservation(g, l2d)));
+  assert(Number.isFinite(relativeNeighborhoodPreservation(g, l2d)));
 
   // Polymorphic calls across all 4 layout classes + optional proximityNumSectors forms
   for (const layout of [l2d, l3d, lnd, lmani]) {
+    const qSgg = gabrielGraphPreservation(g, layout);
+    const qSgg8 = gabrielGraphPreservation(g, layout, 8);
+    const qSggObj = gabrielGraphPreservation(g, layout, { proximityNumSectors: 8 });
+    const qSrng = relativeNeighborhoodPreservation(g, layout);
+    const qSrng8 = relativeNeighborhoodPreservation(g, layout, 8);
+    const qSrngObj = relativeNeighborhoodPreservation(g, layout, { proximityNumSectors: 8 });
     const qDgg = degreeGabrielGraphPreservation(g, layout);
     const qDgg8 = degreeGabrielGraphPreservation(g, layout, 8);
     const qDggObj = degreeGabrielGraphPreservation(g, layout, { proximityNumSectors: 8 });
@@ -90,9 +96,13 @@ export function runDegreeShapeMetricsSmoke({ eg, webPkg }) {
     const qDcgg = degreeConstrainedGabrielGraphPreservation(g, layout);
     const qDcrng = degreeConstrainedRelativeNeighborhoodPreservation(g, layout);
 
-    for (const v of [qDgg, qDgg8, qDggObj, qDrng, qDcgg, qDcrng]) {
+    for (const v of [qSgg, qSgg8, qSggObj, qSrng, qSrng8, qSrngObj, qDgg, qDgg8, qDggObj, qDrng, qDcgg, qDcrng]) {
       assert(Number.isFinite(v) && v >= 0.0 && v <= 1.0);
     }
+    assert(Math.abs(qSgg - qSgg8) < 1e-12);
+    assert(Math.abs(qSgg - qSggObj) < 1e-12);
+    assert(Math.abs(qSrng - qSrng8) < 1e-12);
+    assert(Math.abs(qSrng - qSrngObj) < 1e-12);
     assert(Math.abs(qDgg - qDgg8) < 1e-12);
     assert(Math.abs(qDgg - qDggObj) < 1e-12);
 
@@ -160,6 +170,8 @@ export function runDegreeShapeMetricsSmoke({ eg, webPkg }) {
   const shortLayout = Layout2d.zeros(3);
   const nanLayout = Layout2d.fromCoords(coords2d);
   nanLayout.coordsView()[0] = Number.NaN;
+  assertJsError(() => gabrielGraphPreservation(g, l2d, 0), "sGG sectors=0", "InvalidInput");
+  assertJsError(() => relativeNeighborhoodPreservation(g, l2d, "8"), "sRNG sectors string", "InvalidInput");
   assertJsError(() => degreeGabrielGraphPreservation(g, shortLayout), "dGG dim mismatch", "DimensionMismatch");
   assertJsError(() => degreeRelativeNeighborhoodEdges(g, nanLayout), "dRNG NaN", "NonFiniteValue");
   assertJsError(() => degreeConstrainedGabrielGraphPreservation(g, l2d, 0), "sectors=0", "InvalidInput");

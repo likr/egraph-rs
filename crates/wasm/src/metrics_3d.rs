@@ -22,11 +22,11 @@ use egraph::metrics::{
     degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
     degree_relative_neighborhood_edges_with_sectors,
     degree_relative_neighborhood_preservation_with_sectors, distance_consistency,
-    distribution_consistency, gabriel_graph_edges, gabriel_graph_preservation,
+    distribution_consistency, gabriel_graph_edges, gabriel_graph_preservation_with_sectors,
     gabriel_graph_property, ideal_edge_lengths, ideal_edge_lengths_with_unit, layout_degeneracy,
     neighborhood_hit, neighborhood_preservation_1hop, neighborhood_preservation_2hop,
     node_resolution, pairwise_distance_overlap_error, relative_neighborhood_edges,
-    relative_neighborhood_preservation, sampled_neighborhood_preservation_1hop,
+    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
     sampled_neighborhood_preservation_2hop, sampled_scale_normalized_stress,
     scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances, sepme_gab, sepme_gong, sepme_knng, sepme_rng,
@@ -120,16 +120,28 @@ pub fn js_node_resolution_3d(layout: &JsLayout3d) -> Result<f64, JsValue> {
     node_resolution(&soa).map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _drngPreservation3d)]
-pub fn js_drng_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+#[wasm_bindgen(js_name = _relativeNeighborhoodPreservation3d)]
+pub fn js_relative_neighborhood_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "relativeNeighborhoodPreservation")?;
     let soa = layout.inner().to_layout3d();
-    relative_neighborhood_preservation(graph.inner(), &soa).map_err(core_err_to_js)
+    relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _dggPreservation3d)]
-pub fn js_dgg_3d(graph: &JsGraph, layout: &JsLayout3d) -> Result<f64, JsValue> {
+#[wasm_bindgen(js_name = _gabrielGraphPreservation3d)]
+pub fn js_gabriel_graph_preservation_3d(
+    graph: &JsGraph,
+    layout: &JsLayout3d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "gabrielGraphPreservation")?;
     let soa = layout.inner().to_layout3d();
-    gabriel_graph_preservation(graph.inner(), &soa).map_err(core_err_to_js)
+    gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors).map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengths3d)]

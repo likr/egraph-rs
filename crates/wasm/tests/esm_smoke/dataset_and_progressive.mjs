@@ -39,6 +39,8 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
     crossingSummary,
     delaunayToCsr,
     evaluateMetrics,
+    extractSparse1hop2hopPairs,
+    extractSparse1hop2hopPairsWithMode,
     gabrielGraphEdges,
     graph12hopRowNormalizedProbabilities,
     graphRowNormalizedProbabilities,
@@ -193,6 +195,16 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   const cappedKnn = buildCapped12hopKnn(karate, 8, 42);
   assert.equal(cappedKnn.k2Deg().length, 34);
   cappedKnn.free();
+  const spDefault = extractSparse1hop2hopPairs(karate);
+  const spModeDefault = extractSparse1hop2hopPairsWithMode(karate);
+  const spRw = extractSparse1hop2hopPairsWithMode(karate, { mode: eg.TwoHopSamplingMode.TwoStepRandomWalk });
+  assert.deepEqual(Array.from(spDefault.u2), Array.from(spRw.u2));
+  assert.deepEqual(Array.from(spDefault.v2), Array.from(spRw.v2));
+  assert.deepEqual(Array.from(spModeDefault.u2), Array.from(spRw.u2));
+  assert.deepEqual(Array.from(spModeDefault.v2), Array.from(spRw.v2));
+  spDefault.free();
+  spModeDefault.free();
+  spRw.free();
   const symProbs = symmetrizeRowNormalized(3, new Uint32Array([0, 1, 2, 3]), new Uint32Array([1, 2, 0]), new Float64Array([1, 1, 1]));
   assert.equal(symProbs.numNodes, 3);
   symProbs.free();
@@ -206,6 +218,15 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   const d3 = new Float64Array([4.0]);
   const floorVal = applyRelativeDistanceFloor(d1, d2, d3, { epsDist: 1e-3, minRatio: 0.1 });
   assert(floorVal > 0);
+  const defD1 = new Float64Array([0.0, 2.0]);
+  const defD2 = new Float64Array([0.0, 4.0]);
+  const defD3 = new Float64Array([0.0, 8.0]);
+  assert(Math.abs(applyRelativeDistanceFloor(defD1, defD2, defD3) - 1.0) < 1e-12);
+  assert(Math.abs(defD1[0] - 1.0) < 1e-12);
+  const epsD1 = new Float64Array([0.0, 1e-10]);
+  const epsD2 = new Float64Array([0.0]);
+  const epsD3 = new Float64Array([0.0]);
+  assert(Math.abs(applyRelativeDistanceFloor(epsD1, epsD2, epsD3) - 1e-6) < 1e-15);
 
   // Quality metrics helpers on karate
   const gg = gabrielGraphEdges(cmds);

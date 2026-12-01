@@ -76,7 +76,7 @@ fn cose_and_fcose_solvers_draft_and_validation() {
         assert_eq!(s_run.compound_bounds().unwrap().length(), 8);
     }
 
-    // 2. CoSE incremental=true preserves layout and skips peeling
+    // 2. CoSE incremental=true preserves layout and skips peeling + default seed=42 parity
     {
         let inc_opts = make_opts(&[
             ("parents", aug_parents.clone()),
@@ -91,6 +91,29 @@ fn cose_and_fcose_solvers_draft_and_validation() {
         );
         assert_eq!(s_inc.iteration(), 5);
         assert!(l_inc.is_all_finite());
+
+        let mut c_def = JsCoseSolver::new(
+            &graph,
+            &make_opts(&[
+                ("parents", aug_parents.clone()),
+                ("maxIterations", JsValue::from_f64(8.0)),
+            ]),
+        )
+        .unwrap();
+        let mut c_42 = JsCoseSolver::new(
+            &graph,
+            &make_opts(&[
+                ("parents", aug_parents.clone()),
+                ("maxIterations", JsValue::from_f64(8.0)),
+                ("seed", JsValue::from_f64(42.0)),
+            ]),
+        )
+        .unwrap();
+        let mut lc_def = JsLayout2d::zeros(8.0).unwrap();
+        let mut lc_42 = JsLayout2d::zeros(8.0).unwrap();
+        c_def.run(&mut lc_def).unwrap();
+        c_42.run(&mut lc_42).unwrap();
+        assert_layouts_bit_exact(&lc_def, &lc_42);
     }
 
     // 3. fCoSE DraftGenerator & FcoseSolver with constraints & incremental mode
@@ -105,11 +128,11 @@ fn cose_and_fcose_solvers_draft_and_validation() {
     let h_align = js_sys::Array::of1(&u32_typed_js(&[0, 1]));
     let v_align = js_sys::Array::of1(&u32_typed_js(&[3, 4]));
 
-    let rel_h = js_sys::Array::of1(&js_sys::Array::of3(
-        &JsValue::from_f64(0.0),
-        &JsValue::from_f64(3.0),
-        &JsValue::from_f64(50.0),
-    ));
+    let rel_h = js_sys::Array::of1(&make_opts(&[
+        ("u", JsValue::from_f64(0.0)),
+        ("v", JsValue::from_f64(3.0)),
+        ("gap", JsValue::from_f64(50.0)),
+    ]));
     let rel_v = js_sys::Array::of1(&js_sys::Array::of3(
         &JsValue::from_f64(3.0),
         &JsValue::from_f64(5.0),
@@ -183,6 +206,21 @@ fn cose_and_fcose_solvers_draft_and_validation() {
     );
     assert!(
         JsCoseSolver::new(&graph, &make_opts(&[("widths", f32_typed_js(&[-1.0; 8]))]),).is_err()
+    );
+    let legacy_rel_h = js_sys::Array::of1(&make_opts(&[
+        ("left", JsValue::from_f64(0.0)),
+        ("right", JsValue::from_f64(3.0)),
+        ("gap", JsValue::from_f64(50.0)),
+    ]));
+    assert!(
+        JsFcoseSolver::new(
+            &graph,
+            &make_opts(&[(
+                "constraints",
+                make_opts(&[("relativeHorizontal", legacy_rel_h.into())]).into()
+            )]),
+        )
+        .is_err()
     );
 
     let short = JsLayout2d::zeros(3.0).unwrap();

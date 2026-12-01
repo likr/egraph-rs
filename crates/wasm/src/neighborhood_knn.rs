@@ -51,7 +51,8 @@ pub fn js_extract_1hop_2hop_csr(graph: &JsGraph) -> Result<JsTwoHopCsr, JsValue>
     Ok(JsTwoHopCsr::from_parts(hop1, hop2))
 }
 
-/// Extracts canonical undirected 1-hop and hub-safe capped 2-hop vertex pair arrays `Sparse12HopPairs`.
+/// Extracts canonical undirected 1-hop and capped 2-hop vertex pair arrays `Sparse12HopPairs`
+/// using `TwoHopSamplingMode::TwoStepRandomWalk` (`maxBridgeDegree = None`).
 #[wasm_bindgen(js_name = extractSparse1hop2hopPairs)]
 pub fn js_extract_sparse_1hop_2hop_pairs(
     graph: &JsGraph,
@@ -70,7 +71,8 @@ pub fn js_extract_sparse_1hop_2hop_pairs(
     Ok(JsSparse12HopPairs::from_inner(inner))
 }
 
-/// Extracts canonical 1-hop and 2-hop pairs using an explicit `TwoHopSamplingMode` and optional `maxBridgeDegree`.
+/// Extracts canonical 1-hop and 2-hop pairs using an explicit `TwoHopSamplingMode`
+/// (default `TwoStepRandomWalk`) and optional `maxBridgeDegree`.
 #[wasm_bindgen(js_name = extractSparse1hop2hopPairsWithMode)]
 pub fn js_extract_sparse_1hop_2hop_pairs_with_mode(
     graph: &JsGraph,
@@ -78,7 +80,7 @@ pub fn js_extract_sparse_1hop_2hop_pairs_with_mode(
 ) -> Result<JsSparse12HopPairs, JsValue> {
     let ib_def = IbUmapConfig::default();
     let mut cap = ib_def.max_2hop_per_node;
-    let mut mode = TwoHopSamplingMode::DegreeOrderedHubSuppressed;
+    let mut mode = TwoHopSamplingMode::default();
     let mut bridge = None;
     let mut seed_u64 = ib_def.seed;
     if check_options_arg(options, "extractSparse1hop2hopPairsWithMode")? {
@@ -106,7 +108,8 @@ pub fn js_build_pure_2hop_knn(graph: &JsGraph) -> Result<JsTwoHopKnnResult, JsVa
     Ok(JsTwoHopKnnResult::from_parts(knn, k2_deg, stats))
 }
 
-/// Builds a hub-safe capped 1+2-hop CSR `KnnGraph` with `{1.0, 2.0}` distances and degree statistics.
+/// Builds a capped 1+2-hop CSR `KnnGraph` with `{1.0, 2.0}` distances and degree statistics
+/// using `TwoHopSamplingMode::TwoStepRandomWalk` (`maxBridgeDegree = None`).
 #[wasm_bindgen(js_name = buildCapped12hopKnn)]
 pub fn js_build_capped_12hop_knn(
     graph: &JsGraph,
@@ -465,8 +468,8 @@ pub fn js_apply_relative_distance_floor(
     d3: &mut [f64],
     options: &JsValue,
 ) -> Result<f64, JsValue> {
-    let mut eps_dist = 1e-3;
-    let mut min_ratio = 0.1;
+    let mut eps_dist = 1e-6;
+    let mut min_ratio = 0.5;
     if check_options_arg(options, "applyRelativeDistanceFloor")? {
         eps_dist = opt_f64_prop(options, "epsDist", eps_dist)?;
         min_ratio = opt_f64_prop(options, "minRatio", min_ratio)?;

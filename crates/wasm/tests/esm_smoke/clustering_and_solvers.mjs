@@ -61,12 +61,11 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(dtsText.includes("lambdaRStage2?: number | null;"));
   assert(dtsText.includes("lrWarmupSteps?: number | null;"));
   assert(dtsText.includes("maxStepNorm?: number | null;"));
-  assert(dtsText.includes("rnW2?: number | null;"));
-  assert(dtsText.includes("rnMax2hop?: number | null;"));
+  assert(dtsText.includes("export interface TsNetRnOptions extends TsNetOptions {"));
   assert(dtsText.includes("readonly currentEffectiveLr: number;"));
   assert(dtsText.includes("export interface SparseBarrierDogOptions extends SparseBarrierOptions {"));
   assert(dtsText.includes("static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
-  assert(dtsText.includes("static rnTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static rnTsnet(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static graphTsne(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
@@ -238,11 +237,25 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   rnPreset.free();
   rnPresetLayout.free();
 
+  const rnUncapped = TsNetSolver.rnTsnet(ring110, {
+    backend: eg.TsNetBackend.Exact,
+    w2: 0.35,
+    max2hopPerNode: null,
+    stageIterations: [2, 2, 2],
+    seed: 42,
+  });
+  const rnUncLayout = eg.Layout2d.fromCoords(makeCircleCoords(110, 1.0));
+  assert.equal(rnUncapped.run(rnUncLayout), eg.SolverStatus.Completed);
+  assert(rnUncLayout.isAllFinite());
+  rnUncapped.free();
+  rnUncLayout.free();
+
   const graphTsnePreset = TsNetSolver.graphTsne(grid, {
     backend: eg.TsNetBackend.Exact,
     stageIterations: [2, 2, 2],
     seed: 42,
   });
+  assert.equal(graphTsnePreset.samplingMode, undefined);
   const gtLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
   assert.equal(graphTsnePreset.run(gtLayout), eg.SolverStatus.Completed);
   assert(gtLayout.isAllFinite());

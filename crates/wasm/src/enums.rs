@@ -217,7 +217,7 @@ impl From<egraph::neighborhood::TwoHopSamplingMode> for TwoHopSamplingMode {
                 Self::DegreeOrderedHubSuppressed
             }
             egraph::neighborhood::TwoHopSamplingMode::TwoStepRandomWalk => Self::TwoStepRandomWalk,
-            _ => Self::DegreeOrderedHubSuppressed,
+            _ => Self::TwoStepRandomWalk,
         }
     }
 }

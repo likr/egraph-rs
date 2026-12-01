@@ -15,8 +15,8 @@ use egraph_wasm::metrics_functions::{
     js_prism_distortion,
 };
 use egraph_wasm::metrics_geometry::{
-    js_dgg_preservation, js_drng_preservation, js_gabriel_graph_property,
-    js_neighborhood_preservation_1hop, js_neighborhood_preservation_2hop, js_sampled_np1,
+    js_gabriel_graph_preservation, js_gabriel_graph_property, js_neighborhood_preservation_1hop,
+    js_neighborhood_preservation_2hop, js_relative_neighborhood_preservation, js_sampled_np1,
     js_sampled_np2, js_sampled_scale_normalized_stress, js_scale_normalized_stress,
 };
 use egraph_wasm::metrics_nd_manifold::{
@@ -113,8 +113,15 @@ fn neighborhood_proximity_geometry_and_prism() {
     let snp1_b = js_sampled_np1(&grid, &layout, &sub_opts).unwrap();
     assert_eq!(snp1_a, snp1_b);
     assert!((0.0..=1.0).contains(&snp1_a));
-    assert!((js_drng_preservation(&grid, &layout).unwrap() - 1.0).abs() < 1e-6);
-    assert!((js_dgg_preservation(&grid, &layout).unwrap() - 1.0).abs() < 1e-6);
+    assert!(
+        (js_relative_neighborhood_preservation(&grid, &layout, &JsValue::UNDEFINED).unwrap() - 1.0)
+            .abs()
+            < 1e-6
+    );
+    assert!(
+        (js_gabriel_graph_preservation(&grid, &layout, &JsValue::UNDEFINED).unwrap() - 1.0).abs()
+            < 1e-6
+    );
     assert_eq!(js_gabriel_graph_property(&grid, &layout).unwrap(), 0.0);
     assert!((js_aspect_ratio(&layout).unwrap() - 1.0).abs() < 1e-6);
     assert!(js_node_resolution(&layout).unwrap() > 0.0);

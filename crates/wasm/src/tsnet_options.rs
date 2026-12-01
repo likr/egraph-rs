@@ -168,21 +168,6 @@ pub(crate) fn parse_sampling_mode_from_options(
     if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(options, "mode", "TsNetSolver")? {
         return Ok(m.into());
     }
-    if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(options, "samplingMode", "TsNetSolver")?
-    {
-        return Ok(m.into());
-    }
-    let rw_val = get_prop(options, "twoStepRandomWalk")?;
-    if !rw_val.is_undefined() && !rw_val.is_null() {
-        let rw = rw_val
-            .as_bool()
-            .ok_or_else(|| invalid_input_err("options.twoStepRandomWalk must be a boolean"))?;
-        return Ok(if rw {
-            TwoHopSamplingMode::TwoStepRandomWalk
-        } else {
-            TwoHopSamplingMode::DegreeOrderedHubSuppressed
-        });
-    }
     Ok(default)
 }
 
@@ -431,8 +416,6 @@ pub(crate) fn parse_tsnet_options_with_base(
         cfg.min_lambda_sum = opt_f64_prop(options, "minLambdaSum", cfg.min_lambda_sum)?;
         cfg.lr_warmup_steps = opt_usize_prop(options, "lrWarmupSteps", cfg.lr_warmup_steps)?;
         cfg.max_step_norm = opt_override_f64_prop(options, "maxStepNorm", cfg.max_step_norm)?;
-        cfg.rn_w2 = opt_f64_prop(options, "rnW2", cfg.rn_w2)?;
-        cfg.rn_max_2hop = opt_override_usize_prop(options, "rnMax2hop", cfg.rn_max_2hop)?;
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;

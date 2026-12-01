@@ -18,10 +18,10 @@ use egraph::metrics::{
     degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
     degree_relative_neighborhood_edges_with_sectors,
     degree_relative_neighborhood_preservation_with_sectors, gabriel_graph_edges,
-    gabriel_graph_preservation, gabriel_graph_property, ideal_edge_lengths,
+    gabriel_graph_preservation_with_sectors, gabriel_graph_property, ideal_edge_lengths,
     ideal_edge_lengths_with_unit, layout_degeneracy, neighborhood_preservation_1hop,
     neighborhood_preservation_2hop, node_resolution, relative_neighborhood_edges,
-    relative_neighborhood_preservation, sampled_neighborhood_preservation_1hop,
+    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
     sampled_neighborhood_preservation_2hop, sampled_scale_normalized_stress,
     scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances,
@@ -187,24 +187,50 @@ pub fn js_node_resolution_manifold(layout: &JsManifoldLayout2d) -> Result<f64, J
     node_resolution(layout.inner()).map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _drngPreservationNd)]
-pub fn js_drng_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
-    relative_neighborhood_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
+#[wasm_bindgen(js_name = _relativeNeighborhoodPreservationNd)]
+pub fn js_relative_neighborhood_preservation_nd(
+    graph: &JsGraph,
+    layout: &JsLayoutNd,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "relativeNeighborhoodPreservation")?;
+    relative_neighborhood_preservation_with_sectors(graph.inner(), layout.inner(), sectors)
+        .map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _drngPreservationManifold)]
-pub fn js_drng_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
-    relative_neighborhood_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
+#[wasm_bindgen(js_name = _relativeNeighborhoodPreservationManifold)]
+pub fn js_relative_neighborhood_preservation_manifold(
+    graph: &JsGraph,
+    layout: &JsManifoldLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "relativeNeighborhoodPreservation")?;
+    relative_neighborhood_preservation_with_sectors(graph.inner(), layout.inner(), sectors)
+        .map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _dggPreservationNd)]
-pub fn js_dgg_nd(graph: &JsGraph, layout: &JsLayoutNd) -> Result<f64, JsValue> {
-    gabriel_graph_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
+#[wasm_bindgen(js_name = _gabrielGraphPreservationNd)]
+pub fn js_gabriel_graph_preservation_nd(
+    graph: &JsGraph,
+    layout: &JsLayoutNd,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "gabrielGraphPreservation")?;
+    gabriel_graph_preservation_with_sectors(graph.inner(), layout.inner(), sectors)
+        .map_err(core_err_to_js)
 }
 
-#[wasm_bindgen(js_name = _dggPreservationManifold)]
-pub fn js_dgg_manifold(graph: &JsGraph, layout: &JsManifoldLayout2d) -> Result<f64, JsValue> {
-    gabriel_graph_preservation(graph.inner(), layout.inner()).map_err(core_err_to_js)
+#[wasm_bindgen(js_name = _gabrielGraphPreservationManifold)]
+pub fn js_gabriel_graph_preservation_manifold(
+    graph: &JsGraph,
+    layout: &JsManifoldLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "gabrielGraphPreservation")?;
+    gabriel_graph_preservation_with_sectors(graph.inner(), layout.inner(), sectors)
+        .map_err(core_err_to_js)
 }
 
 #[wasm_bindgen(js_name = _idealEdgeLengthsNd)]

@@ -144,11 +144,11 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
     assert_layouts_bit_exact(&lrn_run, &lrn_step);
     assert!(rn_run.current_stage_lr() <= 32.0);
 
-    // Explicit samplingMode override in fromGraphRowNormalized
+    // Explicit mode override in fromGraphRowNormalized
     let rn_deg_opts = make_opts(&[
         ("w2", JsValue::from_f64(0.5)),
         (
-            "samplingMode",
+            "mode",
             enum_js(TwoHopSamplingMode::DegreeOrderedHubSuppressed as u32),
         ),
         ("maxBridgeDegree", JsValue::from_f64(4.0)),
@@ -192,9 +192,8 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
 
 #[wasm_bindgen_test]
 fn tsnet_presets_defaults_warmup_and_subreports() {
-    // 1. Default alignment: graph12hopRowNormalizedProbabilities* and fromGraphRowNormalized*
-    // default to TwoStepRandomWalk + max2hopPerNode = 32, while extractSparse1hop2hopPairs* keeps
-    // DegreeOrderedHubSuppressed.
+    // 1. Default alignment: graph12hopRowNormalizedProbabilities*, fromGraphRowNormalized*, and
+    // extractSparse1hop2hopPairs* all default to TwoStepRandomWalk + max2hopPerNode = 32.
     let mut k40_edges = Vec::new();
     for v in 1..40u32 {
         k40_edges.push(0);
@@ -229,16 +228,16 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     let sp_def = js_extract_sparse_1hop_2hop_pairs(&hub40, None, &JsValue::UNDEFINED).unwrap();
     let sp_mode_def =
         js_extract_sparse_1hop_2hop_pairs_with_mode(&hub40, &JsValue::UNDEFINED).unwrap();
-    let sp_deg = js_extract_sparse_1hop_2hop_pairs_with_mode(
+    let sp_rw = js_extract_sparse_1hop_2hop_pairs_with_mode(
         &hub40,
         &make_opts(&[(
             "mode",
-            enum_js(TwoHopSamplingMode::DegreeOrderedHubSuppressed as u32),
+            enum_js(TwoHopSamplingMode::TwoStepRandomWalk as u32),
         )]),
     )
     .unwrap();
-    assert_eq!(sp_def.u2(), sp_deg.u2());
-    assert_eq!(sp_mode_def.u2(), sp_deg.u2());
+    assert_eq!(sp_def.u2(), sp_rw.u2());
+    assert_eq!(sp_mode_def.u2(), sp_rw.u2());
 
     let rn_with_def =
         JsTsNetSolver::from_graph_row_normalized_with_options(&hub40, &JsValue::UNDEFINED).unwrap();
@@ -280,6 +279,24 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert_eq!(rn_s.current_effective_lr(), 0.0);
     assert!(l_rn.is_all_finite());
 
+    let rn_unc = JsTsNetSolver::rn_tsnet(
+        &ring110,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("w2", JsValue::from_f64(0.35)),
+            ("max2hopPerNode", JsValue::NULL),
+            (
+                "stageIterations",
+                js_sys::Array::of3(&2.0.into(), &2.0.into(), &2.0.into()).into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        rn_unc.sampling_mode(),
+        Some(TwoHopSamplingMode::TwoStepRandomWalk)
+    );
+
     let mut gt_s = JsTsNetSolver::graph_tsne(
         &hub40,
         &make_opts(&[
@@ -291,6 +308,7 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
         ]),
     )
     .unwrap();
+    assert!(gt_s.sampling_mode().is_none());
     let mut l_gt = make_circle_layout(40, 1.0);
     assert_eq!(gt_s.run_2d(&mut l_gt).unwrap(), SolverStatus::Completed);
     assert!(l_gt.is_all_finite());

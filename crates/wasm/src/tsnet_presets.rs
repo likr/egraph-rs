@@ -10,8 +10,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::core_err_to_js;
+use crate::js_options::{check_options_arg, opt_f64_prop};
 use crate::tsnet::{JsTsNetSolver, TsNetInner};
-use crate::tsnet_options::{TsNetBackendChoice, parse_tsnet_options_with_base};
+use crate::tsnet_options::{
+    TsNetBackendChoice, opt_override_usize_prop, parse_tsnet_options_with_base,
+};
 
 #[wasm_bindgen(js_class = TsNetSolver)]
 impl JsTsNetSolver {
@@ -21,28 +24,42 @@ impl JsTsNetSolver {
     pub fn rn_tsnet(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
         let (cfg, _, backend) =
             parse_tsnet_options_with_base(options, "TsNetSolver.rnTsnet", TsNetConfig::rn_tsnet())?;
-        let g = graph.inner();
-        let inner = match backend {
-            TsNetBackendChoice::Dim2(b) => {
-                TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::rn_tsnet_with_backend(g, cfg, b)
-                    .map(TsNetInner::Dim2)
-            }
-            TsNetBackendChoice::Dim3(b) => {
-                TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::rn_tsnet_with_backend(g, cfg, b)
-                    .map(TsNetInner::Dim3)
-            }
-            TsNetBackendChoice::DimN(b) => {
-                TsNetSolver::<LayoutNd<f32>, NeighborExact>::rn_tsnet_with_backend(g, cfg, b)
-                    .map(TsNetInner::DimN)
-            }
-            TsNetBackendChoice::Manifold(b) => {
-                TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::rn_tsnet_with_backend(
-                    g, cfg, b,
-                )
-                .map(TsNetInner::Manifold)
-            }
+        let mut w2 = 0.5_f64;
+        let mut max_2hop = Some(32_usize);
+        if check_options_arg(options, "TsNetSolver.rnTsnet")? {
+            w2 = opt_f64_prop(options, "w2", w2)?;
+            max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
         }
-        .map_err(core_err_to_js)?;
+        let g = graph.inner();
+        let inner =
+            match backend {
+                TsNetBackendChoice::Dim2(b) => {
+                    TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::rn_tsnet_with_options_and_backend(
+                        g, w2, max_2hop, cfg, b,
+                    )
+                    .map(TsNetInner::Dim2)
+                }
+                TsNetBackendChoice::Dim3(b) => {
+                    TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::rn_tsnet_with_options_and_backend(
+                        g, w2, max_2hop, cfg, b,
+                    )
+                    .map(TsNetInner::Dim3)
+                }
+                TsNetBackendChoice::DimN(b) => {
+                    TsNetSolver::<LayoutNd<f32>, NeighborExact>::rn_tsnet_with_options_and_backend(
+                        g, w2, max_2hop, cfg, b,
+                    )
+                    .map(TsNetInner::DimN)
+                }
+                TsNetBackendChoice::Manifold(b) => TsNetSolver::<
+                    ManifoldLayout2d<f32>,
+                    NeighborExact,
+                >::rn_tsnet_with_options_and_backend(
+                    g, w2, max_2hop, cfg, b
+                )
+                .map(TsNetInner::Manifold),
+            }
+            .map_err(core_err_to_js)?;
         Ok(Self::from_parts(
             inner,
             Some(TwoHopSamplingMode::TwoStepRandomWalk),
@@ -80,10 +97,7 @@ impl JsTsNetSolver {
             }
         }
         .map_err(core_err_to_js)?;
-        Ok(Self::from_parts(
-            inner,
-            Some(TwoHopSamplingMode::TwoStepRandomWalk),
-        ))
+        Ok(Self::from_parts(inner, None))
     }
 
     /// Constructs a classic two-stage `L-tsNET` solver using Partial BFS $k$-NN

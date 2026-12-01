@@ -17,11 +17,12 @@ use egraph::metrics::{
     degree_constrained_relative_neighborhood_preservation_with_sectors,
     degree_gabriel_graph_edges_with_sectors, degree_gabriel_graph_preservation_with_sectors,
     degree_relative_neighborhood_edges_with_sectors,
-    degree_relative_neighborhood_preservation_with_sectors, gabriel_graph_preservation,
-    gabriel_graph_property, geodesic_distortion, neighborhood_preservation_1hop,
-    neighborhood_preservation_2hop, relative_neighborhood_preservation,
-    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_2hop,
-    sampled_scale_normalized_stress, scale_normalized_stress, scale_normalized_stress_detail,
+    degree_relative_neighborhood_preservation_with_sectors,
+    gabriel_graph_preservation_with_sectors, gabriel_graph_property, geodesic_distortion,
+    neighborhood_preservation_1hop, neighborhood_preservation_2hop,
+    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
+    sampled_neighborhood_preservation_2hop, sampled_scale_normalized_stress,
+    scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances,
 };
 use wasm_bindgen::prelude::*;
@@ -186,17 +187,29 @@ pub fn js_gabriel_graph_property(graph: &JsGraph, layout: &JsLayout2d) -> Result
 }
 
 /// Computes Eades et al. (2017) unweighted shape-based Relative Neighborhood Graph preservation (`S_RNG`).
-#[wasm_bindgen(js_name = _drngPreservation2d)]
-pub fn js_drng_preservation(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+#[wasm_bindgen(js_name = _relativeNeighborhoodPreservation2d)]
+pub fn js_relative_neighborhood_preservation(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors =
+        parse_proximity_num_sectors(proximity_num_sectors, "relativeNeighborhoodPreservation")?;
     let soa = layout.inner().to_layout2d();
-    relative_neighborhood_preservation(graph.inner(), &soa).map_err(core_err_to_js)
+    relative_neighborhood_preservation_with_sectors(graph.inner(), &soa, sectors)
+        .map_err(core_err_to_js)
 }
 
 /// Computes Eades et al. (2017) unweighted shape-based Gabriel Graph preservation (`S_GG`).
-#[wasm_bindgen(js_name = _dggPreservation2d)]
-pub fn js_dgg_preservation(graph: &JsGraph, layout: &JsLayout2d) -> Result<f64, JsValue> {
+#[wasm_bindgen(js_name = _gabrielGraphPreservation2d)]
+pub fn js_gabriel_graph_preservation(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    proximity_num_sectors: &JsValue,
+) -> Result<f64, JsValue> {
+    let sectors = parse_proximity_num_sectors(proximity_num_sectors, "gabrielGraphPreservation")?;
     let soa = layout.inner().to_layout2d();
-    gabriel_graph_preservation(graph.inner(), &soa).map_err(core_err_to_js)
+    gabriel_graph_preservation_with_sectors(graph.inner(), &soa, sectors).map_err(core_err_to_js)
 }
 
 /// Computes an all-pairs shortest-path flat row-major `N * N` distance matrix via BFS.

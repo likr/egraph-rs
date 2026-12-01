@@ -19,11 +19,10 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
     angularResolution,
     aspectRatio,
     crosslessness,
-    dggPreservation,
-    drngPreservation,
     edgeAngle,
     evaluateMetrics,
     gabrielGraphEdges,
+    gabrielGraphPreservation,
     gabrielGraphProperty,
     idealEdgeLengths,
     landmarkStratifiedRta,
@@ -37,6 +36,7 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
     nodeResolution,
     prismDistortion,
     relativeNeighborhoodEdges,
+    relativeNeighborhoodPreservation,
     sampledCrossingNumber,
     sampledCrosslessness,
     sampledNp1,
@@ -200,8 +200,8 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
 
   assert(Math.abs(neighborhoodPreservation1Hop(grid, gridLayout) - 1.0) < 1e-6);
   assert(Math.abs(neighborhoodPreservation2Hop(grid, gridLayout) - 1.0) < 1e-6);
-  assert(Math.abs(drngPreservation(grid, gridLayout) - 1.0) < 1e-6);
-  assert(Math.abs(dggPreservation(grid, gridLayout) - 1.0) < 1e-6);
+  assert(Math.abs(relativeNeighborhoodPreservation(grid, gridLayout) - 1.0) < 1e-6);
+  assert(Math.abs(gabrielGraphPreservation(grid, gridLayout) - 1.0) < 1e-6);
   assert.equal(gabrielGraphProperty(grid, gridLayout), 0);
   assert(nodeResolution(gridLayout) > 0);
   assert(Math.abs(aspectRatio(gridLayout) - 1.0) < 1e-6);

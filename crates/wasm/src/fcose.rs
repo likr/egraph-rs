@@ -80,19 +80,8 @@ fn parse_fixed_item(item: &JsValue) -> Result<(u32, f32, f32), JsValue> {
 
 fn parse_relative_item(item: &JsValue, ctx: &str) -> Result<(u32, u32, f32), JsValue> {
     if is_plain_js_object(item) {
-        let u_v = get_prop(item, "u")?;
-        let v_v = get_prop(item, "v")?;
-        let (u_val, v_val) = if !u_v.is_undefined() && !v_v.is_undefined() {
-            (u_v, v_v)
-        } else {
-            let l_v = get_prop(item, "left")?;
-            let r_v = get_prop(item, "right")?;
-            if !l_v.is_undefined() && !r_v.is_undefined() {
-                (l_v, r_v)
-            } else {
-                (get_prop(item, "top")?, get_prop(item, "bottom")?)
-            }
-        };
+        let u_val = get_prop(item, "u")?;
+        let v_val = get_prop(item, "v")?;
         let gap_v = get_prop(item, "gap")?;
         let u = parse_non_negative_u32(
             u_val

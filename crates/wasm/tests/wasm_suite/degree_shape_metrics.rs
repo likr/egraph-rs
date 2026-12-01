@@ -11,7 +11,8 @@ use egraph_wasm::metrics_3d::{
     js_degree_constrained_relative_neighborhood_edges_3d,
     js_degree_constrained_relative_neighborhood_preservation_3d, js_degree_gabriel_graph_edges_3d,
     js_degree_gabriel_graph_preservation_3d, js_degree_relative_neighborhood_edges_3d,
-    js_degree_relative_neighborhood_preservation_3d,
+    js_degree_relative_neighborhood_preservation_3d, js_gabriel_graph_preservation_3d,
+    js_relative_neighborhood_preservation_3d,
 };
 use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
 use egraph_wasm::metrics_geometry::{
@@ -20,7 +21,8 @@ use egraph_wasm::metrics_geometry::{
     js_degree_constrained_relative_neighborhood_edges_2d,
     js_degree_constrained_relative_neighborhood_preservation_2d, js_degree_gabriel_graph_edges_2d,
     js_degree_gabriel_graph_preservation_2d, js_degree_relative_neighborhood_edges_2d,
-    js_degree_relative_neighborhood_preservation_2d, js_dgg_preservation, js_drng_preservation,
+    js_degree_relative_neighborhood_preservation_2d, js_gabriel_graph_preservation,
+    js_relative_neighborhood_preservation,
 };
 use egraph_wasm::metrics_nd_manifold::{
     js_dc_gabriel_edges_manifold, js_dc_gabriel_edges_nd, js_dc_gabriel_pres_manifold,
@@ -28,6 +30,8 @@ use egraph_wasm::metrics_nd_manifold::{
     js_dc_rng_pres_nd, js_degree_gabriel_edges_manifold, js_degree_gabriel_edges_nd,
     js_degree_gabriel_pres_manifold, js_degree_gabriel_pres_nd, js_degree_rng_edges_manifold,
     js_degree_rng_edges_nd, js_degree_rng_pres_manifold, js_degree_rng_pres_nd,
+    js_gabriel_graph_preservation_manifold, js_gabriel_graph_preservation_nd,
+    js_relative_neighborhood_preservation_manifold, js_relative_neighborhood_preservation_nd,
 };
 use util::fixtures::{enum_js, make_opts, targets_js};
 use wasm_bindgen::JsValue;
@@ -60,12 +64,34 @@ fn degree_shape_metrics_2d_3d_nd_manifold_and_report() {
     )
     .unwrap();
 
-    // Legacy S_GG / S_RNG remain untouched
-    assert!(js_dgg_preservation(&g, &l2d).unwrap().is_finite());
-    assert!(js_drng_preservation(&g, &l2d).unwrap().is_finite());
-
     let sec_num = JsValue::from_f64(8.0);
     let sec_obj: JsValue = make_opts(&[("proximityNumSectors", JsValue::from_f64(8.0))]).into();
+
+    // Eades 2017 S_GG / S_RNG with optional proximityNumSectors across 2D, 3D, ND, and Manifold
+    let sgg2 = js_gabriel_graph_preservation(&g, &l2d, &JsValue::UNDEFINED).unwrap();
+    let sgg2_8 = js_gabriel_graph_preservation(&g, &l2d, &sec_num).unwrap();
+    let sgg2_obj = js_gabriel_graph_preservation(&g, &l2d, &sec_obj).unwrap();
+    assert!((sgg2 - sgg2_8).abs() < 1e-12);
+    assert!((sgg2 - sgg2_obj).abs() < 1e-12);
+    let srng2 = js_relative_neighborhood_preservation(&g, &l2d, &JsValue::UNDEFINED).unwrap();
+    let srng2_8 = js_relative_neighborhood_preservation(&g, &l2d, &sec_num).unwrap();
+    let srng2_obj = js_relative_neighborhood_preservation(&g, &l2d, &sec_obj).unwrap();
+    assert!((srng2 - srng2_8).abs() < 1e-12);
+    assert!((srng2 - srng2_obj).abs() < 1e-12);
+    for v in [
+        sgg2,
+        srng2,
+        js_gabriel_graph_preservation_3d(&g, &l3d, &JsValue::NULL).unwrap(),
+        js_relative_neighborhood_preservation_3d(&g, &l3d, &sec_obj).unwrap(),
+        js_gabriel_graph_preservation_nd(&g, &lnd, &sec_num).unwrap(),
+        js_relative_neighborhood_preservation_nd(&g, &lnd, &JsValue::UNDEFINED).unwrap(),
+        js_gabriel_graph_preservation_manifold(&g, &lmani, &sec_obj).unwrap(),
+        js_relative_neighborhood_preservation_manifold(&g, &lmani, &sec_num).unwrap(),
+    ] {
+        assert!((0.0..=1.0).contains(&v));
+    }
+    assert!(js_gabriel_graph_preservation(&g, &l2d, &JsValue::from_f64(0.0)).is_err());
+    assert!(js_relative_neighborhood_preservation(&g, &l2d, &JsValue::from_str("8")).is_err());
 
     let dgg2 = js_degree_gabriel_graph_preservation_2d(&g, &l2d, &JsValue::UNDEFINED).unwrap();
     let dgg2_8 = js_degree_gabriel_graph_preservation_2d(&g, &l2d, &sec_num).unwrap();

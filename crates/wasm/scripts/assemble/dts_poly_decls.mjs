@@ -11,8 +11,8 @@ export function sampledNp1(graph: Graph, layout: AnyLayout, options?: SamplingSe
 export function sampledNp2(graph: Graph, layout: AnyLayout, options?: SamplingSeedOptions | null): number;
 export function gabrielGraphProperty(graph: Graph, layout: AnyLayout): number;
 export function nodeResolution(layout: AnyLayout): number;
-export function drngPreservation(graph: Graph, layout: AnyLayout): number;
-export function dggPreservation(graph: Graph, layout: AnyLayout): number;
+export function relativeNeighborhoodPreservation(graph: Graph, layout: AnyLayout, proximityNumSectors?: number | { proximityNumSectors?: number | null } | null): number;
+export function gabrielGraphPreservation(graph: Graph, layout: AnyLayout, proximityNumSectors?: number | { proximityNumSectors?: number | null } | null): number;
 export function degreeGabrielGraphPreservation(graph: Graph, layout: AnyLayout, proximityNumSectors?: number | { proximityNumSectors?: number | null } | null): number;
 export function degreeGabrielGraphEdges(graph: Graph, layout: AnyLayout, proximityNumSectors?: number | { proximityNumSectors?: number | null } | null): Uint32Array;
 export function degreeRelativeNeighborhoodPreservation(graph: Graph, layout: AnyLayout, proximityNumSectors?: number | { proximityNumSectors?: number | null } | null): number;

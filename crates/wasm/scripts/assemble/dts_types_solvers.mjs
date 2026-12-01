@@ -85,9 +85,12 @@ export interface TsNetOptions {
   alphaUpdateInterval?: number | null;
   lrWarmupSteps?: number | null;
   maxStepNorm?: number | null;
-  rnW2?: number | null;
-  rnMax2hop?: number | null;
   seed?: number | bigint | null;
+}
+
+export interface TsNetRnOptions extends TsNetOptions {
+  w2?: number | null;
+  max2hopPerNode?: number | null;
 }
 
 export interface TsNetRowNormalizedOptions extends TsNetOptions {
@@ -95,8 +98,6 @@ export interface TsNetRowNormalizedOptions extends TsNetOptions {
   max2hopPerNode?: number | null;
   degreeBeta?: number | null;
   mode?: TwoHopSamplingMode | null;
-  samplingMode?: TwoHopSamplingMode | null;
-  twoStepRandomWalk?: boolean | null;
   maxBridgeDegree?: number | null;
 }
 

@@ -404,7 +404,7 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static rnTsnet\([^;]+\): TsNetSolver;/,
-    "$1static rnTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
+    "$1static rnTsnet(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static graphTsne\([^;]+\): TsNetSolver;/,

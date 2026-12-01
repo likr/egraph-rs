@@ -344,4 +344,34 @@ fn mds_embeddings_rerank_and_priority_knn() {
     .unwrap();
     assert!(floor >= 0.04 && floor.is_finite());
     assert!(d1[0] >= floor);
+
+    // Default (epsDist = 1e-6, minRatio = 0.5) when options are omitted
+    let mut def_d1 = [0.0_f64, 2.0];
+    let mut def_d2 = [0.0_f64, 4.0];
+    let mut def_d3 = [0.0_f64, 8.0];
+    let def_floor = js_apply_relative_distance_floor(
+        &mut def_d1,
+        &mut def_d2,
+        &mut def_d3,
+        &JsValue::UNDEFINED,
+    )
+    .unwrap();
+    assert!((def_floor - 1.0).abs() < 1e-12);
+    assert!((def_d1[0] - 1.0).abs() < 1e-12);
+    assert!((def_d2[0] - 1.0).abs() < 1e-12);
+    assert!((def_d3[0] - 1.0).abs() < 1e-12);
+
+    let mut eps_d1 = [0.0_f64, 1e-10];
+    let mut eps_d2 = [0.0_f64];
+    let mut eps_d3 = [0.0_f64];
+    let eps_floor = js_apply_relative_distance_floor(
+        &mut eps_d1,
+        &mut eps_d2,
+        &mut eps_d3,
+        &JsValue::UNDEFINED,
+    )
+    .unwrap();
+    assert!((eps_floor - 1e-6).abs() < 1e-15);
+    assert!((eps_d1[0] - 1e-6).abs() < 1e-15);
+    assert!((eps_d1[1] - 1e-6).abs() < 1e-15);
 }

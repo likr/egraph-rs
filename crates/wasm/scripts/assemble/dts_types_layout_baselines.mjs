@@ -185,12 +185,8 @@ export interface FcoseFixedConstraint {
 }
 
 export interface FcoseRelativeConstraint {
-  u?: number;
-  v?: number;
-  left?: number;
-  right?: number;
-  top?: number;
-  bottom?: number;
+  u: number;
+  v: number;
   gap: number;
 }
 

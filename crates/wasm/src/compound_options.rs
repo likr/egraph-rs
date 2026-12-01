@@ -14,10 +14,6 @@ use crate::js_convert::{
 };
 use crate::js_options::get_prop;
 
-const DEFAULT_NODE_WIDTH: f64 = 30.0;
-const DEFAULT_NODE_HEIGHT: f64 = 30.0;
-const DEFAULT_PADDING: f64 = 10.0;
-
 pub(crate) fn f64_to_f32_checked(val: f64, ctx: &str) -> Result<f32, JsValue> {
     let f = val as f32;
     if val.is_finite() && !f.is_finite() {
@@ -165,19 +161,26 @@ pub(crate) fn parse_compound_bounds(
     has_opts: bool,
 ) -> Result<CompoundNodeBounds<f32>, JsValue> {
     if !has_opts {
-        return CompoundNodeBounds::uniform(
-            num_nodes,
-            DEFAULT_NODE_WIDTH as f32,
-            DEFAULT_NODE_HEIGHT as f32,
-        )
-        .map_err(core_err_to_js);
+        return CompoundNodeBounds::default_extents(num_nodes).map_err(core_err_to_js);
     }
 
-    let default_w = opt_f32_prop(options, "defaultNodeWidth", DEFAULT_NODE_WIDTH as f32)?;
-    let default_h = opt_f32_prop(options, "defaultNodeHeight", DEFAULT_NODE_HEIGHT as f32)?;
+    let default_w = opt_f32_prop(
+        options,
+        "defaultNodeWidth",
+        CompoundNodeBounds::<f32>::default_node_width() as f32,
+    )?;
+    let default_h = opt_f32_prop(
+        options,
+        "defaultNodeHeight",
+        CompoundNodeBounds::<f32>::default_node_height() as f32,
+    )?;
     let widths = parse_optional_f32_sequence(&get_prop(options, "widths")?, "widths")?;
     let heights = parse_optional_f32_sequence(&get_prop(options, "heights")?, "heights")?;
-    let padding = opt_f32_prop(options, "padding", DEFAULT_PADDING as f32)?;
+    let padding = opt_f32_prop(
+        options,
+        "padding",
+        CompoundNodeBounds::<f32>::default_padding() as f32,
+    )?;
 
     let mut bounds = match (widths, heights) {
         (Some(w), Some(h)) => CompoundNodeBounds::from_dimensions(&w, &h),

@@ -100,6 +100,31 @@ export async function runCoseAndFcoseSmoke({ eg, webPkg }) {
   lEmptyFlag.free();
   emptyFlagSolver.free();
 
+  // Verify default seed = 42 for both CoseSolver and FcoseSolver
+  const coseDefSeed = new CoseSolver(aug.graph, { parents: aug.parents, maxIterations: 8 });
+  const coseSeed42 = new CoseSolver(aug.graph, { parents: aug.parents, maxIterations: 8, seed: 42 });
+  const lCoseDef = Layout2d.zeros(8);
+  const lCose42 = Layout2d.zeros(8);
+  coseDefSeed.run(lCoseDef);
+  coseSeed42.run(lCose42);
+  assert.deepEqual(Array.from(lCoseDef.coordsView()), Array.from(lCose42.coordsView()));
+  lCoseDef.free();
+  lCose42.free();
+  coseDefSeed.free();
+  coseSeed42.free();
+
+  const fcoseDefSeed = new FcoseSolver(aug.graph, { parents: aug.parents, maxIterations: 8 });
+  const fcoseSeed42 = new FcoseSolver(aug.graph, { parents: aug.parents, maxIterations: 8, seed: 42 });
+  const lFcoseDef = Layout2d.zeros(8);
+  const lFcose42 = Layout2d.zeros(8);
+  fcoseDefSeed.run(lFcoseDef);
+  fcoseSeed42.run(lFcose42);
+  assert.deepEqual(Array.from(lFcoseDef.coordsView()), Array.from(lFcose42.coordsView()));
+  lFcoseDef.free();
+  lFcose42.free();
+  fcoseDefSeed.free();
+  fcoseSeed42.free();
+
   // 3. FcoseDraftGenerator & FcoseSolver with constraints (C^f, C^a, C^r)
   const fcoseOpts = {
     parents: aug.parents,
@@ -111,7 +136,7 @@ export async function runCoseAndFcoseSmoke({ eg, webPkg }) {
       fixed: [[0, -100, 0]],
       horizontalAlignments: [[0, 1]],
       verticalAlignments: [[3, 4]],
-      relativeHorizontal: [[0, 3, 60]],
+      relativeHorizontal: [{ u: 0, v: 3, gap: 60 }],
       relativeVertical: [[3, 5, 40]],
     },
   };
@@ -181,6 +206,27 @@ export async function runCoseAndFcoseSmoke({ eg, webPkg }) {
       },
     }),
     "Fcose constraint cycle",
+    "InvalidInput",
+  );
+
+  assertJsError(
+    () => new FcoseSolver(aug.graph, {
+      parents: aug.parents,
+      constraints: {
+        relativeHorizontal: [{ left: 0, right: 3, gap: 10 }],
+      },
+    }),
+    "Fcose legacy left/right constraint rejected",
+    "InvalidInput",
+  );
+  assertJsError(
+    () => new FcoseSolver(aug.graph, {
+      parents: aug.parents,
+      constraints: {
+        relativeVertical: [{ top: 3, bottom: 5, gap: 10 }],
+      },
+    }),
+    "Fcose legacy top/bottom constraint rejected",
     "InvalidInput",
   );
 
