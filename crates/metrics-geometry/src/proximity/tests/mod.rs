@@ -1,5 +1,6 @@
 mod degree_constrained_tests;
-mod degree_shape_tests;
+mod degree_shape_2d_tests;
+mod degree_shape_spaces_and_boundaries;
 mod directed_and_errors;
 mod parity_and_boundaries;
 mod regressions;
@@ -8,10 +9,17 @@ mod spaces;
 
 use egraph_core::{Graph, Layout2d, Scalar};
 
-use crate::extract_unique_edges;
 use crate::spatial_index::build_spatial_index;
+use crate::{build_undirected_adjacency, extract_unique_edges};
 
 use super::*;
+
+pub(super) fn simple_degrees<W>(graph: &Graph<W>) -> Vec<usize> {
+    build_undirected_adjacency(graph)
+        .into_iter()
+        .map(|nbrs| nbrs.len())
+        .collect()
+}
 
 pub(super) fn brute_gg_edges(layout: &Layout2d<f64>) -> Vec<(u32, u32)> {
     let n = layout.len();

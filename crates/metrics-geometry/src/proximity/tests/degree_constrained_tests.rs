@@ -6,18 +6,11 @@ use egraph_core::{
 };
 use egraph_spatial_trees::StaticKdTree;
 
-use crate::build_undirected_adjacency;
 use crate::spatial_index::{build_spatial_index, dist_sq_f64};
 
 use super::super::*;
-use super::degree_shape_tests::{brute_dgg_edges_2d, brute_drng_edges_2d};
-
-fn simple_degrees<W>(graph: &Graph<W>) -> Vec<usize> {
-    build_undirected_adjacency(graph)
-        .into_iter()
-        .map(|nbrs| nbrs.len())
-        .collect()
-}
+use super::degree_shape_2d_tests::{brute_dgg_edges_2d, brute_drng_edges_2d};
+use super::simple_degrees;
 
 fn brute_constrain_2d<W>(
     graph: &Graph<W>,
