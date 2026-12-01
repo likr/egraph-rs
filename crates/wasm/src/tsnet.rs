@@ -20,7 +20,8 @@ use crate::js_options::{
 };
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
 use crate::tsnet_options::{
-    TsNetBackendChoice, parse_tsnet_options, tsnet_resolved_backend_2d, tsnet_resolved_backend_3d,
+    TsNetBackendChoice, opt_override_usize_prop, parse_tsnet_options, tsnet_resolved_backend_2d,
+    tsnet_resolved_backend_3d,
 };
 
 #[derive(Debug, Clone)]
@@ -292,13 +293,13 @@ impl JsTsNetSolver {
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;
-        let mut max_2hop = None;
+        let mut max_2hop = Some(32_usize);
         let mut degree_beta = 0.0_f64;
         let mut sampling_mode = TwoHopSamplingMode::TwoStepRandomWalk;
         let mut max_bridge_degree = None;
         if check_options_arg(options, "TsNetSolver.fromGraphRowNormalized")? {
             w2 = opt_f64_prop(options, "w2", w2)?;
-            max_2hop = opt_maybe_usize_prop(options, "max2hopPerNode")?;
+            max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
             degree_beta = opt_f64_prop(options, "degreeBeta", degree_beta)?;
             sampling_mode =
                 crate::tsnet_options::parse_sampling_mode_from_options(options, sampling_mode)?;
@@ -453,6 +454,16 @@ impl JsTsNetSolver {
             TsNetInner::Dim3(s) => s.current_stage_lr(),
             TsNetInner::DimN(s) => s.current_stage_lr(),
             TsNetInner::Manifold(s) => s.current_stage_lr(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = currentEffectiveLr)]
+    pub fn current_effective_lr(&self) -> f64 {
+        match &self.inner {
+            TsNetInner::Dim2(s) => s.current_effective_lr(),
+            TsNetInner::Dim3(s) => s.current_effective_lr(),
+            TsNetInner::DimN(s) => s.current_effective_lr(),
+            TsNetInner::Manifold(s) => s.current_effective_lr(),
         }
     }
 }

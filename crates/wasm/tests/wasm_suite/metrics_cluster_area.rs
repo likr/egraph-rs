@@ -55,18 +55,18 @@ fn cluster_area_faithfulness_detail_and_isometry() {
     assert_eq!(det.num_clusters(), 2);
     assert_eq!(det.num_nodes(), 50);
 
-    assert_eq!(det.cluster_ids(), vec![0, 1]);
-    assert_eq!(det.counts(), vec![25, 25]);
-    assert_eq!(det.p().len(), 2);
-    assert_eq!(det.q().len(), 2);
-    assert_eq!(det.purity().len(), 2);
-    assert_eq!(det.resolution().len(), 2);
-    assert_eq!(det.res_density_per_cluster().len(), 2);
-    assert_eq!(det.res_deconv_per_cluster().len(), 2);
-    assert_eq!(det.caf_per_cluster().len(), 2);
-    assert_eq!(det.coherence().len(), 2);
-    assert!((det.p().iter().sum::<f64>() - 1.0).abs() < 1e-12);
-    assert!((det.q().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    assert_eq!(det.cluster_ids().unwrap(), vec![0, 1]);
+    assert_eq!(det.counts().unwrap(), vec![25, 25]);
+    assert_eq!(det.p().unwrap().len(), 2);
+    assert_eq!(det.q().unwrap().len(), 2);
+    assert_eq!(det.purity().unwrap().len(), 2);
+    assert_eq!(det.resolution().unwrap().len(), 2);
+    assert_eq!(det.res_density_per_cluster().unwrap().len(), 2);
+    assert_eq!(det.res_deconv_per_cluster().unwrap().len(), 2);
+    assert_eq!(det.caf_per_cluster().unwrap().len(), 2);
+    assert_eq!(det.coherence().unwrap().len(), 2);
+    assert!((det.p().unwrap().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    assert!((det.q().unwrap().iter().sum::<f64>() - 1.0).abs() < 1e-12);
 
     let rec = det.to_record().unwrap();
     assert!(
@@ -155,9 +155,9 @@ fn cluster_area_faithfulness_stevens_gamma_and_eval_integration() {
         &make_opts(&[("stevensGamma", JsValue::from_f64(2.0))]),
     )
     .unwrap();
-    assert!((det_g05.p().iter().sum::<f64>() - 1.0).abs() < 1e-12);
-    assert!((det_g20.p().iter().sum::<f64>() - 1.0).abs() < 1e-12);
-    assert!(det_g05.p()[0] < det_g20.p()[0]);
+    assert!((det_g05.p().unwrap().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    assert!((det_g20.p().unwrap().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    assert!(det_g05.p().unwrap()[0] < det_g20.p().unwrap()[0]);
 
     let det_inf = js_cluster_area_faithfulness_detail(
         &imb_layout,

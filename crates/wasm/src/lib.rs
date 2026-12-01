@@ -60,6 +60,7 @@ pub mod metrics_geometry;
 pub mod metrics_nd_manifold;
 pub mod metrics_non_euclidean_crossings;
 pub mod metrics_report;
+mod metrics_report_record;
 pub mod metrics_rta;
 pub mod metrics_summaries;
 pub mod neighborhood_knn;
@@ -96,6 +97,7 @@ mod t_fdp_options;
 pub mod tsnet;
 pub mod tsnet_conformal;
 mod tsnet_options;
+pub mod tsnet_presets;
 pub mod tsnet_stages;
 
 use wasm_bindgen::prelude::*;

@@ -27,7 +27,8 @@ use crate::solver_runner::{
 use crate::tsnet::{JsTsNetSolver, TsNetInner};
 use crate::tsnet_conformal::JsUnifiedMetricAnchor;
 use crate::tsnet_options::{
-    parse_sampling_mode_from_options, parse_stages_array, parse_tsnet_options,
+    opt_override_usize_prop, parse_sampling_mode_from_options, parse_stages_array,
+    parse_tsnet_options,
 };
 
 /// Hyperparameters governing a single optimization stage of `TsNetSolver`.
@@ -222,13 +223,13 @@ impl JsTsNetSolver {
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;
-        let mut max_2hop = None;
+        let mut max_2hop = Some(32_usize);
         let mut degree_beta = 0.0_f64;
-        let mut mode = TwoHopSamplingMode::DegreeOrderedHubSuppressed;
+        let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
         let mut max_bridge_degree = None;
         if check_options_arg(options, "TsNetSolver.fromGraphRowNormalizedWithOptions")? {
             w2 = opt_f64_prop(options, "w2", w2)?;
-            max_2hop = opt_maybe_usize_prop(options, "max2hopPerNode")?;
+            max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
             degree_beta = opt_f64_prop(options, "degreeBeta", degree_beta)?;
             mode = parse_sampling_mode_from_options(options, mode)?;
             max_bridge_degree = opt_maybe_usize_prop(options, "maxBridgeDegree")?;

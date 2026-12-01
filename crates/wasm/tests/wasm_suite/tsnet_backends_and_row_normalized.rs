@@ -1,12 +1,21 @@
 use crate::util;
 
-use egraph_wasm::enums::{SolverStatus, TsNetBackend, TwoHopSamplingMode};
+use egraph_wasm::csr_graph::JsGraph;
+use egraph_wasm::enums::{MetricTarget, SolverStatus, TsNetBackend, TwoHopSamplingMode};
+use egraph_wasm::layout_buffers::JsLayout2d;
+use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
 use egraph_wasm::neighborhood_knn::{
     js_build_pure_2hop_knn, js_compute_knn_probabilities, js_compute_nodewise_2hop_perplexities,
+    js_extract_sparse_1hop_2hop_pairs, js_extract_sparse_1hop_2hop_pairs_with_mode,
+    js_graph_12hop_row_normalized_probabilities,
+    js_graph_12hop_row_normalized_probabilities_with_options,
     js_graph_row_normalized_probabilities,
 };
 use egraph_wasm::tsnet::JsTsNetSolver;
-use util::fixtures::{assert_layouts_bit_exact, enum_js, make_circle_layout, make_grid, make_opts};
+use util::fixtures::{
+    assert_layouts_bit_exact, enum_js, make_circle_layout, make_grid, make_opts, targets_js,
+    u32_typed_js,
+};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -179,4 +188,182 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
     s_p0.run_2d(&mut lp0).unwrap();
     assert_layouts_bit_exact(&lr0, &lp0);
     assert!(JsTsNetSolver::from_graph_row_normalized(&grid, &JsValue::from_f64(-0.1)).is_err());
+}
+
+#[wasm_bindgen_test]
+fn tsnet_presets_defaults_warmup_and_subreports() {
+    // 1. Default alignment: graph12hopRowNormalizedProbabilities* and fromGraphRowNormalized*
+    // default to TwoStepRandomWalk + max2hopPerNode = 32, while extractSparse1hop2hopPairs* keeps
+    // DegreeOrderedHubSuppressed.
+    let mut k40_edges = Vec::new();
+    for v in 1..40u32 {
+        k40_edges.push(0);
+        k40_edges.push(v);
+        if v + 1 < 40 {
+            k40_edges.push(v);
+            k40_edges.push(v + 1);
+        }
+    }
+    let hub40 = JsGraph::from_edge_list(40.0, &k40_edges, None, &JsValue::UNDEFINED, None).unwrap();
+    let p_def = js_graph_12hop_row_normalized_probabilities(&hub40, &JsValue::UNDEFINED).unwrap();
+    let p_with_def =
+        js_graph_12hop_row_normalized_probabilities_with_options(&hub40, &JsValue::UNDEFINED)
+            .unwrap();
+    let p_explicit = js_graph_12hop_row_normalized_probabilities_with_options(
+        &hub40,
+        &make_opts(&[
+            ("w2", JsValue::from_f64(0.5)),
+            ("max2hopPerNode", JsValue::from_f64(32.0)),
+            (
+                "mode",
+                enum_js(TwoHopSamplingMode::TwoStepRandomWalk as u32),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(p_def.indices(), p_explicit.indices());
+    assert_eq!(p_def.values(), p_explicit.values());
+    assert_eq!(p_with_def.indices(), p_explicit.indices());
+    assert_eq!(p_with_def.values(), p_explicit.values());
+
+    let sp_def = js_extract_sparse_1hop_2hop_pairs(&hub40, None, &JsValue::UNDEFINED).unwrap();
+    let sp_mode_def =
+        js_extract_sparse_1hop_2hop_pairs_with_mode(&hub40, &JsValue::UNDEFINED).unwrap();
+    let sp_deg = js_extract_sparse_1hop_2hop_pairs_with_mode(
+        &hub40,
+        &make_opts(&[(
+            "mode",
+            enum_js(TwoHopSamplingMode::DegreeOrderedHubSuppressed as u32),
+        )]),
+    )
+    .unwrap();
+    assert_eq!(sp_def.u2(), sp_deg.u2());
+    assert_eq!(sp_mode_def.u2(), sp_deg.u2());
+
+    let rn_with_def =
+        JsTsNetSolver::from_graph_row_normalized_with_options(&hub40, &JsValue::UNDEFINED).unwrap();
+    assert_eq!(
+        rn_with_def.sampling_mode(),
+        Some(TwoHopSamplingMode::TwoStepRandomWalk)
+    );
+
+    // 2. Presets (rnTsnet, graphTsne, lTsnet), non-clobbering, currentEffectiveLr, and n <= 1
+    let mut ring110_edges = Vec::new();
+    for i in 0..110u32 {
+        ring110_edges.push(i);
+        ring110_edges.push((i + 1) % 110);
+    }
+    let ring110 =
+        JsGraph::from_edge_list(110.0, &ring110_edges, None, &JsValue::UNDEFINED, None).unwrap();
+    let mut rn_s = JsTsNetSolver::rn_tsnet(
+        &ring110,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            (
+                "stageIterations",
+                js_sys::Array::of3(&4.0.into(), &2.0.into(), &2.0.into()).into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        rn_s.sampling_mode(),
+        Some(TwoHopSamplingMode::TwoStepRandomWalk)
+    );
+    let stage_lr = rn_s.current_stage_lr();
+    assert!(stage_lr > 0.0);
+    assert!((rn_s.current_effective_lr() - stage_lr / 25.0).abs() < 1e-12);
+    let mut l_rn = make_circle_layout(110, 1.0);
+    assert_eq!(rn_s.step_2d(&mut l_rn).unwrap(), SolverStatus::Running);
+    assert!((rn_s.current_effective_lr() - stage_lr * (2.0 / 25.0)).abs() < 1e-12);
+    assert_eq!(rn_s.run_2d(&mut l_rn).unwrap(), SolverStatus::Completed);
+    assert_eq!(rn_s.current_effective_lr(), 0.0);
+    assert!(l_rn.is_all_finite());
+
+    let mut gt_s = JsTsNetSolver::graph_tsne(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            (
+                "stageIterations",
+                js_sys::Array::of3(&2.0.into(), &2.0.into(), &2.0.into()).into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    let mut l_gt = make_circle_layout(40, 1.0);
+    assert_eq!(gt_s.run_2d(&mut l_gt).unwrap(), SolverStatus::Completed);
+    assert!(l_gt.is_all_finite());
+
+    // lTsnet preserves 2-stage [500, 500] and learningRate = 200.0 when options only set backend
+    let l_s = JsTsNetSolver::l_tsnet(
+        &ring110,
+        &make_opts(&[("backend", enum_js(TsNetBackend::Exact as u32))]),
+    )
+    .unwrap();
+    assert_eq!(l_s.total_iterations(), Some(1000));
+    assert!((l_s.current_stage_lr() - 200.0).abs() < 1e-12);
+    assert!((l_s.current_effective_lr() - 200.0).abs() < 1e-12);
+
+    // lTsnet edge cases n == 0 and n == 1
+    let g0 = JsGraph::from_edge_list(0.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let mut l0 = JsLayout2d::zeros(0.0).unwrap();
+    let mut s0 = JsTsNetSolver::l_tsnet(&g0, &JsValue::UNDEFINED).unwrap();
+    let st0 = s0.run_2d(&mut l0).unwrap();
+    assert!(matches!(
+        st0,
+        SolverStatus::Converged | SolverStatus::Completed
+    ));
+    assert!(s0.is_finished());
+    let g1 = JsGraph::from_edge_list(1.0, &[], None, &JsValue::UNDEFINED, None).unwrap();
+    let mut l1 = JsLayout2d::zeros(1.0).unwrap();
+    let mut s1 = JsTsNetSolver::l_tsnet(&g1, &JsValue::UNDEFINED).unwrap();
+    let st1 = s1.run_2d(&mut l1).unwrap();
+    assert!(matches!(
+        st1,
+        SolverStatus::Converged | SolverStatus::Completed
+    ));
+    assert!(s1.is_finished());
+
+    // 3. MetricReport sub-reports (layoutDegeneracyDetail & clusterAreaReport)
+    let grid = make_grid(4, 4);
+    let mut coords = Vec::with_capacity(32);
+    let mut labels = Vec::with_capacity(16);
+    for r in 0..4 {
+        for c in 0..4 {
+            coords.push(c as f32);
+            coords.push(r as f32);
+            labels.push(if r < 2 { 0 } else { 1 });
+        }
+    }
+    let grid_layout = JsLayout2d::from_coords(&coords).unwrap();
+    let rep = js_evaluate_metrics_2d(
+        &grid,
+        &grid_layout,
+        &targets_js(&[
+            MetricTarget::LayoutDegeneracy,
+            MetricTarget::ClusterAreaFaithfulness,
+        ]),
+        &make_opts(&[("labels", u32_typed_js(&labels))]),
+    )
+    .unwrap();
+    let deg = rep
+        .layout_degeneracy_detail()
+        .expect("layoutDegeneracyDetail");
+    assert_eq!(deg.num_nodes(), 16);
+    assert_eq!(deg.zero_length_edges(), 0);
+    let car = rep.cluster_area_report().expect("clusterAreaReport");
+    assert!((car.caf() - rep.cluster_area_faithfulness().unwrap()).abs() < 1e-12);
+    assert_eq!(car.num_clusters(), 2);
+    assert_eq!(car.num_nodes(), 16);
+    assert!(car.cluster_ids().is_none());
+    assert!(car.counts().is_none());
+    assert!(car.p().is_none());
+    assert!(car.q().is_none());
+    assert!(car.purity().is_none());
+    assert!(car.resolution().is_none());
+    assert!(car.res_density_per_cluster().is_none());
+    assert!(car.res_deconv_per_cluster().is_none());
+    assert!(car.caf_per_cluster().is_none());
+    assert!(car.coherence().is_none());
 }

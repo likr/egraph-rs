@@ -403,6 +403,18 @@ export const clusteringSolversDtsReplacements = [
     "$1static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
   ],
   [
+    /(export class TsNetSolver \{[\s\S]*?)static rnTsnet\([^;]+\): TsNetSolver;/,
+    "$1static rnTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)static graphTsne\([^;]+\): TsNetSolver;/,
+    "$1static graphTsne(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)static lTsnet\([^;]+\): TsNetSolver;/,
+    "$1static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
+  ],
+  [
     /(export class TsNetStage \{[\s\S]*?)constructor\([^;]+\);/,
     "$1constructor(iterationsOrOptions: number | TsNetStageOptions, options?: TsNetStageOptions | null);",
   ],

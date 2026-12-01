@@ -39,6 +39,10 @@ const centroidsViewDecl = `    /**
 
 const coreClassDtsReplacements = [
   [
+    /(export class LayoutDegeneracy \{[\s\S]*?)toRecord\(\): object;/,
+    "$1toRecord(): LayoutDegeneracyRecord;",
+  ],
+  [
     /(export class ClusterAreaReport \{[\s\S]*?)toRecord\(\): object;/,
     "$1toRecord(): ClusterAreaReportRecord;",
   ],

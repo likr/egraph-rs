@@ -16,7 +16,7 @@ use crate::js_convert::{
 };
 use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
-    opt_maybe_f64_prop, opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
+    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
 };
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
@@ -187,11 +187,54 @@ pub(crate) fn parse_sampling_mode_from_options(
     Ok(default)
 }
 
+pub(crate) fn opt_override_usize_prop(
+    obj: &JsValue,
+    key: &str,
+    default: Option<usize>,
+) -> Result<Option<usize>, JsValue> {
+    let val = get_prop(obj, key)?;
+    if val.is_undefined() {
+        return Ok(default);
+    }
+    if val.is_null() {
+        return Ok(None);
+    }
+    let num = val
+        .as_f64()
+        .ok_or_else(|| invalid_input_err(format!("options.{key} must be an integer number")))?;
+    parse_non_negative_usize(num, key).map(Some)
+}
+
+fn opt_override_f64_prop(
+    obj: &JsValue,
+    key: &str,
+    default: Option<f64>,
+) -> Result<Option<f64>, JsValue> {
+    let val = get_prop(obj, key)?;
+    if val.is_undefined() {
+        return Ok(default);
+    }
+    if val.is_null() {
+        return Ok(None);
+    }
+    val.as_f64()
+        .map(Some)
+        .ok_or_else(|| invalid_input_err(format!("options.{key} must be a number")))
+}
+
 pub(crate) fn parse_tsnet_options(
     options: &JsValue,
     ctx: &str,
 ) -> Result<(TsNetConfig, TargetKind, TsNetBackendChoice), JsValue> {
-    let mut cfg = TsNetConfig::pure_2hop();
+    parse_tsnet_options_with_base(options, ctx, TsNetConfig::pure_2hop())
+}
+
+pub(crate) fn parse_tsnet_options_with_base(
+    options: &JsValue,
+    ctx: &str,
+    base_cfg: TsNetConfig,
+) -> Result<(TsNetConfig, TargetKind, TsNetBackendChoice), JsValue> {
+    let mut cfg = base_cfg;
     let has_opts = check_options_arg(options, ctx)?;
     let target = if has_opts {
         opt_target_kind(options, ctx)?
@@ -309,16 +352,45 @@ pub(crate) fn parse_tsnet_options(
             opt_bool_prop(options, "jacobiPrecondition", cfg.jacobi_precondition)?;
 
         let stages_val = get_prop(options, "stages")?;
-        if !stages_val.is_undefined() && !stages_val.is_null() {
+        let si_val = get_prop(options, "stageIterations")?;
+        let exagg_val = get_prop(options, "exaggeration")?;
+        let lc1_val = get_prop(options, "lambdaCStage1")?;
+        let lc2_val = get_prop(options, "lambdaCStage2")?;
+        let lc3_val = get_prop(options, "lambdaCStage3")?;
+        let lr3_val = get_prop(options, "lambdaRStage3")?;
+        let is_present = |v: &JsValue| !v.is_undefined() && !v.is_null();
+        if is_present(&stages_val) {
             cfg.stages = parse_stages_array(&stages_val)?;
-        } else {
-            let si_val = get_prop(options, "stageIterations")?;
-            let iters = parse_stage_iterations_val(&si_val, [250, 250, 500])?;
-            let exagg = opt_f64_prop(options, "exaggeration", 4.0)?;
-            let lc1 = opt_f64_prop(options, "lambdaCStage1", 0.1)?;
-            let lc2 = opt_f64_prop(options, "lambdaCStage2", 0.01)?;
-            let lc3 = opt_f64_prop(options, "lambdaCStage3", 0.0)?;
-            let lr3 = opt_f64_prop(options, "lambdaRStage3", 0.0)?;
+        } else if is_present(&si_val)
+            || is_present(&exagg_val)
+            || is_present(&lc1_val)
+            || is_present(&lc2_val)
+            || is_present(&lc3_val)
+            || is_present(&lr3_val)
+        {
+            let (def_iters, def_exagg, def_lc1, def_lc2, def_lc3, def_lr3) =
+                if cfg.stages.len() == 3 {
+                    (
+                        [
+                            cfg.stages[0].iterations,
+                            cfg.stages[1].iterations,
+                            cfg.stages[2].iterations,
+                        ],
+                        cfg.stages[0].exaggeration,
+                        cfg.stages[0].lambda_c,
+                        cfg.stages[1].lambda_c,
+                        cfg.stages[2].lambda_c,
+                        cfg.stages[2].lambda_r,
+                    )
+                } else {
+                    ([250, 250, 500], 4.0, 0.1, 0.01, 0.0, 0.0)
+                };
+            let iters = parse_stage_iterations_val(&si_val, def_iters)?;
+            let exagg = opt_f64_prop(options, "exaggeration", def_exagg)?;
+            let lc1 = opt_f64_prop(options, "lambdaCStage1", def_lc1)?;
+            let lc2 = opt_f64_prop(options, "lambdaCStage2", def_lc2)?;
+            let lc3 = opt_f64_prop(options, "lambdaCStage3", def_lc3)?;
+            let lr3 = opt_f64_prop(options, "lambdaRStage3", def_lr3)?;
             cfg.stages = vec![
                 TsNetStage::new()
                     .with_iterations(iters[0])
@@ -340,7 +412,7 @@ pub(crate) fn parse_tsnet_options(
                     .with_lambda_r(lr3),
             ];
         }
-        cfg.learning_rate = opt_maybe_f64_prop(options, "learningRate")?.or(cfg.learning_rate);
+        cfg.learning_rate = opt_override_f64_prop(options, "learningRate", cfg.learning_rate)?;
         cfg.learning_rate_divisor =
             opt_f64_prop(options, "learningRateDivisor", cfg.learning_rate_divisor)?;
         cfg.momentum = opt_f64_prop(options, "momentum", cfg.momentum)?;
@@ -353,6 +425,10 @@ pub(crate) fn parse_tsnet_options(
         cfg.alpha_update_interval =
             opt_usize_prop(options, "alphaUpdateInterval", cfg.alpha_update_interval)?;
         cfg.min_lambda_sum = opt_f64_prop(options, "minLambdaSum", cfg.min_lambda_sum)?;
+        cfg.lr_warmup_steps = opt_usize_prop(options, "lrWarmupSteps", cfg.lr_warmup_steps)?;
+        cfg.max_step_norm = opt_override_f64_prop(options, "maxStepNorm", cfg.max_step_norm)?;
+        cfg.rn_w2 = opt_f64_prop(options, "rnW2", cfg.rn_w2)?;
+        cfg.rn_max_2hop = opt_override_usize_prop(options, "rnMax2hop", cfg.rn_max_2hop)?;
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;

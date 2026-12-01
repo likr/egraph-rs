@@ -6,130 +6,149 @@ use crate::js_convert::{
 use crate::js_options::{check_options_arg, get_prop, opt_f64_prop, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
 use egraph::metrics::{
-    ClusterAreaConfig, ClusterAreaDetail, cluster_area_faithfulness_detail_with_weights,
-    cluster_area_faithfulness_with_weights,
+    ClusterAreaConfig, ClusterAreaDetail, ClusterAreaReport,
+    cluster_area_faithfulness_detail_with_weights, cluster_area_faithfulness_with_weights,
 };
 use wasm_bindgen::prelude::*;
 
-/// Detailed Grid-based Cluster Area Faithfulness (`G-CAF`) report returned by
-/// `clusterAreaFaithfulnessDetail`.
+/// Grid-based Cluster Area Faithfulness (`G-CAF`) summary and optional per-cluster
+/// diagnostics returned by `clusterAreaFaithfulnessDetail` and `MetricReport.clusterAreaReport`.
 #[wasm_bindgen(js_name = ClusterAreaReport)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsClusterAreaReport {
-    inner: ClusterAreaDetail,
+    report: ClusterAreaReport,
+    detail: Option<ClusterAreaDetail>,
+}
+
+impl JsClusterAreaReport {
+    pub(crate) fn from_report(report: ClusterAreaReport) -> Self {
+        Self {
+            report,
+            detail: None,
+        }
+    }
+
+    pub(crate) fn from_detail(detail: ClusterAreaDetail) -> Self {
+        Self {
+            report: detail.report.clone(),
+            detail: Some(detail),
+        }
+    }
 }
 
 #[wasm_bindgen(js_class = ClusterAreaReport)]
 impl JsClusterAreaReport {
     #[wasm_bindgen(getter)]
     pub fn caf(&self) -> f64 {
-        self.inner.report.caf
+        self.report.caf
     }
 
     #[wasm_bindgen(getter, js_name = purityAdj)]
     pub fn purity_adj(&self) -> f64 {
-        self.inner.report.purity_adj
+        self.report.purity_adj
     }
 
     #[wasm_bindgen(getter, js_name = propVis)]
     pub fn prop_vis(&self) -> f64 {
-        self.inner.report.prop_vis
+        self.report.prop_vis
     }
 
     #[wasm_bindgen(getter, js_name = resDensity)]
     pub fn res_density(&self) -> f64 {
-        self.inner.report.res_density
+        self.report.res_density
     }
 
     #[wasm_bindgen(getter, js_name = resDeconv)]
     pub fn res_deconv(&self) -> f64 {
-        self.inner.report.res_deconv
+        self.report.res_deconv
     }
 
     #[wasm_bindgen(getter, js_name = resCombined)]
     pub fn res_combined(&self) -> f64 {
-        self.inner.report.res_combined
+        self.report.res_combined
     }
 
     #[wasm_bindgen(getter, js_name = spatialCoherence)]
     pub fn spatial_coherence(&self) -> f64 {
-        self.inner.report.spatial_coherence
+        self.report.spatial_coherence
     }
 
     #[wasm_bindgen(getter, js_name = inFrac)]
     pub fn in_frac(&self) -> f64 {
-        self.inner.report.in_frac
+        self.report.in_frac
     }
 
     #[wasm_bindgen(getter, js_name = effectiveBoundaryR95)]
     pub fn effective_boundary_r95(&self) -> f64 {
-        self.inner.report.effective_boundary_r95
+        self.report.effective_boundary_r95
     }
 
     #[wasm_bindgen(getter, js_name = gEff)]
     pub fn g_eff(&self) -> usize {
-        self.inner.report.g_eff
+        self.report.g_eff
     }
 
     #[wasm_bindgen(getter, js_name = numClusters)]
     pub fn num_clusters(&self) -> usize {
-        self.inner.report.num_clusters
+        self.report.num_clusters
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]
     pub fn num_nodes(&self) -> usize {
-        self.inner.report.num_nodes
+        self.report.num_nodes
     }
 
     #[wasm_bindgen(js_name = clusterIds)]
-    pub fn cluster_ids(&self) -> Vec<u32> {
-        self.inner.cluster_ids.clone()
+    pub fn cluster_ids(&self) -> Option<Vec<u32>> {
+        self.detail.as_ref().map(|d| d.cluster_ids.clone())
     }
 
-    pub fn counts(&self) -> Vec<u32> {
-        self.inner.counts.iter().map(|&c| c as u32).collect()
+    pub fn counts(&self) -> Option<Vec<u32>> {
+        self.detail
+            .as_ref()
+            .map(|d| d.counts.iter().map(|&c| c as u32).collect())
     }
 
-    pub fn p(&self) -> Vec<f64> {
-        self.inner.p.clone()
+    pub fn p(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.p.clone())
     }
 
-    pub fn q(&self) -> Vec<f64> {
-        self.inner.q.clone()
+    pub fn q(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.q.clone())
     }
 
-    pub fn purity(&self) -> Vec<f64> {
-        self.inner.purity.clone()
+    pub fn purity(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.purity.clone())
     }
 
-    pub fn resolution(&self) -> Vec<f64> {
-        self.inner.resolution.clone()
+    pub fn resolution(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.resolution.clone())
     }
 
     #[wasm_bindgen(js_name = resDensityPerCluster)]
-    pub fn res_density_per_cluster(&self) -> Vec<f64> {
-        self.inner.res_density.clone()
+    pub fn res_density_per_cluster(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.res_density.clone())
     }
 
     #[wasm_bindgen(js_name = resDeconvPerCluster)]
-    pub fn res_deconv_per_cluster(&self) -> Vec<f64> {
-        self.inner.res_deconv.clone()
+    pub fn res_deconv_per_cluster(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.res_deconv.clone())
     }
 
     #[wasm_bindgen(js_name = cafPerCluster)]
-    pub fn caf_per_cluster(&self) -> Vec<f64> {
-        self.inner.caf_per_cluster.clone()
+    pub fn caf_per_cluster(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.caf_per_cluster.clone())
     }
 
-    pub fn coherence(&self) -> Vec<f64> {
-        self.inner.coherence.clone()
+    pub fn coherence(&self) -> Option<Vec<f64>> {
+        self.detail.as_ref().map(|d| d.coherence.clone())
     }
 
-    /// Converts summary and per-cluster diagnostics into a plain JavaScript object without `serde`.
+    /// Converts summary and optional per-cluster diagnostics into a plain JavaScript object without `serde`.
     #[wasm_bindgen(js_name = toRecord)]
     pub fn to_record(&self) -> Result<js_sys::Object, JsValue> {
         let obj = js_sys::Object::new();
-        let r = &self.inner.report;
+        let r = &self.report;
         for (k, v) in [
             ("caf", r.caf),
             ("purityAdj", r.purity_adj),
@@ -146,24 +165,26 @@ impl JsClusterAreaReport {
         ] {
             set_f64_prop(&obj, k, v)?;
         }
-        let counts_u32 = self.counts();
-        for (k, arr) in [
-            ("uniqueLabels", self.inner.cluster_ids.as_slice()),
-            ("counts", counts_u32.as_slice()),
-        ] {
-            set_js_prop(&obj, k, &js_sys::Uint32Array::from(arr).into())?;
-        }
-        for (k, arr) in [
-            ("p", self.inner.p.as_slice()),
-            ("q", self.inner.q.as_slice()),
-            ("purity", self.inner.purity.as_slice()),
-            ("resolution", self.inner.resolution.as_slice()),
-            ("resDensityPerCluster", self.inner.res_density.as_slice()),
-            ("resDeconvPerCluster", self.inner.res_deconv.as_slice()),
-            ("cafPerCluster", self.inner.caf_per_cluster.as_slice()),
-            ("coherence", self.inner.coherence.as_slice()),
-        ] {
-            set_js_prop(&obj, k, &js_sys::Float64Array::from(arr).into())?;
+        if let Some(d) = &self.detail {
+            let counts_u32: Vec<u32> = d.counts.iter().map(|&c| c as u32).collect();
+            for (k, arr) in [
+                ("uniqueLabels", d.cluster_ids.as_slice()),
+                ("counts", counts_u32.as_slice()),
+            ] {
+                set_js_prop(&obj, k, &js_sys::Uint32Array::from(arr).into())?;
+            }
+            for (k, arr) in [
+                ("p", d.p.as_slice()),
+                ("q", d.q.as_slice()),
+                ("purity", d.purity.as_slice()),
+                ("resolution", d.resolution.as_slice()),
+                ("resDensityPerCluster", d.res_density.as_slice()),
+                ("resDeconvPerCluster", d.res_deconv.as_slice()),
+                ("cafPerCluster", d.caf_per_cluster.as_slice()),
+                ("coherence", d.coherence.as_slice()),
+            ] {
+                set_js_prop(&obj, k, &js_sys::Float64Array::from(arr).into())?;
+            }
         }
         Ok(obj)
     }
@@ -233,7 +254,7 @@ pub fn js_cluster_area_faithfulness_detail(
     let parsed_labels = parse_u32_sequence(labels, "labels")?;
     let opts = parse_cluster_area_options(options, "clusterAreaFaithfulnessDetail")?;
     let soa = layout.inner().to_layout2d();
-    let inner = cluster_area_faithfulness_detail_with_weights(
+    let detail = cluster_area_faithfulness_detail_with_weights(
         &soa,
         &parsed_labels,
         &opts.cfg,
@@ -241,5 +262,5 @@ pub fn js_cluster_area_faithfulness_detail(
         opts.cluster_weights.as_deref(),
     )
     .map_err(core_err_to_js)?;
-    Ok(JsClusterAreaReport { inner })
+    Ok(JsClusterAreaReport::from_detail(detail))
 }

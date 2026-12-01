@@ -123,6 +123,25 @@ export interface TorusCrossingRecord extends CrossingPairRecord {
 }
 
 /**
+ * Plain JavaScript record returned by \`LayoutDegeneracy.toRecord()\`.
+ */
+export interface LayoutDegeneracyRecord {
+    numNodes: number;
+    numEdges: number;
+    duplicateNodesF32: number;
+    duplicateRatioF32: number;
+    duplicateNodesF64: number;
+    duplicateRatioF64: number;
+    excessDuplicateRatio: number;
+    nearCollisionRatio: number;
+    zeroLengthEdges: number;
+    zeroLengthEdgeRatio: number;
+    bboxWidth: number;
+    bboxHeight: number;
+    isBboxDegenerate: boolean;
+}
+
+/**
  * Plain JavaScript record returned by \`MetricReport.toRecord()\`.
  */
 export interface MetricReportRecord {
@@ -150,11 +169,13 @@ export interface MetricReportRecord {
     minimumAngle?: number;
     minimumAngleA1?: number;
     layoutDegeneracy?: number;
+    layoutDegeneracyDetail?: LayoutDegeneracyRecord;
     idealEdgeLengths?: number;
     prismSigmaDist?: number;
     prismSigmaDisp?: number;
     adjustedPatchNig?: number;
     clusterAreaFaithfulness?: number;
+    clusterAreaReport?: ClusterAreaReportRecord;
     landmarkStratifiedRta?: number;
     distanceConsistency?: number;
     distributionConsistency?: number;
@@ -358,16 +379,16 @@ export interface ClusterAreaReportRecord {
     gEff: number;
     numClusters: number;
     numNodes: number;
-    uniqueLabels: Uint32Array;
-    counts: Uint32Array;
-    p: Float64Array;
-    q: Float64Array;
-    purity: Float64Array;
-    resolution: Float64Array;
-    resDensityPerCluster: Float64Array;
-    resDeconvPerCluster: Float64Array;
-    cafPerCluster: Float64Array;
-    coherence: Float64Array;
+    uniqueLabels?: Uint32Array;
+    counts?: Uint32Array;
+    p?: Float64Array;
+    q?: Float64Array;
+    purity?: Float64Array;
+    resolution?: Float64Array;
+    resDensityPerCluster?: Float64Array;
+    resDeconvPerCluster?: Float64Array;
+    cafPerCluster?: Float64Array;
+    coherence?: Float64Array;
 }
 
 `;

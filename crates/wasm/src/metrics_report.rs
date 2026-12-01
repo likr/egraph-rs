@@ -3,8 +3,8 @@
 use egraph::metrics::MetricReport;
 use wasm_bindgen::prelude::*;
 
-use crate::js_convert::{set_f64_prop, set_js_prop};
-use crate::metrics_crossings::JsCrossingPair;
+use crate::metrics_cluster_rta::JsClusterAreaReport;
+use crate::metrics_crossings::{JsCrossingPair, JsLayoutDegeneracy};
 use crate::metrics_non_euclidean_crossings::JsTorusCrossing;
 
 /// Selective quality metric report returned by `evaluateMetrics`.
@@ -19,6 +19,10 @@ pub struct JsMetricReport {
 impl JsMetricReport {
     pub(crate) fn from_inner(inner: MetricReport) -> Self {
         Self { inner }
+    }
+
+    pub(crate) fn inner(&self) -> &MetricReport {
+        &self.inner
     }
 }
 
@@ -156,6 +160,14 @@ impl JsMetricReport {
         self.inner.layout_degeneracy
     }
 
+    #[wasm_bindgen(getter, js_name = layoutDegeneracyDetail)]
+    pub fn layout_degeneracy_detail(&self) -> Option<JsLayoutDegeneracy> {
+        self.inner
+            .layout_degeneracy_detail
+            .clone()
+            .map(JsLayoutDegeneracy::from_inner)
+    }
+
     #[wasm_bindgen(getter, js_name = idealEdgeLengths)]
     pub fn ideal_edge_lengths(&self) -> Option<f64> {
         self.inner.ideal_edge_lengths
@@ -179,6 +191,14 @@ impl JsMetricReport {
     #[wasm_bindgen(getter, js_name = clusterAreaFaithfulness)]
     pub fn cluster_area_faithfulness(&self) -> Option<f64> {
         self.inner.cluster_area_faithfulness
+    }
+
+    #[wasm_bindgen(getter, js_name = clusterAreaReport)]
+    pub fn cluster_area_report(&self) -> Option<JsClusterAreaReport> {
+        self.inner
+            .cluster_area_report
+            .clone()
+            .map(JsClusterAreaReport::from_report)
     }
 
     #[wasm_bindgen(getter, js_name = landmarkStratifiedRta)]
@@ -317,133 +337,5 @@ impl JsMetricReport {
     #[wasm_bindgen(getter, js_name = norElRsd)]
     pub fn nor_el_rsd(&self) -> Option<f64> {
         self.inner.baseline_metrics().and_then(|b| b.nor_el_rsd)
-    }
-
-    /// Converts requested metrics into a plain JavaScript object without requiring `serde`.
-    #[wasm_bindgen(js_name = toRecord)]
-    pub fn to_record(&self) -> Result<js_sys::Object, JsValue> {
-        let obj = js_sys::Object::new();
-        let b = self.inner.baseline_metrics();
-        let entries: [(&str, Option<f64>); 51] = [
-            ("scaleNormalizedStress", self.inner.scale_normalized_stress),
-            (
-                "sampledScaleNormalizedStress",
-                self.inner.sampled_scale_normalized_stress,
-            ),
-            ("geodesicDistortion", self.inner.geodesic_distortion),
-            (
-                "crossingNumber",
-                self.inner.crossing_number.map(|v| v as f64),
-            ),
-            ("crossingAngle", self.inner.crossing_angle),
-            ("sampledCrossingNumber", self.inner.sampled_crossing_number),
-            ("crosslessness", self.inner.crosslessness),
-            ("sampledCrosslessness", self.inner.sampled_crosslessness),
-            (
-                "torusCrossingNumber",
-                self.inner.torus_crossing_number.map(|v| v as f64),
-            ),
-            (
-                "neighborhoodPreservation1Hop",
-                self.inner.neighborhood_preservation_1hop,
-            ),
-            (
-                "neighborhoodPreservation2Hop",
-                self.inner.neighborhood_preservation_2hop,
-            ),
-            ("sampledNp1", self.inner.sampled_np1),
-            ("sampledNp2", self.inner.sampled_np2),
-            ("gabrielGraphProperty", self.inner.gabriel_graph_property),
-            ("nodeResolution", self.inner.node_resolution),
-            (
-                "relativeNeighborhoodPreservation",
-                self.inner.relative_neighborhood_preservation,
-            ),
-            (
-                "gabrielGraphPreservation",
-                self.inner.gabriel_graph_preservation,
-            ),
-            ("aspectRatio", self.inner.aspect_ratio),
-            ("angularResolution", self.inner.angular_resolution),
-            ("minimumAngle", self.inner.minimum_angle),
-            ("minimumAngleA1", self.inner.minimum_angle_a1),
-            ("layoutDegeneracy", self.inner.layout_degeneracy),
-            ("idealEdgeLengths", self.inner.ideal_edge_lengths),
-            ("prismSigmaDist", self.inner.prism_sigma_dist),
-            ("prismSigmaDisp", self.inner.prism_sigma_disp),
-            ("adjustedPatchNig", self.inner.adjusted_patch_nig),
-            (
-                "clusterAreaFaithfulness",
-                self.inner.cluster_area_faithfulness,
-            ),
-            ("landmarkStratifiedRta", self.inner.landmark_stratified_rta),
-            (
-                "distanceConsistency",
-                b.and_then(|r| r.distance_consistency),
-            ),
-            (
-                "distributionConsistency",
-                b.and_then(|r| r.distribution_consistency),
-            ),
-            (
-                "classDensityMeasure",
-                b.and_then(|r| r.class_density_measure),
-            ),
-            (
-                "histogramDensityMeasure",
-                b.and_then(|r| r.histogram_density_measure),
-            ),
-            ("sepmeKnng", b.and_then(|r| r.sepme_knng)),
-            ("sepmeRng", b.and_then(|r| r.sepme_rng)),
-            ("sepmeGab", b.and_then(|r| r.sepme_gab)),
-            ("sepmeGong", b.and_then(|r| r.sepme_gong)),
-            ("neighborhoodHit", b.and_then(|r| r.neighborhood_hit)),
-            ("silhouetteScore", b.and_then(|r| r.silhouette_score)),
-            (
-                "calinskiHarabaszScore",
-                b.and_then(|r| r.calinski_harabasz_score),
-            ),
-            ("daviesBouldinScore", b.and_then(|r| r.davies_bouldin_score)),
-            ("cqKmeansAri", b.and_then(|r| r.cq_kmeans_ari)),
-            ("cqKmeansAmi", b.and_then(|r| r.cq_kmeans_ami)),
-            ("cqHacHom", b.and_then(|r| r.cq_hac_hom)),
-            ("cqHacAmi", b.and_then(|r| r.cq_hac_ami)),
-            (
-                "pairwiseDistanceOverlapError",
-                b.and_then(|r| r.pairwise_distance_overlap_error),
-            ),
-            ("sprawlterNn", b.and_then(|r| r.sprawlter_nn)),
-            ("norOoNni", b.and_then(|r| r.nor_oo_nni)),
-            ("norSpChA", b.and_then(|r| r.nor_sp_ch_a)),
-            ("norGsBbIar", b.and_then(|r| r.nor_gs_bb_iar)),
-            ("norNmDmImse", b.and_then(|r| r.nor_nm_dm_imse)),
-            ("norElRsd", b.and_then(|r| r.nor_el_rsd)),
-        ];
-        for (key, maybe_val) in entries {
-            if let Some(val) = maybe_val {
-                set_f64_prop(&obj, key, val)?;
-            }
-        }
-        if let Some(pairs) = self.inner.crossing_edges.as_ref() {
-            let arr = js_sys::Array::new_with_length(pairs.len() as u32);
-            for (idx, p) in pairs.iter().enumerate() {
-                arr.set(
-                    idx as u32,
-                    JsCrossingPair::from_inner(p.clone()).to_record()?.into(),
-                );
-            }
-            set_js_prop(&obj, "crossingEdges", &arr.into())?;
-        }
-        if let Some(pairs) = self.inner.crossing_edges_torus.as_ref() {
-            let arr = js_sys::Array::new_with_length(pairs.len() as u32);
-            for (idx, p) in pairs.iter().enumerate() {
-                arr.set(
-                    idx as u32,
-                    JsTorusCrossing::from_inner(p.clone()).to_record()?.into(),
-                );
-            }
-            set_js_prop(&obj, "crossingEdgesTorus", &arr.into())?;
-        }
-        Ok(obj)
     }
 }

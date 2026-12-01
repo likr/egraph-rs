@@ -82,6 +82,10 @@ export interface TsNetOptions {
   repulsionKernel?: FieldRepulsionKernel | FieldRepulsionKernelLike | null;
   finalLrFloor?: number | null;
   alphaUpdateInterval?: number | null;
+  lrWarmupSteps?: number | null;
+  maxStepNorm?: number | null;
+  rnW2?: number | null;
+  rnMax2hop?: number | null;
   seed?: number | bigint | null;
 }
 

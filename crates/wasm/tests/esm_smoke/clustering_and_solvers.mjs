@@ -58,8 +58,16 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   const dtsText = await readPkgText("index.d.ts");
   assert(dtsText.includes("export interface TsNetOptions {"));
   assert(dtsText.includes("jacobiPrecondition?: boolean | null;"));
+  assert(dtsText.includes("lrWarmupSteps?: number | null;"));
+  assert(dtsText.includes("maxStepNorm?: number | null;"));
+  assert(dtsText.includes("rnW2?: number | null;"));
+  assert(dtsText.includes("rnMax2hop?: number | null;"));
+  assert(dtsText.includes("readonly currentEffectiveLr: number;"));
   assert(dtsText.includes("export interface SparseBarrierDogOptions extends SparseBarrierOptions {"));
   assert(dtsText.includes("static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static rnTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static graphTsne(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
   assert(dtsText.includes("static fromGraphDog(graph: Graph, options?: GuMapDogOptions | null): GuMapSolver;"));
   assert(dtsText.includes("constructor(graph: Graph, options?: SpatialRefinerOptions | null);"));
@@ -206,6 +214,57 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(tsRnLayout.isAllFinite());
   tsRnSolver.free();
   tsRnLayout.free();
+
+  // TsNetSolver canonical presets (rnTsnet, graphTsne, lTsnet), non-clobbering, and currentEffectiveLr
+  const ring110Edges = [];
+  for (let i = 0; i < 110; i++) {
+    ring110Edges.push(i, (i + 1) % 110);
+  }
+  const ring110 = eg.Graph.fromEdgeList(110, new Uint32Array(ring110Edges), null, { directed: false, sanitize: true });
+  const rnPreset = TsNetSolver.rnTsnet(ring110, {
+    backend: eg.TsNetBackend.Exact,
+    stageIterations: [4, 2, 2],
+    seed: 42,
+  });
+  assert.equal(rnPreset.samplingMode, eg.TwoHopSamplingMode.TwoStepRandomWalk);
+  assert(Math.abs(rnPreset.currentEffectiveLr - rnPreset.currentStageLr / 25) < 1e-12);
+  const rnPresetLayout = eg.Layout2d.fromCoords(makeCircleCoords(110, 1.0));
+  assert.equal(rnPreset.step(rnPresetLayout), eg.SolverStatus.Running);
+  assert(Math.abs(rnPreset.currentEffectiveLr - rnPreset.currentStageLr * (2 / 25)) < 1e-12);
+  assert.equal(rnPreset.run(rnPresetLayout), eg.SolverStatus.Completed);
+  assert.equal(rnPreset.currentEffectiveLr, 0);
+  assert(rnPresetLayout.isAllFinite());
+  rnPreset.free();
+  rnPresetLayout.free();
+
+  const graphTsnePreset = TsNetSolver.graphTsne(grid, {
+    backend: eg.TsNetBackend.Exact,
+    stageIterations: [2, 2, 2],
+    seed: 42,
+  });
+  const gtLayout = eg.Layout2d.fromCoords(makeCircleCoords(16, 1.0));
+  assert.equal(graphTsnePreset.run(gtLayout), eg.SolverStatus.Completed);
+  assert(gtLayout.isAllFinite());
+  graphTsnePreset.free();
+  gtLayout.free();
+
+  const lTsnetPreset = TsNetSolver.lTsnet(ring110, { backend: eg.TsNetBackend.Exact });
+  assert.equal(lTsnetPreset.totalIterations, 1000);
+  assert(Math.abs(lTsnetPreset.currentStageLr - 200) < 1e-12);
+  assert(Math.abs(lTsnetPreset.currentEffectiveLr - 200) < 1e-12);
+  lTsnetPreset.free();
+  ring110.free();
+
+  const g1 = eg.Graph.fromEdgeList(1, new Uint32Array([]));
+  const lTsnet1 = TsNetSolver.lTsnet(g1);
+  const l1 = eg.Layout2d.zeros(1);
+  const st1 = lTsnet1.run(l1);
+  assert(st1 === eg.SolverStatus.Converged || st1 === eg.SolverStatus.Completed);
+  assert.equal(lTsnet1.isFinished, true);
+  assert.equal(lTsnet1.currentEffectiveLr, 0);
+  lTsnet1.free();
+  l1.free();
+  g1.free();
 
   // TsNetSolver jacobiPrecondition option on star graph + non-bool error validation
   const starEdges = [];

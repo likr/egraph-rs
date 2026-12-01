@@ -15,6 +15,7 @@ use crate::neighborhood_types::{
     JsHybridKnnResult, JsKnnGraph, JsSparse12HopPairs, JsSparseProbabilities, JsTwoHopCsr,
     JsTwoHopKnnResult,
 };
+use crate::tsnet_options::opt_override_usize_prop;
 use egraph::core::Graph;
 use egraph::layout::{GuMapConfig, IbUmapConfig};
 use egraph::neighborhood::{
@@ -357,12 +358,12 @@ pub fn js_graph_12hop_row_normalized_probabilities(
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;
-    let mut cap_opt = None;
+    let mut cap_opt = Some(32_usize);
     let mut beta_val = 0.0;
     let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
     if check_options_arg(options, "graph12hopRowNormalizedProbabilities")? {
         w2_val = opt_f64_prop(options, "w2", w2_val)?;
-        cap_opt = opt_maybe_usize_prop(options, "max2hopPerNode")?;
+        cap_opt = opt_override_usize_prop(options, "max2hopPerNode", cap_opt)?;
         beta_val = opt_f64_prop(options, "degreeBeta", beta_val)?;
         seed_u64 = opt_seed_prop(options)?;
     }
@@ -384,14 +385,14 @@ pub fn js_graph_12hop_row_normalized_probabilities_with_options(
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;
-    let mut cap_opt = None;
+    let mut cap_opt = Some(32_usize);
     let mut beta_val = 0.0;
-    let mut mode = TwoHopSamplingMode::DegreeOrderedHubSuppressed;
+    let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
     let mut bridge = None;
     let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
     if check_options_arg(options, "graph12hopRowNormalizedProbabilitiesWithOptions")? {
         w2_val = opt_f64_prop(options, "w2", w2_val)?;
-        cap_opt = opt_maybe_usize_prop(options, "max2hopPerNode")?;
+        cap_opt = opt_override_usize_prop(options, "max2hopPerNode", cap_opt)?;
         beta_val = opt_f64_prop(options, "degreeBeta", beta_val)?;
         if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(
             options,

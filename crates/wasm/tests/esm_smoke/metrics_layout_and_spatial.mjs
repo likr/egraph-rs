@@ -265,6 +265,43 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assert(Math.abs(rec.scaleNormalizedStress - sns1) < 1e-12);
   report.free();
 
+  // MetricReport structured sub-reports: layoutDegeneracyDetail & clusterAreaReport (without per-cluster arrays)
+  const subReport = evaluateMetrics(
+    grid,
+    gridLayout,
+    [eg.MetricTarget.LayoutDegeneracy, eg.MetricTarget.ClusterAreaFaithfulness],
+    { labels: commLabels },
+  );
+  const degSub = subReport.layoutDegeneracyDetail;
+  assert(degSub instanceof LayoutDegeneracy);
+  assert.equal(degSub.numNodes, 16);
+  assert.equal(degSub.zeroLengthEdges, 0);
+  degSub.free();
+  const cafSub = subReport.clusterAreaReport;
+  assert(cafSub instanceof eg.ClusterAreaReport);
+  assert(Math.abs(cafSub.caf - subReport.clusterAreaFaithfulness) < 1e-12);
+  assert.equal(cafSub.numClusters, 2);
+  assert.equal(cafSub.numNodes, 16);
+  assert.equal(cafSub.clusterIds(), undefined);
+  assert.equal(cafSub.counts(), undefined);
+  assert.equal(cafSub.p(), undefined);
+  assert.equal(cafSub.q(), undefined);
+  assert.equal(cafSub.purity(), undefined);
+  assert.equal(cafSub.resolution(), undefined);
+  assert.equal(cafSub.resDensityPerCluster(), undefined);
+  assert.equal(cafSub.resDeconvPerCluster(), undefined);
+  assert.equal(cafSub.cafPerCluster(), undefined);
+  assert.equal(cafSub.coherence(), undefined);
+  const cafSubRec = cafSub.toRecord();
+  assert.equal(cafSubRec.uniqueLabels, undefined);
+  assert(Math.abs(cafSubRec.caf - subReport.clusterAreaFaithfulness) < 1e-12);
+  cafSub.free();
+  const subRec = subReport.toRecord();
+  assert.equal(subRec.layoutDegeneracyDetail.numNodes, 16);
+  assert(Math.abs(subRec.clusterAreaReport.caf - subReport.clusterAreaFaithfulness) < 1e-12);
+  assert.equal(subRec.clusterAreaReport.counts, undefined);
+  subReport.free();
+
   // Delaunay triangulation (always-on)
   assert.equal(typeof webPkg.delaunayTriangulation, "function");
   const sq = Layout2d.fromCoords(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
