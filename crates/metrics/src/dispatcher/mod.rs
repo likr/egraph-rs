@@ -6,6 +6,7 @@ mod config;
 mod evaluate;
 mod inputs;
 mod report;
+mod report_accessors;
 mod spatial;
 
 #[cfg(test)]

@@ -182,7 +182,8 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
     }
     if flags.layout_degeneracy {
         let deg = layout_degeneracy_with_index(graph, layout, index)?;
-        report.layout_degeneracy = Some(degeneracy_scalar(graph, layout, deg));
+        report.layout_degeneracy = Some(degeneracy_scalar(graph, layout, deg.clone()));
+        report.layout_degeneracy_detail = Some(deg);
     }
     Ok(())
 }
@@ -241,7 +242,8 @@ fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
     }
     if flags.layout_degeneracy {
         let deg = layout_degeneracy(graph, layout)?;
-        report.layout_degeneracy = Some(degeneracy_scalar(graph, layout, deg));
+        report.layout_degeneracy = Some(degeneracy_scalar(graph, layout, deg.clone()));
+        report.layout_degeneracy_detail = Some(deg);
     }
     Ok(())
 }

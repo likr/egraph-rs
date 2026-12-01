@@ -388,16 +388,15 @@ fn evaluate_2d_crossings_and_geometry<W, L: MetricSpace + 'static>(
         let labels = inputs.labels.ok_or_else(|| {
             CoreError::invalid_input("ClusterAreaFaithfulness target requires labels")
         })?;
-        report.cluster_area_faithfulness = Some(
-            cluster_area_faithfulness_with_weights(
-                layout,
-                labels,
-                &config.cluster_area,
-                inputs.node_weights,
-                inputs.cluster_weights,
-            )?
-            .caf,
-        );
+        let area_report = cluster_area_faithfulness_with_weights(
+            layout,
+            labels,
+            &config.cluster_area,
+            inputs.node_weights,
+            inputs.cluster_weights,
+        )?;
+        report.cluster_area_faithfulness = Some(area_report.caf);
+        report.cluster_area_report = Some(area_report);
     }
 
     Ok(())
