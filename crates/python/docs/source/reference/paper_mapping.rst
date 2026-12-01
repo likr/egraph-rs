@@ -196,6 +196,16 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``ClusterRefineSolver``
      - ``ClusterRefineSolver``
      - Cai, S., Hong, S.-H., Meidiana, A., Eades, P., & Keim, D. (2024). "Cluster-Faithful Graph Visualization: New Metrics and Algorithms." *IEEE Pacific Visualization Conference (PacificVis 2024)*, 192–201.
+   * - CoSE Compound Force Layout
+     - ``CoseSolver``
+     - ``CoseSolver``
+     - ``CoseSolver``
+     - Doğrusöz, U., Giral, E., Çetintaş, A., Çivril, A., & Demir, E. (2009). "A Layout Algorithm for Undirected Compound Graphs." *Information Sciences*, 179(7), 980–994.
+   * - fCoSE Fast Constrained Compound Layout
+     - ``FcoseSolver``
+     - ``FcoseSolver``
+     - ``FcoseSolver``
+     - Balcı, H., & Doğrusöz, U. (2022). "fCoSE: A Fast Compound Graph Layout Algorithm with Constraint Support." *IEEE Transactions on Visualization and Computer Graphics*, 28(12), 4582–4593.
 
 2. Layout Generators (Initializers)
 -----------------------------------
@@ -239,6 +249,11 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``SfcLayout``
      - ``SfcLayout``
      - Muelder, C., & Ma, K.-L. (2008). "Rapid Graph Layout Using Space Filling Curves." *IEEE Transactions on Visualization and Computer Graphics*, 14(6), 1301–1308.
+   * - fCoSE Spectral Draft Generator
+     - ``FcoseDraftGenerator``
+     - ``FcoseDraftGenerator``
+     - ``FcoseDraftGenerator``
+     - Balcı, H., & Doğrusöz, U. (2022). "fCoSE: A Fast Compound Graph Layout Algorithm with Constraint Support." *IEEE Transactions on Visualization and Computer Graphics*, 28(12), 4582–4593.
 
 3. Overlap Removal, Constraints, Layering & Edge Routing
 --------------------------------------------------------
@@ -549,6 +564,26 @@ See also ``docs/PAPER_MAPPING.md`` and ``docs/UNIMPLEMENTED_PAPERS.md`` in the r
      - ``dgg_preservation``
      - ``dggPreservation``
      - Eades, P., Hong, S.-H., Nguyen, A., & Klein, K. (2017). "Shape-Based Quality Metrics for Large Graph Visualization." *Journal of Graph Algorithms and Applications*, 21(1), 29–53.
+   * - Degree-Aware Relative Neighborhood Preservation (``dRNG``)
+     - ``degree_relative_neighborhood_preservation``
+     - ``degree_relative_neighborhood_preservation``
+     - ``degreeRelativeNeighborhoodPreservation``
+     - Hong, S.-H., Meidiana, A., Wood, J., Bonilla Ataides, J. P., Eades, P., & Park, K. (2022). "dGG, dRNG, DSC: New Degree-Based Shape-Based Faithfulness Metrics for Large and Complex Graph Visualization." *IEEE Pacific Visualization Symposium (PacificVis 2022)*, 51–60.
+   * - Degree-Aware Gabriel Graph Preservation (``dGG``)
+     - ``degree_gabriel_graph_preservation``
+     - ``degree_gabriel_graph_preservation``
+     - ``degreeGabrielGraphPreservation``
+     - Hong, S.-H., Meidiana, A., Wood, J., Bonilla Ataides, J. P., Eades, P., & Park, K. (2022). "dGG, dRNG, DSC: New Degree-Based Shape-Based Faithfulness Metrics for Large and Complex Graph Visualization." *IEEE Pacific Visualization Symposium (PacificVis 2022)*, 51–60.
+   * - Degree-Constrained Relative Neighborhood Preservation (``dcRNG``)
+     - ``degree_constrained_relative_neighborhood_preservation``
+     - ``degree_constrained_relative_neighborhood_preservation``
+     - ``degreeConstrainedRelativeNeighborhoodPreservation``
+     - Fang, M., Balakumar, H., Hong, S.-H., & Meidiana, A. (2025). "dcGG, dcRNG: New Degree-Constrained Shape-Based Faithfulness Metrics." *IEEE Pacific Visualization Conference (PacificVis 2025)*, 30–35.
+   * - Degree-Constrained Gabriel Graph Preservation (``dcGG``)
+     - ``degree_constrained_gabriel_graph_preservation``
+     - ``degree_constrained_gabriel_graph_preservation``
+     - ``degreeConstrainedGabrielGraphPreservation``
+     - Fang, M., Balakumar, H., Hong, S.-H., & Meidiana, A. (2025). "dcGG, dcRNG: New Degree-Constrained Shape-Based Faithfulness Metrics." *IEEE Pacific Visualization Conference (PacificVis 2025)*, 30–35.
    * - Gabriel Graph Property
      - ``gabriel_graph_property``
      - ``gabriel_graph_property``

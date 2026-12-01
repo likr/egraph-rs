@@ -156,14 +156,6 @@ See also ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standal
      - Partial
      - ``remove_cycles`` and ``assign_layers`` are implemented; crossing minimization and x-coordinate assignment are unimplemented.
      - Sugiyama, K., Tagawa, S., & Toda, M. (1981). "Methods for Visual Understanding of Hierarchical System Structures." *IEEE Transactions on Systems, Man, and Cybernetics*, SMC-11(2), 109–125.
-   * - CoSE Compound Force Layout
-     - Unimplemented
-     - Force-directed layout for nested compound graphs with dynamic container boxes is unimplemented.
-     - Doğrusöz, U., Giral, E., Çetintaş, A., Çivril, A., & Demir, E. (2009). "A Layout Algorithm for Undirected Compound Graphs." *Information Sciences*, 179(7), 980–994.
-   * - fCoSE Fast Constrained Compound Layout
-     - Unimplemented
-     - Spectral initialization coupled with constrained compound-graph force layout is unimplemented.
-     - Balcı, H., & Doğrusöz, U. (2022). "fCoSE: A Fast Compound Graph Layout Algorithm with Constraint Support." *IEEE Transactions on Visualization and Computer Graphics*, 28(12), 4582–4593.
    * - TopoLayout Topological Multilevel Layout
      - Unimplemented
      - Decomposition into trees, biconnected components, and clusters with specialized sub-layouts is unimplemented.
@@ -300,13 +292,13 @@ See also ``docs/UNIMPLEMENTED_PAPERS.md`` in the repository root for the standal
      - Status
      - Relation to ``egraph``
      - Paper
-   * - Degree-Based Shape Faithfulness (``dGG``, ``dRNG``, ``DSC``)
-     - Unimplemented
-     - ``drng_preservation`` and ``dgg_preservation`` implement Eades et al. (2017) unweighted :math:`S_{\mathrm{RNG}}` / :math:`S_{\mathrm{GG}}`; degree-weighted metrics are unimplemented.
+   * - Degree-Based Shape Faithfulness (``DSC`` streaming metric)
+     - Partial
+     - ``degree_gabriel_graph_preservation`` (``dGG``) and ``degree_relative_neighborhood_preservation`` (``dRNG``) are implemented; the dynamic streaming metric ``DSC`` remains unimplemented.
      - Hong, S.-H., Meidiana, A., Wood, J., Bonilla Ataides, J. P., Eades, P., & Park, K. (2022). "dGG, dRNG, DSC: New Degree-Based Shape-Based Faithfulness Metrics for Large and Complex Graph Visualization." *IEEE Pacific Visualization Symposium (PacificVis 2022)*, 51–60.
-   * - Degree-Constrained Shape Faithfulness (``dcGG``, ``dcRNG``)
-     - Unimplemented
-     - Degree-constrained proximity graph faithfulness metrics are unimplemented.
+   * - Degree-Constrained Shape-Based Layout (``dcShFR``)
+     - Partial
+     - ``degree_constrained_gabriel_graph_preservation`` (``dcGG``) and ``degree_constrained_relative_neighborhood_preservation`` (``dcRNG``) are implemented; the ``dcShFR`` shape-based layout algorithm remains unimplemented.
      - Fang, M., Balakumar, H., Hong, S.-H., & Meidiana, A. (2025). "dcGG, dcRNG: New Degree-Constrained Shape-Based Faithfulness Metrics." *IEEE Pacific Visualization Conference (PacificVis 2025)*, 30–35.
    * - Steadiness & Cohesiveness
      - Unimplemented

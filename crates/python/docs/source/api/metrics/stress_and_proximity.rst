@@ -24,6 +24,14 @@ Neighborhood & Shape-Based Proximity Preservation
 .. autofunction:: egraph.neighborhood_preservation_2hop
 .. autofunction:: egraph.drng_preservation
 .. autofunction:: egraph.dgg_preservation
+.. autofunction:: egraph.degree_gabriel_graph_preservation
+.. autofunction:: egraph.degree_gabriel_graph_edges
+.. autofunction:: egraph.degree_relative_neighborhood_preservation
+.. autofunction:: egraph.degree_relative_neighborhood_edges
+.. autofunction:: egraph.degree_constrained_gabriel_graph_preservation
+.. autofunction:: egraph.degree_constrained_gabriel_graph_edges
+.. autofunction:: egraph.degree_constrained_relative_neighborhood_preservation
+.. autofunction:: egraph.degree_constrained_relative_neighborhood_edges
 .. autofunction:: egraph.gabriel_graph_property
 .. autofunction:: egraph.gabriel_graph_edges
 .. autofunction:: egraph.relative_neighborhood_edges
