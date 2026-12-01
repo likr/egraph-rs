@@ -35,11 +35,11 @@ def run_cross_target_neighborhood_knn_parity(
     sparse_pairs_deg = eg.extract_sparse_1hop_2hop_pairs(
         g, max_2hop_per_node=8, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed, seed=42
     )
-    assert list(sparse_pairs.u2()) == list(sparse_pairs_deg.u2())
-    assert list(sparse_pairs.v2()) == list(sparse_pairs_deg.v2())
     sparse_pairs_rw = eg.extract_sparse_1hop_2hop_pairs(
         g, max_2hop_per_node=8, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, seed=42
     )
+    assert list(sparse_pairs.u2()) == list(sparse_pairs_rw.u2())
+    assert list(sparse_pairs.v2()) == list(sparse_pairs_rw.v2())
     sparse_pairs_zero = eg.extract_sparse_1hop_2hop_pairs(g, max_2hop_per_node=0, seed=42)
     pure_res = eg.build_pure_2hop_knn(g)
     pure_knn = pure_res.knn
@@ -78,9 +78,12 @@ const h1 = twoHop.hop1();
 const h2 = twoHop.hop2();
 const sparsePairs = mod.extractSparse1hop2hopPairs(g, 8, 42);
 const sparsePairsDeg = mod.extractSparse1hop2hopPairsWithMode(g, { max2hopPerNode: 8, mode: mod.TwoHopSamplingMode.DegreeOrderedHubSuppressed, seed: 42 });
-assert.deepEqual(Array.from(sparsePairs.u2), Array.from(sparsePairsDeg.u2));
-assert.deepEqual(Array.from(sparsePairs.v2), Array.from(sparsePairsDeg.v2));
 const sparsePairsRw = mod.extractSparse1hop2hopPairsWithMode(g, { max2hopPerNode: 8, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, seed: 42 });
+const sparsePairsModeDef = mod.extractSparse1hop2hopPairsWithMode(g, { max2hopPerNode: 8, seed: 42 });
+assert.deepEqual(Array.from(sparsePairs.u2), Array.from(sparsePairsRw.u2));
+assert.deepEqual(Array.from(sparsePairs.v2), Array.from(sparsePairsRw.v2));
+assert.deepEqual(Array.from(sparsePairsModeDef.u2), Array.from(sparsePairsRw.u2));
+assert.deepEqual(Array.from(sparsePairsModeDef.v2), Array.from(sparsePairsRw.v2));
 const sparsePairsZero = mod.extractSparse1hop2hopPairs(g, 0, 42);
 const pureRes = mod.buildPure2hopKnn(g);
 const pureKnn = pureRes.knn();
@@ -145,6 +148,12 @@ const out = {
     u2: Array.from(sparsePairs.u2),
     v2: Array.from(sparsePairs.v2),
   },
+  sparsePairsDeg: {
+    u1: Array.from(sparsePairsDeg.u1),
+    v1: Array.from(sparsePairsDeg.v1),
+    u2: Array.from(sparsePairsDeg.u2),
+    v2: Array.from(sparsePairsDeg.v2),
+  },
   sparsePairsRw: {
     u1: Array.from(sparsePairsRw.u1),
     v1: Array.from(sparsePairsRw.v1),
@@ -166,7 +175,7 @@ const out = {
   htGamma,
 };
 
-fuzzy.free?.(); probsRn.free?.(); probs.free?.(); sparsePairsZero.free?.(); sparsePairsRw.free?.(); sparsePairsDeg.free?.(); sparsePairs.free?.();
+fuzzy.free?.(); probsRn.free?.(); probs.free?.(); sparsePairsZero.free?.(); sparsePairsModeDef.free?.(); sparsePairsRw.free?.(); sparsePairsDeg.free?.(); sparsePairs.free?.();
 bfsKnn.free?.(); hybKnn.free?.(); hybRes.free?.(); pureRt.free?.(); pureKnn.free?.(); pureRes.free?.();
 h1.free?.(); h2.free?.(); twoHop.free?.(); g.free?.();
 
@@ -233,6 +242,10 @@ console.log(JSON.stringify(out));
     assert list(sparse_pairs.v1()) == ws["sparsePairs"]["v1"]
     assert list(sparse_pairs.u2()) == ws["sparsePairs"]["u2"]
     assert list(sparse_pairs.v2()) == ws["sparsePairs"]["v2"]
+    assert list(sparse_pairs_deg.u1()) == ws["sparsePairsDeg"]["u1"]
+    assert list(sparse_pairs_deg.v1()) == ws["sparsePairsDeg"]["v1"]
+    assert list(sparse_pairs_deg.u2()) == ws["sparsePairsDeg"]["u2"]
+    assert list(sparse_pairs_deg.v2()) == ws["sparsePairsDeg"]["v2"]
     assert list(sparse_pairs_rw.u1()) == ws["sparsePairsRw"]["u1"]
     assert list(sparse_pairs_rw.v1()) == ws["sparsePairsRw"]["v1"]
     assert list(sparse_pairs_rw.u2()) == ws["sparsePairsRw"]["u2"]

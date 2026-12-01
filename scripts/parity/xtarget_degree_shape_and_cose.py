@@ -102,7 +102,7 @@ def _run_py_degree_shape_checks(eg: Any, np: Any) -> dict[str, Any]:
     ovf_dcrng = set(map(tuple, eg.degree_constrained_relative_neighborhood_edges(g_sat, l_ovf_f64).tolist()))
     assert (1, 3) in ovf_dcgg and (1, 3) in ovf_dcrng
 
-    # evaluate_metrics & MetricReport + untouched Eades 2017 dgg/drng
+    # evaluate_metrics & MetricReport + canonical Eades 2017 S_GG / S_RNG
     targets = [
         eg.MetricTarget.DegreeRelativeNeighborhoodPreservation,
         eg.MetricTarget.DegreeGabrielGraphPreservation,
@@ -112,8 +112,8 @@ def _run_py_degree_shape_checks(eg: Any, np: Any) -> dict[str, Any]:
     rep = eg.evaluate_metrics(g_star, layouts["l2"], targets, proximity_num_sectors=12)
     rep_dict = {k: float(v) for k, v in rep.to_dict().items()}
     assert abs(float(rep.degree_gabriel_graph_preservation) - per_layout["l2"]["dgg_p"]) < 1e-12
-    eades_dgg = float(eg.dgg_preservation(g_star, layouts["l2"]))
-    eades_drng = float(eg.drng_preservation(g_star, layouts["l2"]))
+    eades_sgg = float(eg.gabriel_graph_preservation(g_star, layouts["l2"]))
+    eades_srng = float(eg.relative_neighborhood_preservation(g_star, layouts["l2"]))
 
     # N=0, N=1, and fail-fast checks
     g0 = eg.Graph.from_edges(0, [])
@@ -133,7 +133,7 @@ def _run_py_degree_shape_checks(eg: Any, np: Any) -> dict[str, Any]:
         "c2": c2.ravel().tolist(), "c3": c3.ravel().tolist(), "c4": c4.ravel().tolist(), "c_tor": c_tor.ravel().tolist(),
         "per_layout": per_layout, "coinc_dgg_e": coinc_dgg_e,
         "sat_dcgg_e": sat_dcgg_e, "sat_dcrng_e": sat_dcrng_e,
-        "rep_dict": rep_dict, "eades_dgg": eades_dgg, "eades_drng": eades_drng,
+        "rep_dict": rep_dict, "eades_sgg": eades_sgg, "eades_srng": eades_srng,
     }
 
 
@@ -155,6 +155,7 @@ def _run_py_compound_cose_fcose_checks(eg: Any, np: Any) -> dict[str, Any]:
     widths = [20.0, 24.0, 22.0, 18.0, 26.0, 20.0, 30.0, 30.0, 30.0, 44.0]
     heights = [16.0, 18.0, 20.0, 14.0, 22.0, 16.0, 30.0, 30.0, 30.0, 34.0]
 
+    assert eg.CoseConfig().seed == 42 and eg.FcoseConfig().seed == 42
     cose_results: dict[str, Any] = {}
     for bname, backend in (("grid", eg.CoseRepulsionBackend.Grid), ("exact", eg.CoseRepulsionBackend.Exact)):
         cfg = eg.CoseConfig(seed=17, max_iterations=18, padding=8.0, repulsion_backend=backend)
@@ -169,6 +170,13 @@ def _run_py_compound_cose_fcose_checks(eg: Any, np: Any) -> dict[str, Any]:
         bnds = sv_r.compound_bounds()
         assert abs(float(bnds[9].width) - 44.0) < 1e-4 and abs(float(bnds[9].height) - 34.0) < 1e-4
         cose_results[bname] = {"coords": lr.coords(copy=True).ravel().tolist(), "bounds": _bounds_to_list(bnds)}
+
+    l_cose_def = eg.Layout2d.zeros(10, dtype=eg.Dtype.Float32)
+    l_cose_s42 = eg.Layout2d.zeros(10, dtype=eg.Dtype.Float32)
+    eg.CoseSolver(g_comp, parents=parents, compound_flags=comp_flags, widths=widths, heights=heights, config=eg.CoseConfig(max_iterations=18), dtype=eg.Dtype.Float32).run(l_cose_def)
+    eg.CoseSolver(g_comp, parents=parents, compound_flags=comp_flags, widths=widths, heights=heights, config=eg.CoseConfig(seed=42, max_iterations=18), dtype=eg.Dtype.Float32).run(l_cose_s42)
+    assert np.array_equal(l_cose_def.coords(copy=True), l_cose_s42.coords(copy=True))
+    cose_results["seed42_default"] = l_cose_def.coords(copy=True).ravel().tolist()
 
     g0, l0 = eg.Graph.from_edges(0, []), eg.Layout2d.zeros(0, dtype=eg.Dtype.Float32)
     g1, l1 = eg.Graph.from_edges(1, []), eg.Layout2d.zeros(1, dtype=eg.Dtype.Float32)
@@ -219,6 +227,13 @@ def _run_py_compound_cose_fcose_checks(eg: Any, np: Any) -> dict[str, Any]:
             _check_fcose_constraints_held(ls.coords(copy=True))
         assert np.array_equal(lr.coords(copy=True), ls.coords(copy=True))
         fcose_results[ftag] = {"coords": lr.coords(copy=True).ravel().tolist(), "bounds": _bounds_to_list(sv_r.compound_bounds())}
+
+    l_fcose_def = eg.Layout2d.zeros(10, dtype=eg.Dtype.Float32)
+    l_fcose_s42 = eg.Layout2d.zeros(10, dtype=eg.Dtype.Float32)
+    eg.FcoseSolver(g_comp, parents=parents, compound_flags=comp_flags, widths=widths, heights=heights, constraints=constraints, config=eg.FcoseConfig(max_iterations=12, sampling_size=10), dtype=eg.Dtype.Float32).run(l_fcose_def)
+    eg.FcoseSolver(g_comp, parents=parents, compound_flags=comp_flags, widths=widths, heights=heights, constraints=constraints, config=eg.FcoseConfig(seed=42, max_iterations=12, sampling_size=10), dtype=eg.Dtype.Float32).run(l_fcose_s42)
+    assert np.array_equal(l_fcose_def.coords(copy=True), l_fcose_s42.coords(copy=True))
+    fcose_results["seed42_default"] = l_fcose_def.coords(copy=True).ravel().tolist()
 
     # Fail-fast fCoSE checks
     bad_cycle = eg.FcoseConstraints(relative_horizontal=[(0, 1, 10.0), (1, 0, 10.0)])
@@ -280,8 +295,8 @@ const rep = mod.evaluateMetrics(gStar, layouts.l2, [
 ], { proximityNumSectors: 12 });
 const repRec = rep.toRecord();
 assert.ok(Math.abs(rep.degreeGabrielGraphPreservation - perLayout.l2.dgg_p) < 1e-12);
-const eadesDgg = mod.dggPreservation(gStar, layouts.l2);
-const eadesDrng = mod.drngPreservation(gStar, layouts.l2);
+const eadesSgg = mod.gabrielGraphPreservation(gStar, layouts.l2);
+const eadesSrng = mod.relativeNeighborhoodPreservation(gStar, layouts.l2);
 assertNonPanicError('wasm/dgg/sectors0', () => mod.degreeGabrielGraphPreservation(gStar, layouts.l2, 0));
 assertNonPanicError('wasm/dgg/dim', () => mod.degreeGabrielGraphEdges(gStar, mod.Layout2d.zeros(3)));
 
@@ -304,6 +319,17 @@ for (const [bname, bk] of [['grid', mod.CoseRepulsionBackend.Grid], ['exact', mo
   assert.deepEqual(Array.from(lr.coordsView()), Array.from(ls.coordsView()));
   cose[bname] = { coords: Array.from(lr.coordsView()), bounds: rectArr(svR.compoundBounds()) };
   lr.free(); ls.free(); svR.free(); svS.free();
+}
+{
+  const defOpts = { parents: cc.parents, compoundFlags: cc.comp_flags, widths: cc.widths, heights: cc.heights, maxIterations: 18 };
+  const lDef = mod.Layout2d.zeros(10);
+  const lS42 = mod.Layout2d.zeros(10);
+  const sDef = new mod.CoseSolver(gComp, defOpts);
+  const sS42 = new mod.CoseSolver(gComp, { ...defOpts, seed: 42 });
+  sDef.run(lDef); sS42.run(lS42);
+  assert.deepEqual(Array.from(lDef.coordsView()), Array.from(lS42.coordsView()));
+  cose.seed42_default = Array.from(lDef.coordsView());
+  lDef.free(); lS42.free(); sDef.free(); sS42.free();
 }
 assert.equal(new mod.CoseSolver(mod.Graph.fromEdgeList(0, new Uint32Array([]))).run(mod.Layout2d.zeros(0)), mod.SolverStatus.Converged);
 assert.equal(new mod.CoseSolver(mod.Graph.fromEdgeList(1, new Uint32Array([]))).run(mod.Layout2d.zeros(1)), mod.SolverStatus.Converged);
@@ -355,13 +381,24 @@ for (const [ftag, qual, specInit] of [
   fcose[ftag] = { coords: Array.from(lr.coordsView()), bounds: rectArr(svR.compoundBounds()) };
   lr.free(); ls.free(); svR.free(); svS.free();
 }
+{
+  const defOpts = { parents: cc.parents, compoundFlags: cc.comp_flags, widths: cc.widths, heights: cc.heights, constraints, maxIterations: 12, samplingSize: 10 };
+  const lDef = mod.Layout2d.zeros(10);
+  const lS42 = mod.Layout2d.zeros(10);
+  const sDef = new mod.FcoseSolver(gComp, defOpts);
+  const sS42 = new mod.FcoseSolver(gComp, { ...defOpts, seed: 42 });
+  sDef.run(lDef); sS42.run(lS42);
+  assert.deepEqual(Array.from(lDef.coordsView()), Array.from(lS42.coordsView()));
+  fcose.seed42_default = Array.from(lDef.coordsView());
+  lDef.free(); lS42.free(); sDef.free(); sS42.free();
+}
 assertNonPanicError('wasm/fcose/cycle', () => new mod.FcoseSolver(gComp, { ...baseOpts, constraints: { relativeHorizontal: [[0, 1, 10], [1, 0, 10]] } }));
 assertNonPanicError('wasm/fcose/comp', () => new mod.FcoseSolver(gComp, { ...baseOpts, constraints: { fixed: [[8, 0, 0]] } }));
 assertNonPanicError('wasm/fcose/inf', () => new mod.FcoseSolver(gComp, { ...baseOpts, constraints: { fixed: [[0, 0, 0], [1, 5, 0]], relativeHorizontal: [[0, 1, 20]] } }));
 assertNonPanicError('wasm/fcose/max0', () => new mod.FcoseSolver(gComp, { maxIterations: 0 }));
 
 const out = {
-  perLayout, coincDggE, satDcggE, satDcrngE, repRec, eadesDgg, eadesDrng,
+  perLayout, coincDggE, satDcggE, satDcrngE, repRec, eadesSgg, eadesSrng,
   augIndptr: Array.from(aug.graph.indptr()), augIndices: Array.from(aug.graph.indices()), augParents: Array.from(aug.parents),
   cose, fcose,
 };
@@ -410,8 +447,8 @@ def run_cross_target_degree_shape_and_cose_parity(
     }
     for pk, wk in key_map.items():
         max_f64_diff = max(max_f64_diff, check_array_close(f"report/{pk}", [ds["rep_dict"][pk]], [ws["repRec"][wk]], 1e-12))
-    max_f64_diff = max(max_f64_diff, check_array_close("eades/dgg", [ds["eades_dgg"]], [ws["eadesDgg"]], 1e-12))
-    max_f64_diff = max(max_f64_diff, check_array_close("eades/drng", [ds["eades_drng"]], [ws["eadesDrng"]], 1e-12))
+    max_f64_diff = max(max_f64_diff, check_array_close("eades/sgg", [ds["eades_sgg"]], [ws["eadesSgg"]], 1e-12))
+    max_f64_diff = max(max_f64_diff, check_array_close("eades/srng", [ds["eades_srng"]], [ws["eadesSrng"]], 1e-12))
 
     assert cc["aug_indptr"] == ws["augIndptr"]
     assert cc["aug_indices"] == ws["augIndices"]
@@ -420,12 +457,14 @@ def run_cross_target_degree_shape_and_cose_parity(
     for bname in ("grid", "exact"):
         max_f32_diff = max(max_f32_diff, check_array_close(f"cose/{bname}/coords", cc["cose"][bname]["coords"], ws["cose"][bname]["coords"], 1e-4))
         max_f32_diff = max(max_f32_diff, check_array_close(f"cose/{bname}/bounds", cc["cose"][bname]["bounds"], ws["cose"][bname]["bounds"], 1e-4))
+    max_f32_diff = max(max_f32_diff, check_array_close("cose/seed42_default", cc["cose"]["seed42_default"], ws["cose"]["seed42_default"], 1e-4))
 
     max_f32_diff = max(max_f32_diff, check_array_close("fcose/draft/coords", cc["fcose"]["draft_coords"], ws["fcose"]["draft_coords"], 5e-4))
     max_f32_diff = max(max_f32_diff, check_array_close("fcose/draft/bounds", cc["fcose"]["draft_bounds"], ws["fcose"]["draft_bounds"], 5e-4))
     for ftag in ("default_spec", "proof_spec", "default_inc"):
         max_f32_diff = max(max_f32_diff, check_array_close(f"fcose/{ftag}/coords", cc["fcose"][ftag]["coords"], ws["fcose"][ftag]["coords"], 5e-4))
         max_f32_diff = max(max_f32_diff, check_array_close(f"fcose/{ftag}/bounds", cc["fcose"][ftag]["bounds"], ws["fcose"][ftag]["bounds"], 5e-4))
+    max_f32_diff = max(max_f32_diff, check_array_close("fcose/seed42_default", cc["fcose"]["seed42_default"], ws["fcose"]["seed42_default"], 5e-4))
 
     assert math.isfinite(max_f32_diff) and math.isfinite(max_f64_diff)
     return [{

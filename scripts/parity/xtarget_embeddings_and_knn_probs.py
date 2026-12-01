@@ -43,6 +43,11 @@ def run_cross_target_embeddings_knn_probs_parity(
     capped_knn_py = capped_res_py.knn
     capped_k2_py = capped_res_py.k2_deg
     assert capped_k2_py is not None
+    capped_pairs_rw_py = eg.extract_sparse_1hop_2hop_pairs(
+        g16, max_2hop_per_node=4, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, seed=42
+    )
+    assert len(capped_pairs_rw_py.u1()) * 2 + len(capped_pairs_rw_py.u2()) * 2 == capped_knn_py.nnz
+    assert capped_res_py.stats["n_truncated_2hop"] > 0
     row_probs_py = eg.graph_row_normalized_probabilities(g16)
     row_probs12_py = eg.graph_12hop_row_normalized_probabilities(g16, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, seed=42)
     row_probs12_rw_py = eg.graph_12hop_row_normalized_probabilities(
@@ -54,6 +59,39 @@ def run_cross_target_embeddings_knn_probs_parity(
     sym_probs_py = eg.symmetrize_row_normalized(3, [0, 1, 2, 3], [1, 2, 0], [1.0, 1.0, 1.0])
     prio_py = eg.build_gumap_12hop_priority_csr(3, [0], [1], [1.0], [0, 1], [2, 2], [2.0, 2.0], tier2_margin=1.1)
     f1_py, f2_py, f3_py, floor_py = eg.apply_relative_distance_floor([1e-6, 1.0], [2.0], [4.0], eps_dist=1e-3, min_ratio=0.1)
+
+    # Omitted-options default parity: graph_12hop_row_normalized_probabilities & apply_relative_distance_floor
+    n_hub = 48
+    edges_hub = [(i, (i + d) % n_hub) for i in range(n_hub) for d in (1, 3, 8, 14, 21)]
+    g_hub = eg.Graph.from_edges(n_hub, edges_hub, directed=False, sanitize=True)
+    hub_probs_def_py = eg.graph_12hop_row_normalized_probabilities(g_hub)
+    hub_probs_exp_py = eg.graph_12hop_row_normalized_probabilities(
+        g_hub,
+        w2=0.5,
+        max_2hop_per_node=32,
+        degree_beta=0.0,
+        mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
+        max_bridge_degree=None,
+        seed=42,
+    )
+    hub_probs_unc_py = eg.graph_12hop_row_normalized_probabilities(g_hub, max_2hop_per_node=None)
+    hub_probs_deg_py = eg.graph_12hop_row_normalized_probabilities(
+        g_hub, max_2hop_per_node=32, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed
+    )
+    assert list(hub_probs_def_py.indptr()) == list(hub_probs_exp_py.indptr())
+    assert list(hub_probs_def_py.indices()) == list(hub_probs_exp_py.indices())
+    assert list(hub_probs_def_py.values()) == list(hub_probs_exp_py.values())
+    assert hub_probs_def_py.nnz < hub_probs_unc_py.nnz
+    assert list(hub_probs_def_py.indices()) != list(hub_probs_deg_py.indices()) or list(hub_probs_def_py.values()) != list(hub_probs_deg_py.values())
+
+    fd1_py, fd2_py, fd3_py, fdef_py = eg.apply_relative_distance_floor([1e-7, 2.0], [2.0], [4.0])
+    fd1_exp, fd2_exp, fd3_exp, fexp_py = eg.apply_relative_distance_floor(
+        [1e-7, 2.0], [2.0], [4.0], eps_dist=1e-6, min_ratio=0.5
+    )
+    assert list(fd1_py) == list(fd1_exp) and list(fd2_py) == list(fd2_exp) and list(fd3_py) == list(fd3_exp)
+    assert abs(fdef_py - fexp_py) < 1e-15 and abs(fdef_py - 0.500000025) < 1e-12
+    fs1_py, fs2_py, fs3_py, fsm_py = eg.apply_relative_distance_floor([1e-8, 1e-6], [1e-6], [1e-6])
+    assert abs(fsm_py - 1e-6) < 1e-15
 
     labels16 = [0] * 8 + [1] * 8
     mrep_py = eg.evaluate_metrics(
@@ -71,6 +109,8 @@ def run_cross_target_embeddings_knn_probs_parity(
 
     spec_payload = {
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
+        "n_hub": n_hub,
+        "hub_edges": [int(v) for edge in edges_hub for v in edge],
         "diff_coords": [float(v) for v in diff_coords_py.ravel()],
         "diff_dim": int(diff_coords_py.shape[1]),
     }
@@ -102,6 +142,30 @@ const d1 = new Float64Array([1e-6, 1.0]);
 const d2 = new Float64Array([2.0]);
 const d3 = new Float64Array([4.0]);
 const floorVal = mod.applyRelativeDistanceFloor(d1, d2, d3, { epsDist: 1e-3, minRatio: 0.1 });
+
+const gHub = mod.Graph.fromEdgeList(spec.n_hub, new Uint32Array(spec.hub_edges));
+const hubProbsDef = mod.graph12hopRowNormalizedProbabilities(gHub);
+const hubProbsExp = mod.graph12hopRowNormalizedProbabilitiesWithOptions(gHub, {
+  w2: 0.5, max2hopPerNode: 32, degreeBeta: 0.0, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, seed: 42,
+});
+assert.deepEqual(Array.from(hubProbsDef.indptr()), Array.from(hubProbsExp.indptr()));
+assert.deepEqual(Array.from(hubProbsDef.indices()), Array.from(hubProbsExp.indices()));
+assert.deepEqual(Array.from(hubProbsDef.values()), Array.from(hubProbsExp.values()));
+
+const fd1 = new Float64Array([1e-7, 2.0]);
+const fd2 = new Float64Array([2.0]);
+const fd3 = new Float64Array([4.0]);
+const floorDefVal = mod.applyRelativeDistanceFloor(fd1, fd2, fd3);
+const fd1Exp = new Float64Array([1e-7, 2.0]);
+const fd2Exp = new Float64Array([2.0]);
+const fd3Exp = new Float64Array([4.0]);
+const floorDefExpVal = mod.applyRelativeDistanceFloor(fd1Exp, fd2Exp, fd3Exp, { epsDist: 1e-6, minRatio: 0.5 });
+assert.equal(floorDefVal, floorDefExpVal);
+assert.deepEqual(Array.from(fd1), Array.from(fd1Exp));
+const fs1 = new Float64Array([1e-8, 1e-6]);
+const fs2 = new Float64Array([1e-6]);
+const fs3 = new Float64Array([1e-6]);
+const floorSmVal = mod.applyRelativeDistanceFloor(fs1, fs2, fs3);
 const labels16 = new Uint32Array([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
 const mrep = mod.evaluateMetrics(g16, cmds, [mod.MetricTarget.LayoutDegeneracy, mod.MetricTarget.ClusterAreaFaithfulness], { labels: labels16 });
 const mrepRec = mrep.toRecord();
@@ -118,12 +182,15 @@ const out = {
   diff: { tUsed: diffEmb.tUsed, lams: Array.from(diffEmb.lambdas()), coords: Array.from(diffEmb.coords()) },
   repCoords: Array.from(repNd.copyCoords()),
   rerank: { indptr: Array.from(rerank.indptr()), indices: Array.from(rerank.indices()), dists: Array.from(rerank.distances()) },
-  cappedKnn: { k2Deg: Array.from(cappedKnn.k2Deg()), indptr: Array.from(cappedKnn.knn().indptr()), indices: Array.from(cappedKnn.knn().indices()), dists: Array.from(cappedKnn.knn().distances()) },
+  cappedKnn: { k2Deg: Array.from(cappedKnn.k2Deg()), nTruncated2hop: cappedKnn.nTruncated2hop, indptr: Array.from(cappedKnn.knn().indptr()), indices: Array.from(cappedKnn.knn().indices()), dists: Array.from(cappedKnn.knn().distances()) },
   rowProbs: { indptr: Array.from(rowProbs.indptr()), indices: Array.from(rowProbs.indices()), values: Array.from(rowProbs.values()) },
   rowProbs12: { indptr: Array.from(rowProbs12.indptr()), indices: Array.from(rowProbs12.indices()), values: Array.from(rowProbs12.values()) },
   symProbs: { indptr: Array.from(symProbs.indptr()), indices: Array.from(symProbs.indices()), values: Array.from(symProbs.values()) },
   prio: { indptr: Array.from(prio.indptr()), indices: Array.from(prio.indices()), dists: Array.from(prio.distances()) },
   floor: { d1: Array.from(d1), d2: Array.from(d2), d3: Array.from(d3), val: floorVal },
+  hubProbsDef: { indptr: Array.from(hubProbsDef.indptr()), indices: Array.from(hubProbsDef.indices()), values: Array.from(hubProbsDef.values()) },
+  floorDef: { d1: Array.from(fd1), d2: Array.from(fd2), d3: Array.from(fd3), val: floorDefVal },
+  floorSm: { d1: Array.from(fs1), d2: Array.from(fs2), d3: Array.from(fs3), val: floorSmVal },
   mrep: {
     degScalar: mrep.layoutDegeneracy,
     degDetail: degDetHandle.toRecord(),
@@ -134,7 +201,7 @@ const out = {
   },
 };
 
-carHandle.free?.(); degDetHandle.free?.(); mrep.free?.(); rowProbs12Rw.free?.();
+carHandle.free?.(); degDetHandle.free?.(); mrep.free?.(); hubProbsExp.free?.(); hubProbsDef.free?.(); gHub.free?.(); rowProbs12Rw.free?.();
 prio.free?.(); symProbs.free?.(); rowProbs12.free?.(); rowProbs.free?.();
 cappedKnn.free?.(); rerank.free?.(); repNd.free?.(); diffEmb.free?.(); resEmb.free?.();
 rd.free?.(); rob.free?.(); cmds.free?.(); g16.free?.();
@@ -178,6 +245,7 @@ console.log(JSON.stringify(out));
     assert list(row_probs_py.indices()) == ws["rowProbs"]["indices"]
     check_close("graph_row_normalized_probabilities", row_probs_py.values(), ws["rowProbs"]["values"], 1e-12, is_f32=False)
     assert list(capped_k2_py) == ws["cappedKnn"]["k2Deg"]
+    assert capped_res_py.stats["n_truncated_2hop"] == ws["cappedKnn"]["nTruncated2hop"]
     assert list(capped_knn_py.indptr()) == ws["cappedKnn"]["indptr"]
     assert list(capped_knn_py.indices()) == ws["cappedKnn"]["indices"]
     check_close("build_capped_12hop_knn", capped_knn_py.distances(), ws["cappedKnn"]["dists"], 1e-12, is_f32=False)
@@ -194,6 +262,17 @@ console.log(JSON.stringify(out));
     check_close("apply_relative_distance_floor/d2", f2_py, ws["floor"]["d2"], 1e-12, is_f32=False)
     check_close("apply_relative_distance_floor/d3", f3_py, ws["floor"]["d3"], 1e-12, is_f32=False)
     check_close("apply_relative_distance_floor/val", [floor_py], [ws["floor"]["val"]], 1e-12, is_f32=False)
+    assert list(hub_probs_def_py.indptr()) == ws["hubProbsDef"]["indptr"]
+    assert list(hub_probs_def_py.indices()) == ws["hubProbsDef"]["indices"]
+    check_close("graph_12hop_row_normalized_probabilities/default_hub", hub_probs_def_py.values(), ws["hubProbsDef"]["values"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/def_d1", fd1_py, ws["floorDef"]["d1"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/def_d2", fd2_py, ws["floorDef"]["d2"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/def_d3", fd3_py, ws["floorDef"]["d3"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/def_val", [fdef_py], [ws["floorDef"]["val"]], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/sm_d1", fs1_py, ws["floorSm"]["d1"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/sm_d2", fs2_py, ws["floorSm"]["d2"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/sm_d3", fs3_py, ws["floorSm"]["d3"], 1e-12, is_f32=False)
+    check_close("apply_relative_distance_floor/sm_val", [fsm_py], [ws["floorSm"]["val"]], 1e-12, is_f32=False)
 
     mr_ws = ws["mrep"]
     check_close("MetricReport.layout_degeneracy_detail/scalar", [mrep_py.layout_degeneracy], [mr_ws["degScalar"]], 1e-12, is_f32=False)

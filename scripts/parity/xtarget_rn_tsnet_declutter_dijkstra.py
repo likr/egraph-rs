@@ -28,7 +28,7 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
 
     t0 = time.perf_counter()
 
-    # 1. TsNet Auto (N <= 256 -> exact vs N > 256 -> linear_fft), stages, two_step_random_walk + max_bridge_degree
+    # 1. TsNet Auto (N <= 256 -> exact vs N > 256 -> linear_fft), stages, TwoStepRandomWalk + max_bridge_degree
     g16_edges = make_grid_edges(4, 4)
     g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
     g260_edges = make_grid_edges(13, 20)
@@ -124,9 +124,9 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     sv_rn_p.run(l_rn_p)
     assert sv_rn_p.current_effective_lr == 0.0
 
-    sv_rn_ovr = eg.TsNetSolver.rn_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), lr_warmup_steps=4, max_step_norm=0.5, rn_w2=0.35, rn_max_2hop=8, seed=42, dtype=eg.Dtype.Float32)
+    sv_rn_ovr = eg.TsNetSolver.rn_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), lr_warmup_steps=4, max_step_norm=0.5, w2=0.35, max_2hop_per_node=8, seed=42, dtype=eg.Dtype.Float32)
     l_rn_ovr = eg.Layout2d.from_coords(init16_f32); sv_rn_ovr.run(l_rn_ovr)
-    sv_rn_unc = eg.TsNetSolver.rn_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), rn_max_2hop=None, seed=42, dtype=eg.Dtype.Float32)
+    sv_rn_unc = eg.TsNetSolver.rn_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), max_2hop_per_node=None, seed=42, dtype=eg.Dtype.Float32)
     l_rn_unc = eg.Layout2d.from_coords(init16_f32); sv_rn_unc.run(l_rn_unc)
     sv_gts_p = eg.TsNetSolver.graph_tsne(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=eg.Dtype.Float32)
     l_gts_p = eg.Layout2d.from_coords(init16_f32); sv_gts_p.run(l_gts_p)
@@ -307,9 +307,9 @@ const lr1 = svRnP.currentEffectiveLr;
 svRnP.run(lRnP);
 assert.equal(svRnP.currentEffectiveLr, 0.0);
 
-const svRnOvr = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], lrWarmupSteps: 4, maxStepNorm: 0.5, rnW2: 0.35, rnMax2hop: 8, seed: 42 });
+const svRnOvr = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], lrWarmupSteps: 4, maxStepNorm: 0.5, w2: 0.35, max2hopPerNode: 8, seed: 42 });
 const lRnOvr = mod.Layout2d.fromCoords(init16); svRnOvr.run(lRnOvr);
-const svRnUnc = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], rnMax2hop: null, seed: 42 });
+const svRnUnc = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], max2hopPerNode: null, seed: 42 });
 const lRnUnc = mod.Layout2d.fromCoords(init16); svRnUnc.run(lRnUnc);
 const svGtsP = mod.TsNetSolver.graphTsne(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], seed: 42 });
 const lGtsP = mod.Layout2d.fromCoords(init16); svGtsP.run(lGtsP);

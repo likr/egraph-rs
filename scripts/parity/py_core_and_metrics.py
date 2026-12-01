@@ -294,8 +294,8 @@ def run_geometry_metrics_spatial_checks(eg: Any) -> list[dict[str, Any]]:
         assert report["crossing_number"] == cr_sweep
         assert abs(report["neighborhood_preservation_1hop"] - np1) < 1e-12
         assert abs(report["neighborhood_preservation_2hop"] - np2) < 1e-12
-        assert abs(report["relative_neighborhood_preservation"] - float(eg.drng_preservation(fg, l64))) < 1e-12
-        assert abs(report["gabriel_graph_preservation"] - float(eg.dgg_preservation(fg, l64))) < 1e-12
+        assert abs(report["relative_neighborhood_preservation"] - float(eg.relative_neighborhood_preservation(fg, l64))) < 1e-12
+        assert abs(report["gabriel_graph_preservation"] - float(eg.gabriel_graph_preservation(fg, l64))) < 1e-12
         assert abs(report["aspect_ratio"] - float(eg.aspect_ratio(l64))) < 1e-12
 
         dt_edges, dt_tris = eg.delaunay_triangulation(l64)
