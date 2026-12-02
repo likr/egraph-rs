@@ -206,26 +206,90 @@ class TestTsNetPresets(unittest.TestCase):
         self.assertEqual(s_m2.current_effective_lr, 0.0)
         self.assertTrue(np.all(np.isfinite(ml.coords())))
 
-        # Verify rn_tsnet defaults w2=0.5, max_2hop_per_node=32 while explicit max_2hop_per_node=None runs uncapped
+        # Verify rn_tsnet defaults w2=0.5, max_2hop_per_node=256, max_step_norm=2.0
+        # and explicit max_2hop_per_node=None runs uncapped.
         rn_sig = inspect.signature(eg.TsNetSolver.rn_tsnet).parameters
         self.assertEqual(rn_sig["w2"].default, 0.5)
-        self.assertEqual(rn_sig["max_2hop_per_node"].default, 32)
-        g_dense2 = eg.Graph.from_edges(
-            48,
-            [(0, i) for i in range(1, 41)] + [(i, i + 1) for i in range(1, 47)],
-            directed=False,
-            sanitize=True,
-        )
-        c_dense2 = _seeded_coords(48, seed=13, scale=1.0)
-        s_rn_cap32 = eg.TsNetSolver.rn_tsnet(g_dense2, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42)
-        s_rn_uncap = eg.TsNetSolver.rn_tsnet(
-            g_dense2, max_2hop_per_node=None, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42
-        )
-        l_cap32 = eg.Layout2d.from_coords(c_dense2)
-        l_uncap = eg.Layout2d.from_coords(c_dense2)
-        s_rn_cap32.run(l_cap32)
-        s_rn_uncap.run(l_uncap)
-        self.assertFalse(np.allclose(l_cap32.coords(copy=True), l_uncap.coords(copy=True)))
+        self.assertEqual(rn_sig["max_2hop_per_node"].default, 256)
+        self.assertEqual(rn_sig["max_step_norm"].default, 2.0)
+        gt_sig = inspect.signature(eg.TsNetSolver.graph_tsne).parameters
+        self.assertEqual(gt_sig["max_step_norm"].default, 2.0)
+
+        hub300_edges = [(0, v) for v in range(1, 301)] + [(v, (v % 300) + 1) for v in range(1, 301)]
+        g_hub300 = eg.Graph.from_edges(301, hub300_edges, directed=False, sanitize=True)
+        c_hub300 = _seeded_coords(301, seed=13, scale=1.0)
+        l_hub_def = eg.Layout2d.from_coords(c_hub300)
+        l_hub_256 = eg.Layout2d.from_coords(c_hub300)
+        l_hub_32 = eg.Layout2d.from_coords(c_hub300)
+        l_hub_uncap = eg.Layout2d.from_coords(c_hub300)
+        eg.TsNetSolver.rn_tsnet(g_hub300, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42).run(l_hub_def)
+        eg.TsNetSolver.rn_tsnet(
+            g_hub300, max_2hop_per_node=256, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42
+        ).run(l_hub_256)
+        eg.TsNetSolver.rn_tsnet(
+            g_hub300, max_2hop_per_node=32, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42
+        ).run(l_hub_32)
+        eg.TsNetSolver.rn_tsnet(
+            g_hub300, max_2hop_per_node=None, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42
+        ).run(l_hub_uncap)
+        np.testing.assert_array_equal(l_hub_def.coords(copy=True), l_hub_256.coords(copy=True))
+        self.assertFalse(np.allclose(l_hub_def.coords(copy=True), l_hub_32.coords(copy=True)))
+        self.assertFalse(np.allclose(l_hub_def.coords(copy=True), l_hub_uncap.coords(copy=True)))
+
+        # Verify max_step_norm=None actually disables step cap on rn_tsnet & graph_tsne
+        g_star200 = eg.Graph.from_edges(200, [(0, v) for v in range(1, 200)], directed=False, sanitize=True)
+        c_star200 = _seeded_coords(200, seed=17, scale=10.0)
+        l_rn_cap = eg.Layout2d.from_coords(c_star200)
+        l_rn_none = eg.Layout2d.from_coords(c_star200)
+        l_rn_ref = eg.Layout2d.from_coords(c_star200)
+        eg.TsNetSolver.rn_tsnet(
+            g_star200, backend=eg.TsNetBackend.Exact, stage_iterations=(30, 2, 2), seed=42
+        ).run(l_rn_cap)
+        eg.TsNetSolver.rn_tsnet(
+            g_star200,
+            backend=eg.TsNetBackend.Exact,
+            max_step_norm=None,
+            stage_iterations=(30, 2, 2),
+            seed=42,
+        ).run(l_rn_none)
+        eg.TsNetSolver.from_graph_row_normalized(
+            g_star200,
+            w2=0.5,
+            max_2hop_per_node=256,
+            backend=eg.TsNetBackend.Exact,
+            lr_warmup_steps=25,
+            max_step_norm=None,
+            stage_iterations=(30, 2, 2),
+            seed=42,
+        ).run(l_rn_ref)
+        np.testing.assert_array_equal(l_rn_none.coords(copy=True), l_rn_ref.coords(copy=True))
+        self.assertFalse(np.allclose(l_rn_none.coords(copy=True), l_rn_cap.coords(copy=True)))
+
+        l_gt_cap = eg.Layout2d.from_coords(c_star200)
+        l_gt_none = eg.Layout2d.from_coords(c_star200)
+        l_gt_ref = eg.Layout2d.from_coords(c_star200)
+        eg.TsNetSolver.graph_tsne(
+            g_star200, backend=eg.TsNetBackend.Exact, stage_iterations=(30, 2, 2), seed=42
+        ).run(l_gt_cap)
+        eg.TsNetSolver.graph_tsne(
+            g_star200,
+            backend=eg.TsNetBackend.Exact,
+            max_step_norm=None,
+            stage_iterations=(30, 2, 2),
+            seed=42,
+        ).run(l_gt_none)
+        eg.TsNetSolver.from_graph_row_normalized(
+            g_star200,
+            w2=0.0,
+            max_2hop_per_node=0,
+            backend=eg.TsNetBackend.Exact,
+            lr_warmup_steps=25,
+            max_step_norm=None,
+            stage_iterations=(30, 2, 2),
+            seed=42,
+        ).run(l_gt_ref)
+        np.testing.assert_array_equal(l_gt_none.coords(copy=True), l_gt_ref.coords(copy=True))
+        self.assertFalse(np.allclose(l_gt_none.coords(copy=True), l_gt_cap.coords(copy=True)))
 
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.rn_tsnet(g, w2=-0.1))
         self.assert_no_panic_raises((ValueError,), lambda: eg.TsNetSolver.rn_tsnet(g, max_step_norm=0.0))

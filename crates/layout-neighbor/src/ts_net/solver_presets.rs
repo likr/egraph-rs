@@ -11,7 +11,7 @@ where
     B: TsNetRepulsion<L> + Default,
 {
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the canonical `RN-tsNET`
-    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(32)`,
+    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(256)`,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`]) and `B::default()`.
     #[inline]
     pub fn rn_tsnet<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
@@ -53,14 +53,14 @@ where
     B: TsNetRepulsion<L>,
 {
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the canonical `RN-tsNET`
-    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(32)`,
+    /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(256)`,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`]) and an explicit repulsion `backend`.
     pub fn rn_tsnet_with_backend<W>(
         graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
-        Self::rn_tsnet_with_options_and_backend(graph, 0.5, Some(32), config, backend)
+        Self::rn_tsnet_with_options_and_backend(graph, 0.5, Some(256), config, backend)
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`

@@ -142,6 +142,33 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     assert sv_lts_ex.stage_index == 1
     assert_non_panic_error("py/l_tsnet/bad_si3", lambda: eg.TsNetSolver.l_tsnet(g16, stage_iterations=(4, 4, 4)))
 
+    # 1c. Preset parity on >256 2-hop neighbors (star+ring 301) and max_step_norm=None override
+    hub300_edges = [(0, v) for v in range(1, 301)] + [(v, (v % 300) + 1) for v in range(1, 301)]
+    g_hub300 = eg.Graph.from_edges(301, hub300_edges, directed=False, sanitize=True)
+    init301_f32 = np.array(make_asymmetric_coords(301, scale=0.6), dtype=np.float32)
+    l_hub_def_py = eg.Layout2d.from_coords(init301_f32)
+    l_hub_256_py = eg.Layout2d.from_coords(init301_f32)
+    l_hub_32_py = eg.Layout2d.from_coords(init301_f32)
+    eg.TsNetSolver.rn_tsnet(g_hub300, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_hub_def_py)
+    eg.TsNetSolver.rn_tsnet(g_hub300, max_2hop_per_node=256, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_hub_256_py)
+    eg.TsNetSolver.rn_tsnet(g_hub300, max_2hop_per_node=32, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_hub_32_py)
+    assert np.array_equal(l_hub_def_py.coords(copy=True), l_hub_256_py.coords(copy=True))
+    assert not np.allclose(l_hub_def_py.coords(copy=True), l_hub_32_py.coords(copy=True))
+
+    star200_edges = [(0, v) for v in range(1, 200)]
+    g_star200 = eg.Graph.from_edges(200, star200_edges, directed=False, sanitize=True)
+    init200_f32 = (np.array(make_asymmetric_coords(200, scale=1.0), dtype=np.float32) * 16.0).astype(np.float32)
+    l_rn_nocap_py = eg.Layout2d.from_coords(init200_f32)
+    l_rn_cap_py = eg.Layout2d.from_coords(init200_f32)
+    l_gt_nocap_py = eg.Layout2d.from_coords(init200_f32)
+    l_gt_cap_py = eg.Layout2d.from_coords(init200_f32)
+    eg.TsNetSolver.rn_tsnet(g_star200, backend=eg.TsNetBackend.Exact, max_step_norm=None, stage_iterations=(30, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_rn_nocap_py)
+    eg.TsNetSolver.rn_tsnet(g_star200, backend=eg.TsNetBackend.Exact, stage_iterations=(30, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_rn_cap_py)
+    eg.TsNetSolver.graph_tsne(g_star200, backend=eg.TsNetBackend.Exact, max_step_norm=None, stage_iterations=(30, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_gt_nocap_py)
+    eg.TsNetSolver.graph_tsne(g_star200, backend=eg.TsNetBackend.Exact, stage_iterations=(30, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l_gt_cap_py)
+    assert not np.allclose(l_rn_nocap_py.coords(copy=True), l_rn_cap_py.coords(copy=True))
+    assert not np.allclose(l_gt_nocap_py.coords(copy=True), l_gt_cap_py.coords(copy=True))
+
     # 2. TwinDeclutterer / declutter_twins_2d (f32/f64 + degenerate cases)
     twin_coords_f32 = np.array(
         [[0.0, 0.0], [0.0, 0.0], [1e-7, -1e-7], [1.0, 0.0], [2.0, 1.0], [0.0, 2.0]],
@@ -222,6 +249,10 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
         "twin_coords": [float(v) for v in twin_coords_f32.ravel()],
         "w6_edges": [int(v) for e in w6_edges for v in e],
         "w6_weights": w6_weights,
+        "hub300_edges": [int(v) for e in hub300_edges for v in e],
+        "init301": [float(v) for v in init301_f32.ravel()],
+        "star200_edges": [int(v) for e in star200_edges for v in e],
+        "init200": [float(v) for v in init200_f32.ravel()],
     }
 
     node_body = """
@@ -325,6 +356,32 @@ const lLtsEx = mod.Layout2d.fromCoords(init16); svLtsEx.run(lLtsEx);
 assert.equal(svLtsEx.stageIndex, 1);
 assertNonPanicError('wasm/l_tsnet/bad_si3', () => mod.TsNetSolver.lTsnet(g16, { stageIterations: [4, 4, 4] }));
 
+const gHub300 = mod.Graph.fromEdgeList(301, new Uint32Array(spec.hub300_edges));
+const init301 = new Float32Array(spec.init301);
+const lHubDef = mod.Layout2d.fromCoords(init301);
+const lHub256 = mod.Layout2d.fromCoords(init301);
+const lHub32 = mod.Layout2d.fromCoords(init301);
+const svHubDef = mod.TsNetSolver.rnTsnet(gHub300, { backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 });
+const svHub256 = mod.TsNetSolver.rnTsnet(gHub300, { backend: mod.TsNetBackend.Exact, max2hopPerNode: 256, stageIterations: [2, 2, 2], seed: 42 });
+const svHub32 = mod.TsNetSolver.rnTsnet(gHub300, { backend: mod.TsNetBackend.Exact, max2hopPerNode: 32, stageIterations: [2, 2, 2], seed: 42 });
+svHubDef.run(lHubDef); svHub256.run(lHub256); svHub32.run(lHub32);
+assert.deepEqual(Array.from(lHubDef.coordsView()), Array.from(lHub256.coordsView()));
+assert.notDeepEqual(Array.from(lHubDef.coordsView()), Array.from(lHub32.coordsView()));
+
+const gStar200 = mod.Graph.fromEdgeList(200, new Uint32Array(spec.star200_edges));
+const init200 = new Float32Array(spec.init200);
+const lRnNocap = mod.Layout2d.fromCoords(init200);
+const lRnCap = mod.Layout2d.fromCoords(init200);
+const lGtNocap = mod.Layout2d.fromCoords(init200);
+const lGtCap = mod.Layout2d.fromCoords(init200);
+const svRnNocap = mod.TsNetSolver.rnTsnet(gStar200, { backend: mod.TsNetBackend.Exact, maxStepNorm: null, stageIterations: [30, 2, 2], seed: 42 });
+const svRnCap = mod.TsNetSolver.rnTsnet(gStar200, { backend: mod.TsNetBackend.Exact, stageIterations: [30, 2, 2], seed: 42 });
+const svGtNocap = mod.TsNetSolver.graphTsne(gStar200, { backend: mod.TsNetBackend.Exact, maxStepNorm: null, stageIterations: [30, 2, 2], seed: 42 });
+const svGtCap = mod.TsNetSolver.graphTsne(gStar200, { backend: mod.TsNetBackend.Exact, stageIterations: [30, 2, 2], seed: 42 });
+svRnNocap.run(lRnNocap); svRnCap.run(lRnCap); svGtNocap.run(lGtNocap); svGtCap.run(lGtCap);
+assert.notDeepEqual(Array.from(lRnNocap.coordsView()), Array.from(lRnCap.coordsView()));
+assert.notDeepEqual(Array.from(lGtNocap.coordsView()), Array.from(lGtCap.coordsView()));
+
 const twinC = new Float32Array(spec.twin_coords);
 const tdR = new mod.TwinDeclutterer({ iterations: 4 });
 const tdS = new mod.TwinDeclutterer({ iterations: 4 });
@@ -394,6 +451,11 @@ const out = {
     rnUncCoords: Array.from(lRnUnc.coordsView()), gtsCoords: Array.from(lGtsP.coordsView()),
     ltsCoords: Array.from(lLtsP.coordsView()), ltsS2Coords: Array.from(lLtsS2.coordsView()),
     ltsExCoords: Array.from(lLtsEx.coordsView()),
+    hubDefCoords: Array.from(lHubDef.coordsView()),
+    rnNocapCoords: Array.from(lRnNocap.coordsView()),
+    rnCapCoords: Array.from(lRnCap.coordsView()),
+    gtNocapCoords: Array.from(lGtNocap.coordsView()),
+    gtCapCoords: Array.from(lGtCap.coordsView()),
   },
   pairsRwLen: pairsRw.num1hop + pairsRw.num2hop,
   tdCoords: Array.from(lTdR.coordsView()), tdClusters: tdR.lastClusterCount, tdMoved: tdR.lastMovedCount, passesFn, degOut,
@@ -414,6 +476,8 @@ lTdFn.free?.(); lTdS.free?.(); lTdR.free?.(); tdS.free?.(); tdR.free?.();
 lRnRw.free?.(); tsRnRw.free?.(); lGmLr.free?.(); lGmDog.free?.(); lGmNew.free?.(); gmNew.free?.(); lSgdNew.free?.(); sgdNew.free?.(); pairsRw.free?.(); lSt.free?.(); tsSt.free?.();
 probsCsr.free?.(); probsRw.free?.(); lBg.free?.(); tsBg.free?.(); lSm.free?.(); tsSm.free?.();
 lRnP.free?.(); svRnP.free?.(); lRnOvr.free?.(); svRnOvr.free?.(); lRnUnc.free?.(); svRnUnc.free?.(); lGtsP.free?.(); svGtsP.free?.(); lLtsP.free?.(); svLtsP.free?.(); lLtsS2.free?.(); svLtsS2.free?.(); lLtsEx.free?.(); svLtsEx.free?.();
+lHubDef.free?.(); svHubDef.free?.(); lHub256.free?.(); svHub256.free?.(); lHub32.free?.(); svHub32.free?.(); gHub300.free?.();
+lRnNocap.free?.(); svRnNocap.free?.(); lRnCap.free?.(); svRnCap.free?.(); lGtNocap.free?.(); svGtNocap.free?.(); lGtCap.free?.(); svGtCap.free?.(); gStar200.free?.();
 g260.free?.(); g16.free?.();
 console.log(JSON.stringify(out));
 """
@@ -439,6 +503,11 @@ console.log(JSON.stringify(out));
         ("rn_tsnet_unc", l_rn_unc, "rnUncCoords"), ("graph_tsne", l_gts_p, "gtsCoords"),
         ("l_tsnet", l_lts_p, "ltsCoords"), ("l_tsnet_s2", l_lts_s2, "ltsS2Coords"),
         ("l_tsnet_ex", l_lts_ex, "ltsExCoords"),
+        ("rn_tsnet_hub300_def", l_hub_def_py, "hubDefCoords"),
+        ("rn_tsnet_max_step_norm_none", l_rn_nocap_py, "rnNocapCoords"),
+        ("rn_tsnet_max_step_norm_def", l_rn_cap_py, "rnCapCoords"),
+        ("graph_tsne_max_step_norm_none", l_gt_nocap_py, "gtNocapCoords"),
+        ("graph_tsne_max_step_norm_def", l_gt_cap_py, "gtCapCoords"),
     ):
         max_f32_diff = max(max_f32_diff, check_array_close(f"tsnet/presets/{pname}", py_lay.coords(copy=True).ravel(), pr_ws[ws_k], 1e-4))
     assert len(pairs_rw.u1()) + len(pairs_rw.u2()) == ws["pairsRwLen"]

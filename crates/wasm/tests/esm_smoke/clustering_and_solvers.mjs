@@ -250,6 +250,32 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   rnUncapped.free();
   rnUncLayout.free();
 
+  // Verify rnTsnet defaults to max2hopPerNode=256 on >256-neighbor hub300 graph
+  const hub300Edges = [];
+  for (let v = 1; v <= 300; v++) {
+    hub300Edges.push(0, v, v, v === 300 ? 1 : v + 1);
+  }
+  const hub300 = eg.Graph.fromEdgeList(301, new Uint32Array(hub300Edges), null, { directed: false, sanitize: true });
+  const hub300Init = makeCircleCoords(301, 1.0);
+  const runHub = (capOpt) => {
+    const opts = { backend: eg.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42, ...capOpt };
+    const s = TsNetSolver.rnTsnet(hub300, opts);
+    const l = eg.Layout2d.fromCoords(hub300Init);
+    assert.equal(s.run(l), eg.SolverStatus.Completed);
+    const out = Array.from(l.coordsView());
+    l.free();
+    s.free();
+    return out;
+  };
+  const hDef = runHub({});
+  const h256 = runHub({ max2hopPerNode: 256 });
+  const h32 = runHub({ max2hopPerNode: 32 });
+  const hNull = runHub({ max2hopPerNode: null });
+  assert.deepEqual(hDef, h256);
+  assert.notDeepEqual(hDef, h32);
+  assert.notDeepEqual(hDef, hNull);
+  hub300.free();
+
   const graphTsnePreset = TsNetSolver.graphTsne(grid, {
     backend: eg.TsNetBackend.Exact,
     stageIterations: [2, 2, 2],

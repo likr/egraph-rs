@@ -486,8 +486,8 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     let s_rn_explicit = SExact::rn_tsnet_with_options(
         &grid,
         0.5,
-        Some(32),
-        TsNetConfig::rn_tsnet().with_stages(st),
+        Some(256),
+        TsNetConfig::rn_tsnet().with_stages(st.clone()),
     )
     .unwrap();
     assert_eq!(
@@ -499,4 +499,39 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
             SExact::rn_tsnet_with_options(&grid, bad_w2, None, TsNetConfig::rn_tsnet()).is_err()
         );
     }
+
+    // Star+ring with 301 nodes (every ring node has 297 2-hop neighbors via center 0, >256)
+    // verifies rn_tsnet defaults to max_2hop_per_node=Some(256) rather than Some(32) or None.
+    let mut hub300_edges = Vec::new();
+    for v in 1..=300u32 {
+        hub300_edges.push((0, v));
+        let next = if v == 300 { 1 } else { v + 1 };
+        hub300_edges.push((v, next));
+    }
+    let hub300 = Graph::<()>::from_unweighted_edges(301, &hub300_edges, false, true).unwrap();
+    let s_hub_def =
+        SExact::rn_tsnet(&hub300, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
+    let s_hub_256 = SExact::rn_tsnet_with_options(
+        &hub300,
+        0.5,
+        Some(256),
+        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+    )
+    .unwrap();
+    let s_hub_32 = SExact::rn_tsnet_with_options(
+        &hub300,
+        0.5,
+        Some(32),
+        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+    )
+    .unwrap();
+    let s_hub_uncap =
+        SExact::rn_tsnet_with_options(&hub300, 0.5, None, TsNetConfig::rn_tsnet().with_stages(st))
+            .unwrap();
+    assert_eq!(s_hub_def.probabilities_csr(), s_hub_256.probabilities_csr());
+    assert_ne!(s_hub_def.probabilities_csr(), s_hub_32.probabilities_csr());
+    assert_ne!(
+        s_hub_def.probabilities_csr(),
+        s_hub_uncap.probabilities_csr()
+    );
 }

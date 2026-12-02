@@ -36,7 +36,7 @@ macro_rules! tsnet_preset_opts {
             max_grid_dim: $maxg.0,
             min_lambda_sum: $mls.map(|v| v.0),
             lr_warmup_steps: $lws.map(|v| v.0),
-            max_step_norm: $msn.map(|v| v.0),
+            max_step_norm: Some($msn.map(|v| v.0)),
             backend_opts: $bo,
             seed: $seed.0,
         }

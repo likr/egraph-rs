@@ -59,7 +59,7 @@ macro_rules! tsnet_stage_opts {
             max_grid_dim: $maxg.0,
             min_lambda_sum: Some($mls.0),
             lr_warmup_steps: $lws.map(|v| v.0),
-            max_step_norm: $msn.map(|v| v.0),
+            max_step_norm: Some($msn.map(|v| v.0)),
             backend_opts: $bo,
             seed: $seed.0,
         }
@@ -330,7 +330,7 @@ pub(super) fn build_from_probabilities_with_stages(
         max_grid_dim: max_grid_dim.0,
         min_lambda_sum: Some(min_lambda_sum.0),
         lr_warmup_steps: lr_warmup_steps.map(|v| v.0),
-        max_step_norm: max_step_norm.map(|v| v.0),
+        max_step_norm: Some(max_step_norm.map(|v| v.0)),
         backend_opts,
         seed: seed.0,
     };

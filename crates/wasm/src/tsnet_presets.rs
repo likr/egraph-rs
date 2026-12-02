@@ -25,7 +25,7 @@ impl JsTsNetSolver {
         let (cfg, _, backend) =
             parse_tsnet_options_with_base(options, "TsNetSolver.rnTsnet", TsNetConfig::rn_tsnet())?;
         let mut w2 = 0.5_f64;
-        let mut max_2hop = Some(32_usize);
+        let mut max_2hop = Some(256_usize);
         if check_options_arg(options, "TsNetSolver.rnTsnet")? {
             w2 = opt_f64_prop(options, "w2", w2)?;
             max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;

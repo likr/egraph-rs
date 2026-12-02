@@ -353,7 +353,7 @@ class TsNetSolver:
         target: TargetKind | None = None,
         backend: TsNetBackend | None = None,
         w2: float = 0.5,
-        max_2hop_per_node: int | None = 32,
+        max_2hop_per_node: int | None = 256,
         stage_iterations: Sequence[int] | None = None,
         exaggeration: float | None = None,
         lambda_c_stage1: float | None = None,
@@ -377,7 +377,7 @@ class TsNetSolver:
         quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None,
-        max_step_norm: float | None = None,
+        max_step_norm: float | None = 2.0,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -410,7 +410,7 @@ class TsNetSolver:
         quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None,
-        max_step_norm: float | None = None,
+        max_step_norm: float | None = 2.0,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...

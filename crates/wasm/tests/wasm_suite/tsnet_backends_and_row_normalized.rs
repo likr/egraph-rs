@@ -313,6 +313,69 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert_eq!(gt_s.run_2d(&mut l_gt).unwrap(), SolverStatus::Completed);
     assert!(l_gt.is_all_finite());
 
+    // Verify rnTsnet defaults to max2hopPerNode = 256 (matching 256, differing from 32 and null)
+    let mut hub300_edges = Vec::new();
+    for v in 1..=300u32 {
+        hub300_edges.push(0);
+        hub300_edges.push(v);
+        hub300_edges.push(v);
+        hub300_edges.push(if v == 300 { 1 } else { v + 1 });
+    }
+    let hub300 =
+        JsGraph::from_edge_list(301.0, &hub300_edges, None, &JsValue::UNDEFINED, None).unwrap();
+    let si2 = js_sys::Array::of3(&2.0.into(), &2.0.into(), &2.0.into());
+    let mut s_hub_def = JsTsNetSolver::rn_tsnet(
+        &hub300,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("stageIterations", si2.clone().into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .unwrap();
+    let mut s_hub_256 = JsTsNetSolver::rn_tsnet(
+        &hub300,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("max2hopPerNode", JsValue::from_f64(256.0)),
+            ("stageIterations", si2.clone().into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .unwrap();
+    let mut s_hub_32 = JsTsNetSolver::rn_tsnet(
+        &hub300,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("max2hopPerNode", JsValue::from_f64(32.0)),
+            ("stageIterations", si2.clone().into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .unwrap();
+    let mut s_hub_unc = JsTsNetSolver::rn_tsnet(
+        &hub300,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("max2hopPerNode", JsValue::NULL),
+            ("stageIterations", si2.into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .unwrap();
+    let hub_init = make_circle_layout(301, 1.0);
+    let mut l_hdef = hub_init.clone();
+    let mut l_h256 = hub_init.clone();
+    let mut l_h32 = hub_init.clone();
+    let mut l_hunc = hub_init;
+    s_hub_def.run_2d(&mut l_hdef).unwrap();
+    s_hub_256.run_2d(&mut l_h256).unwrap();
+    s_hub_32.run_2d(&mut l_h32).unwrap();
+    s_hub_unc.run_2d(&mut l_hunc).unwrap();
+    assert_layouts_bit_exact(&l_hdef, &l_h256);
+    assert_ne!(l_hdef.inner().as_slice(), l_h32.inner().as_slice());
+    assert_ne!(l_hdef.inner().as_slice(), l_hunc.inner().as_slice());
+
     // lTsnet preserves 2-stage [500, 500] and learningRate = 200.0 when options only set backend
     let l_s = JsTsNetSolver::l_tsnet(
         &ring110,
