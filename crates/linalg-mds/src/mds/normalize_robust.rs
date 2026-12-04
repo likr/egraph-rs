@@ -7,7 +7,7 @@ use super::normalize::{
 };
 
 #[inline]
-fn median_of_slice(buf: &mut [f64]) -> f64 {
+pub(super) fn median_of_slice(buf: &mut [f64]) -> f64 {
     let len = buf.len();
     debug_assert!(len > 0);
     if len % 2 == 1 {
@@ -20,7 +20,7 @@ fn median_of_slice(buf: &mut [f64]) -> f64 {
 }
 
 #[inline]
-fn quantile_of_slice(buf: &mut [f64], q: f64) -> f64 {
+pub(super) fn quantile_of_slice(buf: &mut [f64], q: f64) -> f64 {
     let len = buf.len();
     debug_assert!(len >= 2);
     let pos = q * ((len - 1) as f64);

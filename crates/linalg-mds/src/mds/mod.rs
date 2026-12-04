@@ -6,6 +6,7 @@ mod classical;
 mod hde;
 mod hde_pca;
 mod normalize;
+mod normalize_per_axis;
 mod normalize_robust;
 mod pivot;
 mod pivot_config;
@@ -18,6 +19,9 @@ mod storage;
 pub use classical::{ClassicalMds, ClassicalMdsConfig};
 pub use hde::{Hde, HdeConfig};
 pub use normalize::{normalize_euclidean_layout, normalize_layout_2d};
+pub use normalize_per_axis::{
+    per_axis_robust_normalize_euclidean_layout, per_axis_robust_normalize_layout_2d,
+};
 pub use normalize_robust::{robust_normalize_euclidean_layout, robust_normalize_layout_2d};
 pub use pivot::{PivotMds, PivotMdsConfig};
 pub use pivot_kernel::PivotMdsReport;
@@ -34,6 +38,8 @@ mod tests_hde_oracle;
 mod tests_hde_scale;
 #[cfg(test)]
 mod tests_mds;
+#[cfg(test)]
+mod tests_per_axis_normalize;
 #[cfg(test)]
 mod tests_pivot_config;
 #[cfg(test)]
