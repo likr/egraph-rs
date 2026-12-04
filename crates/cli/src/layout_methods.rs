@@ -6,16 +6,17 @@ use egraph::core::{
 use egraph::layout::{
     BackboneConfig, BackboneSolver, DefaultForceBackend, DefaultFrBackend, DefaultMaxentBackend,
     DefaultStressStrategy, DefaultTFdpBackend, DefaultTsNetBackend, DrGraphConfig, DrGraphSolver,
-    ForceAtlas2Config, ForceAtlas2Solver, ForceRepulsion, FrRepulsion, FruchtermanReingoldConfig,
-    FruchtermanReingoldSolver, GemConfig, GemSolver, GraphCneConfig, GraphCneSolver, GripConfig,
-    GripSolver, GroupInABoxConfig, GroupInABoxSolver, GuMapConfig, GuMapSolver, GuMapTarget,
-    IbUmapConfig, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver, LargeVisConfig,
-    LargeVisSolver, LinLogConfig, LinLogRepulsionBackend, LinLogSolver, MaxentRepulsion,
-    MaxentStressConfig, MaxentStressSolver, OrtmannSparseStressConfig, PacmapGraphConfig,
-    PacmapGraphSolver, SelConfig, SelLayoutSolver, SfcConfig, SfcLayout, SgdScheduleConfig,
-    SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig, StressMajorizationConfig,
-    StressMajorizationSolver, StressMajorizationStrategy, TFdpConfig, TFdpRepulsion, TFdpSolver,
-    TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
+    EntropyKernel, ForceAtlas2Config, ForceAtlas2Solver, ForceRepulsion, FrRepulsion,
+    FruchtermanReingoldConfig, FruchtermanReingoldSolver, GemConfig, GemSolver, GraphCneConfig,
+    GraphCneSolver, GripConfig, GripSolver, GroupInABoxConfig, GroupInABoxSolver, GuMapConfig,
+    GuMapSolver, GuMapTarget, IbUmapConfig, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver,
+    LargeVisConfig, LargeVisSolver, LinLogConfig, LinLogRepulsionBackend, LinLogSolver,
+    MaxentRepulsion, MaxentStressConfig, MaxentStressSolver, OrtmannSparseStressConfig,
+    PacmapGraphConfig, PacmapGraphSolver, SelConfig, SelLayoutSolver, SfcConfig, SfcLayout,
+    SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig,
+    StressMajorizationConfig, StressMajorizationSolver, StressMajorizationStrategy, TFdpConfig,
+    TFdpRepulsion, TFdpSolver, TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig,
+    YifanHuRepulsion, YifanHuSolver,
 };
 use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
 use egraph::neighborhood::DogVaradhanConfig;
@@ -70,21 +71,33 @@ pub fn is_tsnet_method(method: LayoutMethod) -> bool {
         method,
         LayoutMethod::TsnetPure2hop
             | LayoutMethod::RnTsnet
+            | LayoutMethod::RnTsnetFast
             | LayoutMethod::GraphTsne
             | LayoutMethod::LTsnet
     )
 }
 
-fn apply_tsnet_overrides(
-    mut cfg: TsNetConfig,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
-) -> CliResult<TsNetConfig> {
-    if let Some(steps) = lr_warmup_steps {
+/// Optional CLI overrides applied to tsNET solver configurations.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TsNetCliOptions {
+    pub lr_warmup_steps: Option<usize>,
+    pub max_step_norm: Option<f64>,
+    pub entropy_kernel: Option<EntropyKernel>,
+    pub adaptive_gains: Option<bool>,
+}
+
+fn apply_tsnet_overrides(mut cfg: TsNetConfig, opts: TsNetCliOptions) -> CliResult<TsNetConfig> {
+    if let Some(steps) = opts.lr_warmup_steps {
         cfg = cfg.with_lr_warmup_steps(steps);
     }
-    if let Some(cap) = max_step_norm {
+    if let Some(cap) = opts.max_step_norm {
         cfg = cfg.with_max_step_norm(Some(cap));
+    }
+    if let Some(ek) = opts.entropy_kernel {
+        cfg = cfg.with_entropy_kernel(Some(ek));
+    }
+    if let Some(ag) = opts.adaptive_gains {
+        cfg = cfg.with_adaptive_gains(ag);
     }
     cfg.validate()?;
     Ok(cfg)
@@ -116,15 +129,14 @@ pub fn build_sgd_solver<L: RiemannianLayout + 'static>(
     }
 }
 
-/// Runs a Riemannian-compatible layout method on `layout` with optional tsNET warmup / step-norm
-/// overrides. Returns `Ok(false)` when `method` requires a Euclidean or 2D-only solver.
-pub fn run_riemannian_method_with_tsnet_options<L>(
+/// Runs a Riemannian-compatible layout method on `layout` with optional tsNET overrides.
+/// Returns `Ok(false)` when `method` requires a Euclidean or 2D-only solver.
+pub fn run_riemannian_method_with_tsnet_cli_options<L>(
     graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<bool>
 where
     L: RiemannianLayout
@@ -169,38 +181,28 @@ where
             solver.run(layout)?;
         }
         LayoutMethod::TsnetPure2hop => {
-            let cfg = apply_tsnet_overrides(
-                TsNetConfig::pure_2hop().with_seed(seed),
-                lr_warmup_steps,
-                max_step_norm,
-            )?;
+            let cfg = apply_tsnet_overrides(TsNetConfig::pure_2hop().with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::from_graph_pure_2hop(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::RnTsnet => {
-            let cfg = apply_tsnet_overrides(
-                TsNetConfig::rn_tsnet().with_seed(seed),
-                lr_warmup_steps,
-                max_step_norm,
-            )?;
+            let cfg = apply_tsnet_overrides(TsNetConfig::rn_tsnet().with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::rn_tsnet(graph, cfg)?;
             solver.run(layout)?;
         }
+        LayoutMethod::RnTsnetFast => {
+            let cfg =
+                apply_tsnet_overrides(TsNetConfig::rn_tsnet_fast().with_seed(seed), tsnet_opts)?;
+            let mut solver = TsNetSolver::<L>::rn_tsnet_fast(graph, cfg)?;
+            solver.run(layout)?;
+        }
         LayoutMethod::GraphTsne => {
-            let cfg = apply_tsnet_overrides(
-                TsNetConfig::graph_tsne().with_seed(seed),
-                lr_warmup_steps,
-                max_step_norm,
-            )?;
+            let cfg = apply_tsnet_overrides(TsNetConfig::graph_tsne().with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::graph_tsne(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::LTsnet => {
-            let cfg = apply_tsnet_overrides(
-                TsNetConfig::l_tsnet().with_seed(seed),
-                lr_warmup_steps,
-                max_step_norm,
-            )?;
+            let cfg = apply_tsnet_overrides(TsNetConfig::l_tsnet().with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::l_tsnet(graph, cfg)?;
             solver.run(layout)?;
         }
@@ -231,15 +233,14 @@ where
     Ok(true)
 }
 
-/// Runs a Euclidean-compatible layout method on `layout` with optional tsNET warmup / step-norm
-/// overrides. Returns `Ok(false)` when `method` is `Hde` or a 2D-only solver.
-pub fn run_euclidean_method_with_tsnet_options<L>(
+/// Runs a Euclidean-compatible layout method on `layout` with optional tsNET overrides.
+/// Returns `Ok(false)` when `method` is `Hde` or a 2D-only solver.
+pub fn run_euclidean_method_with_tsnet_cli_options<L>(
     graph: &Graph<f64>,
     layout: &mut L,
     method: LayoutMethod,
     seed: u64,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<bool>
 where
     L: EuclideanLayout
@@ -259,14 +260,7 @@ where
     <L as DefaultMaxentBackend>::Backend: MaxentRepulsion<L> + Default,
     <L as DefaultStressStrategy>::Strategy: StressMajorizationStrategy<L> + Default,
 {
-    if run_riemannian_method_with_tsnet_options(
-        graph,
-        layout,
-        method,
-        seed,
-        lr_warmup_steps,
-        max_step_norm,
-    )? {
+    if run_riemannian_method_with_tsnet_cli_options(graph, layout, method, seed, tsnet_opts)? {
         return Ok(true);
     }
     match method {
@@ -326,28 +320,27 @@ pub fn run_layout_method_with_labels(
     labels: Option<&[u32]>,
     seed: u64,
 ) -> CliResult<()> {
-    run_layout_method_with_options(graph, layout, method, labels, seed, None, None)
+    run_layout_method_with_tsnet_cli_options(
+        graph,
+        layout,
+        method,
+        labels,
+        seed,
+        TsNetCliOptions::default(),
+    )
 }
 
 /// Runs the selected layout solver in-place on `layout`, forwarding optional `labels` and
-/// optional tsNET warmup / step-norm overrides.
-pub fn run_layout_method_with_options(
+/// optional tsNET CLI overrides.
+pub fn run_layout_method_with_tsnet_cli_options(
     graph: &Graph<f64>,
     layout: &mut Layout2d<f64>,
     method: LayoutMethod,
     labels: Option<&[u32]>,
     seed: u64,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<()> {
-    if run_euclidean_method_with_tsnet_options(
-        graph,
-        layout,
-        method,
-        seed,
-        lr_warmup_steps,
-        max_step_norm,
-    )? {
+    if run_euclidean_method_with_tsnet_cli_options(graph, layout, method, seed, tsnet_opts)? {
         return Ok(());
     }
     match method {

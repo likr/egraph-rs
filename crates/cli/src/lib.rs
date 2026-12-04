@@ -19,6 +19,8 @@ mod output;
 mod tests;
 #[cfg(test)]
 mod tests_compound_metrics;
+#[cfg(test)]
+mod tests_tsnet;
 
 use clap::Parser;
 

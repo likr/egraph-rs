@@ -15,7 +15,8 @@ use crate::compound_inputs::{
 };
 use crate::io::{CliError, CliResult, resolve_graph};
 use crate::layout_methods::{
-    build_initial_layout, is_sgd_solver_method, is_tsnet_method, run_layout_method_with_options,
+    TsNetCliOptions, build_initial_layout, is_sgd_solver_method, is_tsnet_method,
+    run_layout_method_with_tsnet_cli_options,
 };
 use crate::layout_nd_manifold::{
     build_initial_3d_layout, build_initial_manifold_layout, build_initial_nd_layout,
@@ -98,11 +99,15 @@ fn validate_layout_args(args: &LayoutArgs, effective_overlap: OverlapRemovalArg)
             "max-step-norm must be finite and > 0.0",
         )));
     }
-    if (args.lr_warmup_steps.is_some() || args.max_step_norm.is_some())
+    if (args.lr_warmup_steps.is_some()
+        || args.max_step_norm.is_some()
+        || args.tsnet_entropy_kernel.is_some()
+        || args.tsnet_adaptive_gains.is_some())
         && !is_tsnet_method(args.method)
     {
         return Err(CliError::InvalidInput(
-            "--lr-warmup-steps / --max-step-norm require a tsNET layout method".to_string(),
+            "--lr-warmup-steps / --max-step-norm / --tsnet-entropy-kernel / --tsnet-adaptive-gains require a tsNET layout method"
+                .to_string(),
         ));
     }
     if effective_overlap != OverlapRemovalArg::None
@@ -135,6 +140,13 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
     };
     validate_layout_args(args, effective_overlap)?;
 
+    let tsnet_opts = TsNetCliOptions {
+        lr_warmup_steps: args.lr_warmup_steps,
+        max_step_norm: args.max_step_norm,
+        entropy_kernel: args.tsnet_entropy_kernel.map(|k| k.to_entropy_kernel()),
+        adaptive_gains: args.tsnet_adaptive_gains,
+    };
+
     let t0 = Instant::now();
     let (graph, embedded_layout, source) =
         resolve_graph(args.input.as_deref(), args.dataset.as_deref(), None)?;
@@ -146,8 +158,7 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             &mut layout_3d,
             args.method,
             args.seed,
-            args.lr_warmup_steps,
-            args.max_step_norm,
+            tsnet_opts,
         )?;
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let n = graph.num_nodes();
@@ -192,8 +203,7 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             &mut nd_layout,
             args.method,
             args.seed,
-            args.lr_warmup_steps,
-            args.max_step_norm,
+            tsnet_opts,
         )?;
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let n = graph.num_nodes();
@@ -253,8 +263,7 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
             args.schedule_window_iters,
             args.manifold_scale,
             args.manifold_rescale_final,
-            args.lr_warmup_steps,
-            args.max_step_norm,
+            tsnet_opts,
         )?;
         if args.torus_auto_pan && kind == ManifoldKind::Torus2d {
             manifold_layout = manifold_layout.torus_auto_pan(&graph)?;
@@ -342,14 +351,13 @@ pub fn execute_layout(args: &LayoutArgs) -> CliResult<LayoutOutput> {
                 args.schedule_window_iters,
             )?;
         } else {
-            run_layout_method_with_options(
+            run_layout_method_with_tsnet_cli_options(
                 &graph,
                 &mut init_layout,
                 args.method,
                 labels.as_deref(),
                 args.seed,
-                args.lr_warmup_steps,
-                args.max_step_norm,
+                tsnet_opts,
             )?;
         }
         init_layout

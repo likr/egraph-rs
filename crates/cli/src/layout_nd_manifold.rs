@@ -8,8 +8,8 @@ use egraph::linalg::{Hde, PivotMds, RdMds, normalize_euclidean_layout};
 use crate::args::{InitMethod, LayoutMethod};
 use crate::io::{CliError, CliResult};
 use crate::layout_methods::{
-    build_initial_layout, build_sgd_solver, is_sgd_solver_method,
-    run_euclidean_method_with_tsnet_options, run_riemannian_method_with_tsnet_options,
+    TsNetCliOptions, build_initial_layout, build_sgd_solver, is_sgd_solver_method,
+    run_euclidean_method_with_tsnet_cli_options, run_riemannian_method_with_tsnet_cli_options,
 };
 
 /// Builds an initial 3D [`Layout3d<f64>`] using the requested [`InitMethod`].
@@ -83,27 +83,18 @@ pub fn run_layout_method_3d(
     method: LayoutMethod,
     seed: u64,
 ) -> CliResult<()> {
-    run_layout_method_3d_with_tsnet_options(graph, layout, method, seed, None, None)
+    run_layout_method_3d_with_tsnet_options(graph, layout, method, seed, TsNetCliOptions::default())
 }
 
-/// Runs a 3D-compatible layout solver in-place on [`Layout3d<f64>`] with optional tsNET warmup /
-/// step-norm overrides.
+/// Runs a 3D-compatible layout solver in-place on [`Layout3d<f64>`] with optional tsNET overrides.
 pub fn run_layout_method_3d_with_tsnet_options(
     graph: &Graph<f64>,
     layout: &mut Layout3d<f64>,
     method: LayoutMethod,
     seed: u64,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<()> {
-    if run_euclidean_method_with_tsnet_options(
-        graph,
-        layout,
-        method,
-        seed,
-        lr_warmup_steps,
-        max_step_norm,
-    )? {
+    if run_euclidean_method_with_tsnet_cli_options(graph, layout, method, seed, tsnet_opts)? {
         return Ok(());
     }
     match method {
@@ -127,28 +118,19 @@ pub fn run_layout_method_nd(
     method: LayoutMethod,
     seed: u64,
 ) -> CliResult<()> {
-    run_layout_method_nd_with_tsnet_options(graph, layout, method, seed, None, None)
+    run_layout_method_nd_with_tsnet_options(graph, layout, method, seed, TsNetCliOptions::default())
 }
 
-/// Runs an N-D-compatible layout solver in-place on [`LayoutNd<f64>`] with optional tsNET warmup /
-/// step-norm overrides.
+/// Runs an N-D-compatible layout solver in-place on [`LayoutNd<f64>`] with optional tsNET overrides.
 pub fn run_layout_method_nd_with_tsnet_options(
     graph: &Graph<f64>,
     layout: &mut LayoutNd<f64>,
     method: LayoutMethod,
     seed: u64,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<()> {
     let dims = layout.dims();
-    if run_euclidean_method_with_tsnet_options(
-        graph,
-        layout,
-        method,
-        seed,
-        lr_warmup_steps,
-        max_step_norm,
-    )? {
+    if run_euclidean_method_with_tsnet_cli_options(graph, layout, method, seed, tsnet_opts)? {
         return Ok(());
     }
     match method {
@@ -256,13 +238,12 @@ pub fn run_layout_method_manifold(
         schedule_window_iters,
         manifold_scale,
         rescale_final,
-        None,
-        None,
+        TsNetCliOptions::default(),
     )
 }
 
 /// Runs a manifold-compatible layout solver in-place on `layout`, optionally applying schedule
-/// windows, final geodesic rescaling, and tsNET warmup / step-norm overrides.
+/// windows, final geodesic rescaling, and tsNET overrides.
 #[allow(clippy::too_many_arguments)]
 pub fn run_layout_method_manifold_with_tsnet_options(
     graph: &Graph<f64>,
@@ -273,8 +254,7 @@ pub fn run_layout_method_manifold_with_tsnet_options(
     schedule_window_iters: Option<usize>,
     manifold_scale: f64,
     rescale_final: Option<f64>,
-    lr_warmup_steps: Option<usize>,
-    max_step_norm: Option<f64>,
+    tsnet_opts: TsNetCliOptions,
 ) -> CliResult<()> {
     if is_sgd_solver_method(method) {
         let mut solver = build_sgd_solver(graph, method, seed)?;
@@ -312,14 +292,7 @@ pub fn run_layout_method_manifold_with_tsnet_options(
         )));
     }
 
-    if !run_riemannian_method_with_tsnet_options(
-        graph,
-        layout,
-        method,
-        seed,
-        lr_warmup_steps,
-        max_step_norm,
-    )? {
+    if !run_riemannian_method_with_tsnet_cli_options(graph, layout, method, seed, tsnet_opts)? {
         return Err(CliError::Core(CoreError::unsupported(format!(
             "layout method {:?} does not support ManifoldLayout2d",
             method

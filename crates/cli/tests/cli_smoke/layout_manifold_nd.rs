@@ -52,6 +52,41 @@ fn cli_rn_tsnet_and_twin_declutter() {
             .is_some()
     );
 
+    let rn_fast = run_egraph(&[
+        "layout",
+        "--dataset",
+        "karate",
+        "--method",
+        "rn-tsnet-fast",
+        "--tsnet-entropy-kernel",
+        "inverse-distance-linear",
+        "--tsnet-adaptive-gains",
+        "true",
+        "--seed",
+        "42",
+    ]);
+    let fast_val = parse_json(&rn_fast, "rn-tsnet-fast");
+    assert_eq!(fast_val["method"], "rn-tsnet-fast");
+    assert_eq!(fast_val["dims"], 2);
+    assert_finite_layout_json(&fast_val, 34, "rn-tsnet-fast");
+
+    let bench_fast = run_egraph(&[
+        "bench",
+        "--dataset",
+        "karate",
+        "--method",
+        "rn-tsnet-fast",
+        "--seed",
+        "42",
+    ]);
+    let bench_fast_val = parse_json(&bench_fast, "bench rn-tsnet-fast");
+    assert_eq!(bench_fast_val["method"], "rn-tsnet-fast");
+    assert!(
+        bench_fast_val["neighborhood_preservation_2hop"]
+            .as_f64()
+            .is_some()
+    );
+
     let twin_layout = run_egraph(&[
         "layout",
         "--dataset",
@@ -107,6 +142,7 @@ fn cli_nd_layouts_and_metrics() {
 
     for method in [
         "rn-tsnet",
+        "rn-tsnet-fast",
         "tsnet-pure2hop",
         "sgd-full",
         "stress",

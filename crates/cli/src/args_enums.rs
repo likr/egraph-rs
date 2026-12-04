@@ -1,4 +1,5 @@
 use clap::ValueEnum;
+use egraph::layout::EntropyKernel;
 use egraph::prelude::ManifoldKind;
 use serde::Serialize;
 
@@ -12,6 +13,9 @@ pub enum LayoutMethod {
     /// Canonical Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet`).
     #[value(name = "rn-tsnet")]
     RnTsnet,
+    /// Fast coarse-to-fine Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_fast`).
+    #[value(name = "rn-tsnet-fast")]
+    RnTsnetFast,
     /// Exact 1-hop row-normalized `graph t-SNE` (`w2 = 0.0`, `TsNetSolver::graph_tsne`).
     #[value(name = "graph-tsne")]
     GraphTsne,
@@ -240,6 +244,28 @@ impl ManifoldArg {
             Self::HyperbolicLorentz => Some(ManifoldKind::HyperbolicLorentz),
             Self::Spherical => Some(ManifoldKind::Spherical),
             Self::Torus => Some(ManifoldKind::Torus2d),
+        }
+    }
+}
+
+/// C2 entropy repulsion kernel override for tsNET methods (`--tsnet-entropy-kernel`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EntropyKernelArg {
+    /// Linear inverse distance kernel `1 / (r * (r + epsilon_r))` (Eq. 2).
+    #[value(name = "inverse-distance-linear")]
+    InverseDistanceLinear,
+    /// Softened inverse squared distance kernel `1 / (epsilon_r + s^2 + r^2)` (Eq. 8).
+    #[value(name = "inverse-squared-softened")]
+    InverseSquaredSoftened,
+}
+
+impl EntropyKernelArg {
+    /// Converts the CLI entropy kernel selector into [`EntropyKernel`].
+    pub fn to_entropy_kernel(self) -> EntropyKernel {
+        match self {
+            Self::InverseDistanceLinear => EntropyKernel::InverseDistanceLinear,
+            Self::InverseSquaredSoftened => EntropyKernel::InverseSquaredSoftened,
         }
     }
 }

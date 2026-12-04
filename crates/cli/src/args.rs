@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 
 pub use crate::args_enums::{
-    ClusterMethod, ClusterRefineArg, FcoseQualityArg, InitMethod, LayoutMethod, ManifoldArg,
-    OverlapRemovalArg,
+    ClusterMethod, ClusterRefineArg, EntropyKernelArg, FcoseQualityArg, InitMethod, LayoutMethod,
+    ManifoldArg, OverlapRemovalArg,
 };
 
 /// Top-level `egraph` CLI parser.
@@ -78,6 +78,12 @@ pub struct LayoutArgs {
     /// Per-vertex step displacement norm ceiling override for tsNET methods (`> 0.0`).
     #[arg(long, value_name = "CAP", allow_negative_numbers = true)]
     pub max_step_norm: Option<f64>,
+    /// C2 entropy repulsion kernel override for tsNET methods (`inverse-distance-linear`, `inverse-squared-softened`).
+    #[arg(long, value_enum)]
+    pub tsnet_entropy_kernel: Option<EntropyKernelArg>,
+    /// Override Jacobs (1988) adaptive learning-rate gains for tsNET methods (`true` or `false`).
+    #[arg(long, value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+    pub tsnet_adaptive_gains: Option<bool>,
     /// Optional community/cluster labels file (JSON or plain-text/CSV integer list) for `gib` and `--cluster-refine` (auto-clustered via Leiden when omitted).
     #[arg(long, value_name = "FILE")]
     pub labels: Option<PathBuf>,
