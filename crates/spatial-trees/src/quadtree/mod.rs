@@ -11,10 +11,13 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 mod build;
 mod coulomb_maxent;
 mod kl_entropy;
+mod kl_entropy_inverse_sq;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_config;
+#[cfg(test)]
+mod tests_entropy_inverse_sq;
 #[cfg(test)]
 mod tests_layout;
 
