@@ -22,27 +22,31 @@ pub(super) fn scatter_symmetric_pairs(
         1.0
     };
 
-    let mut merged: Vec<(u32, u32, f64)> = Vec::with_capacity(pairs.len());
     let mut deg = vec![0usize; n_nodes];
-
-    let mut i = 0usize;
-    while i < pairs.len() {
-        let (u, v, mut acc) = pairs[i];
-        i += 1;
-        while i < pairs.len() && pairs[i].0 == u && pairs[i].1 == v {
-            acc += pairs[i].2;
-            i += 1;
+    let mut write = 0usize;
+    let mut read = 0usize;
+    let len = pairs.len();
+    while read < len {
+        let (u, v, mut acc) = pairs[read];
+        read += 1;
+        while read < len && pairs[read].0 == u && pairs[read].1 == v {
+            acc += pairs[read].2;
+            read += 1;
         }
         let p_sym = acc * inv_two_n;
         if p_sym > 0.0 {
-            merged.push((u, v, p_sym));
+            pairs[write] = (u, v, p_sym);
+            write += 1;
             deg[u as usize] += 1;
             deg[v as usize] += 1;
         }
     }
-
-    if merged.is_empty() {
+    pairs.truncate(write);
+    if pairs.is_empty() {
         return Ok(SparseProbabilities::empty(n_nodes));
+    }
+    if write * 2 <= pairs.capacity() {
+        pairs.shrink_to_fit();
     }
 
     let mut indptr = Vec::with_capacity(n_nodes + 1);
@@ -54,13 +58,14 @@ pub(super) fn scatter_symmetric_pairs(
             .map_err(|_| CoreError::invalid_csr("SparseProbabilities nnz exceeds u32::MAX"))?;
         indptr.push(ptr);
     }
+    drop(deg);
     let mut cursor: Vec<usize> = indptr[..n_nodes].iter().map(|&p| p as usize).collect();
     let mut indices = vec![0u32; total];
     let mut values = vec![0.0_f64; total];
 
     // Iterating pairs sorted by (u, v) with u < v inserts neighbors < x before neighbors > x
     // in strictly ascending column order without per-row sorting.
-    for (u, v, p_sym) in merged {
+    for (u, v, p_sym) in pairs {
         let pu = cursor[u as usize];
         indices[pu] = v;
         values[pu] = p_sym;

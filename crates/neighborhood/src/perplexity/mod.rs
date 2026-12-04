@@ -3,7 +3,9 @@
 
 mod config;
 mod config_accessors;
+mod factorized_12hop;
 mod knn_prob;
+mod pair_csr;
 mod probabilities;
 mod row_normalized_12hop;
 mod symmetrize;
@@ -13,6 +15,7 @@ mod two_hop;
 mod tests;
 
 pub use config::{PerplexityConfig, SymmetrizationMode};
+pub use factorized_12hop::RowNormalized12HopAffinities;
 pub use knn_prob::{compute_knn_probabilities, partial_bfs_knn};
 pub use probabilities::SparseProbabilities;
 pub use row_normalized_12hop::{

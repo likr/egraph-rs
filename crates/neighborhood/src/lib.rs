@@ -29,9 +29,9 @@ pub use knn::{
     extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
 };
 pub use perplexity::{
-    PerplexityConfig, SparseProbabilities, SymmetrizationMode, compute_2hop_neighborhood_sizes,
-    compute_knn_probabilities, compute_median_2hop_perplexity, compute_nodewise_2hop_perplexities,
-    graph_12hop_row_normalized_probabilities,
+    PerplexityConfig, RowNormalized12HopAffinities, SparseProbabilities, SymmetrizationMode,
+    compute_2hop_neighborhood_sizes, compute_knn_probabilities, compute_median_2hop_perplexity,
+    compute_nodewise_2hop_perplexities, graph_12hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities_with_degree_decay,
     graph_12hop_row_normalized_probabilities_with_options, graph_row_normalized_probabilities,
     partial_bfs_knn, symmetrize_row_normalized,
