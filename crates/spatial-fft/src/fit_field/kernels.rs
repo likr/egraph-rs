@@ -1,62 +1,40 @@
 use egraph_core::{CoreResult, Scalar};
 
 use crate::fft::Complex64;
-use crate::ibfft::{IbFftGridSpec, cell_grid_indices};
+use crate::ibfft::IbFftGridSpec;
 
 use super::FitField2d;
-use super::types::FitFieldOutput;
-
-/// Computes folded 1D stencil autocorrelation `A~(d)` for lags `d in 0..len`:
-/// `A~(0) = sum_k w[k]^2`, `A~(d) = 2 * sum_k w[k] * w[k + d]` for `d >= 1`.
-#[inline]
-fn stencil_autocorr_1d(w: &[f64; 4], len: usize) -> [f64; 4] {
-    let mut a = [0.0_f64; 4];
-    let mut s0 = 0.0;
-    for &wk in &w[..len] {
-        s0 += wk * wk;
-    }
-    a[0] = s0;
-    for d in 1..len {
-        let mut s = 0.0;
-        for k in 0..(len - d) {
-            s += w[k] * w[k + d];
-        }
-        a[d] = 2.0 * s;
-    }
-    a
-}
-
-/// Evaluates the self-interaction contribution `self_z` in O(len^2) operations using
-/// separability of the tensor-product stencil weights and even symmetry of `K_1(dx^2 + dy^2)`.
-#[inline]
-pub(super) fn eval_self_z_separable(
-    wu: &[f64; 4],
-    wv: &[f64; 4],
-    k1_nonneg: &[[f64; 4]; 4],
-    len: usize,
-) -> f64 {
-    let au = stencil_autocorr_1d(wu, len);
-    let av = stencil_autocorr_1d(wv, len);
-    let mut sum = 0.0;
-    for du in 0..len {
-        let aud = au[du];
-        let mut inner = 0.0;
-        for dv in 0..len {
-            inner += av[dv] * k1_nonneg[du][dv];
-        }
-        sum += aud * inner;
-    }
-    sum
-}
+use super::types::{EntropyCacheKey, EntropyKernel, FitFieldOutput, KlCacheKey};
 
 impl<S: Scalar> FitField2d<S> {
-    pub(super) fn build_kl_kernel_fft(&mut self, spec: &IbFftGridSpec) -> CoreResult<()> {
+    pub(super) fn build_kl_kernel_fft(&mut self, spec: &IbFftGridSpec) -> CoreResult<bool> {
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
         let half_nx = pad_nx / 2;
         let half_ny = pad_ny / 2;
         let kernel = self.config.repulsion_kernel;
+        let tol = self.config.kernel_cache_tolerance;
+        let key = KlCacheKey::from_spec(spec, kernel);
+
+        if tol > 0.0
+            && self
+                .kl_cache_key
+                .as_ref()
+                .is_some_and(|cached| cached.matches(&key, tol))
+        {
+            return Ok(true);
+        }
+
         let screen_inv_sq = kernel.screen_inv_sq(spec);
+        let pad_len = pad_nx * pad_ny;
+        let dst_buf = if tol > 0.0 {
+            self.kl_kernel_cache.resize(pad_len, Complex64::ZERO);
+            &mut self.kl_kernel_cache
+        } else {
+            self.kl_cache_key = None;
+            self.ibfft.kernel_buf.resize(pad_len, Complex64::ZERO);
+            &mut self.ibfft.kernel_buf
+        };
 
         // Pack even real kernels K_1 + i * K_2 into one complex FFT:
         // because both kernels are circularly even, Re(FFT) = FFT(K_1) and Im(FFT) = FFT(K_2).
@@ -75,11 +53,14 @@ impl<S: Scalar> FitField2d<S> {
                     (u as f64 - pad_nx as f64) * spec.hx
                 };
                 let (k1, k2) = kernel.eval_k1_k2(dx * dx + dy_sq, spec.softening_sq, screen_inv_sq);
-                self.ibfft.kernel_buf[row + u] = Complex64::new(k1, k2);
+                dst_buf[row + u] = Complex64::new(k1, k2);
             }
         }
-        self.ws
-            .fft_2d(&mut self.ibfft.kernel_buf, pad_nx, pad_ny, false)
+        self.ws.fft_2d(dst_buf, pad_nx, pad_ny, false)?;
+        if tol > 0.0 {
+            self.kl_cache_key = Some(key);
+        }
+        Ok(false)
     }
 
     pub(super) fn convolve_c1(&mut self, spec: &IbFftGridSpec) -> CoreResult<f64> {
@@ -87,8 +68,7 @@ impl<S: Scalar> FitField2d<S> {
         let pad_ny = spec.pad_ny;
         let nx = spec.nx;
         let ny = spec.ny;
-        let order = spec.effective_order;
-        let stencil_len = order.stencil_len();
+        let stencil_len = spec.effective_order.stencil_len();
 
         let kernel = self.config.repulsion_kernel;
         let screen_inv_sq = kernel.screen_inv_sq(spec);
@@ -104,58 +84,43 @@ impl<S: Scalar> FitField2d<S> {
             }
         }
 
+        let kf_buf = if self.kl_cache_key.is_some() {
+            &self.kl_kernel_cache
+        } else {
+            &self.ibfft.kernel_buf
+        };
+
         // 1) grid_1 * (FFT(K_1) + i FFT(K_2)) -> IFFT yields phi_1_z + i * phi_1_k2.
-        for (dst, (&g1, &kf)) in self.ibfft.conv_buf.iter_mut().zip(
-            self.ibfft
-                .grid_1_fft
-                .iter()
-                .zip(self.ibfft.kernel_buf.iter()),
-        ) {
+        for (dst, (&g1, &kf)) in self
+            .ibfft
+            .conv_buf
+            .iter_mut()
+            .zip(self.ibfft.grid_1_fft.iter().zip(kf_buf.iter()))
+        {
             *dst = g1 * kf;
         }
         self.ws
             .fft_2d_pruned_inverse(&mut self.ibfft.conv_buf, pad_nx, pad_ny, nx, ny)?;
 
         let mut total_z = 0.0_f64;
-        for cell in &self.ibfft.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            let mut tile_im = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    let val = self.ibfft.conv_buf[row_off + u_idx[l]];
-                    tile_re[k][l] = val.re;
-                    tile_im[k][l] = val.im;
-                }
-            }
-            for pos in cell.start..cell.end {
-                let p = &self.ibfft.binned[pos];
-                let mut acc_z = 0.0;
-                let mut acc_k2 = 0.0;
-                for k in 0..len {
-                    let mut rz = 0.0;
-                    let mut rk2 = 0.0;
-                    for l in 0..len {
-                        rz += p.wu[l] * tile_re[k][l];
-                        rk2 += p.wu[l] * tile_im[k][l];
-                    }
-                    acc_z += p.wv[k] * rz;
-                    acc_k2 += p.wv[k] * rk2;
-                }
-                let self_z = eval_self_z_separable(&p.wu, &p.wv, &k1_nonneg, len);
+        let phi_1_k2 = &mut self.phi_1_k2;
+        self.ibfft.gather_g_dual_c1_f64(
+            spec,
+            &self.ibfft.conv_buf,
+            &k1_nonneg,
+            |pos, acc_z, acc_k2, self_z| {
                 total_z += (acc_z - self_z).max(0.0);
-                self.phi_1_k2[pos] = acc_k2;
-            }
-        }
+                phi_1_k2[pos] = acc_k2;
+            },
+        );
 
         // 2) (grid_x + i grid_y) * FFT(K_2) -> IFFT yields phi_x_k2 + i * phi_y_k2.
-        for (dst, (&gxy, &kf)) in self.ibfft.conv_buf.iter_mut().zip(
-            self.ibfft
-                .grid_xy_fft
-                .iter()
-                .zip(self.ibfft.kernel_buf.iter()),
-        ) {
+        for (dst, (&gxy, &kf)) in self
+            .ibfft
+            .conv_buf
+            .iter_mut()
+            .zip(self.ibfft.grid_xy_fft.iter().zip(kf_buf.iter()))
+        {
             *dst = gxy.scale(kf.im);
         }
         self.ws
@@ -171,42 +136,16 @@ impl<S: Scalar> FitField2d<S> {
         total_z: f64,
         out: &mut FitFieldOutput<S>,
     ) {
-        let order = spec.effective_order;
-        let pad_nx = spec.pad_nx;
-
-        // Accumulate raw unnormalized forces directly in output buffer before normalizing by total_z.
-        for cell in &self.ibfft.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            let mut tile_im = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    let val = self.ibfft.conv_buf[row_off + u_idx[l]];
-                    tile_re[k][l] = val.re;
-                    tile_im[k][l] = val.im;
-                }
-            }
-            for pos in cell.start..cell.end {
-                let p = &self.ibfft.binned[pos];
-                let mut acc_x = 0.0;
-                let mut acc_y = 0.0;
-                for k in 0..len {
-                    let mut rx = 0.0;
-                    let mut ry = 0.0;
-                    for l in 0..len {
-                        rx += p.wu[l] * tile_re[k][l];
-                        ry += p.wu[l] * tile_im[k][l];
-                    }
-                    acc_x += p.wv[k] * rx;
-                    acc_y += p.wv[k] * ry;
-                }
+        self.ibfft.gather_g_dual_re_im_f64(
+            spec,
+            &self.ibfft.conv_buf,
+            |pos, orig_idx, qx, qy, acc_x, acc_y| {
                 let phi_1_k2 = self.phi_1_k2[pos];
-                let idx = p.orig_idx as usize;
-                out.kl_repulsion_x[idx] = S::from_f64(p.qx * phi_1_k2 - acc_x);
-                out.kl_repulsion_y[idx] = S::from_f64(p.qy * phi_1_k2 - acc_y);
-            }
-        }
+                let idx = orig_idx as usize;
+                out.kl_repulsion_x[idx] = S::from_f64(qx * phi_1_k2 - acc_x);
+                out.kl_repulsion_y[idx] = S::from_f64(qy * phi_1_k2 - acc_y);
+            },
+        );
 
         let denom = total_z.max(1e-12);
         out.total_z = S::from_f64(denom);
@@ -236,10 +175,34 @@ impl<S: Scalar> FitField2d<S> {
         }
     }
 
-    pub(super) fn build_entropy_kernel_fft(&mut self, spec: &IbFftGridSpec) -> CoreResult<()> {
-        let eps_eff = self.config.epsilon_r + spec.softening_sq;
+    pub(super) fn build_entropy_kernel_fft(&mut self, spec: &IbFftGridSpec) -> CoreResult<bool> {
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
+        let tol = self.config.kernel_cache_tolerance;
+        let entropy_kernel = self.config.entropy_kernel;
+        let eps_r = self.config.epsilon_r;
+        let key = EntropyCacheKey::from_spec(spec, entropy_kernel, eps_r);
+
+        if tol > 0.0
+            && self
+                .entropy_cache_key
+                .as_ref()
+                .is_some_and(|cached| cached.matches(&key, tol))
+        {
+            return Ok(true);
+        }
+
+        let eps_eff = eps_r + spec.softening_sq;
+        let soft_min = spec.softening_sq.max(1e-12);
+        let pad_len = pad_nx * pad_ny;
+        let dst_buf = if tol > 0.0 {
+            self.entropy_kernel_cache.resize(pad_len, Complex64::ZERO);
+            &mut self.entropy_kernel_cache
+        } else {
+            self.entropy_cache_key = None;
+            self.ibfft.kernel_buf.resize(pad_len, Complex64::ZERO);
+            &mut self.ibfft.kernel_buf
+        };
 
         for v in 0..pad_ny {
             let dy = if v < spec.ny {
@@ -255,63 +218,68 @@ impl<S: Scalar> FitField2d<S> {
                 } else {
                     (u as f64 - pad_nx as f64) * spec.hx
                 };
-                self.ibfft.kernel_buf[row + u] =
-                    Complex64::new(1.0 / (eps_eff + dx * dx + dy_sq), 0.0);
+                let r2 = dx * dx + dy_sq;
+                let ke = match entropy_kernel {
+                    EntropyKernel::InverseSquaredSoftened => 1.0 / (eps_eff + r2),
+                    EntropyKernel::InverseDistanceLinear => {
+                        let r = if r2 == 0.0 && spec.softening_sq == 0.0 {
+                            (0.5 * spec.hx.min(spec.hy)).max(1e-6)
+                        } else {
+                            (r2 + soft_min).sqrt()
+                        };
+                        1.0 / (r * (r + eps_r))
+                    }
+                };
+                dst_buf[row + u] = Complex64::new(ke, 0.0);
             }
         }
-        self.ws
-            .fft_2d(&mut self.ibfft.kernel_buf, pad_nx, pad_ny, false)
+        self.ws.fft_2d(dst_buf, pad_nx, pad_ny, false)?;
+        if tol > 0.0 {
+            self.entropy_cache_key = Some(key);
+        }
+        Ok(false)
     }
 
     pub(super) fn convolve_c2(&mut self, spec: &IbFftGridSpec) -> CoreResult<()> {
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
-        let order = spec.effective_order;
         let nx = spec.nx;
         let ny = spec.ny;
 
+        let kf_buf = if self.entropy_cache_key.is_some() {
+            &self.entropy_kernel_cache
+        } else {
+            &self.ibfft.kernel_buf
+        };
+
         // 1) grid_1 * FFT(K_e) -> IFFT yields h_1.
-        for (dst, (&g1, &kf)) in self.ibfft.conv_buf.iter_mut().zip(
-            self.ibfft
-                .grid_1_fft
-                .iter()
-                .zip(self.ibfft.kernel_buf.iter()),
-        ) {
+        for (dst, (&g1, &kf)) in self
+            .ibfft
+            .conv_buf
+            .iter_mut()
+            .zip(self.ibfft.grid_1_fft.iter().zip(kf_buf.iter()))
+        {
             *dst = g1.scale(kf.re);
         }
         self.ws
             .fft_2d_pruned_inverse(&mut self.ibfft.conv_buf, pad_nx, pad_ny, nx, ny)?;
 
-        for cell in &self.ibfft.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    tile_re[k][l] = self.ibfft.conv_buf[row_off + u_idx[l]].re;
-                }
-            }
-            for pos in cell.start..cell.end {
-                let p = &self.ibfft.binned[pos];
-                let mut acc = 0.0;
-                for k in 0..len {
-                    let mut r = 0.0;
-                    for l in 0..len {
-                        r += p.wu[l] * tile_re[k][l];
-                    }
-                    acc += p.wv[k] * r;
-                }
-                self.h1[pos] = acc;
-            }
-        }
+        let h1 = &mut self.h1;
+        self.ibfft.gather_g_dual_re_f64(
+            spec,
+            &self.ibfft.conv_buf,
+            |pos, _orig_idx, _qx, _qy, acc| {
+                h1[pos] = acc;
+            },
+        );
 
         // 2) (grid_x + i grid_y) * FFT(K_e) -> IFFT yields h_2 + i * h_3.
-        for (dst, (&gxy, &kf)) in self.ibfft.conv_buf.iter_mut().zip(
-            self.ibfft
-                .grid_xy_fft
-                .iter()
-                .zip(self.ibfft.kernel_buf.iter()),
-        ) {
+        for (dst, (&gxy, &kf)) in self
+            .ibfft
+            .conv_buf
+            .iter_mut()
+            .zip(self.ibfft.grid_xy_fft.iter().zip(kf_buf.iter()))
+        {
             *dst = gxy.scale(kf.re);
         }
         self.ws
@@ -323,39 +291,15 @@ impl<S: Scalar> FitField2d<S> {
         spec: &IbFftGridSpec,
         out: &mut FitFieldOutput<S>,
     ) {
-        let order = spec.effective_order;
-        let pad_nx = spec.pad_nx;
-        for cell in &self.ibfft.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            let mut tile_im = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    let val = self.ibfft.conv_buf[row_off + u_idx[l]];
-                    tile_re[k][l] = val.re;
-                    tile_im[k][l] = val.im;
-                }
-            }
-            for pos in cell.start..cell.end {
-                let p = &self.ibfft.binned[pos];
-                let mut acc_2 = 0.0;
-                let mut acc_3 = 0.0;
-                for k in 0..len {
-                    let mut r2 = 0.0;
-                    let mut r3 = 0.0;
-                    for l in 0..len {
-                        r2 += p.wu[l] * tile_re[k][l];
-                        r3 += p.wu[l] * tile_im[k][l];
-                    }
-                    acc_2 += p.wv[k] * r2;
-                    acc_3 += p.wv[k] * r3;
-                }
+        self.ibfft.gather_g_dual_re_im_f64(
+            spec,
+            &self.ibfft.conv_buf,
+            |pos, orig_idx, qx, qy, acc_2, acc_3| {
                 let h1 = self.h1[pos];
-                let idx = p.orig_idx as usize;
-                out.entropy_repulsion_x[idx] = S::from_f64(p.qx * h1 - acc_2);
-                out.entropy_repulsion_y[idx] = S::from_f64(p.qy * h1 - acc_3);
-            }
-        }
+                let idx = orig_idx as usize;
+                out.entropy_repulsion_x[idx] = S::from_f64(qx * h1 - acc_2);
+                out.entropy_repulsion_y[idx] = S::from_f64(qy * h1 - acc_3);
+            },
+        );
     }
 }

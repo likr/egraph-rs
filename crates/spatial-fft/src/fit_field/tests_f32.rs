@@ -58,6 +58,11 @@ fn test_fit_field_f32_matches_f64_kl_only_and_fused_for_bilinear_and_cubic() {
             assert_eq!(field32.ibfft.grid_xy_fft.capacity(), 0);
             assert_eq!(field32.ibfft.kernel_buf.capacity(), 0);
             assert_eq!(field32.ibfft.conv_buf.capacity(), 0);
+            if order == InterpolationOrder::Bilinear {
+                assert_eq!(field32.ibfft.binned.capacity(), 0);
+                assert_eq!(field32.ibfft.binned_bilinear_f64.capacity(), 0);
+                assert_eq!(field32.ibfft.binned_bilinear_f32.len(), layout32.len());
+            }
 
             let z_rel = ((out32.total_z as f64) - out64.total_z).abs() / out64.total_z;
             assert!(
@@ -116,13 +121,15 @@ fn test_fit_field_f32_matches_f64_across_repulsion_kernels() {
         let mut field32 = FitField2d::<f32>::new(
             FitFieldConfig::default()
                 .with_order(order)
-                .with_compute_entropy(true),
+                .with_compute_entropy(true)
+                .with_kernel_cache_tolerance(0.0),
         )
         .unwrap();
         let mut field64 = FitField2d::<f64>::new(
             FitFieldConfig::default()
                 .with_order(order)
-                .with_compute_entropy(true),
+                .with_compute_entropy(true)
+                .with_kernel_cache_tolerance(0.0),
         )
         .unwrap();
         let mut out32 = FitFieldOutput::<f32>::new();
@@ -233,4 +240,105 @@ fn test_fit_field_f32_degenerate_collinear_small_and_euclidean() {
         cubic_field.evaluate(&bad, &mut out),
         Err(CoreError::NonFiniteValue { .. })
     ));
+}
+
+#[test]
+fn test_fit_field_f32_kernel_cache_and_both_entropy_kernels() {
+    let base32 = Layout2d::<f32>::init(96, 42, 6.0).unwrap();
+    let perturbed32 = Layout2d::from_xy(
+        base32.x().iter().map(|&v| v * 1.0004).collect(),
+        base32.y().iter().map(|&v| v * 0.9997).collect(),
+    )
+    .unwrap();
+
+    for compute_entropy in [false, true] {
+        let mut cached = FitField2d::<f32>::new(
+            FitFieldConfig::default()
+                .with_compute_entropy(compute_entropy)
+                .with_kernel_cache_tolerance(0.005),
+        )
+        .unwrap();
+        let mut uncached = FitField2d::<f32>::new(
+            FitFieldConfig::default()
+                .with_compute_entropy(compute_entropy)
+                .with_kernel_cache_tolerance(0.0),
+        )
+        .unwrap();
+
+        let mut out_1 = FitFieldOutput::<f32>::new();
+        let mut out_2 = FitFieldOutput::<f32>::new();
+        let mut out_ref = FitFieldOutput::<f32>::new();
+
+        cached.evaluate(&base32, &mut out_1).unwrap();
+        let expected_kernels = if compute_entropy { 2 } else { 1 };
+        let expected_uncached = if compute_entropy { 8 } else { 5 };
+        assert_eq!(out_1.stats.kernel_forward_ffts, expected_kernels);
+        assert_eq!(out_1.stats.kernel_cache_hits, 0);
+        assert_eq!(out_1.stats.total_fft_2d_calls, expected_uncached);
+
+        cached.evaluate(&perturbed32, &mut out_2).unwrap();
+        assert_eq!(out_2.stats.particle_forward_ffts, 2);
+        assert_eq!(out_2.stats.kernel_forward_ffts, 0);
+        assert_eq!(out_2.stats.kernel_cache_hits, expected_kernels);
+        assert_eq!(
+            out_2.stats.total_fft_2d_calls,
+            expected_uncached - expected_kernels
+        );
+
+        uncached.evaluate(&perturbed32, &mut out_ref).unwrap();
+        let ref_kl_x: Vec<f64> = out_ref.kl_repulsion_x.iter().map(|&v| v as f64).collect();
+        let ref_kl_y: Vec<f64> = out_ref.kl_repulsion_y.iter().map(|&v| v as f64).collect();
+        let kl_err = max_rel_err_vec(
+            &out_2.kl_repulsion_x,
+            &out_2.kl_repulsion_y,
+            &ref_kl_x,
+            &ref_kl_y,
+        );
+        assert!(kl_err < 1e-3, "f32 cached kl_err={kl_err}");
+        if compute_entropy {
+            let ref_ex: Vec<f64> = out_ref
+                .entropy_repulsion_x
+                .iter()
+                .map(|&v| v as f64)
+                .collect();
+            let ref_ey: Vec<f64> = out_ref
+                .entropy_repulsion_y
+                .iter()
+                .map(|&v| v as f64)
+                .collect();
+            let ent_err = max_rel_err_vec(
+                &out_2.entropy_repulsion_x,
+                &out_2.entropy_repulsion_y,
+                &ref_ex,
+                &ref_ey,
+            );
+            assert!(ent_err < 1e-3, "f32 cached ent_err={ent_err}");
+        }
+    }
+
+    // Both EntropyKernel variants match f64 within f32 tolerance.
+    let xs64: Vec<f64> = base32.x().iter().map(|&v| v as f64).collect();
+    let ys64: Vec<f64> = base32.y().iter().map(|&v| v as f64).collect();
+    let base64 = Layout2d::from_xy(xs64, ys64).unwrap();
+    for ek in [
+        EntropyKernel::InverseSquaredSoftened,
+        EntropyKernel::InverseDistanceLinear,
+    ] {
+        let cfg = FitFieldConfig::default()
+            .with_order(InterpolationOrder::Cubic)
+            .with_entropy_kernel(ek);
+        let mut f32_field = FitField2d::<f32>::new(cfg.clone()).unwrap();
+        let mut f64_field = FitField2d::<f64>::new(cfg).unwrap();
+        let mut o32 = FitFieldOutput::<f32>::new();
+        let mut o64 = FitFieldOutput::<f64>::new();
+        f32_field.evaluate(&base32, &mut o32).unwrap();
+        f64_field.evaluate(&base64, &mut o64).unwrap();
+        let ent_rel = max_rel_err_vec(
+            &o32.entropy_repulsion_x,
+            &o32.entropy_repulsion_y,
+            &o64.entropy_repulsion_x,
+            &o64.entropy_repulsion_y,
+        );
+        assert!(ent_rel < 5e-2, "{ek:?}: f32 vs f64 ent_rel={ent_rel}");
+    }
 }

@@ -1,5 +1,7 @@
 use egraph_core::{CoreError, CoreResult};
 
+use crate::smooth_fft::next_smooth_235;
+
 /// Polynomial interpolation order per grid axis in [`super::IbFft2d`].
 #[non_exhaustive]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
@@ -142,6 +144,27 @@ impl IbFftGridSpec {
         max_y: f64,
         config: &IbFftConfig,
     ) -> Self {
+        Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, false)
+    }
+
+    pub(crate) fn from_bounds_smooth(
+        min_x: f64,
+        max_x: f64,
+        min_y: f64,
+        max_y: f64,
+        config: &IbFftConfig,
+    ) -> Self {
+        Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, true)
+    }
+
+    fn from_bounds_with_mode(
+        min_x: f64,
+        max_x: f64,
+        min_y: f64,
+        max_y: f64,
+        config: &IbFftConfig,
+        smooth: bool,
+    ) -> Self {
         let center_x = 0.5 * (min_x + max_x);
         let center_y = 0.5 * (min_y + max_y);
 
@@ -170,10 +193,14 @@ impl IbFftGridSpec {
         let target_grid = (config.intervals.saturating_mul(order_mul))
             .max(config.min_grid_dim)
             .max(min_cubic_floor);
-        let base_dim = target_grid.next_power_of_two().min(config.max_grid_dim);
+        let base_dim = if smooth {
+            next_smooth_235(target_grid).min(config.max_grid_dim)
+        } else {
+            target_grid.next_power_of_two().min(config.max_grid_dim)
+        };
 
-        let nx = adaptive_dim(total_span_x, base_dim, config.max_grid_dim);
-        let ny = adaptive_dim(total_span_y, base_dim, config.max_grid_dim);
+        let nx = adaptive_dim(total_span_x, base_dim, config.max_grid_dim, smooth);
+        let ny = adaptive_dim(total_span_y, base_dim, config.max_grid_dim, smooth);
 
         let hx = total_span_x / (nx as f64);
         let hy = total_span_y / (ny as f64);
@@ -206,10 +233,15 @@ impl IbFftGridSpec {
 }
 
 #[inline]
-fn adaptive_dim(total_span: f64, base_dim: usize, max_dim: usize) -> usize {
+fn adaptive_dim(total_span: f64, base_dim: usize, max_dim: usize, smooth: bool) -> usize {
     if total_span.is_finite() && total_span > (base_dim as f64) {
         let needed = (total_span.ceil() as usize).min(max_dim);
-        needed.next_power_of_two().min(max_dim).max(base_dim)
+        let rounded = if smooth {
+            next_smooth_235(needed)
+        } else {
+            needed.next_power_of_two()
+        };
+        rounded.min(max_dim).max(base_dim)
     } else {
         base_dim
     }
@@ -252,6 +284,31 @@ pub(crate) fn stencil_axis(
         InterpolationOrder::Cubic => cubic_weights(t),
     };
     (u0, w)
+}
+
+#[inline]
+pub(crate) fn bilinear_axis(u_real: f64, dim: usize) -> (usize, f64) {
+    let u0 = cell_origin_axis(u_real, dim, InterpolationOrder::Bilinear);
+    let t = (u_real - u0 as f64).clamp(0.0, 1.0);
+    (u0, 1.0 - t)
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CompactBinnedParticleF64 {
+    pub(crate) qx: f64,
+    pub(crate) qy: f64,
+    pub(crate) wu0: f64,
+    pub(crate) wv0: f64,
+    pub(crate) orig_idx: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CompactBinnedParticleF32 {
+    pub(crate) qx: f32,
+    pub(crate) qy: f32,
+    pub(crate) wu0: f32,
+    pub(crate) wv0: f32,
+    pub(crate) orig_idx: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default)]

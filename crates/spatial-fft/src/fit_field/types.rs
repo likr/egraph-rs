@@ -2,6 +2,20 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 
 use crate::ibfft::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
 
+/// Entropy repulsion kernel family evaluated by [`super::FitField2d`] when
+/// `compute_entropy == true`.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum EntropyKernel {
+    /// Linear inverse distance kernel (Eq. 2):
+    /// $K_e(r) = \frac{1}{r (r + \varepsilon_r)}$.
+    InverseDistanceLinear,
+    /// Softened inverse squared distance kernel (Eq. 8):
+    /// $K_e(r) = \frac{1}{\varepsilon_r + s^2 + r^2}$.
+    #[default]
+    InverseSquaredSoftened,
+}
+
 /// Isotropic 2D radial repulsion kernel family for Fenchel $\ln Z$ normalization in
 /// [`super::FitField2d`].
 ///
@@ -170,12 +184,17 @@ impl FieldRepulsionKernel {
 pub struct FitFieldConfig {
     /// Grid & interpolation configuration (`Bilinear` $p=1$ by default).
     pub ibfft: IbFftConfig,
-    /// Entropy softening constant $\varepsilon_r > 0$ in $K_e(d) = 1 / (\varepsilon_r + d^2)$.
+    /// Entropy softening constant $\varepsilon_r > 0$.
     pub epsilon_r: f64,
     /// Whether to evaluate C2 entropy repulsion alongside C1 KL repulsion.
     pub compute_entropy: bool,
     /// Radial repulsion kernel family (`Cauchy` by default).
     pub repulsion_kernel: FieldRepulsionKernel,
+    /// Entropy repulsion kernel family (`InverseSquaredSoftened` by default).
+    pub entropy_kernel: EntropyKernel,
+    /// Relative tolerance on `(hx, hy, softening_sq)` for reusing cached kernel forward FFTs
+    /// across iterations (`0.005` by default; `0.0` disables kernel FFT caching).
+    pub kernel_cache_tolerance: f64,
 }
 
 impl Default for FitFieldConfig {
@@ -185,6 +204,8 @@ impl Default for FitFieldConfig {
             epsilon_r: 0.05,
             compute_entropy: true,
             repulsion_kernel: FieldRepulsionKernel::Cauchy,
+            entropy_kernel: EntropyKernel::InverseSquaredSoftened,
+            kernel_cache_tolerance: 0.005,
         }
     }
 }
@@ -196,6 +217,11 @@ impl FitFieldConfig {
         if !self.epsilon_r.is_finite() || self.epsilon_r <= 0.0 {
             return Err(CoreError::invalid_input(
                 "epsilon_r must be finite and strictly positive",
+            ));
+        }
+        if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
+            return Err(CoreError::invalid_input(
+                "kernel_cache_tolerance must be finite and >= 0.0",
             ));
         }
         self.repulsion_kernel.validate()?;
@@ -231,6 +257,19 @@ impl FitFieldConfig {
         self.repulsion_kernel = repulsion_kernel;
         self
     }
+
+    /// Sets the entropy repulsion kernel family.
+    pub fn with_entropy_kernel(mut self, entropy_kernel: EntropyKernel) -> Self {
+        self.entropy_kernel = entropy_kernel;
+        self
+    }
+
+    /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
+    /// (`0.0` disables kernel FFT caching).
+    pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
+        self.kernel_cache_tolerance = tol;
+        self
+    }
 }
 
 /// Telemetry counters recorded for each [`super::FitField2d::evaluate`] invocation.
@@ -239,12 +278,102 @@ impl FitFieldConfig {
 pub struct FitFieldStats {
     /// Number of forward 2D FFTs executed on particle charge grids (`2` when `n >= 2`).
     pub particle_forward_ffts: u64,
-    /// Number of forward 2D FFTs executed on kernel grids (`2` when fused, `1` for KL-only).
+    /// Number of forward 2D FFTs executed on kernel grids (`0..=2` depending on cache hits).
     pub kernel_forward_ffts: u64,
     /// Number of inverse 2D FFTs executed (`4` when fused, `2` for KL-only).
     pub inverse_ffts: u64,
     /// Total `fft_2d` calls (`particle_forward_ffts + kernel_forward_ffts + inverse_ffts <= 8`).
     pub total_fft_2d_calls: u64,
+    /// Number of kernel forward 2D FFTs satisfied from the kernel FFT cache (`0..=2`).
+    pub kernel_cache_hits: u64,
+}
+
+#[inline]
+pub(super) fn rel_within_tol(a: f64, b: f64, tol: f64) -> bool {
+    if tol <= 0.0 {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    let scale = a.abs().max(b.abs());
+    if scale == 0.0 {
+        return true;
+    }
+    (a - b).abs() <= tol * scale
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct KlCacheKey {
+    pub(super) pad_nx: usize,
+    pub(super) pad_ny: usize,
+    pub(super) repulsion_kernel: FieldRepulsionKernel,
+    pub(super) hx: f64,
+    pub(super) hy: f64,
+    pub(super) softening_sq: f64,
+}
+
+impl KlCacheKey {
+    pub(super) fn from_spec(spec: &IbFftGridSpec, repulsion_kernel: FieldRepulsionKernel) -> Self {
+        Self {
+            pad_nx: spec.pad_nx,
+            pad_ny: spec.pad_ny,
+            repulsion_kernel,
+            hx: spec.hx,
+            hy: spec.hy,
+            softening_sq: spec.softening_sq,
+        }
+    }
+
+    pub(super) fn matches(&self, other: &Self, tol: f64) -> bool {
+        tol > 0.0
+            && self.pad_nx == other.pad_nx
+            && self.pad_ny == other.pad_ny
+            && self.repulsion_kernel == other.repulsion_kernel
+            && rel_within_tol(self.hx, other.hx, tol)
+            && rel_within_tol(self.hy, other.hy, tol)
+            && rel_within_tol(self.softening_sq, other.softening_sq, tol)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct EntropyCacheKey {
+    pub(super) pad_nx: usize,
+    pub(super) pad_ny: usize,
+    pub(super) entropy_kernel: EntropyKernel,
+    pub(super) epsilon_r: f64,
+    pub(super) hx: f64,
+    pub(super) hy: f64,
+    pub(super) softening_sq: f64,
+}
+
+impl EntropyCacheKey {
+    pub(super) fn from_spec(
+        spec: &IbFftGridSpec,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+    ) -> Self {
+        Self {
+            pad_nx: spec.pad_nx,
+            pad_ny: spec.pad_ny,
+            entropy_kernel,
+            epsilon_r,
+            hx: spec.hx,
+            hy: spec.hy,
+            softening_sq: spec.softening_sq,
+        }
+    }
+
+    pub(super) fn matches(&self, other: &Self, tol: f64) -> bool {
+        tol > 0.0
+            && self.pad_nx == other.pad_nx
+            && self.pad_ny == other.pad_ny
+            && self.entropy_kernel == other.entropy_kernel
+            && self.epsilon_r == other.epsilon_r
+            && rel_within_tol(self.hx, other.hx, tol)
+            && rel_within_tol(self.hy, other.hy, tol)
+            && rel_within_tol(self.softening_sq, other.softening_sq, tol)
+    }
 }
 
 /// Reusable output buffers filled by [`super::FitField2d::evaluate`].

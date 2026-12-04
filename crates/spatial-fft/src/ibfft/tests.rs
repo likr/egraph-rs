@@ -184,3 +184,80 @@ fn test_ibfft_euclidean_layout_entrypoints_and_config_builders() {
         })
     ));
 }
+
+#[test]
+fn test_ibfft_compact_bilinear_sizes_and_smooth_oracle() {
+    use super::config::{CompactBinnedParticleF32, CompactBinnedParticleF64};
+    use crate::smooth_fft::{SmoothFft2dWorkspace, is_smooth_235};
+
+    assert_eq!(std::mem::size_of::<CompactBinnedParticleF32>(), 20);
+    assert_eq!(std::mem::size_of::<CompactBinnedParticleF64>(), 40);
+
+    // Compact Bilinear f32 uses only binned_bilinear_f32 (zero BinnedParticle allocations).
+    let l32 = Layout2d::from_xy(
+        vec![-1.2_f32, -0.4, 0.2, 0.9, 1.5, -0.8, 0.6, 1.1],
+        vec![0.7_f32, -0.9, 0.3, -0.2, 0.8, 1.2, -1.1, 0.1],
+    )
+    .unwrap();
+    let mut ib32 = IbFft2d::<f32>::default();
+    let mut ws_smooth = SmoothFft2dWorkspace::new();
+    ib32.prepare_smooth(&mut ws_smooth, &l32).unwrap();
+    assert_eq!(ib32.binned.capacity(), 0);
+    assert_eq!(ib32.binned_bilinear_f64.capacity(), 0);
+    assert_eq!(ib32.binned_bilinear_f32.len(), l32.len());
+
+    // Smooth adaptive grid chooses 235-smooth dimensions smaller than power-of-two when span ~ 140.
+    let wide = Layout2d::from_xy(
+        (0..10).map(|i| -60.0 + (i as f64) * 14.0).collect(),
+        (0..10).map(|i| -60.0 + (i as f64) * 14.0).collect(),
+    )
+    .unwrap();
+    let mut ib_pow2 = IbFft2d::<f64>::default();
+    let mut ws_pow2 = Fft2dWorkspace::new();
+    ib_pow2.prepare(&mut ws_pow2, &wide).unwrap();
+    let mut ib_smooth = IbFft2d::<f64>::default();
+    ib_smooth.prepare_smooth(&mut ws_smooth, &wide).unwrap();
+    let sp2 = ib_pow2.grid_spec().unwrap();
+    let sps = ib_smooth.grid_spec().unwrap();
+    assert_eq!(sp2.pad_nx, 512);
+    assert!(is_smooth_235(sps.nx) && is_smooth_235(sps.ny));
+    assert!(sps.pad_nx < sp2.pad_nx);
+
+    // Smooth evaluate_isotropic_kernel_smooth matches exact O(N^2) sum.
+    let layout = Layout2d::from_xy(
+        vec![-1.2, -0.4, 0.2, 0.9, 1.5, -0.8, 0.6, 1.1],
+        vec![0.7, -0.9, 0.3, -0.2, 0.8, 1.2, -1.1, 0.1],
+    )
+    .unwrap();
+    let n = layout.len();
+    let mut ib = IbFft2d::<f64>::default();
+    ib.prepare_euclidean_smooth(&mut ws_smooth, &layout)
+        .unwrap();
+    let mut phi_1 = vec![0.0; n];
+    let mut fx = vec![0.0; n];
+    let mut fy = vec![0.0; n];
+    ib.evaluate_isotropic_kernel_smooth(
+        &mut ws_smooth,
+        |d_sq| 1.0 / (1.0 + d_sq),
+        &mut phi_1,
+        &mut fx,
+        &mut fy,
+    )
+    .unwrap();
+    for i in 0..n {
+        let mut exact_phi = 0.0;
+        let mut exact_fx = 0.0;
+        let mut exact_fy = 0.0;
+        for j in 0..n {
+            let dx = layout.x()[i] - layout.x()[j];
+            let dy = layout.y()[i] - layout.y()[j];
+            let k = 1.0 / (1.0 + dx * dx + dy * dy);
+            exact_phi += k;
+            exact_fx += dx * k;
+            exact_fy += dy * k;
+        }
+        assert!((phi_1[i] - exact_phi).abs() < 5e-3);
+        assert!((fx[i] - exact_fx).abs() < 5e-3);
+        assert!((fy[i] - exact_fy).abs() < 5e-3);
+    }
+}

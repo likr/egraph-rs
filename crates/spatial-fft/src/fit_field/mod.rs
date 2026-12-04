@@ -1,34 +1,44 @@
 //! Fused 2D field evaluation for tsNET C1 (Student-$t$ KL repulsion) and C2 (entropy repulsion).
 //!
-//! By evaluating C1 and C2 on a single shared [`IbFft2d`] particle grid, [`FitField2d`] halves
-//! particle-grid forward 2D FFTs from `4` down to `2` and reduces total `fft_2d` calls per
-//! iteration from `10` (unfused) to `8` (or `5` when entropy is disabled).
+//! By evaluating C1 and C2 on a single shared [`IbFft2d`] particle grid over `{2, 3, 5}`-smooth
+//! padded grids and caching kernel forward FFTs within `kernel_cache_tolerance`, [`FitField2d`]
+//! executes at most `8` (or `5` KL-only) `fft_2d` calls uncached and `6` (or `4`) when cached.
 
 use std::any::TypeId;
 
 use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Scalar};
 
-use crate::fft::Fft2dWorkspace;
+use crate::fft::Complex64;
 use crate::ibfft::{IbFft2d, IbFftGridSpec};
+use crate::smooth_fft::SmoothFft2dWorkspace;
 
 mod kernels;
 mod r2c_f32;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_cache_and_entropy;
+#[cfg(test)]
 mod tests_f32;
 mod types;
 
 use r2c_f32::F32FieldState;
-pub use types::{FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldStats};
+use types::{EntropyCacheKey, KlCacheKey};
+pub use types::{
+    EntropyKernel, FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldStats,
+};
 
 /// Fused C1 (Student-$t$ KL) + C2 (entropy) 2D FFT field evaluator.
 #[derive(Debug, Clone)]
 pub struct FitField2d<S: Scalar = f64> {
     config: FitFieldConfig,
-    ws: Fft2dWorkspace,
+    ws: SmoothFft2dWorkspace,
     f32_state: F32FieldState,
     ibfft: IbFft2d<S>,
+    kl_kernel_cache: Vec<Complex64>,
+    kl_cache_key: Option<KlCacheKey>,
+    entropy_kernel_cache: Vec<Complex64>,
+    entropy_cache_key: Option<EntropyCacheKey>,
     // Per-particle intermediate potentials in `f64`, indexed sequentially by binned position.
     phi_1_k2: Vec<f64>,
     h1: Vec<f64>,
@@ -50,9 +60,13 @@ impl<S: Scalar> FitField2d<S> {
         let ibfft = IbFft2d::new(config.ibfft.clone())?;
         Ok(Self {
             config,
-            ws: Fft2dWorkspace::new(),
+            ws: SmoothFft2dWorkspace::new(),
             f32_state: F32FieldState::default(),
             ibfft,
+            kl_kernel_cache: Vec::new(),
+            kl_cache_key: None,
+            entropy_kernel_cache: Vec::new(),
+            entropy_cache_key: None,
             phi_1_k2: Vec::new(),
             h1: Vec::new(),
             scratch_x: Vec::new(),
@@ -73,7 +87,7 @@ impl<S: Scalar> FitField2d<S> {
         self.ibfft.grid_spec()
     }
 
-    /// Updates `epsilon_r` without reallocating workspaces.
+    /// Updates `epsilon_r` without reallocating workspaces or invalidating the KL kernel cache.
     pub fn set_epsilon_r(&mut self, epsilon_r: f64) -> CoreResult<()> {
         if !epsilon_r.is_finite() || epsilon_r <= 0.0 {
             return Err(CoreError::invalid_input(
@@ -91,6 +105,71 @@ impl<S: Scalar> FitField2d<S> {
         Ok(())
     }
 
+    /// Updates whether C2 entropy repulsion is evaluated without reallocating workspaces or
+    /// invalidating cached kernel FFTs.
+    pub fn set_compute_entropy(&mut self, compute_entropy: bool) {
+        self.config.compute_entropy = compute_entropy;
+    }
+
+    /// Updates the C2 entropy kernel family without reallocating workspaces or invalidating the
+    /// KL kernel cache.
+    pub fn set_entropy_kernel(&mut self, entropy_kernel: EntropyKernel) {
+        self.config.entropy_kernel = entropy_kernel;
+    }
+
+    /// Updates `kernel_cache_tolerance` (`0.0` disables kernel FFT caching).
+    pub fn set_kernel_cache_tolerance(&mut self, tol: f64) -> CoreResult<()> {
+        if !tol.is_finite() || tol < 0.0 {
+            return Err(CoreError::invalid_input(
+                "kernel_cache_tolerance must be finite and >= 0.0",
+            ));
+        }
+        self.config.kernel_cache_tolerance = tol;
+        if tol == 0.0 {
+            self.invalidate_kernel_caches();
+        }
+        Ok(())
+    }
+
+    /// Atomically updates per-stage parameters (`epsilon_r`, `compute_entropy`, `entropy_kernel`)
+    /// in place while preserving cached kernel FFTs across optimization stage transitions.
+    pub fn update_stage_config(
+        &mut self,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        entropy_kernel: EntropyKernel,
+    ) -> CoreResult<()> {
+        if !epsilon_r.is_finite() || epsilon_r <= 0.0 {
+            return Err(CoreError::invalid_input(
+                "epsilon_r must be finite and strictly positive",
+            ));
+        }
+        self.config.epsilon_r = epsilon_r;
+        self.config.compute_entropy = compute_entropy;
+        self.config.entropy_kernel = entropy_kernel;
+        Ok(())
+    }
+
+    /// Atomically validates and replaces the active [`FitFieldConfig`] in place while preserving
+    /// cached kernel FFTs whenever `ibfft` geometry config is unchanged and caching remains active.
+    pub fn set_config(&mut self, config: FitFieldConfig) -> CoreResult<()> {
+        config.validate()?;
+        if self.config.ibfft != config.ibfft {
+            self.ibfft = IbFft2d::new(config.ibfft.clone())?;
+            self.invalidate_kernel_caches();
+        } else if config.kernel_cache_tolerance == 0.0 {
+            self.invalidate_kernel_caches();
+        }
+        self.config = config;
+        Ok(())
+    }
+
+    fn invalidate_kernel_caches(&mut self) {
+        self.kl_cache_key = None;
+        self.entropy_cache_key = None;
+        self.f32_state.invalidate_kernel_caches();
+    }
+
     /// Returns telemetry from the most recent [`FitField2d::evaluate`] call.
     #[inline]
     pub fn last_stats(&self) -> &FitFieldStats {
@@ -101,7 +180,7 @@ impl<S: Scalar> FitField2d<S> {
     #[inline]
     pub fn fft_2d_call_count(&self) -> u64 {
         if TypeId::of::<S>() == TypeId::of::<f32>() {
-            self.f32_state.ws.fft_2d_call_count()
+            self.f32_state.fft_2d_call_count()
         } else {
             self.ws.fft_2d_call_count()
         }
@@ -111,7 +190,7 @@ impl<S: Scalar> FitField2d<S> {
     #[inline]
     pub fn reset_fft_2d_call_count(&mut self) {
         if TypeId::of::<S>() == TypeId::of::<f32>() {
-            self.f32_state.ws.reset_fft_2d_call_count();
+            self.f32_state.reset_fft_2d_call_count();
         } else {
             self.ws.reset_fft_2d_call_count();
         }
@@ -192,9 +271,9 @@ impl<S: Scalar> FitField2d<S> {
         }
 
         let count_before = self.ws.fft_2d_call_count();
-        let particle_fwds = self.ibfft.prepare_xy(&mut self.ws, xs, ys)?;
+        let particle_fwds = self.ibfft.prepare_xy_smooth(&mut self.ws, xs, ys)?;
         if n < 2 {
-            // Validate finiteness already occurred in `prepare_xy`.
+            // Validate finiteness already occurred in `prepare_xy_smooth`.
             return Ok(());
         }
 
@@ -205,20 +284,22 @@ impl<S: Scalar> FitField2d<S> {
             .expect("spec must exist when n >= 2");
         self.resize_potentials(n);
 
-        // --- C1: Student-t KL repulsion (1 kernel FFT + 2 inverse FFTs) ---
-        self.build_kl_kernel_fft(&spec)?;
+        // --- C1: Student-t KL repulsion (0 or 1 kernel FFT + 2 inverse FFTs) ---
+        let kl_hit = self.build_kl_kernel_fft(&spec)?;
         let total_z = self.convolve_c1(&spec)?;
         self.gather_and_assemble_kl(n, &spec, total_z, out);
 
-        let mut kernel_fwds = 1u64;
+        let mut kernel_fwds = u64::from(!kl_hit);
+        let mut cache_hits = u64::from(kl_hit);
         let mut inv_ffts = 2u64;
 
         // --- C2: Entropy repulsion reusing the exact same particle forward FFTs ---
         if self.config.compute_entropy {
-            self.build_entropy_kernel_fft(&spec)?;
+            let ent_hit = self.build_entropy_kernel_fft(&spec)?;
             self.convolve_c2(&spec)?;
             self.gather_and_assemble_entropy(&spec, out);
-            kernel_fwds += 1;
+            kernel_fwds += u64::from(!ent_hit);
+            cache_hits += u64::from(ent_hit);
             inv_ffts += 2;
         }
 
@@ -228,6 +309,7 @@ impl<S: Scalar> FitField2d<S> {
             kernel_forward_ffts: kernel_fwds,
             inverse_ffts: inv_ffts,
             total_fft_2d_calls: total_calls,
+            kernel_cache_hits: cache_hits,
         };
         out.stats = stats.clone();
         self.last_stats = stats;

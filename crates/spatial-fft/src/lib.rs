@@ -5,16 +5,21 @@ mod fft_r2c;
 mod fit_field;
 mod ibfft;
 mod screened_poisson;
+mod smooth_fft;
 
 pub use fft::{Complex64, Fft2dWorkspace};
 pub use fft_r2c::{Complex32, R2cFft2dWorkspaceF32};
 pub use fit_field::{
-    FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
+    EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
 };
 pub use ibfft::{IbFft2d, IbFftConfig, IbFftGridSpec, InterpolationOrder};
 pub use screened_poisson::{
     DensityFieldKernel, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,
     ScreenedPoissonStats,
+};
+pub use smooth_fft::{
+    SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32, is_smooth_235,
+    next_smooth_235,
 };
 
 use egraph_core::{CoreError, CoreResult, Scalar};

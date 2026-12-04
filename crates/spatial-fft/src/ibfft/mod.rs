@@ -11,14 +11,21 @@ use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, L
 use crate::fft::{Complex64, Fft2dWorkspace};
 
 mod binning;
+mod binning_gather;
+mod binning_gather_f32;
 mod config;
+mod smooth_ops;
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
-pub(crate) use config::stencil_axis;
-pub(crate) use config::{BinnedParticle, DualCell, cell_grid_indices};
+pub(crate) use binning_gather::eval_self_z_separable;
+pub(crate) use config::{
+    BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, DualCell,
+};
 pub use config::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
+#[cfg(test)]
+pub(crate) use config::{cell_grid_indices, stencil_axis};
 
 /// Reusable `G_dual` particle binner and padded non-circular 2D FFT interpolator.
 ///
@@ -44,6 +51,8 @@ pub struct IbFft2d<S: Scalar = f64> {
     active_cursors: Vec<usize>,
     pub(crate) active_cells: Vec<DualCell>,
     pub(crate) binned: Vec<BinnedParticle>,
+    pub(crate) binned_bilinear_f64: Vec<CompactBinnedParticleF64>,
+    pub(crate) binned_bilinear_f32: Vec<CompactBinnedParticleF32>,
     scratch_x: Vec<S>,
     scratch_y: Vec<S>,
     _marker: PhantomData<S>,
@@ -73,6 +82,8 @@ impl<S: Scalar> IbFft2d<S> {
             active_cursors: Vec::new(),
             active_cells: Vec::new(),
             binned: Vec::new(),
+            binned_bilinear_f64: Vec::new(),
+            binned_bilinear_f32: Vec::new(),
             scratch_x: Vec::new(),
             scratch_y: Vec::new(),
             _marker: PhantomData,
@@ -150,11 +161,12 @@ impl<S: Scalar> IbFft2d<S> {
 
     /// Validates coordinates, computes the adaptive [`IbFftGridSpec`], and bins particles into
     /// `G_dual` without allocating `Complex64` FFT grids.
-    pub(crate) fn prepare_g_dual_spec(
+    pub(crate) fn prepare_g_dual_spec_mode(
         &mut self,
         xs: &[S],
         ys: &[S],
         context: &'static str,
+        smooth: bool,
     ) -> CoreResult<Option<IbFftGridSpec>> {
         if xs.len() != ys.len() {
             return Err(CoreError::dimension_mismatch(xs.len(), ys.len(), context));
@@ -185,7 +197,11 @@ impl<S: Scalar> IbFft2d<S> {
             max_y = max_y.max(y);
         }
 
-        let spec = IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config);
+        let spec = if smooth {
+            IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, &self.config)
+        } else {
+            IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config)
+        };
         self.bin_particles_g_dual(xs, ys, &spec);
         self.spec = Some(spec.clone());
         Ok(Some(spec))
@@ -193,7 +209,8 @@ impl<S: Scalar> IbFft2d<S> {
 
     /// Slice-based variant of [`IbFft2d::prepare`].
     pub fn prepare_xy(&mut self, ws: &mut Fft2dWorkspace, xs: &[S], ys: &[S]) -> CoreResult<u64> {
-        let Some(spec) = self.prepare_g_dual_spec(xs, ys, "IbFft2d::prepare_xy")? else {
+        let Some(spec) = self.prepare_g_dual_spec_mode(xs, ys, "IbFft2d::prepare_xy", false)?
+        else {
             return Ok(0);
         };
 
@@ -263,7 +280,8 @@ impl<S: Scalar> IbFft2d<S> {
         let spec = self
             .spec
             .as_ref()
-            .expect("spec must exist when num_points >= 2");
+            .expect("spec must exist when num_points >= 2")
+            .clone();
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
 
@@ -296,31 +314,12 @@ impl<S: Scalar> IbFft2d<S> {
         {
             *dst = g1.scale(kf.re);
         }
-        let order = spec.effective_order;
         let nx = spec.nx;
         let ny = spec.ny;
         ws.fft_2d_pruned_inverse(&mut self.conv_buf, pad_nx, pad_ny, nx, ny)?;
-        for cell in &self.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    tile_re[k][l] = self.conv_buf[row_off + u_idx[l]].re;
-                }
-            }
-            for p in &self.binned[cell.start..cell.end] {
-                let mut phi = 0.0;
-                for k in 0..len {
-                    let mut row_sum = 0.0;
-                    for l in 0..len {
-                        row_sum += p.wu[l] * tile_re[k][l];
-                    }
-                    phi += p.wv[k] * row_sum;
-                }
-                out_phi_1[p.orig_idx as usize] = S::from_f64(phi);
-            }
-        }
+        self.gather_g_dual_re_f64(&spec, &self.conv_buf, |_pos, orig_idx, _qx, _qy, phi| {
+            out_phi_1[orig_idx as usize] = S::from_f64(phi);
+        });
 
         // Inverse FFT for packed coordinate convolution -> phi_x + i * phi_y.
         for (dst, (&gxy, &kf)) in self
@@ -331,37 +330,16 @@ impl<S: Scalar> IbFft2d<S> {
             *dst = gxy.scale(kf.re);
         }
         ws.fft_2d_pruned_inverse(&mut self.conv_buf, pad_nx, pad_ny, nx, ny)?;
-        for cell in &self.active_cells {
-            let (u_idx, v_idx, len) = cell_grid_indices(cell.u0, cell.v0, order);
-            let mut tile_re = [[0.0_f64; 4]; 4];
-            let mut tile_im = [[0.0_f64; 4]; 4];
-            for k in 0..len {
-                let row_off = v_idx[k] * pad_nx;
-                for l in 0..len {
-                    let val = self.conv_buf[row_off + u_idx[l]];
-                    tile_re[k][l] = val.re;
-                    tile_im[k][l] = val.im;
-                }
-            }
-            for p in &self.binned[cell.start..cell.end] {
-                let mut phi_x = 0.0;
-                let mut phi_y = 0.0;
-                for k in 0..len {
-                    let mut rx = 0.0;
-                    let mut ry = 0.0;
-                    for l in 0..len {
-                        rx += p.wu[l] * tile_re[k][l];
-                        ry += p.wu[l] * tile_im[k][l];
-                    }
-                    phi_x += p.wv[k] * rx;
-                    phi_y += p.wv[k] * ry;
-                }
-                let idx = p.orig_idx as usize;
+        self.gather_g_dual_re_im_f64(
+            &spec,
+            &self.conv_buf,
+            |_pos, orig_idx, qx, qy, phi_x, phi_y| {
+                let idx = orig_idx as usize;
                 let phi_1 = out_phi_1[idx].to_f64();
-                out_force_x[idx] = S::from_f64(p.qx * phi_1 - phi_x);
-                out_force_y[idx] = S::from_f64(p.qy * phi_1 - phi_y);
-            }
-        }
+                out_force_x[idx] = S::from_f64(qx * phi_1 - phi_x);
+                out_force_y[idx] = S::from_f64(qy * phi_1 - phi_y);
+            },
+        );
 
         Ok(())
     }
