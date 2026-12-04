@@ -192,8 +192,8 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
 
 #[wasm_bindgen_test]
 fn tsnet_presets_defaults_warmup_and_subreports() {
-    // 1. Default alignment: graph12hopRowNormalizedProbabilities*, fromGraphRowNormalized*, and
-    // extractSparse1hop2hopPairs* all default to TwoStepRandomWalk + max2hopPerNode = 32.
+    // 1. Default alignment: graph12hopRowNormalizedProbabilities* and fromGraphRowNormalized*
+    // default to TwoStepRandomWalk + max2hopPerNode = 256, while extractSparse1hop2hopPairs* defaults to 32.
     let mut k40_edges = Vec::new();
     for v in 1..40u32 {
         k40_edges.push(0);
@@ -212,6 +212,18 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
         &hub40,
         &make_opts(&[
             ("w2", JsValue::from_f64(0.5)),
+            ("max2hopPerNode", JsValue::from_f64(256.0)),
+            (
+                "mode",
+                enum_js(TwoHopSamplingMode::TwoStepRandomWalk as u32),
+            ),
+        ]),
+    )
+    .unwrap();
+    let p_32 = js_graph_12hop_row_normalized_probabilities_with_options(
+        &hub40,
+        &make_opts(&[
+            ("w2", JsValue::from_f64(0.5)),
             ("max2hopPerNode", JsValue::from_f64(32.0)),
             (
                 "mode",
@@ -224,6 +236,7 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert_eq!(p_def.values(), p_explicit.values());
     assert_eq!(p_with_def.indices(), p_explicit.indices());
     assert_eq!(p_with_def.values(), p_explicit.values());
+    assert_ne!(p_def.indices(), p_32.indices());
 
     let sp_def = js_extract_sparse_1hop_2hop_pairs(&hub40, None, &JsValue::UNDEFINED).unwrap();
     let sp_mode_def =
@@ -376,15 +389,18 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert_ne!(l_hdef.inner().as_slice(), l_h32.inner().as_slice());
     assert_ne!(l_hdef.inner().as_slice(), l_hunc.inner().as_slice());
 
-    // lTsnet preserves 2-stage [500, 500] and learningRate = 200.0 when options only set backend
-    let l_s = JsTsNetSolver::l_tsnet(
+    // lTsnet V1 preserves 2-stage [250, 250] (500 total) and learningRate = 200.0 when options only set backend
+    let mut l_s = JsTsNetSolver::l_tsnet(
         &ring110,
         &make_opts(&[("backend", enum_js(TsNetBackend::Exact as u32))]),
     )
     .unwrap();
-    assert_eq!(l_s.total_iterations(), Some(1000));
+    assert_eq!(l_s.total_iterations(), Some(500));
     assert!((l_s.current_stage_lr() - 200.0).abs() < 1e-12);
     assert!((l_s.current_effective_lr() - 200.0).abs() < 1e-12);
+    let mut l_s_buf = make_circle_layout(110, 1.0);
+    l_s.run_steps_2d(&mut l_s_buf, 260.0).unwrap();
+    assert_eq!(l_s.stage_index(), 1);
 
     // lTsnet preserves 2-stage schedule when stage-level options (exaggeration, stageIterations,
     // lambdaRStage2) are passed, and fails fast on 3-stage options.
@@ -418,7 +434,7 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
         ]),
     )
     .unwrap();
-    assert_eq!(l_exagg_only.total_iterations(), Some(1000));
+    assert_eq!(l_exagg_only.total_iterations(), Some(500));
 
     for bad_l_opts in [
         make_opts(&[(

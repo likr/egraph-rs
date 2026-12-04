@@ -61,6 +61,11 @@ impl JsFitFieldStats {
     pub fn total_fft_2d_calls(&self) -> f64 {
         self.inner.total_fft_2d_calls as f64
     }
+
+    #[wasm_bindgen(getter, js_name = kernelCacheHits)]
+    pub fn kernel_cache_hits(&self) -> f64 {
+        self.inner.kernel_cache_hits as f64
+    }
 }
 
 /// Cooperative unified tsNET / BH-tsNET / FIt-tsNET / L-tsNET solver (`f32`).
@@ -79,6 +84,10 @@ impl JsTsNetSolver {
             sampling_mode,
             locked_manifold: None,
         }
+    }
+
+    pub(crate) fn inner(&self) -> &TsNetInner {
+        &self.inner
     }
 
     pub(crate) fn inner_mut(&mut self) -> &mut TsNetInner {
@@ -293,7 +302,7 @@ impl JsTsNetSolver {
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;
-        let mut max_2hop = Some(32_usize);
+        let mut max_2hop = Some(256_usize);
         let mut degree_beta = 0.0_f64;
         let mut sampling_mode = TwoHopSamplingMode::TwoStepRandomWalk;
         let mut max_bridge_degree = None;
@@ -305,7 +314,9 @@ impl JsTsNetSolver {
                 crate::tsnet_options::parse_sampling_mode_from_options(options, sampling_mode)?;
             max_bridge_degree = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
         }
-        let (cfg, _, backend) = parse_tsnet_options(options, "TsNetSolver.fromGraphRowNormalized")?;
+        let (mut cfg, _, backend) =
+            parse_tsnet_options(options, "TsNetSolver.fromGraphRowNormalized")?;
+        crate::tsnet_presets::apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
         let inner = Self::build_row_normalized(
             graph,
             w2,

@@ -33,6 +33,12 @@ def run_cross_target_embeddings_knn_probs_parity(
     eg.normalize_layout_2d(cmds_py, target_std=1.0, seed=42)
     rob_py = eg.classical_mds_2d(g16, dtype=eg.Dtype.Float32)
     eg.robust_normalize_layout_2d(rob_py, target_std=1.5, quantile=0.95, seed=42)
+    aniso_coords = np.array(
+        [[-1000.0, -1.0], [-500.0, -0.5], [0.0, 0.0], [500.0, 0.5], [1000.0, 1.0], [1e6, 1e4]],
+        dtype=np.float32,
+    )
+    per_axis_py = eg.Layout2d.from_coords(aniso_coords)
+    eg.per_axis_robust_normalize_layout_2d(per_axis_py, target_std=1.5, quantile=0.75, seed=42)
     rd_py = eg.rd_mds(g16, dims=3, seed=42, dtype=eg.Dtype.Float32)
     res_coords_py, res_lams_py = eg.compute_resistance_embedding(g16, dim=3, seed=42)
     diff_coords_py, diff_lams_py, diff_t_py = eg.compute_diffusion_embedding(g16, dim=3, p=0.5, seed=42)
@@ -60,28 +66,29 @@ def run_cross_target_embeddings_knn_probs_parity(
     prio_py = eg.build_gumap_12hop_priority_csr(3, [0], [1], [1.0], [0, 1], [2, 2], [2.0, 2.0], tier2_margin=1.1)
     f1_py, f2_py, f3_py, floor_py = eg.apply_relative_distance_floor([1e-6, 1.0], [2.0], [4.0], eps_dist=1e-3, min_ratio=0.1)
 
-    # Omitted-options default parity: graph_12hop_row_normalized_probabilities & apply_relative_distance_floor
-    n_hub = 48
-    edges_hub = [(i, (i + d) % n_hub) for i in range(n_hub) for d in (1, 3, 8, 14, 21)]
+    # Omitted-options default parity: graph_12hop_row_normalized_probabilities (max_2hop_per_node=256) & apply_relative_distance_floor
+    n_hub = 301
+    edges_hub = [(0, v) for v in range(1, n_hub)] + [(v, (v % 300) + 1) for v in range(1, n_hub)]
     g_hub = eg.Graph.from_edges(n_hub, edges_hub, directed=False, sanitize=True)
     hub_probs_def_py = eg.graph_12hop_row_normalized_probabilities(g_hub)
     hub_probs_exp_py = eg.graph_12hop_row_normalized_probabilities(
         g_hub,
         w2=0.5,
-        max_2hop_per_node=32,
+        max_2hop_per_node=256,
         degree_beta=0.0,
         mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
         max_bridge_degree=None,
         seed=42,
     )
+    hub_probs_32_py = eg.graph_12hop_row_normalized_probabilities(g_hub, max_2hop_per_node=32)
     hub_probs_unc_py = eg.graph_12hop_row_normalized_probabilities(g_hub, max_2hop_per_node=None)
     hub_probs_deg_py = eg.graph_12hop_row_normalized_probabilities(
-        g_hub, max_2hop_per_node=32, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed
+        g_hub, max_2hop_per_node=256, mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed
     )
     assert list(hub_probs_def_py.indptr()) == list(hub_probs_exp_py.indptr())
     assert list(hub_probs_def_py.indices()) == list(hub_probs_exp_py.indices())
     assert list(hub_probs_def_py.values()) == list(hub_probs_exp_py.values())
-    assert hub_probs_def_py.nnz < hub_probs_unc_py.nnz
+    assert hub_probs_32_py.nnz < hub_probs_def_py.nnz < hub_probs_unc_py.nnz
     assert list(hub_probs_def_py.indices()) != list(hub_probs_deg_py.indices()) or list(hub_probs_def_py.values()) != list(hub_probs_deg_py.values())
 
     fd1_py, fd2_py, fd3_py, fdef_py = eg.apply_relative_distance_floor([1e-7, 2.0], [2.0], [4.0])
@@ -111,6 +118,7 @@ def run_cross_target_embeddings_knn_probs_parity(
         "g16_edges": [int(v) for edge in g16_edges for v in edge],
         "n_hub": n_hub,
         "hub_edges": [int(v) for edge in edges_hub for v in edge],
+        "aniso_coords": [float(v) for v in aniso_coords.ravel()],
         "diff_coords": [float(v) for v in diff_coords_py.ravel()],
         "diff_dim": int(diff_coords_py.shape[1]),
     }
@@ -123,6 +131,9 @@ const cmdsCoords = Array.from(cmds.coordsView());
 const rob = mod.classicalMds2d(g16);
 mod.robustNormalizeLayout2d(rob, { targetStd: 1.5, quantile: 0.95, seed: 42 });
 const robCoords = Array.from(rob.coordsView());
+const perAxis = mod.Layout2d.fromCoords(new Float32Array(spec.aniso_coords));
+mod.perAxisRobustNormalizeLayout2d(perAxis, { targetStd: 1.5, quantile: 0.75, seed: 42 });
+const perAxisCoords = Array.from(perAxis.coordsView());
 const rd = mod.rdMds(g16, { dims: 3, eigEps: 1e-10, tol: 1e-6, maxIterations: 1000, seed: 42 });
 const rdCoords = Array.from(rd.copyCoords());
 const resEmb = mod.computeResistanceEmbedding(g16, { dim: 3, tol: 1e-4, maxIterations: 300, seed: 42, eigEps: 1e-10 });
@@ -146,7 +157,7 @@ const floorVal = mod.applyRelativeDistanceFloor(d1, d2, d3, { epsDist: 1e-3, min
 const gHub = mod.Graph.fromEdgeList(spec.n_hub, new Uint32Array(spec.hub_edges));
 const hubProbsDef = mod.graph12hopRowNormalizedProbabilities(gHub);
 const hubProbsExp = mod.graph12hopRowNormalizedProbabilitiesWithOptions(gHub, {
-  w2: 0.5, max2hopPerNode: 32, degreeBeta: 0.0, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, seed: 42,
+  w2: 0.5, max2hopPerNode: 256, degreeBeta: 0.0, mode: mod.TwoHopSamplingMode.TwoStepRandomWalk, seed: 42,
 });
 assert.deepEqual(Array.from(hubProbsDef.indptr()), Array.from(hubProbsExp.indptr()));
 assert.deepEqual(Array.from(hubProbsDef.indices()), Array.from(hubProbsExp.indices()));
@@ -177,7 +188,7 @@ assert.equal(carHandle.counts(), undefined);
 assert.equal(mrepRec.clusterAreaReport.uniqueLabels, undefined);
 
 const out = {
-  cmdsCoords, robCoords, rdCoords, sampledSnsStrat,
+  cmdsCoords, robCoords, perAxisCoords, rdCoords, sampledSnsStrat,
   res: { lams: Array.from(resEmb.lambdas()), coords: Array.from(resEmb.coords()) },
   diff: { tUsed: diffEmb.tUsed, lams: Array.from(diffEmb.lambdas()), coords: Array.from(diffEmb.coords()) },
   repCoords: Array.from(repNd.copyCoords()),
@@ -204,7 +215,7 @@ const out = {
 carHandle.free?.(); degDetHandle.free?.(); mrep.free?.(); hubProbsExp.free?.(); hubProbsDef.free?.(); gHub.free?.(); rowProbs12Rw.free?.();
 prio.free?.(); symProbs.free?.(); rowProbs12.free?.(); rowProbs.free?.();
 cappedKnn.free?.(); rerank.free?.(); repNd.free?.(); diffEmb.free?.(); resEmb.free?.();
-rd.free?.(); rob.free?.(); cmds.free?.(); g16.free?.();
+rd.free?.(); perAxis.free?.(); rob.free?.(); cmds.free?.(); g16.free?.();
 
 console.log(JSON.stringify(out));
 """
@@ -224,6 +235,7 @@ console.log(JSON.stringify(out));
     check_close("sampled_scale_normalized_stress/degree_stratified_k4", [sampled_sns_strat_py], [ws["sampledSnsStrat"]], 1e-6)
     check_close("classical_mds_2d", cmds_py.coords(copy=True), ws["cmdsCoords"], 1e-5)
     check_close("robust_normalize_layout_2d", rob_py.coords(copy=True), ws["robCoords"], 1e-5)
+    check_close("per_axis_robust_normalize_layout_2d", per_axis_py.coords(copy=True), ws["perAxisCoords"], 1e-5)
     check_close("rd_mds", rd_py.coords(copy=True), ws["rdCoords"], 1e-4)
     check_close("compute_resistance_embedding/lambdas", res_lams_py, ws["res"]["lams"], 1e-10, is_f32=False)
     check_close("compute_resistance_embedding/coords", res_coords_py, ws["res"]["coords"], 1e-10, is_f32=False)

@@ -165,6 +165,14 @@ wasm_enum! {
 }
 
 wasm_enum! {
+    /// Entropy repulsion kernel family for `TsNetSolver`.
+    pub enum EntropyKernel => egraph::layout::EntropyKernel {
+        InverseDistanceLinear = 0 => InverseDistanceLinear,
+        InverseSquaredSoftened = 1 => InverseSquaredSoftened,
+    }
+}
+
+wasm_enum! {
     /// Repulsion backend selector for `TFdpSolver`, `IbUmapSolver`, and `SelLayoutSolver`.
     pub enum FieldRepulsionBackend {
         Auto = 0,

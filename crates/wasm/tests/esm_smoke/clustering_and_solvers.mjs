@@ -61,13 +61,21 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(dtsText.includes("lambdaRStage2?: number | null;"));
   assert(dtsText.includes("lrWarmupSteps?: number | null;"));
   assert(dtsText.includes("maxStepNorm?: number | null;"));
+  assert(dtsText.includes("adaptiveGains?: boolean | null;"));
+  assert(dtsText.includes("entropyKernel?: EntropyKernel | null;"));
+  assert(dtsText.includes("kernelCacheTolerance?: number | null;"));
+  assert(dtsText.includes("coarseMax2hopPerNode?: number | null;"));
+  assert(dtsText.includes("stageTwoHopCaps?: readonly (number | null)[] | null;"));
+  assert(dtsText.includes("readonly kernelCacheHits: number;"));
   assert(dtsText.includes("export interface TsNetRnOptions extends TsNetOptions {"));
   assert(dtsText.includes("readonly currentEffectiveLr: number;"));
   assert(dtsText.includes("export interface SparseBarrierDogOptions extends SparseBarrierOptions {"));
   assert(dtsText.includes("static pure2Hop(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static rnTsnet(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static rnTsnetFast(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static graphTsne(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("export function perAxisRobustNormalizeLayout2d(layout: Layout2d, options?: RobustNormalizeOptions | null): void;"));
   assert(dtsText.includes("static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
   assert(dtsText.includes("static fromGraphDog(graph: Graph, options?: GuMapDogOptions | null): GuMapSolver;"));
   assert(dtsText.includes("constructor(graph: Graph, options?: SpatialRefinerOptions | null);"));
@@ -289,13 +297,13 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   gtLayout.free();
 
   const lTsnetPreset = TsNetSolver.lTsnet(ring110, { backend: eg.TsNetBackend.Exact });
-  assert.equal(lTsnetPreset.totalIterations, 1000);
+  assert.equal(lTsnetPreset.totalIterations, 500);
   assert(Math.abs(lTsnetPreset.currentStageLr - 200) < 1e-12);
   assert(Math.abs(lTsnetPreset.currentEffectiveLr - 200) < 1e-12);
   lTsnetPreset.free();
 
-  // lTsnet preserves 2-stage schedule with exaggeration, accepts 2-element stageIterations + lambdaRStage2,
-  // and fails fast on 3-stage overrides.
+  // lTsnet V1 preserves 2-stage schedule [250, 250] with exaggeration, accepts 2-element
+  // stageIterations + lambdaRStage2, and fails fast on 3-stage overrides.
   const lTsnetExagg = TsNetSolver.lTsnet(grid, {
     backend: eg.TsNetBackend.Exact,
     exaggeration: 2.0,
@@ -315,10 +323,10 @@ export async function runClusteringAndSolversSmoke({ eg }) {
     backend: eg.TsNetBackend.Exact,
     exaggeration: 2.0,
   });
-  assert.equal(lTsnetExaggDefaultIters.totalIterations, 1000);
+  assert.equal(lTsnetExaggDefaultIters.totalIterations, 500);
   const lExaggRunLayout = eg.Layout2d.fromCoords(makeCircleCoords(110, 1.0));
   lTsnetExaggDefaultIters.runSteps(lExaggRunLayout, 260);
-  assert.equal(lTsnetExaggDefaultIters.stageIndex, 0);
+  assert.equal(lTsnetExaggDefaultIters.stageIndex, 1);
   lTsnetExaggDefaultIters.free();
   lExaggRunLayout.free();
 

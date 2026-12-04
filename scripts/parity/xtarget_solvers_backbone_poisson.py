@@ -101,6 +101,46 @@ def run_cross_target_solvers_backbone_poisson_parity(
     )
     ts_rn_py.run(l_ts_rn_py)
 
+    # EntropyKernel + kernel_cache_tolerance parity on FitFft
+    l_ts_ek_lin_py = eg.Layout2d.from_coords(init16_f32)
+    ts_ek_lin_py = eg.TsNetSolver.pure_2hop(
+        g16,
+        backend=eg.TsNetBackend.FitFft,
+        stage_iterations=(2, 2, 2),
+        lambda_r_stage3=0.5,
+        learning_rate=0.01,
+        entropy_kernel=eg.EntropyKernel.InverseDistanceLinear,
+        kernel_cache_tolerance=0.005,
+        intervals=1,
+        min_grid_dim=16,
+        max_grid_dim=64,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    ts_ek_lin_py.run(l_ts_ek_lin_py)
+    ts_ek_lin_stats_py = ts_ek_lin_py.last_fft_stats()
+    assert ts_ek_lin_stats_py is not None and ts_ek_lin_stats_py["kernel_cache_hits"] > 0
+
+    l_ts_ek_sq_py = eg.Layout2d.from_coords(init16_f32)
+    ts_ek_sq_py = eg.TsNetSolver.pure_2hop(
+        g16,
+        backend=eg.TsNetBackend.FitFft,
+        stage_iterations=(2, 2, 2),
+        lambda_r_stage3=0.5,
+        learning_rate=0.01,
+        entropy_kernel=eg.EntropyKernel.InverseSquaredSoftened,
+        kernel_cache_tolerance=0.0,
+        intervals=1,
+        min_grid_dim=16,
+        max_grid_dim=64,
+        seed=42,
+        dtype=eg.Dtype.Float32,
+    )
+    ts_ek_sq_py.run(l_ts_ek_sq_py)
+    ts_ek_sq_stats_py = ts_ek_sq_py.last_fft_stats()
+    assert ts_ek_sq_stats_py is not None and ts_ek_sq_stats_py["kernel_cache_hits"] == 0
+    assert ts_ek_lin_py.total_fft_2d_calls < ts_ek_sq_py.total_fft_2d_calls
+
     l_tfdp_knn_py = eg.Layout2d.from_coords(init16_f32)
     tfdp_knn_py = eg.TFdpSolver.from_knn(
         rerank_py, backend=eg.FieldRepulsionBackend.Exact, iterations=4, interpolation_order=eg.InterpolationOrder.Bilinear, intervals=16,
@@ -243,6 +283,22 @@ const tsPartialProg = mod.TsNetSolver.fromGraphPartialBfs(g16, { k: 8, uniformPe
 const tsRn = mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, mode: mod.TwoHopSamplingMode.DegreeOrderedHubSuppressed, ...tsOpts });
 const lTsRn = mod.Layout2d.fromCoords(init16);
 tsRn.run(lTsRn);
+const tsEkLin = mod.TsNetSolver.pure2Hop(g16, {
+  backend: mod.TsNetBackend.FitFft, stageIterations: [2, 2, 2], lambdaRStage3: 0.5, learningRate: 0.01,
+  entropyKernel: mod.EntropyKernel.InverseDistanceLinear, kernelCacheTolerance: 0.005,
+  intervals: 1, minGridDim: 16, maxGridDim: 64, seed: 42,
+});
+const lTsEkLin = mod.Layout2d.fromCoords(init16);
+tsEkLin.run(lTsEkLin);
+const tsEkLinStats = tsEkLin.lastFftStats();
+const tsEkSq = mod.TsNetSolver.pure2Hop(g16, {
+  backend: mod.TsNetBackend.FitFft, stageIterations: [2, 2, 2], lambdaRStage3: 0.5, learningRate: 0.01,
+  entropyKernel: mod.EntropyKernel.InverseSquaredSoftened, kernelCacheTolerance: 0.0,
+  intervals: 1, minGridDim: 16, maxGridDim: 64, seed: 42,
+});
+const lTsEkSq = mod.Layout2d.fromCoords(init16);
+tsEkSq.run(lTsEkSq);
+const tsEkSqStats = tsEkSq.lastFftStats();
 const tsFitDef = mod.TsNetSolver.pure2Hop(g16, {
   backend: mod.TsNetBackend.FitFft, stageIterations: [2, 2, 2], intervals: 1, minGridDim: 16, maxGridDim: 64, seed: 42,
 });
@@ -335,10 +391,13 @@ const serializeFitStats = (s) => ({
   kernel_forward_ffts: s.kernelForwardFfts,
   inverse_ffts: s.inverseFfts,
   total_fft_2d_calls: s.totalFft2dCalls,
+  kernel_cache_hits: s.kernelCacheHits,
 });
 const out = {
   tsPartial: { coords: Array.from(lTs.coordsView()), ffts: fftStats.totalFft2dCalls, pFfts: fftStats.particleForwardFfts, progFrames: progFrames.length },
   tsFitDef: { coords: Array.from(lTsFitDef.coordsView()), stats: serializeFitStats(tsFitDefStats) },
+  tsEkLin: { coords: Array.from(lTsEkLin.coordsView()), ffts: tsEkLin.totalFft2dCalls, stats: serializeFitStats(tsEkLinStats) },
+  tsEkSq: { coords: Array.from(lTsEkSq.coordsView()), ffts: tsEkSq.totalFft2dCalls, stats: serializeFitStats(tsEkSqStats) },
   tsRnCoords: Array.from(lTsRn.coordsView()),
   tfdpKnnCoords: Array.from(lTfdpKnn.coordsView()),
   tfdpFft: { coords: Array.from(lTfdpFft.coordsView()), stats: serializeFieldStats(tfdpFftStats) },
@@ -371,7 +430,7 @@ spRef.free?.(); lSpRef.free?.(); spEval.free?.(); lSpInit.free?.(); spField.free
 fdeb.free?.(); polyFdeb.free?.(); lFdeb.free?.(); gmDog.free?.(); lmDogDef.free?.(); lSgdDog.free?.(); dogStats.free?.(); sgdDog.free?.();
 bbAligned.free?.(); bbCoarse.free?.(); bb.free?.(); g16Bb.free?.(); rhghLm.free?.(); rhghRes.free?.(); hier.free?.();
 ibFftStats.free?.(); ib.free?.(); lIb.free?.(); tfdpFftStats.free?.(); tfdpFft.free?.(); lTfdpFft.free?.(); tfdpKnn.free?.(); lTfdpKnn.free?.(); knnObj.free?.();
-fftStats.free?.(); tsFitDefStats.free?.(); lTsFitDef.free?.(); tsFitDef.free?.(); lTsRn.free?.(); tsRn.free?.(); tsPartial.free?.(); tsPartialProg.free?.(); lTs.free?.(); lTsProg.free?.(); g16.free?.();
+fftStats.free?.(); tsEkSqStats.free?.(); lTsEkSq.free?.(); tsEkSq.free?.(); tsEkLinStats.free?.(); lTsEkLin.free?.(); tsEkLin.free?.(); tsFitDefStats.free?.(); lTsFitDef.free?.(); tsFitDef.free?.(); lTsRn.free?.(); tsRn.free?.(); tsPartial.free?.(); tsPartialProg.free?.(); lTs.free?.(); lTsProg.free?.(); g16.free?.();
 
 console.log(JSON.stringify(out));
 """
@@ -394,10 +453,15 @@ console.log(JSON.stringify(out));
     check_close("TsNetSolver.from_graph_partial_bfs", l_ts_py.coords(copy=True), ws["tsPartial"]["coords"], 1e-4)
     check_close("TsNetSolver.fit_fft_default_order/f32_vs_wasm", l_ts_fit32_py.coords(copy=True), ws["tsFitDef"]["coords"], 1e-4)
     check_close("TsNetSolver.fit_fft_default_order/f64_vs_f32", l_ts_fit64_py.coords(copy=True), l_ts_fit32_py.coords(copy=True), 1e-4)
-    for k in ("particle_forward_ffts", "kernel_forward_ffts", "inverse_ffts", "total_fft_2d_calls"):
+    for k in ("particle_forward_ffts", "kernel_forward_ffts", "inverse_ffts", "total_fft_2d_calls", "kernel_cache_hits"):
         assert int(ts_fit64_stats_py[k]) == int(ts_fit32_stats_py[k]) == int(ws["tsFitDef"]["stats"][k]), f"FitFieldStats {k}"
     assert int(ts_fit32_stats_py["particle_forward_ffts"]) == 2
-    assert int(ts_fit32_stats_py["total_fft_2d_calls"]) in (5, 8)
+    assert int(ts_fit32_stats_py["total_fft_2d_calls"]) in (4, 5, 6, 7, 8)
+    assert int(ts_ek_lin_stats_py["kernel_cache_hits"]) == int(ws["tsEkLin"]["stats"]["kernel_cache_hits"]) > 0
+    assert int(ts_ek_sq_stats_py["kernel_cache_hits"]) == int(ws["tsEkSq"]["stats"]["kernel_cache_hits"]) == 0
+    assert ts_ek_lin_py.total_fft_2d_calls == ws["tsEkLin"]["ffts"] < ts_ek_sq_py.total_fft_2d_calls == ws["tsEkSq"]["ffts"]
+    check_close("TsNetSolver.entropy_kernel_linear", l_ts_ek_lin_py.coords(copy=True), ws["tsEkLin"]["coords"], 1e-4)
+    check_close("TsNetSolver.entropy_kernel_squared", l_ts_ek_sq_py.coords(copy=True), ws["tsEkSq"]["coords"], 1e-4)
     check_close("TsNetSolver.from_graph_row_normalized(degree_beta=0.35)", l_ts_rn_py.coords(copy=True), ws["tsRnCoords"], 1e-4)
     check_close("TFdpSolver.from_knn(KnnGraph)", l_tfdp_knn_py.coords(copy=True), ws["tfdpKnnCoords"], 1e-4)
     check_close("TFdpSolver.ibfft.coords", l_tfdp_fft_py.coords(copy=True), ws["tfdpFft"]["coords"], 1e-4)

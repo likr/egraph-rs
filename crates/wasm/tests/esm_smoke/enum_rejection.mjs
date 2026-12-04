@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assertJsError, makeGridGraph } from "./helpers.mjs";
 
-const ALL_36_ENUMS = [
+const ALL_37_ENUMS = [
   ["TargetKind", { Layout2d: 0, Layout3d: 1, LayoutNd: 2, Manifold2d: 3 }],
   ["WeightDtype", { Float32: 0 }],
   ["ManifoldKind", { HyperbolicPoincare: 0, HyperbolicLorentz: 1, Spherical: 2, Torus2d: 3 }],
@@ -10,6 +10,7 @@ const ALL_36_ENUMS = [
   ["SolverStatus", { Initialized: 0, Running: 1, Converged: 2, Completed: 3, Failed: 4 }],
   ["SuggestedGeometry", { Hyperbolic: 0, Spherical: 1, Torus: 2, Euclidean: 3 }],
   ["TsNetBackend", { Auto: 0, Auto2d: 1, Auto3d: 2, Exact: 3, BarnesHut: 4, FitFft: 5, LinearFft: 6 }],
+  ["EntropyKernel", { InverseDistanceLinear: 0, InverseSquaredSoftened: 1 }],
   ["FieldRepulsionBackend", { Auto: 0, IbFft: 1, BarnesHut: 2, Exact: 3 }],
   ["ForceBackend", { Auto: 0, Exact: 1, BarnesHut: 2 }],
   ["FrBackend", { Auto: 0, Exact: 1, BarnesHut: 2, Grid: 3 }],
@@ -97,8 +98,8 @@ const ALL_36_ENUMS = [
 ];
 
 export function runEnumValidationSmoke({ eg, webPkg }) {
-  // 1. Verify all 36 enums are exported on both Node loader and web index.js
-  for (const [enumName, expectedVariants] of ALL_36_ENUMS) {
+  // 1. Verify all 37 enums are exported on both Node loader and web index.js
+  for (const [enumName, expectedVariants] of ALL_37_ENUMS) {
     for (const [pkgLabel, pkg] of [["eg", eg], ["webPkg", webPkg]]) {
       const enumObj = pkg[enumName];
       assert.equal(typeof enumObj, "object", `missing enum ${enumName} on ${pkgLabel}`);
@@ -173,6 +174,8 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
     ["TsNetSolver target string", () => TsNetSolver.pure2Hop(grid, { target: "layout2d" })],
     ["TsNetSolver interpolationOrder string", () => TsNetSolver.pure2Hop(grid, { interpolationOrder: "bilinear" })],
     ["TsNetSolver interpolationOrder invalid int 2", () => TsNetSolver.pure2Hop(grid, { interpolationOrder: 2 })],
+    ["TsNetSolver entropyKernel string", () => TsNetSolver.pure2Hop(grid, { entropyKernel: "inverseDistanceLinear" })],
+    ["TsNetSolver entropyKernel invalid int 2", () => TsNetSolver.pure2Hop(grid, { entropyKernel: 2 })],
     ["TFdpSolver backend string", () => new TFdpSolver(grid, { backend: "ibFft" })],
     ["IbUmapSolver backend string", () => new IbUmapSolver(grid, { backend: "barnesHut" })],
     ["ForceAtlas2Solver backend string", () => new ForceAtlas2Solver(grid, { backend: "barnesHut" })],

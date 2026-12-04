@@ -86,12 +86,17 @@ export interface TsNetOptions {
   alphaUpdateInterval?: number | null;
   lrWarmupSteps?: number | null;
   maxStepNorm?: number | null;
+  adaptiveGains?: boolean | null;
+  entropyKernel?: EntropyKernel | null;
+  kernelCacheTolerance?: number | null;
+  coarseMax2hopPerNode?: number | null;
   seed?: number | bigint | null;
 }
 
 export interface TsNetRnOptions extends TsNetOptions {
   w2?: number | null;
   max2hopPerNode?: number | null;
+  stageTwoHopCaps?: readonly (number | null)[] | null;
 }
 
 export interface TsNetRowNormalizedOptions extends TsNetOptions {
@@ -100,6 +105,7 @@ export interface TsNetRowNormalizedOptions extends TsNetOptions {
   degreeBeta?: number | null;
   mode?: TwoHopSamplingMode | null;
   maxBridgeDegree?: number | null;
+  stageTwoHopCaps?: readonly (number | null)[] | null;
 }
 
 export interface TsNetKnnOptions extends TsNetOptions {
@@ -122,6 +128,8 @@ export interface TsNetStageOptions {
   coercive1hop?: number | null;
   spring1hop?: number | null;
   springDeadzone?: number | null;
+  momentum?: number | null;
+  useCoarse2hop?: boolean | null;
 }
 
 export interface SgdScheduleOptions {

@@ -99,6 +99,7 @@ pub mod t_fdp;
 mod t_fdp_options;
 pub mod tsnet;
 pub mod tsnet_conformal;
+pub mod tsnet_ir;
 mod tsnet_options;
 pub mod tsnet_presets;
 pub mod tsnet_stages;

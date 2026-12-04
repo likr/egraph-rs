@@ -21,6 +21,7 @@ import { runLinalgAndNeighborhoodSmoke } from "./esm_smoke/linalg_and_neighborho
 import { runMetricsClusterAreaSmoke } from "./esm_smoke/metrics_cluster_area.mjs";
 import { runMetricsLayoutAndSpatialSmoke } from "./esm_smoke/metrics_layout_and_spatial.mjs";
 import { runSpatialTreesDatasetsAndNdSmoke } from "./esm_smoke/spatial_trees_datasets_and_nd.mjs";
+import { runTsnetKernelsAndNormalizeSmoke } from "./esm_smoke/tsnet_kernels_and_normalize.mjs";
 
 // Cross-platform init() should resolve cleanly even when Node loader pre-initialized WASM.
 await init();
@@ -45,6 +46,7 @@ runConfigOptionsAndValidationSmoke(ctx);
 runEnumValidationSmoke(ctx);
 runDegreeShapeMetricsSmoke(ctx);
 await runCoseAndFcoseSmoke(ctx);
+runTsnetKernelsAndNormalizeSmoke(ctx);
 
 // Run TypeScript declaration typechecking (requires local `tsc` binary)
 {

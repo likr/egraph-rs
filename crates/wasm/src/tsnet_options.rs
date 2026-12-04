@@ -10,13 +10,16 @@ use egraph::layout::{
 use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
 use wasm_bindgen::{JsCast, prelude::*};
 
-use crate::enums::{TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode};
+use crate::enums::{
+    EntropyKernel as JsEntropyKernel, TargetKind, TsNetBackend,
+    TwoHopSamplingMode as JsTwoHopSamplingMode,
+};
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_non_negative_usize, unsupported_err,
 };
 use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
-    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop,
+    opt_seed_prop_with_default, opt_target_kind, opt_usize_prop, parse_enum_value,
 };
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
@@ -143,6 +146,8 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
         let coercive_1hop = opt_f64_prop(&item, "coercive1hop", 0.0)?;
         let spring_1hop = opt_f64_prop(&item, "spring1hop", 0.0)?;
         let spring_deadzone = opt_f64_prop(&item, "springDeadzone", 0.0)?;
+        let momentum = opt_override_f64_prop(&item, "momentum", None)?;
+        let use_coarse_2hop = opt_bool_prop(&item, "useCoarse2hop", false)?;
         let stage = TsNetStage::new()
             .with_iterations(iters)
             .with_exaggeration(exagg)
@@ -152,7 +157,9 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
             .with_lambda_metric(lambda_metric)
             .with_coercive_1hop(coercive_1hop)
             .with_spring_1hop(spring_1hop)
-            .with_spring_deadzone(spring_deadzone);
+            .with_spring_deadzone(spring_deadzone)
+            .with_momentum(momentum)
+            .with_coarse_2hop(use_coarse_2hop);
         stage
             .validate()
             .map_err(crate::js_convert::core_err_to_js)?;
@@ -189,7 +196,7 @@ pub(crate) fn opt_override_usize_prop(
     parse_non_negative_usize(num, key).map(Some)
 }
 
-fn opt_override_f64_prop(
+pub(crate) fn opt_override_f64_prop(
     obj: &JsValue,
     key: &str,
     default: Option<f64>,
@@ -336,7 +343,8 @@ pub(crate) fn parse_tsnet_options_with_base(
             opt_bool_prop(options, "jacobiPrecondition", cfg.jacobi_precondition)?;
 
         let stages_val = get_prop(options, "stages")?;
-        if !stages_val.is_undefined() && !stages_val.is_null() {
+        let has_explicit_stages = !stages_val.is_undefined() && !stages_val.is_null();
+        if has_explicit_stages {
             cfg.stages = parse_stages_array(&stages_val)?;
         } else {
             let si_val = get_prop(options, "stageIterations")?;
@@ -404,7 +412,15 @@ pub(crate) fn parse_tsnet_options_with_base(
         cfg.learning_rate = opt_override_f64_prop(options, "learningRate", cfg.learning_rate)?;
         cfg.learning_rate_divisor =
             opt_f64_prop(options, "learningRateDivisor", cfg.learning_rate_divisor)?;
-        cfg.momentum = opt_f64_prop(options, "momentum", cfg.momentum)?;
+        let mom_val = get_prop(options, "momentum")?;
+        if !mom_val.is_undefined() && !mom_val.is_null() {
+            cfg.momentum = opt_f64_prop(options, "momentum", cfg.momentum)?;
+            if !has_explicit_stages {
+                for stage in &mut cfg.stages {
+                    stage.momentum = None;
+                }
+            }
+        }
         cfg.epsilon_r = opt_f64_prop(options, "epsilonR", cfg.epsilon_r)?;
         let rk_val = get_prop(options, "repulsionKernel")?;
         if !rk_val.is_undefined() && !rk_val.is_null() {
@@ -416,6 +432,21 @@ pub(crate) fn parse_tsnet_options_with_base(
         cfg.min_lambda_sum = opt_f64_prop(options, "minLambdaSum", cfg.min_lambda_sum)?;
         cfg.lr_warmup_steps = opt_usize_prop(options, "lrWarmupSteps", cfg.lr_warmup_steps)?;
         cfg.max_step_norm = opt_override_f64_prop(options, "maxStepNorm", cfg.max_step_norm)?;
+        cfg.adaptive_gains = opt_bool_prop(options, "adaptiveGains", cfg.adaptive_gains)?;
+        let ek_val = get_prop(options, "entropyKernel")?;
+        if ek_val.is_null() {
+            cfg.entropy_kernel = None;
+        } else if !ek_val.is_undefined() {
+            let ek: JsEntropyKernel = parse_enum_value(&ek_val, &format!("{ctx}.entropyKernel"))?;
+            cfg.entropy_kernel = Some(ek.into());
+        }
+        cfg.kernel_cache_tolerance =
+            opt_f64_prop(options, "kernelCacheTolerance", cfg.kernel_cache_tolerance)?;
+        cfg.coarse_max_2hop_per_node = opt_override_usize_prop(
+            options,
+            "coarseMax2hopPerNode",
+            cfg.coarse_max_2hop_per_node,
+        )?;
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;

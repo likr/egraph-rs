@@ -12,7 +12,8 @@ use crate::js_convert::{
     unsupported_err,
 };
 use crate::js_options::{
-    check_options_arg, is_plain_js_object, opt_f64_prop, opt_maybe_usize_prop, opt_usize_prop,
+    check_options_arg, is_plain_js_object, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop,
+    opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -27,8 +28,8 @@ use crate::solver_runner::{
 use crate::tsnet::{JsTsNetSolver, TsNetInner};
 use crate::tsnet_conformal::JsUnifiedMetricAnchor;
 use crate::tsnet_options::{
-    opt_override_usize_prop, parse_sampling_mode_from_options, parse_stages_array,
-    parse_tsnet_options,
+    opt_override_f64_prop, opt_override_usize_prop, parse_sampling_mode_from_options,
+    parse_stages_array, parse_tsnet_options,
 };
 
 /// Hyperparameters governing a single optimization stage of `TsNetSolver`.
@@ -61,6 +62,8 @@ impl JsTsNetStage {
             let c_1h = opt_f64_prop(iterations_or_options, "coercive1hop", 0.0)?;
             let s_1h = opt_f64_prop(iterations_or_options, "spring1hop", 0.0)?;
             let s_dz = opt_f64_prop(iterations_or_options, "springDeadzone", 0.0)?;
+            let mom = opt_override_f64_prop(iterations_or_options, "momentum", None)?;
+            let use_coarse = opt_bool_prop(iterations_or_options, "useCoarse2hop", false)?;
             TsNetStage::new()
                 .with_iterations(iters)
                 .with_exaggeration(exagg)
@@ -71,6 +74,8 @@ impl JsTsNetStage {
                 .with_coercive_1hop(c_1h)
                 .with_spring_1hop(s_1h)
                 .with_spring_deadzone(s_dz)
+                .with_momentum(mom)
+                .with_coarse_2hop(use_coarse)
         } else {
             let iters_f = iterations_or_options.as_f64().ok_or_else(|| {
                 invalid_input_err(
@@ -88,7 +93,9 @@ impl JsTsNetStage {
                     .with_lambda_metric(opt_f64_prop(options, "lambdaMetric", 0.0)?)
                     .with_coercive_1hop(opt_f64_prop(options, "coercive1hop", 0.0)?)
                     .with_spring_1hop(opt_f64_prop(options, "spring1hop", 0.0)?)
-                    .with_spring_deadzone(opt_f64_prop(options, "springDeadzone", 0.0)?);
+                    .with_spring_deadzone(opt_f64_prop(options, "springDeadzone", 0.0)?)
+                    .with_momentum(opt_override_f64_prop(options, "momentum", None)?)
+                    .with_coarse_2hop(opt_bool_prop(options, "useCoarse2hop", false)?);
             }
             st
         };
@@ -139,6 +146,16 @@ impl JsTsNetStage {
     #[wasm_bindgen(getter, js_name = springDeadzone)]
     pub fn spring_deadzone(&self) -> f64 {
         self.inner.spring_deadzone
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn momentum(&self) -> Option<f64> {
+        self.inner.momentum
+    }
+
+    #[wasm_bindgen(getter, js_name = useCoarse2hop)]
+    pub fn use_coarse_2hop(&self) -> bool {
+        self.inner.use_coarse_2hop
     }
 }
 
@@ -223,7 +240,7 @@ impl JsTsNetSolver {
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
         let mut w2 = 0.5_f64;
-        let mut max_2hop = Some(32_usize);
+        let mut max_2hop = Some(256_usize);
         let mut degree_beta = 0.0_f64;
         let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
         let mut max_bridge_degree = None;
@@ -234,8 +251,9 @@ impl JsTsNetSolver {
             mode = parse_sampling_mode_from_options(options, mode)?;
             max_bridge_degree = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
         }
-        let (cfg, _, backend) =
+        let (mut cfg, _, backend) =
             parse_tsnet_options(options, "TsNetSolver.fromGraphRowNormalizedWithOptions")?;
+        crate::tsnet_presets::apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
         let inner = Self::build_row_normalized(
             graph,
             w2,

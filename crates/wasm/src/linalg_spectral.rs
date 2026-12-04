@@ -15,7 +15,8 @@ use crate::linalg_mds::parse_optional_target_std;
 use egraph::core::{Layout2d, LayoutGenerator, LayoutNd};
 use egraph::linalg::{
     ClassicalMds, KorenSpectral, KorenSpectralConfig, LanczosEigen, PivotMds, PivotMdsConfig,
-    RdMds, RdMdsConfig, normalize_layout_2d, robust_normalize_layout_2d, select_maxmin_sp_pivots,
+    RdMds, RdMdsConfig, normalize_layout_2d, per_axis_robust_normalize_layout_2d,
+    robust_normalize_layout_2d, select_maxmin_sp_pivots,
     smallest_sym_laplacian_eigenpairs_with_config, symmetric_eigen_jacobi,
 };
 use egraph::neighborhood::{compute_diffusion_embedding, compute_resistance_embedding};
@@ -253,6 +254,32 @@ pub fn js_robust_normalize_layout_2d(
     };
     let mut soa = layout.inner().to_layout2d();
     robust_normalize_layout_2d(&mut soa, t_std, q_val, seed_u64).map_err(core_err_to_js)?;
+    layout
+        .inner_mut()
+        .copy_from_layout2d(&soa)
+        .map_err(ffi_err_to_js)?;
+    Ok(())
+}
+
+/// Independently median-centers and Gaussian-calibrated quantile-scales each axis of `layout` in place so core spread along both axes matches `targetStd` (default `1.0`).
+#[wasm_bindgen(js_name = perAxisRobustNormalizeLayout2d)]
+pub fn js_per_axis_robust_normalize_layout_2d(
+    layout: &mut JsLayout2d,
+    options: &JsValue,
+) -> Result<(), JsValue> {
+    let (t_std, q_val, seed_u64) = if check_options_arg(options, "perAxisRobustNormalizeLayout2d")?
+    {
+        (
+            opt_f64_prop(options, "targetStd", 1.0)?,
+            opt_f64_prop(options, "quantile", 0.95)?,
+            opt_seed_prop(options)?,
+        )
+    } else {
+        (1.0, 0.95, parse_seed_u64(&JsValue::UNDEFINED)?)
+    };
+    let mut soa = layout.inner().to_layout2d();
+    per_axis_robust_normalize_layout_2d(&mut soa, t_std, q_val, seed_u64)
+        .map_err(core_err_to_js)?;
     layout
         .inner_mut()
         .copy_from_layout2d(&soa)

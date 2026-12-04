@@ -137,7 +137,11 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function robustNormalizeLayout2d\([^;]+\): void;/,
-    "export function robustNormalizeLayout2d(layout: Layout2d, options?: { targetStd?: number | null; quantile?: number | null; seed?: number | bigint | null } | null): void;",
+    "export function robustNormalizeLayout2d(layout: Layout2d, options?: RobustNormalizeOptions | null): void;",
+  ],
+  [
+    /export function perAxisRobustNormalizeLayout2d\([^;]+\): void;/,
+    "export function perAxisRobustNormalizeLayout2d(layout: Layout2d, options?: RobustNormalizeOptions | null): void;",
   ],
   [
     /export function graph12hopRowNormalizedProbabilities\([^;]+\): SparseProbabilities;/,
@@ -405,6 +409,14 @@ export const clusteringSolversDtsReplacements = [
   [
     /(export class TsNetSolver \{[\s\S]*?)static rnTsnet\([^;]+\): TsNetSolver;/,
     "$1static rnTsnet(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)static rnTsnetFast\([^;]+\): TsNetSolver;/,
+    "$1static rnTsnetFast(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)toStageSparseProbabilities\([^;]+\): SparseProbabilities;/,
+    "$1toStageSparseProbabilities(stageIdx: number): SparseProbabilities;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static graphTsne\([^;]+\): TsNetSolver;/,

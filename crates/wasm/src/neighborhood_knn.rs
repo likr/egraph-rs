@@ -361,7 +361,7 @@ pub fn js_graph_12hop_row_normalized_probabilities(
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;
-    let mut cap_opt = Some(32_usize);
+    let mut cap_opt = Some(256_usize);
     let mut beta_val = 0.0;
     let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
     if check_options_arg(options, "graph12hopRowNormalizedProbabilities")? {
@@ -388,7 +388,7 @@ pub fn js_graph_12hop_row_normalized_probabilities_with_options(
     options: &JsValue,
 ) -> Result<JsSparseProbabilities, JsValue> {
     let mut w2_val = 0.5;
-    let mut cap_opt = Some(32_usize);
+    let mut cap_opt = Some(256_usize);
     let mut beta_val = 0.0;
     let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
     let mut bridge = None;

@@ -198,4 +198,10 @@ export interface FuzzySimplicialSetOptions {
 export interface FindAbParamsOptions {
   abFitNumSamples?: number | null;
 }
+
+export interface RobustNormalizeOptions {
+  targetStd?: number | null;
+  quantile?: number | null;
+  seed?: number | bigint | null;
+}
 `;
