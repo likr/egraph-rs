@@ -8,10 +8,11 @@ pub use egraph_spatial_crossings::{
     torus_edge_segments, torus_layout_edge_segments,
 };
 pub use egraph_spatial_fft::{
-    Complex32, Complex64, DensityFieldKernel, Fft2dWorkspace, FieldRepulsionKernel, FitField2d,
-    FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridSpec,
+    Complex32, Complex64, DensityFieldKernel, EntropyKernel, Fft2dWorkspace, FieldRepulsionKernel,
+    FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridSpec,
     InterpolationOrder, R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonField2d,
-    ScreenedPoissonOutput, ScreenedPoissonStats,
+    ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32,
+    SmoothR2cFft2dWorkspaceF32,
 };
 pub use egraph_spatial_trees::{
     ArenaOctree3d, ArenaQuadtree2d, Delaunay2d, DynamicKdTree, KdQueryScratch,

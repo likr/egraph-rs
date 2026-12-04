@@ -87,14 +87,17 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
         if self.fail_on_attr {
             return Some(Err(CoreError::numerical_breakdown("injected attr failure")));
         }
+        let (indptr, indices, p_vals) = params
+            .probabilities_csr()
+            .expect("HookedExactBackend tests CSR affinities");
         let n = layout.len();
         let (xs, ys) = (layout.x(), layout.y());
         for i in 0..n {
             let (xi, yi) = (xs[i], ys[i]);
             let mut ax = 0.0;
             let mut ay = 0.0;
-            for pos in (params.indptr[i] as usize)..(params.indptr[i + 1] as usize) {
-                let j = params.indices[pos] as usize;
+            for pos in (indptr[i] as usize)..(indptr[i + 1] as usize) {
+                let j = indices[pos] as usize;
                 if j == i {
                     continue;
                 }
@@ -103,25 +106,22 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
                 let dist_sq = dx * dx + dy * dy;
                 let q = 1.0 / (1.0 + dist_sq);
                 let mut mult = if params.attr_gamma == 1.0 {
-                    (params.p_vals[pos] * params.exaggeration) * q
+                    (p_vals[pos] * params.exaggeration) * q
                 } else {
-                    (params.p_vals[pos] * params.exaggeration) * (params.attr_gamma * q)
+                    (p_vals[pos] * params.exaggeration) * (params.attr_gamma * q)
                 };
                 if let Some(tether) = params.edge_tether {
                     let tw = tether[pos] as f64;
                     if tw > 0.0 {
                         if params.coercive_1hop > 0.0 {
-                            mult += params.p_vals[pos]
-                                * params.exaggeration
-                                * params.coercive_1hop
-                                * tw
+                            mult += p_vals[pos] * params.exaggeration * params.coercive_1hop * tw
                                 / (1.0 + dist_sq).sqrt();
                         }
                         if params.spring_1hop > 0.0 {
                             if params.spring_deadzone <= 0.0 {
-                                mult += params.p_vals[pos] * params.spring_1hop * tw;
+                                mult += p_vals[pos] * params.spring_1hop * tw;
                             } else if dist_sq > params.spring_deadzone * params.spring_deadzone {
-                                mult += params.p_vals[pos]
+                                mult += p_vals[pos]
                                     * params.spring_1hop
                                     * tw
                                     * (1.0 - params.spring_deadzone / dist_sq.sqrt());

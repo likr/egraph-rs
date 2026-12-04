@@ -22,6 +22,11 @@ pub struct TsNetStage {
     pub spring_1hop: f64,
     /// Optional slack-tether deadzone radius $r_0 \ge 0$ for `spring_1hop` (`default: 0.0`).
     pub spring_deadzone: f64,
+    /// Optional per-stage momentum override in `[0.0, 1.0)` (`None` inherits `TsNetConfig::momentum`).
+    pub momentum: Option<f64>,
+    /// Whether this stage uses the coarse 2-hop subset when `coarse_max_2hop_per_node` is set
+    /// (`default: false`).
+    pub use_coarse_2hop: bool,
 }
 
 impl Default for TsNetStage {
@@ -36,6 +41,8 @@ impl Default for TsNetStage {
             coercive_1hop: 0.0,
             spring_1hop: 0.0,
             spring_deadzone: 0.0,
+            momentum: None,
+            use_coarse_2hop: false,
         }
     }
 }
@@ -100,7 +107,31 @@ impl TsNetStage {
         self
     }
 
-    /// Validates stage weights and exaggeration multiplier.
+    /// Sets an optional per-stage momentum override in `[0.0, 1.0)`.
+    pub fn with_momentum(mut self, momentum: Option<f64>) -> Self {
+        self.momentum = momentum;
+        self
+    }
+
+    /// Returns the optional per-stage momentum override.
+    #[inline]
+    pub fn momentum(&self) -> Option<f64> {
+        self.momentum
+    }
+
+    /// Sets whether this stage uses the coarse 2-hop subset when `coarse_max_2hop_per_node` is configured.
+    pub fn with_coarse_2hop(mut self, use_coarse: bool) -> Self {
+        self.use_coarse_2hop = use_coarse;
+        self
+    }
+
+    /// Returns whether this stage uses the coarse 2-hop subset.
+    #[inline]
+    pub fn use_coarse_2hop(&self) -> bool {
+        self.use_coarse_2hop
+    }
+
+    /// Validates stage weights, exaggeration multiplier, and optional momentum override.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.exaggeration.is_finite() || self.exaggeration < 0.0 {
             return Err(CoreError::invalid_input(format!(
@@ -123,6 +154,13 @@ impl TsNetStage {
                 )));
             }
         }
+        if let Some(m) = self.momentum
+            && (!m.is_finite() || m < 0.0 || m >= 1.0)
+        {
+            return Err(CoreError::invalid_input(format!(
+                "stage momentum must be finite and in [0.0, 1.0), got {m}"
+            )));
+        }
         Ok(())
     }
 }
@@ -135,18 +173,16 @@ pub(super) fn compute_stage_lr(
     momentum: f64,
     min_lambda_sum: f64,
 ) -> f64 {
+    let eff_mom = stage.momentum.unwrap_or(momentum);
     let n_f64 = n as f64;
     let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(min_lambda_sum);
     let mut stage_lr = if stage.lambda_c > 0.0 {
-        let max_stable_lr = (1.0 + momentum) * 0.85 * lambda_sum * n_f64 / stage.lambda_c;
+        let max_stable_lr = (1.0 + eff_mom) * 0.85 * lambda_sum * n_f64 / stage.lambda_c;
         learning_rate.min(max_stable_lr)
     } else {
         learning_rate
     };
-    if stage.lambda_r > 0.0 {
-        let tsnet_lr_cap = 50.0_f64.min(2.0 * n_f64);
-        stage_lr = stage_lr.min(tsnet_lr_cap);
-    } else if stage.lambda_c == 0.0 || n < 100 {
+    if stage.lambda_c == 0.0 || n < 100 || stage.lambda_r > 0.0 {
         stage_lr = stage_lr.min(2.0 * n_f64);
     }
     stage_lr

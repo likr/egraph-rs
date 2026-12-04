@@ -288,8 +288,8 @@ fn pairwise_permutation_preserves_ir_correspondence_across_solvers() {
     )
     .unwrap();
     assert_eq!(
-        ts.probabilities_csr().2.len(),
-        ts_p.probabilities_csr().2.len()
+        ts.probabilities_csr().unwrap().2.len(),
+        ts_p.probabilities_csr().unwrap().2.len()
     );
 
     let tf = TFdpSolver::<Layout2d<f64>>::new(&g, TFdpConfig::new()).unwrap();

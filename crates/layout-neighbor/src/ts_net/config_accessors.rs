@@ -1,5 +1,5 @@
 use egraph_neighborhood::SymmetrizationMode;
-use egraph_spatial_fft::FieldRepulsionKernel;
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
 
@@ -116,6 +116,30 @@ impl TsNetConfig {
     #[inline]
     pub fn max_step_norm(&self) -> Option<f64> {
         self.max_step_norm
+    }
+
+    /// Returns whether Jacobs (1988) adaptive learning-rate gains are enabled.
+    #[inline]
+    pub fn adaptive_gains(&self) -> bool {
+        self.adaptive_gains
+    }
+
+    /// Returns the optional C2 entropy repulsion kernel override.
+    #[inline]
+    pub fn entropy_kernel(&self) -> Option<EntropyKernel> {
+        self.entropy_kernel
+    }
+
+    /// Returns the relative tolerance for kernel forward-FFT caching.
+    #[inline]
+    pub fn kernel_cache_tolerance(&self) -> f64 {
+        self.kernel_cache_tolerance
+    }
+
+    /// Returns the optional coarse-stage 2-hop cap per vertex.
+    #[inline]
+    pub fn coarse_max_2hop_per_node(&self) -> Option<usize> {
+        self.coarse_max_2hop_per_node
     }
 
     /// Returns the deterministic RNG seed.
@@ -235,6 +259,34 @@ impl TsNetConfig {
     /// Sets the optional per-vertex step displacement norm ceiling `max_step_norm`.
     pub fn with_max_step_norm(mut self, max_step_norm: Option<f64>) -> Self {
         self.max_step_norm = max_step_norm;
+        self
+    }
+
+    /// Enables or disables Jacobs (1988) per-coordinate adaptive learning-rate gains.
+    pub fn with_adaptive_gains(mut self, adaptive_gains: bool) -> Self {
+        self.adaptive_gains = adaptive_gains;
+        self
+    }
+
+    /// Sets the optional C2 entropy repulsion kernel override (`None` uses backend default).
+    pub fn with_entropy_kernel(mut self, entropy_kernel: Option<EntropyKernel>) -> Self {
+        self.entropy_kernel = entropy_kernel;
+        self
+    }
+
+    /// Sets the relative tolerance on FFT grid geometry for kernel forward-FFT caching
+    /// (`0.0` disables kernel FFT caching).
+    pub fn with_kernel_cache_tolerance(mut self, kernel_cache_tolerance: f64) -> Self {
+        self.kernel_cache_tolerance = kernel_cache_tolerance;
+        self
+    }
+
+    /// Sets the optional coarse-stage 2-hop cap per vertex.
+    pub fn with_coarse_max_2hop_per_node(
+        mut self,
+        coarse_max_2hop_per_node: Option<usize>,
+    ) -> Self {
+        self.coarse_max_2hop_per_node = coarse_max_2hop_per_node;
         self
     }
 

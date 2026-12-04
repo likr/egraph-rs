@@ -2,6 +2,7 @@ use egraph_core::{
     CoreResult, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldLayout2d, RiemannianLayout,
     Scalar, SolverStatus,
 };
+use egraph_neighborhood::RowNormalized12HopAffinities;
 
 use crate::backends::{Auto2d, Auto3d, Exact};
 
@@ -10,9 +11,41 @@ use super::dim3::{TsNet3dWorkspace, step_3d, validate_3d};
 use super::manifold::{TsNetManifoldWorkspace, step_manifold, validate_manifold};
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::nd::{TsNetNdWorkspace, step_nd, validate_nd};
-use super::repulsion::{TsNetAttractionParams, TsNetMetricAnchorParams, TsNetRepulsion};
+use super::repulsion::{
+    TsNetAttractionGraph, TsNetAttractionParams, TsNetMetricAnchorParams, TsNetRepulsion,
+};
 use super::riemannian::{TsNetRiemannianWorkspace, step_riemannian, validate_riemannian};
 use super::step2d::{TsNet2dWorkspace, step_2d, validate_2d};
+
+/// Borrowed affinity intermediate representation exposed by [`TsNetSolver::affinity_ir`](super::TsNetSolver::affinity_ir).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy)]
+pub enum TsNetAffinityIr<'a> {
+    /// Explicit symmetric joint-probability CSR (`indptr`, `indices`, `p_vals`).
+    SymmetricWeightedCsr {
+        /// CSR row pointer slice (`len == num_nodes + 1`).
+        indptr: &'a [u32],
+        /// CSR neighbor index slice (`len == nnz`).
+        indices: &'a [u32],
+        /// CSR symmetric joint probabilities (`len == nnz`).
+        p_vals: &'a [f64],
+    },
+    /// Undirected factorized 1+2-hop row-normalized affinities (`u < v` half-storage).
+    UndirectedFactorized12Hop {
+        /// Factorized 1+2-hop row-normalized affinity storage.
+        affinities: &'a RowNormalized12HopAffinities,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum TsNetAffinityBacking {
+    WeightedCsr {
+        indptr: Vec<u32>,
+        indices: Vec<u32>,
+        p_vals: Vec<f64>,
+    },
+    Factorized12Hop(RowNormalized12HopAffinities),
+}
 
 /// Space-independent core state shared across all [`TsNetSolver`](super::TsNetSolver) targets.
 #[doc(hidden)]
@@ -20,9 +53,7 @@ use super::step2d::{TsNet2dWorkspace, step_2d, validate_2d};
 pub struct TsNetCore {
     pub(super) config: TsNetConfig,
     pub(super) num_nodes: usize,
-    pub(super) indptr: Vec<u32>,
-    pub(super) indices: Vec<u32>,
-    pub(super) p_vals: Vec<f64>,
+    pub(super) affinity: TsNetAffinityBacking,
     pub(super) edge_tether: Option<Vec<f32>>,
     pub(super) metric_anchor: Option<UnifiedMetricAnchor>,
     pub(super) inv_jacobi: Vec<f64>,
@@ -38,6 +69,17 @@ pub struct TsNetCore {
 }
 
 impl TsNetCore {
+    #[inline]
+    pub(super) fn jacobs_gain_step(grad: f64, vel: f64, gain: f64) -> f64 {
+        if grad == 0.0 || vel == 0.0 {
+            gain
+        } else if (grad > 0.0) != (vel > 0.0) {
+            gain + 0.2
+        } else {
+            (gain * 0.8).max(0.01)
+        }
+    }
+
     #[inline]
     pub(super) fn effective_step_lr_with_base(&self, stage: &TsNetStage, stage_lr: f64) -> f64 {
         let mut lr = stage_lr;
@@ -99,11 +141,52 @@ impl TsNetCore {
         mult
     }
 
+    pub(super) fn attraction_graph(&self, stage: &TsNetStage) -> TsNetAttractionGraph<'_> {
+        match &self.affinity {
+            TsNetAffinityBacking::WeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            } => TsNetAttractionGraph::SymmetricWeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            },
+            TsNetAffinityBacking::Factorized12Hop(aff) => {
+                let (u2, v2, row_scale) = if stage.use_coarse_2hop
+                    && let Some(k) = aff.coarse_2hop_len()
+                {
+                    let (u2_s, v2_s) = if aff.w2() == 0.0 || k == 0 {
+                        (&[][..], &[][..])
+                    } else {
+                        (&aff.u2()[..k], &aff.v2()[..k])
+                    };
+                    (u2_s, v2_s, aff.coarse_row_scale())
+                } else {
+                    let (u2_s, v2_s) = if aff.w2() == 0.0 {
+                        (&[][..], &[][..])
+                    } else {
+                        (aff.u2(), aff.v2())
+                    };
+                    (u2_s, v2_s, aff.row_scale())
+                };
+                TsNetAttractionGraph::UndirectedFactorized12Hop {
+                    num_nodes: aff.num_nodes(),
+                    u1: aff.u1(),
+                    v1: aff.v1(),
+                    u2,
+                    v2,
+                    w2: aff.w2(),
+                    row_scale,
+                    deg_scale: aff.deg_scale(),
+                }
+            }
+        }
+    }
+
     pub(super) fn attraction_params(&self, stage: &TsNetStage) -> TsNetAttractionParams<'_> {
         TsNetAttractionParams {
-            indptr: &self.indptr,
-            indices: &self.indices,
-            p_vals: &self.p_vals,
+            graph: self.attraction_graph(stage),
             edge_tether: self.edge_tether.as_deref(),
             exaggeration: stage.exaggeration,
             attr_gamma: self.config.repulsion_kernel.attr_gamma(),
@@ -153,7 +236,7 @@ impl TsNetCore {
 
 #[derive(Debug, Clone)]
 pub(super) enum TsNetSpaceKind {
-    Euclidean2d(TsNet2dWorkspace),
+    Euclidean2d(Box<TsNet2dWorkspace>),
     Euclidean3d(TsNet3dWorkspace),
     EuclideanNd(TsNetNdWorkspace),
     Manifold2d(TsNetManifoldWorkspace),
@@ -169,7 +252,7 @@ impl TsNetWorkspace {
     #[cfg(test)]
     pub(super) fn vel_x_mut(&mut self) -> Option<&mut [f64]> {
         match &mut self.0 {
-            TsNetSpaceKind::Euclidean2d(w) => Some(&mut w.vel),
+            TsNetSpaceKind::Euclidean2d(w) => Some(&mut w.vel_x),
             TsNetSpaceKind::Manifold2d(w) => Some(&mut w.vel),
             _ => None,
         }
@@ -178,8 +261,30 @@ impl TsNetWorkspace {
     #[cfg(test)]
     pub(super) fn vel_x(&self) -> Option<&[f64]> {
         match &self.0 {
-            TsNetSpaceKind::Euclidean2d(w) => Some(&w.vel),
+            TsNetSpaceKind::Euclidean2d(w) => Some(&w.vel_x),
             TsNetSpaceKind::Manifold2d(w) => Some(&w.vel),
+            _ => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn max_vel_2d_norm(&self) -> Option<f64> {
+        match &self.0 {
+            TsNetSpaceKind::Euclidean2d(w) => Some(
+                w.vel_x
+                    .iter()
+                    .zip(w.vel_y.iter())
+                    .map(|(&vx, &vy)| vx.hypot(vy))
+                    .fold(0.0, f64::max),
+            ),
+            TsNetSpaceKind::Manifold2d(w) => Some(
+                w.vel
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&[vx, vy]| vx.hypot(vy))
+                    .fold(0.0, f64::max),
+            ),
             _ => None,
         }
     }
@@ -232,9 +337,8 @@ impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
 
     #[inline]
     fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
-        TsNetWorkspace(TsNetSpaceKind::Euclidean2d(TsNet2dWorkspace::new(
-            num_nodes,
-            any_entropy,
+        TsNetWorkspace(TsNetSpaceKind::Euclidean2d(Box::new(
+            TsNet2dWorkspace::new(num_nodes, any_entropy),
         )))
     }
 

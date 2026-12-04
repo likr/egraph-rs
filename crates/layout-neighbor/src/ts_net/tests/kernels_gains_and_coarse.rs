@@ -1,0 +1,252 @@
+use egraph_core::{
+    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
+    ManifoldLayout2d, SolverStatus,
+};
+use egraph_neighborhood::SparseProbabilities;
+use egraph_spatial_fft::EntropyKernel;
+
+use crate::backends::{
+    Auto2d, Auto3d, BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d,
+};
+
+use super::super::{TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage};
+use super::adaptive_gains_and_hooks::{CustomRiemannian2d, LegacyOnlyCustomBackend};
+use super::{make_grid_graph, make_stages, seeded_layout};
+
+#[test]
+fn test_rn_tsnet_fast_coarse_to_fine_ir_and_error_guards() {
+    let fast_cfg = TsNetConfig::rn_tsnet_fast();
+    assert_eq!(fast_cfg.stages().len(), 3);
+    assert_eq!(fast_cfg.stages()[0].iterations, 125);
+    assert_eq!(fast_cfg.stages()[1].iterations, 125);
+    assert_eq!(fast_cfg.stages()[2].iterations, 250);
+    assert!(fast_cfg.stages()[0].use_coarse_2hop());
+    assert!(fast_cfg.stages()[1].use_coarse_2hop());
+    assert!(!fast_cfg.stages()[2].use_coarse_2hop());
+    assert_eq!(fast_cfg.learning_rate(), None);
+    assert_eq!(fast_cfg.learning_rate_divisor(), 2.0);
+    assert!(fast_cfg.jacobi_precondition());
+    assert_eq!(fast_cfg.lr_warmup_steps(), 25);
+    assert_eq!(fast_cfg.max_step_norm(), Some(2.0));
+    assert_eq!(fast_cfg.final_lr_floor(), 0.02);
+    assert_eq!(fast_cfg.coarse_max_2hop_per_node(), Some(64));
+    fast_cfg.validate().unwrap();
+
+    // Star+ring with 90 nodes gives high 2-hop counts (> 4) so coarse cap Some(4) differs from fine.
+    let mut edges = Vec::new();
+    for v in 1..=90u32 {
+        edges.push((0, v));
+        let next = if v == 90 { 1 } else { v + 1 };
+        edges.push((v, next));
+    }
+    let graph = Graph::<()>::from_unweighted_edges(91, &edges, false, true).unwrap();
+    let cfg = fast_cfg
+        .with_coarse_max_2hop_per_node(Some(4))
+        .with_stages(vec![
+            TsNetStage::new()
+                .with_iterations(2)
+                .with_exaggeration(4.0)
+                .with_lambda_c(0.1)
+                .with_coarse_2hop(true),
+            TsNetStage::new()
+                .with_iterations(2)
+                .with_lambda_c(0.0)
+                .with_lambda_r(0.6)
+                .with_coarse_2hop(false),
+        ]);
+    let mut solver = TsNetSolver::<Layout2d<f64>, Exact>::rn_tsnet_fast(&graph, cfg).unwrap();
+    assert!(solver.probabilities_csr().is_none());
+    let TsNetAffinityIr::UndirectedFactorized12Hop { affinities } = solver.affinity_ir() else {
+        panic!("expected factorized 1+2-hop IR");
+    };
+    assert_eq!(
+        solver.num_edges(),
+        2 * (affinities.num_undirected_1hop() + affinities.num_undirected_2hop())
+    );
+    assert_eq!(
+        solver.num_undirected_edges(),
+        affinities.num_undirected_1hop() + affinities.num_undirected_2hop()
+    );
+    let p_coarse = solver.to_stage_sparse_probabilities(0).unwrap();
+    let p_fine = solver.to_stage_sparse_probabilities(1).unwrap();
+    assert_eq!(p_fine, solver.to_sparse_probabilities().unwrap());
+    assert!(p_coarse.indices().len() < p_fine.indices().len());
+    assert!(matches!(
+        solver.to_stage_sparse_probabilities(2),
+        Err(CoreError::IndexOutOfBounds { .. })
+    ));
+
+    let mut layout = seeded_layout::<f64>(91, 0.5, 42);
+    assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Completed);
+    assert!(layout.is_all_finite());
+
+    // Error guards: coarse cap with CSR/conformal or use_coarse_2hop without coarse cap.
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>>::from_probabilities(
+            SparseProbabilities::empty(4),
+            TsNetConfig::rn_tsnet_fast(),
+        ),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>>::rn_tsnet_fast(
+            &graph,
+            TsNetConfig::rn_tsnet_fast().with_coarse_max_2hop_per_node(None),
+        ),
+        Err(CoreError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn test_entropy_kernel_across_all_backends_and_spaces_plus_fft_cache() {
+    let grid = make_grid_graph(4, 4);
+    let n = grid.num_nodes();
+
+    for ek in [
+        EntropyKernel::InverseDistanceLinear,
+        EntropyKernel::InverseSquaredSoftened,
+    ] {
+        let cfg = TsNetConfig::pure_2hop()
+            .with_stages(make_stages(2, 2, 2, 0.6))
+            .with_entropy_kernel(Some(ek));
+        let mut l2_ex = seeded_layout::<f64>(n, 0.5, 11);
+        let mut l2_bh = l2_ex.clone();
+        let mut l2_fit = l2_ex.clone();
+        let mut l2_lin = l2_ex.clone();
+        let mut l2_auto = l2_ex.clone();
+        let mut l2_dyn = l2_ex.clone();
+        TsNetSolver::<Layout2d<f64>, Exact>::new_with_backend(&grid, cfg.clone(), Exact::new())
+            .unwrap()
+            .run(&mut l2_ex)
+            .unwrap();
+        TsNetSolver::<Layout2d<f64>, BarnesHut>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            BarnesHut::default(),
+        )
+        .unwrap()
+        .run(&mut l2_bh)
+        .unwrap();
+        TsNetSolver::<Layout2d<f64>, FitFft>::new_with_backend(&grid, cfg.clone(), FitFft::new())
+            .unwrap()
+            .run(&mut l2_fit)
+            .unwrap();
+        TsNetSolver::<Layout2d<f64>, LinearFft>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            LinearFft::new(),
+        )
+        .unwrap()
+        .run(&mut l2_lin)
+        .unwrap();
+        TsNetSolver::<Layout2d<f64>, Auto2d>::new_with_backend(&grid, cfg.clone(), Auto2d::new())
+            .unwrap()
+            .run(&mut l2_auto)
+            .unwrap();
+        TsNetSolver::<Layout2d<f64>, TsNetBackend2d>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            TsNetBackend2d::FitFft(FitFft::new()),
+        )
+        .unwrap()
+        .run(&mut l2_dyn)
+        .unwrap();
+        for l in [&l2_ex, &l2_bh, &l2_fit, &l2_lin, &l2_auto, &l2_dyn] {
+            assert!(l.is_all_finite());
+        }
+
+        let mut l3_ex = Layout3d::<f64>::init(n, 11, 0.5).unwrap();
+        let mut l3_bh = l3_ex.clone();
+        let mut l3_auto = l3_ex.clone();
+        let mut l3_dyn = l3_ex.clone();
+        TsNetSolver::<Layout3d<f64>, Exact>::new_with_backend(&grid, cfg.clone(), Exact::new())
+            .unwrap()
+            .run(&mut l3_ex)
+            .unwrap();
+        TsNetSolver::<Layout3d<f64>, BarnesHut>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            BarnesHut::default(),
+        )
+        .unwrap()
+        .run(&mut l3_bh)
+        .unwrap();
+        TsNetSolver::<Layout3d<f64>, Auto3d>::new_with_backend(&grid, cfg.clone(), Auto3d::new())
+            .unwrap()
+            .run(&mut l3_auto)
+            .unwrap();
+        TsNetSolver::<Layout3d<f64>, TsNetBackend3d>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            TsNetBackend3d::BarnesHut(BarnesHut::default()),
+        )
+        .unwrap()
+        .run(&mut l3_dyn)
+        .unwrap();
+        for l in [&l3_ex, &l3_bh, &l3_auto, &l3_dyn] {
+            assert!(l.is_all_finite());
+        }
+
+        let mut l_nd = LayoutNd::<f64>::init(n, 3, 11, 0.5).unwrap();
+        TsNetSolver::<LayoutNd<f64>, Exact>::new_with_backend(&grid, cfg.clone(), Exact::new())
+            .unwrap()
+            .run(&mut l_nd)
+            .unwrap();
+        assert!(l_nd.is_all_finite());
+
+        let mut l_man =
+            ManifoldLayout2d::<f64>::init(ManifoldKind::HyperbolicPoincare, n, 11, 0.3).unwrap();
+        TsNetSolver::<ManifoldLayout2d<f64>, Exact>::new_with_backend(
+            &grid,
+            cfg.clone(),
+            Exact::new(),
+        )
+        .unwrap()
+        .run(&mut l_man)
+        .unwrap();
+        assert!(LayoutStorage::validate_finite(&l_man).is_ok());
+
+        let mut l_riem = CustomRiemannian2d::new(n, 0.5);
+        TsNetSolver::<CustomRiemannian2d, Exact>::new_with_backend(&grid, cfg, Exact::new())
+            .unwrap()
+            .run(&mut l_riem)
+            .unwrap();
+        assert!(l_riem.validate_finite().is_ok());
+    }
+
+    // Legacy custom backend rejects unsupported EntropyKernel::InverseSquaredSoftened upfront.
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>, LegacyOnlyCustomBackend>::new_with_backend(
+            &grid,
+            TsNetConfig::pure_2hop()
+                .with_entropy_kernel(Some(EntropyKernel::InverseSquaredSoftened)),
+            LegacyOnlyCustomBackend,
+        ),
+        Err(CoreError::UnsupportedOperation(_))
+    ));
+
+    // FitField2d kernel cache survives stage transitions when kernel_cache_tolerance > 0.
+    let cache_cfg = TsNetConfig::rn_tsnet()
+        .with_stages(make_stages(3, 3, 3, 0.6))
+        .with_learning_rate(Some(0.01));
+    assert_eq!(cache_cfg.kernel_cache_tolerance(), 0.005);
+    let mut s_cached = TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_with_backend(
+        &grid,
+        cache_cfg.clone(),
+        FitFft::new(),
+    )
+    .unwrap();
+    let mut s_uncached = TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_with_backend(
+        &grid,
+        cache_cfg.with_kernel_cache_tolerance(0.0),
+        FitFft::new(),
+    )
+    .unwrap();
+    let mut l_cached = seeded_layout::<f64>(n, 0.5, 77);
+    let mut l_uncached = l_cached.clone();
+    s_cached.run(&mut l_cached).unwrap();
+    s_uncached.run(&mut l_uncached).unwrap();
+    assert!(s_cached.last_fft_stats().unwrap().kernel_cache_hits > 0);
+    assert_eq!(s_uncached.last_fft_stats().unwrap().kernel_cache_hits, 0);
+    assert!(s_cached.total_fft_2d_calls() < s_uncached.total_fft_2d_calls());
+}

@@ -10,22 +10,29 @@ mod config_accessors;
 mod config_setters;
 mod dim3;
 mod manifold;
+mod manifold_center;
 mod metric_anchor;
 mod metric_anchor_forces;
 mod metric_anchor_weighting;
 mod nd;
 mod repulsion;
 mod repulsion_auto;
+mod repulsion_barnes_hut;
 mod repulsion_fft;
 mod repulsion_impls;
+mod repulsion_params;
 mod repulsion_wrappers;
+mod repulsion_wrappers_3d;
 mod riemannian;
 mod solver;
+mod solver_constructors;
 mod solver_presets;
 mod solver_with_backend;
 mod space;
 mod stage;
 mod step2d;
+mod step2d_attraction;
+mod step2d_custom;
 #[cfg(test)]
 mod tests;
 mod tether;
@@ -33,16 +40,21 @@ mod tether;
 pub use config::{TsNetConfig, TsNetStage};
 pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
 pub use repulsion::{
-    DefaultTsNetBackend, TsNetAttractionParams, TsNetMetricAnchorParams, TsNetRepulsion,
-    TsNetUpdateParams,
+    DefaultTsNetBackend, TsNetAttractionGraph, TsNetAttractionParams, TsNetForceLayout,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetRepulsion2dView, TsNetUpdateParams,
 };
 #[doc(hidden)]
 pub use repulsion::{TsNetCore, TsNetWorkspace};
 #[doc(hidden)]
+pub use repulsion_barnes_hut::{BarnesHut2dState, BarnesHut3dState};
+#[doc(hidden)]
 pub use repulsion_fft::FitFft2dState;
 #[doc(hidden)]
-pub use repulsion_impls::{BarnesHut2dState, BarnesHut3dState, ExactTsNetState};
+pub use repulsion_impls::ExactTsNetState;
 #[doc(hidden)]
-pub use repulsion_wrappers::{Auto2dState, Auto3dState, Backend2dState, Backend3dState};
+pub use repulsion_wrappers::{Auto2dState, Auto3dState, Backend2dState};
+#[doc(hidden)]
+pub use repulsion_wrappers_3d::Backend3dState;
 pub use solver::TsNetSolver;
+pub use space::TsNetAffinityIr;
 pub use tether::extract_1hop_tether_weights;

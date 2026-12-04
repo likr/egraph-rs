@@ -4,7 +4,7 @@
 use egraph_core::{Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     Exact, GuMapConfig, GuMapSolver, IbUmapConfig, IbUmapSolver, TFdpConfig, TFdpSolver,
-    TsNetConfig, TsNetSolver, TsNetStage,
+    TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage,
 };
 use egraph_neighborhood::{
     PerplexityConfig, SparseProbabilities, build_pure_2hop_knn, compute_fuzzy_simplicial_set,
@@ -62,8 +62,12 @@ fn tsnet_probabilities_csr_invariants_and_pointer_stability() {
     let expected_vals = probs.values().to_vec();
     let mut s_probs = TsNetSolver::<Layout2d<f64>>::from_probabilities(probs, cfg).unwrap();
 
-    for solver in [&s_pure, &s_rn, &s_probs] {
-        let (indptr, indices, p_vals) = solver.probabilities_csr();
+    for solver in [&s_pure, &s_probs] {
+        assert!(matches!(
+            solver.affinity_ir(),
+            TsNetAffinityIr::SymmetricWeightedCsr { .. }
+        ));
+        let (indptr, indices, p_vals) = solver.probabilities_csr().unwrap();
         assert_eq!(indptr.len(), n + 1);
         assert_eq!(indptr[0], 0);
         assert!(indptr.windows(2).all(|w| w[0] <= w[1]));
@@ -96,14 +100,34 @@ fn tsnet_probabilities_csr_invariants_and_pointer_stability() {
         }
     }
 
-    assert_eq!(s_probs.probabilities_csr().0, expected_ip.as_slice());
-    assert_eq!(s_probs.probabilities_csr().1, expected_idx.as_slice());
-    assert_eq!(s_probs.probabilities_csr().2, expected_vals.as_slice());
+    assert!(s_rn.probabilities_csr().is_none());
+    assert!(matches!(
+        s_rn.affinity_ir(),
+        TsNetAffinityIr::UndirectedFactorized12Hop { .. }
+    ));
+    let rn_probs = s_rn.to_sparse_probabilities().unwrap();
+    assert_eq!(s_rn.num_edges(), rn_probs.indices().len());
+    assert_eq!(s_rn.num_undirected_edges(), rn_probs.indices().len() / 2);
+    let total_rn: f64 = rn_probs.values().iter().sum();
+    assert!((total_rn - 1.0).abs() < 1e-10);
 
-    let ptr_before = s_probs.probabilities_csr().2.as_ptr();
+    assert_eq!(
+        s_probs.probabilities_csr().unwrap().0,
+        expected_ip.as_slice()
+    );
+    assert_eq!(
+        s_probs.probabilities_csr().unwrap().1,
+        expected_idx.as_slice()
+    );
+    assert_eq!(
+        s_probs.probabilities_csr().unwrap().2,
+        expected_vals.as_slice()
+    );
+
+    let ptr_before = s_probs.probabilities_csr().unwrap().2.as_ptr();
     let mut layout = Layout2d::<f64>::init(n, 7, 1.0).unwrap();
     assert_eq!(s_probs.run(&mut layout).unwrap(), SolverStatus::Completed);
-    let ptr_after = s_probs.probabilities_csr().2.as_ptr();
+    let ptr_after = s_probs.probabilities_csr().unwrap().2.as_ptr();
     assert_eq!(ptr_before, ptr_after);
 }
 
@@ -132,7 +156,7 @@ fn tsnet_and_tfdp_new_ir_accessors_and_stage_lr() {
     assert!(expected_s1_lr > 0.0);
 
     let mut ts = TsNetSolver::<Layout2d<f64>, Exact>::pure_2hop(&g, ts_cfg).unwrap();
-    assert_eq!(ts.num_edges(), ts.probabilities_csr().1.len());
+    assert_eq!(ts.num_edges(), ts.probabilities_csr().unwrap().1.len());
     assert!(ts.num_edges() > 0);
     assert_eq!(ts.stage_index(), 0);
     assert_eq!(ts.stage_iteration(), 0);
@@ -261,7 +285,7 @@ fn neighbor_solvers_empty_and_singleton_ir_accessors() {
             TsNetConfig::pure_2hop().with_stages(vec![TsNetStage::new().with_iterations(1)]),
         )
         .unwrap();
-        let (ts_ip, ts_idx, ts_p) = ts.probabilities_csr();
+        let (ts_ip, ts_idx, ts_p) = ts.probabilities_csr().unwrap();
         assert_eq!(ts_ip, vec![0_u32; n + 1].as_slice());
         assert!(ts_idx.is_empty() && ts_p.is_empty());
 
@@ -299,7 +323,7 @@ fn neighbor_solvers_isolated_vertex_ir_invariants() {
         TsNetConfig::pure_2hop().with_stages(vec![TsNetStage::new().with_iterations(1)]),
     )
     .unwrap();
-    let (ts_ip, _, _) = ts.probabilities_csr();
+    let (ts_ip, _, _) = ts.probabilities_csr().unwrap();
     assert_eq!(ts_ip[3], ts_ip[4]);
 
     let tf = TFdpSolver::<Layout2d<f64>>::new(&g, TFdpConfig::new().with_iterations(1)).unwrap();

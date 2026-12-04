@@ -1,7 +1,7 @@
 mod exact_bh;
 mod wrappers;
 
-use egraph_core::CoreResult;
+use egraph_core::{CoreError, CoreResult};
 use egraph_spatial_fft::{IbFftConfig, InterpolationOrder};
 
 pub use exact_bh::{BarnesHut, Exact};
@@ -16,12 +16,16 @@ pub use wrappers::{
 pub struct FitFft {
     /// Interpolation-based 2D FFT grid configuration (`Cubic` $p=3$ by default).
     pub ibfft: IbFftConfig,
+    /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
+    /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
+    pub kernel_cache_tolerance: f64,
 }
 
 impl Default for FitFft {
     fn default() -> Self {
         Self {
             ibfft: IbFftConfig::default().with_order(InterpolationOrder::Cubic),
+            kernel_cache_tolerance: 0.005,
         }
     }
 }
@@ -62,6 +66,13 @@ impl FitFft {
         self
     }
 
+    /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
+    /// (`0.0` disables kernel FFT caching).
+    pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
+        self.kernel_cache_tolerance = tol;
+        self
+    }
+
     /// Returns the configured [`IbFftConfig`].
     #[inline]
     pub fn ibfft(&self) -> &IbFftConfig {
@@ -92,9 +103,22 @@ impl FitFft {
         self.ibfft.max_grid_dim
     }
 
-    /// Validates the FFT grid configuration.
+    /// Returns the configured relative tolerance for kernel forward-FFT caching.
+    #[inline]
+    pub fn kernel_cache_tolerance(&self) -> f64 {
+        self.kernel_cache_tolerance
+    }
+
+    /// Validates the FFT grid configuration and kernel cache tolerance.
     pub fn validate(&self) -> CoreResult<()> {
-        self.ibfft.validate()
+        self.ibfft.validate()?;
+        if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "FitFft kernel_cache_tolerance must be finite and >= 0.0, got {}",
+                self.kernel_cache_tolerance
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -106,12 +130,16 @@ impl FitFft {
 pub struct LinearFft {
     /// Interpolation-based 2D FFT grid configuration (`Bilinear` $p=1$ enforced).
     pub ibfft: IbFftConfig,
+    /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
+    /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
+    pub kernel_cache_tolerance: f64,
 }
 
 impl Default for LinearFft {
     fn default() -> Self {
         Self {
             ibfft: IbFftConfig::default().with_order(InterpolationOrder::Bilinear),
+            kernel_cache_tolerance: 0.005,
         }
     }
 }
@@ -147,6 +175,13 @@ impl LinearFft {
         self
     }
 
+    /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
+    /// (`0.0` disables kernel FFT caching).
+    pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
+        self.kernel_cache_tolerance = tol;
+        self
+    }
+
     /// Returns the configured [`IbFftConfig`].
     #[inline]
     pub fn ibfft(&self) -> &IbFftConfig {
@@ -179,9 +214,22 @@ impl LinearFft {
         self.ibfft.max_grid_dim
     }
 
-    /// Validates the FFT grid configuration.
+    /// Returns the configured relative tolerance for kernel forward-FFT caching.
+    #[inline]
+    pub fn kernel_cache_tolerance(&self) -> f64 {
+        self.kernel_cache_tolerance
+    }
+
+    /// Validates the FFT grid configuration and kernel cache tolerance.
     pub fn validate(&self) -> CoreResult<()> {
-        self.ibfft.validate()
+        self.ibfft.validate()?;
+        if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "LinearFft kernel_cache_tolerance must be finite and >= 0.0, got {}",
+                self.kernel_cache_tolerance
+            )));
+        }
+        Ok(())
     }
 }
 

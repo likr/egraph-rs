@@ -1,92 +1,15 @@
 use egraph_core::{CoreError, CoreResult, LayoutStorage};
-use egraph_spatial_fft::{FieldRepulsionKernel, FitFieldStats};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats};
 
 use super::metric_anchor::UnifiedMetricAnchor;
+pub use super::repulsion_params::{
+    TsNetAttractionGraph, TsNetAttractionParams, TsNetForceLayout, TsNetRepulsion2dView,
+    TsNetUpdateParams,
+};
 pub use super::space::DefaultTsNetBackend;
 pub(super) use super::space::TsNetSpaceKind;
 #[doc(hidden)]
 pub use super::space::{TsNetCore, TsNetWorkspace};
-
-/// Borrowed CSR and stage parameters passed to [`TsNetRepulsion::try_compute_attraction`].
-#[non_exhaustive]
-#[derive(Debug, Clone)]
-pub struct TsNetAttractionParams<'a> {
-    /// CSR row pointer slice (`len == num_nodes + 1`).
-    pub indptr: &'a [u32],
-    /// CSR neighbor index slice (`len == nnz`).
-    pub indices: &'a [u32],
-    /// CSR symmetric joint probabilities (`len == nnz`).
-    pub p_vals: &'a [f64],
-    /// Optional per-edge 1-hop slack-tether weights (`len == nnz` when present).
-    pub edge_tether: Option<&'a [f32]>,
-    /// Active stage early exaggeration multiplier.
-    pub exaggeration: f64,
-    /// Kernel-matched attractive multiplier (`gamma` for `GeneralizedCauchy`, `1.0` otherwise).
-    pub attr_gamma: f64,
-    /// Active stage Pseudo-Huber coercive 1-hop attraction weight (`0.0` disables).
-    pub coercive_1hop: f64,
-    /// Active stage harmonic / slack-tether linear 1-hop spring weight (`0.0` disables).
-    pub spring_1hop: f64,
-    /// Active stage slack-tether deadzone radius $r_0 \ge 0$.
-    pub spring_deadzone: f64,
-}
-
-/// Borrowed force buffers and integration parameters passed to [`TsNetRepulsion::try_apply_update`].
-#[non_exhaustive]
-#[derive(Debug, Clone)]
-pub struct TsNetUpdateParams<'a> {
-    /// Row-major attractive forces (`len == num_nodes * tangent_dim`).
-    pub attr_forces: &'a [f64],
-    /// Row-major KL repulsive forces (`len == num_nodes * tangent_dim`).
-    pub rep_forces: &'a [f64],
-    /// Row-major entropy repulsive forces (`len == num_nodes * tangent_dim` when active, else empty).
-    pub ent_forces: &'a [f64],
-    /// Optional row-major metric skeleton anchor forces (`len == num_nodes * tangent_dim` when active).
-    pub metric_forces: Option<&'a [f64]>,
-    /// Precomputed inverse Jacobi factors (`len == num_nodes` when `jacobi_precondition`, else empty).
-    pub inv_jacobi: &'a [f64],
-    /// Whether per-vertex Jacobi preconditioning is enabled.
-    pub jacobi_precondition: bool,
-    /// Whether entropy repulsion is active in the current stage.
-    pub compute_entropy: bool,
-    /// Active stage KL divergence weight.
-    pub lambda_kl: f64,
-    /// Active stage quadratic centering weight.
-    pub lambda_c: f64,
-    /// Active stage entropy repulsion weight.
-    pub lambda_r: f64,
-    /// Active stage persistent metric anchor weight.
-    pub lambda_metric: f64,
-    /// Effective step learning rate (after stage capping, Stage-1 warmup, and final-stage cosine annealing).
-    pub effective_lr: f64,
-    /// Momentum factor in `[0.0, 1.0)`.
-    pub momentum: f64,
-    /// Optional per-vertex step displacement norm ceiling `||v_i||_2 <= cap`.
-    pub max_step_norm: Option<f64>,
-}
-
-/// Borrowed metric skeleton anchor state passed to [`TsNetRepulsion::try_compute_metric_anchor`].
-#[non_exhaustive]
-#[derive(Debug, Clone)]
-pub struct TsNetMetricAnchorParams<'a> {
-    /// Persistent scale-aligned global metric skeleton anchor.
-    pub anchor: &'a UnifiedMetricAnchor,
-    /// Number of vertices (`anchor.num_nodes()`).
-    pub num_nodes: usize,
-    /// Selected anchor pivot indices (`len == h`).
-    pub pivots: &'a [u32],
-    /// Flat pivot-major (`h * num_nodes`) ideal distances (`<= 0.0` inactive).
-    pub piv_dists_f32: &'a [f32],
-    /// Flat pivot-major (`h * num_nodes`) normalized anchor weights.
-    pub weights: &'a [f32],
-    /// Current dynamic least-squares scale $\alpha^*$.
-    pub scale_alpha: f64,
-    /// Softening constant $\epsilon > 0$.
-    pub soft_eps: f64,
-    /// Whether to zero-mean-center `met_forces` (`true` for Euclidean spaces,
-    /// `false` for non-Euclidean manifolds).
-    pub zero_mean: bool,
-}
 
 /// Open pluggable repulsion backend trait for [`TsNetSolver`](super::TsNetSolver).
 ///
@@ -109,6 +32,22 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         init_entropy: bool,
     ) -> CoreResult<Self::State>;
 
+    /// Allocates backend-specific workspace state for `num_nodes` vertices with explicit
+    /// entropy kernel override and kernel FFT cache tolerance configuration.
+    #[doc(hidden)]
+    #[inline]
+    fn init_state_with_config(
+        &self,
+        num_nodes: usize,
+        epsilon_r: f64,
+        any_entropy: bool,
+        init_entropy: bool,
+        _entropy_kernel: Option<EntropyKernel>,
+        _kernel_cache_tolerance: f64,
+    ) -> CoreResult<Self::State> {
+        self.init_state(num_nodes, epsilon_r, any_entropy, init_entropy)
+    }
+
     /// Notifies the backend when entering an optimization stage whose `compute_entropy` flag
     /// may have changed.
     #[inline]
@@ -121,12 +60,50 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         Ok(())
     }
 
+    /// Notifies the backend when entering an optimization stage with explicit entropy kernel
+    /// override and kernel cache tolerance configuration.
+    #[doc(hidden)]
+    #[inline]
+    fn on_stage_enter_with_kernels(
+        &self,
+        state: &mut Self::State,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        _entropy_kernel: Option<EntropyKernel>,
+        _kernel_cache_tolerance: f64,
+    ) -> CoreResult<()> {
+        self.on_stage_enter(state, epsilon_r, compute_entropy)
+    }
+
+    /// Returns whether built-in attraction/update loops apply without calling legacy interleaved
+    /// custom hooks (skipping any SoA <-> AoS conversion in 2D).
+    #[doc(hidden)]
+    #[inline]
+    fn has_builtin_step_kernels(&self) -> bool {
+        false
+    }
+
+    /// Resolves the backend's default [`EntropyKernel`] when `TsNetConfig::entropy_kernel` is `None`.
+    #[doc(hidden)]
+    #[inline]
+    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
+        EntropyKernel::InverseDistanceLinear
+    }
+
     /// Returns whether this backend supports evaluating the given [`FieldRepulsionKernel`].
     ///
     /// Defaults to `matches!(kernel, FieldRepulsionKernel::Cauchy)`.
     #[inline]
     fn supports_repulsion_kernel(&self, kernel: FieldRepulsionKernel) -> bool {
         matches!(kernel, FieldRepulsionKernel::Cauchy)
+    }
+
+    /// Returns whether this backend supports evaluating the given [`EntropyKernel`].
+    ///
+    /// Defaults to `matches!(kernel, EntropyKernel::InverseDistanceLinear)`.
+    #[inline]
+    fn supports_entropy_kernel(&self, kernel: EntropyKernel) -> bool {
+        matches!(kernel, EntropyKernel::InverseDistanceLinear)
     }
 
     /// Evaluates KL repulsion $(1/Z) \sum_{j \neq i} (x_i - x_j) / (1 + d_{ij}^2)^2$ into
@@ -176,9 +153,60 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         }
     }
 
-    /// Optional hook overriding the built-in single-threaded CSR attraction kernel.
+    /// Evaluates KL repulsion using an explicit [`FieldRepulsionKernel`] and (when
+    /// `compute_entropy` is true) entropy repulsion using an explicit [`EntropyKernel`].
     ///
-    /// Returning `None` delegates to the built-in single-threaded CSR attraction loop.
+    /// Default implementation delegates [`EntropyKernel::InverseDistanceLinear`] (or
+    /// `compute_entropy == false`) to [`compute_repulsion_with_kernel`](Self::compute_repulsion_with_kernel)
+    /// and returns [`CoreError::UnsupportedOperation`] for other entropy kernels.
+    #[allow(clippy::too_many_arguments)]
+    fn compute_repulsion_with_kernels(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        if !compute_entropy || matches!(entropy_kernel, EntropyKernel::InverseDistanceLinear) {
+            return self.compute_repulsion_with_kernel(
+                state,
+                layout,
+                kernel,
+                epsilon_r,
+                compute_entropy,
+                rep_forces,
+                ent_forces,
+            );
+        }
+        Err(CoreError::unsupported(format!(
+            "TsNet repulsion backend does not support entropy_kernel {entropy_kernel:?}"
+        )))
+    }
+
+    /// Optional zero-copy planar 2D SoA repulsion hook returning borrowed slices into `state`.
+    ///
+    /// Returning `None` delegates to [`compute_repulsion_with_kernels`](Self::compute_repulsion_with_kernels).
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    fn try_compute_repulsion_2d_soa<'a>(
+        &self,
+        _state: &'a mut Self::State,
+        _layout: &L,
+        _kernel: FieldRepulsionKernel,
+        _entropy_kernel: EntropyKernel,
+        _epsilon_r: f64,
+        _compute_entropy: bool,
+    ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
+        None
+    }
+
+    /// Optional hook overriding the built-in single-threaded attraction kernel.
+    ///
+    /// Returning `None` delegates to the built-in single-threaded attraction loop.
     /// Returning `Some(Ok(()))` indicates `attr_forces` (row-major `layout.len() * tangent_dim`)
     /// has been populated; returning `Some(Err(e))` fails the step immediately without fallback.
     #[inline]
@@ -188,6 +216,19 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         _layout: &L,
         _params: &TsNetAttractionParams<'_>,
         _attr_forces: &mut [f64],
+    ) -> Option<CoreResult<()>> {
+        None
+    }
+
+    /// Optional planar 2D SoA attraction hook writing directly into `(attr_x, attr_y)`.
+    #[inline]
+    fn try_compute_attraction_2d_soa(
+        &self,
+        _state: &mut Self::State,
+        _layout: &L,
+        _params: &TsNetAttractionParams<'_>,
+        _attr_x: &mut [f64],
+        _attr_y: &mut [f64],
     ) -> Option<CoreResult<()>> {
         None
     }
@@ -204,6 +245,45 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         _state: &mut Self::State,
         _layout: &mut L,
         _vel: &mut [f64],
+        _params: &TsNetUpdateParams<'_>,
+    ) -> Option<CoreResult<()>> {
+        None
+    }
+
+    /// Adaptive-gain-aware update hook receiving persistent per-coordinate `gains`.
+    ///
+    /// Default implementation delegates to [`try_apply_update`](Self::try_apply_update) and fails
+    /// fast with [`CoreError::UnsupportedOperation`] if `params.adaptive_gains` is `true` so
+    /// legacy hooks cannot silently ignore adaptive gains.
+    fn try_apply_update_with_gains(
+        &self,
+        state: &mut Self::State,
+        layout: &mut L,
+        vel: &mut [f64],
+        _gains: &mut [f64],
+        params: &TsNetUpdateParams<'_>,
+    ) -> Option<CoreResult<()>> {
+        match self.try_apply_update(state, layout, vel, params) {
+            None => None,
+            Some(Ok(())) if params.adaptive_gains => Some(Err(CoreError::unsupported(
+                "custom TsNetRepulsion::try_apply_update does not handle adaptive_gains; override try_apply_update_with_gains",
+            ))),
+            other => other,
+        }
+    }
+
+    /// Optional planar 2D SoA velocity/gain update hook accepting `(vel_x, vel_y, gains_x, gains_y)`
+    /// and [`TsNetForceLayout::Planar2d`] forces inside `params`.
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    fn try_apply_update_2d_soa(
+        &self,
+        _state: &mut Self::State,
+        _layout: &mut L,
+        _vel_x: &mut [f64],
+        _vel_y: &mut [f64],
+        _gains_x: &mut [f64],
+        _gains_y: &mut [f64],
         _params: &TsNetUpdateParams<'_>,
     ) -> Option<CoreResult<()>> {
         None
@@ -236,4 +316,27 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     fn total_fft_2d_calls(&self, _state: &Self::State) -> u64 {
         0
     }
+}
+
+/// Borrowed metric skeleton anchor state passed to [`TsNetRepulsion::try_compute_metric_anchor`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct TsNetMetricAnchorParams<'a> {
+    /// Persistent scale-aligned global metric skeleton anchor.
+    pub anchor: &'a UnifiedMetricAnchor,
+    /// Number of vertices (`anchor.num_nodes()`).
+    pub num_nodes: usize,
+    /// Selected anchor pivot indices (`len == h`).
+    pub pivots: &'a [u32],
+    /// Flat pivot-major (`h * num_nodes`) ideal distances (`<= 0.0` inactive).
+    pub piv_dists_f32: &'a [f32],
+    /// Flat pivot-major (`h * num_nodes`) normalized anchor weights.
+    pub weights: &'a [f32],
+    /// Current dynamic least-squares scale $\alpha^*$.
+    pub scale_alpha: f64,
+    /// Softening constant $\epsilon > 0$.
+    pub soft_eps: f64,
+    /// Whether to zero-mean-center `met_forces` (`true` for Euclidean spaces,
+    /// `false` for non-Euclidean manifolds).
+    pub zero_mean: bool,
 }

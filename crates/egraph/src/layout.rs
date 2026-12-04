@@ -120,15 +120,16 @@ pub use egraph_layout_multilevel::{
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_multilevel::{GripConfig, GripSolver, SfcConfig, SfcCurveKind, SfcLayout};
 pub use egraph_layout_neighbor::{
-    Auto2d, Auto3d, DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend, FieldFftStats,
-    FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
+    Auto2d, Auto3d, DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel,
+    FieldFftStats, FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
     IbUmapAttractionParams, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion,
     IbUmapSolver, IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule,
-    TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver,
-    TFdpUpdateParams, TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
-    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams,
-    UnifiedMetricAnchor, compute_median_row_sum_hub_eta, extract_1hop_tether_weights,
-    median_positive_row_sum,
+    RowNormalized12HopAffinities, TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
+    TFdpRepulsion, TFdpSolver, TFdpUpdateParams, TsNetAffinityIr, TsNetAttractionGraph,
+    TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetForceLayout,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetRepulsion2dView, TsNetSolver, TsNetStage,
+    TsNetUpdateParams, UnifiedMetricAnchor, compute_median_row_sum_hub_eta,
+    extract_1hop_tether_weights, median_positive_row_sum,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]

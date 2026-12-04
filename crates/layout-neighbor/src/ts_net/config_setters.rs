@@ -1,6 +1,6 @@
 use egraph_core::CoreResult;
 use egraph_neighborhood::SymmetrizationMode;
-use egraph_spatial_fft::FieldRepulsionKernel;
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
 
@@ -220,6 +220,59 @@ impl TsNetConfig {
         self.max_step_norm = max_step_norm;
         if let Err(err) = self.validate() {
             self.max_step_norm = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `adaptive_gains`, rolling back on error.
+    pub fn set_adaptive_gains(&mut self, adaptive_gains: bool) -> CoreResult<&mut Self> {
+        let prev = self.adaptive_gains;
+        self.adaptive_gains = adaptive_gains;
+        if let Err(err) = self.validate() {
+            self.adaptive_gains = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `entropy_kernel`, rolling back on error.
+    pub fn set_entropy_kernel(
+        &mut self,
+        entropy_kernel: Option<EntropyKernel>,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.entropy_kernel;
+        self.entropy_kernel = entropy_kernel;
+        if let Err(err) = self.validate() {
+            self.entropy_kernel = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `kernel_cache_tolerance`, rolling back on error.
+    pub fn set_kernel_cache_tolerance(
+        &mut self,
+        kernel_cache_tolerance: f64,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.kernel_cache_tolerance;
+        self.kernel_cache_tolerance = kernel_cache_tolerance;
+        if let Err(err) = self.validate() {
+            self.kernel_cache_tolerance = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `coarse_max_2hop_per_node`, rolling back on error.
+    pub fn set_coarse_max_2hop_per_node(
+        &mut self,
+        coarse_max_2hop_per_node: Option<usize>,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.coarse_max_2hop_per_node;
+        self.coarse_max_2hop_per_node = coarse_max_2hop_per_node;
+        if let Err(err) = self.validate() {
+            self.coarse_max_2hop_per_node = prev;
             return Err(err);
         }
         Ok(self)

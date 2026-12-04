@@ -241,7 +241,7 @@ fn workflow_multi_solver_zero_copy_ir_and_custom_ib_umap_plugin() {
         ]),
     )
     .unwrap();
-    assert_eq!(ts.probabilities_csr().0.len(), n + 1);
+    assert_eq!(ts.probabilities_csr().unwrap().0.len(), n + 1);
     let mut l_ts = base.clone();
     assert_eq!(ts.run(&mut l_ts).unwrap(), SolverStatus::Completed);
     assert!(neighborhood_preservation_2hop(&g, &l_ts).unwrap() > 0.5);

@@ -87,18 +87,19 @@ impl TsNetRepulsion<Layout3d<f64>> for ParityHookBackend {
         attr_forces: &mut [f64],
     ) -> Option<CoreResult<()>> {
         self.attr_calls.set(self.attr_calls.get() + 1);
+        let (indptr, indices, p_vals) = params.probabilities_csr().expect("CSR");
         let (xs, ys, zs) = (layout.x(), layout.y(), layout.z());
         for i in 0..layout.len() {
             let (mut ax, mut ay, mut az) = (0.0, 0.0, 0.0);
-            for pos in (params.indptr[i] as usize)..(params.indptr[i + 1] as usize) {
-                let j = params.indices[pos] as usize;
+            for pos in (indptr[i] as usize)..(indptr[i + 1] as usize) {
+                let j = indices[pos] as usize;
                 if j == i {
                     continue;
                 }
                 let (dx, dy, dz) = (xs[i] - xs[j], ys[i] - ys[j], zs[i] - zs[j]);
                 let dist_sq = dx * dx + dy * dy + dz * dz;
                 let q = 1.0 / (1.0 + dist_sq);
-                let mult = (params.p_vals[pos] * params.exaggeration) * q;
+                let mult = (p_vals[pos] * params.exaggeration) * q;
                 ax += mult * dx;
                 ay += mult * dy;
                 az += mult * dz;
@@ -231,10 +232,11 @@ impl TsNetRepulsion<ManifoldLayout2d<f64>> for ParityHookBackend {
         attr_forces: &mut [f64],
     ) -> Option<CoreResult<()>> {
         self.attr_calls.set(self.attr_calls.get() + 1);
+        let (indptr, indices, p_vals) = params.probabilities_csr().expect("CSR");
         for i in 0..layout.len() {
             let (mut ax, mut ay) = (0.0, 0.0);
-            for pos in (params.indptr[i] as usize)..(params.indptr[i + 1] as usize) {
-                let j = params.indices[pos] as usize;
+            for pos in (indptr[i] as usize)..(indptr[i + 1] as usize) {
+                let j = indices[pos] as usize;
                 if j == i {
                     continue;
                 }
@@ -245,7 +247,7 @@ impl TsNetRepulsion<ManifoldLayout2d<f64>> for ParityHookBackend {
                 let (dx, dy) = (-tx, -ty);
                 let dist_sq = dx * dx + dy * dy;
                 let q = 1.0 / (1.0 + dist_sq);
-                let mult = (params.p_vals[pos] * params.exaggeration) * q;
+                let mult = (p_vals[pos] * params.exaggeration) * q;
                 ax += mult * dx;
                 ay += mult * dy;
             }
@@ -306,11 +308,12 @@ impl TsNetRepulsion<CustomRiemannian2d> for ParityHookBackend {
         attr_forces: &mut [f64],
     ) -> Option<CoreResult<()>> {
         self.attr_calls.set(self.attr_calls.get() + 1);
+        let (indptr, indices, p_vals) = params.probabilities_csr().expect("CSR");
         let mut log_buf = [0.0; 2];
         for i in 0..layout.len() {
             let (mut ax, mut ay) = (0.0, 0.0);
-            for pos in (params.indptr[i] as usize)..(params.indptr[i + 1] as usize) {
-                let j = params.indices[pos] as usize;
+            for pos in (indptr[i] as usize)..(indptr[i + 1] as usize) {
+                let j = indices[pos] as usize;
                 if j == i {
                     continue;
                 }
@@ -320,7 +323,7 @@ impl TsNetRepulsion<CustomRiemannian2d> for ParityHookBackend {
                 let (dx, dy) = (-log_buf[0], -log_buf[1]);
                 let dist_sq = dx * dx + dy * dy;
                 let q = 1.0 / (1.0 + dist_sq);
-                let mult = (params.p_vals[pos] * params.exaggeration) * q;
+                let mult = (p_vals[pos] * params.exaggeration) * q;
                 ax += mult * dx;
                 ay += mult * dy;
             }

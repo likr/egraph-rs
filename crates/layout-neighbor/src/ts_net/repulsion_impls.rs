@@ -1,10 +1,9 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, RiemannianLayout, Scalar};
-use egraph_spatial_fft::FieldRepulsionKernel;
-use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
+use egraph_core::{CoreError, CoreResult, RiemannianLayout};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
-use crate::backends::{BarnesHut, Exact};
+use crate::backends::Exact;
 
-use super::repulsion::TsNetRepulsion;
+use super::repulsion::{TsNetRepulsion, TsNetRepulsion2dView};
 
 /// Workspace state for [`Exact`] repulsion in [`TsNetSolver`](super::TsNetSolver).
 #[doc(hidden)]
@@ -14,30 +13,10 @@ pub struct ExactTsNetState {
     log_buf: Vec<f64>,
     rf_buf: Vec<f64>,
     ef_buf: Vec<f64>,
-}
-
-/// Workspace state for 2D [`BarnesHut`] repulsion in [`TsNetSolver`](super::TsNetSolver).
-#[doc(hidden)]
-#[derive(Debug, Clone)]
-pub struct BarnesHut2dState<S: Scalar> {
-    quadtree: ArenaQuadtree2d<S>,
-    rep_x: Vec<S>,
-    rep_y: Vec<S>,
-    ent_x: Vec<S>,
-    ent_y: Vec<S>,
-}
-
-/// Workspace state for 3D [`BarnesHut`] repulsion in [`TsNetSolver`](super::TsNetSolver).
-#[doc(hidden)]
-#[derive(Debug, Clone)]
-pub struct BarnesHut3dState<S: Scalar> {
-    octree: ArenaOctree3d<S>,
-    rep_x: Vec<S>,
-    rep_y: Vec<S>,
-    rep_z: Vec<S>,
-    ent_x: Vec<S>,
-    ent_y: Vec<S>,
-    ent_z: Vec<S>,
+    rep_x: Vec<f64>,
+    rep_y: Vec<f64>,
+    ent_x: Vec<f64>,
+    ent_y: Vec<f64>,
 }
 
 pub(super) fn check_force_slices(
@@ -68,6 +47,80 @@ pub(super) fn check_force_slices(
     Ok(expected)
 }
 
+#[inline]
+fn eval_screen_inv_sq<L: RiemannianLayout + ?Sized>(
+    layout: &L,
+    kernel: FieldRepulsionKernel,
+    n: usize,
+    dims: usize,
+    log_buf: &mut [f64],
+) -> CoreResult<f64> {
+    if !matches!(kernel, FieldRepulsionKernel::ScreenedCauchy { .. }) {
+        return Ok(0.0);
+    }
+    let mut min_c = vec![0.0_f64; dims];
+    let mut max_c = vec![0.0_f64; dims];
+    for i in 1..n {
+        layout.log_map_into(0, i, log_buf)?;
+        for d in 0..dims {
+            let v = log_buf[d];
+            min_c[d] = min_c[d].min(v);
+            max_c[d] = max_c[d].max(v);
+        }
+    }
+    let mut span = 1e-4_f64;
+    for d in 0..dims {
+        span = span.max(max_c[d] - min_c[d]);
+    }
+    Ok(kernel.screen_inv_sq_from_span(span))
+}
+
+#[inline]
+fn eval_exact_entropy_mult(
+    entropy_kernel: EntropyKernel,
+    entropy_min_dist: f64,
+    dist_sq: f64,
+    epsilon_r: f64,
+) -> Option<f64> {
+    match entropy_kernel {
+        EntropyKernel::InverseDistanceLinear => {
+            let dist = dist_sq.sqrt();
+            if dist > entropy_min_dist {
+                Some(1.0 / (dist * (dist + epsilon_r)))
+            } else {
+                None
+            }
+        }
+        EntropyKernel::InverseSquaredSoftened => Some(1.0 / (epsilon_r + dist_sq)),
+        _ => None,
+    }
+}
+
+fn validate_exact_kernels(
+    kernel: FieldRepulsionKernel,
+    entropy_kernel: EntropyKernel,
+    epsilon_r: f64,
+    compute_entropy: bool,
+) -> CoreResult<()> {
+    kernel.validate()?;
+    if compute_entropy {
+        if !matches!(
+            entropy_kernel,
+            EntropyKernel::InverseDistanceLinear | EntropyKernel::InverseSquaredSoftened
+        ) {
+            return Err(CoreError::unsupported(format!(
+                "Exact does not support entropy_kernel {entropy_kernel:?}"
+            )));
+        }
+        if !epsilon_r.is_finite() || epsilon_r <= 0.0 {
+            return Err(CoreError::invalid_input(
+                "epsilon_r must be finite and > 0.0",
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
     type State = ExactTsNetState;
 
@@ -86,7 +139,22 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
     }
 
     #[inline]
+    fn has_builtin_step_kernels(&self) -> bool {
+        true
+    }
+
+    #[inline]
+    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
+        EntropyKernel::InverseDistanceLinear
+    }
+
+    #[inline]
     fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
+        true
+    }
+
+    #[inline]
+    fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
         true
     }
 
@@ -99,10 +167,11 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernel(
+        self.compute_repulsion_with_kernels(
             state,
             layout,
             FieldRepulsionKernel::Cauchy,
+            EntropyKernel::InverseDistanceLinear,
             epsilon_r,
             compute_entropy,
             rep_forces,
@@ -120,7 +189,30 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
-        kernel.validate()?;
+        self.compute_repulsion_with_kernels(
+            state,
+            layout,
+            kernel,
+            EntropyKernel::InverseDistanceLinear,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernels(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
+        validate_exact_kernels(kernel, entropy_kernel, epsilon_r, compute_entropy)?;
         let n = layout.len();
         let dims = layout.tangent_dim();
         check_force_slices(
@@ -145,25 +237,7 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
             state.ef_buf.resize(dims, 0.0);
         }
 
-        let screen_inv_sq = if matches!(kernel, FieldRepulsionKernel::ScreenedCauchy { .. }) {
-            let mut min_c = vec![0.0_f64; dims];
-            let mut max_c = vec![0.0_f64; dims];
-            for i in 1..n {
-                layout.log_map_into(0, i, &mut state.log_buf)?;
-                for d in 0..dims {
-                    let v = state.log_buf[d];
-                    min_c[d] = min_c[d].min(v);
-                    max_c[d] = max_c[d].max(v);
-                }
-            }
-            let mut span = 1e-4_f64;
-            for d in 0..dims {
-                span = span.max(max_c[d] - min_c[d]);
-            }
-            kernel.screen_inv_sq_from_span(span)
-        } else {
-            0.0
-        };
+        let screen_inv_sq = eval_screen_inv_sq(layout, kernel, n, dims, &mut state.log_buf)?;
 
         let mut total_z = 0.0_f64;
         for i in 0..n {
@@ -185,12 +259,12 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
                 let (k1, k2) = kernel.eval_k1_k2(dist_sq, 0.0, screen_inv_sq);
                 z_i += k1;
                 let ent_mult = if compute_entropy {
-                    let dist = dist_sq.sqrt();
-                    if dist > self.entropy_min_dist {
-                        Some(1.0 / (dist * (dist + epsilon_r)))
-                    } else {
-                        None
-                    }
+                    eval_exact_entropy_mult(
+                        entropy_kernel,
+                        self.entropy_min_dist,
+                        dist_sq,
+                        epsilon_r,
+                    )
                 } else {
                     None
                 };
@@ -216,188 +290,127 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
         }
         Ok(())
     }
-}
 
-impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
-    type State = BarnesHut2dState<S>;
-
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
-    }
-
-    fn init_state(
+    fn try_compute_repulsion_2d_soa<'a>(
         &self,
-        num_nodes: usize,
-        _epsilon_r: f64,
-        any_entropy: bool,
-        _init_entropy: bool,
-    ) -> CoreResult<Self::State> {
-        let ent_len = if any_entropy { num_nodes } else { 0 };
-        let mut quadtree = ArenaQuadtree2d::new();
-        quadtree.set_max_depth(self.quadtree_max_depth)?;
-        quadtree.set_coincident_dist_sq(self.coincident_dist_sq)?;
-        Ok(BarnesHut2dState {
-            quadtree,
-            rep_x: vec![S::ZERO; num_nodes],
-            rep_y: vec![S::ZERO; num_nodes],
-            ent_x: vec![S::ZERO; ent_len],
-            ent_y: vec![S::ZERO; ent_len],
-        })
-    }
-
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<S>,
+        state: &'a mut Self::State,
+        layout: &L,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
+    ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
+        if layout.tangent_dim() != 2 {
+            return None;
+        }
+        if let Err(err) = validate_exact_kernels(kernel, entropy_kernel, epsilon_r, compute_entropy)
+        {
+            return Some(Err(err));
+        }
         let n = layout.len();
-        check_force_slices(
-            n,
-            2,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-            "BarnesHut::compute_repulsion(2d)",
-        )?;
-        if n < 2 {
-            rep_forces.fill(0.0);
-            if compute_entropy {
-                ent_forces.fill(0.0);
-            }
-            return Ok(());
-        }
-        if state.rep_x.len() != n {
-            state.rep_x.resize(n, S::ZERO);
-            state.rep_y.resize(n, S::ZERO);
-        }
-        if compute_entropy && state.ent_x.len() != n {
-            state.ent_x.resize(n, S::ZERO);
-            state.ent_y.resize(n, S::ZERO);
-        }
-
-        state.quadtree.build(layout)?;
-        let theta_s = S::from_f64(self.theta);
-        state
-            .quadtree
-            .compute_kl_repulsion(theta_s, &mut state.rep_x, &mut state.rep_y)?;
-        for i in 0..n {
-            rep_forces[2 * i] = state.rep_x[i].to_f64();
-            rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-        }
+        state.rep_x.resize(n, 0.0);
+        state.rep_y.resize(n, 0.0);
         if compute_entropy {
-            let eps_s = S::from_f64(epsilon_r).max(S::MIN_POSITIVE);
-            state.quadtree.compute_entropy_repulsion(
-                theta_s,
-                eps_s,
-                &mut state.ent_x,
-                &mut state.ent_y,
-            )?;
-            for i in 0..n {
-                ent_forces[2 * i] = state.ent_x[i].to_f64();
-                ent_forces[2 * i + 1] = state.ent_y[i].to_f64();
-            }
+            state.ent_x.resize(n, 0.0);
+            state.ent_y.resize(n, 0.0);
         }
-        Ok(())
-    }
-}
-
-impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
-    type State = BarnesHut3dState<S>;
-
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
-    }
-
-    fn init_state(
-        &self,
-        num_nodes: usize,
-        _epsilon_r: f64,
-        any_entropy: bool,
-        _init_entropy: bool,
-    ) -> CoreResult<Self::State> {
-        let ent_len = if any_entropy { num_nodes } else { 0 };
-        let mut octree = ArenaOctree3d::new();
-        octree.set_max_depth(self.quadtree_max_depth)?;
-        octree.set_coincident_dist_sq(self.coincident_dist_sq)?;
-        Ok(BarnesHut3dState {
-            octree,
-            rep_x: vec![S::ZERO; num_nodes],
-            rep_y: vec![S::ZERO; num_nodes],
-            rep_z: vec![S::ZERO; num_nodes],
-            ent_x: vec![S::ZERO; ent_len],
-            ent_y: vec![S::ZERO; ent_len],
-            ent_z: vec![S::ZERO; ent_len],
-        })
-    }
-
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout3d<S>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        let n = layout.len();
-        check_force_slices(
-            n,
-            3,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-            "BarnesHut::compute_repulsion(3d)",
-        )?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            state.rep_x.fill(0.0);
+            state.rep_y.fill(0.0);
             if compute_entropy {
-                ent_forces.fill(0.0);
+                state.ent_x.fill(0.0);
+                state.ent_y.fill(0.0);
+                return Some(Ok(TsNetRepulsion2dView::new(
+                    &state.rep_x,
+                    &state.rep_y,
+                    &state.ent_x,
+                    &state.ent_y,
+                )));
             }
-            return Ok(());
-        }
-        if state.rep_x.len() != n {
-            state.rep_x.resize(n, S::ZERO);
-            state.rep_y.resize(n, S::ZERO);
-            state.rep_z.resize(n, S::ZERO);
-        }
-        if compute_entropy && state.ent_x.len() != n {
-            state.ent_x.resize(n, S::ZERO);
-            state.ent_y.resize(n, S::ZERO);
-            state.ent_z.resize(n, S::ZERO);
+            return Some(Ok(TsNetRepulsion2dView::new(
+                &state.rep_x,
+                &state.rep_y,
+                &[],
+                &[],
+            )));
         }
 
-        state.octree.build_3d(layout)?;
-        let theta_s = S::from_f64(self.theta);
-        state.octree.compute_kl_repulsion(
-            theta_s,
-            &mut state.rep_x,
-            &mut state.rep_y,
-            &mut state.rep_z,
-        )?;
-        for i in 0..n {
-            rep_forces[3 * i] = state.rep_x[i].to_f64();
-            rep_forces[3 * i + 1] = state.rep_y[i].to_f64();
-            rep_forces[3 * i + 2] = state.rep_z[i].to_f64();
+        if state.dims != 2 {
+            state.dims = 2;
+            state.log_buf.resize(2, 0.0);
+            state.rf_buf.resize(2, 0.0);
+            state.ef_buf.resize(2, 0.0);
         }
-        if compute_entropy {
-            let eps_s = S::from_f64(epsilon_r).max(S::MIN_POSITIVE);
-            state.octree.compute_entropy_repulsion(
-                theta_s,
-                eps_s,
-                &mut state.ent_x,
-                &mut state.ent_y,
-                &mut state.ent_z,
-            )?;
-            for i in 0..n {
-                ent_forces[3 * i] = state.ent_x[i].to_f64();
-                ent_forces[3 * i + 1] = state.ent_y[i].to_f64();
-                ent_forces[3 * i + 2] = state.ent_z[i].to_f64();
+
+        let screen_inv_sq = match eval_screen_inv_sq(layout, kernel, n, 2, &mut state.log_buf) {
+            Ok(v) => v,
+            Err(err) => return Some(Err(err)),
+        };
+
+        let mut total_z = 0.0_f64;
+        for i in 0..n {
+            let mut z_i = 0.0_f64;
+            let mut rfx = 0.0_f64;
+            let mut rfy = 0.0_f64;
+            let mut efx = 0.0_f64;
+            let mut efy = 0.0_f64;
+            for j in 0..n {
+                if j == i {
+                    continue;
+                }
+                if let Err(err) = layout.log_map_into(i, j, &mut state.log_buf) {
+                    return Some(Err(err));
+                }
+                let dx = -state.log_buf[0];
+                let dy = -state.log_buf[1];
+                let dist_sq = dx * dx + dy * dy;
+                let (k1, k2) = kernel.eval_k1_k2(dist_sq, 0.0, screen_inv_sq);
+                z_i += k1;
+                rfx += k2 * dx;
+                rfy += k2 * dy;
+                if compute_entropy
+                    && let Some(mult) = eval_exact_entropy_mult(
+                        entropy_kernel,
+                        self.entropy_min_dist,
+                        dist_sq,
+                        epsilon_r,
+                    )
+                {
+                    efx += mult * dx;
+                    efy += mult * dy;
+                }
+            }
+            total_z += z_i;
+            state.rep_x[i] = rfx;
+            state.rep_y[i] = rfy;
+            if compute_entropy {
+                state.ent_x[i] = efx;
+                state.ent_y[i] = efy;
             }
         }
-        Ok(())
+
+        let denom = total_z.max(self.min_total_z);
+        for v in &mut state.rep_x {
+            *v /= denom;
+        }
+        for v in &mut state.rep_y {
+            *v /= denom;
+        }
+
+        if compute_entropy {
+            Some(Ok(TsNetRepulsion2dView::new(
+                &state.rep_x,
+                &state.rep_y,
+                &state.ent_x,
+                &state.ent_y,
+            )))
+        } else {
+            Some(Ok(TsNetRepulsion2dView::new(
+                &state.rep_x,
+                &state.rep_y,
+                &[],
+                &[],
+            )))
+        }
     }
 }

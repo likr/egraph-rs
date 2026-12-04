@@ -2,13 +2,15 @@ use egraph_core::{CoreError, CoreResult, Layout3d, LayoutStorage, Scalar};
 
 use super::config::TsNetStage;
 use super::repulsion::{
-    TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetUpdateParams, TsNetWorkspace,
+    TsNetAttractionGraph, TsNetCore, TsNetForceLayout, TsNetRepulsion, TsNetSpaceKind,
+    TsNetUpdateParams, TsNetWorkspace,
 };
 
 #[derive(Debug, Clone)]
 pub(super) struct TsNet3dWorkspace {
     attr: Vec<f64>,
     vel: Vec<f64>,
+    gains: Vec<f64>,
     rep: Vec<f64>,
     ent: Vec<f64>,
     met: Vec<f64>,
@@ -20,6 +22,7 @@ impl TsNet3dWorkspace {
         Self {
             attr: vec![0.0; num_nodes * 3],
             vel: vec![0.0; num_nodes * 3],
+            gains: vec![1.0; num_nodes * 3],
             rep: vec![0.0; num_nodes * 3],
             ent: vec![0.0; ent_len],
             met: Vec::new(),
@@ -59,42 +62,94 @@ fn compute_attractions_3d<S: Scalar>(
     let xs = layout.x();
     let ys = layout.y();
     let zs = layout.z();
-    for i in 0..n {
-        let xi = xs[i].to_f64();
-        let yi = ys[i].to_f64();
-        let zi = zs[i].to_f64();
-        let start = core.indptr[i] as usize;
-        let end = core.indptr[i + 1] as usize;
-        let mut ax = 0.0_f64;
-        let mut ay = 0.0_f64;
-        let mut az = 0.0_f64;
-        for pos in start..end {
-            let j = core.indices[pos] as usize;
-            if j == i {
-                continue;
+
+    match core.attraction_graph(stage) {
+        TsNetAttractionGraph::SymmetricWeightedCsr {
+            indptr,
+            indices,
+            p_vals,
+        } => {
+            for i in 0..n {
+                let xi = xs[i].to_f64();
+                let yi = ys[i].to_f64();
+                let zi = zs[i].to_f64();
+                let start = indptr[i] as usize;
+                let end = indptr[i + 1] as usize;
+                let mut ax = 0.0_f64;
+                let mut ay = 0.0_f64;
+                let mut az = 0.0_f64;
+                for pos in start..end {
+                    let j = indices[pos] as usize;
+                    if j == i {
+                        continue;
+                    }
+                    let dx = xi - xs[j].to_f64();
+                    let dy = yi - ys[j].to_f64();
+                    let dz_v = zi - zs[j].to_f64();
+                    let dist_sq = dx * dx + dy * dy + dz_v * dz_v;
+                    let tw = tether.map_or(0.0, |t| t[pos] as f64);
+                    let mult = TsNetCore::attraction_edge_mult(
+                        p_vals[pos],
+                        exag,
+                        attr_gamma,
+                        dist_sq,
+                        tw,
+                        coer,
+                        spring,
+                        dz,
+                    );
+                    ax += mult * dx;
+                    ay += mult * dy;
+                    az += mult * dz_v;
+                }
+                ws.attr[3 * i] = ax;
+                ws.attr[3 * i + 1] = ay;
+                ws.attr[3 * i + 2] = az;
             }
-            let dx = xi - xs[j].to_f64();
-            let dy = yi - ys[j].to_f64();
-            let dz_v = zi - zs[j].to_f64();
-            let dist_sq = dx * dx + dy * dy + dz_v * dz_v;
-            let tw = tether.map_or(0.0, |t| t[pos] as f64);
-            let mult = TsNetCore::attraction_edge_mult(
-                core.p_vals[pos],
-                exag,
-                attr_gamma,
-                dist_sq,
-                tw,
-                coer,
-                spring,
-                dz,
-            );
-            ax += mult * dx;
-            ay += mult * dy;
-            az += mult * dz_v;
         }
-        ws.attr[3 * i] = ax;
-        ws.attr[3 * i + 1] = ay;
-        ws.attr[3 * i + 2] = az;
+        TsNetAttractionGraph::UndirectedFactorized12Hop {
+            u1,
+            v1,
+            u2,
+            v2,
+            w2,
+            row_scale,
+            deg_scale,
+            ..
+        } => {
+            ws.attr.fill(0.0);
+            let exag_gamma = exag * attr_gamma;
+            let has_deg = !deg_scale.is_empty();
+            let mut accum = |us: &[u32], vs: &[u32], scale: f64| {
+                for (&u, &v) in us.iter().zip(vs.iter()) {
+                    let ui = u as usize;
+                    let vi = v as usize;
+                    let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                    let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                    let dz_v = zs[ui].to_f64() - zs[vi].to_f64();
+                    let s = if has_deg {
+                        deg_scale[ui] * deg_scale[vi]
+                    } else {
+                        1.0
+                    };
+                    let p = scale * s * (row_scale[ui] + row_scale[vi]);
+                    let mult = (p * exag_gamma) / (1.0 + dx * dx + dy * dy + dz_v * dz_v);
+                    let fx = mult * dx;
+                    let fy = mult * dy;
+                    let fz = mult * dz_v;
+                    ws.attr[3 * ui] += fx;
+                    ws.attr[3 * ui + 1] += fy;
+                    ws.attr[3 * ui + 2] += fz;
+                    ws.attr[3 * vi] -= fx;
+                    ws.attr[3 * vi + 1] -= fy;
+                    ws.attr[3 * vi + 2] -= fz;
+                }
+            };
+            accum(u1, v1, 1.0);
+            if w2 > 0.0 && !u2.is_empty() {
+                accum(u2, v2, w2);
+            }
+        }
     }
 }
 
@@ -125,7 +180,13 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
         }
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
-        backend.on_stage_enter(backend_state, core.config.epsilon_r, compute_entropy)?;
+        backend.on_stage_enter_with_kernels(
+            backend_state,
+            core.config.epsilon_r,
+            compute_entropy,
+            core.config.entropy_kernel,
+            core.config.kernel_cache_tolerance,
+        )?;
         if let Some(ref mut anc) = core.metric_anchor
             && stage.lambda_metric > 0.0
         {
@@ -155,10 +216,15 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
         compute_attractions_3d(core, ws, layout, &stage);
     }
 
-    backend.compute_repulsion_with_kernel(
+    let eff_ek = core
+        .config
+        .entropy_kernel
+        .unwrap_or_else(|| backend.default_entropy_kernel_for_state(backend_state));
+    backend.compute_repulsion_with_kernels(
         backend_state,
         layout,
         core.config.repulsion_kernel,
+        eff_ek,
         core.config.epsilon_r,
         compute_entropy,
         &mut ws.rep,
@@ -188,12 +254,23 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
     }
 
     let effective_lr = core.effective_step_lr(&stage);
-    let momentum = core.config.momentum;
+    let momentum = stage.momentum.unwrap_or(core.config.momentum);
     let use_jacobi = core.config.jacobi_precondition;
+    let adaptive_gains = core.config.adaptive_gains;
+    let ent_slice = if compute_entropy {
+        ws.ent.as_slice()
+    } else {
+        &[]
+    };
     let update_params = TsNetUpdateParams {
         attr_forces: &ws.attr,
         rep_forces: &ws.rep,
-        ent_forces: &ws.ent,
+        ent_forces: ent_slice,
+        forces: TsNetForceLayout::Interleaved {
+            attr_forces: &ws.attr,
+            rep_forces: &ws.rep,
+            ent_forces: ent_slice,
+        },
         metric_forces: use_met.then_some(ws.met.as_slice()),
         inv_jacobi: &core.inv_jacobi,
         jacobi_precondition: use_jacobi,
@@ -204,16 +281,27 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
         lambda_metric: stage.lambda_metric,
         effective_lr,
         momentum,
+        adaptive_gains,
         max_step_norm: core.config.max_step_norm,
     };
 
-    if let Some(res) = backend.try_apply_update(backend_state, layout, &mut ws.vel, &update_params)
-    {
+    if let Some(res) = backend.try_apply_update_with_gains(
+        backend_state,
+        layout,
+        &mut ws.vel,
+        &mut ws.gains,
+        &update_params,
+    ) {
         res?;
         LayoutStorage::validate_finite(layout)?;
         if ws.vel.iter().any(|v| !v.is_finite()) {
             return Err(CoreError::non_finite(
                 "TsNetRepulsion::try_apply_update::vel",
+            ));
+        }
+        if ws.gains.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite(
+                "TsNetRepulsion::try_apply_update_with_gains::gains",
             ));
         }
         return Ok(());
@@ -280,9 +368,25 @@ pub(super) fn step_3d<S: Scalar, B: TsNetRepulsion<Layout3d<S>>>(
             } else {
                 effective_lr
             };
-            let mut vx = momentum * ws.vel[3 * i] - lr_i * gx;
-            let mut vy = momentum * ws.vel[3 * i + 1] - lr_i * gy;
-            let mut vz = momentum * ws.vel[3 * i + 2] - lr_i * gz;
+            let (mut vx, mut vy, mut vz) = if adaptive_gains {
+                let g_x = TsNetCore::jacobs_gain_step(gx, ws.vel[3 * i], ws.gains[3 * i]);
+                let g_y = TsNetCore::jacobs_gain_step(gy, ws.vel[3 * i + 1], ws.gains[3 * i + 1]);
+                let g_z = TsNetCore::jacobs_gain_step(gz, ws.vel[3 * i + 2], ws.gains[3 * i + 2]);
+                ws.gains[3 * i] = g_x;
+                ws.gains[3 * i + 1] = g_y;
+                ws.gains[3 * i + 2] = g_z;
+                (
+                    momentum * ws.vel[3 * i] - lr_i * g_x * gx,
+                    momentum * ws.vel[3 * i + 1] - lr_i * g_y * gy,
+                    momentum * ws.vel[3 * i + 2] - lr_i * g_z * gz,
+                )
+            } else {
+                (
+                    momentum * ws.vel[3 * i] - lr_i * gx,
+                    momentum * ws.vel[3 * i + 1] - lr_i * gy,
+                    momentum * ws.vel[3 * i + 2] - lr_i * gz,
+                )
+            };
             if !vx.is_finite() {
                 vx = 0.0;
             }

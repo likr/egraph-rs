@@ -198,26 +198,39 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
 
     let mut gt_solver =
         TsNetSolver::<Layout2d<f64>>::graph_tsne(&twin_graph, gt_cfg).expect("graph_tsne init");
-    let (indptr, indices, p_vals) = gt_solver.probabilities_csr();
-    assert_eq!(indptr.len(), n_twin + 1);
+    assert!(gt_solver.probabilities_csr().is_none());
+    assert!(matches!(
+        gt_solver.affinity_ir(),
+        TsNetAffinityIr::UndirectedFactorized12Hop { .. }
+    ));
+    let gt_probs = gt_solver
+        .to_sparse_probabilities()
+        .expect("gt_solver to_sparse_probabilities");
+    assert_eq!(gt_probs.indptr().len(), n_twin + 1);
     // Undirected simple graph 1-hop affinities contain only direct edges (`2 * |E|`).
-    assert_eq!(indices.len(), twin_graph.num_edges() * 2);
+    assert_eq!(gt_probs.indices().len(), twin_graph.num_edges() * 2);
+    assert_eq!(gt_solver.num_edges(), twin_graph.num_edges() * 2);
+    assert_eq!(gt_solver.num_undirected_edges(), twin_graph.num_edges());
 
     let rn_1hop_cfg = TsNetConfig::rn_tsnet().with_seed(42);
     let rn_1hop_solver =
         TsNetSolver::<Layout2d<f64>>::rn_tsnet_with_options(&twin_graph, 0.0, Some(0), rn_1hop_cfg)
             .expect("rn 1hop init");
+    assert!(rn_1hop_solver.probabilities_csr().is_none());
     assert_eq!(
-        (indptr, indices, p_vals),
-        rn_1hop_solver.probabilities_csr(),
+        gt_probs,
+        rn_1hop_solver
+            .to_sparse_probabilities()
+            .expect("rn_1hop_solver to_sparse_probabilities"),
         "graph_tsne must match rn_tsnet_with_options configured with w2=0 and max_2hop=Some(0)"
     );
 
     let rn_2hop_solver =
         TsNetSolver::<Layout2d<f64>>::rn_tsnet(&twin_graph, TsNetConfig::rn_tsnet().with_seed(42))
             .expect("rn 2hop init");
+    assert!(rn_2hop_solver.probabilities_csr().is_none());
     assert!(
-        rn_2hop_solver.probabilities_csr().1.len() > indices.len(),
+        rn_2hop_solver.num_edges() > gt_probs.indices().len(),
         "expected 1+2-hop rn_tsnet to include 2-hop neighbors beyond 1-hop graph_tsne"
     );
 

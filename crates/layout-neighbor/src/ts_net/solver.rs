@@ -2,14 +2,15 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, IterativeSolver, Layout2d, RiemannianLayout, SolverStatus,
 };
-use egraph_neighborhood::{KnnGraph, SparseProbabilities, TwoHopSamplingMode};
+use egraph_neighborhood::SparseProbabilities;
 use egraph_spatial_fft::FitFieldStats;
 
 use super::config::{TsNetConfig, TsNetStage};
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetWorkspace};
+use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
 
 /// Cooperative, zero-allocation-per-step unified tsNET solver (`Kruiger et al., 2017`) with
 /// FFT-accelerated repulsion (`Linderman et al., 2019`) implementing [`IterativeSolver`].
@@ -126,151 +127,6 @@ where
 impl<L, B> TsNetSolver<L, B>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L> + Default,
-{
-    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the Pure 1+2-Hop
-    /// adaptive perplexity preset (`TsNetConfig::pure_2hop()`) and `B::default()`.
-    #[inline]
-    pub fn new<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
-        Self::new_with_backend(graph, config, B::default())
-    }
-
-    /// Alias for [`from_graph_pure_2hop`](Self::from_graph_pure_2hop) using `B::default()`.
-    #[inline]
-    pub fn pure_2hop<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
-        Self::from_graph_pure_2hop(graph, config)
-    }
-
-    /// Constructs a [`TsNetSolver`] from precomputed sparse symmetric joint probabilities `probs`,
-    /// `config`, and `B::default()`.
-    #[inline]
-    pub fn from_probabilities(probs: SparseProbabilities, config: TsNetConfig) -> CoreResult<Self> {
-        Self::from_probabilities_with_backend(probs, config, B::default())
-    }
-
-    /// Constructs a conformal [`TsNetSolver`] from precomputed `probs`, optional 1-hop slack-tether
-    /// weights (length `probs.nnz()`), optional persistent [`UnifiedMetricAnchor`], `config`, and
-    /// `B::default()`.
-    #[inline]
-    pub fn from_probabilities_with_conformal(
-        probs: SparseProbabilities,
-        edge_tether: Option<Vec<f32>>,
-        metric_anchor: Option<UnifiedMetricAnchor>,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_probabilities_with_conformal_and_backend(
-            probs,
-            edge_tether,
-            metric_anchor,
-            config,
-            B::default(),
-        )
-    }
-
-    /// Constructs a [`TsNetSolver`] from a validated [`KnnGraph`] and optional per-node
-    /// perplexities using `B::default()`.
-    #[inline]
-    pub fn from_knn(
-        knn: &KnnGraph,
-        perplexities: Option<&[f64]>,
-        uniform_perplexity: f64,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_knn_with_backend(knn, perplexities, uniform_perplexity, config, B::default())
-    }
-
-    /// Constructs a [`TsNetSolver`] directly from a graph using Pure 1+2-Hop CSR (`{1.0, 2.0}`),
-    /// node-wise 2-hop adaptive perplexities (`clip(c * k2, min_p, max_p)`), and `B::default()`.
-    #[inline]
-    pub fn from_graph_pure_2hop<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
-        Self::from_graph_pure_2hop_with_backend(graph, config, B::default())
-    }
-
-    /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
-    /// affinities $P = (D_{\mathrm{row}}^{-1} A + A^T D_{\mathrm{row}}^{-1}) / (2 N)$ and `B::default()`.
-    #[inline]
-    pub fn from_graph_row_normalized<W>(
-        graph: &Graph<W>,
-        w2: f64,
-        max_2hop_per_node: Option<usize>,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_graph_row_normalized_with_backend(
-            graph,
-            w2,
-            max_2hop_per_node,
-            config,
-            B::default(),
-        )
-    }
-
-    /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
-    /// affinities with symmetric degree decay $(d_i d_j)^{-\mathrm{degree\_beta}}$ and `B::default()`.
-    #[inline]
-    pub fn from_graph_row_normalized_with_degree_decay<W>(
-        graph: &Graph<W>,
-        w2: f64,
-        max_2hop_per_node: Option<usize>,
-        degree_beta: f64,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_graph_row_normalized_with_degree_decay_with_backend(
-            graph,
-            w2,
-            max_2hop_per_node,
-            degree_beta,
-            config,
-            B::default(),
-        )
-    }
-
-    /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
-    /// affinities with configurable [`TwoHopSamplingMode`], optional `max_bridge_degree`,
-    /// symmetric degree decay, and `B::default()`.
-    #[inline]
-    pub fn from_graph_row_normalized_with_options<W>(
-        graph: &Graph<W>,
-        w2: f64,
-        max_2hop_per_node: Option<usize>,
-        degree_beta: f64,
-        sampling_mode: TwoHopSamplingMode,
-        max_bridge_degree: Option<usize>,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_graph_row_normalized_with_options_with_backend(
-            graph,
-            w2,
-            max_2hop_per_node,
-            degree_beta,
-            sampling_mode,
-            max_bridge_degree,
-            config,
-            B::default(),
-        )
-    }
-
-    /// Constructs a [`TsNetSolver`] from a graph using Partial BFS $k$-NN (`config.seed`), a
-    /// uniform perplexity, and `B::default()`.
-    #[inline]
-    pub fn from_graph_partial_bfs<W>(
-        graph: &Graph<W>,
-        k: usize,
-        uniform_perplexity: f64,
-        config: TsNetConfig,
-    ) -> CoreResult<Self> {
-        Self::from_graph_partial_bfs_with_backend(
-            graph,
-            k,
-            uniform_perplexity,
-            config,
-            B::default(),
-        )
-    }
-}
-
-impl<L, B> TsNetSolver<L, B>
-where
-    L: RiemannianLayout + DefaultTsNetBackend,
     B: TsNetRepulsion<L>,
 {
     /// Returns the telemetry counters from the most recent FFT field evaluation, if any.
@@ -315,10 +171,28 @@ where
         self.core.num_nodes
     }
 
-    /// Returns the number of stored directed non-zero probability entries.
+    /// Returns the number of stored directed non-zero probability entries
+    /// (`indices.len()` for CSR, or `2 * (num_undirected_1hop + num_undirected_2hop)` for
+    /// factorized half-storage).
     #[inline]
     pub fn num_edges(&self) -> usize {
-        self.core.indices.len()
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr { indices, .. } => indices.len(),
+            TsNetAffinityBacking::Factorized12Hop(aff) => {
+                2 * (aff.num_undirected_1hop() + aff.num_undirected_2hop())
+            }
+        }
+    }
+
+    /// Returns the number of undirected edge pairs represented by this solver.
+    #[inline]
+    pub fn num_undirected_edges(&self) -> usize {
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr { indices, .. } => indices.len() / 2,
+            TsNetAffinityBacking::Factorized12Hop(aff) => {
+                aff.num_undirected_1hop() + aff.num_undirected_2hop()
+            }
+        }
     }
 
     /// Returns the number of completed iterations within the active stage.
@@ -327,10 +201,82 @@ where
         self.core.stage_iter
     }
 
-    /// Returns the symmetric high-dimensional joint probabilities `(indptr, indices, p_vals)` in CSR format.
+    /// Returns the borrowed affinity intermediate representation (`SymmetricWeightedCsr` or
+    /// `UndirectedFactorized12Hop`).
     #[inline]
-    pub fn probabilities_csr(&self) -> (&[u32], &[u32], &[f64]) {
-        (&self.core.indptr, &self.core.indices, &self.core.p_vals)
+    pub fn affinity_ir(&self) -> TsNetAffinityIr<'_> {
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            } => TsNetAffinityIr::SymmetricWeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            },
+            TsNetAffinityBacking::Factorized12Hop(aff) => {
+                TsNetAffinityIr::UndirectedFactorized12Hop { affinities: aff }
+            }
+        }
+    }
+
+    /// Returns the symmetric high-dimensional joint probabilities `(indptr, indices, p_vals)` in
+    /// CSR format when backed by [`TsNetAffinityIr::SymmetricWeightedCsr`], or `None` for
+    /// factorized 1+2-hop affinities.
+    #[inline]
+    pub fn probabilities_csr(&self) -> Option<(&[u32], &[u32], &[f64])> {
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            } => Some((indptr, indices, p_vals)),
+            TsNetAffinityBacking::Factorized12Hop(_) => None,
+        }
+    }
+
+    /// Explicitly expands the solver's high-dimensional affinities into a symmetric CSR
+    /// [`SparseProbabilities`] matrix (for coarse-to-fine schedules, expands the full fine matrix).
+    pub fn to_sparse_probabilities(&self) -> CoreResult<SparseProbabilities> {
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr {
+                indptr,
+                indices,
+                p_vals,
+            } => SparseProbabilities::from_csr(
+                self.core.num_nodes,
+                indptr.clone(),
+                indices.clone(),
+                p_vals.clone(),
+            ),
+            TsNetAffinityBacking::Factorized12Hop(aff) => aff.to_sparse_probabilities(),
+        }
+    }
+
+    /// Expands the active high-dimensional affinities for `stage_idx` into [`SparseProbabilities`].
+    pub fn to_stage_sparse_probabilities(
+        &self,
+        stage_idx: usize,
+    ) -> CoreResult<SparseProbabilities> {
+        if stage_idx >= self.core.config.stages.len() {
+            return Err(CoreError::index_out_of_bounds(
+                stage_idx,
+                self.core.config.stages.len(),
+                "TsNetSolver::to_stage_sparse_probabilities",
+            ));
+        }
+        match &self.core.affinity {
+            TsNetAffinityBacking::WeightedCsr { .. } => self.to_sparse_probabilities(),
+            TsNetAffinityBacking::Factorized12Hop(aff) => {
+                if self.core.config.stages[stage_idx].use_coarse_2hop
+                    && let Some(coarse) = aff.to_coarse_sparse_probabilities()?
+                {
+                    return Ok(coarse);
+                }
+                aff.to_sparse_probabilities()
+            }
+        }
     }
 
     /// Returns the optional per-edge 1-hop slack-tether weights aligned with `probabilities_csr()`.

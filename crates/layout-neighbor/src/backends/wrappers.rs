@@ -49,6 +49,13 @@ impl Auto2d {
         self
     }
 
+    /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
+    /// forwarded to [`LinearFft`] (`0.0` disables caching).
+    pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
+        self.linear_fft = self.linear_fft.clone().with_kernel_cache_tolerance(tol);
+        self
+    }
+
     /// Validates and updates `exact_threshold`, rolling back on error.
     pub fn set_exact_threshold(&mut self, exact_threshold: usize) -> CoreResult<&mut Self> {
         let prev = self.exact_threshold;
@@ -82,6 +89,17 @@ impl Auto2d {
         Ok(self)
     }
 
+    /// Validates and updates `kernel_cache_tolerance` forwarded to [`LinearFft`], rolling back on error.
+    pub fn set_kernel_cache_tolerance(&mut self, tol: f64) -> CoreResult<&mut Self> {
+        let prev = self.linear_fft.clone();
+        self.linear_fft = self.linear_fft.clone().with_kernel_cache_tolerance(tol);
+        if let Err(err) = self.validate() {
+            self.linear_fft = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Returns the vertex-count threshold for selecting [`Exact`].
     #[inline]
     pub fn exact_threshold(&self) -> usize {
@@ -92,6 +110,12 @@ impl Auto2d {
     #[inline]
     pub fn linear_fft(&self) -> &LinearFft {
         &self.linear_fft
+    }
+
+    /// Returns the configured relative tolerance for kernel forward-FFT caching.
+    #[inline]
+    pub fn kernel_cache_tolerance(&self) -> f64 {
+        self.linear_fft.kernel_cache_tolerance
     }
 
     /// Validates [`Auto2d`] parameters.

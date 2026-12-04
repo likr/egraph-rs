@@ -10,7 +10,7 @@ use crate::backends::{
     Auto2d, Auto3d, BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d,
 };
 
-use super::super::{TsNetConfig, TsNetSolver, TsNetStage};
+use super::super::{TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage};
 use super::{make_grid_graph, make_stages, seeded_layout};
 
 #[test]
@@ -319,8 +319,6 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
             cfg.seed,
         )
         .unwrap();
-        let mut s_ref =
-            TsNetSolver::<Layout2d<f64>, FitFft>::from_probabilities(probs, cfg.clone()).unwrap();
         let mut s_run = TsNetSolver::<Layout2d<f64>, FitFft>::from_graph_row_normalized(
             &grid,
             0.5,
@@ -328,6 +326,10 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
             cfg.clone(),
         )
         .unwrap();
+        assert!(s_run.probabilities_csr().is_none());
+        assert_eq!(s_run.to_sparse_probabilities().unwrap(), probs);
+        let mut s_ref =
+            TsNetSolver::<Layout2d<f64>, FitFft>::from_probabilities(probs, cfg.clone()).unwrap();
         let mut s_step = TsNetSolver::<Layout2d<f64>, FitFft>::from_graph_row_normalized(
             &grid,
             0.5,
@@ -347,8 +349,8 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
             s_step.step(&mut l_step).unwrap();
         }
         for i in 0..n {
-            assert_eq!(l_ref.x()[i].to_bits(), l_run.x()[i].to_bits());
-            assert_eq!(l_ref.y()[i].to_bits(), l_run.y()[i].to_bits());
+            assert!((l_ref.x()[i] - l_run.x()[i]).abs() < 1e-11);
+            assert!((l_ref.y()[i] - l_run.y()[i]).abs() < 1e-11);
             assert_eq!(l_run.x()[i].to_bits(), l_step.x()[i].to_bits());
             assert_eq!(l_run.y()[i].to_bits(), l_step.y()[i].to_bits());
         }
@@ -390,10 +392,15 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
     let mut l_empty = Layout2d::<f64>::zeros(0);
     assert_eq!(s_empty.run(&mut l_empty).unwrap(), SolverStatus::Converged);
 
-    let (e_ptr, e_idx, e_val) = s_empty.probabilities_csr();
-    assert_eq!(e_ptr, &[0]);
-    assert!(e_idx.is_empty());
-    assert!(e_val.is_empty());
+    assert!(s_empty.probabilities_csr().is_none());
+    assert!(matches!(
+        s_empty.affinity_ir(),
+        TsNetAffinityIr::UndirectedFactorized12Hop { .. }
+    ));
+    let p_empty = s_empty.to_sparse_probabilities().unwrap();
+    assert_eq!(p_empty.indptr(), &[0]);
+    assert!(p_empty.indices().is_empty());
+    assert!(p_empty.values().is_empty());
 
     let probs_beta = graph_12hop_row_normalized_probabilities_with_options(
         &grid,
@@ -405,8 +412,6 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
         cfg.seed,
     )
     .unwrap();
-    let mut s_prob_beta =
-        TsNetSolver::<Layout2d<f64>>::from_probabilities(probs_beta, cfg.clone()).unwrap();
     let mut s_decay = TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized_with_degree_decay(
         &grid,
         0.5,
@@ -415,13 +420,25 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
         cfg.clone(),
     )
     .unwrap();
+    let expanded_beta = s_decay.to_sparse_probabilities().unwrap();
+    assert_eq!(expanded_beta.indptr(), probs_beta.indptr());
+    assert_eq!(expanded_beta.indices(), probs_beta.indices());
+    for (a, b) in expanded_beta
+        .values()
+        .iter()
+        .zip(probs_beta.values().iter())
+    {
+        assert!((a - b).abs() < 1e-15);
+    }
+    let mut s_prob_beta =
+        TsNetSolver::<Layout2d<f64>>::from_probabilities(probs_beta, cfg.clone()).unwrap();
     let mut l_p = seeded_layout::<f64>(n, 0.5, 29);
     let mut l_d = l_p.clone();
     s_prob_beta.run(&mut l_p).unwrap();
     s_decay.run(&mut l_d).unwrap();
     for i in 0..n {
-        assert_eq!(l_p.x()[i].to_bits(), l_d.x()[i].to_bits());
-        assert_eq!(l_p.y()[i].to_bits(), l_d.y()[i].to_bits());
+        assert!((l_p.x()[i] - l_d.x()[i]).abs() < 1e-11);
+        assert!((l_p.y()[i] - l_d.y()[i]).abs() < 1e-11);
     }
 
     let probs_hub_sup = graph_12hop_row_normalized_probabilities_with_options(
@@ -434,8 +451,6 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
         cfg.seed,
     )
     .unwrap();
-    let mut s_opt_ref =
-        TsNetSolver::<Layout2d<f64>>::from_probabilities(probs_hub_sup, cfg.clone()).unwrap();
     let mut s_opt = TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized_with_options(
         &grid,
         0.5,
@@ -446,13 +461,16 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
         cfg.clone(),
     )
     .unwrap();
+    assert_eq!(s_opt.to_sparse_probabilities().unwrap(), probs_hub_sup);
+    let mut s_opt_ref =
+        TsNetSolver::<Layout2d<f64>>::from_probabilities(probs_hub_sup, cfg.clone()).unwrap();
     let mut l_or = seeded_layout::<f64>(n, 0.5, 29);
     let mut l_o = l_or.clone();
     s_opt_ref.run(&mut l_or).unwrap();
     s_opt.run(&mut l_o).unwrap();
     for i in 0..n {
-        assert_eq!(l_or.x()[i].to_bits(), l_o.x()[i].to_bits());
-        assert_eq!(l_or.y()[i].to_bits(), l_o.y()[i].to_bits());
+        assert!((l_or.x()[i] - l_o.x()[i]).abs() < 1e-11);
+        assert!((l_or.y()[i] - l_o.y()[i]).abs() < 1e-11);
     }
     assert!(matches!(
         TsNetSolver::<Layout2d<f64>>::from_graph_row_normalized_with_degree_decay(
@@ -466,12 +484,12 @@ fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
     ));
 
     let mut s_ir = TsNetSolver::<Layout2d<f64>>::new(&grid, cfg).unwrap();
-    let (indptr, indices, p_vals) = s_ir.probabilities_csr();
+    let (indptr, indices, p_vals) = s_ir.probabilities_csr().unwrap();
     assert_eq!(indptr.len(), n + 1);
     assert_eq!(indices.len(), indptr[n] as usize);
     assert_eq!(p_vals.len(), indices.len());
     let ptr = indptr.as_ptr();
     let mut l_ir = seeded_layout::<f64>(n, 0.5, 29);
     s_ir.step(&mut l_ir).unwrap();
-    assert_eq!(s_ir.probabilities_csr().0.as_ptr(), ptr);
+    assert_eq!(s_ir.probabilities_csr().unwrap().0.as_ptr(), ptr);
 }

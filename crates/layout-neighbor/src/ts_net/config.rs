@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::{PerplexityConfig, SymmetrizationMode};
-use egraph_spatial_fft::FieldRepulsionKernel;
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 pub use super::stage::TsNetStage;
 pub(super) use super::stage::compute_stage_lr;
@@ -55,6 +55,17 @@ pub struct TsNetConfig {
     pub lr_warmup_steps: usize,
     /// Optional per-vertex step displacement norm ceiling `||v_i||_2 <= cap` (`None` disables).
     pub max_step_norm: Option<f64>,
+    /// Enables Jacobs (1988) per-coordinate adaptive learning-rate gains (`false` by default;
+    /// `true` in `l_tsnet()`).
+    pub adaptive_gains: bool,
+    /// Optional C2 entropy repulsion kernel override (`None` selects the backend default).
+    pub entropy_kernel: Option<EntropyKernel>,
+    /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
+    /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
+    pub kernel_cache_tolerance: f64,
+    /// Optional coarse-stage 2-hop cap per vertex for coarse-to-fine row-normalized schedules
+    /// (`None` disables coarse-stage partitioning).
+    pub coarse_max_2hop_per_node: Option<usize>,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -114,6 +125,10 @@ impl TsNetConfig {
             min_lambda_sum: 1e-12,
             lr_warmup_steps: 0,
             max_step_norm: None,
+            adaptive_gains: false,
+            entropy_kernel: None,
+            kernel_cache_tolerance: 0.005,
+            coarse_max_2hop_per_node: None,
             seed: 42,
         }
     }
@@ -126,35 +141,76 @@ impl TsNetConfig {
             .with_max_step_norm(Some(2.0))
     }
 
+    /// Returns the fast coarse-to-fine Row-Normalized 1+2-Hop `RN-tsNET` preset configuration
+    /// (500 iterations across 3 stages `(125, 125, 250)`, `lr = N / 2`, `final_lr_floor = 0.02`,
+    /// and `coarse_max_2hop_per_node = Some(64)` active on Stages 0..1).
+    pub fn rn_tsnet_fast() -> Self {
+        Self::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(125)
+                    .with_exaggeration(4.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.1)
+                    .with_lambda_r(0.0)
+                    .with_coarse_2hop(true),
+                TsNetStage::new()
+                    .with_iterations(125)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.01)
+                    .with_lambda_r(0.0)
+                    .with_coarse_2hop(true),
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_lambda_r(0.6)
+                    .with_coarse_2hop(false),
+            ])
+            .with_learning_rate(None)
+            .with_learning_rate_divisor(2.0)
+            .with_jacobi_precondition(true)
+            .with_lr_warmup_steps(25)
+            .with_max_step_norm(Some(2.0))
+            .with_final_lr_floor(0.02)
+            .with_coarse_max_2hop_per_node(Some(64))
+    }
+
     /// Returns the canonical 1-hop row-normalized `graph t-SNE` ($w_2 = 0$) preset configuration
     /// with Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
     pub fn graph_tsne() -> Self {
         Self::rn_tsnet()
     }
 
-    /// Returns the classic two-stage `L-tsNET` preset configuration (two 500-iteration stages
-    /// with $\lambda_r = 0.6$ in stage 2, fixed base learning rate `200.0`, and no Jacobi
-    /// preconditioning, warmup, or step-norm cap).
+    /// Returns the `L-tsNET` V1 preset configuration (two 250-iteration stages: Stage 1 with
+    /// `exaggeration = 12.0, momentum = 0.5`, Stage 2 with `lambda_r = 0.6, momentum = 0.8`,
+    /// base learning rate `200.0`, Jacobs adaptive gains enabled, `max_step_norm = Some(5.0)`,
+    /// and Jacobi preconditioning disabled).
     pub fn l_tsnet() -> Self {
         Self::pure_2hop()
             .with_stages(vec![
                 TsNetStage::new()
-                    .with_iterations(500)
-                    .with_exaggeration(4.0)
+                    .with_iterations(250)
+                    .with_exaggeration(12.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.1)
-                    .with_lambda_r(0.0),
+                    .with_lambda_r(0.0)
+                    .with_momentum(Some(0.5)),
                 TsNetStage::new()
-                    .with_iterations(500)
+                    .with_iterations(250)
                     .with_exaggeration(1.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.01)
-                    .with_lambda_r(0.6),
+                    .with_lambda_r(0.6)
+                    .with_momentum(Some(0.8)),
             ])
             .with_learning_rate(Some(200.0))
             .with_jacobi_precondition(false)
+            .with_adaptive_gains(true)
             .with_lr_warmup_steps(0)
-            .with_max_step_norm(None)
+            .with_max_step_norm(Some(5.0))
             .with_symmetrization(SymmetrizationMode::StandardTsne)
             .with_seed(42)
     }
@@ -316,6 +372,12 @@ impl TsNetConfig {
         {
             return Err(CoreError::invalid_input(format!(
                 "max_step_norm must be finite and > 0.0, got {cap}"
+            )));
+        }
+        if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "kernel_cache_tolerance must be finite and >= 0.0, got {}",
+                self.kernel_cache_tolerance
             )));
         }
         Ok(())

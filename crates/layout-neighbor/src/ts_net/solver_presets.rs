@@ -18,6 +18,14 @@ where
         Self::rn_tsnet_with_backend(graph, config, B::default())
     }
 
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the fast coarse-to-fine
+    /// `RN-tsNET` pipeline (`w2 = 0.5`, fine `max_2hop_per_node = Some(256)`, and coarse cap
+    /// from `config.coarse_max_2hop_per_node`) with `B::default()`.
+    #[inline]
+    pub fn rn_tsnet_fast<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
+        Self::rn_tsnet_fast_with_backend(graph, config, B::default())
+    }
+
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`
     /// row-normalized 1+2-hop pipeline with explicit `w2` and `max_2hop_per_node` overrides,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`], and `B::default()`.
@@ -56,6 +64,17 @@ where
     /// row-normalized 1+2-hop pipeline (`w2 = 0.5`, `max_2hop_per_node = Some(256)`,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`]) and an explicit repulsion `backend`.
     pub fn rn_tsnet_with_backend<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
+        Self::rn_tsnet_with_options_and_backend(graph, 0.5, Some(256), config, backend)
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the fast coarse-to-fine
+    /// `RN-tsNET` pipeline (`w2 = 0.5`, fine `max_2hop_per_node = Some(256)`, and coarse cap
+    /// from `config.coarse_max_2hop_per_node`) with an explicit repulsion `backend`.
+    pub fn rn_tsnet_fast_with_backend<W>(
         graph: &Graph<W>,
         config: TsNetConfig,
         backend: B,

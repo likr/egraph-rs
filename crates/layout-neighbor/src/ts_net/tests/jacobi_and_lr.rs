@@ -43,7 +43,7 @@ fn test_stage_lr_stability_cap_and_velocity_rescaling() {
     solver30.step(&mut l30).unwrap();
     let vel_x_end_s2 = solver30.space.vel_x().unwrap()[0];
     solver30.step(&mut l30).unwrap();
-    assert!((solver30.current_stage_lr() - 50.0).abs() < 1e-10);
+    assert!((solver30.current_stage_lr() - 60.0).abs() < 1e-10);
     assert!(vel_x_end_s2.is_finite());
     assert!(l30.is_all_finite());
 
@@ -62,8 +62,78 @@ fn test_stage_lr_stability_cap_and_velocity_rescaling() {
     assert!((solver120.current_stage_lr() - 2500.0).abs() < 1e-8);
     solver120.step(&mut l120).unwrap();
     solver120.step(&mut l120).unwrap();
-    assert!((solver120.current_stage_lr() - 50.0).abs() < 1e-10);
+    assert!((solver120.current_stage_lr() - 240.0).abs() < 1e-10);
     assert!(l120.is_all_finite());
+}
+
+#[test]
+fn test_stage_lr_small_scale_non_divergence_and_large_n_non_clamping() {
+    // Small-scale N=6..120 with lambda_r > 0 stays finite and bounded by 2 * N.
+    for (rows, cols) in [(2usize, 3usize), (5, 6), (10, 12)] {
+        let g = make_grid_graph(rows, cols);
+        let n = g.num_nodes();
+        let cfg = TsNetConfig::l_tsnet().with_stages(vec![
+            TsNetStage::new()
+                .with_iterations(4)
+                .with_exaggeration(12.0)
+                .with_lambda_c(0.1)
+                .with_momentum(Some(0.5)),
+            TsNetStage::new()
+                .with_iterations(4)
+                .with_lambda_c(0.01)
+                .with_lambda_r(0.6)
+                .with_momentum(Some(0.8)),
+        ]);
+        let mut solver = TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&g, cfg).unwrap();
+        let mut layout = seeded_layout::<f64>(n, 0.5, 42);
+        solver.step(&mut layout).unwrap();
+        assert!(solver.current_stage_lr() <= 2.0 * (n as f64) + 1e-10);
+        assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Completed);
+        assert!(solver.current_stage_lr() <= 2.0 * (n as f64) + 1e-10);
+        assert!(layout.is_all_finite());
+    }
+
+    // Large N >= 1000 with lambda_r = 0.6 is NOT clamped to 50.0 for either lr=200.0 or lr=N/3.
+    let s2_r = TsNetStage::new()
+        .with_iterations(250)
+        .with_lambda_kl(1.0)
+        .with_lambda_c(0.01)
+        .with_lambda_r(0.6)
+        .with_momentum(Some(0.8));
+    let s3_r = TsNetStage::new()
+        .with_iterations(500)
+        .with_lambda_kl(1.0)
+        .with_lambda_c(0.0)
+        .with_lambda_r(0.6);
+
+    let cfg_200 = TsNetConfig::l_tsnet();
+    assert!((cfg_200.compute_stage_lr(&s2_r, 1000) - 200.0).abs() < 1e-10);
+    assert!((cfg_200.compute_stage_lr(&s2_r, 3000) - 200.0).abs() < 1e-10);
+
+    let cfg_auto = TsNetConfig::pure_2hop();
+    assert!((cfg_auto.compute_stage_lr(&s3_r, 1200) - 400.0).abs() < 1e-10);
+    assert!((cfg_auto.compute_stage_lr(&s3_r, 3000) - 1000.0).abs() < 1e-10);
+
+    // Per-stage momentum override scales max_stable_lr proportionally to (1 + eff_mom).
+    let s_mom0 = TsNetStage::new()
+        .with_iterations(10)
+        .with_lambda_kl(0.0)
+        .with_lambda_c(1.0)
+        .with_momentum(Some(0.0));
+    let s_mom8 = TsNetStage::new()
+        .with_iterations(10)
+        .with_lambda_kl(0.0)
+        .with_lambda_c(1.0)
+        .with_momentum(Some(0.8));
+    let lr_m0 = compute_stage_lr(&s_mom0, 200, 1000.0, 0.8, 1e-12);
+    let lr_m8 = compute_stage_lr(&s_mom8, 200, 1000.0, 0.0, 1e-12);
+    assert!((lr_m0 - 170.0).abs() < 1e-10);
+    assert!((lr_m8 - 306.0).abs() < 1e-10);
+
+    let s_mom0_kl = s_mom0.with_lambda_kl(1.0);
+    let s_mom8_kl = s_mom8.with_lambda_kl(1.0);
+    assert!((compute_stage_lr(&s_mom0_kl, 200, 1000.0, 0.8, 1e-12) - 340.0).abs() < 1e-10);
+    assert!((compute_stage_lr(&s_mom8_kl, 200, 1000.0, 0.0, 1e-12) - 612.0).abs() < 1e-10);
 }
 
 #[test]
@@ -137,11 +207,11 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
         cfg_auto.with_symmetrization(SymmetrizationMode::RowNormalized),
     )
     .unwrap();
-    let max_p_diff = s_std
-        .core
-        .p_vals
+    let p_std = s_std.probabilities_csr().unwrap().2;
+    let p_rn = s_rn.probabilities_csr().unwrap().2;
+    let max_p_diff = p_std
         .iter()
-        .zip(s_rn.core.p_vals.iter())
+        .zip(p_rn.iter())
         .map(|(a, b)| (a - b).abs())
         .fold(0.0_f64, f64::max);
     assert!(

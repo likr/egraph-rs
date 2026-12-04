@@ -2,9 +2,9 @@ use std::marker::PhantomData;
 
 use egraph_core::{CoreError, CoreResult, Graph, RiemannianLayout, SolverStatus};
 use egraph_neighborhood::{
-    KnnGraph, SparseProbabilities, TwoHopSamplingMode, build_pure_2hop_knn,
-    compute_knn_probabilities, compute_nodewise_2hop_perplexities,
-    graph_12hop_row_normalized_probabilities_with_options, partial_bfs_knn,
+    KnnGraph, RowNormalized12HopAffinities, SparseProbabilities, TwoHopSamplingMode,
+    build_pure_2hop_knn, compute_knn_probabilities, compute_nodewise_2hop_perplexities,
+    partial_bfs_knn,
 };
 
 use crate::validation::validate_sparse_probabilities;
@@ -13,6 +13,73 @@ use super::config::TsNetConfig;
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion};
 use super::solver::TsNetSolver;
+use super::space::TsNetAffinityBacking;
+
+fn validate_backend_kernels<L: RiemannianLayout + DefaultTsNetBackend, B: TsNetRepulsion<L>>(
+    config: &TsNetConfig,
+    backend: &B,
+) -> CoreResult<()> {
+    if !backend.supports_repulsion_kernel(config.repulsion_kernel) {
+        return Err(CoreError::unsupported(format!(
+            "TsNet repulsion backend does not support repulsion_kernel {:?}",
+            config.repulsion_kernel
+        )));
+    }
+    if let Some(ek) = config.entropy_kernel
+        && !backend.supports_entropy_kernel(ek)
+    {
+        return Err(CoreError::unsupported(format!(
+            "TsNet repulsion backend does not support entropy_kernel {ek:?}"
+        )));
+    }
+    Ok(())
+}
+
+fn compute_factorized_inv_jacobi(aff: &RowNormalized12HopAffinities) -> Vec<f64> {
+    let n = aff.num_nodes();
+    let mut row_sum = vec![0.0_f64; n];
+    let row_scale = aff.row_scale();
+    let deg_scale = aff.deg_scale();
+    let has_deg = !deg_scale.is_empty();
+    let w2 = aff.w2();
+
+    for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
+        let ui = u as usize;
+        let vi = v as usize;
+        let s = if has_deg {
+            deg_scale[ui] * deg_scale[vi]
+        } else {
+            1.0
+        };
+        let p = s * (row_scale[ui] + row_scale[vi]);
+        row_sum[ui] += p;
+        row_sum[vi] += p;
+    }
+    if w2 > 0.0 {
+        for (&u, &v) in aff.u2().iter().zip(aff.v2().iter()) {
+            let ui = u as usize;
+            let vi = v as usize;
+            let s = if has_deg {
+                deg_scale[ui] * deg_scale[vi]
+            } else {
+                1.0
+            };
+            let p = w2 * s * (row_scale[ui] + row_scale[vi]);
+            row_sum[ui] += p;
+            row_sum[vi] += p;
+        }
+    }
+
+    let n_f64 = n as f64;
+    let mut diag = vec![1.0_f64; n];
+    for (i, &rs) in row_sum.iter().enumerate() {
+        let scale = (n_f64 * rs).max(1.0);
+        if scale.is_finite() {
+            diag[i] = 1.0 / scale;
+        }
+    }
+    diag
+}
 
 impl<L, B> TsNetSolver<L, B>
 where
@@ -55,7 +122,10 @@ where
     /// [`UnifiedMetricAnchor`], `config`, and an explicit repulsion `backend`.
     ///
     /// Fails fast without silent fallback when:
-    /// - `backend` does not support `config.repulsion_kernel` ([`CoreError::UnsupportedOperation`]),
+    /// - `backend` does not support `config.repulsion_kernel` or `config.entropy_kernel`
+    ///   ([`CoreError::UnsupportedOperation`]),
+    /// - `config` enables `coarse_max_2hop_per_node` or `use_coarse_2hop` on CSR/conformal solvers
+    ///   ([`CoreError::InvalidInput`]),
     /// - any active stage enables `coercive_1hop > 0` or `spring_1hop > 0` without a valid
     ///   `edge_tether` vector (when `probs` has edges), or
     /// - any active stage enables `lambda_metric > 0` without a `metric_anchor` matching `num_nodes`.
@@ -68,11 +138,13 @@ where
     ) -> CoreResult<Self> {
         config.validate()?;
         backend.validate_config()?;
-        if !backend.supports_repulsion_kernel(config.repulsion_kernel) {
-            return Err(CoreError::unsupported(format!(
-                "TsNet repulsion backend does not support repulsion_kernel {:?}",
-                config.repulsion_kernel
-            )));
+        validate_backend_kernels(&config, &backend)?;
+        if config.coarse_max_2hop_per_node.is_some()
+            || config.stages.iter().any(|s| s.use_coarse_2hop)
+        {
+            return Err(CoreError::invalid_input(
+                "coarse_max_2hop_per_node and stage.use_coarse_2hop cannot be combined with CSR or conformal solvers",
+            ));
         }
         validate_sparse_probabilities(&probs)?;
 
@@ -123,6 +195,53 @@ where
             ));
         }
 
+        let (_n, indptr, indices, values) = probs.into_parts();
+        let inv_jacobi = if config.jacobi_precondition {
+            let n_f64 = n as f64;
+            let mut diag = vec![1.0_f64; n];
+            for i in 0..n {
+                let start = indptr[i] as usize;
+                let end = indptr[i + 1] as usize;
+                let mut row_sum = 0.0_f64;
+                for pos in start..end {
+                    if indices[pos] as usize != i {
+                        row_sum += values[pos];
+                    }
+                }
+                let scale = (n_f64 * row_sum).max(1.0);
+                if scale.is_finite() {
+                    diag[i] = 1.0 / scale;
+                }
+            }
+            diag
+        } else {
+            Vec::new()
+        };
+
+        Self::finish_init(
+            n,
+            TsNetAffinityBacking::WeightedCsr {
+                indptr,
+                indices,
+                p_vals: values,
+            },
+            edge_tether,
+            metric_anchor,
+            inv_jacobi,
+            config,
+            backend,
+        )
+    }
+
+    fn finish_init(
+        n: usize,
+        affinity: TsNetAffinityBacking,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<UnifiedMetricAnchor>,
+        inv_jacobi: Vec<f64>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
         let total_iterations: usize = config
             .stages
             .iter()
@@ -148,7 +267,14 @@ where
             .any(|s| s.iterations > 0 && s.lambda_r > 0.0);
         let init_entropy = first_active.is_some_and(|idx| config.stages[idx].lambda_r > 0.0);
 
-        let backend_state = backend.init_state(n, config.epsilon_r, any_entropy, init_entropy)?;
+        let backend_state = backend.init_state_with_config(
+            n,
+            config.epsilon_r,
+            any_entropy,
+            init_entropy,
+            config.entropy_kernel,
+            config.kernel_cache_tolerance,
+        )?;
         let space = L::init_tsnet_workspace(n, any_entropy);
 
         let base_lr = config.resolve_learning_rate(n);
@@ -156,35 +282,10 @@ where
             .map(|idx| config.compute_stage_lr(&config.stages[idx], n))
             .unwrap_or(base_lr);
 
-        let (_n, indptr, indices, values) = probs.into_parts();
-        let inv_jacobi = if config.jacobi_precondition {
-            let n_f64 = n as f64;
-            let mut diag = vec![1.0_f64; n];
-            for i in 0..n {
-                let start = indptr[i] as usize;
-                let end = indptr[i + 1] as usize;
-                let mut row_sum = 0.0_f64;
-                for pos in start..end {
-                    if indices[pos] as usize != i {
-                        row_sum += values[pos];
-                    }
-                }
-                let scale = (n_f64 * row_sum).max(1.0);
-                if scale.is_finite() {
-                    diag[i] = 1.0 / scale;
-                }
-            }
-            diag
-        } else {
-            Vec::new()
-        };
-
         let core = TsNetCore {
             config,
             num_nodes: n,
-            indptr,
-            indices,
-            p_vals: values,
+            affinity,
             edge_tether,
             metric_anchor,
             inv_jacobi,
@@ -301,9 +402,9 @@ where
         )
     }
 
-    /// Constructs a [`TsNetSolver`] directly from a graph using row-normalized 1+2-hop
-    /// affinities with configurable [`TwoHopSamplingMode`], optional `max_bridge_degree`,
-    /// symmetric degree decay, and an explicit repulsion `backend`.
+    /// Constructs a [`TsNetSolver`] directly from a graph using factorized undirected
+    /// row-normalized 1+2-hop affinities with configurable [`TwoHopSamplingMode`], optional
+    /// `max_bridge_degree`, symmetric degree decay, and an explicit repulsion `backend`.
     #[allow(clippy::too_many_arguments)]
     pub fn from_graph_row_normalized_with_options_with_backend<W>(
         graph: &Graph<W>,
@@ -317,16 +418,41 @@ where
     ) -> CoreResult<Self> {
         config.validate()?;
         backend.validate_config()?;
-        let probs = graph_12hop_row_normalized_probabilities_with_options(
+        validate_backend_kernels(&config, &backend)?;
+        if config.stages.iter().any(|s| s.use_coarse_2hop)
+            && config.coarse_max_2hop_per_node.is_none()
+        {
+            return Err(CoreError::invalid_input(
+                "stage.use_coarse_2hop=true requires config.coarse_max_2hop_per_node to be Some(...)",
+            ));
+        }
+
+        let affinities = RowNormalized12HopAffinities::from_graph_with_options(
             graph,
             w2,
             max_2hop_per_node,
             degree_beta,
             sampling_mode,
             max_bridge_degree,
+            config.coarse_max_2hop_per_node,
             config.seed,
         )?;
-        Self::from_probabilities_with_backend(probs, config, backend)
+        let n = affinities.num_nodes();
+        let inv_jacobi = if config.jacobi_precondition {
+            compute_factorized_inv_jacobi(&affinities)
+        } else {
+            Vec::new()
+        };
+
+        Self::finish_init(
+            n,
+            TsNetAffinityBacking::Factorized12Hop(affinities),
+            None,
+            None,
+            inv_jacobi,
+            config,
+            backend,
+        )
     }
 
     /// Constructs a [`TsNetSolver`] from a graph using Partial BFS $k$-NN (`config.seed`), a

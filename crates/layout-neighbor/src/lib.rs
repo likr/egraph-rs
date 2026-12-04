@@ -11,7 +11,8 @@ pub use backends::{
     Auto2d, Auto3d, BarnesHut, Exact, FitFft, IbFft, IbUmapBackend2d, LinearFft, TFdpBackend2d,
     TFdpBackend3d, TsNetBackend2d, TsNetBackend3d,
 };
-pub use egraph_spatial_fft::FieldRepulsionKernel;
+pub use egraph_neighborhood::RowNormalized12HopAffinities;
+pub use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 pub use field_layout::{
     DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats, IbUmapAttractionParams, IbUmapConfig,
     IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, IbUmapUpdateParams, RhoSchedule,
@@ -33,7 +34,8 @@ pub use ts_net::{
     ExactTsNetState, FitFft2dState, TsNetCore, TsNetWorkspace,
 };
 pub use ts_net::{
-    DefaultTsNetBackend, MetricAnchorWeighting, TsNetAttractionParams, TsNetConfig,
-    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams,
-    UnifiedMetricAnchor, extract_1hop_tether_weights,
+    DefaultTsNetBackend, MetricAnchorWeighting, TsNetAffinityIr, TsNetAttractionGraph,
+    TsNetAttractionParams, TsNetConfig, TsNetForceLayout, TsNetMetricAnchorParams, TsNetRepulsion,
+    TsNetRepulsion2dView, TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor,
+    extract_1hop_tether_weights,
 };

@@ -1,13 +1,14 @@
 use egraph_core::{CoreResult, Layout2d, Layout3d, Scalar};
 #[cfg(test)]
 use egraph_spatial_fft::FitField2d;
-use egraph_spatial_fft::{FieldRepulsionKernel, FitFieldStats};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats};
 
 use crate::backends::{Auto2d, Auto3d, BarnesHut, Exact};
 
-use super::repulsion::TsNetRepulsion;
+use super::repulsion::{TsNetRepulsion, TsNetRepulsion2dView};
+use super::repulsion_barnes_hut::BarnesHut3dState;
 use super::repulsion_fft::FitFft2dState;
-use super::repulsion_impls::{BarnesHut3dState, ExactTsNetState};
+use super::repulsion_impls::ExactTsNetState;
 
 #[derive(Debug, Clone)]
 enum Auto2dStateInner<S: Scalar> {
@@ -67,20 +68,47 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         any_entropy: bool,
         init_entropy: bool,
     ) -> CoreResult<Self::State> {
+        self.init_state_with_config(
+            num_nodes,
+            epsilon_r,
+            any_entropy,
+            init_entropy,
+            None,
+            self.linear_fft.kernel_cache_tolerance,
+        )
+    }
+
+    fn init_state_with_config(
+        &self,
+        num_nodes: usize,
+        epsilon_r: f64,
+        any_entropy: bool,
+        init_entropy: bool,
+        entropy_kernel: Option<EntropyKernel>,
+        kernel_cache_tolerance: f64,
+    ) -> CoreResult<Self::State> {
         if num_nodes <= self.exact_threshold {
             Ok(Auto2dState(Auto2dStateInner::Exact(
-                <Exact as TsNetRepulsion<Layout2d<S>>>::init_state(
+                <Exact as TsNetRepulsion<Layout2d<S>>>::init_state_with_config(
                     &Exact::new(),
                     num_nodes,
                     epsilon_r,
                     any_entropy,
                     init_entropy,
+                    entropy_kernel,
+                    kernel_cache_tolerance,
                 )?,
             )))
         } else {
             Ok(Auto2dState(Auto2dStateInner::LinearFft(Box::new(
-                self.linear_fft
-                    .init_state(num_nodes, epsilon_r, any_entropy, init_entropy)?,
+                self.linear_fft.init_state_with_config(
+                    num_nodes,
+                    epsilon_r,
+                    any_entropy,
+                    init_entropy,
+                    entropy_kernel,
+                    kernel_cache_tolerance,
+                )?,
             ))))
         }
     }
@@ -100,8 +128,46 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         }
     }
 
+    fn on_stage_enter_with_kernels(
+        &self,
+        state: &mut Self::State,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        entropy_kernel: Option<EntropyKernel>,
+        kernel_cache_tolerance: f64,
+    ) -> CoreResult<()> {
+        match &mut state.0 {
+            Auto2dStateInner::Exact(_) => Ok(()),
+            Auto2dStateInner::LinearFft(st) => self.linear_fft.on_stage_enter_with_kernels(
+                st,
+                epsilon_r,
+                compute_entropy,
+                entropy_kernel,
+                kernel_cache_tolerance,
+            ),
+        }
+    }
+
+    #[inline]
+    fn has_builtin_step_kernels(&self) -> bool {
+        true
+    }
+
+    #[inline]
+    fn default_entropy_kernel_for_state(&self, state: &Self::State) -> EntropyKernel {
+        match &state.0 {
+            Auto2dStateInner::Exact(_) => EntropyKernel::InverseDistanceLinear,
+            Auto2dStateInner::LinearFft(_) => EntropyKernel::InverseSquaredSoftened,
+        }
+    }
+
     #[inline]
     fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
+        true
+    }
+
+    #[inline]
+    fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
         true
     }
 
@@ -114,10 +180,12 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernel(
+        let ek = self.default_entropy_kernel_for_state(state);
+        self.compute_repulsion_with_kernels(
             state,
             layout,
             FieldRepulsionKernel::Cauchy,
+            ek,
             epsilon_r,
             compute_entropy,
             rep_forces,
@@ -135,24 +203,79 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for Auto2d {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
+        let ek = self.default_entropy_kernel_for_state(state);
+        self.compute_repulsion_with_kernels(
+            state,
+            layout,
+            kernel,
+            ek,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernels(
+        &self,
+        state: &mut Self::State,
+        layout: &Layout2d<S>,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
         match &mut state.0 {
-            Auto2dStateInner::Exact(st) => Exact::new().compute_repulsion_with_kernel(
+            Auto2dStateInner::Exact(st) => Exact::new().compute_repulsion_with_kernels(
                 st,
                 layout,
                 kernel,
+                entropy_kernel,
                 epsilon_r,
                 compute_entropy,
                 rep_forces,
                 ent_forces,
             ),
-            Auto2dStateInner::LinearFft(st) => self.linear_fft.compute_repulsion_with_kernel(
+            Auto2dStateInner::LinearFft(st) => self.linear_fft.compute_repulsion_with_kernels(
                 st,
                 layout,
                 kernel,
+                entropy_kernel,
                 epsilon_r,
                 compute_entropy,
                 rep_forces,
                 ent_forces,
+            ),
+        }
+    }
+
+    fn try_compute_repulsion_2d_soa<'a>(
+        &self,
+        state: &'a mut Self::State,
+        layout: &Layout2d<S>,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+    ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
+        match &mut state.0 {
+            Auto2dStateInner::Exact(st) => Exact::new().try_compute_repulsion_2d_soa(
+                st,
+                layout,
+                kernel,
+                entropy_kernel,
+                epsilon_r,
+                compute_entropy,
+            ),
+            Auto2dStateInner::LinearFft(st) => self.linear_fft.try_compute_repulsion_2d_soa(
+                st,
+                layout,
+                kernel,
+                entropy_kernel,
+                epsilon_r,
+                compute_entropy,
             ),
         }
     }
@@ -211,6 +334,21 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for Auto3d {
         }
     }
 
+    #[inline]
+    fn has_builtin_step_kernels(&self) -> bool {
+        true
+    }
+
+    #[inline]
+    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
+        EntropyKernel::InverseDistanceLinear
+    }
+
+    #[inline]
+    fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
+        true
+    }
+
     fn compute_repulsion(
         &self,
         state: &mut Self::State,
@@ -220,18 +358,45 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for Auto3d {
         rep_forces: &mut [f64],
         ent_forces: &mut [f64],
     ) -> CoreResult<()> {
+        self.compute_repulsion_with_kernels(
+            state,
+            layout,
+            FieldRepulsionKernel::Cauchy,
+            EntropyKernel::InverseDistanceLinear,
+            epsilon_r,
+            compute_entropy,
+            rep_forces,
+            ent_forces,
+        )
+    }
+
+    fn compute_repulsion_with_kernels(
+        &self,
+        state: &mut Self::State,
+        layout: &Layout3d<S>,
+        kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
+        epsilon_r: f64,
+        compute_entropy: bool,
+        rep_forces: &mut [f64],
+        ent_forces: &mut [f64],
+    ) -> CoreResult<()> {
         match &mut state.0 {
-            Auto3dStateInner::Exact(st) => Exact::new().compute_repulsion(
+            Auto3dStateInner::Exact(st) => Exact::new().compute_repulsion_with_kernels(
                 st,
                 layout,
+                kernel,
+                entropy_kernel,
                 epsilon_r,
                 compute_entropy,
                 rep_forces,
                 ent_forces,
             ),
-            Auto3dStateInner::BarnesHut(st) => self.barnes_hut.compute_repulsion(
+            Auto3dStateInner::BarnesHut(st) => self.barnes_hut.compute_repulsion_with_kernels(
                 st.as_mut(),
                 layout,
+                kernel,
+                entropy_kernel,
                 epsilon_r,
                 compute_entropy,
                 rep_forces,
