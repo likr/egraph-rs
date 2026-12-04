@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import inspect
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import egraph as eg
 import numpy as np
@@ -179,6 +180,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             "koren_spectral_init",
             "normalize_layout_2d",
             "robust_normalize_layout_2d",
+            "per_axis_robust_normalize_layout_2d",
             "smallest_laplacian_eigenpairs",
             "spectral_moment_stats",
             "chebyshev_heat_spmv",

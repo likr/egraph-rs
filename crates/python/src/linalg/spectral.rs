@@ -4,6 +4,7 @@ use egraph::core::{CoreError, CoreResult, Layout2d, LayoutGenerator as _, Layout
 use egraph::linalg::{
     KorenSpectral, KorenSpectralConfig, LanczosEigen, RdMds, RdMdsConfig,
     normalize_layout_2d as linalg_normalize_layout_2d,
+    per_axis_robust_normalize_layout_2d as linalg_per_axis_robust_normalize_layout_2d,
     robust_normalize_layout_2d as linalg_robust_normalize_layout_2d,
     select_maxmin_sp_pivots as linalg_select_maxmin_sp_pivots,
     smallest_sym_laplacian_eigenpairs_with_config as linalg_smallest_eigenpairs_with_config,
@@ -274,6 +275,43 @@ fn robust_normalize_layout_2d(
     }
 }
 
+/// Median-center and independently Gaussian-calibrated quantile-scale each axis of a `Layout2d` in place.
+#[pyfunction]
+#[pyo3(
+    signature = (layout, *, target_std = StrictF64(1.0), quantile = StrictF64(0.95), seed = StrictU64(42)),
+    text_signature = "(layout, *, target_std=1.0, quantile=0.95, seed=42)"
+)]
+fn per_axis_robust_normalize_layout_2d(
+    py: Python<'_>,
+    layout: &Bound<'_, PyLayout2d>,
+    target_std: StrictF64,
+    quantile: StrictF64,
+    seed: StrictU64,
+) -> PyResult<()> {
+    let t_std = target_std.0;
+    let q_val = quantile.0;
+    let seed_val = seed.0;
+    let mut borrowed = layout.try_borrow_mut()?;
+    match borrowed.inner_mut() {
+        Layout2dInner::F64(buf) => {
+            let mut soa = buf.to_layout2d();
+            py.detach(|| {
+                linalg_per_axis_robust_normalize_layout_2d(&mut soa, t_std, q_val, seed_val)
+            })
+            .map_err(core_error_to_py)?;
+            buf.copy_from_layout2d(&soa).map_err(ffi_error_to_py)
+        }
+        Layout2dInner::F32(buf) => {
+            let mut soa = buf.to_layout2d();
+            py.detach(|| {
+                linalg_per_axis_robust_normalize_layout_2d(&mut soa, t_std, q_val, seed_val)
+            })
+            .map_err(core_error_to_py)?;
+            buf.copy_from_layout2d(&soa).map_err(ffi_error_to_py)
+        }
+    }
+}
+
 type ResistanceEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>);
 type DiffusionEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>, f64);
 
@@ -381,6 +419,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rd_mds, m)?)?;
     m.add_function(wrap_pyfunction!(normalize_layout_2d, m)?)?;
     m.add_function(wrap_pyfunction!(robust_normalize_layout_2d, m)?)?;
+    m.add_function(wrap_pyfunction!(per_axis_robust_normalize_layout_2d, m)?)?;
     m.add_function(wrap_pyfunction!(smallest_laplacian_eigenpairs, m)?)?;
     m.add_function(wrap_pyfunction!(symmetric_eigen_jacobi, m)?)?;
     m.add_function(wrap_pyfunction!(compute_resistance_embedding, m)?)?;

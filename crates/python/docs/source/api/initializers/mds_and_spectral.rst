@@ -43,3 +43,4 @@ Functional Wrappers & Normalization Helpers
 .. autofunction:: egraph.koren_spectral_init
 .. autofunction:: egraph.normalize_layout_2d
 .. autofunction:: egraph.robust_normalize_layout_2d
+.. autofunction:: egraph.per_axis_robust_normalize_layout_2d

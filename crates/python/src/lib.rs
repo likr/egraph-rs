@@ -33,7 +33,9 @@ mod dataset;
 mod dynamic_kdtree;
 mod edge_polylines;
 mod edge_polylines_helpers;
+#[macro_use]
 mod enums;
+mod enums_layouts;
 mod errors;
 mod ffi_convert;
 mod layout3d;

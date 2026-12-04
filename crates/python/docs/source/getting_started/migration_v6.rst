@@ -25,7 +25,7 @@ Summary of Key Changes
 
 4. **Unified tsNET**: ``TsNet`` / ``BhTsNet`` / ``FitTsNet`` / ``LTsNet`` -> ``TsNetSolver``
 
-   Replace the four legacy tsNET classes with the unified :class:`egraph.TsNetSolver` (``from_graph_partial_bfs``, ``from_knn``, ``from_probabilities``, ``from_probabilities_with_stages``, ``pure_2hop``, ``from_graph_row_normalized``, and canonical presets ``rn_tsnet``, ``graph_tsne``, and ``l_tsnet``), supporting ``backend=TsNetBackend.Auto | Auto2d | Auto3d | FitFft | LinearFft | BarnesHut | Exact`` and cooperative polymorphic ``step(layout)`` / ``run_steps(layout, k)`` / ``run(layout)`` / ``validate_target(layout)``.
+   Replace the four legacy tsNET classes with the unified :class:`egraph.TsNetSolver` (``from_graph_partial_bfs``, ``from_knn``, ``from_probabilities``, ``from_probabilities_with_stages``, ``pure_2hop``, ``from_graph_row_normalized``, and canonical presets ``rn_tsnet``, ``rn_tsnet_fast``, ``graph_tsne``, and ``l_tsnet``), supporting ``backend=TsNetBackend.Auto | Auto2d | Auto3d | FitFft | LinearFft | BarnesHut | Exact``, :class:`egraph.EntropyKernel`, and cooperative polymorphic ``step(layout)`` / ``run_steps(layout, k)`` / ``run(layout)`` / ``validate_target(layout)``.
 
 5. **Stress & Selective Metrics**: ``stress`` (``NS``) -> Scale-Normalized Stress (``SNS``) / ``MetricReport``
 

@@ -1,24 +1,20 @@
-//! Shared Option 1 target-backend dispatch, `FitFieldStats`, `TsNetStage`, and config builder for `TsNetSolver`.
+//! Backend resolution, stage/cap validation, and `TsNetConfig` builders for `TsNetSolver`.
 
-use egraph::core::{
-    CoreError, CoreResult, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d,
-    SolverStatus,
-};
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
 use egraph::layout::{
-    Auto2d, Auto3d, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetSolver,
+    Auto2d, Auto3d, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
 };
 use egraph::neighborhood::SymmetrizationMode;
-use egraph::spatial::{IbFftConfig, InterpolationOrder};
+use egraph::spatial::{EntropyKernel, IbFftConfig, InterpolationOrder};
+use numpy::{PyUntypedArray, PyUntypedArrayMethods};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 use crate::enums::{PyTargetKind, PyTsNetBackend};
-use crate::errors::{core_error_to_py, unsupported_operation_err};
-use crate::ffi_convert::ScalarDtype;
-
-use super::fit_field_stats::PyFitFieldStats;
-use super::layout_dispatch::{DualTargetSolver, TargetLayout};
-use super::tsnet_builders::parse_stage_iterations_len;
+use crate::errors::{
+    core_error_to_py, dimension_mismatch_err, invalid_input_err, unsupported_operation_err,
+};
+use crate::ffi_convert::{extract_non_negative_usize, is_non_sequence_container};
 
 pub(super) enum ResolvedTsNetBackend {
     L2(TsNetBackend2d),
@@ -33,6 +29,146 @@ pub(super) struct TsNetBackendOpts {
     pub(super) entropy_min_dist: f64,
     pub(super) quadtree_max_depth: usize,
     pub(super) coincident_dist_sq: f64,
+}
+
+pub(super) fn parse_stage_iterations_len(
+    obj: &Bound<'_, PyAny>,
+    expected_len: usize,
+) -> PyResult<Vec<usize>> {
+    if is_non_sequence_container(obj) {
+        return Err(PyTypeError::new_err(format!(
+            "stage_iterations must be a sequence of {expected_len} positive integers"
+        )));
+    }
+    if let Ok(arr) = obj.cast::<PyUntypedArray>()
+        && arr.ndim() != 1
+    {
+        return Err(dimension_mismatch_err(format!(
+            "stage_iterations must be a 1D sequence of {expected_len} positive integers, got {}D",
+            arr.ndim()
+        )));
+    }
+    let iter = obj.try_iter().map_err(|_| {
+        PyTypeError::new_err(format!(
+            "stage_iterations must be a sequence of {expected_len} positive integers"
+        ))
+    })?;
+    let mut vals = Vec::with_capacity(expected_len);
+    for item_res in iter {
+        let item = item_res?;
+        let val = extract_non_negative_usize(&item, "stage_iterations entry")?;
+        if val == 0 {
+            return Err(invalid_input_err(
+                "stage_iterations entries must be positive (>= 1)",
+            ));
+        }
+        vals.push(val);
+    }
+    if vals.len() != expected_len {
+        return Err(dimension_mismatch_err(format!(
+            "stage_iterations must have length {expected_len}, got {}",
+            vals.len()
+        )));
+    }
+    Ok(vals)
+}
+
+fn parse_stage_two_hop_caps(
+    obj: &Bound<'_, PyAny>,
+    expected_len: usize,
+) -> PyResult<Vec<Option<usize>>> {
+    if is_non_sequence_container(obj) {
+        return Err(PyTypeError::new_err(format!(
+            "stage_two_hop_caps must be a sequence of {expected_len} entries (int | None)"
+        )));
+    }
+    if let Ok(arr) = obj.cast::<PyUntypedArray>()
+        && arr.ndim() != 1
+    {
+        return Err(dimension_mismatch_err(format!(
+            "stage_two_hop_caps must be a 1D sequence of {expected_len} entries, got {}D",
+            arr.ndim()
+        )));
+    }
+    let iter = obj.try_iter().map_err(|_| {
+        PyTypeError::new_err(format!(
+            "stage_two_hop_caps must be a sequence of {expected_len} entries (int | None)"
+        ))
+    })?;
+    let mut vals = Vec::with_capacity(expected_len);
+    for item_res in iter {
+        let item = item_res?;
+        if item.is_none() {
+            vals.push(None);
+        } else {
+            vals.push(Some(extract_non_negative_usize(
+                &item,
+                "stage_two_hop_caps entry",
+            )?));
+        }
+    }
+    if vals.len() != expected_len {
+        return Err(dimension_mismatch_err(format!(
+            "stage_two_hop_caps must have length {expected_len}, got {}",
+            vals.len()
+        )));
+    }
+    Ok(vals)
+}
+
+#[inline]
+fn cap_le(a: Option<usize>, b: Option<usize>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x <= y,
+        (Some(_), None) | (None, None) => true,
+        (None, Some(_)) => false,
+    }
+}
+
+pub(super) fn resolve_stage_two_hop_caps(
+    cfg: &mut TsNetConfig,
+    default_max_2hop: Option<usize>,
+    caps_obj: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Option<usize>> {
+    let Some(obj) = caps_obj else {
+        return Ok(default_max_2hop);
+    };
+    if obj.is_none() {
+        return Ok(default_max_2hop);
+    }
+    let caps = parse_stage_two_hop_caps(obj, cfg.stages.len())?;
+    if caps.is_empty() {
+        return Ok(default_max_2hop);
+    }
+    for pair in caps.windows(2) {
+        if !cap_le(pair[0], pair[1]) {
+            return Err(invalid_input_err(
+                "stage_two_hop_caps must be monotonically non-decreasing across stages (with None as uncapped)",
+            ));
+        }
+    }
+    let transitions = caps.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    match transitions {
+        0 => {
+            cfg.coarse_max_2hop_per_node = None;
+            for stage in &mut cfg.stages {
+                stage.use_coarse_2hop = false;
+            }
+            Ok(caps[0])
+        }
+        1 => {
+            let coarse_cap = caps[0];
+            let fine_cap = caps[caps.len() - 1];
+            cfg.coarse_max_2hop_per_node = coarse_cap;
+            for (stage, &cap) in cfg.stages.iter_mut().zip(caps.iter()) {
+                stage.use_coarse_2hop = cap == coarse_cap;
+            }
+            Ok(fine_cap)
+        }
+        _ => Err(invalid_input_err(
+            "stage_two_hop_caps supports at most two distinct cap levels (coarse prefix followed by fine suffix)",
+        )),
+    }
 }
 
 pub(super) fn validate_and_resolve_tsnet_backend(
@@ -118,259 +254,6 @@ pub(super) fn validate_and_resolve_tsnet_backend(
     }
 }
 
-pub(crate) enum TsNetInner {
-    L2F64(TsNetSolver<Layout2d<f64>, TsNetBackend2d>),
-    L2F32(TsNetSolver<Layout2d<f32>, TsNetBackend2d>),
-    L3F64(TsNetSolver<Layout3d<f64>, TsNetBackend3d>),
-    L3F32(TsNetSolver<Layout3d<f32>, TsNetBackend3d>),
-    NdF64(TsNetSolver<LayoutNd<f64>, NeighborExact>),
-    NdF32(TsNetSolver<LayoutNd<f32>, NeighborExact>),
-    M2F64(TsNetSolver<ManifoldLayout2d<f64>, NeighborExact>),
-    M2F32(TsNetSolver<ManifoldLayout2d<f32>, NeighborExact>),
-}
-
-impl DualTargetSolver for TsNetInner {
-    fn target_kind(&self) -> PyTargetKind {
-        match self {
-            Self::L2F64(_) | Self::L2F32(_) => PyTargetKind::Layout2d,
-            Self::L3F64(_) | Self::L3F32(_) => PyTargetKind::Layout3d,
-            Self::NdF64(_) | Self::NdF32(_) => PyTargetKind::LayoutNd,
-            Self::M2F64(_) | Self::M2F32(_) => PyTargetKind::Manifold2d,
-        }
-    }
-    fn dtype(&self) -> ScalarDtype {
-        match self {
-            Self::L2F64(_) | Self::L3F64(_) | Self::NdF64(_) | Self::M2F64(_) => ScalarDtype::F64,
-            Self::L2F32(_) | Self::L3F32(_) | Self::NdF32(_) | Self::M2F32(_) => ScalarDtype::F32,
-        }
-    }
-    fn solver_status(&self) -> SolverStatus {
-        match self {
-            Self::L2F64(s) => IterativeSolver::status(s),
-            Self::L2F32(s) => IterativeSolver::status(s),
-            Self::L3F64(s) => IterativeSolver::status(s),
-            Self::L3F32(s) => IterativeSolver::status(s),
-            Self::NdF64(s) => IterativeSolver::status(s),
-            Self::NdF32(s) => IterativeSolver::status(s),
-            Self::M2F64(s) => IterativeSolver::status(s),
-            Self::M2F32(s) => IterativeSolver::status(s),
-        }
-    }
-    fn solver_iteration(&self) -> usize {
-        match self {
-            Self::L2F64(s) => IterativeSolver::iteration(s),
-            Self::L2F32(s) => IterativeSolver::iteration(s),
-            Self::L3F64(s) => IterativeSolver::iteration(s),
-            Self::L3F32(s) => IterativeSolver::iteration(s),
-            Self::NdF64(s) => IterativeSolver::iteration(s),
-            Self::NdF32(s) => IterativeSolver::iteration(s),
-            Self::M2F64(s) => IterativeSolver::iteration(s),
-            Self::M2F32(s) => IterativeSolver::iteration(s),
-        }
-    }
-    fn solver_total_iterations(&self) -> Option<usize> {
-        match self {
-            Self::L2F64(s) => IterativeSolver::total_iterations(s),
-            Self::L2F32(s) => IterativeSolver::total_iterations(s),
-            Self::L3F64(s) => IterativeSolver::total_iterations(s),
-            Self::L3F32(s) => IterativeSolver::total_iterations(s),
-            Self::NdF64(s) => IterativeSolver::total_iterations(s),
-            Self::NdF32(s) => IterativeSolver::total_iterations(s),
-            Self::M2F64(s) => IterativeSolver::total_iterations(s),
-            Self::M2F32(s) => IterativeSolver::total_iterations(s),
-        }
-    }
-    fn validate_raw(&self, layout: &TargetLayout) -> CoreResult<()> {
-        match (self, layout) {
-            (Self::L2F64(s), TargetLayout::L2F64(l)) => IterativeSolver::validate_target(s, l),
-            (Self::L2F32(s), TargetLayout::L2F32(l)) => IterativeSolver::validate_target(s, l),
-            (Self::L3F64(s), TargetLayout::L3F64(l)) => IterativeSolver::validate_target(s, l),
-            (Self::L3F32(s), TargetLayout::L3F32(l)) => IterativeSolver::validate_target(s, l),
-            (Self::NdF64(s), TargetLayout::NdF64(l)) => IterativeSolver::validate_target(s, l),
-            (Self::NdF32(s), TargetLayout::NdF32(l)) => IterativeSolver::validate_target(s, l),
-            (Self::M2F64(s), TargetLayout::M2F64(l)) => IterativeSolver::validate_target(s, l),
-            (Self::M2F32(s), TargetLayout::M2F32(l)) => IterativeSolver::validate_target(s, l),
-            _ => Err(CoreError::invalid_input(
-                "internal solver target/dtype mismatch",
-            )),
-        }
-    }
-    fn step_raw(&mut self, layout: &mut TargetLayout) -> CoreResult<SolverStatus> {
-        match (self, layout) {
-            (Self::L2F64(s), TargetLayout::L2F64(l)) => IterativeSolver::step(s, l),
-            (Self::L2F32(s), TargetLayout::L2F32(l)) => IterativeSolver::step(s, l),
-            (Self::L3F64(s), TargetLayout::L3F64(l)) => IterativeSolver::step(s, l),
-            (Self::L3F32(s), TargetLayout::L3F32(l)) => IterativeSolver::step(s, l),
-            (Self::NdF64(s), TargetLayout::NdF64(l)) => IterativeSolver::step(s, l),
-            (Self::NdF32(s), TargetLayout::NdF32(l)) => IterativeSolver::step(s, l),
-            (Self::M2F64(s), TargetLayout::M2F64(l)) => IterativeSolver::step(s, l),
-            (Self::M2F32(s), TargetLayout::M2F32(l)) => IterativeSolver::step(s, l),
-            _ => Err(CoreError::invalid_input(
-                "internal solver target/dtype mismatch",
-            )),
-        }
-    }
-    fn run_steps_raw(
-        &mut self,
-        layout: &mut TargetLayout,
-        steps: usize,
-    ) -> CoreResult<SolverStatus> {
-        match (self, layout) {
-            (Self::L2F64(s), TargetLayout::L2F64(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::L2F32(s), TargetLayout::L2F32(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::L3F64(s), TargetLayout::L3F64(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::L3F32(s), TargetLayout::L3F32(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::NdF64(s), TargetLayout::NdF64(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::NdF32(s), TargetLayout::NdF32(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::M2F64(s), TargetLayout::M2F64(l)) => IterativeSolver::run_steps(s, l, steps),
-            (Self::M2F32(s), TargetLayout::M2F32(l)) => IterativeSolver::run_steps(s, l, steps),
-            _ => Err(CoreError::invalid_input(
-                "internal solver target/dtype mismatch",
-            )),
-        }
-    }
-    fn run_raw(&mut self, layout: &mut TargetLayout) -> CoreResult<SolverStatus> {
-        match (self, layout) {
-            (Self::L2F64(s), TargetLayout::L2F64(l)) => IterativeSolver::run(s, l),
-            (Self::L2F32(s), TargetLayout::L2F32(l)) => IterativeSolver::run(s, l),
-            (Self::L3F64(s), TargetLayout::L3F64(l)) => IterativeSolver::run(s, l),
-            (Self::L3F32(s), TargetLayout::L3F32(l)) => IterativeSolver::run(s, l),
-            (Self::NdF64(s), TargetLayout::NdF64(l)) => IterativeSolver::run(s, l),
-            (Self::NdF32(s), TargetLayout::NdF32(l)) => IterativeSolver::run(s, l),
-            (Self::M2F64(s), TargetLayout::M2F64(l)) => IterativeSolver::run(s, l),
-            (Self::M2F32(s), TargetLayout::M2F32(l)) => IterativeSolver::run(s, l),
-            _ => Err(CoreError::invalid_input(
-                "internal solver target/dtype mismatch",
-            )),
-        }
-    }
-}
-
-impl TsNetInner {
-    pub(super) fn total_fft_2d_calls(&self) -> u64 {
-        match self {
-            Self::L2F64(s) => s.total_fft_2d_calls(),
-            Self::L2F32(s) => s.total_fft_2d_calls(),
-            _ => 0,
-        }
-    }
-    pub(super) fn num_nodes(&self) -> usize {
-        match self {
-            Self::L2F64(s) => s.num_nodes(),
-            Self::L2F32(s) => s.num_nodes(),
-            Self::L3F64(s) => s.num_nodes(),
-            Self::L3F32(s) => s.num_nodes(),
-            Self::NdF64(s) => s.num_nodes(),
-            Self::NdF32(s) => s.num_nodes(),
-            Self::M2F64(s) => s.num_nodes(),
-            Self::M2F32(s) => s.num_nodes(),
-        }
-    }
-    pub(super) fn stage_index(&self) -> usize {
-        match self {
-            Self::L2F64(s) => s.stage_index(),
-            Self::L2F32(s) => s.stage_index(),
-            Self::L3F64(s) => s.stage_index(),
-            Self::L3F32(s) => s.stage_index(),
-            Self::NdF64(s) => s.stage_index(),
-            Self::NdF32(s) => s.stage_index(),
-            Self::M2F64(s) => s.stage_index(),
-            Self::M2F32(s) => s.stage_index(),
-        }
-    }
-    pub(super) fn current_stage_lr(&self) -> f64 {
-        match self {
-            Self::L2F64(s) => s.current_stage_lr(),
-            Self::L2F32(s) => s.current_stage_lr(),
-            Self::L3F64(s) => s.current_stage_lr(),
-            Self::L3F32(s) => s.current_stage_lr(),
-            Self::NdF64(s) => s.current_stage_lr(),
-            Self::NdF32(s) => s.current_stage_lr(),
-            Self::M2F64(s) => s.current_stage_lr(),
-            Self::M2F32(s) => s.current_stage_lr(),
-        }
-    }
-    pub(super) fn current_effective_lr(&self) -> f64 {
-        match self {
-            Self::L2F64(s) => s.current_effective_lr(),
-            Self::L2F32(s) => s.current_effective_lr(),
-            Self::L3F64(s) => s.current_effective_lr(),
-            Self::L3F32(s) => s.current_effective_lr(),
-            Self::NdF64(s) => s.current_effective_lr(),
-            Self::NdF32(s) => s.current_effective_lr(),
-            Self::M2F64(s) => s.current_effective_lr(),
-            Self::M2F32(s) => s.current_effective_lr(),
-        }
-    }
-    pub(super) fn resolved_backend(&self) -> PyTsNetBackend {
-        let n = self.num_nodes();
-        match self {
-            Self::L2F64(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => PyTsNetBackend::Exact,
-                TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
-                TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
-                TsNetBackend2d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::LinearFft
-                    }
-                }
-                _ => PyTsNetBackend::Exact,
-            },
-            Self::L2F32(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => PyTsNetBackend::Exact,
-                TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
-                TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
-                TsNetBackend2d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::LinearFft
-                    }
-                }
-                _ => PyTsNetBackend::Exact,
-            },
-            Self::L3F64(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
-                TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend3d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::BarnesHut
-                    }
-                }
-                _ => PyTsNetBackend::Exact,
-            },
-            Self::L3F32(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
-                TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend3d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::BarnesHut
-                    }
-                }
-                _ => PyTsNetBackend::Exact,
-            },
-            Self::NdF64(_) | Self::NdF32(_) | Self::M2F64(_) | Self::M2F32(_) => {
-                PyTsNetBackend::Exact
-            }
-        }
-    }
-    pub(super) fn last_fft_stats(&self) -> Option<PyFitFieldStats> {
-        match self {
-            Self::L2F64(s) => s.last_fft_stats().map(PyFitFieldStats::from_fit),
-            Self::L2F32(s) => s.last_fft_stats().map(PyFitFieldStats::from_fit),
-            _ => None,
-        }
-    }
-}
-
 pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) stage_iterations: Option<&'a Bound<'py, PyAny>>,
     pub(super) exaggeration: Option<f64>,
@@ -384,6 +267,7 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) jacobi_precondition: Option<bool>,
     pub(super) momentum: Option<f64>,
     pub(super) epsilon_r: Option<f64>,
+    pub(super) final_lr_floor: Option<f64>,
     pub(super) theta: f64,
     pub(super) intervals: usize,
     pub(super) interpolation_order: Option<usize>,
@@ -392,6 +276,9 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) min_lambda_sum: Option<f64>,
     pub(super) lr_warmup_steps: Option<usize>,
     pub(super) max_step_norm: Option<Option<f64>>,
+    pub(super) adaptive_gains: Option<bool>,
+    pub(super) entropy_kernel: Option<EntropyKernel>,
+    pub(super) kernel_cache_tolerance: Option<f64>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
@@ -460,6 +347,11 @@ pub(super) fn build_tsnet_config_and_backend(
     {
         s2.lambda_r = lr3;
     }
+    if opts.momentum.is_some() {
+        for stage in &mut stages {
+            stage.momentum = None;
+        }
+    }
     let sym = match row_normalize {
         Some(true) => SymmetrizationMode::RowNormalized,
         Some(false) => SymmetrizationMode::StandardTsne,
@@ -486,12 +378,19 @@ pub(super) fn build_tsnet_config_and_backend(
         )
         .with_momentum(opts.momentum.unwrap_or(base_cfg.momentum))
         .with_epsilon_r(opts.epsilon_r.unwrap_or(base_cfg.epsilon_r))
+        .with_final_lr_floor(opts.final_lr_floor.unwrap_or(base_cfg.final_lr_floor))
         .with_min_lambda_sum(opts.min_lambda_sum.unwrap_or(base_cfg.min_lambda_sum))
         .with_lr_warmup_steps(opts.lr_warmup_steps.unwrap_or(base_cfg.lr_warmup_steps))
         .with_max_step_norm(match opts.max_step_norm {
             Some(explicit) => explicit,
             None => base_cfg.max_step_norm,
         })
+        .with_adaptive_gains(opts.adaptive_gains.unwrap_or(base_cfg.adaptive_gains))
+        .with_entropy_kernel(opts.entropy_kernel.or(base_cfg.entropy_kernel))
+        .with_kernel_cache_tolerance(
+            opts.kernel_cache_tolerance
+                .unwrap_or(base_cfg.kernel_cache_tolerance),
+        )
         .with_seed(opts.seed);
     cfg.validate().map_err(core_error_to_py)?;
     Ok((cfg, resolved))

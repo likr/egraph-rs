@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import inspect
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import egraph as eg
 import numpy as np
@@ -170,26 +171,34 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         p12_star = eg.graph_12hop_row_normalized_probabilities(g_star, w2=0.5, max_2hop_per_node=4, degree_beta=0.35, seed=42)
         self.assertAlmostEqual(float(np.sum(p12_star.values())), 1.0, places=12)
 
-        # Default options: w2=0.5, max_2hop_per_node=32, mode=TwoStepRandomWalk, seed=42;
+        # Default options: w2=0.5, max_2hop_per_node=256, mode=TwoStepRandomWalk, seed=42;
         # positional w2 / max_2hop_per_node must raise TypeError.
         sig_p12 = inspect.signature(eg.graph_12hop_row_normalized_probabilities).parameters
         self.assertEqual(sig_p12["w2"].kind, inspect.Parameter.KEYWORD_ONLY)
         self.assertEqual(sig_p12["w2"].default, 0.5)
         self.assertEqual(sig_p12["max_2hop_per_node"].kind, inspect.Parameter.KEYWORD_ONLY)
-        self.assertEqual(sig_p12["max_2hop_per_node"].default, 32)
-        p12_star_def = eg.graph_12hop_row_normalized_probabilities(g_star)
-        p12_star_exp = eg.graph_12hop_row_normalized_probabilities(
-            g_star,
+        self.assertEqual(sig_p12["max_2hop_per_node"].default, 256)
+        g_hub300 = eg.Graph.from_edges(
+            301,
+            [(0, v) for v in range(1, 301)] + [(v, (v % 300) + 1) for v in range(1, 301)],
+            directed=False,
+            sanitize=True,
+        )
+        p12_hub_def = eg.graph_12hop_row_normalized_probabilities(g_hub300)
+        p12_hub_256 = eg.graph_12hop_row_normalized_probabilities(
+            g_hub300,
             w2=0.5,
-            max_2hop_per_node=32,
+            max_2hop_per_node=256,
             mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
             seed=42,
         )
-        p12_star_uncap = eg.graph_12hop_row_normalized_probabilities(g_star, max_2hop_per_node=None)
-        np.testing.assert_array_equal(p12_star_def.indptr(), p12_star_exp.indptr())
-        np.testing.assert_array_equal(p12_star_def.indices(), p12_star_exp.indices())
-        np.testing.assert_array_equal(p12_star_def.values(), p12_star_exp.values())
-        self.assertLess(p12_star_def.nnz, p12_star_uncap.nnz)
+        p12_hub_32 = eg.graph_12hop_row_normalized_probabilities(g_hub300, max_2hop_per_node=32)
+        p12_hub_uncap = eg.graph_12hop_row_normalized_probabilities(g_hub300, max_2hop_per_node=None)
+        np.testing.assert_array_equal(p12_hub_def.indptr(), p12_hub_256.indptr())
+        np.testing.assert_array_equal(p12_hub_def.indices(), p12_hub_256.indices())
+        np.testing.assert_array_equal(p12_hub_def.values(), p12_hub_256.values())
+        self.assertGreater(p12_hub_def.nnz, p12_hub_32.nnz)
+        self.assertLess(p12_hub_def.nnz, p12_hub_uncap.nnz)
         self.assert_no_panic_raises(
             (TypeError,),
             lambda: eg.graph_12hop_row_normalized_probabilities(g, 0.5),  # type: ignore[call-arg]

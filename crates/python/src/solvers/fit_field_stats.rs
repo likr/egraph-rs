@@ -23,6 +23,7 @@ pub struct PyFitFieldStats {
     pub(crate) kernel_forward_ffts: u64,
     pub(crate) inverse_ffts: u64,
     pub(crate) total_fft_2d_calls: u64,
+    pub(crate) kernel_cache_hits: u64,
 }
 
 impl PyFitFieldStats {
@@ -32,6 +33,7 @@ impl PyFitFieldStats {
             kernel_forward_ffts: st.kernel_forward_ffts,
             inverse_ffts: st.inverse_ffts,
             total_fft_2d_calls: st.total_fft_2d_calls,
+            kernel_cache_hits: st.kernel_cache_hits,
         }
     }
 }
@@ -58,12 +60,18 @@ impl PyFitFieldStats {
         self.total_fft_2d_calls
     }
 
+    #[getter]
+    fn kernel_cache_hits(&self) -> u64 {
+        self.kernel_cache_hits
+    }
+
     fn to_dict(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
         let d = PyDict::new(py);
         d.set_item("particle_forward_ffts", self.particle_forward_ffts)?;
         d.set_item("kernel_forward_ffts", self.kernel_forward_ffts)?;
         d.set_item("inverse_ffts", self.inverse_ffts)?;
         d.set_item("total_fft_2d_calls", self.total_fft_2d_calls)?;
+        d.set_item("kernel_cache_hits", self.kernel_cache_hits)?;
         Ok(d.unbind())
     }
 
@@ -73,6 +81,7 @@ impl PyFitFieldStats {
             "kernel_forward_ffts",
             "inverse_ffts",
             "total_fft_2d_calls",
+            "kernel_cache_hits",
         ]
     }
 
@@ -82,6 +91,7 @@ impl PyFitFieldStats {
             "kernel_forward_ffts" => self.kernel_forward_ffts.into_py_any(py),
             "inverse_ffts" => self.inverse_ffts.into_py_any(py),
             "total_fft_2d_calls" => self.total_fft_2d_calls.into_py_any(py),
+            "kernel_cache_hits" => self.kernel_cache_hits.into_py_any(py),
             _ => Err(PyKeyError::new_err(key.to_owned())),
         }
     }
@@ -89,17 +99,22 @@ impl PyFitFieldStats {
     fn __contains__(&self, key: &str) -> bool {
         matches!(
             key,
-            "particle_forward_ffts" | "kernel_forward_ffts" | "inverse_ffts" | "total_fft_2d_calls"
+            "particle_forward_ffts"
+                | "kernel_forward_ffts"
+                | "inverse_ffts"
+                | "total_fft_2d_calls"
+                | "kernel_cache_hits"
         )
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "FitFieldStats(particle_forward_ffts={}, kernel_forward_ffts={}, inverse_ffts={}, total_fft_2d_calls={})",
+            "FitFieldStats(particle_forward_ffts={}, kernel_forward_ffts={}, inverse_ffts={}, total_fft_2d_calls={}, kernel_cache_hits={})",
             self.particle_forward_ffts,
             self.kernel_forward_ffts,
             self.inverse_ffts,
-            self.total_fft_2d_calls
+            self.total_fft_2d_calls,
+            self.kernel_cache_hits
         )
     }
 }
@@ -116,8 +131,8 @@ impl PyTsNetStage {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0), lambda_metric = StrictF64(0.0), coercive_1hop = StrictF64(0.0), spring_1hop = StrictF64(0.0), spring_deadzone = StrictF64(0.0)),
-        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, lambda_metric=0.0, coercive_1hop=0.0, spring_1hop=0.0, spring_deadzone=0.0)"
+        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0), lambda_metric = StrictF64(0.0), coercive_1hop = StrictF64(0.0), spring_1hop = StrictF64(0.0), spring_deadzone = StrictF64(0.0), momentum = None, use_coarse_2hop = false),
+        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, lambda_metric=0.0, coercive_1hop=0.0, spring_1hop=0.0, spring_deadzone=0.0, momentum=None, use_coarse_2hop=False)"
     )]
     fn new(
         iterations: StrictUsize,
@@ -129,6 +144,8 @@ impl PyTsNetStage {
         coercive_1hop: StrictF64,
         spring_1hop: StrictF64,
         spring_deadzone: StrictF64,
+        momentum: Option<StrictF64>,
+        use_coarse_2hop: bool,
     ) -> PyResult<Self> {
         let inner = TsNetStage::new()
             .with_iterations(iterations.0)
@@ -139,7 +156,9 @@ impl PyTsNetStage {
             .with_lambda_metric(lambda_metric.0)
             .with_coercive_1hop(coercive_1hop.0)
             .with_spring_1hop(spring_1hop.0)
-            .with_spring_deadzone(spring_deadzone.0);
+            .with_spring_deadzone(spring_deadzone.0)
+            .with_momentum(momentum.map(|v| v.0))
+            .with_coarse_2hop(use_coarse_2hop);
         inner.validate().map_err(core_error_to_py)?;
         Ok(Self { inner })
     }
@@ -189,9 +208,19 @@ impl PyTsNetStage {
         self.inner.spring_deadzone
     }
 
+    #[getter]
+    fn momentum(&self) -> Option<f64> {
+        self.inner.momentum
+    }
+
+    #[getter]
+    fn use_coarse_2hop(&self) -> bool {
+        self.inner.use_coarse_2hop
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "TsNetStage(iterations={}, exaggeration={}, lambda_kl={}, lambda_c={}, lambda_r={}, lambda_metric={}, coercive_1hop={}, spring_1hop={}, spring_deadzone={})",
+            "TsNetStage(iterations={}, exaggeration={}, lambda_kl={}, lambda_c={}, lambda_r={}, lambda_metric={}, coercive_1hop={}, spring_1hop={}, spring_deadzone={}, momentum={:?}, use_coarse_2hop={})",
             self.inner.iterations,
             self.inner.exaggeration,
             self.inner.lambda_kl,
@@ -200,7 +229,9 @@ impl PyTsNetStage {
             self.inner.lambda_metric,
             self.inner.coercive_1hop,
             self.inner.spring_1hop,
-            self.inner.spring_deadzone
+            self.inner.spring_deadzone,
+            self.inner.momentum,
+            self.inner.use_coarse_2hop
         )
     }
 }

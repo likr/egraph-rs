@@ -50,6 +50,16 @@ class TsNetBackend:
     def __repr__(self) -> str: ...
 
 @final
+class EntropyKernel:
+    InverseDistanceLinear: EntropyKernel
+    InverseSquaredSoftened: EntropyKernel
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
 class FieldRepulsionBackend:
     Auto: FieldRepulsionBackend
     IbFft: FieldRepulsionBackend
@@ -406,6 +416,7 @@ __all__: list[str] = [
     "CoarseEdgeLengthMode",
     "CoseRepulsionBackend",
     "DensityFieldKernel",
+    "EntropyKernel",
     "FcoseQuality",
     "FieldRepulsionBackend",
     "ForbidVariant",

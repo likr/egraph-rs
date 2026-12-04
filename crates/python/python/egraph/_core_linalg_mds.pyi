@@ -31,6 +31,7 @@ __all__ = [
     "hde_nd",
     "koren_spectral_init",
     "normalize_layout_2d",
+    "per_axis_robust_normalize_layout_2d",
     "pivot_mds",
     "pivot_mds_from_distances",
     "pivot_mds_init",
@@ -265,6 +266,14 @@ def koren_spectral_init(
 
 def normalize_layout_2d(
     layout: Layout2d, *, target_std: float = 1.0, seed: int = 42
+) -> None: ...
+
+def per_axis_robust_normalize_layout_2d(
+    layout: Layout2d,
+    *,
+    target_std: float = 1.0,
+    quantile: float = 0.95,
+    seed: int = 42,
 ) -> None: ...
 
 def pivot_mds(

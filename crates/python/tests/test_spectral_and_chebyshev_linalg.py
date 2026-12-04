@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import importlib
 import math
 import threading
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import egraph as eg
 import numpy as np
@@ -187,6 +188,45 @@ class TestSpectralAndChebyshevLinalg(unittest.TestCase):
         )
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.robust_normalize_layout_2d(lay_err, quantile=1.0)
+        )
+
+    def test_per_axis_robust_normalize_layout_2d_anisotropic_and_edge_cases(self) -> None:
+        rng = np.random.default_rng(321)
+        core = rng.normal(size=(96, 2))
+        core[:, 0] *= 50.0
+        core[:, 1] *= 0.02
+        outliers = np.array([[5000.0, 2.0], [-5000.0, -2.0], [3000.0, 1.5], [-3000.0, -1.5]])
+        pts = np.vstack([core, outliers])
+        for np_dt in (np.float64, np.float32):
+            lay = eg.Layout2d.from_coords(pts.astype(np_dt))
+            eg.per_axis_robust_normalize_layout_2d(lay, target_std=1.0, quantile=0.95, seed=42)
+            self.assertTrue(lay.is_all_finite())
+            out_coords = lay.coords(copy=True)
+            std_x = float(np.std(out_coords[:96, 0]))
+            std_y = float(np.std(out_coords[:96, 1]))
+            self.assertAlmostEqual(std_x, 1.0, delta=0.35)
+            self.assertAlmostEqual(std_y, 1.0, delta=0.35)
+
+        # Collapsed axis deterministically recovers from seed; empty & singleton are safe
+        collapsed = eg.Layout2d.from_coords(np.column_stack([np.zeros(8), np.arange(8, dtype=np.float64)]))
+        eg.per_axis_robust_normalize_layout_2d(collapsed, target_std=1.5, quantile=0.95, seed=7)
+        self.assertTrue(collapsed.is_all_finite())
+        self.assertGreater(float(np.std(collapsed.coords(copy=True)[:, 0])), 0.5)
+        eg.per_axis_robust_normalize_layout_2d(eg.Layout2d.zeros(0))
+        lay1 = eg.Layout2d.from_coords([[3.0, -4.0]])
+        eg.per_axis_robust_normalize_layout_2d(lay1)
+        np.testing.assert_allclose(lay1.coords(copy=True), [[0.0, 0.0]])
+
+        # Validation errors
+        lay_err = eg.Layout2d.init(5, seed=1)
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.per_axis_robust_normalize_layout_2d(lay_err, target_std=0.0)
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.per_axis_robust_normalize_layout_2d(lay_err, quantile=0.0)
+        )
+        self.assert_no_panic_raises(
+            (ValueError,), lambda: eg.per_axis_robust_normalize_layout_2d(lay_err, quantile=1.0)
         )
 
     def test_smallest_laplacian_eigenpairs_and_moment_stats(self) -> None:

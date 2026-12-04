@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import inspect
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import egraph as eg
 import numpy as np
@@ -46,10 +47,10 @@ class TestTsNetPresets(unittest.TestCase):
         g = _make_grid(4, 4)
         init_coords = _seeded_coords(16, seed=23, scale=1.0)
 
-        # 1. from_graph_row_normalized aligned defaults (w2=0.5, max_2hop_per_node=32, TwoStepRandomWalk)
+        # 1. from_graph_row_normalized aligned defaults (w2=0.5, max_2hop_per_node=256, TwoStepRandomWalk)
         rn_params = inspect.signature(eg.TsNetSolver.from_graph_row_normalized).parameters
         self.assertEqual(rn_params["w2"].default, 0.5)
-        self.assertEqual(rn_params["max_2hop_per_node"].default, 32)
+        self.assertEqual(rn_params["max_2hop_per_node"].default, 256)
         self.assertIsNone(rn_params["mode"].default)
 
         g_hub = eg.Graph.from_edges(
@@ -142,10 +143,14 @@ class TestTsNetPresets(unittest.TestCase):
 
         self.assertEqual(s_rn_preset.total_iterations, 1000)
         self.assertEqual(s_gts_preset.total_iterations, 1000)
-        self.assertEqual(s_l_preset.total_iterations, 1000)
+        self.assertEqual(s_l_preset.total_iterations, 500)
+        self.assertTrue(s_l_preset.adaptive_gains)
+        self.assertFalse(s_rn_preset.adaptive_gains)
         self.assertAlmostEqual(s_rn_preset.current_effective_lr, s_pure_lr.current_effective_lr / 25.0, places=12)
         self.assertAlmostEqual(s_gts_preset.current_effective_lr, s_pure_lr.current_effective_lr / 25.0, places=12)
-        self.assertGreater(s_l_preset.current_effective_lr, 0.0)
+        self.assertAlmostEqual(s_l_preset.current_effective_lr, min(200.0, 2.0 * g.num_nodes), places=12)
+        s_l_large = eg.TsNetSolver.l_tsnet(_make_grid(10, 10), backend=eg.TsNetBackend.Exact, seed=42)
+        self.assertAlmostEqual(s_l_large.current_effective_lr, 200.0, places=12)
 
         # Verify graph_tsne matches explicit w2=0.0, max_2hop=0, lr_warmup_steps=25, max_step_norm=2.0
         s_gts_fast = eg.TsNetSolver.graph_tsne(
@@ -168,16 +173,25 @@ class TestTsNetPresets(unittest.TestCase):
         np.testing.assert_array_equal(l_gf.coords(copy=True), l_gm.coords(copy=True))
         self.assertEqual(s_gts_fast.current_effective_lr, 0.0)
 
-        # Verify l_tsnet preserves jacobi_precondition=False, learning_rate=200.0, and handles n <= 2
+        # Verify l_tsnet preserves jacobi_precondition=False, adaptive_gains=True, learning_rate=200.0, max_step_norm=5.0, and handles n <= 2
+        l_sig = inspect.signature(eg.TsNetSolver.l_tsnet).parameters
+        self.assertEqual(l_sig["max_step_norm"].default, 5.0)
+        self.assertIs(l_sig["adaptive_gains"].default, True)
         s_l_def = eg.TsNetSolver.l_tsnet(g, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2), seed=42)
         s_l_jac = eg.TsNetSolver.l_tsnet(
             g, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2), jacobi_precondition=True, seed=42
         )
+        s_l_nogain = eg.TsNetSolver.l_tsnet(
+            g, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2), adaptive_gains=False, seed=42
+        )
         l_ld = eg.Layout2d.from_coords(init_coords)
         l_lj = eg.Layout2d.from_coords(init_coords)
+        l_lng = eg.Layout2d.from_coords(init_coords)
         s_l_def.run(l_ld)
         s_l_jac.run(l_lj)
+        s_l_nogain.run(l_lng)
         self.assertFalse(np.allclose(l_ld.coords(copy=True), l_lj.coords(copy=True)))
+        self.assertFalse(np.allclose(l_ld.coords(copy=True), l_lng.coords(copy=True)))
         self.assertEqual(s_l_def.current_effective_lr, 0.0)
 
         for n_edge in (0, 1, 2):
@@ -375,6 +389,59 @@ class TestTsNetPresets(unittest.TestCase):
 
             self.assert_no_panic_raises((TypeError,), _call_pure)
             self.assert_no_panic_raises((TypeError,), _call_rn)
+
+    def test_l_tsnet_momentum_override_takes_effect(self) -> None:
+        g = _make_grid(4, 4)
+        init_coords = _seeded_coords(16, seed=42)
+
+        s_default = eg.TsNetSolver.l_tsnet(
+            g, backend=eg.TsNetBackend.Exact, stage_iterations=(5, 5), seed=42
+        )
+        s_override = eg.TsNetSolver.l_tsnet(
+            g, backend=eg.TsNetBackend.Exact, stage_iterations=(5, 5), momentum=0.1, seed=42
+        )
+        l_def = eg.Layout2d.from_coords(init_coords)
+        l_ovr = eg.Layout2d.from_coords(init_coords)
+        self.assertEqual(s_default.run(l_def), eg.SolverStatus.Completed)
+        self.assertEqual(s_override.run(l_ovr), eg.SolverStatus.Completed)
+        c_def = l_def.coords(copy=True)
+        c_ovr = l_ovr.coords(copy=True)
+        self.assertFalse(np.allclose(c_def, c_ovr, atol=1e-9, rtol=1e-9))
+
+        probs = s_override.to_sparse_probabilities()
+        stages = [
+            eg.TsNetStage(
+                iterations=5,
+                exaggeration=12.0,
+                lambda_kl=1.0,
+                lambda_c=0.1,
+                lambda_r=0.0,
+                momentum=0.1,
+            ),
+            eg.TsNetStage(
+                iterations=5,
+                exaggeration=1.0,
+                lambda_kl=1.0,
+                lambda_c=0.01,
+                lambda_r=0.6,
+                momentum=0.1,
+            ),
+        ]
+        s_manual = eg.TsNetSolver.from_probabilities_with_stages(
+            probs,
+            stages,
+            backend=eg.TsNetBackend.Exact,
+            learning_rate=200.0,
+            jacobi_precondition=False,
+            momentum=0.1,
+            lr_warmup_steps=0,
+            max_step_norm=5.0,
+            adaptive_gains=True,
+            seed=42,
+        )
+        l_man = eg.Layout2d.from_coords(init_coords)
+        self.assertEqual(s_manual.run(l_man), eg.SolverStatus.Completed)
+        np.testing.assert_array_equal(c_ovr, l_man.coords(copy=True))
 
 
 if __name__ == "__main__":

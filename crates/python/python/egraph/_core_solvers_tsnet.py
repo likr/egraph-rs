@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from egraph._core import (
     Dtype as Dtype,
+    EntropyKernel as EntropyKernel,
     FitFieldStats as FitFieldStats,
     InterpolationOrder as InterpolationOrder,
     SolverStatus as SolverStatus,
@@ -14,6 +15,7 @@ from egraph._core import (
 
 __all__ = [
     "Dtype",
+    "EntropyKernel",
     "FitFieldStats",
     "InterpolationOrder",
     "SolverStatus",

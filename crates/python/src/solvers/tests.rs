@@ -6,12 +6,12 @@ use egraph_layout::{
     LinLogRepulsion, OrtmannPivotStrategy, SelLayoutBackend, SelWeightMapping, SfcCurveKind,
     SgdScheduleKind,
 };
-use egraph_spatial::DensityFieldKernel;
+use egraph_spatial::{DensityFieldKernel, EntropyKernel};
 
 use crate::enums::{
     PyBackboneLayoutMode, PyBarrierSymmetry, PyClusterRefineMethod, PyCoarseDistanceBackend,
-    PyCoarseEdgeLengthMode, PyDensityFieldKernel, PyDtype, PyForbidVariant, PyFrBackend,
-    PyGibBoxLayoutMode, PyGibIntraLayoutMode, PyGraphCneObjective, PyLinLogRepulsion,
+    PyCoarseEdgeLengthMode, PyDensityFieldKernel, PyDtype, PyEntropyKernel, PyForbidVariant,
+    PyFrBackend, PyGibBoxLayoutMode, PyGibIntraLayoutMode, PyGraphCneObjective, PyLinLogRepulsion,
     PyOrtmannPivotStrategy, PySelLayoutBackend, PySelWeightMapping, PySfcCurveKind,
     PySgdScheduleKind, PySolverStatus, PyTargetKind, PyTsNetBackend,
 };
@@ -33,6 +33,22 @@ fn test_tsnet_and_sgd_enum_mappings_and_weights() {
     assert_eq!(
         PyTsNetBackend::LinearFft.repr_str(),
         "TsNetBackend.LinearFft"
+    );
+    assert_eq!(
+        PyEntropyKernel::InverseDistanceLinear.to_core(),
+        EntropyKernel::InverseDistanceLinear
+    );
+    assert_eq!(
+        PyEntropyKernel::InverseSquaredSoftened.to_core(),
+        EntropyKernel::InverseSquaredSoftened
+    );
+    assert_eq!(
+        PyEntropyKernel::from_core(EntropyKernel::InverseSquaredSoftened),
+        PyEntropyKernel::InverseSquaredSoftened
+    );
+    assert_eq!(
+        PyEntropyKernel::InverseDistanceLinear.repr_str(),
+        "EntropyKernel.InverseDistanceLinear"
     );
 
     assert_eq!(

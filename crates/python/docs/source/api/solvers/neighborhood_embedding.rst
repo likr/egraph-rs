@@ -18,6 +18,10 @@ tsNET Solvers & Stages
    :members:
    :undoc-members:
 
+.. autoclass:: egraph.EntropyKernel
+   :members:
+   :undoc-members:
+
 .. autoclass:: egraph.InterpolationOrder
    :members:
    :undoc-members:

@@ -139,7 +139,7 @@ impl PySparseProbabilities {
         &self.inner
     }
 
-    pub(super) fn from_inner(inner: SparseProbabilities) -> Self {
+    pub(crate) fn from_inner(inner: SparseProbabilities) -> Self {
         Self { inner }
     }
 }
