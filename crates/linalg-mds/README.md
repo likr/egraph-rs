@@ -2,7 +2,7 @@
 
 Classical, Pivot, Landmark, Harel-Koren HDE, and Koren spectral multidimensional scaling for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-linalg-mds` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
+> **Recommended Entry Point**: `egraph-linalg-mds` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Provides deterministic `LayoutGenerator` implementations and functional helpers 
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-linalg-mds@6.0.0-rc.2
+cargo add egraph-linalg-mds@6.0.0-rc.3
 ```
 
 ## Links

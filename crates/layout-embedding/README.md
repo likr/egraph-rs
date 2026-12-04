@@ -2,7 +2,7 @@
 
 Single-threaded sampling-based neighborhood graph embedding layouts for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-embedding` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::embedding::...;`).
+> **Recommended Entry Point**: `egraph-layout-embedding` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::embedding::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides single-algorithm-per-type cooperative `IterativeSolver` implementations
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-embedding@6.0.0-rc.2
+cargo add egraph-layout-embedding@6.0.0-rc.3
 ```
 
 ## Links

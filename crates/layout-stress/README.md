@@ -2,7 +2,7 @@
 
 Kamada-Kawai, stress majorization, and maxent-stress graph layout solvers for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-stress` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::stress::...;`).
+> **Recommended Entry Point**: `egraph-layout-stress` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::stress::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides cooperative `IterativeSolver` implementations for stress-based graph dr
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-stress@6.0.0-rc.2
+cargo add egraph-layout-stress@6.0.0-rc.3
 ```
 
 ## Feature Flags

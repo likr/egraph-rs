@@ -2,7 +2,7 @@
 
 Single-threaded graph community detection, K-Means++ clustering, and multilevel coarsening for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-clustering` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::clustering::...;`).
+> **Recommended Entry Point**: `egraph-clustering` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::clustering::...;`).
 
 ## Overview
 
@@ -15,7 +15,7 @@ Provides deterministic, single-threaded community detection and coarsening algor
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-clustering@6.0.0-rc.2
+cargo add egraph-clustering@6.0.0-rc.3
 ```
 
 ## Links

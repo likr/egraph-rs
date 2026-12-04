@@ -17,7 +17,7 @@
 ### Standard Install (NB02–NB09)
 
 ```bash
-pip install -q --pre "egraph==6.0.0rc2"
+pip install -q --pre "egraph==6.0.0rc3"
 ```
 
 ### Install with Interop & Visualization Extras (Recommended for NB01)
@@ -25,7 +25,7 @@ pip install -q --pre "egraph==6.0.0rc2"
 To run all `NetworkX`, `SciPy`, `igraph`, and `matplotlib` interoperability examples, install the `[interop,viz]` extras:
 
 ```bash
-pip install -q --pre "egraph[interop,viz]==6.0.0rc2"
+pip install -q --pre "egraph[interop,viz]==6.0.0rc3"
 ```
 
 - On Google Colab, choose **Runtime -> Run all** to execute all cells in order.

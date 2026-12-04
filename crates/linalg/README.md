@@ -2,7 +2,7 @@
 
 Single-threaded sparse linear algebra, spectral diffusion, and shortest-path primitives for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-linalg` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
+> **Recommended Entry Point**: `egraph-linalg` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
 
 ## Overview
 
@@ -16,7 +16,7 @@ Provides pure-Rust, zero-FFI linear algebra and graph spectral primitives:
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-linalg@6.0.0-rc.2
+cargo add egraph-linalg@6.0.0-rc.3
 ```
 
 ## Links

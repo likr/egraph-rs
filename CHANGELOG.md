@@ -5,6 +5,36 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-rc.3] - 2026-12-04
+
+### Added
+
+- **Coarse-to-Fine `rn_tsnet_fast` & `stage_two_hop_caps` (`egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Added `TsNetConfig::rn_tsnet_fast()` / `TsNetSolver::rn_tsnet_fast` (`rnTsnetFast` in WASM, `--method rn-tsnet-fast` in CLI) with a 500-iteration `(125, 125, 250)` schedule, `learning_rate_divisor = 2.0`, `final_lr_floor = 0.02`, and `coarse_max_2hop_per_node = Some(64)` (`use_coarse_2hop = true` on Stages 0–1).
+  - Exposed `stage_two_hop_caps` (`stageTwoHopCaps` in WASM) on `rn_tsnet*` and `from_graph_row_normalized*`, validating `len == stages.len()` and non-decreasing `[coarse <= fine]` monotonicity.
+- **Factorized 1+2-Hop `K3` / `TsNetAffinityIr` & 2D SoA Repulsion (`egraph-neighborhood`, `egraph-layout-neighbor`, `egraph-wasm`)**:
+  - Eliminated dense 1+2-hop intermediate buffers via `RowNormalized12HopAffinities`, `TsNetAffinityIr` (`SymmetricWeightedCsr` vs `UndirectedFactorized12Hop`), and factorized `K3` affinity evaluation across `egraph-neighborhood` and `egraph-layout-neighbor`.
+  - Added `TsNetAttractionGraph`, `TsNetSolver::affinity_ir()`, `to_sparse_probabilities()` (`toSparseProbabilities()`), `to_stage_sparse_probabilities()` (`toStageSparseProbabilities()`), `num_edges()` (`numEdges`), and `num_undirected_edges()` (`numUndirectedEdges`), plus zero-copy 2D SoA repulsion and gain-update hooks (`try_compute_repulsion_2d_soa`, `try_apply_update_with_gains`, `try_apply_update_2d_soa`) on `TsNetRepulsion<L>`.
+- **Smooth `{2, 3, 5}` FFT, Compact Bilinear Binning, Kernel FFT Cache & `EntropyKernel` (`egraph-spatial-fft`, `egraph-spatial-trees`, `egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Added `SmoothFft2dWorkspace` mixed-radix `{2, 3, 4, 5}` FFT grids, compact bilinear gather binning, and `kernel_cache_tolerance` (`0.005` default; `0.0` disables) with `FitFieldStats::kernel_cache_hits` (`kernelCacheHits` in WASM) in `egraph-spatial-fft`.
+  - Added `EntropyKernel` (`InverseDistanceLinear`, `InverseSquaredSoftened`) uniformly across `Exact`, `BarnesHut` (2D `ArenaQuadtree2d` and 3D `ArenaOctree3d`), `FitFft`, `LinearFft`, `Auto2d`, and `Auto3d`, exposed via `TsNetConfig::entropy_kernel` across Rust, Python, WASM/TS, and CLI (`--tsnet-entropy-kernel`).
+- **`per_axis_robust_normalize_layout_2d` (`egraph-linalg-mds`, `egraph-rs`, `egraph-python`, `egraph-wasm`)**:
+  - Added `per_axis_robust_normalize_layout_2d` / `per_axis_robust_normalize_euclidean_layout` (`perAxisRobustNormalizeLayout2d` in WASM/TS) for independent per-axis median-centering and quantile scaling under extreme aspect ratios.
+
+### Changed
+
+- **Canonical V1 `l_tsnet` Hyperparameters & Jacobs Adaptive Gains (`egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Updated `TsNetConfig::l_tsnet()` / `TsNetSolver.l_tsnet` (`lTsnet`) to canonical V1 hyperparameters: two 250-iteration stages (`total_iterations = 500`, `exaggeration = 12.0` / `1.0`, `TsNetStage.momentum = Some(0.5)` / `Some(0.8)`, `lambda_r = 0.0` / `0.6`), `learning_rate = Some(200.0)`, `jacobi_precondition = false`, Jacobs (1988) `adaptive_gains = true` (`--tsnet-adaptive-gains` in CLI), and `max_step_norm = Some(5.0)` (removing the hardcoded `50.0` stage learning-rate cap when `lambda_r > 0`).
+- **`TsNetSolver::probabilities_csr()` Return Type (`egraph-layout-neighbor`, `egraph-wasm`)**:
+  - `TsNetSolver::probabilities_csr()` now returns `Option<(&[u32], &[u32], &[f64])>` (`Some(...)` for CSR-backed solvers; `None` for factorized row-normalized solvers; `SparseProbabilities | undefined` in WASM/TS).
+- **Unified `max_2hop_per_node = 256` Default (`egraph-neighborhood`, `egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`)**:
+  - Aligned `graph_12hop_row_normalized_probabilities*` and `TsNetSolver.from_graph_row_normalized*` default `max_2hop_per_node` (`max2hopPerNode`) from `32` to `256`, matching `rn_tsnet`.
+
+### Fixed
+
+- **`max_step_norm=None` Handling in `TsNetSolver` Presets (`egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`)**:
+  - Honored explicit `max_step_norm = None` (`null`) instead of falling back to the preset default cap.
+
 ## [6.0.0-rc.2] - 2026-12-01
 
 ### Added

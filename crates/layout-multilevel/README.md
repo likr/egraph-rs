@@ -2,7 +2,7 @@
 
 Single-threaded multilevel coarse backbone, `GRIP`, and space-filling curve graph layouts for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-layout-multilevel` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.2`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::multilevel::...;`).
+> **Recommended Entry Point**: `egraph-layout-multilevel` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::layout::multilevel::...;`).
 
 ## Overview
 
@@ -14,7 +14,7 @@ Provides multilevel and space-filling initializers and solvers:
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-layout-multilevel@6.0.0-rc.2
+cargo add egraph-layout-multilevel@6.0.0-rc.3
 ```
 
 ## Feature Flags
