@@ -43,7 +43,7 @@ impl RowNormalized12HopAffinities {
         w2: f64,
         degree_beta: f64,
     ) -> CoreResult<Self> {
-        Self::build_inner(num_nodes, sp, w2, degree_beta, None)
+        Self::build_inner(num_nodes, sp, w2, degree_beta, None, true)
     }
 
     /// Builds factorized row-normalized 1+2-hop affinities while partitioning `u2`/`v2` into a
@@ -62,6 +62,7 @@ impl RowNormalized12HopAffinities {
             w2,
             degree_beta,
             Some(coarse_max_2hop_per_node),
+            true,
         )
     }
 
@@ -88,6 +89,7 @@ impl RowNormalized12HopAffinities {
                 w2,
                 degree_beta,
                 coarse_max_2hop_per_node,
+                false,
             );
         }
 
@@ -120,7 +122,7 @@ impl RowNormalized12HopAffinities {
             }
         };
 
-        Self::build_inner(n, sp, w2, degree_beta, coarse_max_2hop_per_node)
+        Self::build_inner(n, sp, w2, degree_beta, coarse_max_2hop_per_node, false)
     }
 
     fn build_inner(
@@ -129,12 +131,15 @@ impl RowNormalized12HopAffinities {
         w2: f64,
         degree_beta: f64,
         coarse_cap: Option<usize>,
+        validate_pairs: bool,
     ) -> CoreResult<Self> {
         validate_params(w2, degree_beta, num_nodes)?;
         let (u1, v1, mut u2, mut v2) = sp.into_parts();
-        validate_pair_slice(num_nodes, &u1, &v1, "RowNormalized12HopAffinities::tier1")?;
-        validate_pair_slice(num_nodes, &u2, &v2, "RowNormalized12HopAffinities::tier2")?;
-        validate_disjoint_sorted_pairs(&u1, &v1, &u2, &v2, "RowNormalized12HopAffinities")?;
+        if validate_pairs {
+            validate_pair_slice(num_nodes, &u1, &v1, "RowNormalized12HopAffinities::tier1")?;
+            validate_pair_slice(num_nodes, &u2, &v2, "RowNormalized12HopAffinities::tier2")?;
+            validate_disjoint_sorted_pairs(&u1, &v1, &u2, &v2, "RowNormalized12HopAffinities")?;
+        }
 
         let mut deg1 = vec![0usize; num_nodes];
         for (&u, &v) in u1.iter().zip(v1.iter()) {
@@ -374,9 +379,23 @@ fn accumulate_2hop_row_sum(
     row_sum: &mut [f64],
 ) {
     if deg_scale.is_empty() {
-        for (&u, &v) in u2.iter().zip(v2.iter()) {
-            row_sum[u as usize] += w2;
-            row_sum[v as usize] += w2;
+        let mut deg2 = vec![0u32; row_sum.len()];
+        let len = u2.len();
+        assert!(v2.len() == len);
+        let mut idx = 0usize;
+        while idx < len {
+            let u = u2[idx];
+            let start = idx;
+            while idx < len && u2[idx] == u {
+                deg2[v2[idx] as usize] += 1;
+                idx += 1;
+            }
+            deg2[u as usize] += (idx - start) as u32;
+        }
+        for (rs, &d) in row_sum.iter_mut().zip(deg2.iter()) {
+            if d != 0 {
+                *rs += (d as f64) * w2;
+            }
         }
     } else {
         for (&u, &v) in u2.iter().zip(v2.iter()) {

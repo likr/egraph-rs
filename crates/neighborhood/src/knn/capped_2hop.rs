@@ -4,18 +4,55 @@
 use egraph_core::{CoreError, CoreResult, Graph};
 
 use super::graph::{KnnGraph, KnnStats, Sparse12HopPairs};
+use super::two_hop::Canonical1Hop;
 
+#[path = "capped_2hop_bucket.rs"]
+mod capped_2hop_bucket;
 #[path = "capped_2hop_extract.rs"]
 mod capped_2hop_extract;
+#[path = "capped_2hop_rw.rs"]
+mod capped_2hop_rw;
 #[cfg(test)]
 #[path = "tests_permutation.rs"]
 mod tests_permutation;
 
 use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_degree_ordered;
 #[cfg(not(test))]
-use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_random_walk;
+use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
 #[cfg(test)]
-pub(super) use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_random_walk;
+pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
+
+#[inline]
+pub(super) fn collect_1hop_pairs(adj1: &Canonical1Hop<'_>) -> (Vec<u32>, Vec<u32>) {
+    let n = adj1.num_nodes();
+    let num_edges = adj1.num_edges();
+    let indptr = adj1.indptr();
+    let indices = adj1.indices();
+    let mut u1 = Vec::with_capacity(num_edges);
+    let mut v1 = Vec::with_capacity(num_edges);
+    for u in 0..n {
+        let u_u32 = u as u32;
+        let s = indptr[u] as usize;
+        let e = indptr[u + 1] as usize;
+        for &v in &indices[s..e] {
+            if u_u32 < v {
+                u1.push(u_u32);
+                v1.push(v);
+            }
+        }
+    }
+    (u1, v1)
+}
+
+#[inline]
+pub(super) fn finish_2hop_pairs(
+    n: usize,
+    u1: Vec<u32>,
+    v1: Vec<u32>,
+    raw_2hop: Vec<(u32, u32)>,
+) -> Sparse12HopPairs {
+    capped_2hop_bucket::finish_2hop_pairs_bucketed(n, u1, v1, raw_2hop)
+}
 
 /// Strategy used by [`extract_sparse_1hop_2hop_pairs_with_mode`] to sample capped 2-hop pairs.
 #[non_exhaustive]

@@ -374,3 +374,94 @@ fn test_tied_degree_hubs_and_truncated_bridge_balanced_coverage() {
         "truncated bridge showed leaf ID correlation rho={leaf_rho:.4}"
     );
 }
+
+#[test]
+fn test_random_walk_2hop_large_graph_matches_reference_rng_bit_for_bit() {
+    use super::capped_2hop_extract::sample_non_u_neighbor;
+    use super::extract_sparse_1hop_2hop_pairs_random_walk;
+    use crate::knn::two_hop::canonical_unweighted_1hop;
+    use egraph_core::VisitStamp;
+    use std::collections::BTreeSet;
+
+    let n = 400usize;
+    let mut edges = Vec::new();
+    for u in 0..n as u32 {
+        edges.push((u, (u + 1) % n as u32));
+        if u % 10 == 0 {
+            for k in 1..=25u32 {
+                edges.push((u, (u + k * 7) % n as u32));
+            }
+        }
+    }
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+    let max_2hop = 16usize;
+    let seed = 42u64;
+
+    let (actual, actual_trunc) =
+        extract_sparse_1hop_2hop_pairs_random_walk(&g, max_2hop, None, seed).unwrap();
+
+    // Exact reference matching pre-optimization PRNG stream & symmetry.
+    let adj1 = canonical_unweighted_1hop(&g).unwrap();
+    let mut rng = DeterministicRng::from_seed_u64(seed);
+    let mut stamp = VisitStamp::new(n);
+    let mut non_leaf = Vec::new();
+    let mut expected_2hop = BTreeSet::new();
+    let mut expected_trunc = 0usize;
+    for u in 0..n {
+        let n1_u = adj1.neighbors(u);
+        if n1_u.is_empty() {
+            continue;
+        }
+        stamp.clear();
+        stamp.mark(u);
+        non_leaf.clear();
+        let mut pot = 0usize;
+        for &w in n1_u {
+            stamp.mark(w as usize);
+            let dw = adj1.degree(w as usize);
+            if dw > 1 {
+                non_leaf.push(w);
+                pot = pot.saturating_add(dw - 1);
+            }
+        }
+        if pot > max_2hop {
+            expected_trunc += 1;
+        }
+        if non_leaf.is_empty() {
+            continue;
+        }
+        let u_u32 = u as u32;
+        if pot <= max_2hop {
+            for &w in &non_leaf {
+                for &v in adj1.neighbors(w as usize) {
+                    if stamp.visit(v as usize) {
+                        expected_2hop.insert(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
+                    }
+                }
+            }
+        } else {
+            let mut collected = 0usize;
+            for _ in 0..(max_2hop * 4) {
+                let w = non_leaf[rng.gen_range_usize(non_leaf.len())];
+                let v = sample_non_u_neighbor(adj1.neighbors(w as usize), u_u32, &mut rng);
+                if stamp.visit(v as usize) {
+                    expected_2hop.insert(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
+                    collected += 1;
+                    if collected >= max_2hop {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let actual_2hop: Vec<(u32, u32)> = actual
+        .u2()
+        .iter()
+        .copied()
+        .zip(actual.v2().iter().copied())
+        .collect();
+    let expected_vec: Vec<(u32, u32)> = expected_2hop.into_iter().collect();
+    assert_eq!(actual_trunc, expected_trunc);
+    assert_eq!(actual_2hop, expected_vec);
+}

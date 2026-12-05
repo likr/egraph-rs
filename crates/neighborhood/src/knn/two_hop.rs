@@ -5,6 +5,109 @@ use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
 use super::graph::{KnnGraph, KnnStats};
 
+/// Read-only view of a canonical, self-loop-free, sorted, simple symmetric unweighted 1-hop CSR.
+pub(crate) enum Canonical1Hop<'a> {
+    Borrowed {
+        n: usize,
+        nnz: usize,
+        indptr: &'a [u32],
+        indices: &'a [u32],
+    },
+    Owned(Graph<f64>),
+}
+
+impl<'a> Canonical1Hop<'a> {
+    #[inline]
+    pub(crate) fn num_nodes(&self) -> usize {
+        match self {
+            Self::Borrowed { n, .. } => *n,
+            Self::Owned(g) => g.num_nodes(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn nnz(&self) -> usize {
+        match self {
+            Self::Borrowed { nnz, .. } => *nnz,
+            Self::Owned(g) => g.nnz(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn num_edges(&self) -> usize {
+        self.nnz() / 2
+    }
+
+    #[inline]
+    pub(crate) fn indptr(&self) -> &[u32] {
+        match self {
+            Self::Borrowed { indptr, .. } => indptr,
+            Self::Owned(g) => g.indptr(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn indices(&self) -> &[u32] {
+        match self {
+            Self::Borrowed { indices, .. } => indices,
+            Self::Owned(g) => g.indices(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn neighbors(&self, u: usize) -> &[u32] {
+        match self {
+            Self::Borrowed {
+                indptr, indices, ..
+            } => {
+                let s = indptr[u] as usize;
+                let e = indptr[u + 1] as usize;
+                &indices[s..e]
+            }
+            Self::Owned(g) => g.neighbors(u),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn degree(&self, u: usize) -> usize {
+        self.neighbors(u).len()
+    }
+}
+
+#[inline]
+fn is_canonical_undirected_sorted<W>(graph: &Graph<W>) -> bool {
+    if graph.is_directed() {
+        return false;
+    }
+    let n = graph.num_nodes();
+    for u in 0..n {
+        let u32_u = u as u32;
+        let row = graph.neighbors(u);
+        if row.windows(2).any(|w| w[0] >= w[1]) || row.binary_search(&u32_u).is_ok() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Returns a zero-copy canonical view when `graph` is already undirected, strictly sorted,
+/// and self-loop-free; otherwise canonicalizes into an owned [`Graph<f64>`].
+pub(crate) fn canonical_unweighted_1hop_view<W>(graph: &Graph<W>) -> CoreResult<Canonical1Hop<'_>> {
+    let n = graph.num_nodes();
+    if u32::try_from(n).is_err() {
+        return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
+    }
+    if is_canonical_undirected_sorted(graph) {
+        return Ok(Canonical1Hop::Borrowed {
+            n,
+            nnz: graph.nnz(),
+            indptr: graph.indptr(),
+            indices: graph.indices(),
+        });
+    }
+    Ok(Canonical1Hop::Owned(canonical_unweighted_1hop(graph)?))
+}
+
 /// Canonicalizes any [`Graph<W>`] into a self-loop-free, sorted, simple symmetric unweighted
 /// [`Graph<f64>`] (`weights: None`).
 pub(crate) fn canonical_unweighted_1hop<W>(graph: &Graph<W>) -> CoreResult<Graph<f64>> {
@@ -13,21 +116,8 @@ pub(crate) fn canonical_unweighted_1hop<W>(graph: &Graph<W>) -> CoreResult<Graph
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
     }
 
-    // Fast path when the input is already undirected with strictly ascending rows (no self-loops
-    // or duplicates are permitted in clean undirected Graph instances).
-    if !graph.is_directed() {
-        let mut all_sorted_simple = true;
-        for u in 0..n {
-            let u32_u = u as u32;
-            let row = graph.neighbors(u);
-            if !row.windows(2).all(|w| w[0] < w[1]) || row.contains(&u32_u) {
-                all_sorted_simple = false;
-                break;
-            }
-        }
-        if all_sorted_simple {
-            return Graph::from_csr(graph.indptr(), graph.indices(), None, false, false);
-        }
+    if is_canonical_undirected_sorted(graph) {
+        return Graph::from_csr(graph.indptr(), graph.indices(), None, false, false);
     }
 
     let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); n];
