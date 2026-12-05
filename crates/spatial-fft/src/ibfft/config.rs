@@ -302,12 +302,23 @@ pub(crate) struct CompactBinnedParticleF64 {
     pub(crate) orig_idx: u32,
 }
 
+#[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct CompactBinnedParticleF32 {
     pub(crate) qx: f32,
     pub(crate) qy: f32,
     pub(crate) wu0: f32,
     pub(crate) wv0: f32,
+    pub(crate) orig_idx: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CompactCubicParticleF32 {
+    pub(crate) qx: f32,
+    pub(crate) qy: f32,
+    pub(crate) tu: f32,
+    pub(crate) tv: f32,
     pub(crate) orig_idx: u32,
 }
 
@@ -342,4 +353,82 @@ pub(crate) fn cell_grid_indices(
             4,
         ),
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct BilinearCoeffsF32 {
+    pub(super) c11: f32,
+    pub(super) du1: f32,
+    pub(super) dv1: f32,
+    pub(super) duv: f32,
+}
+
+impl BilinearCoeffsF32 {
+    #[inline(always)]
+    pub(super) fn new(c00: f32, c01: f32, c10: f32, c11: f32) -> Self {
+        let du0 = c00 - c01;
+        let du1 = c10 - c11;
+        Self {
+            c11,
+            du1,
+            dv1: c01 - c11,
+            duv: du0 - du1,
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn from_real_grid(
+        grid_r2c: &[crate::Complex32],
+        u0: usize,
+        v0: usize,
+        stride: usize,
+    ) -> Self {
+        let read_real = |u: usize, v: usize| -> f32 {
+            let slot = grid_r2c[v * stride + (u >> 1)];
+            if (u & 1) == 0 { slot.re } else { slot.im }
+        };
+        Self::new(
+            read_real(u0, v0),
+            read_real(u0 + 1, v0),
+            read_real(u0, v0 + 1),
+            read_real(u0 + 1, v0 + 1),
+        )
+    }
+
+    #[inline(always)]
+    pub(super) fn from_complex_grid(
+        grid: &[crate::Complex32],
+        u0: usize,
+        v0: usize,
+        pad_nx: usize,
+    ) -> (Self, Self) {
+        let r0 = v0 * pad_nx + u0;
+        let r1 = r0 + pad_nx;
+        let (c00, c01, c10, c11) = (grid[r0], grid[r0 + 1], grid[r1], grid[r1 + 1]);
+        (
+            Self::new(c00.re, c01.re, c10.re, c11.re),
+            Self::new(c00.im, c01.im, c10.im, c11.im),
+        )
+    }
+
+    #[inline(always)]
+    pub(super) fn eval(self, wu0: f32, wv0: f32) -> f64 {
+        f64::from(
+            self.duv
+                .mul_add(wu0, self.dv1)
+                .mul_add(wv0, self.du1.mul_add(wu0, self.c11)),
+        )
+    }
+}
+
+#[inline(always)]
+pub(super) fn eval_self_z_bilinear_hoisted_f32(
+    wu0: f32,
+    wv0: f32,
+    k_self: BilinearCoeffsF32,
+) -> f64 {
+    k_self.eval(
+        2.0_f32 * wu0 * (1.0_f32 - wu0),
+        2.0_f32 * wv0 * (1.0_f32 - wv0),
+    )
 }

@@ -11,8 +11,13 @@ use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, L
 use crate::fft::{Complex64, Fft2dWorkspace};
 
 mod binning;
+mod binning_cubic_f32;
+mod binning_cubic_f32_entropy;
+mod binning_cubic_f32_gather;
+mod binning_cubic_f32_helpers;
 mod binning_gather;
 mod binning_gather_f32;
+mod binning_gather_f32_batch;
 mod config;
 mod smooth_ops;
 #[cfg(test)]
@@ -21,11 +26,20 @@ mod tests;
 #[cfg(test)]
 pub(crate) use binning_gather::eval_self_z_separable;
 pub(crate) use config::{
-    BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, DualCell,
+    BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
+    DualCell,
 };
 pub use config::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
 #[cfg(test)]
 pub(crate) use config::{cell_grid_indices, stencil_axis};
+
+/// Particle bin precision mode selected by `IbFft2d` prepare paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BinStorageMode {
+    StandardF64,
+    CompactBilinearF32,
+    CompactAllF32,
+}
 
 /// Reusable `G_dual` particle binner and padded non-circular 2D FFT interpolator.
 ///
@@ -47,12 +61,15 @@ pub struct IbFft2d<S: Scalar = f64> {
     // G_dual CSR binning workspace (cleared in O(active_bins) per step).
     bin_counts: Vec<u32>,
     bin_dense: Vec<u32>,
-    active_bin_ids: Vec<usize>,
-    active_cursors: Vec<usize>,
+    active_bits: Vec<u64>,
     pub(crate) active_cells: Vec<DualCell>,
     pub(crate) binned: Vec<BinnedParticle>,
     pub(crate) binned_bilinear_f64: Vec<CompactBinnedParticleF64>,
     pub(crate) binned_bilinear_f32: Vec<CompactBinnedParticleF32>,
+    pub(crate) binned_cubic_f32: Vec<CompactCubicParticleF32>,
+    pub(crate) scratch_bins: Vec<u32>,
+    pub(crate) scratch_bilinear_f32: Vec<CompactBinnedParticleF32>,
+    pub(crate) scratch_cubic_f32: Vec<CompactCubicParticleF32>,
     scratch_x: Vec<S>,
     scratch_y: Vec<S>,
     _marker: PhantomData<S>,
@@ -78,12 +95,15 @@ impl<S: Scalar> IbFft2d<S> {
             conv_buf: Vec::new(),
             bin_counts: Vec::new(),
             bin_dense: Vec::new(),
-            active_bin_ids: Vec::new(),
-            active_cursors: Vec::new(),
+            active_bits: Vec::new(),
             active_cells: Vec::new(),
             binned: Vec::new(),
             binned_bilinear_f64: Vec::new(),
             binned_bilinear_f32: Vec::new(),
+            binned_cubic_f32: Vec::new(),
+            scratch_bins: Vec::new(),
+            scratch_bilinear_f32: Vec::new(),
+            scratch_cubic_f32: Vec::new(),
             scratch_x: Vec::new(),
             scratch_y: Vec::new(),
             _marker: PhantomData,
@@ -168,41 +188,82 @@ impl<S: Scalar> IbFft2d<S> {
         context: &'static str,
         smooth: bool,
     ) -> CoreResult<Option<IbFftGridSpec>> {
+        let mode = if std::any::TypeId::of::<S>() == std::any::TypeId::of::<f32>() {
+            BinStorageMode::CompactBilinearF32
+        } else {
+            BinStorageMode::StandardF64
+        };
+        self.prepare_g_dual_spec_mode_with_mode(xs, ys, context, smooth, mode)
+    }
+
+    /// Variant of [`Self::prepare_g_dual_spec_mode`] with an explicit [`BinStorageMode`]
+    /// selecting standard `f64` bins or compact `f32` bilinear/cubic bins.
+    pub(crate) fn prepare_g_dual_spec_mode_with_mode(
+        &mut self,
+        xs: &[S],
+        ys: &[S],
+        context: &'static str,
+        smooth: bool,
+        mode: BinStorageMode,
+    ) -> CoreResult<Option<IbFftGridSpec>> {
         if xs.len() != ys.len() {
             return Err(CoreError::dimension_mismatch(xs.len(), ys.len(), context));
         }
         let n = xs.len();
-        for i in 0..n {
-            if !xs[i].is_finite() || !ys[i].is_finite() {
-                return Err(CoreError::non_finite(context));
-            }
-        }
-        self.num_points = n;
-        if n < 2 {
+        if n == 0 {
+            self.num_points = 0;
             self.spec = None;
             self.active_cells.clear();
             return Ok(None);
         }
 
-        let mut min_x = xs[0].to_f64();
-        let mut max_x = min_x;
-        let mut min_y = ys[0].to_f64();
-        let mut max_y = min_y;
-        for i in 1..n {
-            let x = xs[i].to_f64();
-            let y = ys[i].to_f64();
-            min_x = min_x.min(x);
-            max_x = max_x.max(x);
-            min_y = min_y.min(y);
-            max_y = max_y.max(y);
-        }
+        let (mut min_x, mut max_x, mut min_y, mut max_y) = {
+            let x0 = xs[0].to_f64();
+            let y0 = ys[0].to_f64();
+            if !x0.is_finite() || !y0.is_finite() {
+                return Err(CoreError::non_finite(context));
+            }
+            if n < 2 {
+                self.num_points = n;
+                self.spec = None;
+                self.active_cells.clear();
+                return Ok(None);
+            }
+            #[cfg(target_arch = "aarch64")]
+            if std::any::TypeId::of::<S>() == std::any::TypeId::of::<f64>() {
+                // SAFETY: `TypeId` guarantees `S` is `f64`.
+                let (xs_f64, ys_f64) = unsafe {
+                    (
+                        std::slice::from_raw_parts(xs.as_ptr().cast::<f64>(), n),
+                        std::slice::from_raw_parts(ys.as_ptr().cast::<f64>(), n),
+                    )
+                };
+                if let Some(bounds) = binning::bounds_f64_neon(xs_f64, ys_f64) {
+                    bounds
+                } else {
+                    return Err(CoreError::non_finite(context));
+                }
+            } else {
+                match binning::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
+                    Some(bounds) => bounds,
+                    None => return Err(CoreError::non_finite(context)),
+                }
+            }
+            #[cfg(not(target_arch = "aarch64"))]
+            match binning::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
+                Some(bounds) => bounds,
+                None => return Err(CoreError::non_finite(context)),
+            }
+        };
+        let _ = (&mut min_x, &mut max_x, &mut min_y, &mut max_y);
+        self.num_points = n;
 
         let spec = if smooth {
             IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, &self.config)
         } else {
             IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config)
         };
-        self.bin_particles_g_dual(xs, ys, &spec);
+        self.bin_particles_g_dual_with_mode(xs, ys, &spec, mode);
         self.spec = Some(spec.clone());
         Ok(Some(spec))
     }

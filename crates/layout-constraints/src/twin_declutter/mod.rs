@@ -1,6 +1,8 @@
 //! Coincident and near-twin node decluttering via spatial hashing and golden-angle Vogel spirals.
 
+mod clearance;
 mod config;
+mod fast_kdtree;
 mod solver;
 #[cfg(test)]
 mod tests;

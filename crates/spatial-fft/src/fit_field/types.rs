@@ -413,21 +413,26 @@ impl<S: Scalar> FitFieldOutput<S> {
         }
     }
 
-    pub(super) fn resize_and_zero(&mut self, n: usize, compute_entropy: bool) {
+    pub(super) fn resize_no_zero(&mut self, n: usize, compute_entropy: bool) {
         self.kl_repulsion_x.resize(n, S::ZERO);
-        self.kl_repulsion_x.fill(S::ZERO);
         self.kl_repulsion_y.resize(n, S::ZERO);
-        self.kl_repulsion_y.fill(S::ZERO);
         if compute_entropy {
             self.entropy_repulsion_x.resize(n, S::ZERO);
-            self.entropy_repulsion_x.fill(S::ZERO);
             self.entropy_repulsion_y.resize(n, S::ZERO);
-            self.entropy_repulsion_y.fill(S::ZERO);
         } else {
             self.entropy_repulsion_x.clear();
             self.entropy_repulsion_y.clear();
         }
         self.total_z = S::ONE;
         self.stats = FitFieldStats::default();
+    }
+
+    pub(super) fn zero_outputs(&mut self, compute_entropy: bool) {
+        self.kl_repulsion_x.fill(S::ZERO);
+        self.kl_repulsion_y.fill(S::ZERO);
+        if compute_entropy {
+            self.entropy_repulsion_x.fill(S::ZERO);
+            self.entropy_repulsion_y.fill(S::ZERO);
+        }
     }
 }

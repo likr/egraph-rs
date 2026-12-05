@@ -14,6 +14,7 @@ use egraph_core::{CoreError, CoreResult};
 mod tests;
 
 /// Single-precision complex scalar for 1D and 2D Fast Fourier Transforms.
+#[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Complex32 {
     /// Real component.

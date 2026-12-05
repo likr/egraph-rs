@@ -10,7 +10,7 @@ use super::is_smooth_235;
 /// Complex arithmetic adapter shared by `f64` (`Complex64`) and `f32` (`Complex32`)
 /// Stockham mixed-radix `{2, 3, 4, 5}` FFT kernels.
 pub(super) trait SmoothComplex:
-    Copy + Default + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self>
+    'static + Copy + Default + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self>
 {
     const ZERO: Self;
     fn conj(self) -> Self;

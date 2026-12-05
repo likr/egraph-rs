@@ -8,7 +8,7 @@ use egraph_core::{CoreError, CoreResult};
 use crate::Complex32;
 
 use super::is_smooth_235;
-use super::kernels::smooth_fft_1d_dispatched;
+use super::kernels_batch8::{Batch8Bufs, transform_columns_batch8_f32, transform_rows_batch8_f32};
 use super::plan::SmoothPlan1d;
 
 #[derive(Debug, Clone, Default)]
@@ -54,6 +54,7 @@ pub struct SmoothR2cFft2dWorkspaceF32 {
     col_plan: SmoothPlan1d<Complex32>,
     scratch_1d: Vec<Complex32>,
     col_buf: Vec<Complex32>,
+    batch8: Batch8Bufs,
     fft_2d_calls: u64,
 }
 
@@ -141,10 +142,19 @@ impl SmoothR2cFft2dWorkspaceF32 {
         let pair_count = (m.saturating_sub(1)) / 2;
 
         // 1. Transform active real rows of length 2*M via M-point complex FFT + Hermitian unpack.
+        transform_rows_batch8_f32(
+            buf,
+            stride,
+            m,
+            active_rows,
+            &mut self.batch8,
+            &mut self.scratch_1d,
+            half_tw,
+            false,
+        );
         for row_idx in 0..active_rows {
             let row_start = row_idx * stride;
             let row = &mut buf[row_start..row_start + stride];
-            smooth_fft_1d_dispatched(&mut row[..m], &mut self.scratch_1d, half_tw, false);
 
             let z0 = row[0];
             row[0] = Complex32::new(z0.re + z0.im, 0.0);
@@ -170,22 +180,19 @@ impl SmoothR2cFft2dWorkspaceF32 {
 
         // 2. Transform all k_x in 0..=M columns (reading only 0..active_rows).
         if height > 1 {
-            if self.col_buf.len() < height {
-                self.col_buf.resize(height, Complex32::ZERO);
-            }
-            let col_slice = &mut self.col_buf[..height];
-            for col in 0..stride {
-                for r in 0..active_rows {
-                    col_slice[r] = buf[r * stride + col];
-                }
-                if active_rows < height {
-                    col_slice[active_rows..height].fill(Complex32::ZERO);
-                }
-                smooth_fft_1d_dispatched(col_slice, &mut self.scratch_1d, &self.col_plan, false);
-                for r in 0..height {
-                    buf[r * stride + col] = col_slice[r];
-                }
-            }
+            transform_columns_batch8_f32(
+                buf,
+                stride,
+                height,
+                stride,
+                active_rows,
+                height,
+                &mut self.batch8,
+                &mut self.col_buf,
+                &mut self.scratch_1d,
+                &self.col_plan,
+                false,
+            );
         }
 
         Ok(())
@@ -245,19 +252,19 @@ impl SmoothR2cFft2dWorkspaceF32 {
 
         // 1. Inverse-transform all k_x in 0..=M columns (writing only 0..active_rows).
         if height > 1 {
-            if self.col_buf.len() < height {
-                self.col_buf.resize(height, Complex32::ZERO);
-            }
-            let col_slice = &mut self.col_buf[..height];
-            for col in 0..stride {
-                for r in 0..height {
-                    col_slice[r] = buf[r * stride + col];
-                }
-                smooth_fft_1d_dispatched(col_slice, &mut self.scratch_1d, &self.col_plan, true);
-                for r in 0..active_rows {
-                    buf[r * stride + col] = col_slice[r];
-                }
-            }
+            transform_columns_batch8_f32(
+                buf,
+                stride,
+                height,
+                stride,
+                height,
+                active_rows,
+                &mut self.batch8,
+                &mut self.col_buf,
+                &mut self.scratch_1d,
+                &self.col_plan,
+                true,
+            );
         }
 
         // 2. Repack Hermitian spectrum and run M-point inverse complex FFT on active rows.
@@ -289,9 +296,17 @@ impl SmoothR2cFft2dWorkspaceF32 {
                 let mid = m / 2;
                 row[mid] = row[mid].conj();
             }
-
-            smooth_fft_1d_dispatched(&mut row[..m], &mut self.scratch_1d, half_tw, true);
         }
+        transform_rows_batch8_f32(
+            buf,
+            stride,
+            m,
+            active_rows,
+            &mut self.batch8,
+            &mut self.scratch_1d,
+            half_tw,
+            true,
+        );
 
         Ok(())
     }

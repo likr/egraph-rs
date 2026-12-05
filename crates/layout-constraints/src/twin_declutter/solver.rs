@@ -1,8 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{CoreResult, Layout2d, LayoutTransform, Scalar};
-use egraph_spatial_trees::StaticKdTree;
 
+use super::clearance::{ClearanceIndex, build_cell_runs, dedup_sorted_points};
 use super::config::TwinDeclutterConfig;
 
 /// Golden angle in radians: $\pi (3 - \sqrt{5})$.
@@ -197,58 +197,17 @@ impl<S: Scalar> TwinDeclutterer<S> {
         }
 
         // Step 1: Lexicographic exact deduplication into unique coordinate points.
-        let mut order: Vec<usize> = (0..n).collect();
-        order.sort_unstable_by(|&a, &b| {
-            fx[a]
-                .total_cmp(&fx[b])
-                .then_with(|| fy[a].total_cmp(&fy[b]))
-                .then_with(|| a.cmp(&b))
-        });
-
-        let mut ux = Vec::with_capacity(n);
-        let mut uy = Vec::with_capacity(n);
-        let mut vert_to_uniq = vec![0u32; n];
-        for &vid in &order {
-            let x = fx[vid];
-            let y = fy[vid];
-            if ux
-                .last()
-                .is_none_or(|&lx| lx != x || *uy.last().unwrap() != y)
-            {
-                ux.push(x);
-                uy.push(y);
-            }
-            vert_to_uniq[vid] = (ux.len() - 1) as u32;
-        }
+        let (ux, uy, vert_to_uniq) = dedup_sorted_points(&fx, &fy);
         let n_uniq = ux.len();
 
         // Step 2: 3x3 spatial hash with 4 half-neighbors + Union-Find over unique points.
         let mut uf = UnionFind::new(n_uniq);
         let eps = self.config.eps_rel * diag;
+        let eps_sq = eps * eps;
         if eps > 0.0 && n_uniq >= 2 {
-            let lo_bound = (i64::MIN + 2) as f64;
-            let hi_bound = (i64::MAX - 2) as f64;
-            let mut cells: Vec<(i64, i64, u32)> = Vec::with_capacity(n_uniq);
-            for u in 0..n_uniq {
-                let gx = ((ux[u] - min_x) / eps).floor().clamp(lo_bound, hi_bound) as i64;
-                let gy = ((uy[u] - min_y) / eps).floor().clamp(lo_bound, hi_bound) as i64;
-                cells.push((gy, gx, u as u32));
-            }
-            cells.sort_unstable();
+            let (cells, runs) = build_cell_runs(&ux, &uy, min_x, max_x, min_y, max_y, eps);
 
-            let mut runs: Vec<(i64, i64, usize, usize)> = Vec::new();
-            let mut start = 0usize;
-            while start < cells.len() {
-                let (gy, gx, _) = cells[start];
-                let mut end = start + 1;
-                while end < cells.len() && cells[end].0 == gy && cells[end].1 == gx {
-                    end += 1;
-                }
-                runs.push((gy, gx, start, end));
-                start = end;
-            }
-
-            const HALF_NEIGHBORS: [(i64, i64); 4] = [(1, 0), (-1, 1), (0, 1), (1, 1)];
+            let mut next_row_idx = 0usize;
             for r_idx in 0..runs.len() {
                 let (gy, gx, s0, e0) = runs[r_idx];
                 // Intra-cell pairwise merges.
@@ -259,31 +218,74 @@ impl<S: Scalar> TwinDeclutterer<S> {
                         if uf.find(ua) == uf.find(ub) {
                             continue;
                         }
-                        if (ux[ua] - ux[ub]).hypot(uy[ua] - uy[ub]) <= eps {
+                        let dx = (ux[ua] - ux[ub]).abs();
+                        if dx > eps {
+                            continue;
+                        }
+                        let dy = (uy[ua] - uy[ub]).abs();
+                        if dy > eps {
+                            continue;
+                        }
+                        let d2 = dx * dx + dy * dy;
+                        let close = if d2.is_finite() && eps_sq.is_finite() && eps_sq > 0.0 {
+                            d2 <= eps_sq
+                        } else {
+                            dx.hypot(dy) <= eps
+                        };
+                        if close {
                             uf.union(ua, ub);
                         }
                     }
                 }
-                // 4 forward half-neighbors in (gy, gx) lexicographic order.
-                for (dx_off, dy_off) in HALF_NEIGHBORS {
-                    let target = (gy + dy_off, gx + dx_off);
-                    if let Ok(nbr_idx) =
-                        runs.binary_search_by_key(&target, |&(ry, rx, _, _)| (ry, rx))
-                    {
-                        let (_, _, s1, e1) = runs[nbr_idx];
-                        for &(_, _, ua_u32) in &cells[s0..e0] {
-                            let ua = ua_u32 as usize;
-                            for &(_, _, ub_u32) in &cells[s1..e1] {
-                                let ub = ub_u32 as usize;
-                                if uf.find(ua) == uf.find(ub) {
-                                    continue;
-                                }
-                                if (ux[ua] - ux[ub]).hypot(uy[ua] - uy[ub]) <= eps {
-                                    uf.union(ua, ub);
-                                }
+                let merge_neighbor_run = |s1: usize, e1: usize, uf: &mut UnionFind| {
+                    for &(_, _, ua_u32) in &cells[s0..e0] {
+                        let ua = ua_u32 as usize;
+                        for &(_, _, ub_u32) in &cells[s1..e1] {
+                            let ub = ub_u32 as usize;
+                            if uf.find(ua) == uf.find(ub) {
+                                continue;
+                            }
+                            let dx = (ux[ua] - ux[ub]).abs();
+                            if dx > eps {
+                                continue;
+                            }
+                            let dy = (uy[ua] - uy[ub]).abs();
+                            if dy > eps {
+                                continue;
+                            }
+                            let d2 = dx * dx + dy * dy;
+                            let close = if d2.is_finite() && eps_sq.is_finite() && eps_sq > 0.0 {
+                                d2 <= eps_sq
+                            } else {
+                                dx.hypot(dy) <= eps
+                            };
+                            if close {
+                                uf.union(ua, ub);
                             }
                         }
                     }
+                };
+                // 1) Right neighbor `(gy, gx + 1)` can only be `runs[r_idx + 1]`.
+                if r_idx + 1 < runs.len() {
+                    let (ry, rx, s1, e1) = runs[r_idx + 1];
+                    if ry == gy && rx == gx + 1 {
+                        merge_neighbor_run(s1, e1, &mut uf);
+                    }
+                }
+                // 2) Upper-row neighbors `(gy + 1, gx - 1..=gx + 1)` in monotonic sweep order.
+                let next_gy = gy + 1;
+                let min_gx = gx.saturating_sub(1);
+                let max_gx = gx.saturating_add(1);
+                while next_row_idx < runs.len()
+                    && (runs[next_row_idx].0 < next_gy
+                        || (runs[next_row_idx].0 == next_gy && runs[next_row_idx].1 < min_gx))
+                {
+                    next_row_idx += 1;
+                }
+                let mut scan = next_row_idx;
+                while scan < runs.len() && runs[scan].0 == next_gy && runs[scan].1 <= max_gx {
+                    merge_neighbor_run(runs[scan].2, runs[scan].3, &mut uf);
+                    scan += 1;
                 }
             }
         }
@@ -346,16 +348,10 @@ impl<S: Scalar> TwinDeclutterer<S> {
             }
         }
 
-        // Critical: StaticKdTree::nearest_excluding_self excludes only 1 index, so querying on
-        // cluster centroids yields exact inter-cluster clearance `d_clear`.
-        let centroids: Vec<[f64; 2]> = cent_x
-            .iter()
-            .zip(cent_y.iter())
-            .map(|(&x, &y)| [x, y])
-            .collect();
-        let tree = StaticKdTree::<2, f64>::build(&centroids)?;
+        let mut clearance = ClearanceIndex::new(cent_x, cent_y, diag);
 
         let mut moved = 0usize;
+        let mut sort_keys: Vec<(f64, f64, usize)> = Vec::new();
         let (xs_mut, ys_mut) = layout.xy_mut();
         for c in 0..n_clusters {
             let start = offsets[c];
@@ -364,27 +360,25 @@ impl<S: Scalar> TwinDeclutterer<S> {
             if m < 2 {
                 continue;
             }
-            let cx = cent_x[c];
-            let cy = cent_y[c];
-            let d_clear = match tree.nearest_excluding_self(c)? {
-                Some((_, d2)) => d2.sqrt(),
-                None => diag,
-            };
+            let cx = clearance.cent_x_at(c);
+            let cy = clearance.cent_y_at(c);
+            let d_clear = clearance.nearest_clearance(c)?;
 
-            members[start..end].sort_unstable_by(|&a, &b| {
-                let da_x = fx[a] - cx;
-                let da_y = fy[a] - cy;
-                let db_x = fx[b] - cx;
-                let db_y = fy[b] - cy;
-                let ang_a = da_y.atan2(da_x);
-                let ang_b = db_y.atan2(db_x);
-                let r2_a = da_x * da_x + da_y * da_y;
-                let r2_b = db_x * db_x + db_y * db_y;
-                ang_a
-                    .total_cmp(&ang_b)
-                    .then_with(|| r2_a.total_cmp(&r2_b))
-                    .then_with(|| a.cmp(&b))
+            sort_keys.clear();
+            sort_keys.reserve(m);
+            for &vid in &members[start..end] {
+                let dx = fx[vid] - cx;
+                let dy = fy[vid] - cy;
+                sort_keys.push((dy.atan2(dx), dx * dx + dy * dy, vid));
+            }
+            sort_keys.sort_unstable_by(|a, b| {
+                a.0.total_cmp(&b.0)
+                    .then_with(|| a.1.total_cmp(&b.1))
+                    .then_with(|| a.2.cmp(&b.2))
             });
+            for (dst, &(_, _, vid)) in members[start..end].iter_mut().zip(sort_keys.iter()) {
+                *dst = vid;
+            }
 
             let r_need = self.config.min_pair_rel * diag * (m as f64).sqrt() / 1.5;
             let r_max =

@@ -271,9 +271,15 @@ impl<const D: usize, S: Scalar> StaticKdTree<D, S> {
         let slice = &mut self.entries[start..end];
         let local_mid = mid - start;
         slice.select_nth_unstable_by(local_mid, |a, b| {
-            a.coords[split_dim]
-                .total_cmp(&b.coords[split_dim])
-                .then_with(|| a.index.cmp(&b.index))
+            let av = a.coords[split_dim];
+            let bv = b.coords[split_dim];
+            if av < bv {
+                std::cmp::Ordering::Less
+            } else if av > bv {
+                std::cmp::Ordering::Greater
+            } else {
+                a.index.cmp(&b.index)
+            }
         });
         let split_val = self.entries[mid].coords[split_dim];
 

@@ -14,6 +14,7 @@ use crate::smooth_fft::SmoothFft2dWorkspace;
 
 mod kernels;
 mod r2c_f32;
+mod r2c_f32_kernels;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -179,21 +180,14 @@ impl<S: Scalar> FitField2d<S> {
     /// Returns cumulative 2D FFT calls executed by the owned FFT workspace.
     #[inline]
     pub fn fft_2d_call_count(&self) -> u64 {
-        if TypeId::of::<S>() == TypeId::of::<f32>() {
-            self.f32_state.fft_2d_call_count()
-        } else {
-            self.ws.fft_2d_call_count()
-        }
+        self.f32_state.fft_2d_call_count() + self.ws.fft_2d_call_count()
     }
 
     /// Resets the owned FFT workspace call counter.
     #[inline]
     pub fn reset_fft_2d_call_count(&mut self) {
-        if TypeId::of::<S>() == TypeId::of::<f32>() {
-            self.f32_state.reset_fft_2d_call_count();
-        } else {
-            self.ws.reset_fft_2d_call_count();
-        }
+        self.f32_state.reset_fft_2d_call_count();
+        self.ws.reset_fft_2d_call_count();
     }
 
     /// Evaluates fused C1 KL repulsion and (when enabled) C2 entropy repulsion on `layout`.
@@ -263,12 +257,14 @@ impl<S: Scalar> FitField2d<S> {
             ));
         }
         let n = xs.len();
-        out.resize_and_zero(n, self.config.compute_entropy);
+        out.resize_no_zero(n, self.config.compute_entropy);
         self.last_stats = FitFieldStats::default();
 
         if TypeId::of::<S>() == TypeId::of::<f32>() {
             return self.evaluate_xy_f32(xs, ys, out);
         }
+
+        out.zero_outputs(self.config.compute_entropy);
 
         let count_before = self.ws.fft_2d_call_count();
         let particle_fwds = self.ibfft.prepare_xy_smooth(&mut self.ws, xs, ys)?;

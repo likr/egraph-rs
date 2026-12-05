@@ -8,13 +8,23 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::{Complex32, Complex64};
 
+#[cfg(target_arch = "aarch64")]
+mod batch8_neon;
+#[cfg(target_arch = "aarch64")]
+mod batch8_pack_neon;
 mod kernels;
+mod kernels_batch8;
+#[cfg(not(target_arch = "aarch64"))]
+mod kernels_batch8_scalar;
+#[cfg(target_arch = "aarch64")]
+mod kernels_neon;
 mod plan;
 mod r2c_f32;
 #[cfg(test)]
 mod tests;
 
 use kernels::{smooth_fft_1d_dispatched, smooth_fft_2d_pruned_inner};
+use kernels_batch8::{Batch8Bufs, smooth_fft_2d_pruned_f32_batch8};
 use plan::{SmoothPlan1d, ensure_smooth_plan, validate_smooth_2d_dims};
 pub use r2c_f32::SmoothR2cFft2dWorkspaceF32;
 
@@ -251,6 +261,7 @@ impl SmoothFft2dWorkspace {
 pub struct SmoothFft2dWorkspaceF32 {
     scratch: Vec<Complex32>,
     col_buf: Vec<Complex32>,
+    batch8: Batch8Bufs,
     plans: [SmoothPlan1d<Complex32>; 2],
     next_plan_slot: usize,
     fft_2d_calls: u64,
@@ -300,11 +311,12 @@ impl SmoothFft2dWorkspaceF32 {
     ) -> CoreResult<()> {
         validate_smooth_2d_dims(data, width, height, "SmoothFft2dWorkspaceF32::fft_2d")?;
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_f32_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,
@@ -336,11 +348,12 @@ impl SmoothFft2dWorkspaceF32 {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_f32_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,
@@ -378,11 +391,12 @@ impl SmoothFft2dWorkspaceF32 {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_f32_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,

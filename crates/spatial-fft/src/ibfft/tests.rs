@@ -261,3 +261,76 @@ fn test_ibfft_compact_bilinear_sizes_and_smooth_oracle() {
         assert!((fy[i] - exact_fy).abs() < 5e-3);
     }
 }
+
+#[test]
+fn test_ibfft_f32_cubic_prepare_and_evaluate_matches_exact() {
+    use crate::smooth_fft::SmoothFft2dWorkspace;
+
+    let xs = vec![-1.2_f32, -0.4, 0.2, 0.9, 1.5, -0.8, 0.6, 1.1];
+    let ys = vec![0.7_f32, -0.9, 0.3, -0.2, 0.8, 1.2, -1.1, 0.1];
+    let n = xs.len();
+
+    let mut ib_pow2 = IbFft2d::<f32>::with_order(InterpolationOrder::Cubic);
+    let mut ws_pow2 = Fft2dWorkspace::new();
+    let fft_calls = ib_pow2.prepare_xy(&mut ws_pow2, &xs, &ys).unwrap();
+    assert_eq!(fft_calls, 2);
+    assert_eq!(ib_pow2.binned.len(), n);
+    assert!(ib_pow2.binned_cubic_f32.is_empty());
+
+    let mut phi_pow2 = vec![0.0_f32; n];
+    let mut fx_pow2 = vec![0.0_f32; n];
+    let mut fy_pow2 = vec![0.0_f32; n];
+    ib_pow2
+        .evaluate_isotropic_kernel(
+            &mut ws_pow2,
+            |d_sq| 1.0 / (1.0 + d_sq),
+            &mut phi_pow2,
+            &mut fx_pow2,
+            &mut fy_pow2,
+        )
+        .unwrap();
+
+    let mut ib_smooth = IbFft2d::<f32>::with_order(InterpolationOrder::Cubic);
+    let mut ws_smooth = SmoothFft2dWorkspace::new();
+    let smooth_calls = ib_smooth
+        .prepare_xy_smooth(&mut ws_smooth, &xs, &ys)
+        .unwrap();
+    assert_eq!(smooth_calls, 2);
+    assert_eq!(ib_smooth.binned.len(), n);
+    assert!(ib_smooth.binned_cubic_f32.is_empty());
+
+    let mut phi_smooth = vec![0.0_f32; n];
+    let mut fx_smooth = vec![0.0_f32; n];
+    let mut fy_smooth = vec![0.0_f32; n];
+    ib_smooth
+        .evaluate_isotropic_kernel_smooth(
+            &mut ws_smooth,
+            |d_sq| 1.0 / (1.0 + d_sq),
+            &mut phi_smooth,
+            &mut fx_smooth,
+            &mut fy_smooth,
+        )
+        .unwrap();
+
+    for i in 0..n {
+        let mut exact_phi = 0.0_f64;
+        let mut exact_fx = 0.0_f64;
+        let mut exact_fy = 0.0_f64;
+        for j in 0..n {
+            let dx = f64::from(xs[i] - xs[j]);
+            let dy = f64::from(ys[i] - ys[j]);
+            let k = 1.0 / (1.0 + dx * dx + dy * dy);
+            exact_phi += k;
+            exact_fx += dx * k;
+            exact_fy += dy * k;
+        }
+        assert!(phi_pow2[i].is_finite() && fx_pow2[i].is_finite() && fy_pow2[i].is_finite());
+        assert!((f64::from(phi_pow2[i]) - exact_phi).abs() < 5e-3);
+        assert!((f64::from(fx_pow2[i]) - exact_fx).abs() < 5e-3);
+        assert!((f64::from(fy_pow2[i]) - exact_fy).abs() < 5e-3);
+        assert!(phi_smooth[i].is_finite() && fx_smooth[i].is_finite() && fy_smooth[i].is_finite());
+        assert!((f64::from(phi_smooth[i]) - exact_phi).abs() < 5e-3);
+        assert!((f64::from(fx_smooth[i]) - exact_fx).abs() < 5e-3);
+        assert!((f64::from(fy_smooth[i]) - exact_fy).abs() < 5e-3);
+    }
+}

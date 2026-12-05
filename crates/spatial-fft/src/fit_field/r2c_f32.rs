@@ -10,11 +10,15 @@
 use egraph_core::{CoreResult, Scalar};
 
 use crate::Complex32;
-use crate::ibfft::IbFftGridSpec;
+use crate::ibfft::{BinStorageMode, IbFftGridSpec, InterpolationOrder};
 use crate::smooth_fft::{SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32};
 
 use super::FitField2d;
-use super::types::{EntropyCacheKey, EntropyKernel, FitFieldOutput, FitFieldStats, KlCacheKey};
+use super::r2c_f32_kernels::{
+    convolve_c1_conj_row_f32, mul_complex_slice_f32, scale_im_slice_f32, scale_re_rev_row_f32,
+    scale_re_slice_f32,
+};
+use super::types::{EntropyCacheKey, FitFieldOutput, FitFieldStats, KlCacheKey};
 
 /// Lazy `f32` FFT + kernel-cache state used exclusively when `FitField2d<S>` is instantiated with
 /// `S = f32`.
@@ -24,13 +28,15 @@ pub(super) struct F32FieldState {
     pub(super) r2c_ws: SmoothR2cFft2dWorkspaceF32,
     grid_1_r2c: Vec<Complex32>,
     grid_xy_fft: Vec<Complex32>,
-    kernel_buf: Vec<Complex32>,
-    entropy_buf_r2c: Vec<Complex32>,
+    pub(super) kernel_buf: Vec<Complex32>,
+    pub(super) entropy_buf_r2c: Vec<Complex32>,
     conv_buf: Vec<Complex32>,
-    kl_kernel_cache: Vec<Complex32>,
-    kl_cache_key: Option<KlCacheKey>,
-    entropy_kernel_cache_r2c: Vec<Complex32>,
-    entropy_cache_key: Option<EntropyCacheKey>,
+    phi_1_k2_f32: Vec<f32>,
+    h1_f32: Vec<f32>,
+    pub(super) kl_kernel_cache: Vec<Complex32>,
+    pub(super) kl_cache_key: Option<KlCacheKey>,
+    pub(super) entropy_kernel_cache_r2c: Vec<Complex32>,
+    pub(super) entropy_cache_key: Option<EntropyCacheKey>,
 }
 
 impl F32FieldState {
@@ -61,10 +67,15 @@ impl<S: Scalar> FitField2d<S> {
     ) -> CoreResult<()> {
         let n = xs.len();
         let count_before = self.f32_state.fft_2d_call_count();
-        let Some(spec) =
-            self.ibfft
-                .prepare_g_dual_spec_mode(xs, ys, "FitField2d::evaluate_xy", true)?
+        let Some(spec) = self.ibfft.prepare_g_dual_spec_mode_with_mode(
+            xs,
+            ys,
+            "FitField2d::evaluate_xy",
+            true,
+            BinStorageMode::CompactAllF32,
+        )?
         else {
+            out.zero_outputs(self.config.compute_entropy);
             return Ok(());
         };
 
@@ -73,9 +84,9 @@ impl<S: Scalar> FitField2d<S> {
         let r2c_len = spec.pad_ny * r2c_stride;
 
         self.f32_state.grid_1_r2c.resize(r2c_len, Complex32::ZERO);
-        self.f32_state.grid_1_r2c.fill(Complex32::ZERO);
+        self.f32_state.grid_1_r2c[..spec.ny * r2c_stride].fill(Complex32::ZERO);
         self.f32_state.grid_xy_fft.resize(pad_len, Complex32::ZERO);
-        self.f32_state.grid_xy_fft.fill(Complex32::ZERO);
+        self.f32_state.grid_xy_fft[..spec.ny * spec.pad_nx].fill(Complex32::ZERO);
         self.f32_state.conv_buf.resize(pad_len, Complex32::ZERO);
 
         self.ibfft.scatter_g_dual_r2c_f32(
@@ -98,7 +109,17 @@ impl<S: Scalar> FitField2d<S> {
         )?;
 
         let particle_fwds = 2u64;
-        self.resize_potentials(n);
+        if matches!(
+            spec.effective_order,
+            InterpolationOrder::Bilinear | InterpolationOrder::Cubic
+        ) {
+            self.f32_state.phi_1_k2_f32.resize(n, 0.0);
+            if self.config.compute_entropy {
+                self.f32_state.h1_f32.resize(n, 0.0);
+            }
+        } else {
+            self.resize_potentials(n);
+        }
 
         // --- C1: Student-t KL repulsion (0 or 1 kernel FFT + 2 inverse FFTs) ---
         let kl_hit = self.build_kl_kernel_fft_f32(&spec)?;
@@ -130,65 +151,6 @@ impl<S: Scalar> FitField2d<S> {
         out.stats = stats.clone();
         self.last_stats = stats;
         Ok(())
-    }
-
-    fn build_kl_kernel_fft_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<bool> {
-        let pad_nx = spec.pad_nx;
-        let pad_ny = spec.pad_ny;
-        let half_nx = pad_nx / 2;
-        let half_ny = pad_ny / 2;
-        let kernel = self.config.repulsion_kernel;
-        let tol = self.config.kernel_cache_tolerance;
-        let key = KlCacheKey::from_spec(spec, kernel);
-
-        if tol > 0.0
-            && self
-                .f32_state
-                .kl_cache_key
-                .as_ref()
-                .is_some_and(|cached| cached.matches(&key, tol))
-        {
-            return Ok(true);
-        }
-
-        let screen_inv_sq = kernel.screen_inv_sq(spec);
-        let pad_len = pad_nx * pad_ny;
-        let dst_buf = if tol > 0.0 {
-            self.f32_state
-                .kl_kernel_cache
-                .resize(pad_len, Complex32::ZERO);
-            &mut self.f32_state.kl_kernel_cache
-        } else {
-            self.f32_state.kl_cache_key = None;
-            self.f32_state.kernel_buf.resize(pad_len, Complex32::ZERO);
-            &mut self.f32_state.kernel_buf
-        };
-
-        // Pack even real kernels K_1 + i * K_2 into one Complex32 FFT:
-        // because both kernels are circularly even, Re(FFT) = FFT(K_1) and Im(FFT) = FFT(K_2).
-        for v in 0..pad_ny {
-            let dy = if v <= half_ny {
-                v as f64 * spec.hy
-            } else {
-                (v as f64 - pad_ny as f64) * spec.hy
-            };
-            let dy_sq = dy * dy;
-            let row = v * pad_nx;
-            for u in 0..pad_nx {
-                let dx = if u <= half_nx {
-                    u as f64 * spec.hx
-                } else {
-                    (u as f64 - pad_nx as f64) * spec.hx
-                };
-                let (k1, k2) = kernel.eval_k1_k2(dx * dx + dy_sq, spec.softening_sq, screen_inv_sq);
-                dst_buf[row + u] = Complex32::new(k1 as f32, k2 as f32);
-            }
-        }
-        self.f32_state.ws.fft_2d(dst_buf, pad_nx, pad_ny, false)?;
-        if tol > 0.0 {
-            self.f32_state.kl_cache_key = Some(key);
-        }
-        Ok(false)
     }
 
     fn convolve_c1_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<f64> {
@@ -229,12 +191,18 @@ impl<S: Scalar> FitField2d<S> {
             let row_off = ky * pad_nx;
             let dst_row = &mut self.f32_state.conv_buf[row_off..row_off + pad_nx];
             let kf_row = &kf_buf[row_off..row_off + pad_nx];
-            for kx in 0..=half_nx {
-                dst_row[kx] = r2c_row[kx] * kf_row[kx];
-            }
-            for kx in (half_nx + 1)..pad_nx {
-                dst_row[kx] = r2c_conj[pad_nx - kx].conj() * kf_row[kx];
-            }
+            mul_complex_slice_f32(
+                &mut dst_row[..=half_nx],
+                &r2c_row[..=half_nx],
+                &kf_row[..=half_nx],
+            );
+            convolve_c1_conj_row_f32(
+                &mut dst_row[half_nx + 1..],
+                r2c_conj,
+                &kf_row[half_nx + 1..],
+                pad_nx,
+                half_nx + 1,
+            );
         }
         self.f32_state.ws.fft_2d_pruned_inverse(
             &mut self.f32_state.conv_buf,
@@ -244,27 +212,43 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        let mut total_z = 0.0_f64;
-        let phi_1_k2 = &mut self.phi_1_k2;
-        self.ibfft.gather_g_dual_c1_f32(
-            spec,
-            &self.f32_state.conv_buf,
-            &k1_nonneg,
-            |pos, acc_z, acc_k2, self_z| {
-                total_z += (acc_z - self_z).max(0.0);
-                phi_1_k2[pos] = acc_k2;
-            },
-        );
+        let total_z = if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+            self.ibfft.gather_c1_bilinear_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &k1_nonneg,
+                &mut self.f32_state.phi_1_k2_f32,
+            )
+        } else if matches!(spec.effective_order, InterpolationOrder::Cubic)
+            && !self.ibfft.binned_cubic_f32.is_empty()
+        {
+            self.ibfft.gather_c1_cubic_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &k1_nonneg,
+                &mut self.f32_state.phi_1_k2_f32,
+            )
+        } else {
+            let mut total_z = 0.0_f64;
+            let phi_1_k2 = &mut self.phi_1_k2;
+            self.ibfft.gather_g_dual_c1_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &k1_nonneg,
+                |pos, acc_z, acc_k2, self_z| {
+                    total_z += (acc_z - self_z).max(0.0);
+                    phi_1_k2[pos] = acc_k2;
+                },
+            );
+            total_z
+        };
 
         // 2) (grid_x + i grid_y) * FFT(K_2) -> IFFT yields phi_x_k2 + i * phi_y_k2.
-        for (dst, (&gxy, &kf)) in self
-            .f32_state
-            .conv_buf
-            .iter_mut()
-            .zip(self.f32_state.grid_xy_fft.iter().zip(kf_buf.iter()))
-        {
-            *dst = gxy.scale(kf.im);
-        }
+        scale_im_slice_f32(
+            &mut self.f32_state.conv_buf,
+            &self.f32_state.grid_xy_fft,
+            kf_buf,
+        );
         self.f32_state.ws.fft_2d_pruned_inverse(
             &mut self.f32_state.conv_buf,
             pad_nx,
@@ -289,6 +273,32 @@ impl<S: Scalar> FitField2d<S> {
         let screen_inv_sq = kernel.screen_inv_sq(spec);
         let max_norm = kernel.max_normalized_repulsion_norm(screen_inv_sq);
         let inv_denom = 1.0 / denom;
+        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+            self.ibfft.assemble_kl_bilinear_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &self.f32_state.phi_1_k2_f32,
+                inv_denom,
+                max_norm,
+                &mut out.kl_repulsion_x,
+                &mut out.kl_repulsion_y,
+            );
+            return;
+        }
+        if matches!(spec.effective_order, InterpolationOrder::Cubic)
+            && !self.ibfft.binned_cubic_f32.is_empty()
+        {
+            self.ibfft.assemble_kl_cubic_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &self.f32_state.phi_1_k2_f32,
+                inv_denom,
+                max_norm,
+                &mut out.kl_repulsion_x,
+                &mut out.kl_repulsion_y,
+            );
+            return;
+        }
 
         self.ibfft.gather_g_dual_re_im_f32(
             spec,
@@ -315,100 +325,6 @@ impl<S: Scalar> FitField2d<S> {
         );
     }
 
-    fn build_entropy_kernel_fft_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<bool> {
-        let pad_nx = spec.pad_nx;
-        let pad_ny = spec.pad_ny;
-        let r2c_stride = pad_nx / 2 + 1;
-        let r2c_len = pad_ny * r2c_stride;
-        let tol = self.config.kernel_cache_tolerance;
-        let entropy_kernel = self.config.entropy_kernel;
-        let eps_r = self.config.epsilon_r;
-        let key = EntropyCacheKey::from_spec(spec, entropy_kernel, eps_r);
-
-        if tol > 0.0
-            && self
-                .f32_state
-                .entropy_cache_key
-                .as_ref()
-                .is_some_and(|cached| cached.matches(&key, tol))
-        {
-            return Ok(true);
-        }
-
-        let eps_eff = eps_r + spec.softening_sq;
-        let soft_min = spec.softening_sq.max(1e-12);
-        let dst_buf = if tol > 0.0 {
-            self.f32_state
-                .entropy_kernel_cache_r2c
-                .resize(r2c_len, Complex32::ZERO);
-            &mut self.f32_state.entropy_kernel_cache_r2c
-        } else {
-            self.f32_state.entropy_cache_key = None;
-            self.f32_state
-                .entropy_buf_r2c
-                .resize(r2c_len, Complex32::ZERO);
-            &mut self.f32_state.entropy_buf_r2c
-        };
-        dst_buf.fill(Complex32::ZERO);
-
-        let half_nx = pad_nx / 2;
-        for v in 0..pad_ny {
-            let dy = if v < spec.ny {
-                v as f64 * spec.hy
-            } else {
-                (v as f64 - pad_ny as f64) * spec.hy
-            };
-            let dy_sq = dy * dy;
-            let row = v * r2c_stride;
-            for pair in 0..half_nx {
-                let u0 = pair << 1;
-                let dx0 = if u0 < spec.nx {
-                    u0 as f64 * spec.hx
-                } else {
-                    (u0 as f64 - pad_nx as f64) * spec.hx
-                };
-                let r2_0 = dx0 * dx0 + dy_sq;
-                let ke0 = match entropy_kernel {
-                    EntropyKernel::InverseSquaredSoftened => 1.0 / (eps_eff + r2_0),
-                    EntropyKernel::InverseDistanceLinear => {
-                        let r = if r2_0 == 0.0 && spec.softening_sq == 0.0 {
-                            (0.5 * spec.hx.min(spec.hy)).max(1e-6)
-                        } else {
-                            (r2_0 + soft_min).sqrt()
-                        };
-                        1.0 / (r * (r + eps_r))
-                    }
-                };
-
-                let u1 = u0 + 1;
-                let dx1 = if u1 < spec.nx {
-                    u1 as f64 * spec.hx
-                } else {
-                    (u1 as f64 - pad_nx as f64) * spec.hx
-                };
-                let r2_1 = dx1 * dx1 + dy_sq;
-                let ke1 = match entropy_kernel {
-                    EntropyKernel::InverseSquaredSoftened => 1.0 / (eps_eff + r2_1),
-                    EntropyKernel::InverseDistanceLinear => {
-                        let r = if r2_1 == 0.0 && spec.softening_sq == 0.0 {
-                            (0.5 * spec.hx.min(spec.hy)).max(1e-6)
-                        } else {
-                            (r2_1 + soft_min).sqrt()
-                        };
-                        1.0 / (r * (r + eps_r))
-                    }
-                };
-
-                dst_buf[row + pair] = Complex32::new(ke0 as f32, ke1 as f32);
-            }
-        }
-        self.f32_state.r2c_ws.r2c_2d(dst_buf, pad_nx, pad_ny)?;
-        if tol > 0.0 {
-            self.f32_state.entropy_cache_key = Some(key);
-        }
-        Ok(false)
-    }
-
     fn convolve_c2_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<()> {
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
@@ -425,12 +341,11 @@ impl<S: Scalar> FitField2d<S> {
         };
 
         // 1) grid_1_r2c * R2C(K_e) -> C2R yields h_1 in packed spatial layout.
-        for (dst, (&g1, &ke)) in self.f32_state.conv_buf[..r2c_len]
-            .iter_mut()
-            .zip(self.f32_state.grid_1_r2c.iter().zip(ke_r2c.iter()))
-        {
-            *dst = g1.scale(ke.re);
-        }
+        scale_re_slice_f32(
+            &mut self.f32_state.conv_buf[..r2c_len],
+            &self.f32_state.grid_1_r2c,
+            ke_r2c,
+        );
         self.f32_state.r2c_ws.c2r_2d_pruned_inverse(
             &mut self.f32_state.conv_buf[..r2c_len],
             pad_nx,
@@ -438,14 +353,30 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        let h1 = &mut self.h1;
-        self.ibfft.gather_g_dual_r2c_real_f32(
-            spec,
-            &self.f32_state.conv_buf[..r2c_len],
-            |pos, acc| {
-                h1[pos] = acc;
-            },
-        );
+        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+            self.ibfft.gather_r2c_real_bilinear_f32(
+                spec,
+                &self.f32_state.conv_buf[..r2c_len],
+                &mut self.f32_state.h1_f32,
+            );
+        } else if matches!(spec.effective_order, InterpolationOrder::Cubic)
+            && !self.ibfft.binned_cubic_f32.is_empty()
+        {
+            self.ibfft.gather_r2c_real_cubic_f32(
+                spec,
+                &self.f32_state.conv_buf[..r2c_len],
+                &mut self.f32_state.h1_f32,
+            );
+        } else {
+            let h1 = &mut self.h1;
+            self.ibfft.gather_g_dual_r2c_real_f32(
+                spec,
+                &self.f32_state.conv_buf[..r2c_len],
+                |pos, acc| {
+                    h1[pos] = acc;
+                },
+            );
+        }
 
         // 2) (grid_x + i grid_y) * FFT(K_e) (even in kx) -> IFFT yields h_2 + i * h_3.
         for ky in 0..pad_ny {
@@ -453,12 +384,18 @@ impl<S: Scalar> FitField2d<S> {
             let row_off = ky * pad_nx;
             let dst_row = &mut self.f32_state.conv_buf[row_off..row_off + pad_nx];
             let gxy_row = &self.f32_state.grid_xy_fft[row_off..row_off + pad_nx];
-            for kx in 0..=half_nx {
-                dst_row[kx] = gxy_row[kx].scale(ke_row[kx].re);
-            }
-            for kx in (half_nx + 1)..pad_nx {
-                dst_row[kx] = gxy_row[kx].scale(ke_row[pad_nx - kx].re);
-            }
+            scale_re_slice_f32(
+                &mut dst_row[..=half_nx],
+                &gxy_row[..=half_nx],
+                &ke_row[..=half_nx],
+            );
+            scale_re_rev_row_f32(
+                &mut dst_row[half_nx + 1..],
+                &gxy_row[half_nx + 1..],
+                ke_row,
+                pad_nx,
+                half_nx + 1,
+            );
         }
         self.f32_state.ws.fft_2d_pruned_inverse(
             &mut self.f32_state.conv_buf,
@@ -470,6 +407,28 @@ impl<S: Scalar> FitField2d<S> {
     }
 
     fn gather_and_assemble_entropy_f32(&self, spec: &IbFftGridSpec, out: &mut FitFieldOutput<S>) {
+        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+            self.ibfft.assemble_entropy_bilinear_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &self.f32_state.h1_f32,
+                &mut out.entropy_repulsion_x,
+                &mut out.entropy_repulsion_y,
+            );
+            return;
+        }
+        if matches!(spec.effective_order, InterpolationOrder::Cubic)
+            && !self.ibfft.binned_cubic_f32.is_empty()
+        {
+            self.ibfft.assemble_entropy_cubic_f32(
+                spec,
+                &self.f32_state.conv_buf,
+                &self.f32_state.h1_f32,
+                &mut out.entropy_repulsion_x,
+                &mut out.entropy_repulsion_y,
+            );
+            return;
+        }
         self.ibfft.gather_g_dual_re_im_f32(
             spec,
             &self.f32_state.conv_buf,
