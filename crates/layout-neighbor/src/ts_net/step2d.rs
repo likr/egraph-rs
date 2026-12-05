@@ -3,12 +3,14 @@ use egraph_core::{CoreError, CoreResult, Layout2d, LayoutStorage, Scalar};
 use super::config::TsNetStage;
 use super::repulsion::{TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetWorkspace};
 use super::step2d_attraction::compute_attractions_2d_soa;
+use super::step2d_attraction_tiled::Factorized2dCache;
 use super::step2d_custom::{LegacyInterleaved2d, step_2d_custom};
 
 #[derive(Debug, Clone)]
 pub(super) struct TsNet2dWorkspace {
     pub(super) attr_x: Vec<f64>,
     pub(super) attr_y: Vec<f64>,
+    pub(super) attr_from_p_attr: bool,
     pub(super) vel_x: Vec<f64>,
     pub(super) vel_y: Vec<f64>,
     pub(super) gains_x: Vec<f64>,
@@ -21,6 +23,7 @@ pub(super) struct TsNet2dWorkspace {
     pub(super) xy_r3: Vec<[f64; 3]>,
     pub(super) xy_r4: Vec<[f64; 4]>,
     pub(super) met: Vec<f64>,
+    pub(super) factorized_cache: Option<Factorized2dCache>,
     pub(super) legacy: Option<LegacyInterleaved2d>,
 }
 
@@ -29,6 +32,7 @@ impl TsNet2dWorkspace {
         Self {
             attr_x: vec![0.0; num_nodes],
             attr_y: vec![0.0; num_nodes],
+            attr_from_p_attr: false,
             vel_x: vec![0.0; num_nodes],
             vel_y: vec![0.0; num_nodes],
             gains_x: vec![1.0; num_nodes],
@@ -41,6 +45,7 @@ impl TsNet2dWorkspace {
             xy_r3: Vec::new(),
             xy_r4: Vec::new(),
             met: Vec::new(),
+            factorized_cache: None,
             legacy: None,
         }
     }
@@ -62,6 +67,7 @@ pub(super) fn apply_2d_update_soa<S: Scalar>(
     core: &TsNetCore,
     attr_x: &mut [f64],
     attr_y: &mut [f64],
+    p_attr: Option<&[[f32; 2]]>,
     vel_x: &mut [f64],
     vel_y: &mut [f64],
     gains_x: &mut [f64],
@@ -76,6 +82,37 @@ pub(super) fn apply_2d_update_soa<S: Scalar>(
     ent_x: &[f64],
     ent_y: &[f64],
 ) {
+    #[cfg(target_arch = "aarch64")]
+    if !use_met
+        && super::step2d_update_neon::apply_2d_update_soa_f64_neon(
+            core,
+            attr_x,
+            attr_y,
+            p_attr,
+            vel_x,
+            vel_y,
+            gains_x,
+            gains_y,
+            layout,
+            stage,
+            effective_lr,
+            rep_x,
+            rep_y,
+            ent_x,
+            ent_y,
+        )
+    {
+        return;
+    }
+
+    if let Some(pa) = p_attr {
+        let n = core.num_nodes;
+        for (i, &pair) in pa.iter().take(n).enumerate() {
+            attr_x[i] = pair[0] as f64;
+            attr_y[i] = pair[1] as f64;
+        }
+    }
+
     let n = core.num_nodes;
     let n_f64 = n as f64;
     let n_sq_f64 = n_f64 * n_f64;
@@ -88,6 +125,15 @@ pub(super) fn apply_2d_update_soa<S: Scalar>(
 
     let mut mean_x = 0.0_f64;
     let mut mean_y = 0.0_f64;
+    let cap_opt = core.config.max_step_norm;
+    let cap_sq_guard_opt = cap_opt.map(|cap| cap * cap * 0.999_999_999);
+    let use_recip = n >= 256;
+    let inv_n = 1.0 / n_f64;
+    let inv_n_sq = 1.0 / n_sq_f64;
+    let inv_lambda_sum = 1.0 / lambda_sum;
+    let kl_scale = 4.0 * stage.lambda_kl * inv_lambda_sum;
+    let c_scale = stage.lambda_c * inv_n * inv_lambda_sum;
+    let r_scale = -stage.lambda_r * inv_n_sq * inv_lambda_sum;
     {
         let xs = layout.x();
         let ys = layout.y();
@@ -95,26 +141,38 @@ pub(super) fn apply_2d_update_soa<S: Scalar>(
             let xi = xs[i].to_f64();
             let yi = ys[i].to_f64();
 
-            let grad_kl_x = 4.0 * (attr_x[i] - rep_x[i]);
-            let grad_kl_y = 4.0 * (attr_y[i] - rep_y[i]);
-
-            let grad_c_x = xi / n_f64;
-            let grad_c_y = yi / n_f64;
-
-            let (grad_r_x, grad_r_y) = if compute_entropy {
-                (-ent_x[i] / n_sq_f64, -ent_y[i] / n_sq_f64)
+            let (mut raw_gx, mut raw_gy) = if use_recip {
+                let mut rx = kl_scale * (attr_x[i] - rep_x[i]) + c_scale * xi;
+                let mut ry = kl_scale * (attr_y[i] - rep_y[i]) + c_scale * yi;
+                if compute_entropy {
+                    rx += r_scale * ent_x[i];
+                    ry += r_scale * ent_y[i];
+                }
+                (rx, ry)
             } else {
-                (0.0, 0.0)
-            };
+                let grad_kl_x = 4.0 * (attr_x[i] - rep_x[i]);
+                let grad_kl_y = 4.0 * (attr_y[i] - rep_y[i]);
 
-            let mut raw_gx = (stage.lambda_kl * grad_kl_x
-                + stage.lambda_c * grad_c_x
-                + stage.lambda_r * grad_r_x)
-                / lambda_sum;
-            let mut raw_gy = (stage.lambda_kl * grad_kl_y
-                + stage.lambda_c * grad_c_y
-                + stage.lambda_r * grad_r_y)
-                / lambda_sum;
+                let grad_c_x = xi / n_f64;
+                let grad_c_y = yi / n_f64;
+
+                let (grad_r_x, grad_r_y) = if compute_entropy {
+                    (-ent_x[i] / n_sq_f64, -ent_y[i] / n_sq_f64)
+                } else {
+                    (0.0, 0.0)
+                };
+
+                (
+                    (stage.lambda_kl * grad_kl_x
+                        + stage.lambda_c * grad_c_x
+                        + stage.lambda_r * grad_r_x)
+                        / lambda_sum,
+                    (stage.lambda_kl * grad_kl_y
+                        + stage.lambda_c * grad_c_y
+                        + stage.lambda_r * grad_r_y)
+                        / lambda_sum,
+                )
+            };
             if use_met {
                 raw_gx += stage.lambda_metric * (4.0 * met[2 * i]);
                 raw_gy += stage.lambda_metric * (4.0 * met[2 * i + 1]);
@@ -150,12 +208,15 @@ pub(super) fn apply_2d_update_soa<S: Scalar>(
             if !vy.is_finite() {
                 vy = 0.0;
             }
-            if let Some(cap) = core.config.max_step_norm {
-                let norm = vx.hypot(vy);
-                if norm > cap {
-                    let scale = cap / norm;
-                    vx *= scale;
-                    vy *= scale;
+            if let (Some(cap), Some(cap_sq_guard)) = (cap_opt, cap_sq_guard_opt) {
+                let n2 = vx * vx + vy * vy;
+                if !n2.is_finite() || n2 >= cap_sq_guard {
+                    let norm = vx.hypot(vy);
+                    if norm > cap {
+                        let scale = cap / norm;
+                        vx *= scale;
+                        vy *= scale;
+                    }
                 }
             }
             vel_x[i] = vx;
@@ -251,6 +312,7 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
         .unwrap_or_else(|| backend.default_entropy_kernel_for_state(backend_state));
 
     if backend.has_builtin_step_kernels() {
+        ws.attr_from_p_attr = false;
         compute_attractions_2d_soa(core, ws, layout.x(), layout.y(), &stage);
         let rep_view = backend
             .try_compute_repulsion_2d_soa(
@@ -276,11 +338,17 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
             }
         }
 
+        let p_attr_opt = if ws.attr_from_p_attr {
+            ws.factorized_cache.as_ref().and_then(|c| c.p_attr_f32())
+        } else {
+            None
+        };
         let effective_lr = core.effective_step_lr(&stage);
         apply_2d_update_soa(
             core,
             &mut ws.attr_x,
             &mut ws.attr_y,
+            p_attr_opt,
             &mut ws.vel_x,
             &mut ws.vel_y,
             &mut ws.gains_x,

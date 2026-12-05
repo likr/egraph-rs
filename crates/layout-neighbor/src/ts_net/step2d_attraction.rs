@@ -2,8 +2,9 @@ use egraph_core::Scalar;
 
 use super::config::TsNetStage;
 use super::repulsion::TsNetAttractionGraph;
-use super::space::TsNetCore;
+use super::space::{TsNetAffinityBacking, TsNetCore};
 use super::step2d::TsNet2dWorkspace;
+use super::step2d_attraction_tiled::compute_factorized_tiled_2d;
 
 #[inline]
 fn accumulate_k3_r3(
@@ -292,6 +293,14 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
     stage: &TsNetStage,
 ) {
     let attr_gamma = core.config.repulsion_kernel.attr_gamma();
+    if let TsNetAffinityBacking::Factorized12Hop(aff) = &core.affinity
+        && aff.deg_scale().is_empty()
+        && aff.num_nodes() >= 128
+        && aff.num_undirected_1hop() + aff.num_undirected_2hop() >= 4096
+    {
+        compute_factorized_tiled_2d(ws, aff, xs, ys, stage, attr_gamma);
+        return;
+    }
     match core.attraction_graph(stage) {
         TsNetAttractionGraph::SymmetricWeightedCsr {
             indptr,

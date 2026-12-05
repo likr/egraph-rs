@@ -250,3 +250,147 @@ fn test_entropy_kernel_across_all_backends_and_spaces_plus_fft_cache() {
     assert_eq!(s_uncached.last_fft_stats().unwrap().kernel_cache_hits, 0);
     assert!(s_cached.total_fft_2d_calls() < s_uncached.total_fft_2d_calls());
 }
+
+#[test]
+fn test_tiled_f64_matches_reference_exact_and_permuted_run_steps() {
+    use super::super::step2d::TsNet2dWorkspace;
+    use super::super::step2d_attraction_tiled::compute_factorized_tiled_2d;
+    use egraph_neighborhood::{
+        RowNormalized12HopAffinities, TwoHopSamplingMode, extract_sparse_1hop_2hop_pairs_with_mode,
+    };
+
+    fn ref_attr_f64(
+        n: usize,
+        aff: &RowNormalized12HopAffinities,
+        xs: &[f64],
+        ys: &[f64],
+        stage: &TsNetStage,
+    ) -> (Vec<f64>, Vec<f64>) {
+        let mut ax = vec![0.0_f64; n];
+        let mut ay = vec![0.0_f64; n];
+        let rs = if stage.use_coarse_2hop && aff.coarse_2hop_len().is_some() {
+            aff.coarse_row_scale()
+        } else {
+            aff.row_scale()
+        };
+        let scale1 = stage.exaggeration;
+        for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
+            let (ui, vi) = (u as usize, v as usize);
+            let (dx, dy) = (xs[ui] - xs[vi], ys[ui] - ys[vi]);
+            let m = scale1 * (rs[ui] + rs[vi]) / (1.0 + dx * dx + dy * dy);
+            let (fx, fy) = (m * dx, m * dy);
+            ax[ui] += fx;
+            ay[ui] += fy;
+            ax[vi] -= fx;
+            ay[vi] -= fy;
+        }
+        let u2_len = if stage.use_coarse_2hop {
+            aff.coarse_2hop_len().unwrap_or(aff.u2().len())
+        } else {
+            aff.u2().len()
+        };
+        let scale2 = scale1 * aff.w2();
+        for (&u, &v) in aff.u2()[..u2_len].iter().zip(aff.v2()[..u2_len].iter()) {
+            let (ui, vi) = (u as usize, v as usize);
+            let (dx, dy) = (xs[ui] - xs[vi], ys[ui] - ys[vi]);
+            let m = scale2 * (rs[ui] + rs[vi]) / (1.0 + dx * dx + dy * dy);
+            let (fx, fy) = (m * dx, m * dy);
+            ax[ui] += fx;
+            ay[ui] += fy;
+            ax[vi] -= fx;
+            ay[vi] -= fy;
+        }
+        (ax, ay)
+    }
+
+    for (n, coarse_cap) in [
+        (300usize, None),
+        (300usize, Some(16usize)),
+        (9000usize, Some(16usize)),
+    ] {
+        let mut edges = Vec::new();
+        for i in 0..n {
+            for off in [1usize, 3, 7] {
+                edges.push((i as u32, ((i + off) % n) as u32));
+            }
+        }
+        let g = Graph::<()>::from_unweighted_edges(n, &edges, false, true).unwrap();
+        let sp = extract_sparse_1hop_2hop_pairs_with_mode(
+            &g,
+            64,
+            TwoHopSamplingMode::TwoStepRandomWalk,
+            None,
+            42,
+        )
+        .unwrap();
+        let aff = match coarse_cap {
+            Some(cap) => RowNormalized12HopAffinities::build_with_coarse_cap(n, sp, 0.5, 0.0, cap),
+            None => RowNormalized12HopAffinities::build(n, sp, 0.5, 0.0),
+        }
+        .unwrap();
+        let layout = seeded_layout::<f64>(n, 5.0, 99);
+        for use_coarse in [false, true] {
+            if use_coarse && coarse_cap.is_none() {
+                continue;
+            }
+            let stage = TsNetStage::new()
+                .with_exaggeration(if use_coarse { 4.0 } else { 1.0 })
+                .with_coarse_2hop(use_coarse);
+            let mut ws = TsNet2dWorkspace::new(n, false);
+            compute_factorized_tiled_2d(&mut ws, &aff, layout.x(), layout.y(), &stage, 1.0);
+            let (rx, ry) = ref_attr_f64(n, &aff, layout.x(), layout.y(), &stage);
+            for i in 0..n {
+                let err_x = (ws.attr_x[i] - rx[i]).abs();
+                let err_y = (ws.attr_y[i] - ry[i]).abs();
+                let tol_x = 1e-12 * rx[i].abs().max(1.0);
+                let tol_y = 1e-12 * ry[i].abs().max(1.0);
+                assert!(
+                    err_x <= tol_x,
+                    "n={n} coarse={use_coarse} i={i} x err={err_x}"
+                );
+                assert!(
+                    err_y <= tol_y,
+                    "n={n} coarse={use_coarse} i={i} y err={err_y}"
+                );
+            }
+        }
+    }
+
+    // Verify permuted run_steps(20) matches 20 unpermuted step() calls for both rn_tsnet & rn_tsnet_fast.
+    let n_large = 4200usize;
+    let mut edges = Vec::with_capacity(n_large * 3);
+    for i in 0..n_large {
+        for off in [1usize, 5, 19] {
+            edges.push((i as u32, ((i + off) % n_large) as u32));
+        }
+    }
+    let g_large = Graph::<()>::from_unweighted_edges(n_large, &edges, false, true).unwrap();
+    for (cfg, use_fast) in [
+        (TsNetConfig::rn_tsnet(), false),
+        (
+            TsNetConfig::rn_tsnet_fast().with_coarse_max_2hop_per_node(Some(16)),
+            true,
+        ),
+    ] {
+        let mut s_step = if use_fast {
+            TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_fast(&g_large, cfg.clone()).unwrap()
+        } else {
+            TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet(&g_large, cfg.clone()).unwrap()
+        };
+        let mut s_batch = if use_fast {
+            TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_fast(&g_large, cfg).unwrap()
+        } else {
+            TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet(&g_large, cfg).unwrap()
+        };
+        let mut l_step = seeded_layout::<f64>(n_large, 1.0, 42);
+        let mut l_batch = l_step.clone();
+        for _ in 0..20 {
+            s_step.step(&mut l_step).unwrap();
+        }
+        s_batch.run_steps(&mut l_batch, 20).unwrap();
+        for i in 0..n_large {
+            assert!((l_step.x()[i] - l_batch.x()[i]).abs() <= 1e-12);
+            assert!((l_step.y()[i] - l_batch.y()[i]).abs() <= 1e-12);
+        }
+    }
+}

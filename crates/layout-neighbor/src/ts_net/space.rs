@@ -16,6 +16,7 @@ use super::repulsion::{
 };
 use super::riemannian::{TsNetRiemannianWorkspace, step_riemannian, validate_riemannian};
 use super::step2d::{TsNet2dWorkspace, step_2d, validate_2d};
+use super::step2d_attraction_tiled::{enter_permuted_2d, exit_permuted_2d};
 
 /// Borrowed affinity intermediate representation exposed by [`TsNetSolver::affinity_ir`](super::TsNetSolver::affinity_ir).
 #[non_exhaustive]
@@ -69,15 +70,14 @@ pub struct TsNetCore {
 }
 
 impl TsNetCore {
-    #[inline]
+    #[inline(always)]
     pub(super) fn jacobs_gain_step(grad: f64, vel: f64, gain: f64) -> f64 {
-        if grad == 0.0 || vel == 0.0 {
-            gain
-        } else if (grad > 0.0) != (vel > 0.0) {
-            gain + 0.2
-        } else {
-            (gain * 0.8).max(0.01)
-        }
+        let has_zero = (grad == 0.0) | (vel == 0.0);
+        let opp_sign = ((grad.to_bits() ^ vel.to_bits()) >> 63) != 0;
+        let grown = gain + 0.2;
+        let shrunk = (gain * 0.8).max(0.01);
+        let next = if opp_sign { grown } else { shrunk };
+        if has_zero { gain } else { next }
     }
 
     #[inline]
@@ -330,6 +330,16 @@ pub trait DefaultTsNetBackend: LayoutStorage {
     {
         step_riemannian(self, core, ws, backend, backend_state)
     }
+
+    #[doc(hidden)]
+    #[inline]
+    fn enter_permuted_tsnet_2d(&mut self, _core: &mut TsNetCore, _ws: &mut TsNetWorkspace) -> bool {
+        false
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    fn exit_permuted_tsnet_2d(&mut self, _core: &mut TsNetCore, _ws: &mut TsNetWorkspace) {}
 }
 
 impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
@@ -356,6 +366,16 @@ impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
         backend_state: &mut B::State,
     ) -> CoreResult<()> {
         step_2d(self, core, ws, backend, backend_state)
+    }
+
+    #[inline]
+    fn enter_permuted_tsnet_2d(&mut self, core: &mut TsNetCore, ws: &mut TsNetWorkspace) -> bool {
+        enter_permuted_2d(self, core, ws)
+    }
+
+    #[inline]
+    fn exit_permuted_tsnet_2d(&mut self, core: &mut TsNetCore, ws: &mut TsNetWorkspace) {
+        exit_permuted_2d(self, core, ws);
     }
 }
 

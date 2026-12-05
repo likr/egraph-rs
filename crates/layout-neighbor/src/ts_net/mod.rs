@@ -32,7 +32,18 @@ mod space;
 mod stage;
 mod step2d;
 mod step2d_attraction;
+mod step2d_attraction_perm;
+mod step2d_attraction_tiled;
+mod step2d_attraction_tiled_build;
+mod step2d_attraction_tiled_kernels;
+mod step2d_attraction_tiled_kernels_f64;
+#[cfg(not(target_arch = "aarch64"))]
+mod step2d_attraction_tiled_scalar;
 mod step2d_custom;
+#[cfg(target_arch = "aarch64")]
+mod step2d_update_neon;
+#[cfg(target_arch = "aarch64")]
+mod step2d_update_scalar;
 #[cfg(test)]
 mod tests;
 mod tether;

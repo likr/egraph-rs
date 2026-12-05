@@ -323,6 +323,35 @@ where
     }
 }
 
+impl<L, B> TsNetSolver<L, B>
+where
+    L: RiemannianLayout + DefaultTsNetBackend,
+    B: TsNetRepulsion<L>,
+{
+    fn step_unchecked(&mut self, target: &mut L) -> CoreResult<SolverStatus> {
+        if let Err(err) = target.step_tsnet_target(
+            &mut self.core,
+            &mut self.space,
+            &self.backend,
+            &mut self.backend_state,
+        ) {
+            if matches!(
+                err,
+                CoreError::NumericalBreakdown(_)
+                    | CoreError::NonFiniteValue { .. }
+                    | CoreError::BackendUnavailable(_)
+                    | CoreError::DeviceLimitExceeded(_)
+            ) {
+                self.core.status = SolverStatus::Failed;
+            }
+            return Err(err);
+        }
+
+        self.core.advance_stage_counters();
+        Ok(self.core.status)
+    }
+}
+
 impl<L, B> IterativeSolver for TsNetSolver<L, B>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
@@ -346,25 +375,76 @@ where
             return Ok(self.core.status);
         }
 
-        if let Err(err) = target.step_tsnet_target(
-            &mut self.core,
-            &mut self.space,
-            &self.backend,
-            &mut self.backend_state,
-        ) {
-            if matches!(
-                err,
-                CoreError::NumericalBreakdown(_)
-                    | CoreError::NonFiniteValue { .. }
-                    | CoreError::BackendUnavailable(_)
-                    | CoreError::DeviceLimitExceeded(_)
-            ) {
-                self.core.status = SolverStatus::Failed;
-            }
-            return Err(err);
+        self.step_unchecked(target)
+    }
+
+    fn run_steps(&mut self, target: &mut Self::Target, steps: usize) -> CoreResult<SolverStatus> {
+        self.validate_target(target)?;
+        if steps == 0 || self.core.status.is_finished() {
+            return Ok(self.core.status);
+        }
+        if self.core.num_nodes < 2 {
+            self.core.status = SolverStatus::Converged;
+            return Ok(self.core.status);
         }
 
-        self.core.advance_stage_counters();
+        if steps >= 16 && self.core.num_nodes >= 4096 && self.backend.has_builtin_step_kernels() {
+            let status = self.step_unchecked(target)?;
+            if steps == 1 || status.is_finished() {
+                return Ok(status);
+            }
+            let entered = target.enter_permuted_tsnet_2d(&mut self.core, &mut self.space);
+            let mut rem = steps - 1;
+            let mut res = Ok(self.core.status);
+            while rem > 0 {
+                if self.core.status.is_finished() {
+                    break;
+                }
+                match self.step_unchecked(target) {
+                    Ok(st) => {
+                        res = Ok(st);
+                        if st.is_finished() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        res = Err(e);
+                        break;
+                    }
+                }
+                rem -= 1;
+            }
+            if entered {
+                target.exit_permuted_tsnet_2d(&mut self.core, &mut self.space);
+            }
+            return res;
+        }
+
+        for _ in 0..steps {
+            if self.core.status.is_finished() {
+                break;
+            }
+            let status = self.step_unchecked(target)?;
+            if status.is_finished() {
+                break;
+            }
+        }
+        Ok(self.core.status)
+    }
+
+    fn run(&mut self, target: &mut Self::Target) -> CoreResult<SolverStatus> {
+        self.validate_target(target)?;
+        while !self.core.status.is_finished() {
+            let rem = self
+                .core
+                .total_iterations
+                .saturating_sub(self.core.iteration)
+                .max(1);
+            let status = self.run_steps(target, rem)?;
+            if status.is_finished() {
+                break;
+            }
+        }
         Ok(self.core.status)
     }
 

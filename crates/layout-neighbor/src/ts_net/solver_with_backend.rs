@@ -43,30 +43,55 @@ fn compute_factorized_inv_jacobi(aff: &RowNormalized12HopAffinities) -> Vec<f64>
     let has_deg = !deg_scale.is_empty();
     let w2 = aff.w2();
 
-    for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
-        let ui = u as usize;
-        let vi = v as usize;
-        let s = if has_deg {
-            deg_scale[ui] * deg_scale[vi]
-        } else {
-            1.0
-        };
-        let p = s * (row_scale[ui] + row_scale[vi]);
-        row_sum[ui] += p;
-        row_sum[vi] += p;
-    }
-    if w2 > 0.0 {
-        for (&u, &v) in aff.u2().iter().zip(aff.v2().iter()) {
+    if !has_deg {
+        assert!(row_scale.len() >= n && row_sum.len() >= n);
+        // SAFETY: `aff.u1()`/`v1()`/`u2()`/`v2()` are validated `< n`, and slice bounds are checked above.
+        unsafe {
+            for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
+                let (ui, vi) = (u as usize, v as usize);
+                let p = *row_scale.get_unchecked(ui) + *row_scale.get_unchecked(vi);
+                *row_sum.get_unchecked_mut(ui) += p;
+                *row_sum.get_unchecked_mut(vi) += p;
+            }
+            if w2 > 0.0 {
+                let mut sum2 = vec![0.0_f64; n];
+                let (u2, v2) = (aff.u2(), aff.v2());
+                let (mut idx, u2_len) = (0usize, u2.len());
+                while idx < u2_len {
+                    let ui = *u2.get_unchecked(idx) as usize;
+                    let rsu = *row_scale.get_unchecked(ui);
+                    let (mut acc_u, mut cnt) = (0.0_f64, 0usize);
+                    while idx < u2_len && *u2.get_unchecked(idx) as usize == ui {
+                        let vi = *v2.get_unchecked(idx) as usize;
+                        let rsv = *row_scale.get_unchecked(vi);
+                        acc_u += rsv;
+                        *sum2.get_unchecked_mut(vi) += rsu + rsv;
+                        cnt += 1;
+                        idx += 1;
+                    }
+                    *sum2.get_unchecked_mut(ui) += (cnt as f64) * rsu + acc_u;
+                }
+                for (dst, &s) in row_sum.iter_mut().zip(sum2.iter()) {
+                    *dst += w2 * s;
+                }
+            }
+        }
+    } else {
+        for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
             let ui = u as usize;
             let vi = v as usize;
-            let s = if has_deg {
-                deg_scale[ui] * deg_scale[vi]
-            } else {
-                1.0
-            };
-            let p = w2 * s * (row_scale[ui] + row_scale[vi]);
+            let p = (deg_scale[ui] * deg_scale[vi]) * (row_scale[ui] + row_scale[vi]);
             row_sum[ui] += p;
             row_sum[vi] += p;
+        }
+        if w2 > 0.0 {
+            for (&u, &v) in aff.u2().iter().zip(aff.v2().iter()) {
+                let ui = u as usize;
+                let vi = v as usize;
+                let p = w2 * (deg_scale[ui] * deg_scale[vi]) * (row_scale[ui] + row_scale[vi]);
+                row_sum[ui] += p;
+                row_sum[vi] += p;
+            }
         }
     }
 

@@ -291,6 +291,7 @@ pub(super) fn step_2d_custom<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
         core,
         &mut ws.attr_x,
         &mut ws.attr_y,
+        None,
         &mut ws.vel_x,
         &mut ws.vel_y,
         &mut ws.gains_x,
