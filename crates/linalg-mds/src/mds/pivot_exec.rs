@@ -1,11 +1,24 @@
 use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph};
-use egraph_linalg::{BfsWorkspace, DijkstraWorkspace, select_maxmin_sp_pivots};
+use egraph_linalg::{
+    BfsWorkspace, CompactPivotDistances, DijkstraWorkspace, select_maxmin_sp_pivots,
+    select_maxmin_sp_pivots_with_compact_distances,
+};
+
+const U8_TO_F64: [f64; 256] = {
+    let mut lut = [0.0_f64; 256];
+    let mut i = 0usize;
+    while i < 255 {
+        lut[i] = i as f64;
+        i += 1;
+    }
+    lut[255] = f64::INFINITY;
+    lut
+};
 
 use super::normalize::normalize_euclidean_layout;
 use super::pivot::{PivotMds, PivotMdsSource};
-use super::pivot_kernel::{
-    PivotMdsReport, mds_from_pivot_major_distances, mds_from_row_major_distances,
-};
+use super::pivot_kernel::{PivotMdsReport, mds_from_row_major_distances};
+use super::pivot_kernel_major::mds_from_pivot_major_distances;
 use super::storage::{set_storage_row, validate_distance_slice, zero_euclidean_layout};
 
 fn validate_pivot_major_dims(
@@ -252,6 +265,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
             PivotMdsSource::Graph(graph) => {
                 let n = graph.num_nodes();
                 let owned_pivots;
+                let mut precomputed_distances_kn: Option<CompactPivotDistances> = None;
                 let pivots: &[u32] = match self.pivots {
                     Some(piv) => {
                         for &p in piv {
@@ -274,6 +288,16 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         }
                         if n <= 1 {
                             &[]
+                        } else if !graph.is_weighted() && self.config.num_pivots >= 2 {
+                            let (piv, dists) = select_maxmin_sp_pivots_with_compact_distances(
+                                graph,
+                                self.config.num_pivots,
+                                self.config.seed,
+                                self.config.min_degree,
+                            )?;
+                            owned_pivots = piv;
+                            precomputed_distances_kn = Some(dists);
+                            &owned_pivots
                         } else {
                             owned_pivots = select_maxmin_sp_pivots(
                                 graph,
@@ -289,6 +313,34 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 if n <= 1 || pivots.len() < 2 {
                     zero_euclidean_layout(layout);
                     PivotMdsReport::trivial()
+                } else if let Some(distances_kn) = precomputed_distances_kn {
+                    let mut storage = layout.as_euclidean_storage_mut();
+                    match distances_kn {
+                        CompactPivotDistances::U8(d8) => mds_from_pivot_major_distances(
+                            n,
+                            pivots.len(),
+                            dims,
+                            self.config.tile_nodes,
+                            &d8,
+                            |d| U8_TO_F64[d as usize],
+                            |i, vals| set_storage_row(&mut storage, i, vals),
+                        )?,
+                        CompactPivotDistances::U32(d32) => mds_from_pivot_major_distances(
+                            n,
+                            pivots.len(),
+                            dims,
+                            self.config.tile_nodes,
+                            &d32,
+                            |d| {
+                                if d == u32::MAX {
+                                    f64::INFINITY
+                                } else {
+                                    f64::from(d)
+                                }
+                            },
+                            |i, vals| set_storage_row(&mut storage, i, vals),
+                        )?,
+                    }
                 } else {
                     self.compute_graph_with_pivots(graph, pivots, layout, dims)?
                 }

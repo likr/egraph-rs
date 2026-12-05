@@ -41,9 +41,11 @@ pub use eigen::{
     smallest_eigenpairs_from_inverse_operator, smallest_sym_laplacian_eigenpairs,
     smallest_sym_laplacian_eigenpairs_preconditioned,
     smallest_sym_laplacian_eigenpairs_with_config, symmetric_eigen_jacobi,
+    symmetric_eigen_tridiagonal_qr,
 };
 pub use operator::{FnOperator, LinearOperator};
 pub use shortest_path::{
-    BfsWorkspace, DijkstraWorkspace, all_pairs_dijkstra, all_pairs_dijkstra_into,
-    dijkstra_single_source, select_maxmin_sp_pivots,
+    BfsWorkspace, CompactPivotDistances, DijkstraWorkspace, all_pairs_dijkstra,
+    all_pairs_dijkstra_into, dijkstra_single_source, select_maxmin_sp_pivots,
+    select_maxmin_sp_pivots_with_compact_distances, select_maxmin_sp_pivots_with_distances_u32,
 };

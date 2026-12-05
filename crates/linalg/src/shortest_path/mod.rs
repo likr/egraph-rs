@@ -6,159 +6,11 @@ use std::collections::BinaryHeap;
 
 use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, VisitStamp};
 
-/// Reusable zero-per-call-allocation Breadth-First Search workspace over [`Graph`].
-#[derive(Debug, Clone)]
-pub struct BfsWorkspace {
-    visited: VisitStamp,
-    queue: Vec<u32>,
-}
+mod bfs;
+mod compact_pivots;
 
-impl BfsWorkspace {
-    /// Creates a BFS workspace pre-sized for `num_nodes` vertices.
-    pub fn new(num_nodes: usize) -> Self {
-        Self {
-            visited: VisitStamp::new(num_nodes),
-            queue: Vec::with_capacity(num_nodes),
-        }
-    }
-
-    /// Ensures internal scratch capacity covers at least `num_nodes` vertices and resets marks.
-    pub fn ensure_capacity(&mut self, num_nodes: usize) {
-        if self.visited.len() < num_nodes {
-            self.visited.resize_and_clear(num_nodes);
-        } else {
-            self.visited.clear();
-        }
-        self.queue.clear();
-        if self.queue.capacity() < num_nodes {
-            self.queue.reserve(num_nodes - self.queue.capacity());
-        }
-    }
-
-    /// Runs unweighted single-source BFS from `source`, writing hop distances into `dist_out`
-    /// (`f64::INFINITY` for unreachable nodes) with zero heap allocations once sized.
-    pub fn bfs_from<W>(
-        &mut self,
-        graph: &Graph<W>,
-        source: usize,
-        dist_out: &mut [f64],
-    ) -> CoreResult<()> {
-        self.bfs_from_scaled(graph, source, 1.0, dist_out)
-    }
-
-    /// Runs single-source BFS with uniform edge step `unit_edge_length` (`> 0`, finite).
-    pub fn bfs_from_scaled<W>(
-        &mut self,
-        graph: &Graph<W>,
-        source: usize,
-        unit_edge_length: f64,
-        dist_out: &mut [f64],
-    ) -> CoreResult<()> {
-        let n = graph.num_nodes();
-        if dist_out.len() != n {
-            return Err(CoreError::dimension_mismatch(
-                n,
-                dist_out.len(),
-                "BfsWorkspace::bfs_from::dist_out",
-            ));
-        }
-        if source >= n {
-            return Err(CoreError::index_out_of_bounds(
-                source,
-                n,
-                "BfsWorkspace::bfs_from::source",
-            ));
-        }
-        if !unit_edge_length.is_finite() {
-            return Err(CoreError::non_finite(
-                "BfsWorkspace::bfs_from_scaled::unit_edge_length",
-            ));
-        }
-        if unit_edge_length <= 0.0 {
-            return Err(CoreError::invalid_input(
-                "unit_edge_length must be strictly positive",
-            ));
-        }
-
-        self.ensure_capacity(n);
-        dist_out.fill(f64::INFINITY);
-
-        self.visited.mark(source);
-        dist_out[source] = 0.0;
-        self.queue.push(source as u32);
-
-        let mut head = 0usize;
-        while head < self.queue.len() {
-            let u = self.queue[head] as usize;
-            head += 1;
-            let next_dist = dist_out[u] + unit_edge_length;
-            for &v in graph.neighbors(u) {
-                let vi = v as usize;
-                if self.visited.visit(vi) {
-                    dist_out[vi] = next_dist;
-                    self.queue.push(v);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Runs unweighted single-source BFS from `source`, writing integer hop distances into
-    /// `dist_out` (`u32::MAX` for unreachable nodes) with zero heap allocations once sized.
-    pub fn bfs_from_u32<W>(
-        &mut self,
-        graph: &Graph<W>,
-        source: usize,
-        dist_out: &mut [u32],
-    ) -> CoreResult<()> {
-        let n = graph.num_nodes();
-        if u32::try_from(n).is_err() {
-            return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
-        }
-        if dist_out.len() != n {
-            return Err(CoreError::dimension_mismatch(
-                n,
-                dist_out.len(),
-                "BfsWorkspace::bfs_from_u32::dist_out",
-            ));
-        }
-        if source >= n {
-            return Err(CoreError::index_out_of_bounds(
-                source,
-                n,
-                "BfsWorkspace::bfs_from_u32::source",
-            ));
-        }
-
-        self.ensure_capacity(n);
-        dist_out.fill(u32::MAX);
-
-        self.visited.mark(source);
-        dist_out[source] = 0;
-        self.queue.push(source as u32);
-
-        let mut head = 0usize;
-        while head < self.queue.len() {
-            let u = self.queue[head] as usize;
-            head += 1;
-            let next_dist = dist_out[u] + 1;
-            for &v in graph.neighbors(u) {
-                let vi = v as usize;
-                if self.visited.visit(vi) {
-                    dist_out[vi] = next_dist;
-                    self.queue.push(v);
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Default for BfsWorkspace {
-    fn default() -> Self {
-        Self::new(0)
-    }
-}
+pub use bfs::BfsWorkspace;
+pub use compact_pivots::{CompactPivotDistances, select_maxmin_sp_pivots_with_compact_distances};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct HeapEntry {
@@ -381,23 +233,73 @@ pub fn select_maxmin_sp_pivots<W>(
     seed: u64,
     min_degree: usize,
 ) -> CoreResult<Vec<u32>> {
+    select_maxmin_sp_pivots_inner(graph, num_pivots, seed, min_degree, None)
+}
+
+/// Variant of [`select_maxmin_sp_pivots`] that also retains the `u32` BFS distance columns for
+/// every selected pivot in pivot-major order `[col * num_nodes + v]`, avoiding a duplicate pass
+/// of `num_pivots - 1` BFS traversals in downstream callers.
+pub fn select_maxmin_sp_pivots_with_distances_u32<W>(
+    graph: &Graph<W>,
+    num_pivots: usize,
+    seed: u64,
+    min_degree: usize,
+) -> CoreResult<(Vec<u32>, Vec<u32>)> {
+    let n = graph.num_nodes();
+    if n == 0 || num_pivots == 0 {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let target = num_pivots.min(n);
+    let total = n
+        .checked_mul(target)
+        .ok_or_else(|| CoreError::invalid_input("pivot distance matrix size overflow"))?;
+    let mut distances_kn = vec![u32::MAX; total];
+    let pivots = select_maxmin_sp_pivots_inner(
+        graph,
+        num_pivots,
+        seed,
+        min_degree,
+        Some(&mut distances_kn),
+    )?;
+    Ok((pivots, distances_kn))
+}
+
+fn select_maxmin_sp_pivots_inner<W>(
+    graph: &Graph<W>,
+    num_pivots: usize,
+    seed: u64,
+    min_degree: usize,
+    mut distances_kn_out: Option<&mut [u32]>,
+) -> CoreResult<Vec<u32>> {
     let n = graph.num_nodes();
     if n == 0 || num_pivots == 0 {
         return Ok(Vec::new());
     }
     let target = num_pivots.min(n);
     if target == n {
-        return Ok((0..n as u32).collect());
+        let pivots: Vec<u32> = (0..n as u32).collect();
+        if let Some(out) = distances_kn_out.as_deref_mut() {
+            let mut ws = BfsWorkspace::new(n);
+            for col in 0..target {
+                ws.bfs_from_u32(graph, col, &mut out[col * n..(col + 1) * n])?;
+            }
+        }
+        return Ok(pivots);
     }
 
+    // Encode vertex eligibility once (`0` = isolated, `1` = non-isolated, `2` = core, `255` = chosen)
+    // so repeated MaxMin scans read one sequential byte instead of touching `graph.indptr`.
+    let mut tier = vec![0u8; n];
     let mut core_count = 0usize;
     let mut non_iso_count = 0usize;
-    for u in 0..n {
+    for (u, t) in tier.iter_mut().enumerate() {
         let deg = graph.degree(u);
         if deg >= min_degree {
+            *t = 2;
             core_count += 1;
-        }
-        if deg > 0 {
+            non_iso_count += 1;
+        } else if deg > 0 {
+            *t = 1;
             non_iso_count += 1;
         }
     }
@@ -405,62 +307,97 @@ pub fn select_maxmin_sp_pivots<W>(
     let mut rng = DeterministicRng::from_seed_u64(seed);
     let first_pivot = if core_count > 0 {
         let pick = rng.gen_range_usize(core_count);
-        (0..n)
-            .filter(|&u| graph.degree(u) >= min_degree)
+        tier.iter()
+            .enumerate()
+            .filter(|&(_, &t)| t == 2)
             .nth(pick)
-            .unwrap() as u32
+            .unwrap()
+            .0 as u32
     } else if non_iso_count > 0 {
         let pick = rng.gen_range_usize(non_iso_count);
-        (0..n).filter(|&u| graph.degree(u) > 0).nth(pick).unwrap() as u32
+        tier.iter()
+            .enumerate()
+            .filter(|&(_, &t)| t >= 1)
+            .nth(pick)
+            .unwrap()
+            .0 as u32
     } else {
         rng.gen_range_usize(n) as u32
     };
 
     let mut pivots = Vec::with_capacity(target);
-    let mut chosen = vec![false; n];
     let mut min_dist = vec![u32::MAX; n];
-    let mut bfs_dist = vec![u32::MAX; n];
+    let mut bfs_scratch = if distances_kn_out.is_none() {
+        vec![u32::MAX; n]
+    } else {
+        Vec::new()
+    };
     let mut ws = BfsWorkspace::new(n);
 
     pivots.push(first_pivot);
-    chosen[first_pivot as usize] = true;
+    tier[first_pivot as usize] = 255;
     let mut last = first_pivot as usize;
 
-    for _ in 1..target {
-        ws.bfs_from_u32(graph, last, &mut bfs_dist)?;
+    for col in 0..(target - 1) {
+        let bfs_dist: &[u32] = match distances_kn_out.as_deref_mut() {
+            Some(out) => {
+                let col_slice = &mut out[col * n..(col + 1) * n];
+                ws.bfs_from_u32(graph, last, col_slice)?;
+                col_slice
+            }
+            None => {
+                ws.bfs_from_u32(graph, last, &mut bfs_scratch)?;
+                &bfs_scratch
+            }
+        };
 
-        let mut best_core: Option<(usize, u32)> = None;
-        let mut best_non_iso: Option<(usize, u32)> = None;
-        let mut best_any: Option<(usize, u32)> = None;
-
-        for u in 0..n {
-            let d = min_dist[u].min(bfs_dist[u]);
-            min_dist[u] = d;
-            if chosen[u] {
-                continue;
-            }
-            let deg = graph.degree(u);
-            if deg >= min_degree && best_core.is_none_or(|(_, best_d)| d > best_d) {
-                best_core = Some((u, d));
-            }
-            if deg > 0 && best_non_iso.is_none_or(|(_, best_d)| d > best_d) {
-                best_non_iso = Some((u, d));
-            }
-            if best_any.is_none_or(|(_, best_d)| d > best_d) {
-                best_any = Some((u, d));
-            }
+        for (md, &bd) in min_dist.iter_mut().zip(bfs_dist.iter()) {
+            *md = (*md).min(bd);
         }
-
-        let next_pivot = best_core
-            .or(best_non_iso)
-            .or(best_any)
-            .ok_or_else(|| {
-                CoreError::numerical_breakdown("no unchosen vertex available for MaxMin pivot")
-            })?
-            .0 as u32;
-        chosen[next_pivot as usize] = true;
+        let next_pivot = if core_count > pivots.len() {
+            let mut best_u = usize::MAX;
+            let mut best_d = 0u32;
+            for (u, (&t, &d)) in tier.iter().zip(min_dist.iter()).enumerate() {
+                if t == 2 && (best_u == usize::MAX || d > best_d) {
+                    best_d = d;
+                    best_u = u;
+                }
+            }
+            best_u
+        } else {
+            let mut best_core: Option<(usize, u32)> = None;
+            let mut best_non_iso: Option<(usize, u32)> = None;
+            let mut best_any: Option<(usize, u32)> = None;
+            for (u, (&t, &d)) in tier.iter().zip(min_dist.iter()).enumerate() {
+                if t == 255 {
+                    continue;
+                }
+                if t == 2 && best_core.is_none_or(|(_, best_d)| d > best_d) {
+                    best_core = Some((u, d));
+                }
+                if t >= 1 && best_non_iso.is_none_or(|(_, best_d)| d > best_d) {
+                    best_non_iso = Some((u, d));
+                }
+                if best_any.is_none_or(|(_, best_d)| d > best_d) {
+                    best_any = Some((u, d));
+                }
+            }
+            best_core
+                .or(best_non_iso)
+                .or(best_any)
+                .ok_or_else(|| {
+                    CoreError::numerical_breakdown("no unchosen vertex available for MaxMin pivot")
+                })?
+                .0
+        } as u32;
+        tier[next_pivot as usize] = 255;
         pivots.push(next_pivot);
         last = next_pivot as usize;
+    }
+
+    if let Some(out) = distances_kn_out {
+        let last_col = target - 1;
+        ws.bfs_from_u32(graph, last, &mut out[last_col * n..(last_col + 1) * n])?;
     }
 
     Ok(pivots)

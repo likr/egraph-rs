@@ -12,6 +12,7 @@ mod pivot;
 mod pivot_config;
 mod pivot_exec;
 mod pivot_kernel;
+mod pivot_kernel_major;
 mod rd_mds;
 mod spectral;
 mod storage;

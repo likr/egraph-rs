@@ -9,6 +9,7 @@ mod lanczos;
 mod lanczos_config;
 mod laplacian_eigen;
 mod subspace;
+mod tridiag_qr;
 
 pub use davidson::{GeneralizedDavidsonEigen, smallest_sym_laplacian_eigenpairs_preconditioned};
 pub use jacobi::symmetric_eigen_jacobi;
@@ -18,6 +19,7 @@ pub use laplacian_eigen::{
     smallest_sym_laplacian_eigenpairs_with_config,
 };
 pub use subspace::SubspaceEigen;
+pub use tridiag_qr::symmetric_eigen_tridiagonal_qr;
 
 #[cfg(test)]
 mod tests;
