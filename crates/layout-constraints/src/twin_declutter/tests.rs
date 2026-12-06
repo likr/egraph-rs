@@ -316,3 +316,36 @@ fn test_twin_declutter_twin_heavy_collapsed_cluster_fixture() {
         .count();
     assert_eq!(zero_length_edges, 0);
 }
+
+#[test]
+fn test_twin_declutter_explicit_clearance_index_kdtree_vs_sorted_x_parity() {
+    // Vertical collinear clusters plus off-axis clusters.
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for k in 0..20 {
+        for _ in 0..3 {
+            xs.push(0.0_f64);
+            ys.push(k as f64);
+        }
+    }
+    xs.extend([5.0, 5.0, -3.0, -3.0, 2.0]);
+    ys.extend([1.0, 1.0, 4.0, 4.0, 8.0]);
+
+    let mut l_kd = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
+    let mut l_sx = Layout2d::from_xy(xs, ys).unwrap();
+
+    let cfg_kd = TwinDeclutterConfig::new().with_clearance_index(ClearanceIndexKind::KdTree);
+    let cfg_sx = TwinDeclutterConfig::new().with_clearance_index(ClearanceIndexKind::SortedX);
+    assert_eq!(cfg_kd.clearance_index(), ClearanceIndexKind::KdTree);
+    assert_eq!(cfg_sx.clearance_index(), ClearanceIndexKind::SortedX);
+
+    let p_kd = declutter_twins_2d(&mut l_kd, &cfg_kd).unwrap();
+    let p_sx = declutter_twins_2d(&mut l_sx, &cfg_sx).unwrap();
+    assert_eq!(p_kd, p_sx);
+    for (a, b) in l_kd.x().iter().zip(l_sx.x().iter()) {
+        assert!((a - b).abs() < 1e-13);
+    }
+    for (a, b) in l_kd.y().iter().zip(l_sx.y().iter()) {
+        assert!((a - b).abs() < 1e-13);
+    }
+}

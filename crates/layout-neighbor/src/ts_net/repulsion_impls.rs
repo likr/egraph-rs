@@ -144,11 +144,6 @@ impl<L: RiemannianLayout> TsNetRepulsion<L> for Exact {
     }
 
     #[inline]
-    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-        EntropyKernel::InverseDistanceLinear
-    }
-
-    #[inline]
     fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
         true
     }

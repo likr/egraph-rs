@@ -172,7 +172,17 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
     ]);
     let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
     let cap = 8usize;
+    let hub_cap = Some(default_hub_bridge_degree_cap(n));
     let p_base = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g,
+        cap,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        hub_cap,
+        42,
+    )
+    .unwrap();
+    // Explicit None must NOT silently suppress super-hubs.
+    let p_uncapped_bridge = extract_sparse_1hop_2hop_pairs_with_mode(
         &g,
         cap,
         TwoHopSamplingMode::DegreeOrderedHubSuppressed,
@@ -180,6 +190,7 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
         42,
     )
     .unwrap();
+    assert!(p_uncapped_bridge.num_2hop() > p_base.num_2hop());
     let (_, n_trunc) = extract_sparse_1hop_2hop_pairs_inner(&g, cap, 42).unwrap();
     assert!(n_trunc >= 115);
 
@@ -218,7 +229,7 @@ fn test_extract_sparse_12hop_pairs_degree_order_superhub_suppression_and_perm_in
             &g_perm,
             cap,
             TwoHopSamplingMode::DegreeOrderedHubSuppressed,
-            None,
+            hub_cap,
             42,
         )
         .unwrap();
@@ -343,11 +354,12 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
         .chain((2..=64u32).map(|v| (1, v)))
         .collect();
     let g_64 = Graph::<f64>::from_edges(n, &edges_64, None, false, false).unwrap();
+    let hub_cap_100 = Some(default_hub_bridge_degree_cap(n));
     let p_64 = extract_sparse_1hop_2hop_pairs_with_mode(
         &g_64,
         8,
         TwoHopSamplingMode::DegreeOrderedHubSuppressed,
-        None,
+        hub_cap_100,
         42,
     )
     .unwrap();
@@ -367,14 +379,24 @@ fn test_extract_sparse_12hop_pairs_degree_tie_and_medium_hub_boundary() {
         &g_65,
         8,
         TwoHopSamplingMode::DegreeOrderedHubSuppressed,
-        None,
+        hub_cap_100,
         42,
     )
     .unwrap();
     assert!(
         p_65.u2().is_empty(),
-        "deg=65 must be suppressed as super-hub"
+        "deg=65 must be suppressed when max_bridge_degree == Some(64)"
     );
+    // Explicit max_bridge_degree > 64 must NOT be silently clamped down to 64.
+    let p_65_allow = extract_sparse_1hop_2hop_pairs_with_mode(
+        &g_65,
+        8,
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed,
+        Some(100),
+        42,
+    )
+    .unwrap();
+    assert!(!p_65_allow.u2().is_empty());
     let (_, trunc_65) = extract_sparse_1hop_2hop_pairs_inner(&g_65, 8, 42).unwrap();
     assert!(trunc_65 > 0);
 }

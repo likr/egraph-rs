@@ -30,11 +30,16 @@ fn test_refiner_hub_fallback_path_and_coincident_jitter() {
     xs[402] = xs[1];
     ys[402] = ys[1];
 
+    let sampled_strat = TwoHopRefinerStrategy::SampledCapped {
+        max_2hop_per_node: 16,
+        non_hub_degree_threshold: Some(default_non_hub_degree_threshold(n)),
+    };
     let cfg = SpatialRefinerConfig::default()
         .with_iterations(2)
-        .with_k_cap(16);
+        .with_k_cap(16)
+        .with_two_hop_strategy(sampled_strat);
     let mut refiner = SpatialIntruderRefiner::<f64>::new(&g, cfg).unwrap();
-    assert!(refiner.stats().used_hub_fallback);
+    assert_eq!(refiner.stats().two_hop_strategy, sampled_strat);
 
     let mut layout = Layout2d::from_xy(xs, ys).unwrap();
     let status = refiner.run(&mut layout).unwrap();
@@ -191,12 +196,16 @@ fn test_refiner_medium_hub_non_hub_2hop_and_super_hub_fallback() {
     let clean_orig = Layout2d::from_xy(base_x.clone(), base_y.clone()).unwrap();
 
     // Clean medium-hub layout with k_cap = 4 remains completely undisturbed.
+    let med_strat = TwoHopRefinerStrategy::ExactNonHubCsr {
+        non_hub_degree_threshold: Some(default_non_hub_degree_threshold(n)),
+    };
     let clean_cfg = SpatialRefinerConfig::default()
         .with_iterations(2)
-        .with_k_cap(4);
+        .with_k_cap(4)
+        .with_two_hop_strategy(med_strat);
     let mut l_clean = clean_orig.clone();
     let mut r_clean = SpatialIntruderRefiner::<f64>::new(&g_med, clean_cfg).unwrap();
-    assert!(!r_clean.stats().used_hub_fallback);
+    assert_eq!(r_clean.stats().two_hop_strategy, med_strat);
     assert_eq!(r_clean.run(&mut l_clean).unwrap(), SolverStatus::Converged);
     assert_eq!(r_clean.stats().n_fp_total, 0);
     assert_eq!(r_clean.stats().rounds_executed, 0);
@@ -239,10 +248,11 @@ fn test_refiner_medium_hub_non_hub_2hop_and_super_hub_fallback() {
     let intr_cfg = SpatialRefinerConfig::default()
         .with_iterations(2)
         .with_k_cap(8)
-        .with_seed(19);
+        .with_seed(19)
+        .with_two_hop_strategy(med_strat);
     let mut r64_run = SpatialIntruderRefiner::<f64>::new(&g_med, intr_cfg.clone()).unwrap();
     let mut r64_step = SpatialIntruderRefiner::<f64>::new(&g_med, intr_cfg.clone()).unwrap();
-    assert!(!r64_run.stats().used_hub_fallback);
+    assert_eq!(r64_run.stats().two_hop_strategy, med_strat);
     let mut l64_run = intr_init.clone();
     let mut l64_step = intr_init.clone();
     r64_run.run(&mut l64_run).unwrap();
@@ -312,15 +322,20 @@ fn test_refiner_medium_hub_non_hub_2hop_and_super_hub_fallback() {
     sxs[399] = sxs[1] - 0.005;
     sys[399] = sys[1] + 0.005;
 
+    let super_strat = TwoHopRefinerStrategy::SampledCapped {
+        max_2hop_per_node: 16,
+        non_hub_degree_threshold: Some(default_non_hub_degree_threshold(n)),
+    };
     let mut r_super = SpatialIntruderRefiner::<f64>::new(
         &g_super,
         SpatialRefinerConfig::default()
             .with_iterations(2)
             .with_k_cap(16)
-            .with_seed(23),
+            .with_seed(23)
+            .with_two_hop_strategy(super_strat),
     )
     .unwrap();
-    assert!(r_super.stats().used_hub_fallback);
+    assert_eq!(r_super.stats().two_hop_strategy, super_strat);
     let mut l_super = Layout2d::from_xy(sxs, sys).unwrap();
     r_super.run(&mut l_super).unwrap();
     assert!(l_super.is_all_finite());

@@ -4,7 +4,7 @@ use egraph_core::{
     CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, SolverStatus,
 };
 use egraph_layout_neighbor::{
-    Auto2d, BarnesHut, Exact, FitFft, IbUmapConfig, IbUmapHubDamping, IbUmapSolver,
+    BarnesHut, Exact, FitFft, IbUmapConfig, IbUmapHubDamping, IbUmapSolver, LinearFft,
     MetricAnchorWeighting, TsNetBackend2d, TsNetConfig, TsNetSolver, TsNetStage,
     UnifiedMetricAnchor, compute_median_row_sum_hub_eta, extract_1hop_tether_weights,
     median_positive_row_sum,
@@ -232,21 +232,22 @@ fn conformal_tsnet_tether_metric_anchor_kernels_and_fail_fast_guards() -> CoreRe
     assert_eq!(a_emb.num_nodes(), n);
     assert_eq!(a_emb.pivots(), &pivots);
 
-    let cfg_screened = TsNetConfig::conformal_screened_preset(0.35, 0.15, 0.4).with_stages(vec![
-        TsNetStage::new()
-            .with_iterations(15)
-            .with_exaggeration(2.0)
-            .with_lambda_c(0.0)
-            .with_lambda_metric(0.4)
-            .with_coercive_1hop(0.15),
-        TsNetStage::new()
-            .with_iterations(15)
-            .with_exaggeration(1.0)
-            .with_lambda_c(0.0)
-            .with_lambda_metric(0.3)
-            .with_spring_1hop(0.05)
-            .with_spring_deadzone(1.0),
-    ]);
+    let cfg_screened =
+        TsNetConfig::conformal_screened_preset(n, 0.35, 0.15, 0.4).with_stages(vec![
+            TsNetStage::new()
+                .with_iterations(15)
+                .with_exaggeration(2.0)
+                .with_lambda_c(0.0)
+                .with_lambda_metric(0.4)
+                .with_coercive_1hop(0.15),
+            TsNetStage::new()
+                .with_iterations(15)
+                .with_exaggeration(1.0)
+                .with_lambda_c(0.0)
+                .with_lambda_metric(0.3)
+                .with_spring_1hop(0.05)
+                .with_spring_deadzone(1.0),
+        ]);
     let mut s_fft =
         TsNetSolver::<Layout2d<f64>, FitFft>::from_probabilities_with_conformal_and_backend(
             probs.clone(),
@@ -270,22 +271,23 @@ fn conformal_tsnet_tether_metric_anchor_kernels_and_fail_fast_guards() -> CoreRe
         "expected elongated aspect > 2.0, got {aspect}"
     );
 
-    let cfg_gamma = TsNetConfig::conformal_gamma_preset(1.5, 0.1, 0.2)
+    let cfg_gamma = TsNetConfig::conformal_gamma_preset(n, 1.5, 0.1, 0.2)
         .with_jacobi_precondition(false)
+        .with_stage3_decay_tether_to_zero(true)
         .with_stages(vec![
             TsNetStage::new()
                 .with_iterations(4)
                 .with_lambda_metric(0.2)
                 .with_coercive_1hop(0.1),
         ]);
-    let mut s_auto = TsNetSolver::<Layout2d<f64>, Auto2d>::from_probabilities_with_conformal(
+    let mut s_lin = TsNetSolver::<Layout2d<f64>, LinearFft>::from_probabilities_with_conformal(
         probs.clone(),
         Some(tw2.clone()),
         Some(a_u32.clone()),
         cfg_gamma.clone(),
     )?;
     let mut l2 = grid_init_2d(12, 3);
-    s_auto.run(&mut l2)?;
+    s_lin.run(&mut l2)?;
     assert!(l2.is_all_finite());
 
     let mut s_3d =

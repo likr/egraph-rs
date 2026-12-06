@@ -253,14 +253,14 @@ fn test_graph_12hop_row_normalized_probabilities_suppresses_superhub_barrel_mass
     }
     let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
 
-    // Explicit DegreeOrderedHubSuppressed suppresses super-hub 0 (deg = 120 > 64).
+    // Explicit DegreeOrderedHubSuppressed with default_hub_bridge_degree_cap(n) suppresses super-hub 0 (deg = 120 > 64).
     let p_sup = graph_12hop_row_normalized_probabilities_with_options(
         &g,
         0.5,
         Some(32),
         0.0,
         TwoHopSamplingMode::DegreeOrderedHubSuppressed,
-        None,
+        Some(crate::knn::default_hub_bridge_degree_cap(n)),
         42,
     )
     .unwrap();

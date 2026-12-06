@@ -23,10 +23,12 @@ pub enum TsNetAttractionGraph<'a> {
         u2: &'a [u32],
         /// Active 2-hop target vertex slice (`u < v`; coarse prefix or full 2-hop).
         v2: &'a [u32],
-        /// 2-hop affinity weight factor $w_2$.
+        /// Active 2-hop affinity weight factor $w_2$.
         w2: f64,
-        /// Per-node scale factor `0.5 / (row_sum[u] * N)` for the active stage.
+        /// Per-node 1-hop scale factor $r_1[u]$ for the active stage.
         row_scale: &'a [f64],
+        /// Per-node 2-hop scale factor $r_2[u]$ (with $w_2$ and any `Hop2Budget` folded in).
+        row_scale_2hop: &'a [f64],
         /// Optional per-node degree-decay factor (empty when `degree_beta == 0.0`).
         deg_scale: &'a [f64],
     },

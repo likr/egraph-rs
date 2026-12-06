@@ -1,5 +1,19 @@
 use egraph_core::{CoreError, CoreResult};
 
+/// Explicit spatial index strategy used by [`super::TwinDeclutterer`] to query nearest
+/// external cluster clearance distances.
+///
+/// Selecting a strategy fixes the clearance query index with zero silent runtime fallback.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClearanceIndexKind {
+    /// Exact 2D KD-tree over cluster centroids (guaranteed $O(C \log C)$ even on collinear points).
+    #[default]
+    KdTree,
+    /// Exact sorted-X linear sweep over cluster centroids without KD-tree fallback.
+    SortedX,
+}
+
 /// Hyperparameters for [`super::TwinDeclutterer`] and [`super::declutter_twins_2d`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -16,6 +30,8 @@ pub struct TwinDeclutterConfig {
     pub iterations: usize,
     /// Degenerate bounding-box diagonal threshold below which all nodes are treated as coincident (`default: 1e-12`).
     pub degenerate_diag_eps: f64,
+    /// Explicit clearance query index strategy (`default: ClearanceIndexKind::KdTree`).
+    pub clearance_index: ClearanceIndexKind,
 }
 
 impl Default for TwinDeclutterConfig {
@@ -27,6 +43,7 @@ impl Default for TwinDeclutterConfig {
             min_pair_rel: 5e-7,
             iterations: 4,
             degenerate_diag_eps: 1e-12,
+            clearance_index: ClearanceIndexKind::KdTree,
         }
     }
 }
@@ -73,6 +90,12 @@ impl TwinDeclutterConfig {
         self.degenerate_diag_eps
     }
 
+    /// Returns the explicit clearance query index strategy `clearance_index`.
+    #[inline]
+    pub fn clearance_index(&self) -> ClearanceIndexKind {
+        self.clearance_index
+    }
+
     /// Sets the relative spatial-hash merge tolerance `eps_rel`.
     pub fn with_eps_rel(mut self, eps_rel: f64) -> Self {
         self.eps_rel = eps_rel;
@@ -106,6 +129,12 @@ impl TwinDeclutterConfig {
     /// Sets the degenerate bounding-box diagonal threshold `degenerate_diag_eps`.
     pub fn with_degenerate_diag_eps(mut self, degenerate_diag_eps: f64) -> Self {
         self.degenerate_diag_eps = degenerate_diag_eps;
+        self
+    }
+
+    /// Sets the explicit clearance query index strategy `clearance_index`.
+    pub fn with_clearance_index(mut self, clearance_index: ClearanceIndexKind) -> Self {
+        self.clearance_index = clearance_index;
         self
     }
 
@@ -170,6 +199,20 @@ impl TwinDeclutterConfig {
         self.degenerate_diag_eps = degenerate_diag_eps;
         if let Err(err) = self.validate() {
             self.degenerate_diag_eps = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `clearance_index`, rolling back on error.
+    pub fn set_clearance_index(
+        &mut self,
+        clearance_index: ClearanceIndexKind,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.clearance_index;
+        self.clearance_index = clearance_index;
+        if let Err(err) = self.validate() {
+            self.clearance_index = prev;
             return Err(err);
         }
         Ok(self)

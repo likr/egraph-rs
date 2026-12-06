@@ -1,13 +1,12 @@
 //! Validation and checked setters for [`DogVaradhanConfig`].
 
 use egraph_core::{CoreError, CoreResult};
-use egraph_linalg::SpectrumEstimateConfig;
 
 use super::dog::DogVaradhanConfig;
 
 impl DogVaradhanConfig {
     /// Validates and sets `t1`, rolling back on error.
-    pub fn set_t1(&mut self, t1: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_t1(&mut self, t1: f64) -> CoreResult<&mut Self> {
         let prev = self.t1;
         self.t1 = t1;
         if let Err(err) = self.validate() {
@@ -18,7 +17,7 @@ impl DogVaradhanConfig {
     }
 
     /// Validates and sets `t2`, rolling back on error.
-    pub fn set_t2(&mut self, t2: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_t2(&mut self, t2: f64) -> CoreResult<&mut Self> {
         let prev = self.t2;
         self.t2 = t2;
         if let Err(err) = self.validate() {
@@ -29,7 +28,7 @@ impl DogVaradhanConfig {
     }
 
     /// Validates and sets `alpha`, rolling back on error.
-    pub fn set_alpha(&mut self, alpha: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_alpha(&mut self, alpha: f64) -> CoreResult<&mut Self> {
         let prev = self.alpha;
         self.alpha = alpha;
         if let Err(err) = self.validate() {
@@ -40,7 +39,7 @@ impl DogVaradhanConfig {
     }
 
     /// Validates and sets `beta_floor`, rolling back on error.
-    pub fn set_beta_floor(&mut self, beta_floor: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_beta_floor(&mut self, beta_floor: f64) -> CoreResult<&mut Self> {
         let prev = self.beta_floor;
         self.beta_floor = beta_floor;
         if let Err(err) = self.validate() {
@@ -51,11 +50,22 @@ impl DogVaradhanConfig {
     }
 
     /// Validates and sets `degree`, rolling back on error.
-    pub fn set_degree(&mut self, degree: Option<usize>) -> CoreResult<&mut Self> {
+    pub fn set_degree(&mut self, degree: usize) -> CoreResult<&mut Self> {
         let prev = self.degree;
         self.degree = degree;
         if let Err(err) = self.validate() {
             self.degree = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `coarse_degree`, rolling back on error.
+    pub fn set_coarse_degree(&mut self, coarse_degree: usize) -> CoreResult<&mut Self> {
+        let prev = self.coarse_degree;
+        self.coarse_degree = coarse_degree;
+        if let Err(err) = self.validate() {
+            self.coarse_degree = prev;
             return Err(err);
         }
         Ok(self)
@@ -171,51 +181,45 @@ impl DogVaradhanConfig {
         Ok(self)
     }
 
-    /// Validates and sets `spectrum_config`, rolling back on error.
-    pub fn set_spectrum_config(
-        &mut self,
-        spectrum_config: SpectrumEstimateConfig,
-    ) -> CoreResult<&mut Self> {
-        let prev = self.spectrum_config.clone();
-        self.spectrum_config = spectrum_config;
-        if let Err(err) = self.validate() {
-            self.spectrum_config = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
     /// Validates all regularized DoG Varadhan configuration parameters.
     pub fn validate(&self) -> CoreResult<()> {
-        if let Some(t1) = self.t1 {
-            if !t1.is_finite() {
-                return Err(CoreError::non_finite("DogVaradhanConfig::t1"));
-            }
-            if t1 <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "t1 must be > 0, got {t1}"
-                )));
-            }
+        if !self.t1.is_finite() {
+            return Err(CoreError::non_finite("DogVaradhanConfig::t1"));
         }
-        if let Some(t2) = self.t2 {
-            if !t2.is_finite() {
-                return Err(CoreError::non_finite("DogVaradhanConfig::t2"));
-            }
-            if t2 <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "t2 must be > 0, got {t2}"
-                )));
-            }
+        if self.t1 <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "t1 must be > 0, got {}",
+                self.t1
+            )));
         }
-        if let Some(alpha) = self.alpha {
-            if !alpha.is_finite() {
-                return Err(CoreError::non_finite("DogVaradhanConfig::alpha"));
-            }
-            if alpha < 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "alpha must be >= 0, got {alpha}"
-                )));
-            }
+        if !self.t2.is_finite() {
+            return Err(CoreError::non_finite("DogVaradhanConfig::t2"));
+        }
+        if self.t2 <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "t2 must be > 0, got {}",
+                self.t2
+            )));
+        }
+        if !self.alpha.is_finite() {
+            return Err(CoreError::non_finite("DogVaradhanConfig::alpha"));
+        }
+        if self.alpha < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "alpha must be >= 0, got {}",
+                self.alpha
+            )));
+        }
+        if !self.beta_floor.is_finite() || !(0.0..1.0).contains(&self.beta_floor) {
+            return Err(CoreError::invalid_input(
+                "beta_floor must be finite and in [0.0, 1.0)",
+            ));
+        }
+        if self.degree == 0 {
+            return Err(CoreError::invalid_input("degree must be >= 1"));
+        }
+        if self.coarse_degree == 0 {
+            return Err(CoreError::invalid_input("coarse_degree must be >= 1"));
         }
         if !self.t_coarse.is_finite() {
             return Err(CoreError::non_finite("DogVaradhanConfig::t_coarse"));
@@ -261,19 +265,6 @@ impl DogVaradhanConfig {
         if !self.eps_psd.is_finite() || self.eps_psd < 0.0 {
             return Err(CoreError::invalid_input("eps_psd must be finite and >= 0"));
         }
-        if let Some(bf) = self.beta_floor
-            && (!bf.is_finite() || !(0.0..1.0).contains(&bf))
-        {
-            return Err(CoreError::invalid_input(
-                "beta_floor must be finite and in [0.0, 1.0)",
-            ));
-        }
-        if let Some(deg) = self.degree
-            && deg == 0
-        {
-            return Err(CoreError::invalid_input("degree must be >= 1"));
-        }
-        self.spectrum_config.validate()?;
         Ok(())
     }
 }

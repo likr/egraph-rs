@@ -6,6 +6,7 @@
 mod degree_constrained;
 mod degree_euclidean;
 mod degree_metric;
+mod degree_sampled;
 mod degree_sectors;
 mod degree_shape;
 mod euclidean_pruning;
@@ -37,6 +38,12 @@ pub use degree_constrained::{
     degree_constrained_relative_neighborhood_preservation_with_index,
     degree_constrained_relative_neighborhood_preservation_with_index_and_sectors,
     degree_constrained_relative_neighborhood_preservation_with_sectors,
+};
+pub use degree_sampled::{
+    sampled_degree_relative_neighborhood_preservation,
+    sampled_degree_relative_neighborhood_preservation_with_index,
+    sampled_degree_relative_neighborhood_preservation_with_index_and_sectors,
+    sampled_degree_relative_neighborhood_preservation_with_sectors,
 };
 pub use degree_shape::{
     degree_gabriel_graph_edges, degree_gabriel_graph_edges_with_index,

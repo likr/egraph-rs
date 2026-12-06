@@ -52,16 +52,10 @@ impl TsNetConfig {
         &self.stages
     }
 
-    /// Returns the explicit base learning rate override, if set.
+    /// Returns the explicit base learning rate.
     #[inline]
-    pub fn learning_rate(&self) -> Option<f64> {
+    pub fn learning_rate(&self) -> f64 {
         self.learning_rate
-    }
-
-    /// Returns the automatic learning-rate divisor applied to `N`.
-    #[inline]
-    pub fn learning_rate_divisor(&self) -> f64 {
-        self.learning_rate_divisor
     }
 
     /// Returns whether per-vertex Jacobi preconditioning is enabled.
@@ -88,10 +82,28 @@ impl TsNetConfig {
         self.repulsion_kernel
     }
 
+    /// Returns the explicit C2 entropy repulsion kernel.
+    #[inline]
+    pub fn entropy_kernel(&self) -> EntropyKernel {
+        self.entropy_kernel
+    }
+
     /// Returns the cosine learning-rate decay floor factor.
     #[inline]
     pub fn final_lr_floor(&self) -> f64 {
         self.final_lr_floor
+    }
+
+    /// Returns whether Stage-0 exaggeration smoothly cosine-anneals to `1.0`.
+    #[inline]
+    pub fn continuous_exag_cosine(&self) -> bool {
+        self.continuous_exag_cosine
+    }
+
+    /// Returns whether 1-hop tether weights linearly decay to `0.0` across the final stage.
+    #[inline]
+    pub fn stage3_decay_tether_to_zero(&self) -> bool {
+        self.stage3_decay_tether_to_zero
     }
 
     /// Returns the iteration interval between dynamic metric-anchor scale updates.
@@ -122,18 +134,6 @@ impl TsNetConfig {
     #[inline]
     pub fn adaptive_gains(&self) -> bool {
         self.adaptive_gains
-    }
-
-    /// Returns the optional C2 entropy repulsion kernel override.
-    #[inline]
-    pub fn entropy_kernel(&self) -> Option<EntropyKernel> {
-        self.entropy_kernel
-    }
-
-    /// Returns the relative tolerance for kernel forward-FFT caching.
-    #[inline]
-    pub fn kernel_cache_tolerance(&self) -> f64 {
-        self.kernel_cache_tolerance
     }
 
     /// Returns the optional coarse-stage 2-hop cap per vertex.
@@ -196,15 +196,9 @@ impl TsNetConfig {
         self
     }
 
-    /// Sets an explicit base learning rate (`None` enables automatic $O(N)$ scaling).
-    pub fn with_learning_rate(mut self, learning_rate: Option<f64>) -> Self {
+    /// Sets the explicit base learning rate (`> 0.0`).
+    pub fn with_learning_rate(mut self, learning_rate: f64) -> Self {
         self.learning_rate = learning_rate;
-        self
-    }
-
-    /// Sets the automatic learning-rate divisor applied to $N$.
-    pub fn with_learning_rate_divisor(mut self, learning_rate_divisor: f64) -> Self {
-        self.learning_rate_divisor = learning_rate_divisor;
         self
     }
 
@@ -232,9 +226,27 @@ impl TsNetConfig {
         self
     }
 
+    /// Sets the explicit C2 entropy repulsion kernel.
+    pub fn with_entropy_kernel(mut self, entropy_kernel: EntropyKernel) -> Self {
+        self.entropy_kernel = entropy_kernel;
+        self
+    }
+
     /// Sets the cosine learning-rate decay floor factor in `(0.0, 1.0]` for the final non-zero stage.
     pub fn with_final_lr_floor(mut self, final_lr_floor: f64) -> Self {
         self.final_lr_floor = final_lr_floor;
+        self
+    }
+
+    /// Enables or disables smooth cosine annealing of Stage-0 exaggeration down to `1.0`.
+    pub fn with_continuous_exag_cosine(mut self, continuous_exag_cosine: bool) -> Self {
+        self.continuous_exag_cosine = continuous_exag_cosine;
+        self
+    }
+
+    /// Enables or disables linear decay of 1-hop tether weights to `0.0` in the final stage.
+    pub fn with_stage3_decay_tether_to_zero(mut self, stage3_decay_tether_to_zero: bool) -> Self {
+        self.stage3_decay_tether_to_zero = stage3_decay_tether_to_zero;
         self
     }
 
@@ -265,19 +277,6 @@ impl TsNetConfig {
     /// Enables or disables Jacobs (1988) per-coordinate adaptive learning-rate gains.
     pub fn with_adaptive_gains(mut self, adaptive_gains: bool) -> Self {
         self.adaptive_gains = adaptive_gains;
-        self
-    }
-
-    /// Sets the optional C2 entropy repulsion kernel override (`None` uses backend default).
-    pub fn with_entropy_kernel(mut self, entropy_kernel: Option<EntropyKernel>) -> Self {
-        self.entropy_kernel = entropy_kernel;
-        self
-    }
-
-    /// Sets the relative tolerance on FFT grid geometry for kernel forward-FFT caching
-    /// (`0.0` disables kernel FFT caching).
-    pub fn with_kernel_cache_tolerance(mut self, kernel_cache_tolerance: f64) -> Self {
-        self.kernel_cache_tolerance = kernel_cache_tolerance;
         self
     }
 

@@ -1,3 +1,5 @@
+use super::config::TwoHopRefinerStrategy;
+
 /// Per-round diagnostic counters emitted by [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -42,8 +44,8 @@ pub struct SpatialRefinerStats {
     pub d_floor: f64,
     /// Ratio of final coordinate standard deviation to initial coordinate standard deviation.
     pub scale_ratio: f64,
-    /// `true` when high-degree hub fallback avoided materializing the full 2-hop CSR graph.
-    pub used_hub_fallback: bool,
+    /// Explicit 2-hop strategy configured on the refiner.
+    pub two_hop_strategy: TwoHopRefinerStrategy,
     /// Whether Tier 3 FPs were configured as one-sided hinges.
     pub hinge_fp: bool,
     /// Per-round diagnostic records in execution order.

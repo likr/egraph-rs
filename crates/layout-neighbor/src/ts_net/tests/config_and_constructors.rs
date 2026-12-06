@@ -4,13 +4,11 @@ use egraph_neighborhood::{
     compute_knn_probabilities, compute_nodewise_2hop_perplexities,
     graph_12hop_row_normalized_probabilities_with_options,
 };
-use egraph_spatial_fft::{IbFftConfig, InterpolationOrder};
+use egraph_spatial_fft::{IbFftConfig, IbFftGridPolicy, InterpolationOrder};
 
-use crate::backends::{
-    Auto2d, Auto3d, BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d,
-};
+use crate::backends::{BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d};
 
-use super::super::{TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage};
+use super::super::{TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage, tsnet_linear_lr};
 use super::{make_grid_graph, make_stages, seeded_layout};
 
 #[test]
@@ -33,18 +31,12 @@ fn test_tsnet_config_pure_2hop_defaults_and_backend_validation() {
     assert_eq!(cfg.stages()[2].iterations, 500);
     assert_eq!(cfg.stages()[2].lambda_c, 0.0);
     assert_eq!(cfg.stages()[2].lambda_r, 0.0);
-    assert_eq!(cfg.learning_rate, None);
-    assert_eq!(cfg.learning_rate_divisor, 3.0);
+    assert_eq!(cfg.learning_rate, 200.0);
     assert!(cfg.jacobi_precondition);
-    assert_eq!(cfg.resolve_learning_rate(16), 10.0);
-    assert_eq!(cfg.resolve_learning_rate(600), 200.0);
-    assert!((cfg.resolve_learning_rate(3000) - 1000.0).abs() < 1e-12);
-    assert_eq!(
-        cfg.clone()
-            .with_learning_rate(Some(42.0))
-            .resolve_learning_rate(3000),
-        42.0
-    );
+    assert_eq!(tsnet_linear_lr(16, 3.0, 10.0), 10.0);
+    assert_eq!(tsnet_linear_lr(600, 3.0, 10.0), 200.0);
+    assert!((tsnet_linear_lr(3000, 3.0, 10.0) - 1000.0).abs() < 1e-12);
+    assert_eq!(cfg.clone().with_learning_rate(42.0).learning_rate(), 42.0);
     assert_eq!(cfg.momentum, 0.8);
     assert_eq!(cfg.epsilon_r, 0.05);
     assert_eq!(cfg.seed, 42);
@@ -65,11 +57,8 @@ fn test_tsnet_config_pure_2hop_defaults_and_backend_validation() {
             .with_stages(vec![TsNetStage::new().with_lambda_c(-0.1)]),
         cfg.clone()
             .with_stages(vec![TsNetStage::new().with_lambda_r(f64::INFINITY)]),
-        cfg.clone().with_learning_rate(Some(0.0)),
-        cfg.clone().with_learning_rate(Some(f64::NAN)),
-        cfg.clone().with_learning_rate_divisor(0.0),
-        cfg.clone().with_learning_rate_divisor(-2.0),
-        cfg.clone().with_learning_rate_divisor(f64::NAN),
+        cfg.clone().with_learning_rate(0.0),
+        cfg.clone().with_learning_rate(f64::NAN),
         cfg.clone().with_momentum(1.0),
         cfg.clone().with_momentum(-0.1),
         cfg.with_epsilon_r(0.0),
@@ -88,29 +77,25 @@ fn test_tsnet_config_pure_2hop_defaults_and_backend_validation() {
 
     let fit = FitFft::new();
     assert_eq!(fit.interpolation_order(), InterpolationOrder::Cubic);
-    assert_eq!(fit.intervals(), 25);
-    assert_eq!(fit.min_grid_dim(), 64);
-    assert_eq!(fit.max_grid_dim(), 512);
+    assert_eq!(
+        fit.grid_policy(),
+        IbFftGridPolicy::SpanScaled {
+            intervals: 25,
+            min_grid_dim: 64,
+            max_grid_dim: 512,
+        }
+    );
     assert!(
-        fit.with_ibfft(IbFftConfig::default().with_intervals(0))
+        fit.with_ibfft(IbFftConfig::default().with_span_scaled_grid(0, 64, 512))
             .validate()
             .is_err()
     );
 
-    let lin =
+    // LinearFft fails fast if configured with Cubic order (no silent coercion).
+    let bad_lin =
         LinearFft::new().with_ibfft(IbFftConfig::default().with_order(InterpolationOrder::Cubic));
-    assert_eq!(lin.ibfft().order, InterpolationOrder::Bilinear);
-    lin.validate().unwrap();
-
-    let a2 = Auto2d::new().with_exact_threshold(128);
-    assert_eq!(a2.exact_threshold(), 128);
-    a2.validate().unwrap();
-
-    let a3 = Auto3d::new().with_exact_threshold(64).with_theta(0.4);
-    assert_eq!(a3.exact_threshold(), 64);
-    assert_eq!(a3.theta(), 0.4);
-    a3.validate().unwrap();
-    assert!(Auto3d::new().with_theta(-0.1).validate().is_err());
+    assert!(bad_lin.validate().is_err());
+    LinearFft::new().validate().unwrap();
 }
 
 #[test]
@@ -284,7 +269,7 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
         TsNetSolver::<Layout3d<f64>, TsNetBackend3d>::new_with_backend(
             &g2,
             TsNetConfig::pure_2hop(),
-            TsNetBackend3d::Auto(Auto3d::new().with_theta(f64::NAN)),
+            TsNetBackend3d::BarnesHut(BarnesHut::new(f64::NAN)),
         ),
         Err(CoreError::InvalidInput(_))
     ));
@@ -304,8 +289,9 @@ fn test_edge_cases_empty_singleton_two_node_coincident_and_errors() {
 fn test_from_graph_row_normalized_uncapped_capped_and_bit_exact() {
     let grid = make_grid_graph(4, 4);
     let n = grid.num_nodes();
-    let cfg = TsNetConfig::pure_2hop()
+    let cfg = TsNetConfig::pure_2hop_for_nodes(n)
         .with_stages(make_stages(8, 8, 8, 0.0))
+        .with_node_scaled_lrs(n, 3.0)
         .with_seed(91);
 
     for max_2hop in [None, Some(4usize)] {

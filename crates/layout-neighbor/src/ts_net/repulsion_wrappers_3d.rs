@@ -4,7 +4,6 @@ use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 use crate::backends::{BarnesHut, Exact, TsNetBackend3d};
 
 use super::repulsion::TsNetRepulsion;
-use super::repulsion_auto::Auto3dState;
 use super::repulsion_barnes_hut::BarnesHut3dState;
 use super::repulsion_impls::ExactTsNetState;
 
@@ -12,7 +11,6 @@ use super::repulsion_impls::ExactTsNetState;
 enum Backend3dStateInner<S: Scalar> {
     Exact(ExactTsNetState),
     BarnesHut(Box<BarnesHut3dState<S>>),
-    Auto(Auto3dState<S>),
 }
 
 /// Workspace state for [`TsNetBackend3d`] repulsion in [`TsNetSolver`](super::TsNetSolver).
@@ -55,12 +53,6 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
                     init_entropy,
                 )?))
             }
-            Self::Auto(b) => Backend3dStateInner::Auto(b.init_state(
-                num_nodes,
-                epsilon_r,
-                any_entropy,
-                init_entropy,
-            )?),
         }))
     }
 
@@ -70,15 +62,10 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
     }
 
     #[inline]
-    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-        EntropyKernel::InverseDistanceLinear
-    }
-
-    #[inline]
     fn supports_repulsion_kernel(&self, kernel: FieldRepulsionKernel) -> bool {
         match self {
             Self::Exact(_) => true,
-            Self::BarnesHut(_) | Self::Auto(_) => matches!(kernel, FieldRepulsionKernel::Cauchy),
+            Self::BarnesHut(_) => matches!(kernel, FieldRepulsionKernel::Cauchy),
         }
     }
 
@@ -100,7 +87,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
             state,
             layout,
             FieldRepulsionKernel::Cauchy,
-            EntropyKernel::InverseDistanceLinear,
+            EntropyKernel::InverseSquaredSoftened,
             epsilon_r,
             compute_entropy,
             rep_forces,
@@ -122,7 +109,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
             state,
             layout,
             kernel,
-            EntropyKernel::InverseDistanceLinear,
+            EntropyKernel::InverseSquaredSoftened,
             epsilon_r,
             compute_entropy,
             rep_forces,
@@ -163,16 +150,6 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
                     rep_forces,
                     ent_forces,
                 ),
-            (Self::Auto(b), Backend3dStateInner::Auto(st)) => b.compute_repulsion_with_kernels(
-                st,
-                layout,
-                kernel,
-                entropy_kernel,
-                epsilon_r,
-                compute_entropy,
-                rep_forces,
-                ent_forces,
-            ),
             _ => Err(CoreError::numerical_breakdown(
                 "TsNetBackend3d variant mismatch",
             )),

@@ -152,11 +152,6 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
     }
 
     #[inline]
-    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-        EntropyKernel::InverseDistanceLinear
-    }
-
-    #[inline]
     fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
         true
     }
@@ -363,11 +358,6 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
     #[inline]
     fn has_builtin_step_kernels(&self) -> bool {
         true
-    }
-
-    #[inline]
-    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-        EntropyKernel::InverseDistanceLinear
     }
 
     #[inline]

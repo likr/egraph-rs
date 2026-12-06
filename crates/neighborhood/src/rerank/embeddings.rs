@@ -3,6 +3,32 @@
 use egraph_core::{CoreError, CoreResult, Graph, Scalar};
 use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 
+/// Pure application-side helper computing heat-diffusion time $t = -\ln(p) / \lambda_k$
+/// for attenuation factor $p \in (0, 1)$ and cutoff eigenvalue $\lambda_k > 0$.
+pub fn estimate_diffusion_time(p: f64, lambda_k: f64) -> CoreResult<f64> {
+    if !p.is_finite() {
+        return Err(CoreError::non_finite("estimate_diffusion_time::p"));
+    }
+    if !(0.0 < p && p < 1.0) {
+        return Err(CoreError::invalid_input(format!(
+            "diffusion parameter p must satisfy 0 < p < 1, got {p}"
+        )));
+    }
+    if !lambda_k.is_finite() {
+        return Err(CoreError::non_finite("estimate_diffusion_time::lambda_k"));
+    }
+    if lambda_k <= 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "cutoff eigenvalue lambda_k must be > 0, got {lambda_k}"
+        )));
+    }
+    let t = -p.ln() / lambda_k;
+    if !t.is_finite() {
+        return Err(CoreError::non_finite("estimate_diffusion_time::t"));
+    }
+    Ok(t)
+}
+
 /// Computes effective-resistance spectral embedding $X_{\mathrm{res}} = D^{-1/2} U \Lambda^{-1/2}$
 /// from the smallest nontrivial eigenpairs of $L_{\mathrm{sym}}$, filtering eigenvalues
 /// $\lambda \le \mathrm{eig\_eps}$.
@@ -66,60 +92,39 @@ pub fn compute_resistance_embedding<W: Scalar>(
 }
 
 /// Computes heat-diffusion spectral embedding $X_{\mathrm{diff}} = D^{-1/2} U \exp(-0.5 t \Lambda)$
-/// from the smallest nontrivial eigenpairs of $L_{\mathrm{sym}}$.
+/// from the smallest nontrivial eigenpairs of $L_{\mathrm{sym}}$ using an explicit diffusion time
+/// $t \ge 0$.
 ///
-/// When `t` is `None`, automatically sets $t = -\ln(p) / \lambda_k$ (falling back to $-\ln(p)$
-/// when $\lambda_k \le 10^{-12}$). Returns `(coords_row_major, lambdas, t_used)`.
+/// Callers that want eigenvalue-scaled diffusion times may call [`estimate_diffusion_time`]
+/// explicitly. Returns `(coords_row_major, lambdas)`.
 pub fn compute_diffusion_embedding<W: Scalar>(
     graph: &Graph<W>,
     dim: usize,
-    p: f64,
-    t: Option<f64>,
+    t: f64,
     tol: f64,
     max_iters: usize,
     seed: u64,
-) -> CoreResult<(Vec<f64>, Vec<f64>, f64)> {
+) -> CoreResult<(Vec<f64>, Vec<f64>)> {
     if dim == 0 {
         return Err(CoreError::invalid_input("dim must be >= 1"));
     }
-    if !p.is_finite() {
-        return Err(CoreError::non_finite("compute_diffusion_embedding::p"));
+    if !t.is_finite() {
+        return Err(CoreError::non_finite("compute_diffusion_embedding::t"));
     }
-    if !(0.0 < p && p < 1.0) {
+    if t < 0.0 {
         return Err(CoreError::invalid_input(format!(
-            "diffusion parameter p must satisfy 0 < p < 1, got {p}"
+            "diffusion time t must be >= 0, got {t}"
         )));
-    }
-    if let Some(t_val) = t {
-        if !t_val.is_finite() {
-            return Err(CoreError::non_finite("compute_diffusion_embedding::t"));
-        }
-        if t_val < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "diffusion time t must be >= 0, got {t_val}"
-            )));
-        }
     }
 
     let n = graph.num_nodes();
     if n <= 1 {
-        let t_used = t.unwrap_or_else(|| -p.ln());
-        return Ok((Vec::new(), Vec::new(), t_used));
+        return Ok((Vec::new(), Vec::new()));
     }
 
     let eig = smallest_sym_laplacian_eigenpairs(graph, dim, tol, max_iters, seed)?;
     let lambdas: Vec<f64> = eig.lambdas.iter().map(|&lam| lam.max(0.0)).collect();
-    let t_used = match t {
-        Some(tv) => tv,
-        None => match lambdas.last() {
-            Some(&lk) if lk > 1e-12 => -p.ln() / lk,
-            _ => -p.ln(),
-        },
-    };
-    let weights: Vec<f64> = lambdas
-        .iter()
-        .map(|&lam| (-0.5 * t_used * lam).exp())
-        .collect();
+    let weights: Vec<f64> = lambdas.iter().map(|&lam| (-0.5 * t * lam).exp()).collect();
 
     let k_modes = eig.num_modes;
     let mut coords = vec![0.0_f64; n * k_modes];
@@ -130,5 +135,5 @@ pub fn compute_diffusion_embedding<W: Scalar>(
             out_row[m] = d_inv * eig.vectors[i * k_modes + m] * weights[m];
         }
     }
-    Ok((coords, lambdas, t_used))
+    Ok((coords, lambdas))
 }

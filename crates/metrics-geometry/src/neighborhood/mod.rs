@@ -1,6 +1,7 @@
 //! 1-hop and 2-hop neighborhood preservation metrics across arbitrary [`MetricSpace`] layouts,
 //! accelerated by [`NearestNeighborIndex`] for Euclidean spaces.
 
+mod macro_np1;
 mod sampled;
 #[cfg(test)]
 mod tests;
@@ -13,6 +14,12 @@ use egraph_spatial_trees::{KdQueryScratch, NearestNeighborIndex};
 use crate::build_undirected_adjacency;
 use crate::spatial_index::{try_build_spatial_index, validate_graph_layout, validate_index_layout};
 
+pub use macro_np1::{
+    neighborhood_preservation_1hop_macro, neighborhood_preservation_1hop_macro_with_index,
+    sampled_neighborhood_preservation_1hop_macro,
+    sampled_neighborhood_preservation_1hop_macro_with_index,
+};
+pub(crate) use sampled::sample_distinct_vertices;
 pub use sampled::{
     sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_1hop_with_index,
     sampled_neighborhood_preservation_2hop, sampled_neighborhood_preservation_2hop_with_index,

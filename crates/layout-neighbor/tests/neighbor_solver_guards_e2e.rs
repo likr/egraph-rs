@@ -144,7 +144,7 @@ fn ib_umap_invalid_config_and_backend_params_fail_fast() {
         IbUmapSolver::<Layout2d<f64>, IbFft>::new_with_backend(
             &g,
             cfg,
-            IbFft::new().with_intervals(0),
+            IbFft::new().with_span_scaled_grid(0, 64, 512),
         ),
         Err(CoreError::InvalidInput(_))
     ));

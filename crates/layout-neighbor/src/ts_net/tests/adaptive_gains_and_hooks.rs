@@ -9,7 +9,7 @@ use crate::backends::Exact;
 use super::super::{
     DefaultTsNetBackend, TsNetAttractionGraph, TsNetAttractionParams, TsNetConfig,
     TsNetForceLayout, TsNetRepulsion, TsNetRepulsion2dView, TsNetSolver, TsNetStage,
-    TsNetUpdateParams,
+    TsNetUpdateParams, l_tsnet_knn_params,
 };
 use super::{make_grid_graph, seeded_layout};
 
@@ -25,6 +25,10 @@ impl CustomRiemannian2d {
             coords.push(scale * a.sin());
         }
         Self(coords, n)
+    }
+
+    pub(super) fn coords(&self) -> &[f64] {
+        &self.0
     }
 }
 
@@ -228,29 +232,30 @@ fn test_adaptive_gains_all_five_spaces_and_soa_custom_hooks() {
             .with_momentum(Some(0.8)),
     ]);
 
+    let (k, perp) = l_tsnet_knn_params(n).unwrap();
     let mut l2 = seeded_layout::<f64>(n, 0.5, 31);
-    TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&grid, cfg.clone())
+    TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&grid, k, perp, cfg.clone())
         .unwrap()
         .run(&mut l2)
         .unwrap();
     let mut l3 = Layout3d::<f64>::init(n, 31, 0.5).unwrap();
-    TsNetSolver::<Layout3d<f64>, Exact>::l_tsnet(&grid, cfg.clone())
+    TsNetSolver::<Layout3d<f64>, Exact>::l_tsnet(&grid, k, perp, cfg.clone())
         .unwrap()
         .run(&mut l3)
         .unwrap();
     let mut lnd = LayoutNd::<f64>::init(n, 3, 31, 0.5).unwrap();
-    TsNetSolver::<LayoutNd<f64>, Exact>::l_tsnet(&grid, cfg.clone())
+    TsNetSolver::<LayoutNd<f64>, Exact>::l_tsnet(&grid, k, perp, cfg.clone())
         .unwrap()
         .run(&mut lnd)
         .unwrap();
     let mut lm =
         ManifoldLayout2d::<f64>::init(ManifoldKind::HyperbolicPoincare, n, 31, 0.3).unwrap();
-    TsNetSolver::<ManifoldLayout2d<f64>, Exact>::l_tsnet(&grid, cfg.clone())
+    TsNetSolver::<ManifoldLayout2d<f64>, Exact>::l_tsnet(&grid, k, perp, cfg.clone())
         .unwrap()
         .run(&mut lm)
         .unwrap();
     let mut lr = CustomRiemannian2d::new(n, 0.5);
-    TsNetSolver::<CustomRiemannian2d, Exact>::l_tsnet(&grid, cfg.clone())
+    TsNetSolver::<CustomRiemannian2d, Exact>::l_tsnet(&grid, k, perp, cfg.clone())
         .unwrap()
         .run(&mut lr)
         .unwrap();
@@ -259,8 +264,14 @@ fn test_adaptive_gains_all_five_spaces_and_soa_custom_hooks() {
     assert!(lr.validate_finite().is_ok());
 
     // Legacy custom backend without try_apply_update_with_gains fails fast on adaptive_gains=true.
-    let mut s_legacy =
-        TsNetSolver::<Layout2d<f64>, LegacyOnlyCustomBackend>::l_tsnet(&grid, cfg.clone()).unwrap();
+    let mut s_legacy = TsNetSolver::<Layout2d<f64>, LegacyOnlyCustomBackend>::l_tsnet(
+        &grid,
+        k,
+        perp,
+        cfg.clone()
+            .with_entropy_kernel(EntropyKernel::InverseDistanceLinear),
+    )
+    .unwrap();
     let mut l_leg = seeded_layout::<f64>(n, 0.5, 31);
     assert!(matches!(
         s_legacy.step(&mut l_leg),

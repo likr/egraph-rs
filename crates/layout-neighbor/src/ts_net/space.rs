@@ -2,9 +2,9 @@ use egraph_core::{
     CoreResult, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldLayout2d, RiemannianLayout,
     Scalar, SolverStatus,
 };
-use egraph_neighborhood::RowNormalized12HopAffinities;
+use egraph_neighborhood::{Hop2Budget, RowNormalized12HopAffinities};
 
-use crate::backends::{Auto2d, Auto3d, Exact};
+use crate::backends::{BarnesHut, Exact, LinearFft};
 
 use super::config::{TsNetConfig, TsNetStage};
 use super::dim3::{TsNet3dWorkspace, step_3d, validate_3d};
@@ -45,7 +45,7 @@ pub(super) enum TsNetAffinityBacking {
         indices: Vec<u32>,
         p_vals: Vec<f64>,
     },
-    Factorized12Hop(RowNormalized12HopAffinities),
+    Factorized12Hop(Box<RowNormalized12HopAffinities>),
 }
 
 /// Space-independent core state shared across all [`TsNetSolver`](super::TsNetSolver) targets.
@@ -67,6 +67,11 @@ pub struct TsNetCore {
     pub(super) stage_entered: bool,
     pub(super) prev_stage_lr: f64,
     pub(super) active_stage_lr: f64,
+    pub(super) active_w2: f64,
+    pub(super) active_hop2_budget: Hop2Budget,
+    pub(super) active_use_coarse: bool,
+    pub(super) active_row_scale_1hop: Vec<f64>,
+    pub(super) active_row_scale_2hop: Vec<f64>,
 }
 
 impl TsNetCore {
@@ -102,6 +107,39 @@ impl TsNetCore {
     #[inline]
     pub(super) fn effective_step_lr(&self, stage: &TsNetStage) -> f64 {
         self.effective_step_lr_with_base(stage, self.active_stage_lr)
+    }
+
+    /// Returns the active exaggeration multiplier for the current iteration (cosine-annealed down
+    /// to `1.0` across Stage 0 when `continuous_exag_cosine` is enabled).
+    #[inline]
+    pub(super) fn effective_exaggeration(&self, stage: &TsNetStage) -> f64 {
+        if self.config.continuous_exag_cosine
+            && self.stage_idx == 0
+            && stage.iterations > 1
+            && stage.exaggeration > 1.0
+        {
+            let t = (self.stage_iter as f64) / ((stage.iterations - 1) as f64);
+            1.0 + 0.5 * (stage.exaggeration - 1.0) * (1.0 + (std::f64::consts::PI * t).cos())
+        } else {
+            stage.exaggeration
+        }
+    }
+
+    /// Returns the active `(coercive_1hop, spring_1hop)` weights for the current iteration
+    /// (linearly decayed to `0.0` across the final non-zero stage when
+    /// `stage3_decay_tether_to_zero` is enabled).
+    #[inline]
+    pub(super) fn effective_tether_weights(&self, stage: &TsNetStage) -> (f64, f64) {
+        if self.config.stage3_decay_tether_to_zero
+            && self.stage_idx == self.last_nonzero_stage
+            && stage.iterations > 1
+        {
+            let t = (self.stage_iter as f64) / ((stage.iterations - 1) as f64);
+            let scale = (1.0 - t).max(0.0);
+            (stage.coercive_1hop * scale, stage.spring_1hop * scale)
+        } else {
+            (stage.coercive_1hop, stage.spring_1hop)
+        }
     }
 
     #[inline]
@@ -141,7 +179,7 @@ impl TsNetCore {
         mult
     }
 
-    pub(super) fn attraction_graph(&self, stage: &TsNetStage) -> TsNetAttractionGraph<'_> {
+    pub(super) fn attraction_graph(&self, _stage: &TsNetStage) -> TsNetAttractionGraph<'_> {
         match &self.affinity {
             TsNetAffinityBacking::WeightedCsr {
                 indptr,
@@ -153,22 +191,18 @@ impl TsNetCore {
                 p_vals,
             },
             TsNetAffinityBacking::Factorized12Hop(aff) => {
-                let (u2, v2, row_scale) = if stage.use_coarse_2hop
+                let (u2, v2) = if self.active_w2 == 0.0 {
+                    (&[][..], &[][..])
+                } else if self.active_use_coarse
                     && let Some(k) = aff.coarse_2hop_len()
                 {
-                    let (u2_s, v2_s) = if aff.w2() == 0.0 || k == 0 {
+                    if k == 0 {
                         (&[][..], &[][..])
                     } else {
                         (&aff.u2()[..k], &aff.v2()[..k])
-                    };
-                    (u2_s, v2_s, aff.coarse_row_scale())
+                    }
                 } else {
-                    let (u2_s, v2_s) = if aff.w2() == 0.0 {
-                        (&[][..], &[][..])
-                    } else {
-                        (aff.u2(), aff.v2())
-                    };
-                    (u2_s, v2_s, aff.row_scale())
+                    (aff.u2(), aff.v2())
                 };
                 TsNetAttractionGraph::UndirectedFactorized12Hop {
                     num_nodes: aff.num_nodes(),
@@ -176,8 +210,9 @@ impl TsNetCore {
                     v1: aff.v1(),
                     u2,
                     v2,
-                    w2: aff.w2(),
-                    row_scale,
+                    w2: self.active_w2,
+                    row_scale: &self.active_row_scale_1hop,
+                    row_scale_2hop: &self.active_row_scale_2hop,
                     deg_scale: aff.deg_scale(),
                 }
             }
@@ -185,13 +220,14 @@ impl TsNetCore {
     }
 
     pub(super) fn attraction_params(&self, stage: &TsNetStage) -> TsNetAttractionParams<'_> {
+        let (coercive_1hop, spring_1hop) = self.effective_tether_weights(stage);
         TsNetAttractionParams {
             graph: self.attraction_graph(stage),
             edge_tether: self.edge_tether.as_deref(),
-            exaggeration: stage.exaggeration,
+            exaggeration: self.effective_exaggeration(stage),
             attr_gamma: self.config.repulsion_kernel.attr_gamma(),
-            coercive_1hop: stage.coercive_1hop,
-            spring_1hop: stage.spring_1hop,
+            coercive_1hop,
+            spring_1hop,
             spring_deadzone: stage.spring_deadzone,
         }
     }
@@ -343,7 +379,7 @@ pub trait DefaultTsNetBackend: LayoutStorage {
 }
 
 impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
-    type Backend = Auto2d;
+    type Backend = LinearFft;
 
     #[inline]
     fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {
@@ -380,7 +416,7 @@ impl<S: Scalar> DefaultTsNetBackend for Layout2d<S> {
 }
 
 impl<S: Scalar> DefaultTsNetBackend for Layout3d<S> {
-    type Backend = Auto3d;
+    type Backend = BarnesHut;
 
     #[inline]
     fn init_tsnet_workspace(num_nodes: usize, any_entropy: bool) -> TsNetWorkspace {

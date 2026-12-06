@@ -1,13 +1,13 @@
-//! Integration tests for Wave 3 R1 config accessors, rollback validation, `Exact` and
-//! `BarnesHut` configurability, `Auto2d`/`Auto3d`, and solver `.config()` getters.
+//! Integration tests for config accessors, rollback validation, `Exact`, `BarnesHut`,
+//! `FitFft`, `LinearFft` configurability, and solver `.config()` getters.
 
 use egraph_core::{CoreError, Graph, Layout2d, Layout3d};
 use egraph_layout_neighbor::{
-    Auto2d, Auto3d, BarnesHut, Exact, GuMapConfig, GuMapSolver, IbUmapBackend2d, IbUmapConfig,
+    BarnesHut, Exact, FitFft, GuMapConfig, GuMapSolver, IbUmapBackend2d, IbUmapConfig,
     IbUmapSolver, LinearFft, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpSolver, TsNetBackend2d,
     TsNetBackend3d, TsNetConfig, TsNetSolver,
 };
-use egraph_spatial_fft::IbFftConfig;
+use egraph_spatial_fft::{IbFftConfig, IbFftGridPolicy, InterpolationOrder};
 
 fn make_triangle() -> Graph<f64> {
     Graph::<f64>::from_edges(3, &[(0, 1), (1, 2), (0, 2)], None, false, false).unwrap()
@@ -140,36 +140,30 @@ fn barnes_hut_backend_defaults_accessors_rollback_and_3d_init() {
 }
 
 #[test]
-fn auto2d_auto3d_setters_rollback_and_solver_config_getters() {
-    let mut a2 = Auto2d::default();
-    assert_eq!(a2.exact_threshold(), 256);
-    a2.set_exact_threshold(128).unwrap();
-    assert_eq!(a2.exact_threshold(), 128);
+fn fft_backend_validation_and_solver_config_getters() {
+    let invalid_lin =
+        LinearFft::new().with_ibfft(IbFftConfig::default().with_span_scaled_grid(0, 64, 512));
+    assert!(invalid_lin.validate().is_err());
 
-    let invalid_lin = LinearFft::new().with_ibfft(IbFftConfig::default().with_intervals(0));
-    assert!(a2.set_linear_fft(invalid_lin).is_err());
-    assert_eq!(a2.linear_fft().intervals(), 25);
+    let cubic_lin =
+        LinearFft::new().with_ibfft(IbFftConfig::default().with_order(InterpolationOrder::Cubic));
+    assert!(cubic_lin.validate().is_err());
+
+    let lin = LinearFft::new().with_fixed_grid(64, 64);
+    assert_eq!(lin.grid_policy(), IbFftGridPolicy::Fixed { nx: 64, ny: 64 });
+    lin.validate().unwrap();
+
+    let fit = FitFft::new()
+        .with_span_scaled_grid(32, 64, 512)
+        .with_kernel_cache_tolerance(0.01);
+    assert_eq!(fit.kernel_cache_tolerance(), 0.01);
+    fit.validate().unwrap();
     assert!(
-        a2.set_ibfft(IbFftConfig::default().with_intervals(0))
+        FitFft::new()
+            .with_kernel_cache_tolerance(-0.1)
+            .validate()
             .is_err()
     );
-    assert_eq!(a2.linear_fft().intervals(), 25);
-    a2.set_ibfft(IbFftConfig::default().with_intervals(32))
-        .unwrap();
-    assert_eq!(a2.linear_fft().intervals(), 32);
-
-    let mut a3 = Auto3d::default();
-    assert_eq!(a3.exact_threshold(), 256);
-    assert_eq!(a3.theta(), 0.5);
-    a3.set_exact_threshold(64).unwrap();
-    assert_eq!(a3.exact_threshold(), 64);
-    assert!(a3.set_theta(-0.5).is_err());
-    assert_eq!(a3.theta(), 0.5);
-    assert!(a3.set_barnes_hut(BarnesHut::new(f64::NAN)).is_err());
-    assert_eq!(a3.theta(), 0.5);
-    a3.set_barnes_hut(BarnesHut::new(0.3).with_quadtree_max_depth(40))
-        .unwrap();
-    assert_eq!(a3.barnes_hut().quadtree_max_depth(), 40);
 
     let g = make_triangle();
     let ts_cfg = TsNetConfig::new().with_min_lambda_sum(1e-10);

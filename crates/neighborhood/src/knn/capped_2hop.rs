@@ -16,6 +16,7 @@ mod capped_2hop_rw;
 #[path = "tests_permutation.rs"]
 mod tests_permutation;
 
+pub use capped_2hop_extract::default_hub_bridge_degree_cap;
 use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_degree_ordered;
 #[cfg(not(test))]
 use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
@@ -59,9 +60,10 @@ pub(super) fn finish_2hop_pairs(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TwoHopSamplingMode {
     /// Expands bridge neighbors in ascending `deg(w)` order (shuffling equal-degree bridge runs
-    /// when a row exceeds budget) while unconditionally suppressing super-hubs
-    /// (`deg(w) > max(64, floor(sqrt(N)))`) and traversing truncated bridges via random-start
-    /// coprime-stride indexing.
+    /// when a row exceeds budget) while suppressing bridges whose degree strictly exceeds the
+    /// caller-supplied `max_bridge_degree` (no cap when `None`; callers may pass
+    /// `Some(default_hub_bridge_degree_cap(n))` explicitly) and traversing truncated bridges via
+    /// random-start coprime-stride indexing.
     DegreeOrderedHubSuppressed,
     /// Uniform 2-step random walk with dead-end leaf filtering (`deg(w) > 1`), exact enumeration
     /// when `sum(deg(w) - 1) <= max_2hop_per_node`, and up to `4 * max_2hop_per_node` zero-bounce

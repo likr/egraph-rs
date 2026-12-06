@@ -2,7 +2,7 @@
 
 use egraph_core::CoreResult;
 
-use super::config::SpatialRefinerConfig;
+use super::config::{SpatialRefinerConfig, TwoHopRefinerStrategy};
 
 impl SpatialRefinerConfig {
     /// Returns the maximum number of outer active-set refinement iterations.
@@ -113,16 +113,10 @@ impl SpatialRefinerConfig {
         self.max_weight_ratio
     }
 
-    /// Returns the minimum 2-hop work budget threshold `exact_2hop_floor_work`.
+    /// Returns the explicit 2-hop neighborhood strategy `two_hop_strategy`.
     #[inline]
-    pub fn exact_2hop_floor_work(&self) -> u128 {
-        self.exact_2hop_floor_work
-    }
-
-    /// Returns the linear per-node 2-hop work budget multiplier `exact_2hop_linear_factor`.
-    #[inline]
-    pub fn exact_2hop_linear_factor(&self) -> u128 {
-        self.exact_2hop_linear_factor
+    pub fn two_hop_strategy(&self) -> TwoHopRefinerStrategy {
+        self.two_hop_strategy
     }
 
     /// Validates and sets `iterations`, rolling back on error.
@@ -323,29 +317,15 @@ impl SpatialRefinerConfig {
         Ok(self)
     }
 
-    /// Validates and sets `exact_2hop_floor_work`, rolling back on error.
-    pub fn set_exact_2hop_floor_work(
+    /// Validates and sets `two_hop_strategy`, rolling back on error.
+    pub fn set_two_hop_strategy(
         &mut self,
-        exact_2hop_floor_work: u128,
+        two_hop_strategy: TwoHopRefinerStrategy,
     ) -> CoreResult<&mut Self> {
-        let prev = self.exact_2hop_floor_work;
-        self.exact_2hop_floor_work = exact_2hop_floor_work;
+        let prev = self.two_hop_strategy;
+        self.two_hop_strategy = two_hop_strategy;
         if let Err(err) = self.validate() {
-            self.exact_2hop_floor_work = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and sets `exact_2hop_linear_factor`, rolling back on error.
-    pub fn set_exact_2hop_linear_factor(
-        &mut self,
-        exact_2hop_linear_factor: u128,
-    ) -> CoreResult<&mut Self> {
-        let prev = self.exact_2hop_linear_factor;
-        self.exact_2hop_linear_factor = exact_2hop_linear_factor;
-        if let Err(err) = self.validate() {
-            self.exact_2hop_linear_factor = prev;
+            self.two_hop_strategy = prev;
             return Err(err);
         }
         Ok(self)

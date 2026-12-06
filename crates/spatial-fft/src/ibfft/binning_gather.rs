@@ -76,7 +76,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, u32, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let pad_nx = spec.pad_nx;
         let is_f32 = TypeId::of::<S>() == TypeId::of::<f32>();
         match order {
@@ -155,7 +155,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, u32, f64, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let pad_nx = spec.pad_nx;
         let is_f32 = TypeId::of::<S>() == TypeId::of::<f32>();
         match order {
@@ -240,7 +240,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let pad_nx = spec.pad_nx;
         let is_f32 = TypeId::of::<S>() == TypeId::of::<f32>();
         match order {

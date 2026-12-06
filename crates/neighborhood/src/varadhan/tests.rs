@@ -21,13 +21,15 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
         .collect();
     let g = Graph::<f64>::from_edges(16, &edges, None, false, false).unwrap();
 
-    let cfg = DogVaradhanConfig::default();
+    let est = estimate_dog_varadhan_params(&g, 2.0, 48.0).unwrap();
+    let cfg = DogVaradhanConfig::from_estimate(&est);
     let (lm1, st1) = compute_regularized_dog_varadhan_landmarks(&g, &cfg).unwrap();
     let (lm2, st2) = compute_regularized_dog_varadhan_landmarks(&g, &cfg).unwrap();
     assert_eq!(lm1, lm2);
     assert_eq!(st1, st2);
     assert!(st1.used_coarse_scaffold);
-    assert!(st1.beta_eff >= 1e-4 && st1.beta_eff <= 0.5);
+    assert_eq!(st1.beta_eff, cfg.beta_floor);
+    assert!(st1.beta_recommended >= 1e-4 && st1.beta_recommended <= 0.5);
     assert!(lm1.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
     assert!(
         lm1.d_coarse()
@@ -71,27 +73,27 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
     assert!(d_disc.iter().all(|v| v.is_finite() && *v >= 0.0));
 
     let mut bad_cfg = cfg.clone();
-    bad_cfg.t1 = Some(f64::NAN);
+    bad_cfg.t1 = f64::NAN;
     assert!(compute_regularized_dog_varadhan_landmarks(&g, &bad_cfg).is_err());
 
     let mut bad_cfg2 = cfg.clone();
     bad_cfg2.t_coarse = f64::NAN;
     assert!(compute_regularized_dog_varadhan_landmarks(&g, &bad_cfg2).is_err());
 
-    // Fine DoG table and beta_auto must match identically whether coarse scaffold is enabled or disabled.
-    let cfg_fine_only = cfg.clone().with_degree(Some(25)).with_t_coarse(0.0);
-    let cfg_dual = cfg.clone().with_degree(Some(25)).with_t_coarse(48.0);
+    // Fine DoG table and beta_recommended must match identically whether coarse scaffold is enabled or disabled.
+    let cfg_fine_only = cfg.clone().with_degree(25).with_t_coarse(0.0);
+    let cfg_dual = cfg.clone().with_degree(25).with_t_coarse(48.0);
     let (lm_f, st_f) = compute_regularized_dog_varadhan_landmarks(&g, &cfg_fine_only).unwrap();
     let (lm_d, st_d) = compute_regularized_dog_varadhan_landmarks(&g, &cfg_dual).unwrap();
     assert_eq!(lm_f.landmarks(), lm_d.landmarks());
-    assert!((st_f.beta_auto - st_d.beta_auto).abs() < 1e-14);
+    assert!((st_f.beta_recommended - st_d.beta_recommended).abs() < 1e-14);
     for (&a, &b) in lm_f.d_dog().iter().zip(lm_d.d_dog().iter()) {
         assert!((a - b).abs() < 1e-13);
     }
     assert!(lm_f.d_coarse().is_none());
     assert!(lm_d.d_coarse().is_some());
 
-    // Custom matrix via anisotropic_laplacian + dynamic lambda_max + t_coarse=0.0
+    // Custom matrix via anisotropic_laplacian + explicit Lanczos estimate + t_coarse=0.0
     let aniso = egraph_linalg::anisotropic_laplacian(
         &g,
         egraph_linalg::AnisotropicLaplacianConfig::new()
@@ -102,10 +104,14 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
             .with_reweighted_degree_norm(false),
     )
     .unwrap();
+    let aniso_lmax = aniso
+        .matrix
+        .estimate_lambda_max_lanczos_with_config(&egraph_linalg::SpectrumEstimateConfig::default())
+        .unwrap();
     let (lm_from_mat, st_from_mat) = compute_regularized_dog_varadhan_landmarks_from_matrix(
         &g,
         &aniso.matrix,
-        None,
+        aniso_lmax,
         &cfg_fine_only,
     )
     .unwrap();
@@ -118,12 +124,24 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
             .all(|&v| v.is_finite() && v >= 0.0)
     );
 
-    // Combinatorial Laplacian with large lambda_max > 2.0 and dynamic estimation
+    // Combinatorial Laplacian with large lambda_max > 2.0 and explicit application-side estimation
     let l_comb = egraph_linalg::combinatorial_laplacian(&g);
-    let cfg_auto = cfg.with_degree(None).with_t_coarse(0.0);
-    let (lm_comb, st_comb) =
-        compute_regularized_dog_varadhan_landmarks_from_matrix(&g, &l_comb, None, &cfg_auto)
-            .unwrap();
+    let comb_est = estimate_dog_varadhan_params_from_matrix(
+        &g,
+        &l_comb,
+        &egraph_linalg::SpectrumEstimateConfig::default(),
+        0.0,
+    )
+    .unwrap();
+    let cfg_comb = DogVaradhanConfig::from_estimate(&comb_est);
+    let (lm_comb, st_comb) = compute_regularized_dog_varadhan_landmarks_from_matrix(
+        &g,
+        &l_comb,
+        comb_est.lambda_max,
+        &cfg_comb,
+    )
+    .unwrap();
+    assert_eq!(st_comb.degree, cfg_comb.degree);
     assert!(st_comb.degree >= 40);
     assert!(lm_comb.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
 
@@ -131,7 +149,7 @@ fn test_regularized_dog_varadhan_landmarks_alt_and_floor() {
     let edgeless = Graph::<f64>::from_edges(4, &[], None, false, false).unwrap();
     let l_zero = egraph_linalg::combinatorial_laplacian(&edgeless);
     let (lm_zero, _) =
-        compute_regularized_dog_varadhan_landmarks_from_matrix(&edgeless, &l_zero, None, &cfg_auto)
+        compute_regularized_dog_varadhan_landmarks_from_matrix(&edgeless, &l_zero, 0.0, &cfg_comb)
             .unwrap();
     assert!(lm_zero.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
 }
@@ -142,7 +160,10 @@ fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
     let edges: Vec<(u32, u32)> = (0..9).map(|i| (i, i + 1)).collect();
     let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
 
-    let cfg = RhghLandmarkConfig::new()
+    let topo_est = estimate_rhgh_topology_params(&g);
+    assert!(topo_est.gamma >= 0.5 && topo_est.gamma <= 32.0);
+    assert!(topo_est.p_exp >= 0.6 && topo_est.p_exp <= 0.9);
+    let cfg = RhghLandmarkConfig::from_topology_estimate(&topo_est)
         .with_n_landmarks(10)
         .with_num_probes(32)
         .with_min_degree(1)
@@ -195,9 +216,9 @@ fn test_pivoted_rhgh_landmarks_determinism_and_monotonicity() {
     assert!(se.all_converged);
     assert!(le.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
 
-    let bad_gamma = cfg.clone().with_gamma(Some(-1.0));
+    let bad_gamma = cfg.clone().with_gamma(-1.0);
     assert!(compute_pivoted_rhgh_landmarks(&g, &bad_gamma).is_err());
-    let bad_p = cfg.with_p_exp(Some(f64::NAN));
+    let bad_p = cfg.with_p_exp(f64::NAN);
     assert!(compute_pivoted_rhgh_landmarks(&g, &bad_p).is_err());
 }
 
@@ -259,11 +280,14 @@ fn test_dog_varadhan_landmarks_unit_weighted_csr_graph() {
     assert_eq!(st_unit, st_f64);
 
     let l_comb = egraph_linalg::combinatorial_laplacian(&g_unit);
+    let lmax = l_comb
+        .estimate_lambda_max_lanczos_with_config(&egraph_linalg::SpectrumEstimateConfig::default())
+        .unwrap();
     let (lm_mat_unit, st_mat_unit) =
-        compute_regularized_dog_varadhan_landmarks_from_matrix(&g_unit, &l_comb, None, &cfg)
+        compute_regularized_dog_varadhan_landmarks_from_matrix(&g_unit, &l_comb, lmax, &cfg)
             .unwrap();
     let (lm_mat_f64, st_mat_f64) =
-        compute_regularized_dog_varadhan_landmarks_from_matrix(&g_f64, &l_comb, None, &cfg)
+        compute_regularized_dog_varadhan_landmarks_from_matrix(&g_f64, &l_comb, lmax, &cfg)
             .unwrap();
     assert_eq!(lm_mat_unit, lm_mat_f64);
     assert_eq!(st_mat_unit, st_mat_f64);
@@ -283,17 +307,16 @@ fn test_varadhan_configs_accessors_validation_and_spectrum_config() {
     assert_eq!(dog.eps_sim().to_bits(), 1e-12_f64.to_bits());
     assert_eq!(dog.t_coarse().to_bits(), 48.0_f64.to_bits());
     assert_eq!(dog.seed(), 42);
-    assert_eq!(
-        *dog.spectrum_config(),
-        egraph_linalg::SpectrumEstimateConfig::default()
-    );
+    assert_eq!(dog.degree(), 40);
+    assert_eq!(dog.coarse_degree(), 75);
     assert!(dog.validate().is_ok());
 
-    assert!(dog.set_t1(Some(0.0)).is_err());
-    assert!(dog.set_t2(Some(f64::NAN)).is_err());
-    assert!(dog.set_alpha(Some(-1.0)).is_err());
-    assert!(dog.set_beta_floor(Some(1.0)).is_err());
-    assert!(dog.set_degree(Some(0)).is_err());
+    assert!(dog.set_t1(0.0).is_err());
+    assert!(dog.set_t2(f64::NAN).is_err());
+    assert!(dog.set_alpha(-1.0).is_err());
+    assert!(dog.set_beta_floor(1.0).is_err());
+    assert!(dog.set_degree(0).is_err());
+    assert!(dog.set_coarse_degree(0).is_err());
     assert!(dog.set_n_landmarks(0).is_err());
     assert!(dog.set_jl_dim(0).is_err());
     assert!(dog.set_eps_psd(-1e-3).is_err());
@@ -301,23 +324,22 @@ fn test_varadhan_configs_accessors_validation_and_spectrum_config() {
     assert!(dog.set_p_exp(0.0).is_err());
     assert!(dog.set_eps_sim(0.0).is_err());
     assert!(dog.set_t_coarse(-1.0).is_err());
-    let mut bad_spec = egraph_linalg::SpectrumEstimateConfig::default();
-    bad_spec.lanczos_steps = 0;
-    assert!(dog.set_spectrum_config(bad_spec).is_err());
     assert_eq!(dog, dog_orig);
 
     let custom_spec = egraph_linalg::SpectrumEstimateConfig::new()
         .with_lanczos_steps(8)
         .with_lanczos_safety_factor(1.10)
         .with_seed(99);
-    dog.set_spectrum_config(custom_spec.clone()).unwrap();
-    assert_eq!(*dog.spectrum_config(), custom_spec);
 
     let edges: Vec<(u32, u32)> = (0..10).map(|i| (i, (i + 1) % 10)).collect();
     let g = Graph::<()>::from_unweighted_edges(10, &edges, false, false).unwrap();
     let l_comb = egraph_linalg::combinatorial_laplacian(&g);
+    let lmax_custom = l_comb
+        .estimate_lambda_max_lanczos_with_config(&custom_spec)
+        .unwrap();
     let (lm, _st) =
-        compute_regularized_dog_varadhan_landmarks_from_matrix(&g, &l_comb, None, &dog).unwrap();
+        compute_regularized_dog_varadhan_landmarks_from_matrix(&g, &l_comb, lmax_custom, &dog)
+            .unwrap();
     assert!(lm.d_dog().iter().all(|&v| v.is_finite() && v >= 0.0));
 
     let mut rhgh = RhghLandmarkConfig::default();
@@ -329,8 +351,8 @@ fn test_varadhan_configs_accessors_validation_and_spectrum_config() {
     assert_eq!(rhgh.max_iterations(), 500);
     assert!(rhgh.normalize_1hop());
     assert_eq!(rhgh.seed(), 42);
-    assert!(rhgh.set_gamma(Some(0.0)).is_err());
-    assert!(rhgh.set_p_exp(Some(-1.0)).is_err());
+    assert!(rhgh.set_gamma(0.0).is_err());
+    assert!(rhgh.set_p_exp(-1.0).is_err());
     assert!(rhgh.set_n_landmarks(0).is_err());
     assert!(rhgh.set_num_probes(0).is_err());
     assert!(rhgh.set_rel_tol(-1e-3).is_err());

@@ -1,15 +1,42 @@
-//! Configuration and diagnostic summary types for pivoted `RHGH` landmark tables.
+//! Configuration, application-side topology parameter estimate, and diagnostic summary types
+//! for pivoted `RHGH` landmark tables.
 
 use egraph_core::{CoreError, CoreResult};
 
+/// Pure application-side estimate of pivoted `RHGH` $(\gamma, p)$ parameters derived from
+/// graph degree dispersion, leaf fraction, and 2-hop expansion ratio.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
+pub struct RhghTopologyEstimate {
+    /// Coefficient of variation of node degrees.
+    pub deg_cv: f64,
+    /// Fraction of degree-1 leaf vertices.
+    pub leaf_fraction: f64,
+    /// Mean unweighted simple degree.
+    pub mean_degree: f64,
+    /// 2-hop expansion ratio $\mathrm{median}(k_2) / \max(\mathrm{mean\_degree}, 1)$.
+    pub exp2: f64,
+    /// Small-world / hub complexity score $s_{\mathrm{sw}} \in [0, 1]$.
+    pub s_sw: f64,
+    /// Recommended resolvent regularization $\gamma = 0.5 \cdot 64^{s_{\mathrm{sw}}}$.
+    pub gamma: f64,
+    /// Recommended power exponent $p = 0.90 - 0.30 s_{\mathrm{sw}}$.
+    pub p_exp: f64,
+}
+
 /// Configuration for [`compute_pivoted_rhgh_landmarks`](super::super::compute_pivoted_rhgh_landmarks).
+///
+/// Both `gamma` and `p_exp` are explicit; no topology-adaptive auto-selection occurs during
+/// landmark computation. Callers that want topology-guided recommendations may invoke
+/// [`estimate_rhgh_topology_params`](super::super::estimate_rhgh_topology_params) and construct
+/// a config via [`RhghLandmarkConfig::from_topology_estimate`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RhghLandmarkConfig {
-    /// Optional resolvent regularization $\gamma > 0$ (`None` uses $O(|E|)$ topology-adaptive auto-$\gamma$).
-    pub gamma: Option<f64>,
-    /// Optional power exponent $p > 0$ (`None` uses $O(|E|)$ topology-adaptive auto-$p$).
-    pub p_exp: Option<f64>,
+    /// Explicit resolvent regularization $\gamma > 0$ (`default: 2.0`).
+    pub gamma: f64,
+    /// Explicit power exponent $p > 0$ (`default: 0.75`).
+    pub p_exp: f64,
     /// Number of Core-First MaxMin shortest-path landmarks (`default: 64`).
     pub n_landmarks: usize,
     /// Minimum degree threshold for Core-First MaxMin landmark selection (`default: 2`).
@@ -29,8 +56,8 @@ pub struct RhghLandmarkConfig {
 impl Default for RhghLandmarkConfig {
     fn default() -> Self {
         Self {
-            gamma: None,
-            p_exp: None,
+            gamma: 2.0,
+            p_exp: 0.75,
             n_landmarks: 64,
             min_degree: 2,
             num_probes: 64,
@@ -43,20 +70,30 @@ impl Default for RhghLandmarkConfig {
 }
 
 impl RhghLandmarkConfig {
-    /// Creates a new [`RhghLandmarkConfig`] initialized with default values.
+    /// Creates a new [`RhghLandmarkConfig`] initialized with explicit default values.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Returns the optional resolvent regularization `gamma`.
+    /// Creates an [`RhghLandmarkConfig`] populated from an explicit application-side
+    /// [`RhghTopologyEstimate`].
+    pub fn from_topology_estimate(est: &RhghTopologyEstimate) -> Self {
+        Self {
+            gamma: est.gamma,
+            p_exp: est.p_exp,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the resolvent regularization `gamma`.
     #[inline]
-    pub fn gamma(&self) -> Option<f64> {
+    pub fn gamma(&self) -> f64 {
         self.gamma
     }
 
-    /// Returns the optional power exponent `p_exp`.
+    /// Returns the power exponent `p_exp`.
     #[inline]
-    pub fn p_exp(&self) -> Option<f64> {
+    pub fn p_exp(&self) -> f64 {
         self.p_exp
     }
 
@@ -102,14 +139,14 @@ impl RhghLandmarkConfig {
         self.seed
     }
 
-    /// Sets the optional resolvent regularization `gamma`.
-    pub fn with_gamma(mut self, gamma: Option<f64>) -> Self {
+    /// Sets the resolvent regularization `gamma`.
+    pub fn with_gamma(mut self, gamma: f64) -> Self {
         self.gamma = gamma;
         self
     }
 
-    /// Sets the optional power exponent `p_exp`.
-    pub fn with_p_exp(mut self, p_exp: Option<f64>) -> Self {
+    /// Sets the power exponent `p_exp`.
+    pub fn with_p_exp(mut self, p_exp: f64) -> Self {
         self.p_exp = p_exp;
         self
     }
@@ -157,7 +194,7 @@ impl RhghLandmarkConfig {
     }
 
     /// Validates and sets `gamma`, rolling back on error.
-    pub fn set_gamma(&mut self, gamma: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_gamma(&mut self, gamma: f64) -> CoreResult<&mut Self> {
         let prev = self.gamma;
         self.gamma = gamma;
         if let Err(err) = self.validate() {
@@ -168,7 +205,7 @@ impl RhghLandmarkConfig {
     }
 
     /// Validates and sets `p_exp`, rolling back on error.
-    pub fn set_p_exp(&mut self, p_exp: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_p_exp(&mut self, p_exp: f64) -> CoreResult<&mut Self> {
         let prev = self.p_exp;
         self.p_exp = p_exp;
         if let Err(err) = self.validate() {
@@ -257,25 +294,23 @@ impl RhghLandmarkConfig {
 
     /// Validates all pivoted `RHGH` landmark configuration fields.
     pub fn validate(&self) -> CoreResult<()> {
-        if let Some(g) = self.gamma {
-            if !g.is_finite() {
-                return Err(CoreError::non_finite("RhghLandmarkConfig::gamma"));
-            }
-            if g <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "RhghLandmarkConfig::gamma must be > 0, got {g}"
-                )));
-            }
+        if !self.gamma.is_finite() {
+            return Err(CoreError::non_finite("RhghLandmarkConfig::gamma"));
         }
-        if let Some(p) = self.p_exp {
-            if !p.is_finite() {
-                return Err(CoreError::non_finite("RhghLandmarkConfig::p_exp"));
-            }
-            if p <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "RhghLandmarkConfig::p_exp must be > 0, got {p}"
-                )));
-            }
+        if self.gamma <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "RhghLandmarkConfig::gamma must be > 0, got {}",
+                self.gamma
+            )));
+        }
+        if !self.p_exp.is_finite() {
+            return Err(CoreError::non_finite("RhghLandmarkConfig::p_exp"));
+        }
+        if self.p_exp <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "RhghLandmarkConfig::p_exp must be > 0, got {}",
+                self.p_exp
+            )));
         }
         if self.n_landmarks == 0 {
             return Err(CoreError::invalid_input(
@@ -309,20 +344,10 @@ impl RhghLandmarkConfig {
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RhghLandmarkStats {
-    /// Effective resolvent regularization $\gamma$ used.
+    /// Explicit resolvent regularization $\gamma$ used.
     pub gamma: f64,
-    /// Effective power exponent $p$ used.
+    /// Explicit power exponent $p$ used.
     pub p_exp: f64,
-    /// Coefficient of variation of node degrees.
-    pub deg_cv: f64,
-    /// Fraction of degree-1 leaf vertices.
-    pub leaf_fraction: f64,
-    /// Mean unweighted simple degree.
-    pub mean_degree: f64,
-    /// 2-hop expansion ratio $\mathrm{median}(k_2) / \max(\mathrm{mean\_degree}, 1)$.
-    pub exp2: f64,
-    /// Small-world / hub complexity score $s_{\mathrm{sw}} \in [0, 1]$.
-    pub s_sw: f64,
     /// Actual number of selected landmarks.
     pub n_landmarks: usize,
     /// Number of Spielman-Srivastava JL probes used.

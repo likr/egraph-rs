@@ -29,7 +29,9 @@ pub(crate) use config::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
     DualCell,
 };
-pub use config::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
+pub use config::{
+    IbFftConfig, IbFftGridPolicy, IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy,
+};
 #[cfg(test)]
 pub(crate) use config::{cell_grid_indices, stencil_axis};
 
@@ -259,9 +261,9 @@ impl<S: Scalar> IbFft2d<S> {
         self.num_points = n;
 
         let spec = if smooth {
-            IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, &self.config)
+            IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, &self.config)?
         } else {
-            IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config)
+            IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config)?
         };
         self.bin_particles_g_dual_with_mode(xs, ys, &spec, mode);
         self.spec = Some(spec.clone());

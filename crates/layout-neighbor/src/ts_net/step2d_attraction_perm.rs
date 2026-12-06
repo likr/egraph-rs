@@ -5,7 +5,12 @@ use egraph_core::{Layout2d, Scalar};
 use super::space::{TsNetAffinityBacking, TsNetCore, TsNetSpaceKind, TsNetWorkspace};
 
 #[inline]
-fn permute_slice_by_inv<T: Copy>(buf: &mut [T], scratch: &mut [T], inv_perm: &[u32], n: usize) {
+pub(super) fn permute_slice_by_inv<T: Copy>(
+    buf: &mut [T],
+    scratch: &mut [T],
+    inv_perm: &[u32],
+    n: usize,
+) {
     // SAFETY: Caller verified `buf.len() >= n`, `scratch.len() >= n`, `inv_perm.len() >= n`,
     // and `inv_perm` values `< n`.
     unsafe {

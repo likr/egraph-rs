@@ -12,22 +12,11 @@ fn cycle_graph(n: usize) -> Graph<f64> {
 fn neighbor_backends_and_configs_defaults_and_validation() {
     use egraph::layout::neighbor::{BarnesHut, Exact};
 
-    let mut auto2 = Auto2d::default();
-    assert_eq!(auto2.exact_threshold(), 256);
-    auto2.set_exact_threshold(0).expect("threshold 0 allowed");
-    assert_eq!(auto2.exact_threshold(), 0);
-    auto2.set_exact_threshold(128).expect("threshold 128");
-    assert_eq!(auto2.exact_threshold(), 128);
-    assert!(auto2.validate().is_ok());
+    let lin = LinearFft::default();
+    assert!(lin.validate().is_ok());
 
-    let mut auto3 = Auto3d::default();
-    assert_eq!(auto3.exact_threshold(), 256);
-    auto3.set_exact_threshold(64).expect("threshold 64");
-    assert_eq!(auto3.exact_threshold(), 64);
-    assert!(auto3.set_theta(-0.1).is_err());
-    assert!(auto3.set_theta(f64::NAN).is_err());
-    assert_eq!(auto3.theta().to_bits(), 0.5_f64.to_bits());
-    assert!(auto3.validate().is_ok());
+    let fit = FitFft::default();
+    assert!(fit.validate().is_ok());
 
     let mut exact = Exact::new();
     assert_eq!(exact.min_total_z().to_bits(), 1e-12_f64.to_bits());
@@ -218,8 +207,12 @@ fn default_layout_configs_and_solvers() {
 
     let mut sr = SpatialRefinerConfig::default();
     assert_eq!(sr.max_weight_ratio().to_bits(), 8100.0_f64.to_bits());
-    assert_eq!(sr.exact_2hop_floor_work(), 100_000);
-    assert_eq!(sr.exact_2hop_linear_factor(), 64);
+    assert_eq!(
+        sr.two_hop_strategy(),
+        TwoHopRefinerStrategy::ExactNonHubCsr {
+            non_hub_degree_threshold: Some(64),
+        }
+    );
     assert!(sr.set_max_weight_ratio(0.5).is_err());
     assert_eq!(sr.max_weight_ratio().to_bits(), 8100.0_f64.to_bits());
     let sr_s = SpatialIntruderRefiner::<f64>::new(&g, sr.with_iterations(4)).expect("refiner");

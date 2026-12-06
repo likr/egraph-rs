@@ -11,6 +11,7 @@ use super::config::{TsNetConfig, TsNetStage};
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetWorkspace};
 use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
+use super::stage_affinities::stage_sparse_probabilities;
 
 /// Cooperative, zero-allocation-per-step unified tsNET solver (`Kruiger et al., 2017`) with
 /// FFT-accelerated repulsion (`Linderman et al., 2019`) implementing [`IterativeSolver`].
@@ -19,10 +20,10 @@ use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
 /// unsupported `(layout, backend)` combinations at compile time:
 /// - [`Layout2d`](egraph_core::Layout2d): [`Exact`](crate::Exact),
 ///   [`BarnesHut`](crate::BarnesHut), [`FitFft`](crate::FitFft),
-///   [`LinearFft`](crate::LinearFft), [`Auto2d`](crate::Auto2d) (default), and
+///   [`LinearFft`](crate::LinearFft) (default), and
 ///   [`TsNetBackend2d`](crate::TsNetBackend2d).
 /// - [`Layout3d`](egraph_core::Layout3d): [`Exact`](crate::Exact),
-///   [`BarnesHut`](crate::BarnesHut), [`Auto3d`](crate::Auto3d) (default), and
+///   [`BarnesHut`](crate::BarnesHut) (default), and
 ///   [`TsNetBackend3d`](crate::TsNetBackend3d).
 /// - [`LayoutNd`](egraph_core::LayoutNd) / [`ManifoldLayout2d`](egraph_core::ManifoldLayout2d):
 ///   [`Exact`](crate::Exact) (default).
@@ -50,14 +51,6 @@ use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
 /// ```
 ///
 /// ```compile_fail
-/// use egraph_core::{Graph, Layout3d};
-/// use egraph_layout_neighbor::{Auto2d, TsNetConfig, TsNetSolver};
-///
-/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
-/// let _ = TsNetSolver::<Layout3d<f64>, Auto2d>::new(&g, TsNetConfig::pure_2hop());
-/// ```
-///
-/// ```compile_fail
 /// use egraph_core::{Graph, LayoutNd};
 /// use egraph_layout_neighbor::{BarnesHut, TsNetConfig, TsNetSolver};
 ///
@@ -71,14 +64,6 @@ use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
 ///
 /// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
 /// let _ = TsNetSolver::<ManifoldLayout2d<f64>, BarnesHut>::new(&g, TsNetConfig::pure_2hop());
-/// ```
-///
-/// ```compile_fail
-/// use egraph_core::{Graph, Layout2d};
-/// use egraph_layout_neighbor::{Auto3d, TsNetConfig, TsNetSolver};
-///
-/// let g = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).unwrap();
-/// let _ = TsNetSolver::<Layout2d<f64>, Auto3d>::new(&g, TsNetConfig::pure_2hop());
 /// ```
 pub struct TsNetSolver<
     L: RiemannianLayout + DefaultTsNetBackend = Layout2d<f64>,
@@ -269,12 +254,7 @@ where
         match &self.core.affinity {
             TsNetAffinityBacking::WeightedCsr { .. } => self.to_sparse_probabilities(),
             TsNetAffinityBacking::Factorized12Hop(aff) => {
-                if self.core.config.stages[stage_idx].use_coarse_2hop
-                    && let Some(coarse) = aff.to_coarse_sparse_probabilities()?
-                {
-                    return Ok(coarse);
-                }
-                aff.to_sparse_probabilities()
+                stage_sparse_probabilities(aff, &self.core.config.stages[stage_idx])
             }
         }
     }
@@ -291,7 +271,7 @@ where
         self.core.metric_anchor.as_ref()
     }
 
-    /// Returns the stability-capped learning rate of the current stage.
+    /// Returns the explicit learning rate of the current stage.
     #[inline]
     pub fn current_stage_lr(&self) -> f64 {
         self.core.active_stage_lr

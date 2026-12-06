@@ -25,25 +25,31 @@ pub use fuzzy::{
 };
 pub use knn::{
     KnnGraph, KnnStats, Sparse12HopPairs, TwoHopSamplingMode, build_capped_12hop_knn,
-    build_gumap_12hop_priority_csr, build_pure_2hop_knn, extract_1hop_2hop_csr,
-    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
+    build_gumap_12hop_priority_csr, build_pure_2hop_knn, default_hub_bridge_degree_cap,
+    extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs,
+    extract_sparse_1hop_2hop_pairs_with_mode,
 };
 pub use perplexity::{
-    PerplexityConfig, RowNormalized12HopAffinities, SparseProbabilities, SymmetrizationMode,
-    compute_2hop_neighborhood_sizes, compute_knn_probabilities, compute_median_2hop_perplexity,
-    compute_nodewise_2hop_perplexities, graph_12hop_row_normalized_probabilities,
+    ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, PerplexityConfig,
+    RowNormalized12HopAffinities, RowNormalized12HopConfig, RowNormalized123HopConfig,
+    SparseProbabilities, SymmetrizationMode, TwoHopScoringMode, apply_chebyshev_dog_reweighting,
+    build_row_normalized_12hop_probabilities, compute_2hop_neighborhood_sizes,
+    compute_knn_probabilities, compute_median_2hop_perplexity, compute_nodewise_2hop_perplexities,
+    graph_12hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities_with_degree_decay,
-    graph_12hop_row_normalized_probabilities_with_options, graph_row_normalized_probabilities,
-    partial_bfs_knn, symmetrize_row_normalized,
+    graph_12hop_row_normalized_probabilities_with_options,
+    graph_123hop_row_normalized_probabilities, graph_row_normalized_probabilities, partial_bfs_knn,
+    symmetrize_row_normalized,
 };
 pub use rerank::{
-    HybridKnnConfig, build_hybrid_adaptive_knn, build_rerank_knn, compute_diffusion_embedding,
-    compute_resistance_embedding,
+    HybridKnnConfig, RerankSearchMode, build_hybrid_adaptive_knn, build_rerank_knn,
+    compute_diffusion_embedding, compute_resistance_embedding, estimate_diffusion_time,
 };
 pub use varadhan::{
-    DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanStats, RhghLandmarkConfig,
-    RhghLandmarkStats, RhghLandmarks, apply_relative_distance_floor,
-    compute_horvitz_thompson_gamma, compute_pivoted_rhgh_landmarks,
+    DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanParamEstimate, DogVaradhanStats,
+    RhghLandmarkConfig, RhghLandmarkStats, RhghLandmarks, RhghTopologyEstimate,
+    apply_relative_distance_floor, compute_horvitz_thompson_gamma, compute_pivoted_rhgh_landmarks,
     compute_pivoted_rhgh_landmarks_result, compute_regularized_dog_varadhan_landmarks,
-    compute_regularized_dog_varadhan_landmarks_from_matrix,
+    compute_regularized_dog_varadhan_landmarks_from_matrix, estimate_dog_varadhan_params,
+    estimate_dog_varadhan_params_from_matrix, estimate_rhgh_topology_params,
 };

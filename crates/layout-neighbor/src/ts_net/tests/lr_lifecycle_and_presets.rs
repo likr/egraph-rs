@@ -1,6 +1,7 @@
 use std::cell::Cell;
 
 use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_spatial_fft::EntropyKernel;
 
 use crate::backends::Exact;
 
@@ -19,10 +20,28 @@ impl TsNetRepulsion<Layout2d<f64>> for SpyLrAndNormHook {
     fn init_state(&self, _: usize, _: f64, _: bool, _: bool) -> CoreResult<Self::State> {
         Ok(Vec::new())
     }
+    fn supports_entropy_kernel(&self, _: EntropyKernel) -> bool {
+        true
+    }
     fn compute_repulsion(
         &self,
         _: &mut Self::State,
         _: &Layout2d<f64>,
+        _: f64,
+        _: bool,
+        rep: &mut [f64],
+        ent: &mut [f64],
+    ) -> CoreResult<()> {
+        rep.fill(0.0);
+        ent.fill(0.0);
+        Ok(())
+    }
+    fn compute_repulsion_with_kernels(
+        &self,
+        _: &mut Self::State,
+        _: &Layout2d<f64>,
+        _: egraph_spatial_fft::FieldRepulsionKernel,
+        _: EntropyKernel,
         _: f64,
         _: bool,
         rep: &mut [f64],
@@ -55,7 +74,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
 
     let grid = make_grid_graph(4, 4);
     let n = grid.num_nodes();
-    let cfg = TsNetConfig::rn_tsnet()
+    let cfg = TsNetConfig::rn_tsnet(n)
         .with_stages(vec![
             TsNetStage::new()
                 .with_iterations(4)
@@ -66,7 +85,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
                 .with_lambda_c(0.0)
                 .with_lambda_r(0.6),
         ])
-        .with_learning_rate(Some(30.0))
+        .with_learning_rate(30.0)
         .with_lr_warmup_steps(3)
         .with_final_lr_floor(0.25);
 
@@ -92,7 +111,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
 
     let mut s_fail = SHook::rn_tsnet_with_backend(
         &grid,
-        TsNetConfig::rn_tsnet(),
+        TsNetConfig::rn_tsnet(n),
         SpyLrAndNormHook(Some(0), Cell::new(0)),
     )
     .unwrap();
@@ -102,7 +121,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
 
     let s_zero = TsNetSolver::<Layout2d<f64>>::rn_tsnet(
         &grid,
-        TsNetConfig::rn_tsnet().with_stages(Vec::new()),
+        TsNetConfig::rn_tsnet(n).with_stages(Vec::new()),
     )
     .unwrap();
     assert_eq!(s_zero.status(), SolverStatus::Completed);
@@ -110,14 +129,14 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
 
     let st = make_stages(5, 5, 5, 0.0);
     let s_gt =
-        SExact::graph_tsne(&grid, TsNetConfig::graph_tsne().with_stages(st.clone())).unwrap();
+        SExact::graph_tsne(&grid, TsNetConfig::graph_tsne(n).with_stages(st.clone())).unwrap();
     let s_gt_ovr =
-        SExact::graph_tsne(&grid, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
+        SExact::graph_tsne(&grid, TsNetConfig::rn_tsnet(n).with_stages(st.clone())).unwrap();
     let s_rn = SExact::rn_tsnet_with_options(
         &grid,
         0.0,
         Some(0),
-        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+        TsNetConfig::rn_tsnet(n).with_stages(st.clone()),
     )
     .unwrap();
     assert!(s_gt.probabilities_csr().is_none() && s_rn.probabilities_csr().is_none());
@@ -135,12 +154,12 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     );
 
     let s_rn_default =
-        SExact::rn_tsnet(&grid, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
+        SExact::rn_tsnet(&grid, TsNetConfig::rn_tsnet(n).with_stages(st.clone())).unwrap();
     let s_rn_explicit = SExact::rn_tsnet_with_options(
         &grid,
         0.5,
         Some(256),
-        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+        TsNetConfig::rn_tsnet(n).with_stages(st.clone()),
     )
     .unwrap();
     assert_eq!(
@@ -149,7 +168,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     );
     for bad_w2 in [-0.1, f64::NAN, f64::INFINITY] {
         assert!(
-            SExact::rn_tsnet_with_options(&grid, bad_w2, None, TsNetConfig::rn_tsnet()).is_err()
+            SExact::rn_tsnet_with_options(&grid, bad_w2, None, TsNetConfig::rn_tsnet(n)).is_err()
         );
     }
 
@@ -163,24 +182,28 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     }
     let hub300 = Graph::<()>::from_unweighted_edges(301, &hub300_edges, false, true).unwrap();
     let s_hub_def =
-        SExact::rn_tsnet(&hub300, TsNetConfig::rn_tsnet().with_stages(st.clone())).unwrap();
+        SExact::rn_tsnet(&hub300, TsNetConfig::rn_tsnet(301).with_stages(st.clone())).unwrap();
     let s_hub_256 = SExact::rn_tsnet_with_options(
         &hub300,
         0.5,
         Some(256),
-        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+        TsNetConfig::rn_tsnet(301).with_stages(st.clone()),
     )
     .unwrap();
     let s_hub_32 = SExact::rn_tsnet_with_options(
         &hub300,
         0.5,
         Some(32),
-        TsNetConfig::rn_tsnet().with_stages(st.clone()),
+        TsNetConfig::rn_tsnet(301).with_stages(st.clone()),
     )
     .unwrap();
-    let s_hub_uncap =
-        SExact::rn_tsnet_with_options(&hub300, 0.5, None, TsNetConfig::rn_tsnet().with_stages(st))
-            .unwrap();
+    let s_hub_uncap = SExact::rn_tsnet_with_options(
+        &hub300,
+        0.5,
+        None,
+        TsNetConfig::rn_tsnet(301).with_stages(st),
+    )
+    .unwrap();
     assert_eq!(
         s_hub_def.to_sparse_probabilities().unwrap(),
         s_hub_256.to_sparse_probabilities().unwrap()

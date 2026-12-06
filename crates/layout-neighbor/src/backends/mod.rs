@@ -2,12 +2,10 @@ mod exact_bh;
 mod wrappers;
 
 use egraph_core::{CoreError, CoreResult};
-use egraph_spatial_fft::{IbFftConfig, InterpolationOrder};
+use egraph_spatial_fft::{IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy};
 
 pub use exact_bh::{BarnesHut, Exact};
-pub use wrappers::{
-    Auto2d, Auto3d, IbUmapBackend2d, TFdpBackend2d, TFdpBackend3d, TsNetBackend2d, TsNetBackend3d,
-};
+pub use wrappers::{IbUmapBackend2d, TFdpBackend2d, TFdpBackend3d, TsNetBackend2d, TsNetBackend3d};
 
 /// Fused 2D FFT interpolation backend (`FitField2d`) for [`TsNetSolver`](crate::TsNetSolver)
 /// (`Layout2d` only).
@@ -48,21 +46,42 @@ impl FitFft {
         self
     }
 
-    /// Sets the nominal interval count used to determine base grid resolution.
-    pub fn with_intervals(mut self, intervals: usize) -> Self {
-        self.ibfft.intervals = intervals;
+    /// Sets the explicit interior grid resolution policy.
+    pub fn with_grid_policy(mut self, grid_policy: IbFftGridPolicy) -> Self {
+        self.ibfft.grid_policy = grid_policy;
         self
     }
 
-    /// Sets the minimum interior grid resolution per axis.
-    pub fn with_min_grid_dim(mut self, min_grid_dim: usize) -> Self {
-        self.ibfft.min_grid_dim = min_grid_dim;
+    /// Configures a fixed interior grid resolution `(nx, ny)`.
+    pub fn with_fixed_grid(mut self, nx: usize, ny: usize) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::Fixed { nx, ny };
         self
     }
 
-    /// Sets the maximum interior grid resolution per axis.
-    pub fn with_max_grid_dim(mut self, max_grid_dim: usize) -> Self {
-        self.ibfft.max_grid_dim = max_grid_dim;
+    /// Configures an explicit span-scaled grid resolution policy.
+    pub fn with_span_scaled_grid(
+        mut self,
+        intervals: usize,
+        min_grid_dim: usize,
+        max_grid_dim: usize,
+    ) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::SpanScaled {
+            intervals,
+            min_grid_dim,
+            max_grid_dim,
+        };
+        self
+    }
+
+    /// Sets the explicit kernel softening policy.
+    pub fn with_softening_policy(mut self, softening_policy: KernelSofteningPolicy) -> Self {
+        self.ibfft.softening_policy = softening_policy;
+        self
+    }
+
+    /// Sets a fixed squared kernel softening constant `softening_sq >= 0.0`.
+    pub fn with_fixed_softening(mut self, softening_sq: f64) -> Self {
+        self.ibfft.softening_policy = KernelSofteningPolicy::Fixed(softening_sq);
         self
     }
 
@@ -85,22 +104,16 @@ impl FitFft {
         self.ibfft.order
     }
 
-    /// Returns the configured FFT nominal interval count (`ibfft.intervals`).
+    /// Returns the configured FFT grid resolution policy (`ibfft.grid_policy`).
     #[inline]
-    pub fn intervals(&self) -> usize {
-        self.ibfft.intervals
+    pub fn grid_policy(&self) -> IbFftGridPolicy {
+        self.ibfft.grid_policy
     }
 
-    /// Returns the configured minimum FFT grid dimension (`ibfft.min_grid_dim`).
+    /// Returns the configured FFT kernel softening policy (`ibfft.softening_policy`).
     #[inline]
-    pub fn min_grid_dim(&self) -> usize {
-        self.ibfft.min_grid_dim
-    }
-
-    /// Returns the configured maximum FFT grid dimension (`ibfft.max_grid_dim`).
-    #[inline]
-    pub fn max_grid_dim(&self) -> usize {
-        self.ibfft.max_grid_dim
+    pub fn softening_policy(&self) -> KernelSofteningPolicy {
+        self.ibfft.softening_policy
     }
 
     /// Returns the configured relative tolerance for kernel forward-FFT caching.
@@ -128,7 +141,7 @@ impl FitFft {
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinearFft {
-    /// Interpolation-based 2D FFT grid configuration (`Bilinear` $p=1$ enforced).
+    /// Interpolation-based 2D FFT grid configuration (`Bilinear` $p=1$ required).
     pub ibfft: IbFftConfig,
     /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
     /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
@@ -150,28 +163,50 @@ impl LinearFft {
         Self::default()
     }
 
-    /// Sets the interpolation-based 2D FFT grid configuration (enforcing `Bilinear` $p=1$).
-    pub fn with_ibfft(mut self, mut ibfft: IbFftConfig) -> Self {
-        ibfft.order = InterpolationOrder::Bilinear;
+    /// Sets the interpolation-based 2D FFT grid configuration.
+    ///
+    /// Fails fast during [`validate`](Self::validate) if `ibfft.order != InterpolationOrder::Bilinear`.
+    pub fn with_ibfft(mut self, ibfft: IbFftConfig) -> Self {
         self.ibfft = ibfft;
         self
     }
 
-    /// Sets the nominal interval count used to determine base grid resolution.
-    pub fn with_intervals(mut self, intervals: usize) -> Self {
-        self.ibfft.intervals = intervals;
+    /// Sets the explicit interior grid resolution policy.
+    pub fn with_grid_policy(mut self, grid_policy: IbFftGridPolicy) -> Self {
+        self.ibfft.grid_policy = grid_policy;
         self
     }
 
-    /// Sets the minimum interior grid resolution per axis.
-    pub fn with_min_grid_dim(mut self, min_grid_dim: usize) -> Self {
-        self.ibfft.min_grid_dim = min_grid_dim;
+    /// Configures a fixed interior grid resolution `(nx, ny)`.
+    pub fn with_fixed_grid(mut self, nx: usize, ny: usize) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::Fixed { nx, ny };
         self
     }
 
-    /// Sets the maximum interior grid resolution per axis.
-    pub fn with_max_grid_dim(mut self, max_grid_dim: usize) -> Self {
-        self.ibfft.max_grid_dim = max_grid_dim;
+    /// Configures an explicit span-scaled grid resolution policy.
+    pub fn with_span_scaled_grid(
+        mut self,
+        intervals: usize,
+        min_grid_dim: usize,
+        max_grid_dim: usize,
+    ) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::SpanScaled {
+            intervals,
+            min_grid_dim,
+            max_grid_dim,
+        };
+        self
+    }
+
+    /// Sets the explicit kernel softening policy.
+    pub fn with_softening_policy(mut self, softening_policy: KernelSofteningPolicy) -> Self {
+        self.ibfft.softening_policy = softening_policy;
+        self
+    }
+
+    /// Sets a fixed squared kernel softening constant `softening_sq >= 0.0`.
+    pub fn with_fixed_softening(mut self, softening_sq: f64) -> Self {
+        self.ibfft.softening_policy = KernelSofteningPolicy::Fixed(softening_sq);
         self
     }
 
@@ -188,30 +223,16 @@ impl LinearFft {
         &self.ibfft
     }
 
-    /// Returns an [`IbFftConfig`] with [`InterpolationOrder::Bilinear`] enforced.
+    /// Returns the configured FFT grid resolution policy (`ibfft.grid_policy`).
     #[inline]
-    pub(crate) fn effective_ibfft(&self) -> IbFftConfig {
-        let mut cfg = self.ibfft.clone();
-        cfg.order = InterpolationOrder::Bilinear;
-        cfg
+    pub fn grid_policy(&self) -> IbFftGridPolicy {
+        self.ibfft.grid_policy
     }
 
-    /// Returns the configured FFT nominal interval count (`ibfft.intervals`).
+    /// Returns the configured FFT kernel softening policy (`ibfft.softening_policy`).
     #[inline]
-    pub fn intervals(&self) -> usize {
-        self.ibfft.intervals
-    }
-
-    /// Returns the configured minimum FFT grid dimension (`ibfft.min_grid_dim`).
-    #[inline]
-    pub fn min_grid_dim(&self) -> usize {
-        self.ibfft.min_grid_dim
-    }
-
-    /// Returns the configured maximum FFT grid dimension (`ibfft.max_grid_dim`).
-    #[inline]
-    pub fn max_grid_dim(&self) -> usize {
-        self.ibfft.max_grid_dim
+    pub fn softening_policy(&self) -> KernelSofteningPolicy {
+        self.ibfft.softening_policy
     }
 
     /// Returns the configured relative tolerance for kernel forward-FFT caching.
@@ -220,8 +241,15 @@ impl LinearFft {
         self.kernel_cache_tolerance
     }
 
-    /// Validates the FFT grid configuration and kernel cache tolerance.
+    /// Validates the FFT grid configuration (strictly requiring `Bilinear` order) and kernel cache
+    /// tolerance.
     pub fn validate(&self) -> CoreResult<()> {
+        if self.ibfft.order != InterpolationOrder::Bilinear {
+            return Err(CoreError::invalid_input(format!(
+                "LinearFft requires InterpolationOrder::Bilinear, got {:?}",
+                self.ibfft.order
+            )));
+        }
         self.ibfft.validate()?;
         if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
             return Err(CoreError::invalid_input(format!(
@@ -260,21 +288,42 @@ impl IbFft {
         self
     }
 
-    /// Sets the nominal interval count used to determine base grid resolution.
-    pub fn with_intervals(mut self, intervals: usize) -> Self {
-        self.ibfft.intervals = intervals;
+    /// Sets the explicit interior grid resolution policy.
+    pub fn with_grid_policy(mut self, grid_policy: IbFftGridPolicy) -> Self {
+        self.ibfft.grid_policy = grid_policy;
         self
     }
 
-    /// Sets the minimum interior grid resolution per axis.
-    pub fn with_min_grid_dim(mut self, min_grid_dim: usize) -> Self {
-        self.ibfft.min_grid_dim = min_grid_dim;
+    /// Configures a fixed interior grid resolution `(nx, ny)`.
+    pub fn with_fixed_grid(mut self, nx: usize, ny: usize) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::Fixed { nx, ny };
         self
     }
 
-    /// Sets the maximum interior grid resolution per axis.
-    pub fn with_max_grid_dim(mut self, max_grid_dim: usize) -> Self {
-        self.ibfft.max_grid_dim = max_grid_dim;
+    /// Configures an explicit span-scaled grid resolution policy.
+    pub fn with_span_scaled_grid(
+        mut self,
+        intervals: usize,
+        min_grid_dim: usize,
+        max_grid_dim: usize,
+    ) -> Self {
+        self.ibfft.grid_policy = IbFftGridPolicy::SpanScaled {
+            intervals,
+            min_grid_dim,
+            max_grid_dim,
+        };
+        self
+    }
+
+    /// Sets the explicit kernel softening policy.
+    pub fn with_softening_policy(mut self, softening_policy: KernelSofteningPolicy) -> Self {
+        self.ibfft.softening_policy = softening_policy;
+        self
+    }
+
+    /// Sets a fixed squared kernel softening constant `softening_sq >= 0.0`.
+    pub fn with_fixed_softening(mut self, softening_sq: f64) -> Self {
+        self.ibfft.softening_policy = KernelSofteningPolicy::Fixed(softening_sq);
         self
     }
 
@@ -290,22 +339,16 @@ impl IbFft {
         self.ibfft.order
     }
 
-    /// Returns the configured FFT nominal interval count (`ibfft.intervals`).
+    /// Returns the configured FFT grid resolution policy (`ibfft.grid_policy`).
     #[inline]
-    pub fn intervals(&self) -> usize {
-        self.ibfft.intervals
+    pub fn grid_policy(&self) -> IbFftGridPolicy {
+        self.ibfft.grid_policy
     }
 
-    /// Returns the configured minimum FFT grid dimension (`ibfft.min_grid_dim`).
+    /// Returns the configured FFT kernel softening policy (`ibfft.softening_policy`).
     #[inline]
-    pub fn min_grid_dim(&self) -> usize {
-        self.ibfft.min_grid_dim
-    }
-
-    /// Returns the configured maximum FFT grid dimension (`ibfft.max_grid_dim`).
-    #[inline]
-    pub fn max_grid_dim(&self) -> usize {
-        self.ibfft.max_grid_dim
+    pub fn softening_policy(&self) -> KernelSofteningPolicy {
+        self.ibfft.softening_policy
     }
 
     /// Validates the FFT grid configuration.

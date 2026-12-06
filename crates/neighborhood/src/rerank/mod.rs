@@ -10,6 +10,8 @@ mod kdtree_rerank;
 mod tests;
 
 pub use config::HybridKnnConfig;
-pub use embeddings::{compute_diffusion_embedding, compute_resistance_embedding};
+pub use embeddings::{
+    compute_diffusion_embedding, compute_resistance_embedding, estimate_diffusion_time,
+};
 pub use hybrid::build_hybrid_adaptive_knn;
-pub use kdtree_rerank::build_rerank_knn;
+pub use kdtree_rerank::{RerankSearchMode, build_rerank_knn};

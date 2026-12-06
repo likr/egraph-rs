@@ -1,15 +1,17 @@
 use egraph_core::{CoreError, CoreResult};
-use egraph_neighborhood::{PerplexityConfig, SymmetrizationMode};
+use egraph_neighborhood::{Hop2Budget, PerplexityConfig, SymmetrizationMode};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
-pub use super::stage::TsNetStage;
-pub(super) use super::stage::compute_stage_lr;
+pub use super::stage::{TsNetStage, tsnet_linear_lr, tsnet_stability_capped_stage_lr};
 
 /// Space-independent hyperparameters for [`TsNetSolver`](super::TsNetSolver), defaulting to
-/// the Pure 1+2-Hop adaptive preset.
+/// the Pure 1+2-Hop adaptive preset with explicit learning rate and entropy kernel.
 ///
-/// Repulsion approximation settings (`theta`, FFT grid parameters, auto thresholds) live on
-/// concrete backend types (`Exact`, `BarnesHut`, `FitFft`, `LinearFft`, `Auto2d`, `Auto3d`).
+/// Every optimization parameter is strictly explicit: [`TsNetSolver`](super::TsNetSolver) never
+/// auto-scales learning rates, never clamps stage learning rates behind the caller's back, and
+/// never overrides [`entropy_kernel`](Self::entropy_kernel) based on backend choice. Repulsion
+/// approximation settings (`theta`, FFT grid policies, kernel FFT caching) live on concrete
+/// backend types (`Exact`, `BarnesHut`, `FitFft`, `LinearFft`).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TsNetConfig {
@@ -29,10 +31,12 @@ pub struct TsNetConfig {
     pub symmetrization: SymmetrizationMode,
     /// Ordered optimization stages (defaults to the 3 canonical Pure 1+2-Hop stages).
     pub stages: Vec<TsNetStage>,
-    /// Optional explicit base gradient descent learning rate (`None` uses `max(10.0, N / learning_rate_divisor)`).
-    pub learning_rate: Option<f64>,
-    /// Divisor applied to $N$ in automatic learning-rate scaling (`3.0`).
-    pub learning_rate_divisor: f64,
+    /// Explicit base gradient descent learning rate (`> 0.0`, `default: 200.0`).
+    ///
+    /// Used verbatim for any stage whose `stage.learning_rate` is `None`. Applications wanting
+    /// $O(N)$ scaling and stability caps may call [`with_node_scaled_lrs`](Self::with_node_scaled_lrs),
+    /// [`tsnet_linear_lr`], or node-count-aware presets such as [`rn_tsnet`](Self::rn_tsnet).
+    pub learning_rate: f64,
     /// Enables per-vertex Jacobi preconditioning of the learning rate
     /// `lr_i = stage_lr / max(1.0, N * P_{i.})` (`true` by default).
     pub jacobi_precondition: bool,
@@ -42,11 +46,19 @@ pub struct TsNetConfig {
     pub epsilon_r: f64,
     /// Radial repulsion kernel family (`FieldRepulsionKernel::Cauchy` by default).
     pub repulsion_kernel: FieldRepulsionKernel,
+    /// Explicit C2 entropy repulsion kernel (`EntropyKernel::InverseSquaredSoftened` by default).
+    pub entropy_kernel: EntropyKernel,
     /// Cosine learning-rate decay floor factor in `(0.0, 1.0]` applied during the final non-zero
     /// stage (`1.0` disables annealing, default).
     pub final_lr_floor: f64,
+    /// Smoothly cosine-anneals Stage-0 exaggeration from `stage.exaggeration` down to `1.0`
+    /// across Stage 0 (`false` by default).
+    pub continuous_exag_cosine: bool,
+    /// Linearly decays `coercive_1hop` and `spring_1hop` down to `0.0` across the final non-zero
+    /// stage (`false` by default).
+    pub stage3_decay_tether_to_zero: bool,
     /// Iteration interval between dynamic least-squares metric-anchor scale $\alpha^*$ updates
-    /// (`default: 10`, clamped to `>= 1`).
+    /// (`default: 10`, must be `>= 1`).
     pub alpha_update_interval: usize,
     /// Minimum denominator floor when summing stage loss weights $\lambda_{\text{KL}} + \lambda_c + \lambda_r$
     /// (`default: 1e-12`, must be finite and `> 0.0`).
@@ -58,11 +70,6 @@ pub struct TsNetConfig {
     /// Enables Jacobs (1988) per-coordinate adaptive learning-rate gains (`false` by default;
     /// `true` in `l_tsnet()`).
     pub adaptive_gains: bool,
-    /// Optional C2 entropy repulsion kernel override (`None` selects the backend default).
-    pub entropy_kernel: Option<EntropyKernel>,
-    /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
-    /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
-    pub kernel_cache_tolerance: f64,
     /// Optional coarse-stage 2-hop cap per vertex for coarse-to-fine row-normalized schedules
     /// (`None` disables coarse-stage partitioning).
     pub coarse_max_2hop_per_node: Option<usize>,
@@ -77,7 +84,7 @@ impl Default for TsNetConfig {
 }
 
 impl TsNetConfig {
-    /// Creates a new [`TsNetConfig`] initialized with the [`pure_2hop`](Self::pure_2hop) defaults.
+    /// Creates a new [`TsNetConfig`] initialized with [`pure_2hop`](Self::pure_2hop) defaults.
     pub fn new() -> Self {
         Self::pure_2hop()
     }
@@ -103,7 +110,30 @@ impl TsNetConfig {
         ]
     }
 
-    /// Returns the Pure 1+2-Hop node-wise adaptive Fit-tsNET preset configuration.
+    /// Populates `self.learning_rate` with `tsnet_linear_lr(num_nodes, divisor, 10.0)` and sets
+    /// each stage's explicit `stage.learning_rate` using [`tsnet_stability_capped_stage_lr`].
+    ///
+    /// Callers can subsequently inspect or overwrite any individual stage's learning rate before
+    /// constructing a solver.
+    pub fn with_node_scaled_lrs(mut self, num_nodes: usize, divisor: f64) -> Self {
+        let base_lr = tsnet_linear_lr(num_nodes, divisor, 10.0);
+        self.learning_rate = base_lr;
+        let default_mom = self.momentum;
+        let min_ls = self.min_lambda_sum;
+        for stage in &mut self.stages {
+            stage.learning_rate = Some(tsnet_stability_capped_stage_lr(
+                stage,
+                num_nodes,
+                base_lr,
+                default_mom,
+                min_ls,
+            ));
+        }
+        self
+    }
+
+    /// Returns the Pure 1+2-Hop node-wise adaptive Fit-tsNET preset configuration with explicit
+    /// `learning_rate = 200.0`.
     pub fn pure_2hop() -> Self {
         Self {
             perplexity_c: 0.9,
@@ -114,37 +144,47 @@ impl TsNetConfig {
             sigma_tolerance: 1e-5,
             symmetrization: SymmetrizationMode::StandardTsne,
             stages: Self::canonical_stages(),
-            learning_rate: None,
-            learning_rate_divisor: 3.0,
+            learning_rate: 200.0,
             jacobi_precondition: true,
             momentum: 0.8,
             epsilon_r: 0.05,
             repulsion_kernel: FieldRepulsionKernel::Cauchy,
+            entropy_kernel: EntropyKernel::InverseDistanceLinear,
             final_lr_floor: 1.0,
+            continuous_exag_cosine: false,
+            stage3_decay_tether_to_zero: false,
             alpha_update_interval: 10,
             min_lambda_sum: 1e-12,
             lr_warmup_steps: 0,
             max_step_norm: None,
             adaptive_gains: false,
-            entropy_kernel: None,
-            kernel_cache_tolerance: 0.005,
             coarse_max_2hop_per_node: None,
             seed: 42,
         }
     }
 
-    /// Returns the canonical Row-Normalized 1+2-Hop `RN-tsNET` preset configuration with
-    /// Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
-    pub fn rn_tsnet() -> Self {
-        Self::pure_2hop()
-            .with_lr_warmup_steps(25)
-            .with_max_step_norm(Some(2.0))
+    /// Returns the Pure 1+2-Hop preset with explicit $O(N)$ node-scaled stability-capped stage
+    /// learning rates (`divisor = 3.0`) pre-populated for `num_nodes`.
+    pub fn pure_2hop_for_nodes(num_nodes: usize) -> Self {
+        Self::pure_2hop().with_node_scaled_lrs(num_nodes, 3.0)
     }
 
-    /// Returns the fast coarse-to-fine Row-Normalized 1+2-Hop `RN-tsNET` preset configuration
-    /// (500 iterations across 3 stages `(125, 125, 250)`, `lr = N / 2`, `final_lr_floor = 0.02`,
-    /// and `coarse_max_2hop_per_node = Some(64)` active on Stages 0..1).
-    pub fn rn_tsnet_fast() -> Self {
+    /// Returns the canonical Row-Normalized 1+2-Hop `RN-tsNET` preset configuration for
+    /// `num_nodes` vertices, with explicit stage learning rates (`divisor = 3.0`), Stage-1 warmup
+    /// (`25` steps), and step-norm safety cap (`2.0`).
+    pub fn rn_tsnet(num_nodes: usize) -> Self {
+        Self::pure_2hop()
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
+            .with_lr_warmup_steps(25)
+            .with_max_step_norm(Some(2.0))
+            .with_node_scaled_lrs(num_nodes, 3.0)
+    }
+
+    /// Returns the fast coarse-to-fine Row-Normalized 1+2-Hop `RN-tsNET` preset configuration for
+    /// `num_nodes` vertices (500 iterations across 3 stages `(125, 125, 250)`, explicit stage LRs
+    /// with `divisor = 2.0`, `final_lr_floor = 0.02`, and `coarse_max_2hop_per_node = Some(64)` on
+    /// Stages 0..1).
+    pub fn rn_tsnet_fast(num_nodes: usize) -> Self {
         Self::pure_2hop()
             .with_stages(vec![
                 TsNetStage::new()
@@ -169,24 +209,93 @@ impl TsNetConfig {
                     .with_lambda_r(0.6)
                     .with_coarse_2hop(false),
             ])
-            .with_learning_rate(None)
-            .with_learning_rate_divisor(2.0)
             .with_jacobi_precondition(true)
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
             .with_lr_warmup_steps(25)
             .with_max_step_norm(Some(2.0))
             .with_final_lr_floor(0.02)
             .with_coarse_max_2hop_per_node(Some(64))
+            .with_node_scaled_lrs(num_nodes, 2.0)
+    }
+
+    /// Returns the balanced `RN-tsNET` preset for `num_nodes` vertices combining capped 2-hop
+    /// budget (`Hop2Budget::Capped { alpha: 0.30 }`) and stage-wise $w_2$ annealing
+    /// (`0.50 -> 0.35 -> 0.15`) to preserve 1-hop neighborhoods (`NP1` / `dRNG`) while retaining
+    /// strong 2-hop structure (`NP2`).
+    pub fn rn_tsnet_balanced(num_nodes: usize) -> Self {
+        Self::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(4.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.1)
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.01)
+                    .with_w2(Some(0.35))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+                TsNetStage::new()
+                    .with_iterations(500)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_w2(Some(0.15))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+            ])
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
+            .with_lr_warmup_steps(25)
+            .with_max_step_norm(Some(2.0))
+            .with_node_scaled_lrs(num_nodes, 3.0)
+    }
+
+    /// Returns the `dRNG`-oriented `RN-tsNET` preset for `num_nodes` vertices using capped 2-hop
+    /// budget (`Hop2Budget::Capped { alpha: 0.25 }`) and stage-wise $w_2$ annealing down to pure
+    /// 1-hop (`0.50 -> 0.25 -> 0.0`) in Stage 3.
+    pub fn rn_tsnet_drng(num_nodes: usize) -> Self {
+        Self::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(4.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.1)
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                TsNetStage::new()
+                    .with_iterations(250)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.01)
+                    .with_w2(Some(0.25))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                TsNetStage::new()
+                    .with_iterations(500)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_w2(Some(0.0))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+            ])
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
+            .with_lr_warmup_steps(25)
+            .with_max_step_norm(Some(2.0))
+            .with_node_scaled_lrs(num_nodes, 3.0)
     }
 
     /// Returns the canonical 1-hop row-normalized `graph t-SNE` ($w_2 = 0$) preset configuration
-    /// with Stage-1 learning-rate warmup (`25` steps) and step-norm safety cap (`2.0`).
-    pub fn graph_tsne() -> Self {
-        Self::rn_tsnet()
+    /// for `num_nodes` vertices.
+    pub fn graph_tsne(num_nodes: usize) -> Self {
+        Self::rn_tsnet(num_nodes)
     }
 
     /// Returns the `L-tsNET` V1 preset configuration (two 250-iteration stages: Stage 1 with
     /// `exaggeration = 12.0, momentum = 0.5`, Stage 2 with `lambda_r = 0.6, momentum = 0.8`,
-    /// base learning rate `200.0`, Jacobs adaptive gains enabled, `max_step_norm = Some(5.0)`,
+    /// explicit learning rate `200.0`, Jacobs adaptive gains enabled, `max_step_norm = Some(5.0)`,
     /// and Jacobi preconditioning disabled).
     pub fn l_tsnet() -> Self {
         Self::pure_2hop()
@@ -206,7 +315,8 @@ impl TsNetConfig {
                     .with_lambda_r(0.6)
                     .with_momentum(Some(0.8)),
             ])
-            .with_learning_rate(Some(200.0))
+            .with_learning_rate(200.0)
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
             .with_jacobi_precondition(false)
             .with_adaptive_gains(true)
             .with_lr_warmup_steps(0)
@@ -215,8 +325,10 @@ impl TsNetConfig {
             .with_seed(42)
     }
 
-    /// Zero-gravity rational screened Cauchy + coercive 1-hop + persistent metric skeleton preset.
+    /// Zero-gravity rational screened Cauchy + coercive 1-hop + persistent metric skeleton preset
+    /// for `num_nodes` vertices.
     pub fn conformal_screened_preset(
+        num_nodes: usize,
         screen_frac: f64,
         coercive_1hop: f64,
         lambda_metric: f64,
@@ -249,36 +361,27 @@ impl TsNetConfig {
                 screen_frac,
                 min_screen: 2.0,
             })
+            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
             .with_final_lr_floor(0.25)
+            .with_node_scaled_lrs(num_nodes, 3.0)
     }
 
     /// Zero-gravity generalized Box-Cox $\gamma$-Cauchy + coercive 1-hop + persistent metric
-    /// skeleton preset.
-    pub fn conformal_gamma_preset(gamma: f64, coercive_1hop: f64, lambda_metric: f64) -> Self {
-        Self::conformal_screened_preset(0.35, coercive_1hop, lambda_metric)
+    /// skeleton preset for `num_nodes` vertices.
+    pub fn conformal_gamma_preset(
+        num_nodes: usize,
+        gamma: f64,
+        coercive_1hop: f64,
+        lambda_metric: f64,
+    ) -> Self {
+        Self::conformal_screened_preset(num_nodes, 0.35, coercive_1hop, lambda_metric)
             .with_repulsion_kernel(FieldRepulsionKernel::GeneralizedCauchy { gamma })
     }
 
-    /// Resolves the effective base learning rate for a graph with `num_nodes` vertices:
-    /// explicit `Some(lr)` or automatic $O(N)$ scaling `10.0_f64.max((num_nodes as f64) / self.learning_rate_divisor)`.
+    /// Returns the exact learning rate executed for `stage` (`stage.learning_rate.unwrap_or(self.learning_rate)`).
     #[inline]
-    pub fn resolve_learning_rate(&self, num_nodes: usize) -> f64 {
-        self.learning_rate
-            .unwrap_or_else(|| 10.0_f64.max((num_nodes as f64) / self.learning_rate_divisor))
-    }
-
-    /// Computes the stability-capped learning rate for `stage` on a graph with `num_nodes`
-    /// vertices using this configuration's resolved base learning rate and `momentum`.
-    #[inline]
-    pub fn compute_stage_lr(&self, stage: &TsNetStage, num_nodes: usize) -> f64 {
-        let base_lr = self.resolve_learning_rate(num_nodes);
-        compute_stage_lr(
-            stage,
-            num_nodes,
-            base_lr,
-            self.momentum,
-            self.min_lambda_sum,
-        )
+    pub fn stage_lr(&self, stage: &TsNetStage) -> f64 {
+        stage.learning_rate.unwrap_or(self.learning_rate)
     }
 
     /// Validates all hyperparameters and stage definitions.
@@ -319,17 +422,10 @@ impl TsNetConfig {
         for stage in &self.stages {
             stage.validate()?;
         }
-        if let Some(lr) = self.learning_rate
-            && (!lr.is_finite() || lr <= 0.0)
-        {
+        if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
             return Err(CoreError::invalid_input(format!(
-                "learning_rate must be finite and > 0.0, got {lr}"
-            )));
-        }
-        if !self.learning_rate_divisor.is_finite() || self.learning_rate_divisor <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "learning_rate_divisor must be finite and > 0.0, got {}",
-                self.learning_rate_divisor
+                "learning_rate must be finite and > 0.0, got {}",
+                self.learning_rate
             )));
         }
         if !self.momentum.is_finite() || self.momentum < 0.0 || self.momentum >= 1.0 {
@@ -374,16 +470,11 @@ impl TsNetConfig {
                 "max_step_norm must be finite and > 0.0, got {cap}"
             )));
         }
-        if !self.kernel_cache_tolerance.is_finite() || self.kernel_cache_tolerance < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "kernel_cache_tolerance must be finite and >= 0.0, got {}",
-                self.kernel_cache_tolerance
-            )));
-        }
         Ok(())
     }
 
-    pub(super) fn perplexity_config(&self) -> PerplexityConfig {
+    /// Builds a [`PerplexityConfig`] reflecting this solver config's perplexity solver settings.
+    pub fn perplexity_config(&self) -> PerplexityConfig {
         PerplexityConfig::new()
             .with_power(self.power)
             .with_sigma_iters(self.sigma_iters)

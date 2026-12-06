@@ -1,10 +1,11 @@
 use egraph_core::{CoreError, Layout2d, Layout3d, LayoutNd};
 use egraph_spatial_fft::{
     Complex32, Complex64, DensityFieldKernel, EntropyKernel, Fft2dWorkspace, FitField2d,
-    FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridSpec,
-    InterpolationOrder, R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonField2d,
-    ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32,
-    SmoothR2cFft2dWorkspaceF32, is_smooth_235, next_smooth_235,
+    FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridPolicy,
+    IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy, R2cFft2dWorkspaceF32,
+    ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats,
+    SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32, is_smooth_235,
+    next_smooth_235,
 };
 
 fn assert_copy<T: Copy>() {}
@@ -17,11 +18,13 @@ fn test_spatial_fft_public_api_contract() {
     assert_copy::<DensityFieldKernel>();
     assert_copy::<EntropyKernel>();
 
+    assert_copy::<IbFftGridPolicy>();
+    assert_copy::<KernelSofteningPolicy>();
+
     let ib_cfg = IbFftConfig::default()
         .with_order(InterpolationOrder::Bilinear)
-        .with_intervals(24)
-        .with_min_grid_dim(64)
-        .with_max_grid_dim(256);
+        .with_span_scaled_grid(24, 64, 256)
+        .with_fixed_softening(0.0);
     let fit_cfg = FitFieldConfig::default()
         .with_ibfft(ib_cfg.clone())
         .with_epsilon_r(0.05)

@@ -380,8 +380,8 @@ pub(super) fn expand_three_way_to_csr(
     b_v: &[u32],
     c_u: &[u32],
     c_v: &[u32],
-    w2: f64,
-    row_scale: &[f64],
+    row_scale_1hop: &[f64],
+    row_scale_2hop: &[f64],
     deg_scale: &[f64],
 ) -> CoreResult<SparseProbabilities> {
     let total_pairs = a_u
@@ -451,8 +451,12 @@ pub(super) fn expand_three_way_to_csr(
         } else {
             deg_scale[ui] * deg_scale[vi]
         };
-        let w_uv = if is_1hop { s_uv } else { w2 * s_uv };
-        let p_sym = w_uv * (row_scale[ui] + row_scale[vi]);
+        let rs = if is_1hop {
+            row_scale_1hop
+        } else {
+            row_scale_2hop
+        };
+        let p_sym = s_uv * (rs[ui] + rs[vi]);
         if p_sym.is_finite() && p_sym > 0.0 {
             let pu = cursor[ui];
             indices[pu] = v;

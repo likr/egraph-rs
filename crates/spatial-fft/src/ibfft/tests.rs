@@ -54,11 +54,13 @@ fn test_ibfft_default_is_bilinear_and_matches_exact_cauchy() {
 }
 
 #[test]
-fn test_ibfft_cubic_and_bounded_adaptive_grid_size() {
+fn test_ibfft_cubic_preserves_order_and_explicit_softening_policy() {
     let mut ws = Fft2dWorkspace::new();
-    let mut ibfft = IbFft2d::<f32>::with_order(InterpolationOrder::Cubic);
+    // Extreme coordinate span (> 512): must NEVER silently downgrade Cubic -> Bilinear or inject
+    // grid-spacing softening unless explicitly opted in via KernelSofteningPolicy::GridSpacingFloor.
+    let cfg_fixed_soft = IbFftConfig::default().with_order(InterpolationOrder::Cubic);
+    let mut ibfft = IbFft2d::<f32>::new(cfg_fixed_soft).unwrap();
 
-    // Extreme coordinate span (> 512) must clamp grid to max_grid_dim = 512 and stay finite.
     let mut xs = Vec::new();
     let mut ys = Vec::new();
     for k in 0..12 {
@@ -71,25 +73,74 @@ fn test_ibfft_cubic_and_bounded_adaptive_grid_size() {
     let spec = ibfft.grid_spec().unwrap().clone();
     assert_eq!(spec.nx, 512);
     assert_eq!(spec.ny, 512);
-    assert_eq!(spec.effective_order, InterpolationOrder::Bilinear);
-    assert!(spec.softening_sq > 0.0);
+    assert_eq!(spec.order, InterpolationOrder::Cubic);
+    assert_eq!(spec.softening_sq, 0.0);
+
+    // Opt-in GridSpacingFloor computes softening_sq explicitly without altering order.
+    let cfg_floor = IbFftConfig::default()
+        .with_order(InterpolationOrder::Cubic)
+        .with_softening_policy(KernelSofteningPolicy::GridSpacingFloor { scale: 0.5 });
+    let mut ibfft_floor = IbFft2d::<f32>::new(cfg_floor).unwrap();
+    ibfft_floor.prepare(&mut ws, &layout).unwrap();
+    let spec_floor = ibfft_floor.grid_spec().unwrap().clone();
+    assert_eq!(spec_floor.order, InterpolationOrder::Cubic);
+    assert!(spec_floor.softening_sq > 0.0);
 
     let mut phi_1 = vec![0.0_f32; layout.len()];
     let mut fx = vec![0.0_f32; layout.len()];
     let mut fy = vec![0.0_f32; layout.len()];
-    ibfft
+    ibfft_floor
         .evaluate_isotropic_kernel(
             &mut ws,
-            |d_sq| 1.0 / (1.0 + spec.softening_sq + d_sq),
+            |d_sq| 1.0 / (1.0 + spec_floor.softening_sq + d_sq),
             &mut phi_1,
             &mut fx,
             &mut fy,
         )
         .unwrap();
-    assert!(phi_1.iter().all(|v| v.is_finite() && *v > 0.0));
+    assert!(phi_1.iter().all(|v| v.is_finite()));
     assert!(fx.iter().all(|v| v.is_finite()));
     assert!(fy.iter().all(|v| v.is_finite()));
 
+    // Fixed grid policy enforces exact dimensions and fails fast on non-power-of-two in radix-2 mode.
+    let mut ib_fixed = IbFft2d::<f64>::new(
+        IbFftConfig::default()
+            .with_fixed_grid(128, 64)
+            .with_fixed_softening(0.25),
+    )
+    .unwrap();
+    let l64 = Layout2d::from_xy(vec![-500.0, 500.0], vec![-500.0, 500.0]).unwrap();
+    ib_fixed.prepare(&mut ws, &l64).unwrap();
+    let sp_fixed = ib_fixed.grid_spec().unwrap();
+    assert_eq!((sp_fixed.nx, sp_fixed.ny), (128, 64));
+    assert_eq!(sp_fixed.softening_sq, 0.25);
+
+    let mut ib_smooth_fixed =
+        IbFft2d::<f64>::new(IbFftConfig::default().with_fixed_grid(96, 96)).unwrap();
+    assert!(matches!(
+        ib_smooth_fixed.prepare(&mut ws, &l64),
+        Err(CoreError::InvalidInput(_))
+    ));
+    let mut ws_smooth = crate::smooth_fft::SmoothFft2dWorkspace::new();
+    ib_smooth_fixed
+        .prepare_smooth(&mut ws_smooth, &l64)
+        .unwrap();
+    assert_eq!(
+        (
+            ib_smooth_fixed.grid_spec().unwrap().nx,
+            ib_smooth_fixed.grid_spec().unwrap().ny
+        ),
+        (96, 96)
+    );
+
+    // Cubic requires grid >= 32 (fail fast rather than silently bumping 16 -> 32).
+    assert!(matches!(
+        IbFftConfig::default()
+            .with_order(InterpolationOrder::Cubic)
+            .with_fixed_grid(16, 32)
+            .validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
     assert!(matches!(
         InterpolationOrder::from_order(2),
         Err(CoreError::InvalidInput(_))
@@ -102,13 +153,16 @@ fn test_ibfft_euclidean_layout_entrypoints_and_config_builders() {
 
     let cfg = IbFftConfig::default()
         .with_order(InterpolationOrder::Cubic)
-        .with_intervals(30)
-        .with_min_grid_dim(32)
-        .with_max_grid_dim(256);
+        .with_span_scaled_grid(30, 32, 256);
     assert_eq!(cfg.order, InterpolationOrder::Cubic);
-    assert_eq!(cfg.intervals, 30);
-    assert_eq!(cfg.min_grid_dim, 32);
-    assert_eq!(cfg.max_grid_dim, 256);
+    assert_eq!(
+        cfg.grid_policy,
+        IbFftGridPolicy::SpanScaled {
+            intervals: 30,
+            min_grid_dim: 32,
+            max_grid_dim: 256,
+        }
+    );
 
     let xs = vec![-1.2, -0.4, 0.2, 0.9, 1.5, -0.8];
     let ys = vec![0.7, -0.9, 0.3, -0.2, 0.8, 1.2];

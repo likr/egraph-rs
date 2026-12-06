@@ -6,9 +6,9 @@ use egraph_core::{
 };
 use egraph_neighborhood::SymmetrizationMode;
 
-use crate::backends::{Auto2d, Exact, FitFft};
+use crate::backends::{Exact, FitFft, LinearFft};
 
-use super::super::{DefaultTsNetBackend, TsNetConfig, TsNetSolver, TsNetStage};
+use super::super::{DefaultTsNetBackend, TsNetConfig, TsNetSolver, TsNetStage, l_tsnet_knn_params};
 use super::lr_lifecycle_and_presets::SpyLrAndNormHook;
 use super::{make_grid_graph, make_stages, seeded_layout};
 
@@ -127,14 +127,14 @@ fn test_config_presets_accessors_and_rollback_setters() {
     let p2h = TsNetConfig::pure_2hop();
     assert!(p2h.lr_warmup_steps() == 0 && p2h.max_step_norm().is_none());
 
-    let rn = TsNetConfig::rn_tsnet();
-    assert!(rn.stages().len() == 3 && rn.learning_rate().is_none() && rn.jacobi_precondition());
-    assert!(rn.learning_rate_divisor() == 3.0 && rn.momentum() == 0.8);
+    let rn = TsNetConfig::rn_tsnet(600);
+    assert!(rn.stages().len() == 3 && rn.learning_rate() == 200.0 && rn.jacobi_precondition());
+    assert!(rn.momentum() == 0.8);
     assert!(rn.lr_warmup_steps() == 25 && rn.max_step_norm() == Some(2.0));
     assert!(rn.symmetrization() == SymmetrizationMode::StandardTsne && rn.seed() == 42);
     rn.validate().unwrap();
 
-    let gt = TsNetConfig::graph_tsne();
+    let gt = TsNetConfig::graph_tsne(600);
     assert!(gt.lr_warmup_steps() == 25 && gt.max_step_norm() == Some(2.0));
     assert_eq!(gt.stages(), rn.stages());
     gt.validate().unwrap();
@@ -145,13 +145,13 @@ fn test_config_presets_accessors_and_rollback_setters() {
     assert!(lts.stages()[0].lambda_c == 0.1 && lts.stages()[0].lambda_r == 0.0);
     assert_eq!(lts.stages()[0].momentum(), Some(0.5));
     assert!(lts.stages()[1].iterations == 250 && lts.stages()[1].lambda_c == 0.01);
-    assert!(lts.stages()[1].lambda_r == 0.6 && lts.learning_rate() == Some(200.0));
+    assert!(lts.stages()[1].lambda_r == 0.6 && lts.learning_rate() == 200.0);
     assert_eq!(lts.stages()[1].momentum(), Some(0.8));
     assert!(!lts.jacobi_precondition() && lts.adaptive_gains() && lts.lr_warmup_steps() == 0);
     assert_eq!(lts.max_step_norm(), Some(5.0));
     lts.validate().unwrap();
 
-    let mut cfg = TsNetConfig::rn_tsnet();
+    let mut cfg = TsNetConfig::rn_tsnet(600);
     cfg.set_lr_warmup_steps(10).unwrap();
     assert_eq!(cfg.lr_warmup_steps(), 10);
     for bad_cap in [Some(0.0), Some(-1.0), Some(f64::NAN), Some(f64::INFINITY)] {
@@ -171,7 +171,7 @@ fn test_karate_and_dwt_72_rn_tsnet_convergence_and_small_n_lr_cap() {
     for (name, graph) in [("karate", karate), ("dwt_72", dwt_72)] {
         let n = graph.num_nodes();
         let mut solver =
-            TsNetSolver::<Layout2d<f64>>::rn_tsnet(&graph, TsNetConfig::rn_tsnet()).unwrap();
+            TsNetSolver::<Layout2d<f64>>::rn_tsnet(&graph, TsNetConfig::rn_tsnet(n)).unwrap();
         assert!(solver.current_effective_lr() <= 2.0 * (n as f64));
         let mut layout = seeded_layout::<f64>(n, 0.5, 42);
         assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Completed);
@@ -206,9 +206,10 @@ fn test_high_degree_hub_graph_stage1_span_bounded_under_rn_tsnet() {
         ys[i] -= my;
     }
 
-    let unguarded = TsNetConfig::pure_2hop()
+    let unguarded = TsNetConfig::pure_2hop_for_nodes(n)
         .with_jacobi_precondition(false)
-        .with_stages(make_stages(20, 0, 0, 0.0));
+        .with_stages(make_stages(20, 0, 0, 0.0))
+        .with_node_scaled_lrs(n, 3.0);
     let mut s_bad = TsNetSolver::<Layout2d<f64>, FitFft>::rn_tsnet_with_options_and_backend(
         &graph,
         0.0,
@@ -222,8 +223,10 @@ fn test_high_degree_hub_graph_stage1_span_bounded_under_rn_tsnet() {
     let (bad_sx, bad_sy) = layout_span_xy(&l_bad);
     assert!(bad_sx.max(bad_sy) > 100.0, "got ({bad_sx}, {bad_sy})");
 
-    let rn_cfg = TsNetConfig::rn_tsnet().with_stages(make_stages(20, 0, 0, 0.0));
-    let mut s_rn = TsNetSolver::<Layout2d<f64>, Auto2d>::rn_tsnet(&graph, rn_cfg).unwrap();
+    let rn_cfg = TsNetConfig::rn_tsnet(n)
+        .with_stages(make_stages(20, 0, 0, 0.0))
+        .with_node_scaled_lrs(n, 3.0);
+    let mut s_rn = TsNetSolver::<Layout2d<f64>, LinearFft>::rn_tsnet(&graph, rn_cfg).unwrap();
     let mut l_rn = init;
     for step in 1..=20 {
         s_rn.step(&mut l_rn).unwrap();
@@ -247,27 +250,45 @@ fn test_l_tsnet_edge_cases_and_disconnected_graphs() {
             .with_lambda_r(0.6),
     ]);
 
-    let mut s0 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(0, &[]), cfg.clone()).unwrap();
+    let mut s0 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(0, &[]), 1, 1.0, cfg.clone()).unwrap();
     assert_eq!(
         s0.run(&mut Layout2d::<f64>::zeros(0)).unwrap(),
         SolverStatus::Converged
     );
 
-    let mut s1 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(1, &[]), cfg.clone()).unwrap();
+    let mut s1 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(1, &[]), 1, 1.0, cfg.clone()).unwrap();
     let mut l1 = Layout2d::from_xy(vec![1.5], vec![-2.5]).unwrap();
     assert_eq!(s1.run(&mut l1).unwrap(), SolverStatus::Converged);
     assert_eq!((l1.x(), l1.y()), (&[1.5][..], &[-2.5][..]));
 
-    let mut s2 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(2, &[(0, 1)]), cfg.clone()).unwrap();
+    let (k2, p2) = l_tsnet_knn_params(2).unwrap();
+    let mut s2 =
+        TsNetSolver::<Layout2d<f64>>::l_tsnet(&g(2, &[(0, 1)]), k2, p2, cfg.clone()).unwrap();
     let mut l2 = seeded_layout::<f64>(2, 0.5, 5);
     assert_eq!(s2.run(&mut l2).unwrap(), SolverStatus::Completed);
     assert!(l2.is_all_finite());
 
     let disc = g(7, &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)]);
-    let mut s_disc = TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&disc, cfg).unwrap();
+    let (kd, pd) = l_tsnet_knn_params(7).unwrap();
+    let mut s_disc =
+        TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&disc, kd, pd, cfg.clone()).unwrap();
     let mut l_disc = seeded_layout::<f64>(7, 0.5, 9);
     assert_eq!(s_disc.run(&mut l_disc).unwrap(), SolverStatus::Completed);
     assert!(l_disc.is_all_finite());
+
+    // Fail-fast guards on invalid explicit k or uniform_perplexity.
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&disc, 0, pd, cfg.clone()),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&disc, kd, 0.0, cfg.clone()),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&disc, kd, f64::NAN, cfg),
+        Err(CoreError::NonFiniteValue { .. })
+    ));
 }
 
 #[test]
@@ -283,7 +304,7 @@ fn test_max_step_norm_clamping_across_all_five_targets_and_hook() {
     let cap = 0.05;
     let cfg_cap = TsNetConfig::pure_2hop()
         .with_stages(make_stages(2, 0, 0, 0.0))
-        .with_learning_rate(Some(500.0))
+        .with_learning_rate(500.0)
         .with_jacobi_precondition(false)
         .with_max_step_norm(Some(cap));
     let cfg_uncap = cfg_cap.clone().with_max_step_norm(None);
@@ -346,7 +367,7 @@ fn test_max_step_norm_clamping_across_all_five_targets_and_hook() {
     assert!(max_flat_shift(&lrc.0, &lri.0, 3) <= cap + 1e-12);
     assert!(max_flat_shift(&lru.0, &lri.0, 3) > cap * 2.0);
 
-    let cfg_h = TsNetConfig::rn_tsnet()
+    let cfg_h = TsNetConfig::rn_tsnet(n)
         .with_stages(make_stages(2, 0, 0, 0.0))
         .with_max_step_norm(Some(0.25));
     let mut sh = TsNetSolver::<Layout2d<f64>, SpyLrAndNormHook>::rn_tsnet_with_backend(

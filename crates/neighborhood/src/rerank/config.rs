@@ -1,6 +1,8 @@
-//! Configuration for hybrid 1+2-hop and 2-stage spectral rerank $k$-NN construction.
+//! Configuration for hybrid 1+2-hop and spectral rerank $k$-NN construction.
 
 use egraph_core::{CoreError, CoreResult};
+
+use super::kdtree_rerank::RerankSearchMode;
 
 /// Configuration for [`build_hybrid_adaptive_knn`](super::build_hybrid_adaptive_knn).
 #[non_exhaustive]
@@ -12,10 +14,8 @@ pub struct HybridKnnConfig {
     pub k_override: Option<usize>,
     /// Relative distance gap enforced between 1+2-hop neighbors and non-2-hop residual fills (`default: 0.1`).
     pub margin_gap: f64,
-    /// Coarse KD-tree dimension in `1..=12` for Stage 1 candidate filtering (`default: 10`).
-    pub coarse_dim: usize,
-    /// Oversampling multiplier for Stage 2 full-dimensional reranking (`default: 16`).
-    pub rerank_factor: usize,
+    /// Explicit search mode for residual candidate retrieval (`default: RerankSearchMode::default()`).
+    pub search_mode: RerankSearchMode,
     /// Optional hard cap per row (`None` preserves every 1-hop and 2-hop neighbor without truncation).
     pub max_row_k: Option<usize>,
 }
@@ -26,8 +26,7 @@ impl Default for HybridKnnConfig {
             k_factor: 3.0,
             k_override: None,
             margin_gap: 0.1,
-            coarse_dim: 10,
-            rerank_factor: 16,
+            search_mode: RerankSearchMode::default(),
             max_row_k: None,
         }
     }
@@ -57,16 +56,10 @@ impl HybridKnnConfig {
         self.margin_gap
     }
 
-    /// Returns the coarse KD-tree dimension `coarse_dim`.
+    /// Returns the explicit residual candidate [`RerankSearchMode`].
     #[inline]
-    pub fn coarse_dim(&self) -> usize {
-        self.coarse_dim
-    }
-
-    /// Returns the Stage 2 full-dimensional rerank oversampling multiplier `rerank_factor`.
-    #[inline]
-    pub fn rerank_factor(&self) -> usize {
-        self.rerank_factor
+    pub fn search_mode(&self) -> RerankSearchMode {
+        self.search_mode
     }
 
     /// Returns the optional hard cap per row `max_row_k`.
@@ -93,15 +86,9 @@ impl HybridKnnConfig {
         self
     }
 
-    /// Sets the coarse KD-tree dimension `coarse_dim`.
-    pub fn with_coarse_dim(mut self, coarse_dim: usize) -> Self {
-        self.coarse_dim = coarse_dim;
-        self
-    }
-
-    /// Sets the Stage 2 full-dimensional rerank oversampling multiplier `rerank_factor`.
-    pub fn with_rerank_factor(mut self, rerank_factor: usize) -> Self {
-        self.rerank_factor = rerank_factor;
+    /// Sets the explicit residual candidate [`RerankSearchMode`].
+    pub fn with_search_mode(mut self, search_mode: RerankSearchMode) -> Self {
+        self.search_mode = search_mode;
         self
     }
 
@@ -144,23 +131,12 @@ impl HybridKnnConfig {
         Ok(self)
     }
 
-    /// Validates and sets `coarse_dim`, rolling back on error.
-    pub fn set_coarse_dim(&mut self, coarse_dim: usize) -> CoreResult<&mut Self> {
-        let prev = self.coarse_dim;
-        self.coarse_dim = coarse_dim;
+    /// Validates and sets `search_mode`, rolling back on error.
+    pub fn set_search_mode(&mut self, search_mode: RerankSearchMode) -> CoreResult<&mut Self> {
+        let prev = self.search_mode;
+        self.search_mode = search_mode;
         if let Err(err) = self.validate() {
-            self.coarse_dim = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and sets `rerank_factor`, rolling back on error.
-    pub fn set_rerank_factor(&mut self, rerank_factor: usize) -> CoreResult<&mut Self> {
-        let prev = self.rerank_factor;
-        self.rerank_factor = rerank_factor;
-        if let Err(err) = self.validate() {
-            self.rerank_factor = prev;
+            self.search_mode = prev;
             return Err(err);
         }
         Ok(self)
@@ -202,12 +178,7 @@ impl HybridKnnConfig {
                 self.margin_gap
             )));
         }
-        if self.coarse_dim == 0 {
-            return Err(CoreError::invalid_input("coarse_dim must be >= 1"));
-        }
-        if self.rerank_factor == 0 {
-            return Err(CoreError::invalid_input("rerank_factor must be >= 1"));
-        }
+        self.search_mode.validate()?;
         if let Some(cap) = self.max_row_k
             && cap == 0
         {

@@ -397,14 +397,9 @@ fn neighborhood_perplexity_and_varadhan_configs_contract() {
     assert!(med_p.is_finite() && med_p >= 15.0);
 
     let mut dog = DogVaradhanConfig::default();
-    assert_eq!(dog.spectrum_config().lanczos_steps(), 16);
-    assert!(
-        dog.set_spectrum_config(
-            egraph::linalg::SpectrumEstimateConfig::new().with_lanczos_steps(0)
-        )
-        .is_err()
-    );
-    assert_eq!(dog.spectrum_config().lanczos_steps(), 16);
+    assert_eq!(dog.degree(), 40);
+    assert!(dog.set_degree(0).is_err());
+    assert_eq!(dog.degree(), 40);
 }
 
 #[cfg(feature = "metrics")]

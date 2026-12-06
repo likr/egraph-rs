@@ -106,7 +106,7 @@ fn test_factorized_12hop_matches_build_capped_rn_across_params_and_topologies() 
                     assert!(aff.coarse_2hop_len().is_none());
                     assert!(aff.coarse_row_scale().is_empty());
                     assert_eq!(aff.deg_scale().is_empty(), beta == 0.0);
-                    assert!(aff.to_coarse_sparse_probabilities().unwrap().is_none());
+                    assert!(aff.to_coarse_sparse_probabilities().is_err());
 
                     let expanded = aff.to_sparse_probabilities().unwrap();
                     assert_probs_close(&expanded, &ref_probs, 1e-13);
@@ -152,14 +152,7 @@ fn test_factorized_12hop_from_graph_empty_singleton_and_uncapped() {
     .unwrap();
     assert_eq!(aff_e.num_nodes(), 0);
     assert_eq!(aff_e.to_sparse_probabilities().unwrap().nnz(), 0);
-    assert_eq!(
-        aff_e
-            .to_coarse_sparse_probabilities()
-            .unwrap()
-            .unwrap()
-            .nnz(),
-        0
-    );
+    assert_eq!(aff_e.to_coarse_sparse_probabilities().unwrap().nnz(), 0);
 
     let single = Graph::<()>::from_unweighted_edges(1, &[], false, false).unwrap();
     let aff_s = RowNormalized12HopAffinities::from_graph_with_options(
@@ -259,7 +252,7 @@ fn test_factorized_12hop_coarse_to_fine_partition_invariants() {
     }
 
     // Coarse probabilities sum to 1.0 and match building from a Sparse12HopPairs holding the coarse subset.
-    let p_coarse = aff1.to_coarse_sparse_probabilities().unwrap().unwrap();
+    let p_coarse = aff1.to_coarse_sparse_probabilities().unwrap();
     let coarse_sum: f64 = p_coarse.values().iter().sum();
     assert!((coarse_sum - 1.0).abs() < 1e-12);
     let coarse_sp = Sparse12HopPairs::from_pairs(
@@ -284,7 +277,7 @@ fn test_factorized_12hop_coarse_to_fine_partition_invariants() {
         Some(aff_large.num_undirected_2hop())
     );
     assert_probs_close(
-        &aff_large.to_coarse_sparse_probabilities().unwrap().unwrap(),
+        &aff_large.to_coarse_sparse_probabilities().unwrap(),
         &aff_large.to_sparse_probabilities().unwrap(),
         1e-14,
     );
@@ -292,7 +285,7 @@ fn test_factorized_12hop_coarse_to_fine_partition_invariants() {
     // 3. coarse_cap == 0 handles 1-hop-only coarse stage cleanly while keeping full fine 2-hop.
     let aff_zero = RowNormalized12HopAffinities::build_with_coarse_cap(n, sp, 0.5, 0.3, 0).unwrap();
     assert_eq!(aff_zero.coarse_2hop_len(), Some(0));
-    let p_zero_coarse = aff_zero.to_coarse_sparse_probabilities().unwrap().unwrap();
+    let p_zero_coarse = aff_zero.to_coarse_sparse_probabilities().unwrap();
     let p_1hop_ref =
         graph_12hop_row_normalized_probabilities_with_degree_decay(&g, 0.0, None, 0.3, 42).unwrap();
     assert_probs_close(&p_zero_coarse, &p_1hop_ref, 1e-13);

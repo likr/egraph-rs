@@ -20,7 +20,8 @@ mod tests_hubs;
 #[cfg(test)]
 mod tests_options;
 
-pub use config::SpatialRefinerConfig;
+pub use config::{SpatialRefinerConfig, TwoHopRefinerStrategy};
+pub use helpers::{default_non_hub_degree_threshold, estimate_two_hop_work};
 pub use stats::{SpatialRefinerRoundStats, SpatialRefinerStats};
 
 #[cfg(doc)]
@@ -32,7 +33,7 @@ use egraph_neighborhood::extract_sparse_1hop_2hop_pairs;
 use egraph_spatial_trees::{KdQueryScratch, StaticKdTree};
 use helpers::{
     build_canonical_undirected_1hop, build_nonhub_2hop_csr_and_k_arr, compute_capped_2hop_sizes,
-    compute_coords_std, compute_layout_scale, non_hub_degree_threshold,
+    compute_coords_std, compute_layout_scale,
 };
 
 /// Cooperative $O(N \log N)$ `StaticKdTree` active-set spatial intruder refiner implementing
@@ -85,39 +86,49 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
 
         let (adj1, u1, v1) = build_canonical_undirected_1hop(graph)?;
         let deg: Vec<usize> = (0..n).map(|u| adj1.degree(u)).collect();
-        let non_hub_thresh = non_hub_degree_threshold(n);
-        let two_hop_work: u128 = deg
-            .iter()
-            .map(|&d| {
-                let du = d as u128;
-                du * du
-            })
-            .sum();
-        let threshold = config
-            .exact_2hop_floor_work
-            .max(config.exact_2hop_linear_factor.saturating_mul(n as u128));
-        let use_exact_2hop = two_hop_work <= threshold;
+        let non_hub_thresh = match config.two_hop_strategy {
+            TwoHopRefinerStrategy::ExactNonHubCsr {
+                non_hub_degree_threshold,
+            }
+            | TwoHopRefinerStrategy::SampledCapped {
+                non_hub_degree_threshold,
+                ..
+            } => non_hub_degree_threshold.unwrap_or(usize::MAX),
+            TwoHopRefinerStrategy::OneHopOnly => 0,
+        };
 
         let k_eff = if n > 1 { config.k_cap.min(n - 1) } else { 0 };
         let trivial_early =
             n <= 2 || u1.is_empty() || config.iterations == 0 || config.sgd_iterations == 0;
 
-        let (adj2, u2_hub, v2_hub, k_arr, used_hub_fallback) = if trivial_early {
-            (None, Vec::new(), Vec::new(), vec![0usize; n], false)
-        } else if use_exact_2hop {
-            let (non_hub_adj2, ks) =
-                build_nonhub_2hop_csr_and_k_arr(&adj1, &deg, non_hub_thresh, k_eff)?;
-            (Some(non_hub_adj2), Vec::new(), Vec::new(), ks, false)
+        let (adj2, u2_hub, v2_hub, k_arr) = if trivial_early {
+            (None, Vec::new(), Vec::new(), vec![0usize; n])
         } else {
-            let (u2_hub, v2_hub) = if config.w_fn > 0.0 || config.w_anchor2 > 0.0 {
-                let hub_pairs = extract_sparse_1hop_2hop_pairs(&adj1, config.k_cap, config.seed)?;
-                let (_, _, u2, v2) = hub_pairs.into_parts();
-                (u2, v2)
-            } else {
-                (Vec::new(), Vec::new())
-            };
-            let ks = compute_capped_2hop_sizes(&adj1, &deg, k_eff);
-            (None, u2_hub, v2_hub, ks, true)
+            match config.two_hop_strategy {
+                TwoHopRefinerStrategy::ExactNonHubCsr { .. } => {
+                    let (non_hub_adj2, ks) =
+                        build_nonhub_2hop_csr_and_k_arr(&adj1, &deg, non_hub_thresh, k_eff)?;
+                    (Some(non_hub_adj2), Vec::new(), Vec::new(), ks)
+                }
+                TwoHopRefinerStrategy::SampledCapped {
+                    max_2hop_per_node, ..
+                } => {
+                    let (u2_hub, v2_hub) = if config.w_fn > 0.0 || config.w_anchor2 > 0.0 {
+                        let hub_pairs =
+                            extract_sparse_1hop_2hop_pairs(&adj1, max_2hop_per_node, config.seed)?;
+                        let (_, _, u2, v2) = hub_pairs.into_parts();
+                        (u2, v2)
+                    } else {
+                        (Vec::new(), Vec::new())
+                    };
+                    let ks = compute_capped_2hop_sizes(&adj1, &deg, k_eff);
+                    (None, u2_hub, v2_hub, ks)
+                }
+                TwoHopRefinerStrategy::OneHopOnly => {
+                    let ks: Vec<usize> = deg.iter().map(|&d| d.min(k_eff)).collect();
+                    (None, Vec::new(), Vec::new(), ks)
+                }
+            }
         };
 
         let mut s_indptr = Vec::with_capacity(n + 1);
@@ -145,7 +156,7 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
             final_scale: 1.0,
             d_floor: 1e-3,
             scale_ratio: 1.0,
-            used_hub_fallback,
+            two_hop_strategy: config.two_hop_strategy,
             hinge_fp: config.hinge_fp,
             round_stats: Vec::with_capacity(config.iterations),
         };
@@ -226,14 +237,15 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
             || self.config.iterations == 0
             || self.config.sgd_iterations == 0;
         if k_cap > self.k_cap_capacity && !trivial_early {
-            self.k_arr = compute_capped_2hop_sizes(&self.adj1, &self.deg, new_k_eff);
-            if self.adj2.is_none() && (self.config.w_fn > 0.0 || self.config.w_anchor2 > 0.0) {
-                let hub_pairs =
-                    extract_sparse_1hop_2hop_pairs(&self.adj1, k_cap, self.config.seed)?;
-                let (_, _, u2, v2) = hub_pairs.into_parts();
-                self.u2_hub = u2;
-                self.v2_hub = v2;
-            }
+            self.k_arr = match self.config.two_hop_strategy {
+                TwoHopRefinerStrategy::OneHopOnly => {
+                    self.deg.iter().map(|&d| d.min(new_k_eff)).collect()
+                }
+                TwoHopRefinerStrategy::ExactNonHubCsr { .. }
+                | TwoHopRefinerStrategy::SampledCapped { .. } => {
+                    compute_capped_2hop_sizes(&self.adj1, &self.deg, new_k_eff)
+                }
+            };
             self.s_indptr.clear();
             self.s_indptr.push(0usize);
             let mut s_acc = 0usize;

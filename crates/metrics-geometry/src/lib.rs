@@ -50,10 +50,13 @@ pub use geometry::{
     minimum_angle_summary, prism_distortion, prism_distortion_with_edges,
 };
 pub use neighborhood::{
-    neighborhood_preservation_1hop, neighborhood_preservation_1hop_with_index,
+    neighborhood_preservation_1hop, neighborhood_preservation_1hop_macro,
+    neighborhood_preservation_1hop_macro_with_index, neighborhood_preservation_1hop_with_index,
     neighborhood_preservation_2hop, neighborhood_preservation_2hop_with_index,
-    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_1hop_with_index,
-    sampled_neighborhood_preservation_2hop, sampled_neighborhood_preservation_2hop_with_index,
+    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_1hop_macro,
+    sampled_neighborhood_preservation_1hop_macro_with_index,
+    sampled_neighborhood_preservation_1hop_with_index, sampled_neighborhood_preservation_2hop,
+    sampled_neighborhood_preservation_2hop_with_index,
 };
 pub use proximity::{
     degree_constrained_gabriel_graph_edges, degree_constrained_gabriel_graph_edges_with_index,
@@ -92,6 +95,10 @@ pub use proximity::{
     relative_neighborhood_preservation, relative_neighborhood_preservation_with_index,
     relative_neighborhood_preservation_with_index_and_sectors,
     relative_neighborhood_preservation_with_sectors,
+    sampled_degree_relative_neighborhood_preservation,
+    sampled_degree_relative_neighborhood_preservation_with_index,
+    sampled_degree_relative_neighborhood_preservation_with_index_and_sectors,
+    sampled_degree_relative_neighborhood_preservation_with_sectors,
 };
 pub use rta::{
     RtaEvaluation, landmark_stratified_rta, landmark_stratified_rta_detail,

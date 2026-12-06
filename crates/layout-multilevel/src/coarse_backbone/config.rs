@@ -57,10 +57,10 @@ pub struct CoarseBackboneConfig {
     pub coarse_neg_per_node: usize,
     /// Total coarse stress + disk-barrier SGD iterations (`default: 80`).
     pub coarse_t_max: usize,
-    /// Optional explicit $\gamma > 0$ override for coarse `RHGH` (`None` uses auto-$\gamma$).
-    pub rhgh_gamma: Option<f64>,
-    /// Optional explicit $p > 0$ override for coarse `RHGH` (`None` uses auto-$p$).
-    pub rhgh_p: Option<f64>,
+    /// Explicit `RHGH` regularization $\gamma > 0$ (`default: 0.25`).
+    pub rhgh_gamma: f64,
+    /// Explicit `RHGH` power exponent $p > 0$ (`default: 0.70`).
+    pub rhgh_p: f64,
     /// Number of Devriendt-Lambiotte curvature-flow steps when `ResistanceCurvatureFlow` is active (`default: 2`).
     pub rcf_steps: usize,
     /// Step size $\eta \ge 0$ for `ResistanceCurvatureFlow` (`default: 0.2`).
@@ -93,8 +93,8 @@ impl Default for CoarseBackboneConfig {
             coarse_pivots: 64,
             coarse_neg_per_node: 16,
             coarse_t_max: 80,
-            rhgh_gamma: None,
-            rhgh_p: None,
+            rhgh_gamma: 0.25,
+            rhgh_p: 0.70,
             rcf_steps: 2,
             rcf_eta: 0.2,
             jitter_scale: 0.5,
@@ -204,16 +204,16 @@ impl CoarseBackboneConfig {
         self
     }
 
-    /// Sets the optional explicit `RHGH` regularization `rhgh_gamma`.
+    /// Sets the explicit `RHGH` regularization `rhgh_gamma`.
     #[inline]
-    pub fn with_rhgh_gamma(mut self, rhgh_gamma: Option<f64>) -> Self {
+    pub fn with_rhgh_gamma(mut self, rhgh_gamma: f64) -> Self {
         self.rhgh_gamma = rhgh_gamma;
         self
     }
 
-    /// Sets the optional explicit `RHGH` power exponent `rhgh_p`.
+    /// Sets the explicit `RHGH` power exponent `rhgh_p`.
     #[inline]
-    pub fn with_rhgh_p(mut self, rhgh_p: Option<f64>) -> Self {
+    pub fn with_rhgh_p(mut self, rhgh_p: f64) -> Self {
         self.rhgh_p = rhgh_p;
         self
     }
@@ -312,25 +312,23 @@ impl CoarseBackboneConfig {
                 "CoarseBackboneConfig::coarse_pivots must be >= 1",
             ));
         }
-        if let Some(g) = self.rhgh_gamma {
-            if !g.is_finite() {
-                return Err(CoreError::non_finite("CoarseBackboneConfig::rhgh_gamma"));
-            }
-            if g <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "CoarseBackboneConfig::rhgh_gamma must be > 0.0, got {g}"
-                )));
-            }
+        if !self.rhgh_gamma.is_finite() {
+            return Err(CoreError::non_finite("CoarseBackboneConfig::rhgh_gamma"));
         }
-        if let Some(p) = self.rhgh_p {
-            if !p.is_finite() {
-                return Err(CoreError::non_finite("CoarseBackboneConfig::rhgh_p"));
-            }
-            if p <= 0.0 {
-                return Err(CoreError::invalid_input(format!(
-                    "CoarseBackboneConfig::rhgh_p must be > 0.0, got {p}"
-                )));
-            }
+        if self.rhgh_gamma <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "CoarseBackboneConfig::rhgh_gamma must be > 0.0, got {}",
+                self.rhgh_gamma
+            )));
+        }
+        if !self.rhgh_p.is_finite() {
+            return Err(CoreError::non_finite("CoarseBackboneConfig::rhgh_p"));
+        }
+        if self.rhgh_p <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "CoarseBackboneConfig::rhgh_p must be > 0.0, got {}",
+                self.rhgh_p
+            )));
         }
         if let Some(ts) = self.target_std {
             if !ts.is_finite() {

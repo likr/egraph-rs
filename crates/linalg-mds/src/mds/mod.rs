@@ -13,6 +13,7 @@ mod pivot_config;
 mod pivot_exec;
 mod pivot_kernel;
 mod pivot_kernel_major;
+mod pluggable_norm;
 mod rd_mds;
 mod spectral;
 mod storage;
@@ -26,6 +27,7 @@ pub use normalize_per_axis::{
 pub use normalize_robust::{robust_normalize_euclidean_layout, robust_normalize_layout_2d};
 pub use pivot::{PivotMds, PivotMdsConfig};
 pub use pivot_kernel::PivotMdsReport;
+pub use pluggable_norm::{LayoutNormalization, LayoutNormalizer, reweight_edges_degree_penalty};
 pub use rd_mds::{RdMds, RdMdsConfig};
 pub use spectral::{KorenSpectral, KorenSpectralConfig};
 

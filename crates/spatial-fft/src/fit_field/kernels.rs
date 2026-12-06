@@ -68,7 +68,7 @@ impl<S: Scalar> FitField2d<S> {
         let pad_ny = spec.pad_ny;
         let nx = spec.nx;
         let ny = spec.ny;
-        let stencil_len = spec.effective_order.stencil_len();
+        let stencil_len = spec.order.stencil_len();
 
         let kernel = self.config.repulsion_kernel;
         let screen_inv_sq = kernel.screen_inv_sq(spec);

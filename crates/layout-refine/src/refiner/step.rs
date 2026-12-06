@@ -5,6 +5,7 @@ use egraph_layout_sgd::{SgdPairBuffer, SgdScheduleConfig, SgdScheduleKind, SgdSo
 use egraph_spatial_trees::StaticKdTree;
 
 use super::SpatialIntruderRefiner;
+use super::config::TwoHopRefinerStrategy;
 use super::helpers::{
     compute_coords_std, compute_layout_scale, fast_hypot_f64, has_common_non_hub_neighbor,
     push_pair_buffer, sample_normal_pair,
@@ -201,6 +202,16 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
                     for &w in adj2.neighbors(u) {
                         self.stamp.mark(w as usize);
                     }
+                    for &v in s_row {
+                        if !self.stamp.is_visited(v as usize) {
+                            let u_u32 = u as u32;
+                            fp_candidates.push(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
+                        }
+                    }
+                } else if matches!(
+                    self.config.two_hop_strategy,
+                    TwoHopRefinerStrategy::OneHopOnly
+                ) {
                     for &v in s_row {
                         if !self.stamp.is_visited(v as usize) {
                             let u_u32 = u as u32;

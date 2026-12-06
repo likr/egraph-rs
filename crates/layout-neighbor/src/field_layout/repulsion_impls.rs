@@ -1,7 +1,7 @@
 use egraph_core::{
     CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Layout3d, Scalar,
 };
-use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d};
+use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d, IbFftGridPolicy};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backends::{BarnesHut, Exact, IbFft};
@@ -379,7 +379,12 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
             min_y = min_y.min(y);
             max_y = max_y.max(y);
         }
-        let span_cap = (state.ibfft.config().max_grid_dim as f64) * 0.4;
+        let max_grid_dim = match state.ibfft.config().grid_policy {
+            IbFftGridPolicy::Fixed { nx, ny } => nx.max(ny),
+            IbFftGridPolicy::SpanScaled { max_grid_dim, .. } => max_grid_dim,
+            _ => 512,
+        };
+        let span_cap = (max_grid_dim as f64) * 0.4;
         let max_span = (max_x - min_x).max(max_y - min_y);
         let before_calls = state.fft_ws.fft_2d_call_count();
         let particle_fwd;

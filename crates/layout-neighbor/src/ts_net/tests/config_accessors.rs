@@ -1,6 +1,6 @@
 use egraph_core::CoreError;
 use egraph_neighborhood::SymmetrizationMode;
-use egraph_spatial_fft::FieldRepulsionKernel;
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::super::{TsNetConfig, TsNetStage};
 
@@ -15,13 +15,15 @@ fn test_tsnet_config_bit_exact_defaults_and_r1_accessors_rollback() {
     assert_eq!(def.sigma_tolerance().to_bits(), 1e-5_f64.to_bits());
     assert_eq!(def.symmetrization(), SymmetrizationMode::StandardTsne);
     assert_eq!(def.stages().len(), 3);
-    assert_eq!(def.learning_rate(), None);
-    assert_eq!(def.learning_rate_divisor().to_bits(), 3.0_f64.to_bits());
+    assert_eq!(def.learning_rate().to_bits(), 200.0_f64.to_bits());
     assert!(def.jacobi_precondition());
     assert_eq!(def.momentum().to_bits(), 0.8_f64.to_bits());
     assert_eq!(def.epsilon_r().to_bits(), 0.05_f64.to_bits());
     assert_eq!(def.repulsion_kernel(), FieldRepulsionKernel::Cauchy);
+    assert_eq!(def.entropy_kernel(), EntropyKernel::InverseDistanceLinear);
     assert_eq!(def.final_lr_floor().to_bits(), 1.0_f64.to_bits());
+    assert!(!def.continuous_exag_cosine());
+    assert!(!def.stage3_decay_tether_to_zero());
     assert_eq!(def.alpha_update_interval(), 10);
     assert_eq!(def.min_lambda_sum().to_bits(), 1e-12_f64.to_bits());
     assert_eq!(def.seed(), 42);
@@ -71,15 +73,19 @@ fn test_tsnet_config_bit_exact_defaults_and_r1_accessors_rollback() {
         .unwrap();
     assert_eq!(cfg.stages().len(), 1);
 
-    assert!(cfg.set_learning_rate(Some(0.0)).is_err());
-    assert_eq!(cfg.learning_rate(), None);
-    cfg.set_learning_rate(Some(50.0)).unwrap();
-    assert_eq!(cfg.learning_rate(), Some(50.0));
+    assert!(cfg.set_learning_rate(0.0).is_err());
+    assert_eq!(cfg.learning_rate(), 200.0);
+    cfg.set_learning_rate(50.0).unwrap();
+    assert_eq!(cfg.learning_rate(), 50.0);
 
-    assert!(cfg.set_learning_rate_divisor(-2.0).is_err());
-    assert_eq!(cfg.learning_rate_divisor(), 3.0);
-    cfg.set_learning_rate_divisor(4.0).unwrap();
-    assert_eq!(cfg.learning_rate_divisor(), 4.0);
+    cfg.set_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
+        .unwrap();
+    assert_eq!(cfg.entropy_kernel(), EntropyKernel::InverseSquaredSoftened);
+
+    cfg.set_continuous_exag_cosine(true).unwrap();
+    assert!(cfg.continuous_exag_cosine());
+    cfg.set_stage3_decay_tether_to_zero(true).unwrap();
+    assert!(cfg.stage3_decay_tether_to_zero());
 
     cfg.set_jacobi_precondition(false).unwrap();
     assert!(!cfg.jacobi_precondition());

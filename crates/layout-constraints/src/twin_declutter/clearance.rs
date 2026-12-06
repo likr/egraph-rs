@@ -1,5 +1,6 @@
 use egraph_core::CoreResult;
 
+use super::config::ClearanceIndexKind;
 use super::fast_kdtree::FastKdTree2d;
 
 #[inline]
@@ -175,48 +176,63 @@ pub(super) fn f64_total_cmp_key(val: f64) -> u64 {
     bits ^ mask
 }
 
-/// Fast sorted-X nearest-centroid clearance index with exact `StaticKdTree` fallback for
-/// pathological vertical columns.
+enum ClearanceBackend {
+    KdTree {
+        tree: FastKdTree2d,
+        kd_stack: Vec<u32>,
+    },
+    SortedX {
+        sx: Vec<f64>,
+        sy: Vec<f64>,
+        pos_of_c: Vec<u32>,
+    },
+}
+
+/// Explicit nearest-centroid clearance index (zero silent switching between backends).
 pub(super) struct ClearanceIndex {
     diag: f64,
     cent_x: Vec<f64>,
     cent_y: Vec<f64>,
-    sx: Vec<f64>,
-    sy: Vec<f64>,
-    pos_of_c: Vec<u32>,
-    large_scan_hits: usize,
-    fallback_tree: Option<FastKdTree2d>,
-    kd_stack: Vec<u32>,
+    backend: ClearanceBackend,
 }
 
 impl ClearanceIndex {
-    pub(super) fn new(cent_x: Vec<f64>, cent_y: Vec<f64>, diag: f64) -> Self {
+    pub(super) fn new(
+        cent_x: Vec<f64>,
+        cent_y: Vec<f64>,
+        diag: f64,
+        kind: ClearanceIndexKind,
+    ) -> Self {
         let n = cent_x.len();
-        let mut x_order: Vec<(u64, u32)> = Vec::with_capacity(n);
-        for (c, &x) in cent_x.iter().enumerate() {
-            x_order.push((f64_total_cmp_key(x), c as u32));
-        }
-        radix_sort_u64_u32(&mut x_order);
+        let backend = match kind {
+            ClearanceIndexKind::KdTree => ClearanceBackend::KdTree {
+                tree: FastKdTree2d::build(&cent_x, &cent_y),
+                kd_stack: Vec::new(),
+            },
+            ClearanceIndexKind::SortedX => {
+                let mut x_order: Vec<(u64, u32)> = Vec::with_capacity(n);
+                for (c, &x) in cent_x.iter().enumerate() {
+                    x_order.push((f64_total_cmp_key(x), c as u32));
+                }
+                radix_sort_u64_u32(&mut x_order);
 
-        let mut sx = Vec::with_capacity(n);
-        let mut sy = Vec::with_capacity(n);
-        let mut pos_of_c = vec![0u32; n];
-        for (pos, &(_, c_u32)) in x_order.iter().enumerate() {
-            let c = c_u32 as usize;
-            sx.push(cent_x[c]);
-            sy.push(cent_y[c]);
-            pos_of_c[c] = pos as u32;
-        }
+                let mut sx = Vec::with_capacity(n);
+                let mut sy = Vec::with_capacity(n);
+                let mut pos_of_c = vec![0u32; n];
+                for (pos, &(_, c_u32)) in x_order.iter().enumerate() {
+                    let c = c_u32 as usize;
+                    sx.push(cent_x[c]);
+                    sy.push(cent_y[c]);
+                    pos_of_c[c] = pos as u32;
+                }
+                ClearanceBackend::SortedX { sx, sy, pos_of_c }
+            }
+        };
         Self {
             diag,
             cent_x,
             cent_y,
-            sx,
-            sy,
-            pos_of_c,
-            large_scan_hits: 0,
-            fallback_tree: None,
-            kd_stack: Vec::new(),
+            backend,
         }
     }
 
@@ -231,137 +247,97 @@ impl ClearanceIndex {
     }
 
     pub(super) fn nearest_clearance(&mut self, c: usize) -> CoreResult<f64> {
-        let n = self.sx.len();
+        let n = self.cent_x.len();
         if n <= 1 {
             return Ok(self.diag);
         }
-        if let Some(tree) = &self.fallback_tree {
-            return Ok(tree
-                .nearest_excluding_self(
-                    c as u32,
-                    [self.cent_x[c], self.cent_y[c]],
-                    &mut self.kd_stack,
-                )
-                .unwrap_or(self.diag));
-        }
+        match &mut self.backend {
+            ClearanceBackend::KdTree { tree, kd_stack } => Ok(tree
+                .nearest_excluding_self(c as u32, [self.cent_x[c], self.cent_y[c]], kd_stack)
+                .unwrap_or(self.diag)),
+            ClearanceBackend::SortedX { sx, sy, pos_of_c } => {
+                let pos = pos_of_c[c] as usize;
+                let cx = sx[pos];
+                let cy = sy[pos];
+                let mut best_d = f64::INFINITY;
+                let mut best_d2 = f64::INFINITY;
 
-        const MAX_SCAN: usize = 4096;
-        const FALLBACK_HIT_THRESHOLD: usize = 32;
-        let pos = self.pos_of_c[c] as usize;
-        let cx = self.sx[pos];
-        let cy = self.sy[pos];
-        let mut best_d = f64::INFINITY;
-        let mut best_d2 = f64::INFINITY;
-
-        // Seed with immediate left and right neighbors first to tighten `best_d` before scanning.
-        if pos > 0 {
-            let dx = (cx - self.sx[pos - 1]).abs();
-            let dy = (cy - self.sy[pos - 1]).abs();
-            let d2 = dx * dx + dy * dy;
-            if d2.is_finite() {
-                best_d2 = d2;
-                best_d = d2.sqrt();
-            } else {
-                best_d = dx.hypot(dy);
-            }
-        }
-        if pos + 1 < n {
-            let dx = (self.sx[pos + 1] - cx).abs();
-            let dy = (self.sy[pos + 1] - cy).abs();
-            let d2 = dx * dx + dy * dy;
-            if d2.is_finite() {
-                if d2 < best_d2 {
-                    best_d2 = d2;
-                    best_d = d2.sqrt();
-                }
-            } else {
-                let d = dx.hypot(dy);
-                if d < best_d {
-                    best_d = d;
-                    best_d2 = f64::INFINITY;
-                }
-            }
-        }
-
-        let mut hit_limit = false;
-        let mut l = pos;
-        let mut steps = 0usize;
-        while l > 0 {
-            l -= 1;
-            let dx = (cx - self.sx[l]).abs();
-            if dx >= best_d {
-                break;
-            }
-            steps += 1;
-            if steps > MAX_SCAN && self.large_scan_hits >= FALLBACK_HIT_THRESHOLD {
-                hit_limit = true;
-                break;
-            }
-            let dy = (cy - self.sy[l]).abs();
-            let d2 = dx * dx + dy * dy;
-            if d2.is_finite() {
-                if d2 < best_d2 {
-                    best_d2 = d2;
-                    best_d = d2.sqrt();
-                }
-            } else {
-                let d = dx.hypot(dy);
-                if d < best_d {
-                    best_d = d;
-                    best_d2 = f64::INFINITY;
-                }
-            }
-        }
-
-        if !hit_limit {
-            let left_exceeded = steps > MAX_SCAN;
-            let mut r = pos + 1;
-            steps = 0;
-            while r < n {
-                let dx = (self.sx[r] - cx).abs();
-                if dx >= best_d {
-                    break;
-                }
-                steps += 1;
-                if steps > MAX_SCAN
-                    && (left_exceeded || self.large_scan_hits >= FALLBACK_HIT_THRESHOLD)
-                {
-                    hit_limit = true;
-                    break;
-                }
-                let dy = (self.sy[r] - cy).abs();
-                let d2 = dx * dx + dy * dy;
-                if d2.is_finite() {
-                    if d2 < best_d2 {
+                if pos > 0 {
+                    let dx = (cx - sx[pos - 1]).abs();
+                    let dy = (cy - sy[pos - 1]).abs();
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() {
                         best_d2 = d2;
                         best_d = d2.sqrt();
-                    }
-                } else {
-                    let d = dx.hypot(dy);
-                    if d < best_d {
-                        best_d = d;
-                        best_d2 = f64::INFINITY;
+                    } else {
+                        best_d = dx.hypot(dy);
                     }
                 }
-                r += 1;
-            }
-            if !hit_limit {
-                if left_exceeded || steps > MAX_SCAN {
-                    self.large_scan_hits += 1;
+                if pos + 1 < n {
+                    let dx = (sx[pos + 1] - cx).abs();
+                    let dy = (sy[pos + 1] - cy).abs();
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() {
+                        if d2 < best_d2 {
+                            best_d2 = d2;
+                            best_d = d2.sqrt();
+                        }
+                    } else {
+                        let d = dx.hypot(dy);
+                        if d < best_d {
+                            best_d = d;
+                            best_d2 = f64::INFINITY;
+                        }
+                    }
                 }
-                return Ok(best_d);
+
+                let mut l = pos;
+                while l > 0 {
+                    l -= 1;
+                    let dx = (cx - sx[l]).abs();
+                    if dx >= best_d {
+                        break;
+                    }
+                    let dy = (cy - sy[l]).abs();
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() {
+                        if d2 < best_d2 {
+                            best_d2 = d2;
+                            best_d = d2.sqrt();
+                        }
+                    } else {
+                        let d = dx.hypot(dy);
+                        if d < best_d {
+                            best_d = d;
+                            best_d2 = f64::INFINITY;
+                        }
+                    }
+                }
+
+                let mut r = pos + 1;
+                while r < n {
+                    let dx = (sx[r] - cx).abs();
+                    if dx >= best_d {
+                        break;
+                    }
+                    let dy = (sy[r] - cy).abs();
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() {
+                        if d2 < best_d2 {
+                            best_d2 = d2;
+                            best_d = d2.sqrt();
+                        }
+                    } else {
+                        let d = dx.hypot(dy);
+                        if d < best_d {
+                            best_d = d;
+                            best_d2 = f64::INFINITY;
+                        }
+                    }
+                    r += 1;
+                }
+                Ok(best_d)
             }
         }
-
-        let tree = FastKdTree2d::build(&self.cent_x, &self.cent_y);
-        let res = tree
-            .nearest_excluding_self(
-                c as u32,
-                [self.cent_x[c], self.cent_y[c]],
-                &mut self.kd_stack,
-            )
-            .unwrap_or(self.diag);
-        self.fallback_tree = Some(tree);
-        Ok(res)
     }
 }

@@ -30,12 +30,16 @@ pub enum MetricTarget {
     TorusCrossingNumber,
     /// Exact list of crossing edge sub-segment pairs on a 2D torus (`ManifoldKind::Torus2d`).
     CrossingEdgesTorus,
-    /// 1-hop neighborhood preservation (`NP1`).
+    /// 1-hop neighborhood preservation (`NP1`, micro-averaged).
     NeighborhoodPreservation1Hop,
+    /// 1-hop neighborhood preservation (`NP1_macro`, per-vertex macro-averaged Jaccard).
+    NeighborhoodPreservation1HopMacro,
     /// 2-hop neighborhood preservation (`NP2`).
     NeighborhoodPreservation2Hop,
-    /// $O(\text{np\_num\_samples} \cdot k \log N)$ deterministic sampled 1-hop neighborhood preservation (`Sampled NP1`).
+    /// $O(\text{np\_num\_samples} \cdot k \log N)$ deterministic sampled 1-hop neighborhood preservation (`Sampled NP1`, micro-averaged).
     SampledNp1,
+    /// $O(\text{np\_num\_samples} \cdot k \log N)$ deterministic sampled macro-averaged 1-hop neighborhood preservation (`Sampled NP1_macro`).
+    SampledNp1Macro,
     /// $O(\text{np\_num\_samples} \cdot k \log N)$ deterministic sampled 2-hop neighborhood preservation (`Sampled NP2`).
     SampledNp2,
     /// Gabriel graph property violation sum.
@@ -50,6 +54,8 @@ pub enum MetricTarget {
     GabrielGraphPreservation,
     /// Hong et al. (2022) degree-aware shape-based 1-hop vs `dRNG` Mean Jaccard Similarity (`Q_{dRNG}`).
     DegreeRelativeNeighborhoodPreservation,
+    /// Deterministic vertex-sampled Hong et al. (2022) `dRNG` preservation (`Sampled Q_{dRNG}`).
+    SampledDegreeRelativeNeighborhoodPreservation,
     /// Hong et al. (2022) degree-aware shape-based 1-hop vs `dGG` Mean Jaccard Similarity (`Q_{dGG}`).
     DegreeGabrielGraphPreservation,
     /// Fang et al. (2025) degree-constrained shape-based 1-hop vs `dcRNG` Mean Jaccard Similarity (`Q_{dcRNG}`).
@@ -235,12 +241,16 @@ pub struct MetricReport {
     pub torus_crossing_number: Option<usize>,
     /// Exact torus crossing edge sub-segment pairs.
     pub crossing_edges_torus: Option<Vec<TorusCrossing>>,
-    /// 1-hop neighborhood preservation (`NP1`).
+    /// 1-hop neighborhood preservation (`NP1`, micro-averaged).
     pub neighborhood_preservation_1hop: Option<f64>,
+    /// 1-hop neighborhood preservation (`NP1_macro`, per-vertex macro-averaged).
+    pub neighborhood_preservation_1hop_macro: Option<f64>,
     /// 2-hop neighborhood preservation (`NP2`).
     pub neighborhood_preservation_2hop: Option<f64>,
-    /// Sampled 1-hop neighborhood preservation (`Sampled NP1`).
+    /// Sampled 1-hop neighborhood preservation (`Sampled NP1`, micro-averaged).
     pub sampled_np1: Option<f64>,
+    /// Sampled macro-averaged 1-hop neighborhood preservation (`Sampled NP1_macro`).
+    pub sampled_np1_macro: Option<f64>,
     /// Sampled 2-hop neighborhood preservation (`Sampled NP2`).
     pub sampled_np2: Option<f64>,
     /// Gabriel graph property violation sum.
@@ -253,6 +263,8 @@ pub struct MetricReport {
     pub gabriel_graph_preservation: Option<f64>,
     /// Hong et al. (2022) degree-aware shape-based `dRNG` Mean Jaccard Similarity (`Q_{dRNG}`).
     pub degree_relative_neighborhood_preservation: Option<f64>,
+    /// Deterministic vertex-sampled Hong et al. (2022) `dRNG` preservation (`Sampled Q_{dRNG}`).
+    pub sampled_degree_relative_neighborhood_preservation: Option<f64>,
     /// Hong et al. (2022) degree-aware shape-based `dGG` Mean Jaccard Similarity (`Q_{dGG}`).
     pub degree_gabriel_graph_preservation: Option<f64>,
     /// Fang et al. (2025) degree-constrained shape-based `dcRNG` Mean Jaccard Similarity (`Q_{dcRNG}`).

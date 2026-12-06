@@ -8,11 +8,16 @@ mod ts_net;
 mod validation;
 
 pub use backends::{
-    Auto2d, Auto3d, BarnesHut, Exact, FitFft, IbFft, IbUmapBackend2d, LinearFft, TFdpBackend2d,
-    TFdpBackend3d, TsNetBackend2d, TsNetBackend3d,
+    BarnesHut, Exact, FitFft, IbFft, IbUmapBackend2d, LinearFft, TFdpBackend2d, TFdpBackend3d,
+    TsNetBackend2d, TsNetBackend3d,
 };
-pub use egraph_neighborhood::RowNormalized12HopAffinities;
-pub use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
+pub use egraph_neighborhood::{
+    ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, RowNormalized12HopAffinities,
+    RowNormalized12HopConfig, RowNormalized123HopConfig, TwoHopScoringMode,
+};
+pub use egraph_spatial_fft::{
+    EntropyKernel, FieldRepulsionKernel, IbFftGridPolicy, KernelSofteningPolicy,
+};
 pub use field_layout::{
     DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats, IbUmapAttractionParams, IbUmapConfig,
     IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, IbUmapUpdateParams, RhoSchedule,
@@ -30,12 +35,13 @@ pub use gumap::{GuMapConfig, GuMapSolver, GuMapTarget};
 pub use gumap::{GuMapCore, GuMapWorkspace};
 #[doc(hidden)]
 pub use ts_net::{
-    Auto2dState, Auto3dState, Backend2dState, Backend3dState, BarnesHut2dState, BarnesHut3dState,
-    ExactTsNetState, FitFft2dState, TsNetCore, TsNetWorkspace,
+    Backend2dState, Backend3dState, BarnesHut2dState, BarnesHut3dState, ExactTsNetState,
+    FitFft2dState, TsNetCore, TsNetWorkspace,
 };
 pub use ts_net::{
     DefaultTsNetBackend, MetricAnchorWeighting, TsNetAffinityIr, TsNetAttractionGraph,
     TsNetAttractionParams, TsNetConfig, TsNetForceLayout, TsNetMetricAnchorParams, TsNetRepulsion,
     TsNetRepulsion2dView, TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor,
-    extract_1hop_tether_weights,
+    extract_1hop_tether_weights, l_tsnet_knn_params, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr,
 };

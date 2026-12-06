@@ -9,9 +9,10 @@ pub use egraph_spatial_crossings::{
 };
 pub use egraph_spatial_fft::{
     Complex32, Complex64, DensityFieldKernel, EntropyKernel, Fft2dWorkspace, FieldRepulsionKernel,
-    FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridSpec,
-    InterpolationOrder, R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonField2d,
-    ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32,
+    FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig,
+    IbFftGridPolicy, IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy,
+    R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,
+    ScreenedPoissonStats, SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32,
     SmoothR2cFft2dWorkspaceF32,
 };
 pub use egraph_spatial_trees::{

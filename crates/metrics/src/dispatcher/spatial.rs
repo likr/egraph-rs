@@ -17,10 +17,15 @@ use egraph_metrics_geometry::{
     gabriel_graph_preservation_with_index_and_sectors, gabriel_graph_preservation_with_sectors,
     gabriel_graph_property, gabriel_graph_property_with_index, layout_degeneracy,
     layout_degeneracy_with_index, neighborhood_preservation_1hop,
+    neighborhood_preservation_1hop_macro, neighborhood_preservation_1hop_macro_with_index,
     neighborhood_preservation_1hop_with_index, neighborhood_preservation_2hop,
     neighborhood_preservation_2hop_with_index, node_resolution, node_resolution_with_index,
     relative_neighborhood_preservation_with_index_and_sectors,
-    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
+    relative_neighborhood_preservation_with_sectors,
+    sampled_degree_relative_neighborhood_preservation_with_index_and_sectors,
+    sampled_degree_relative_neighborhood_preservation_with_sectors,
+    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_1hop_macro,
+    sampled_neighborhood_preservation_1hop_macro_with_index,
     sampled_neighborhood_preservation_1hop_with_index, sampled_neighborhood_preservation_2hop,
     sampled_neighborhood_preservation_2hop_with_index,
 };
@@ -141,6 +146,11 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
             graph, layout, index,
         )?);
     }
+    if flags.np1_macro {
+        report.neighborhood_preservation_1hop_macro = Some(
+            neighborhood_preservation_1hop_macro_with_index(graph, layout, index)?,
+        );
+    }
     if flags.np2 {
         report.neighborhood_preservation_2hop = Some(neighborhood_preservation_2hop_with_index(
             graph, layout, index,
@@ -148,6 +158,15 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
     }
     if flags.sampled_np1 {
         report.sampled_np1 = Some(sampled_neighborhood_preservation_1hop_with_index(
+            graph,
+            layout,
+            index,
+            config.np_num_samples,
+            config.np_seed,
+        )?);
+    }
+    if flags.sampled_np1_macro {
+        report.sampled_np1_macro = Some(sampled_neighborhood_preservation_1hop_macro_with_index(
             graph,
             layout,
             index,
@@ -195,6 +214,18 @@ fn evaluate_euclidean_spatial_targets<W, E: EuclideanLayout + 'static>(
                 graph,
                 layout,
                 index,
+                config.proximity_num_sectors,
+            )?,
+        );
+    }
+    if flags.sampled_d_rng {
+        report.sampled_degree_relative_neighborhood_preservation = Some(
+            sampled_degree_relative_neighborhood_preservation_with_index_and_sectors(
+                graph,
+                layout,
+                index,
+                config.np_num_samples,
+                config.np_seed,
                 config.proximity_num_sectors,
             )?,
         );
@@ -247,12 +278,24 @@ fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
         report.neighborhood_preservation_1hop =
             Some(neighborhood_preservation_1hop(graph, layout)?);
     }
+    if flags.np1_macro {
+        report.neighborhood_preservation_1hop_macro =
+            Some(neighborhood_preservation_1hop_macro(graph, layout)?);
+    }
     if flags.np2 {
         report.neighborhood_preservation_2hop =
             Some(neighborhood_preservation_2hop(graph, layout)?);
     }
     if flags.sampled_np1 {
         report.sampled_np1 = Some(sampled_neighborhood_preservation_1hop(
+            graph,
+            layout,
+            config.np_num_samples,
+            config.np_seed,
+        )?);
+    }
+    if flags.sampled_np1_macro {
+        report.sampled_np1_macro = Some(sampled_neighborhood_preservation_1hop_macro(
             graph,
             layout,
             config.np_num_samples,
@@ -295,6 +338,17 @@ fn evaluate_metric_spatial_targets<W, L: MetricSpace + 'static>(
                 layout,
                 config.proximity_num_sectors,
             )?);
+    }
+    if flags.sampled_d_rng {
+        report.sampled_degree_relative_neighborhood_preservation = Some(
+            sampled_degree_relative_neighborhood_preservation_with_sectors(
+                graph,
+                layout,
+                config.np_num_samples,
+                config.np_seed,
+                config.proximity_num_sectors,
+            )?,
+        );
     }
     if flags.d_gg {
         report.degree_gabriel_graph_preservation =

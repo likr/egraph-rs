@@ -1,5 +1,5 @@
 use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
-use egraph_neighborhood::{DogVaradhanConfig, SparseProbabilities};
+use egraph_neighborhood::{DogVaradhanConfig, SparseProbabilities, estimate_dog_varadhan_params};
 
 use crate::backends::{BarnesHut, Exact, IbFft, IbUmapBackend2d};
 
@@ -81,7 +81,8 @@ fn test_ib_umap_step_vs_run_bit_exact_f64_and_f32_all_backends() {
 #[test]
 fn test_ib_umap_ibfft_vs_exact_and_barbell_separation() {
     let barbell = barbell_graph(6);
-    let dog_cfg = DogVaradhanConfig::default();
+    let est = estimate_dog_varadhan_params(&barbell, 2.0, 48.0).unwrap();
+    let dog_cfg = DogVaradhanConfig::from_estimate(&est);
     let init = seeded_layout::<f64>(barbell.num_nodes(), 2.5, 202);
 
     let mut s_exact = IbUmapSolver::<Layout2d<f64>, Exact>::from_graph_dog(

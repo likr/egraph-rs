@@ -1,21 +1,56 @@
-//! Configuration and diagnostic summary types for regularized DoG Varadhan landmarks.
+//! Configuration, application-side parameter estimation, and diagnostic summary types for
+//! regularized DoG Varadhan landmarks.
 
-use egraph_linalg::{SpectralMomentStats, SpectrumEstimateConfig};
+use egraph_linalg::SpectralMomentStats;
+
+/// Pure application-side estimate of DoG Varadhan parameters derived from graph spectral
+/// moments and spectral upper bound $\lambda_{\max}$.
+///
+/// Pass the resulting estimate to [`DogVaradhanConfig::from_estimate`] (or inspect/override
+/// individual fields) rather than relying on runtime auto-tuning inside the solver.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
+pub struct DogVaradhanParamEstimate {
+    /// Spectral moment diagnostics of the graph/matrix.
+    pub moment_stats: SpectralMomentStats,
+    /// Spectral upper bound $\lambda_{\max}$ used to scale Chebyshev degrees.
+    pub lambda_max: f64,
+    /// Recommended short-range diffusion time $t_1 = 1 / (1 + \sigma_\lambda)$.
+    pub t1: f64,
+    /// Recommended long-range diffusion time $t_2 = 4 / (1 + \sigma_\lambda)$.
+    pub t2: f64,
+    /// Recommended DoG attenuation $\alpha = \max(0, 1 - \sigma_\lambda)$.
+    pub alpha: f64,
+    /// Recommended fine Chebyshev polynomial degree scaled to $[0, \lambda_{\max}]$.
+    pub degree: usize,
+    /// Recommended coarse scaffold Chebyshev polynomial degree scaled to $[0, \lambda_{\max}]$.
+    pub coarse_degree: usize,
+    /// Recommended coarse scaffold time (`t_coarse` when `max(t1, t2) < 32.0`, else `0.0`).
+    pub t_coarse: f64,
+}
 
 /// Configuration for [`compute_regularized_dog_varadhan_landmarks`](super::super::compute_regularized_dog_varadhan_landmarks).
+///
+/// All diffusion, polynomial-degree, and positivity-floor parameters are explicit; no runtime
+/// auto-tuning or silent fallback occurs during landmark computation. Applications that want
+/// spectral-moment parameter suggestions may call
+/// [`estimate_dog_varadhan_params`](super::super::estimate_dog_varadhan_params) explicitly and
+/// build a config via [`DogVaradhanConfig::from_estimate`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DogVaradhanConfig {
-    /// Optional short-range diffusion time $t_1$ (`None` uses R1 $1 / (1 + \sigma_\lambda)$).
-    pub t1: Option<f64>,
-    /// Optional long-range diffusion time $t_2$ (`None` uses R1 $4 / (1 + \sigma_\lambda)$).
-    pub t2: Option<f64>,
-    /// Optional DoG attenuation $\alpha$ (`None` uses R1 $\max(0, 1 - \sigma_\lambda)$).
-    pub alpha: Option<f64>,
-    /// Optional explicit rank-1 positivity floor $\beta \in [0, 1)$ (`None` uses `beta_auto`).
-    pub beta_floor: Option<f64>,
-    /// Optional Chebyshev polynomial degree (`None` uses [`egraph_linalg::adaptive_chebyshev_degree`]).
-    pub degree: Option<usize>,
+    /// Short-range diffusion time $t_1 > 0$ (`default: 1.0`).
+    pub t1: f64,
+    /// Long-range diffusion time $t_2 > 0$ (`default: 4.0`).
+    pub t2: f64,
+    /// DoG attenuation $\alpha \ge 0$ (`default: 0.5`).
+    pub alpha: f64,
+    /// Explicit rank-1 positivity floor $\beta \in [0, 1)$ (`default: 1e-4`).
+    pub beta_floor: f64,
+    /// Fine-scale Chebyshev polynomial degree `>= 1` (`default: 40`).
+    pub degree: usize,
+    /// Coarse-scaffold Chebyshev polynomial degree `>= 1` used when `t_coarse > 0.0` (`default: 75`).
+    pub coarse_degree: usize,
     /// Number of Core-First MaxMin shortest-path landmarks (`default: 64`).
     pub n_landmarks: usize,
     /// Minimum degree threshold for Core-First MaxMin landmark selection (`default: 2`).
@@ -32,22 +67,21 @@ pub struct DogVaradhanConfig {
     pub p_exp: f64,
     /// Minimum similarity clamp $\epsilon_{\mathrm{sim}} \in (0, 1]$ (`default: 1e-12`).
     pub eps_sim: f64,
-    /// Coarse diffusive scaffold time $t_{\mathrm{coarse}}$ evaluated when $\max(t_1, t_2) < 32$ (`default: 48.0`, `0.0` disables).
+    /// Coarse diffusive scaffold time $t_{\mathrm{coarse}}$ (`default: 48.0`; `0.0` disables).
     pub t_coarse: f64,
     /// Deterministic explicit seed (`default: 42`).
     pub seed: u64,
-    /// Configuration for dynamic Lanczos spectral upper bound estimation (`default: SpectrumEstimateConfig::default()`).
-    pub spectrum_config: SpectrumEstimateConfig,
 }
 
 impl Default for DogVaradhanConfig {
     fn default() -> Self {
         Self {
-            t1: None,
-            t2: None,
-            alpha: None,
-            beta_floor: None,
-            degree: None,
+            t1: 1.0,
+            t2: 4.0,
+            alpha: 0.5,
+            beta_floor: 1e-4,
+            degree: 40,
+            coarse_degree: 75,
             n_landmarks: 64,
             min_degree: 2,
             jl_dim: 64,
@@ -58,45 +92,65 @@ impl Default for DogVaradhanConfig {
             eps_sim: 1e-12,
             t_coarse: 48.0,
             seed: 42,
-            spectrum_config: SpectrumEstimateConfig::default(),
         }
     }
 }
 
 impl DogVaradhanConfig {
-    /// Creates a new [`DogVaradhanConfig`] initialized with default values.
+    /// Creates a new [`DogVaradhanConfig`] initialized with explicit default values.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Returns the optional short-range diffusion time `t1`.
+    /// Creates a [`DogVaradhanConfig`] populated from an explicit application-side
+    /// [`DogVaradhanParamEstimate`].
+    pub fn from_estimate(est: &DogVaradhanParamEstimate) -> Self {
+        Self {
+            t1: est.t1,
+            t2: est.t2,
+            alpha: est.alpha,
+            degree: est.degree,
+            coarse_degree: est.coarse_degree,
+            lambda_max: est.lambda_max.max(1e-12),
+            t_coarse: est.t_coarse,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the short-range diffusion time `t1`.
     #[inline]
-    pub fn t1(&self) -> Option<f64> {
+    pub fn t1(&self) -> f64 {
         self.t1
     }
 
-    /// Returns the optional long-range diffusion time `t2`.
+    /// Returns the long-range diffusion time `t2`.
     #[inline]
-    pub fn t2(&self) -> Option<f64> {
+    pub fn t2(&self) -> f64 {
         self.t2
     }
 
-    /// Returns the optional DoG attenuation `alpha`.
+    /// Returns the DoG attenuation `alpha`.
     #[inline]
-    pub fn alpha(&self) -> Option<f64> {
+    pub fn alpha(&self) -> f64 {
         self.alpha
     }
 
-    /// Returns the optional explicit rank-1 positivity floor `beta_floor`.
+    /// Returns the explicit rank-1 positivity floor `beta_floor`.
     #[inline]
-    pub fn beta_floor(&self) -> Option<f64> {
+    pub fn beta_floor(&self) -> f64 {
         self.beta_floor
     }
 
-    /// Returns the optional Chebyshev polynomial `degree`.
+    /// Returns the fine-scale Chebyshev polynomial `degree`.
     #[inline]
-    pub fn degree(&self) -> Option<usize> {
+    pub fn degree(&self) -> usize {
         self.degree
+    }
+
+    /// Returns the coarse-scaffold Chebyshev polynomial `coarse_degree`.
+    #[inline]
+    pub fn coarse_degree(&self) -> usize {
+        self.coarse_degree
     }
 
     /// Returns the number of Core-First MaxMin shortest-path landmarks `n_landmarks`.
@@ -159,39 +213,39 @@ impl DogVaradhanConfig {
         self.seed
     }
 
-    /// Returns the spectral upper bound estimation configuration `spectrum_config`.
-    #[inline]
-    pub fn spectrum_config(&self) -> &SpectrumEstimateConfig {
-        &self.spectrum_config
-    }
-
-    /// Sets the optional short-range diffusion time `t1`.
-    pub fn with_t1(mut self, t1: Option<f64>) -> Self {
+    /// Sets the short-range diffusion time `t1`.
+    pub fn with_t1(mut self, t1: f64) -> Self {
         self.t1 = t1;
         self
     }
 
-    /// Sets the optional long-range diffusion time `t2`.
-    pub fn with_t2(mut self, t2: Option<f64>) -> Self {
+    /// Sets the long-range diffusion time `t2`.
+    pub fn with_t2(mut self, t2: f64) -> Self {
         self.t2 = t2;
         self
     }
 
-    /// Sets the optional DoG attenuation `alpha`.
-    pub fn with_alpha(mut self, alpha: Option<f64>) -> Self {
+    /// Sets the DoG attenuation `alpha`.
+    pub fn with_alpha(mut self, alpha: f64) -> Self {
         self.alpha = alpha;
         self
     }
 
-    /// Sets the optional explicit rank-1 positivity floor `beta_floor`.
-    pub fn with_beta_floor(mut self, beta_floor: Option<f64>) -> Self {
+    /// Sets the explicit rank-1 positivity floor `beta_floor`.
+    pub fn with_beta_floor(mut self, beta_floor: f64) -> Self {
         self.beta_floor = beta_floor;
         self
     }
 
-    /// Sets the optional Chebyshev polynomial degree `degree`.
-    pub fn with_degree(mut self, degree: Option<usize>) -> Self {
+    /// Sets the fine-scale Chebyshev polynomial `degree`.
+    pub fn with_degree(mut self, degree: usize) -> Self {
         self.degree = degree;
+        self
+    }
+
+    /// Sets the coarse-scaffold Chebyshev polynomial `coarse_degree`.
+    pub fn with_coarse_degree(mut self, coarse_degree: usize) -> Self {
+        self.coarse_degree = coarse_degree;
         self
     }
 
@@ -243,7 +297,7 @@ impl DogVaradhanConfig {
         self
     }
 
-    /// Sets the coarse diffusive scaffold time `t_coarse`.
+    /// Sets the coarse diffusive scaffold time `t_coarse` (`0.0` disables).
     pub fn with_t_coarse(mut self, t_coarse: f64) -> Self {
         self.t_coarse = t_coarse;
         self
@@ -252,12 +306,6 @@ impl DogVaradhanConfig {
     /// Sets the deterministic explicit PRNG seed `seed`.
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.seed = seed;
-        self
-    }
-
-    /// Sets the spectral upper bound estimation configuration `spectrum_config`.
-    pub fn with_spectrum_config(mut self, spectrum_config: SpectrumEstimateConfig) -> Self {
-        self.spectrum_config = spectrum_config;
         self
     }
 }
@@ -271,11 +319,15 @@ pub struct DogVaradhanStats {
     pub t2: f64,
     pub alpha: f64,
     pub degree: usize,
+    pub coarse_degree: usize,
     pub delta_psd: f64,
     pub h_min: f64,
     pub k_min: f64,
     pub k_med: f64,
-    pub beta_auto: f64,
+    /// Diagnostic positivity floor recommendation computed from `(k_min, k_med)`; never
+    /// applied automatically.
+    pub beta_recommended: f64,
+    /// Actual positivity floor applied (always equal to `config.beta_floor`).
     pub beta_eff: f64,
     pub n_landmarks: usize,
     pub t_coarse: f64,

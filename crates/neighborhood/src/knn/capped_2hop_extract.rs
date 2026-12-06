@@ -6,9 +6,12 @@ use super::super::graph::Sparse12HopPairs;
 use super::super::two_hop::canonical_unweighted_1hop_view;
 use super::{collect_1hop_pairs, finish_2hop_pairs};
 
+/// Returns the conventional super-hub bridge degree threshold $\max(64, \lfloor\sqrt{N}\rfloor)$
+/// that callers can explicitly pass as `max_bridge_degree: Some(...)` to
+/// [`super::extract_sparse_1hop_2hop_pairs_with_mode`].
 #[inline]
-pub(super) fn super_hub_degree_threshold(n_nodes: usize) -> usize {
-    64usize.max(n_nodes.isqrt())
+pub fn default_hub_bridge_degree_cap(num_nodes: usize) -> usize {
+    64usize.max(num_nodes.isqrt())
 }
 
 #[inline]
@@ -128,10 +131,7 @@ pub(super) fn extract_sparse_1hop_2hop_pairs_degree_ordered<W>(
         ));
     }
 
-    let hub_threshold = match max_bridge_degree {
-        Some(b) => super_hub_degree_threshold(n).min(b),
-        None => super_hub_degree_threshold(n),
-    };
+    let hub_threshold = max_bridge_degree.unwrap_or(usize::MAX);
     let mut w_candidates: Vec<(usize, u32)> = Vec::new();
     let mut rng = DeterministicRng::from_seed_u64(seed);
     let mut stamp = VisitStamp::new(n);

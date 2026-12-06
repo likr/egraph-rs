@@ -2,7 +2,7 @@ use egraph_core::{IterativeSolver, Layout2d, SolverStatus};
 use egraph_neighborhood::SparseProbabilities;
 use egraph_spatial_fft::{IbFftConfig, InterpolationOrder};
 
-use crate::backends::{Auto2d, BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d};
+use crate::backends::{BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d};
 
 use super::super::{TsNetConfig, TsNetSolver, TsNetStage};
 use super::{
@@ -102,7 +102,7 @@ fn test_all_backends_converge_on_barbell_and_grid_without_nan() {
         TsNetBackend2d::LinearFft(LinearFft::new()),
     ] {
         let cfg_small = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(15.0))
+            .with_learning_rate(15.0)
             .with_stages(make_stages(80, 80, 100, 0.4));
         let mut l_barbell = seeded_layout::<f64>(barbell.num_nodes(), 0.2, 11);
         let mut solver_b =
@@ -155,7 +155,7 @@ fn test_all_backends_converge_on_barbell_and_grid_without_nan() {
 
         let grid_5x5 = make_grid_graph(5, 5);
         let cfg_classic = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(50.0))
+            .with_learning_rate(50.0)
             .with_stages(vec![
                 TsNetStage::new()
                     .with_iterations(40)
@@ -230,7 +230,7 @@ fn test_stage3_lambda_r_positive_expands_outward_regression() {
                 .with_lambda_r(1.0),
         ];
         let cfg = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(50.0))
+            .with_learning_rate(50.0)
             .with_stages(stages);
         let probs = SparseProbabilities::empty(grid.num_nodes());
         let mut solver =
@@ -256,7 +256,7 @@ fn test_stage3_lambda_r_positive_expands_outward_regression() {
         TsNetBackend2d::LinearFft(LinearFft::new()),
     ] {
         let cfg_pre = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(15.0))
+            .with_learning_rate(15.0)
             .with_stages(make_stages(40, 40, 0, 0.0));
         let mut post_stage2 = seeded_layout::<f64>(grid.num_nodes(), 0.5, 99);
         TsNetSolver::<Layout2d<f64>, TsNetBackend2d>::from_graph_pure_2hop_with_backend(
@@ -279,7 +279,7 @@ fn test_stage3_lambda_r_positive_expands_outward_regression() {
             ]
         };
         let cfg_no_rep = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(15.0))
+            .with_learning_rate(15.0)
             .with_stages(make_s3(0.0));
         let cfg_with_rep = cfg_no_rep.clone().with_stages(make_s3(0.6));
         let mut l_no_rep = post_stage2.clone();
@@ -330,13 +330,21 @@ fn test_fit_field_fft_call_counts_and_linear_fft_forces_bilinear() {
         InterpolationOrder::Cubic
     );
 
-    // LinearFft forces Bilinear even if Cubic IbFftConfig is passed or field is mutated.
-    let mut lin_backend = LinearFft::new();
-    lin_backend.ibfft.order = InterpolationOrder::Cubic;
+    // LinearFft fails fast if given Cubic order; default LinearFft uses Bilinear.
+    let mut bad_lin = LinearFft::new();
+    bad_lin.ibfft.order = InterpolationOrder::Cubic;
+    assert!(
+        TsNetSolver::<Layout2d<f64>, LinearFft>::from_graph_pure_2hop_with_backend(
+            &grid,
+            cfg.clone(),
+            bad_lin,
+        )
+        .is_err()
+    );
     let mut s_lin = TsNetSolver::<Layout2d<f64>, LinearFft>::from_graph_pure_2hop_with_backend(
         &grid,
         cfg.clone(),
-        lin_backend,
+        LinearFft::new(),
     )
     .unwrap();
     assert_eq!(
@@ -404,47 +412,30 @@ fn test_fit_field_fft_call_counts_and_linear_fft_forces_bilinear() {
 }
 
 #[test]
-fn test_tsnet_backend_auto2d_resolution_at_256_threshold() {
-    let g_small = make_grid_graph(16, 16); // N = 256 -> Exact
-    let g_large = make_grid_graph(17, 16); // N = 272 -> LinearFft (Bilinear p=1)
+fn test_tsnet_default_2d_backend_is_explicit_linear_fft_for_all_sizes() {
+    let g_small = make_grid_graph(16, 16); // N = 256
+    let g_large = make_grid_graph(17, 16); // N = 272
     let cfg = TsNetConfig::pure_2hop().with_stages(make_stages(1, 0, 0, 0.0));
 
-    // Layout2d defaults to Auto2d.
+    // Layout2d defaults unconditionally to LinearFft (Bilinear p=1), regardless of N.
     let mut s_small = TsNetSolver::<Layout2d<f64>>::new(&g_small, cfg.clone()).unwrap();
-    assert!(s_small.backend_state.is_exact());
-    let mut l_small = seeded_layout::<f64>(256, 0.5, 11);
-    s_small.run(&mut l_small).unwrap();
-    assert_eq!(s_small.total_fft_2d_calls(), 0);
-
-    let mut s_large = TsNetSolver::<Layout2d<f64>>::new(&g_large, cfg.clone()).unwrap();
-    assert!(!s_large.backend_state.is_exact());
+    let mut s_lin = TsNetSolver::<Layout2d<f64>, LinearFft>::new(&g_small, cfg.clone()).unwrap();
     assert_eq!(
-        s_large
-            .backend_state
-            .fit_field()
-            .unwrap()
-            .config()
-            .ibfft
-            .order,
+        s_small.backend_state.fit_field.config().ibfft.order,
         InterpolationOrder::Bilinear
     );
+    let mut l_small = seeded_layout::<f64>(256, 0.5, 11);
+    let mut l_lin = l_small.clone();
+    s_small.run(&mut l_small).unwrap();
+    s_lin.run(&mut l_lin).unwrap();
+    assert!(s_small.total_fft_2d_calls() > 0);
+    for i in 0..256 {
+        assert_eq!(l_small.x()[i].to_bits(), l_lin.x()[i].to_bits());
+        assert_eq!(l_small.y()[i].to_bits(), l_lin.y()[i].to_bits());
+    }
+
+    let mut s_large = TsNetSolver::<Layout2d<f64>>::new(&g_large, cfg).unwrap();
     let mut l_large = seeded_layout::<f64>(272, 0.5, 11);
     s_large.run(&mut l_large).unwrap();
     assert!(s_large.total_fft_2d_calls() > 0);
-
-    // Custom threshold on Auto2d works and matches LinearFft bit-for-bit.
-    let custom_auto = Auto2d::new().with_exact_threshold(100);
-    let mut s_custom =
-        TsNetSolver::<Layout2d<f64>, Auto2d>::new_with_backend(&g_small, cfg.clone(), custom_auto)
-            .unwrap();
-    let mut s_lin = TsNetSolver::<Layout2d<f64>, LinearFft>::new(&g_small, cfg).unwrap();
-    assert!(!s_custom.backend_state.is_exact());
-    let mut l_c = seeded_layout::<f64>(256, 0.5, 11);
-    let mut l_l = l_c.clone();
-    s_custom.run(&mut l_c).unwrap();
-    s_lin.run(&mut l_l).unwrap();
-    for i in 0..256 {
-        assert_eq!(l_c.x()[i].to_bits(), l_l.x()[i].to_bits());
-        assert_eq!(l_c.y()[i].to_bits(), l_l.y()[i].to_bits());
-    }
 }

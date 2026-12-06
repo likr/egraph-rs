@@ -31,4 +31,6 @@ pub use layering::{
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use pfs_prime::{PfsPrimeConfig, PfsPrimeOverlapRemoval};
 pub use prism::{PrismConfig, PrismOverlapRemoval, SparsePcgWorkspace};
-pub use twin_declutter::{TwinDeclutterConfig, TwinDeclutterer, declutter_twins_2d};
+pub use twin_declutter::{
+    ClearanceIndexKind, TwinDeclutterConfig, TwinDeclutterer, declutter_twins_2d,
+};

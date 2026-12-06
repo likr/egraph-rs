@@ -3,17 +3,47 @@ use egraph_neighborhood::{SparseProbabilities, SymmetrizationMode};
 
 use crate::backends::{BarnesHut, Exact, FitFft};
 
-use super::super::config::compute_stage_lr;
-use super::super::{TsNetConfig, TsNetSolver, TsNetStage};
+use super::super::{
+    TsNetConfig, TsNetSolver, TsNetStage, l_tsnet_knn_params, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr,
+};
 use super::{make_barbell_graph, make_grid_graph, make_stages, seeded_layout};
 
 #[test]
-fn test_stage_lr_stability_cap_and_velocity_rescaling() {
+fn test_explicit_stage_lr_no_runtime_clamping_and_stability_helper() {
+    // Explicit learning_rate is NEVER silently clamped at runtime.
     let g = make_barbell_graph(3); // n = 6
+    let cfg_explicit = TsNetConfig::pure_2hop()
+        .with_stages(make_stages(2, 2, 2, 0.6))
+        .with_learning_rate(42.0)
+        .with_momentum(0.8);
+    let mut solver_exp =
+        TsNetSolver::<Layout2d<f64>, Exact>::from_graph_pure_2hop(&g, cfg_explicit).unwrap();
+    let mut layout_exp = seeded_layout::<f64>(6, 0.5, 31);
+    solver_exp.step(&mut layout_exp).unwrap();
+    assert!((solver_exp.current_stage_lr() - 42.0).abs() < 1e-12);
+    assert!(layout_exp.is_all_finite());
+
+    // Opt-in pure helper `with_node_scaled_lrs` populates stability-capped per-stage LRs explicitly.
     let cfg_small = TsNetConfig::pure_2hop()
         .with_stages(make_stages(2, 2, 2, 0.6))
-        .with_learning_rate(Some(200.0))
+        .with_learning_rate(200.0)
         .with_momentum(0.8);
+    let stages_small: Vec<TsNetStage> = cfg_small
+        .stages()
+        .iter()
+        .map(|s| {
+            let lr = tsnet_stability_capped_stage_lr(
+                s,
+                6,
+                200.0,
+                cfg_small.momentum(),
+                cfg_small.min_lambda_sum(),
+            );
+            s.clone().with_learning_rate(Some(lr))
+        })
+        .collect();
+    let cfg_small = cfg_small.with_stages(stages_small);
     let mut solver_small =
         TsNetSolver::<Layout2d<f64>, Exact>::from_graph_pure_2hop(&g, cfg_small).unwrap();
     let mut layout_small = seeded_layout::<f64>(6, 0.5, 31);
@@ -28,9 +58,16 @@ fn test_stage_lr_stability_cap_and_velocity_rescaling() {
     assert!(layout_small.is_all_finite());
 
     let g30 = make_grid_graph(5, 6); // n = 30
+    let stages_30: Vec<TsNetStage> = make_stages(2, 2, 2, 0.6)
+        .into_iter()
+        .map(|s| {
+            let lr = tsnet_stability_capped_stage_lr(&s, 30, 200.0, 0.8, 1e-12);
+            s.with_learning_rate(Some(lr))
+        })
+        .collect();
     let cfg_30 = TsNetConfig::pure_2hop()
-        .with_stages(make_stages(2, 2, 2, 0.6))
-        .with_learning_rate(Some(200.0))
+        .with_stages(stages_30)
+        .with_learning_rate(200.0)
         .with_momentum(0.8);
     let mut solver30 =
         TsNetSolver::<Layout2d<f64>, Exact>::from_graph_pure_2hop(&g30, cfg_30).unwrap();
@@ -48,9 +85,16 @@ fn test_stage_lr_stability_cap_and_velocity_rescaling() {
     assert!(l30.is_all_finite());
 
     let g120 = make_grid_graph(10, 12); // n = 120
+    let stages_120: Vec<TsNetStage> = make_stages(2, 2, 2, 0.6)
+        .into_iter()
+        .map(|s| {
+            let lr = tsnet_stability_capped_stage_lr(&s, 120, 2500.0, 0.8, 1e-12);
+            s.with_learning_rate(Some(lr))
+        })
+        .collect();
     let cfg_120 = TsNetConfig::pure_2hop()
-        .with_stages(make_stages(2, 2, 2, 0.6))
-        .with_learning_rate(Some(2500.0))
+        .with_stages(stages_120)
+        .with_learning_rate(2500.0)
         .with_momentum(0.8);
     let mut solver120 =
         TsNetSolver::<Layout2d<f64>, BarnesHut>::from_graph_pure_2hop(&g120, cfg_120).unwrap();
@@ -68,23 +112,26 @@ fn test_stage_lr_stability_cap_and_velocity_rescaling() {
 
 #[test]
 fn test_stage_lr_small_scale_non_divergence_and_large_n_non_clamping() {
-    // Small-scale N=6..120 with lambda_r > 0 stays finite and bounded by 2 * N.
+    // Small-scale N=6..120 with explicit node-scaled LRs and lambda_r > 0 stays finite and bounded by 2 * N.
     for (rows, cols) in [(2usize, 3usize), (5, 6), (10, 12)] {
         let g = make_grid_graph(rows, cols);
         let n = g.num_nodes();
-        let cfg = TsNetConfig::l_tsnet().with_stages(vec![
-            TsNetStage::new()
-                .with_iterations(4)
-                .with_exaggeration(12.0)
-                .with_lambda_c(0.1)
-                .with_momentum(Some(0.5)),
-            TsNetStage::new()
-                .with_iterations(4)
-                .with_lambda_c(0.01)
-                .with_lambda_r(0.6)
-                .with_momentum(Some(0.8)),
-        ]);
-        let mut solver = TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&g, cfg).unwrap();
+        let (k, perp) = l_tsnet_knn_params(n).unwrap();
+        let cfg = TsNetConfig::l_tsnet()
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(4)
+                    .with_exaggeration(12.0)
+                    .with_lambda_c(0.1)
+                    .with_momentum(Some(0.5)),
+                TsNetStage::new()
+                    .with_iterations(4)
+                    .with_lambda_c(0.01)
+                    .with_lambda_r(0.6)
+                    .with_momentum(Some(0.8)),
+            ])
+            .with_node_scaled_lrs(n, 3.0);
+        let mut solver = TsNetSolver::<Layout2d<f64>, Exact>::l_tsnet(&g, k, perp, cfg).unwrap();
         let mut layout = seeded_layout::<f64>(n, 0.5, 42);
         solver.step(&mut layout).unwrap();
         assert!(solver.current_stage_lr() <= 2.0 * (n as f64) + 1e-10);
@@ -106,13 +153,21 @@ fn test_stage_lr_small_scale_non_divergence_and_large_n_non_clamping() {
         .with_lambda_c(0.0)
         .with_lambda_r(0.6);
 
-    let cfg_200 = TsNetConfig::l_tsnet();
-    assert!((cfg_200.compute_stage_lr(&s2_r, 1000) - 200.0).abs() < 1e-10);
-    assert!((cfg_200.compute_stage_lr(&s2_r, 3000) - 200.0).abs() < 1e-10);
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s2_r, 1000, 200.0, 0.8, 1e-12) - 200.0).abs() < 1e-10
+    );
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s2_r, 3000, 200.0, 0.8, 1e-12) - 200.0).abs() < 1e-10
+    );
 
-    let cfg_auto = TsNetConfig::pure_2hop();
-    assert!((cfg_auto.compute_stage_lr(&s3_r, 1200) - 400.0).abs() < 1e-10);
-    assert!((cfg_auto.compute_stage_lr(&s3_r, 3000) - 1000.0).abs() < 1e-10);
+    let lr1200 = tsnet_linear_lr(1200, 3.0, 10.0);
+    let lr3000 = tsnet_linear_lr(3000, 3.0, 10.0);
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s3_r, 1200, lr1200, 0.8, 1e-12) - 400.0).abs() < 1e-10
+    );
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s3_r, 3000, lr3000, 0.8, 1e-12) - 1000.0).abs() < 1e-10
+    );
 
     // Per-stage momentum override scales max_stable_lr proportionally to (1 + eff_mom).
     let s_mom0 = TsNetStage::new()
@@ -125,23 +180,29 @@ fn test_stage_lr_small_scale_non_divergence_and_large_n_non_clamping() {
         .with_lambda_kl(0.0)
         .with_lambda_c(1.0)
         .with_momentum(Some(0.8));
-    let lr_m0 = compute_stage_lr(&s_mom0, 200, 1000.0, 0.8, 1e-12);
-    let lr_m8 = compute_stage_lr(&s_mom8, 200, 1000.0, 0.0, 1e-12);
+    let lr_m0 = tsnet_stability_capped_stage_lr(&s_mom0, 200, 1000.0, 0.8, 1e-12);
+    let lr_m8 = tsnet_stability_capped_stage_lr(&s_mom8, 200, 1000.0, 0.0, 1e-12);
     assert!((lr_m0 - 170.0).abs() < 1e-10);
     assert!((lr_m8 - 306.0).abs() < 1e-10);
 
     let s_mom0_kl = s_mom0.with_lambda_kl(1.0);
     let s_mom8_kl = s_mom8.with_lambda_kl(1.0);
-    assert!((compute_stage_lr(&s_mom0_kl, 200, 1000.0, 0.8, 1e-12) - 340.0).abs() < 1e-10);
-    assert!((compute_stage_lr(&s_mom8_kl, 200, 1000.0, 0.0, 1e-12) - 612.0).abs() < 1e-10);
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s_mom0_kl, 200, 1000.0, 0.8, 1e-12) - 340.0).abs()
+            < 1e-10
+    );
+    assert!(
+        (tsnet_stability_capped_stage_lr(&s_mom8_kl, 200, 1000.0, 0.0, 1e-12) - 612.0).abs()
+            < 1e-10
+    );
 }
 
 #[test]
-fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
+fn test_node_scaled_lr_helper_and_row_normalized_pure_2hop() {
     let g6 = make_barbell_graph(3); // N = 6
     let cfg_s3 = TsNetConfig::pure_2hop()
         .with_stages(make_stages(0, 0, 2, 0.0))
-        .with_learning_rate(None);
+        .with_node_scaled_lrs(6, 3.0);
     let mut solver6 =
         TsNetSolver::<Layout2d<f64>, Exact>::from_graph_pure_2hop(&g6, cfg_s3).unwrap();
     let mut l6 = seeded_layout::<f64>(6, 0.5, 13);
@@ -151,12 +212,12 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
 
     let stage3 = TsNetStage::new().with_iterations(500);
     let cfg_auto = TsNetConfig::pure_2hop();
-    let base_3000 = cfg_auto.resolve_learning_rate(3000);
+    let base_3000 = tsnet_linear_lr(3000, 3.0, 10.0);
     assert!((base_3000 - 1000.0).abs() < 1e-12);
     let min_ls = cfg_auto.min_lambda_sum();
-    let stage3_lr_3000 = compute_stage_lr(&stage3, 3000, base_3000, cfg_auto.momentum, min_ls);
+    let stage3_lr_3000 =
+        tsnet_stability_capped_stage_lr(&stage3, 3000, base_3000, cfg_auto.momentum, min_ls);
     assert!((stage3_lr_3000 - 1000.0).abs() < 1e-12);
-    assert!((cfg_auto.compute_stage_lr(&stage3, 3000) - 1000.0).abs() < 1e-12);
 
     let stage1_c = TsNetStage::new()
         .with_iterations(10)
@@ -164,37 +225,53 @@ fn test_auto_lr_scaling_stage3_small_n_cap_and_row_normalized_pure_2hop() {
         .with_lambda_c(0.1);
     let stage2_c = TsNetStage::new().with_iterations(10).with_lambda_c(0.01);
     let stage3_no_r = TsNetStage::new().with_iterations(10);
-    let lr99 = cfg_auto.resolve_learning_rate(99);
+    let lr99 = tsnet_linear_lr(99, 3.0, 10.0);
     assert!((lr99 - 33.0).abs() < 1e-12);
     assert!(
-        (compute_stage_lr(&stage1_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+        (tsnet_stability_capped_stage_lr(&stage1_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0)
+            .abs()
+            < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage2_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+        (tsnet_stability_capped_stage_lr(&stage2_c, 99, lr99, cfg_auto.momentum, min_ls) - 33.0)
+            .abs()
+            < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage3_no_r, 99, lr99, cfg_auto.momentum, min_ls) - 33.0).abs() < 1e-12
+        (tsnet_stability_capped_stage_lr(&stage3_no_r, 99, lr99, cfg_auto.momentum, min_ls) - 33.0)
+            .abs()
+            < 1e-12
     );
 
-    let lr100 = cfg_auto.resolve_learning_rate(100);
+    let lr100 = tsnet_linear_lr(100, 3.0, 10.0);
     assert!((lr100 - 100.0 / 3.0).abs() < 1e-12);
     assert!(
-        (compute_stage_lr(&stage1_c, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+        (tsnet_stability_capped_stage_lr(&stage1_c, 100, lr100, cfg_auto.momentum, min_ls)
+            - 100.0 / 3.0)
+            .abs()
             < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage2_c, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+        (tsnet_stability_capped_stage_lr(&stage2_c, 100, lr100, cfg_auto.momentum, min_ls)
+            - 100.0 / 3.0)
+            .abs()
             < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage3_no_r, 100, lr100, cfg_auto.momentum, min_ls) - 100.0 / 3.0).abs()
+        (tsnet_stability_capped_stage_lr(&stage3_no_r, 100, lr100, cfg_auto.momentum, min_ls)
+            - 100.0 / 3.0)
+            .abs()
             < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage1_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0).abs() < 1e-12
+        (tsnet_stability_capped_stage_lr(&stage1_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0)
+            .abs()
+            < 1e-12
     );
     assert!(
-        (compute_stage_lr(&stage2_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0).abs() < 1e-12
+        (tsnet_stability_capped_stage_lr(&stage2_c, 100, 500.0, cfg_auto.momentum, min_ls) - 500.0)
+            .abs()
+            < 1e-12
     );
 
     let mut edges: Vec<(u32, u32)> = (1..=6).map(|v| (0, v)).collect();
@@ -359,9 +436,10 @@ fn test_jacobi_precondition_prevents_hub_overshoot_and_512_grid_blowup() {
     )
     .unwrap();
 
-    let cfg_off = TsNetConfig::pure_2hop()
+    let cfg_off = TsNetConfig::pure_2hop_for_nodes(n)
         .with_jacobi_precondition(false)
-        .with_stages(make_stages(10, 0, 0, 0.0));
+        .with_stages(make_stages(10, 0, 0, 0.0))
+        .with_node_scaled_lrs(n, 3.0);
     let mut s_off = TsNetSolver::<Layout2d<f64>, FitFft>::from_graph_row_normalized(
         &barrel,
         0.0,

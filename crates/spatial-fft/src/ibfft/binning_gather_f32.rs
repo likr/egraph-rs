@@ -18,7 +18,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let stride = spec.pad_nx / 2 + 1;
         let read_real = |u: usize, v: usize| -> f32 {
             let slot = grid_r2c[v * stride + (u >> 1)];
@@ -72,7 +72,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, u32, f64, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let pad_nx = spec.pad_nx;
         match order {
             InterpolationOrder::Bilinear => {
@@ -136,7 +136,7 @@ impl<S: Scalar> IbFft2d<S> {
     ) where
         F: FnMut(usize, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let pad_nx = spec.pad_nx;
         match order {
             InterpolationOrder::Bilinear => {

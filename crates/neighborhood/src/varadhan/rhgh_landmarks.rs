@@ -1,5 +1,6 @@
 //! Pivoted Resolvent Heat-Geodesic Hybrid (`RHGH`) landmark distance computation via
-//! `AmgPcgSolver` and Spielman-Srivastava JL diagonal probes.
+//! `AmgPcgSolver` and Spielman-Srivastava JL diagonal probes, plus pure application-side
+//! topology parameter estimation.
 
 use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar};
 // Keep AMG-PCG imports isolated on a dedicated line for clean downstream crate splitting.
@@ -10,7 +11,7 @@ use egraph_linalg_amg::{AmgPcgConfig, AmgPcgSolver};
 
 use crate::perplexity::compute_2hop_neighborhood_sizes;
 
-use super::config::{RhghLandmarkConfig, RhghLandmarkStats};
+use super::config::{RhghLandmarkConfig, RhghLandmarkStats, RhghTopologyEstimate};
 use super::{DogVaradhanLandmarks, RhghLandmarks};
 
 fn median_f64_slice(vals: &mut [f64]) -> f64 {
@@ -26,14 +27,44 @@ fn median_f64_slice(vals: &mut [f64]) -> f64 {
     }
 }
 
-struct RhghAutoParams {
-    deg_cv: f64,
-    leaf_fraction: f64,
-    mean_degree: f64,
-    exp2: f64,
-    s_sw: f64,
-    gamma: f64,
-    p_exp: f64,
+/// Pure application-side $O(|E|)$ estimator computing recommended pivoted `RHGH` $(\gamma, p)$
+/// parameters from graph degree dispersion, leaf fraction, and 2-hop expansion ratio.
+///
+/// Pass the result to [`RhghLandmarkConfig::from_topology_estimate`] (or tune individual
+/// fields directly) rather than relying on runtime auto-selection inside the solver.
+pub fn estimate_rhgh_topology_params<W: Scalar>(graph: &Graph<W>) -> RhghTopologyEstimate {
+    let n = graph.num_nodes();
+    if n <= 1 || graph.nnz() == 0 {
+        return RhghTopologyEstimate {
+            deg_cv: 0.0,
+            leaf_fraction: 0.0,
+            mean_degree: 0.0,
+            exp2: 1.0,
+            s_sw: 0.0,
+            gamma: 0.5,
+            p_exp: 0.9,
+        };
+    }
+    let st = spectral_moment_stats(graph);
+    let k2 = compute_2hop_neighborhood_sizes(graph);
+    let mut k2_f64: Vec<f64> = k2.into_iter().map(f64::from).collect();
+    let med_k2 = median_f64_slice(&mut k2_f64);
+    let exp2 = med_k2 / st.mean_degree.max(1.0);
+    let c_cv = ((st.deg_cv - 0.25) / 0.95).clamp(0.0, 1.0);
+    let c_exp = ((exp2 - 3.0) / 9.0).clamp(0.0, 1.0);
+    let c_leaf = (st.leaf_fraction / 0.25).clamp(0.0, 1.0);
+    let s_sw = (0.65 * c_cv.max(c_exp) + 0.25 * c_cv + 0.10 * c_leaf).clamp(0.0, 1.0);
+    let gamma = 0.5 * 64.0_f64.powf(s_sw);
+    let p_exp = 0.90 - 0.30 * s_sw;
+    RhghTopologyEstimate {
+        deg_cv: st.deg_cv,
+        leaf_fraction: st.leaf_fraction,
+        mean_degree: st.mean_degree,
+        exp2,
+        s_sw,
+        gamma,
+        p_exp,
+    }
 }
 
 fn compute_pivoted_rhgh_landmarks_core(
@@ -41,18 +72,10 @@ fn compute_pivoted_rhgh_landmarks_core(
     l_sym: &CsrMatrix,
     inv_sqrt_deg: &[f64],
     landmarks: Vec<u32>,
-    params: RhghAutoParams,
     config: &RhghLandmarkConfig,
 ) -> CoreResult<(RhghLandmarks, RhghLandmarkStats)> {
-    let RhghAutoParams {
-        deg_cv,
-        leaf_fraction,
-        mean_degree,
-        exp2,
-        s_sw,
-        gamma,
-        p_exp,
-    } = params;
+    let gamma = config.gamma;
+    let p_exp = config.p_exp;
     let denom_gamma = (1.0 + 1.0 / gamma).ln();
 
     if n == 0 {
@@ -61,11 +84,6 @@ fn compute_pivoted_rhgh_landmarks_core(
             RhghLandmarkStats {
                 gamma,
                 p_exp,
-                deg_cv,
-                leaf_fraction,
-                mean_degree,
-                exp2,
-                s_sw,
                 n_landmarks: 0,
                 num_probes: config.num_probes,
                 max_pcg_iters: 0,
@@ -82,11 +100,6 @@ fn compute_pivoted_rhgh_landmarks_core(
             RhghLandmarkStats {
                 gamma,
                 p_exp,
-                deg_cv,
-                leaf_fraction,
-                mean_degree,
-                exp2,
-                s_sw,
                 n_landmarks: 1,
                 num_probes: config.num_probes,
                 max_pcg_iters: 0,
@@ -135,11 +148,6 @@ fn compute_pivoted_rhgh_landmarks_core(
             RhghLandmarkStats {
                 gamma,
                 p_exp,
-                deg_cv,
-                leaf_fraction,
-                mean_degree,
-                exp2,
-                s_sw,
                 n_landmarks: h,
                 num_probes: config.num_probes,
                 max_pcg_iters: 0,
@@ -260,11 +268,6 @@ fn compute_pivoted_rhgh_landmarks_core(
         RhghLandmarkStats {
             gamma,
             p_exp,
-            deg_cv,
-            leaf_fraction,
-            mean_degree,
-            exp2,
-            s_sw,
             n_landmarks: h,
             num_probes: m_probes,
             max_pcg_iters: batch_res.max_iterations_used,
@@ -276,9 +279,8 @@ fn compute_pivoted_rhgh_landmarks_core(
 }
 
 /// Computes pure-Rust $O((h + m)|E|)$ pivoted Resolvent Heat-Geodesic Hybrid (`RHGH`)
-/// landmark distance tables using `AmgPcgSolver` + Spielman-Srivastava JL diagonal probes
-/// and $O(|E|)$ topology-adaptive auto-$(\gamma, p)$ selection, returning the dedicated
-/// [`RhghLandmarks`] result alongside [`RhghLandmarkStats`].
+/// landmark distance tables using `AmgPcgSolver`, Spielman-Srivastava JL diagonal probes,
+/// and strictly explicit $(\gamma, p)$ parameters from [`RhghLandmarkConfig`].
 pub fn compute_pivoted_rhgh_landmarks_result<W: Scalar>(
     graph: &Graph<W>,
     config: &RhghLandmarkConfig,
@@ -301,34 +303,6 @@ pub fn compute_pivoted_rhgh_landmarks_result<W: Scalar>(
     }
 
     let n = graph.num_nodes();
-    let (deg_cv, leaf_fraction, mean_degree, exp2, s_sw, gamma_auto, p_auto) =
-        if n <= 1 || graph.nnz() == 0 {
-            (0.0, 0.0, 0.0, 1.0, 0.0, 0.5, 0.9)
-        } else {
-            let st = spectral_moment_stats(graph);
-            let k2 = compute_2hop_neighborhood_sizes(graph);
-            let mut k2_f64: Vec<f64> = k2.into_iter().map(f64::from).collect();
-            let med_k2 = median_f64_slice(&mut k2_f64);
-            let exp2_val = med_k2 / st.mean_degree.max(1.0);
-            let c_cv = ((st.deg_cv - 0.25) / 0.95).clamp(0.0, 1.0);
-            let c_exp = ((exp2_val - 3.0) / 9.0).clamp(0.0, 1.0);
-            let c_leaf = (st.leaf_fraction / 0.25).clamp(0.0, 1.0);
-            let s_sw_val = (0.65 * c_cv.max(c_exp) + 0.25 * c_cv + 0.10 * c_leaf).clamp(0.0, 1.0);
-            let g_auto = 0.5 * 64.0_f64.powf(s_sw_val);
-            let p_a = 0.90 - 0.30 * s_sw_val;
-            (
-                st.deg_cv,
-                st.leaf_fraction,
-                st.mean_degree,
-                exp2_val,
-                s_sw_val,
-                g_auto,
-                p_a,
-            )
-        };
-
-    let gamma = config.gamma.unwrap_or(gamma_auto);
-    let p_exp = config.p_exp.unwrap_or(p_auto);
     let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(graph);
     let k_lm = config.n_landmarks.min(n);
     let landmarks = if n > 1 && graph.nnz() > 0 {
@@ -339,27 +313,12 @@ pub fn compute_pivoted_rhgh_landmarks_result<W: Scalar>(
         Vec::new()
     };
 
-    compute_pivoted_rhgh_landmarks_core(
-        n,
-        &l_sym,
-        &inv_sqrt_deg,
-        landmarks,
-        RhghAutoParams {
-            deg_cv,
-            leaf_fraction,
-            mean_degree,
-            exp2,
-            s_sw,
-            gamma,
-            p_exp,
-        },
-        config,
-    )
+    compute_pivoted_rhgh_landmarks_core(n, &l_sym, &inv_sqrt_deg, landmarks, config)
 }
 
 /// Computes pure-Rust $O((h + m)|E|)$ pivoted Resolvent Heat-Geodesic Hybrid (`RHGH`)
-/// landmark distance tables using `AmgPcgSolver` + Spielman-Srivastava JL diagonal probes
-/// and $O(|E|)$ topology-adaptive auto-$(\gamma, p)$ selection.
+/// landmark distance tables using strictly explicit $(\gamma, p)$ parameters from
+/// [`RhghLandmarkConfig`].
 ///
 /// Returns `(DogVaradhanLandmarks, RhghLandmarkStats)` via [`From<RhghLandmarks>`] so the
 /// resulting landmark table plugs directly into [`DogVaradhanLandmarks::alt_pair_distances`],

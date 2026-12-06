@@ -110,7 +110,7 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
     let probs = graph_12hop_row_normalized_probabilities(&g, 0.25, Some(16), 42)?;
     let cfg = TsNetConfig::pure_2hop()
         .with_jacobi_precondition(true)
-        .with_learning_rate(Some(0.05))
+        .with_learning_rate(0.05)
         .with_stages(vec![
             TsNetStage::new().with_iterations(4).with_lambda_c(0.0),
         ]);

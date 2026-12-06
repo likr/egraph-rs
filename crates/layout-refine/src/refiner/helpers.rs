@@ -114,9 +114,21 @@ pub(super) fn fast_hypot_f64(dx: f64, dy: f64) -> f64 {
     }
 }
 
+/// Pure application-side helper returning the conventional non-hub bridge degree threshold
+/// $\min(64, \max(16, \lfloor\sqrt{N}\rfloor))$ for [`super::TwoHopRefinerStrategy`].
 #[inline]
-pub(super) fn non_hub_degree_threshold(n_nodes: usize) -> usize {
+pub fn default_non_hub_degree_threshold(n_nodes: usize) -> usize {
     64usize.min(16usize.max(n_nodes.isqrt()))
+}
+
+/// Pure application-side helper estimating exact 2-hop materialization work $\sum_u \deg(u)^2$.
+pub fn estimate_two_hop_work<W>(graph: &Graph<W>) -> u128 {
+    (0..graph.num_nodes())
+        .map(|u| {
+            let d = graph.degree(u) as u128;
+            d * d
+        })
+        .sum()
 }
 
 pub(super) fn build_nonhub_2hop_csr_and_k_arr(

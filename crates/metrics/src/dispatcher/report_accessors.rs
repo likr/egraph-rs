@@ -34,6 +34,13 @@ impl MetricReport {
         self.degree_relative_neighborhood_preservation
     }
 
+    /// Returns the deterministic vertex-sampled `dRNG` preservation score (`Sampled Q_{dRNG}`)
+    /// when [`MetricTarget::SampledDegreeRelativeNeighborhoodPreservation`] was evaluated.
+    #[inline]
+    pub fn sampled_degree_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.sampled_degree_relative_neighborhood_preservation
+    }
+
     /// Returns the Hong et al. (2022) degree-aware `dGG` preservation score (`Q_{dGG}`) when
     /// [`MetricTarget::DegreeGabrielGraphPreservation`] was evaluated.
     #[inline]
@@ -83,14 +90,17 @@ pub(super) struct RequestedFlags {
     pub(super) torus_crossing_number: bool,
     pub(super) crossing_edges_torus: bool,
     pub(super) np1: bool,
+    pub(super) np1_macro: bool,
     pub(super) np2: bool,
     pub(super) sampled_np1: bool,
+    pub(super) sampled_np1_macro: bool,
     pub(super) sampled_np2: bool,
     pub(super) gabriel_property: bool,
     pub(super) node_resolution: bool,
     pub(super) s_rng: bool,
     pub(super) s_gg: bool,
     pub(super) d_rng: bool,
+    pub(super) sampled_d_rng: bool,
     pub(super) d_gg: bool,
     pub(super) dc_rng: bool,
     pub(super) dc_gg: bool,
@@ -161,14 +171,19 @@ impl RequestedFlags {
                 MetricTarget::TorusCrossingNumber => flags.torus_crossing_number = true,
                 MetricTarget::CrossingEdgesTorus => flags.crossing_edges_torus = true,
                 MetricTarget::NeighborhoodPreservation1Hop => flags.np1 = true,
+                MetricTarget::NeighborhoodPreservation1HopMacro => flags.np1_macro = true,
                 MetricTarget::NeighborhoodPreservation2Hop => flags.np2 = true,
                 MetricTarget::SampledNp1 => flags.sampled_np1 = true,
+                MetricTarget::SampledNp1Macro => flags.sampled_np1_macro = true,
                 MetricTarget::SampledNp2 => flags.sampled_np2 = true,
                 MetricTarget::GabrielGraphProperty => flags.gabriel_property = true,
                 MetricTarget::NodeResolution => flags.node_resolution = true,
                 MetricTarget::RelativeNeighborhoodPreservation => flags.s_rng = true,
                 MetricTarget::GabrielGraphPreservation => flags.s_gg = true,
                 MetricTarget::DegreeRelativeNeighborhoodPreservation => flags.d_rng = true,
+                MetricTarget::SampledDegreeRelativeNeighborhoodPreservation => {
+                    flags.sampled_d_rng = true;
+                }
                 MetricTarget::DegreeGabrielGraphPreservation => flags.d_gg = true,
                 MetricTarget::DegreeConstrainedRelativeNeighborhoodPreservation => {
                     flags.dc_rng = true;
@@ -256,14 +271,17 @@ impl RequestedFlags {
     #[inline]
     pub(super) fn needs_spatial_index(&self) -> bool {
         let base = self.np1
+            || self.np1_macro
             || self.np2
             || self.sampled_np1
+            || self.sampled_np1_macro
             || self.sampled_np2
             || self.gabriel_property
             || self.node_resolution
             || self.s_rng
             || self.s_gg
             || self.d_rng
+            || self.sampled_d_rng
             || self.d_gg
             || self.dc_rng
             || self.dc_gg

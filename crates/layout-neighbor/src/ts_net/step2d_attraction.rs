@@ -196,6 +196,7 @@ fn accumulate_k3_r4(
 
 #[allow(clippy::too_many_arguments)]
 fn compute_k1_csr_2d<S: Scalar>(
+    core: &TsNetCore,
     ws: &mut TsNet2dWorkspace,
     xs: &[S],
     ys: &[S],
@@ -212,9 +213,8 @@ fn compute_k1_csr_2d<S: Scalar>(
         ws.xy_pack[i] = [xs[i].to_f64(), ys[i].to_f64()];
     }
 
-    let exag = stage.exaggeration;
-    let coer = stage.coercive_1hop;
-    let spring = stage.spring_1hop;
+    let exag = core.effective_exaggeration(stage);
+    let (coer, spring) = core.effective_tether_weights(stage);
     let dz = stage.spring_deadzone;
     let tether = if coer > 0.0 || spring > 0.0 {
         edge_tether
@@ -293,12 +293,13 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
     stage: &TsNetStage,
 ) {
     let attr_gamma = core.config.repulsion_kernel.attr_gamma();
+    let eff_exag = core.effective_exaggeration(stage);
     if let TsNetAffinityBacking::Factorized12Hop(aff) = &core.affinity
         && aff.deg_scale().is_empty()
         && aff.num_nodes() >= 128
         && aff.num_undirected_1hop() + aff.num_undirected_2hop() >= 4096
     {
-        compute_factorized_tiled_2d(ws, aff, xs, ys, stage, attr_gamma);
+        compute_factorized_tiled_2d(ws, core, aff, xs, ys, eff_exag, attr_gamma);
         return;
     }
     match core.attraction_graph(stage) {
@@ -308,6 +309,7 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
             p_vals,
         } => {
             compute_k1_csr_2d(
+                core,
                 ws,
                 xs,
                 ys,
@@ -327,11 +329,12 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
             v2,
             w2,
             row_scale,
+            row_scale_2hop,
             deg_scale,
         } => {
             ws.attr_x.fill(0.0);
             ws.attr_y.fill(0.0);
-            let exag_gamma = stage.exaggeration * attr_gamma;
+            let exag_gamma = eff_exag * attr_gamma;
             if deg_scale.is_empty() {
                 ws.xy_r3.resize(num_nodes, [0.0; 3]);
                 for i in 0..num_nodes {
@@ -339,7 +342,13 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                 }
                 accumulate_k3_r3(u1, v1, 1.0, &ws.xy_r3, &mut ws.attr_x, &mut ws.attr_y);
                 if w2 > 0.0 && !u2.is_empty() {
-                    accumulate_k3_r3(u2, v2, w2, &ws.xy_r3, &mut ws.attr_x, &mut ws.attr_y);
+                    for (dst, &r2) in ws.xy_r3[..num_nodes]
+                        .iter_mut()
+                        .zip(row_scale_2hop[..num_nodes].iter())
+                    {
+                        dst[2] = r2 * exag_gamma;
+                    }
+                    accumulate_k3_r3(u2, v2, 1.0, &ws.xy_r3, &mut ws.attr_x, &mut ws.attr_y);
                 }
             } else {
                 ws.xy_r4.resize(num_nodes, [0.0; 4]);
@@ -353,7 +362,13 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                 }
                 accumulate_k3_r4(u1, v1, 1.0, &ws.xy_r4, &mut ws.attr_x, &mut ws.attr_y);
                 if w2 > 0.0 && !u2.is_empty() {
-                    accumulate_k3_r4(u2, v2, w2, &ws.xy_r4, &mut ws.attr_x, &mut ws.attr_y);
+                    for (dst, &r2) in ws.xy_r4[..num_nodes]
+                        .iter_mut()
+                        .zip(row_scale_2hop[..num_nodes].iter())
+                    {
+                        dst[2] = r2 * exag_gamma;
+                    }
+                    accumulate_k3_r4(u2, v2, 1.0, &ws.xy_r4, &mut ws.attr_x, &mut ws.attr_y);
                 }
             }
         }

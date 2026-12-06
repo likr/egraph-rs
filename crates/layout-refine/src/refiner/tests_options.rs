@@ -94,13 +94,18 @@ fn test_refiner_w_anchor2_and_hub_fallback() {
     hxs[402] = hxs[1];
     hys[402] = hys[1];
 
+    let hub_strat = TwoHopRefinerStrategy::SampledCapped {
+        max_2hop_per_node: 16,
+        non_hub_degree_threshold: Some(default_non_hub_degree_threshold(n_hub)),
+    };
     let cfg_hub_a2 = SpatialRefinerConfig::default()
         .with_iterations(1)
         .with_k_cap(16)
         .with_w_fn(0.0)
-        .with_w_anchor2(0.25);
+        .with_w_anchor2(0.25)
+        .with_two_hop_strategy(hub_strat);
     let mut r_hub = SpatialIntruderRefiner::<f64>::new(&g_hub, cfg_hub_a2).unwrap();
-    assert!(r_hub.stats().used_hub_fallback);
+    assert_eq!(r_hub.stats().two_hop_strategy, hub_strat);
     assert!(!r_hub.u2_hub.is_empty());
     let mut l_hub = Layout2d::from_xy(hxs, hys).unwrap();
     r_hub.run(&mut l_hub).unwrap();

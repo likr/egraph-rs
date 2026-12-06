@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 
-use crate::smooth_fft::next_smooth_235;
+use crate::smooth_fft::{is_smooth_235, next_smooth_235};
 
 /// Polynomial interpolation order per grid axis in [`super::IbFft2d`].
 #[non_exhaustive]
@@ -44,27 +44,34 @@ impl InterpolationOrder {
     }
 }
 
-/// Configuration for [`super::IbFft2d`] grid sizing and polynomial order.
+/// Explicit interior grid resolution policy for [`super::IbFft2d`].
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
-pub struct IbFftConfig {
-    /// Interpolation order (`Bilinear` $p=1$ by default).
-    pub order: InterpolationOrder,
-    /// Nominal interval count used to determine base grid resolution.
-    pub intervals: usize,
-    /// Minimum interior grid resolution per axis (must be a power of two >= 16).
-    pub min_grid_dim: usize,
-    /// Maximum interior grid resolution per axis (must be a power of two >= `min_grid_dim`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IbFftGridPolicy {
+    /// Fixed interior grid dimensions `(nx, ny)` chosen explicitly by the caller.
     ///
-    /// Bounds padded FFT memory to `(2 * max_grid_dim)^2` complex entries (`16 MiB` at `512`),
-    /// keeping WebAssembly memory well below the 2-4 GiB ceiling on wide coordinate spans.
-    pub max_grid_dim: usize,
+    /// Both `nx` and `ny` must be `>= 16` (`>= 32` for [`InterpolationOrder::Cubic`]) and
+    /// 2-3-5 smooth (powers of two are required when using radix-2 [`crate::Fft2dWorkspace`]).
+    Fixed {
+        /// Fixed interior grid width along the X axis.
+        nx: usize,
+        /// Fixed interior grid height along the Y axis.
+        ny: usize,
+    },
+    /// Explicit span-scaled grid resolution bounded within `[min_grid_dim, max_grid_dim]`.
+    SpanScaled {
+        /// Nominal interval count used to determine base grid resolution.
+        intervals: usize,
+        /// Minimum interior grid resolution per axis (power of two `>= 16`, or `>= 32` for `Cubic`).
+        min_grid_dim: usize,
+        /// Maximum interior grid resolution per axis (power of two `>= min_grid_dim`).
+        max_grid_dim: usize,
+    },
 }
 
-impl Default for IbFftConfig {
+impl Default for IbFftGridPolicy {
     fn default() -> Self {
-        Self {
-            order: InterpolationOrder::Bilinear,
+        Self::SpanScaled {
             intervals: 25,
             min_grid_dim: 64,
             max_grid_dim: 512,
@@ -72,53 +79,196 @@ impl Default for IbFftConfig {
     }
 }
 
+/// Explicit kernel softening policy for [`super::IbFft2d`] and [`crate::FitField2d`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KernelSofteningPolicy {
+    /// Exact fixed squared softening constant `softening_sq >= 0.0` with zero runtime modification.
+    Fixed(f64),
+    /// Explicit opt-in grid-spacing softening: `s = scale * max(h_max - 1.0, 0.0)`,
+    /// `softening_sq = s * s`.
+    GridSpacingFloor {
+        /// Non-negative scale factor applied to excess grid spacing `max(h_max - 1.0, 0.0)`.
+        scale: f64,
+    },
+}
+
+impl Default for KernelSofteningPolicy {
+    fn default() -> Self {
+        Self::Fixed(0.0)
+    }
+}
+
+/// Configuration for [`super::IbFft2d`] grid sizing, softening, and polynomial order.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
+pub struct IbFftConfig {
+    /// Interpolation order (`Bilinear` $p=1$ by default; never silently downgraded).
+    pub order: InterpolationOrder,
+    /// Explicit interior grid resolution policy.
+    pub grid_policy: IbFftGridPolicy,
+    /// Explicit kernel softening policy (`Fixed(0.0)` by default).
+    pub softening_policy: KernelSofteningPolicy,
+}
+
+impl Default for IbFftConfig {
+    fn default() -> Self {
+        Self {
+            order: InterpolationOrder::Bilinear,
+            grid_policy: IbFftGridPolicy::default(),
+            softening_policy: KernelSofteningPolicy::default(),
+        }
+    }
+}
+
 impl IbFftConfig {
+    /// Creates a new [`IbFftConfig`] with default settings.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     /// Sets the polynomial interpolation order per grid axis.
     pub fn with_order(mut self, order: InterpolationOrder) -> Self {
         self.order = order;
         self
     }
 
-    /// Sets the nominal interval count used to determine base grid resolution.
-    pub fn with_intervals(mut self, intervals: usize) -> Self {
-        self.intervals = intervals;
+    /// Sets the explicit grid resolution policy.
+    pub fn with_grid_policy(mut self, grid_policy: IbFftGridPolicy) -> Self {
+        self.grid_policy = grid_policy;
         self
     }
 
-    /// Sets the minimum interior grid resolution per axis.
-    pub fn with_min_grid_dim(mut self, min_grid_dim: usize) -> Self {
-        self.min_grid_dim = min_grid_dim;
+    /// Sets a fixed interior grid resolution `(nx, ny)` with zero runtime span scaling.
+    pub fn with_fixed_grid(mut self, nx: usize, ny: usize) -> Self {
+        self.grid_policy = IbFftGridPolicy::Fixed { nx, ny };
         self
     }
 
-    /// Sets the maximum interior grid resolution per axis.
-    pub fn with_max_grid_dim(mut self, max_grid_dim: usize) -> Self {
-        self.max_grid_dim = max_grid_dim;
+    /// Sets an explicit span-scaled grid resolution bounded within `[min_grid_dim, max_grid_dim]`.
+    pub fn with_span_scaled_grid(
+        mut self,
+        intervals: usize,
+        min_grid_dim: usize,
+        max_grid_dim: usize,
+    ) -> Self {
+        self.grid_policy = IbFftGridPolicy::SpanScaled {
+            intervals,
+            min_grid_dim,
+            max_grid_dim,
+        };
         self
     }
 
-    /// Validates grid configuration parameters.
+    /// Sets the explicit kernel softening policy.
+    pub fn with_softening_policy(mut self, softening_policy: KernelSofteningPolicy) -> Self {
+        self.softening_policy = softening_policy;
+        self
+    }
+
+    /// Sets a fixed squared kernel softening constant (`>= 0.0`).
+    pub fn with_fixed_softening(mut self, softening_sq: f64) -> Self {
+        self.softening_policy = KernelSofteningPolicy::Fixed(softening_sq);
+        self
+    }
+
+    /// Returns the configured interpolation order.
+    #[inline]
+    pub fn order(&self) -> InterpolationOrder {
+        self.order
+    }
+
+    /// Returns the configured grid resolution policy.
+    #[inline]
+    pub fn grid_policy(&self) -> IbFftGridPolicy {
+        self.grid_policy
+    }
+
+    /// Returns the configured kernel softening policy.
+    #[inline]
+    pub fn softening_policy(&self) -> KernelSofteningPolicy {
+        self.softening_policy
+    }
+
+    /// Returns the maximum configured grid dimension along either axis.
+    #[inline]
+    pub fn max_grid_dim(&self) -> usize {
+        match self.grid_policy {
+            IbFftGridPolicy::Fixed { nx, ny } => nx.max(ny),
+            IbFftGridPolicy::SpanScaled { max_grid_dim, .. } => max_grid_dim,
+        }
+    }
+
+    /// Validates grid, softening, and interpolation-order configuration parameters fail-fast.
     pub fn validate(&self) -> CoreResult<()> {
-        if self.intervals == 0 {
-            return Err(CoreError::invalid_input("intervals must be >= 1"));
+        let min_allowed = match self.order {
+            InterpolationOrder::Bilinear => 16,
+            // Ensure cubic 4-point stencils stay strictly inside interior grid indices [1..dim-3].
+            InterpolationOrder::Cubic => 32,
+        };
+        match self.grid_policy {
+            IbFftGridPolicy::Fixed { nx, ny } => {
+                if nx < min_allowed || !is_smooth_235(nx) {
+                    return Err(CoreError::invalid_input(format!(
+                        "fixed grid nx must be a 2-3-5 smooth integer >= {min_allowed} for {:?}, got {nx}",
+                        self.order
+                    )));
+                }
+                if ny < min_allowed || !is_smooth_235(ny) {
+                    return Err(CoreError::invalid_input(format!(
+                        "fixed grid ny must be a 2-3-5 smooth integer >= {min_allowed} for {:?}, got {ny}",
+                        self.order
+                    )));
+                }
+            }
+            IbFftGridPolicy::SpanScaled {
+                intervals,
+                min_grid_dim,
+                max_grid_dim,
+            } => {
+                if intervals == 0 {
+                    return Err(CoreError::invalid_input("intervals must be >= 1"));
+                }
+                if min_grid_dim < min_allowed || !min_grid_dim.is_power_of_two() {
+                    return Err(CoreError::invalid_input(format!(
+                        "min_grid_dim must be a power of two >= {min_allowed} for {:?}, got {min_grid_dim}",
+                        self.order
+                    )));
+                }
+                if max_grid_dim < min_grid_dim || !max_grid_dim.is_power_of_two() {
+                    return Err(CoreError::invalid_input(format!(
+                        "max_grid_dim must be a power of two >= min_grid_dim ({min_grid_dim}), got {max_grid_dim}"
+                    )));
+                }
+            }
         }
-        if self.min_grid_dim < 16 || !self.min_grid_dim.is_power_of_two() {
-            return Err(CoreError::invalid_input(format!(
-                "min_grid_dim must be a power of two >= 16, got {}",
-                self.min_grid_dim
-            )));
-        }
-        if self.max_grid_dim < self.min_grid_dim || !self.max_grid_dim.is_power_of_two() {
-            return Err(CoreError::invalid_input(format!(
-                "max_grid_dim must be a power of two >= min_grid_dim ({}), got {}",
-                self.min_grid_dim, self.max_grid_dim
-            )));
+        match self.softening_policy {
+            KernelSofteningPolicy::Fixed(s) => {
+                if !s.is_finite() {
+                    return Err(CoreError::non_finite("IbFftConfig::softening_policy"));
+                }
+                if s < 0.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "fixed softening_sq must be >= 0.0, got {s}"
+                    )));
+                }
+            }
+            KernelSofteningPolicy::GridSpacingFloor { scale } => {
+                if !scale.is_finite() {
+                    return Err(CoreError::non_finite("IbFftConfig::softening_policy"));
+                }
+                if scale < 0.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "grid spacing softening scale must be >= 0.0, got {scale}"
+                    )));
+                }
+            }
         }
         Ok(())
     }
 }
 
-/// Computed adaptive grid geometry for the current coordinate batch.
+/// Computed grid geometry for the current coordinate batch.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct IbFftGridSpec {
@@ -132,7 +282,8 @@ pub struct IbFftGridSpec {
     pub ny: usize,
     pub pad_nx: usize,
     pub pad_ny: usize,
-    pub effective_order: InterpolationOrder,
+    /// Exact caller-configured interpolation order (never silently downgraded).
+    pub order: InterpolationOrder,
     pub softening_sq: f64,
 }
 
@@ -143,7 +294,7 @@ impl IbFftGridSpec {
         min_y: f64,
         max_y: f64,
         config: &IbFftConfig,
-    ) -> Self {
+    ) -> CoreResult<Self> {
         Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, false)
     }
 
@@ -153,7 +304,7 @@ impl IbFftGridSpec {
         min_y: f64,
         max_y: f64,
         config: &IbFftConfig,
-    ) -> Self {
+    ) -> CoreResult<Self> {
         Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, true)
     }
 
@@ -164,7 +315,7 @@ impl IbFftGridSpec {
         max_y: f64,
         config: &IbFftConfig,
         smooth: bool,
-    ) -> Self {
+    ) -> CoreResult<Self> {
         let center_x = 0.5 * (min_x + max_x);
         let center_y = 0.5 * (min_y + max_y);
 
@@ -181,41 +332,50 @@ impl IbFftGridSpec {
         let total_span_x = bbox_max_x - bbox_min_x;
         let total_span_y = bbox_max_y - bbox_min_y;
 
-        let order_mul = match config.order {
-            InterpolationOrder::Bilinear => 1,
-            InterpolationOrder::Cubic => 3,
+        let (nx, ny) = match config.grid_policy {
+            IbFftGridPolicy::Fixed { nx, ny } => {
+                if !smooth && (!nx.is_power_of_two() || !ny.is_power_of_two()) {
+                    return Err(CoreError::invalid_input(format!(
+                        "radix-2 IbFft2d requires power-of-two fixed grid dimensions, got ({nx}, {ny})"
+                    )));
+                }
+                (nx, ny)
+            }
+            IbFftGridPolicy::SpanScaled {
+                intervals,
+                min_grid_dim,
+                max_grid_dim,
+            } => {
+                let order_mul = match config.order {
+                    InterpolationOrder::Bilinear => 1,
+                    InterpolationOrder::Cubic => 3,
+                };
+                let target_grid = intervals.saturating_mul(order_mul).max(min_grid_dim);
+                let base_dim = if smooth {
+                    next_smooth_235(target_grid).min(max_grid_dim)
+                } else {
+                    target_grid.next_power_of_two().min(max_grid_dim)
+                };
+                (
+                    span_scaled_dim(total_span_x, base_dim, max_grid_dim, smooth),
+                    span_scaled_dim(total_span_y, base_dim, max_grid_dim, smooth),
+                )
+            }
         };
-        let min_cubic_floor = match config.order {
-            InterpolationOrder::Bilinear => 16,
-            // Ensure cubic 4-point stencils stay strictly inside interior grid indices [1..nx-3].
-            InterpolationOrder::Cubic => 32,
-        };
-        let target_grid = (config.intervals.saturating_mul(order_mul))
-            .max(config.min_grid_dim)
-            .max(min_cubic_floor);
-        let base_dim = if smooth {
-            next_smooth_235(target_grid).min(config.max_grid_dim)
-        } else {
-            target_grid.next_power_of_two().min(config.max_grid_dim)
-        };
-
-        let nx = adaptive_dim(total_span_x, base_dim, config.max_grid_dim, smooth);
-        let ny = adaptive_dim(total_span_y, base_dim, config.max_grid_dim, smooth);
 
         let hx = total_span_x / (nx as f64);
         let hy = total_span_y / (ny as f64);
         let h_max = hx.max(hy);
 
-        // When grid spacing exceeds unit scale, fall back to non-negative bilinear weights and
-        // soften the kernel at the grid scale so intra-cell self-aliasing decays smoothly.
-        let effective_order = if h_max > 1.0 {
-            InterpolationOrder::Bilinear
-        } else {
-            config.order
+        let softening_sq = match config.softening_policy {
+            KernelSofteningPolicy::Fixed(s) => s,
+            KernelSofteningPolicy::GridSpacingFloor { scale } => {
+                let s = scale * (h_max - 1.0).max(0.0);
+                s * s
+            }
         };
-        let s = 0.5 * (h_max - 1.0).max(0.0);
 
-        Self {
+        Ok(Self {
             center_x,
             center_y,
             bbox_min_x,
@@ -226,14 +386,14 @@ impl IbFftGridSpec {
             ny,
             pad_nx: nx * 2,
             pad_ny: ny * 2,
-            effective_order,
-            softening_sq: s * s,
-        }
+            order: config.order,
+            softening_sq,
+        })
     }
 }
 
 #[inline]
-fn adaptive_dim(total_span: f64, base_dim: usize, max_dim: usize, smooth: bool) -> usize {
+fn span_scaled_dim(total_span: f64, base_dim: usize, max_dim: usize, smooth: bool) -> usize {
     if total_span.is_finite() && total_span > (base_dim as f64) {
         let needed = (total_span.ceil() as usize).min(max_dim);
         let rounded = if smooth {

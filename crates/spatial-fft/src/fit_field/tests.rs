@@ -121,13 +121,20 @@ fn test_fit_field_euclidean_layout_and_builders() {
     use crate::ibfft::IbFftConfig;
     use egraph_core::{Layout3d, LayoutNd};
 
-    let ib_cfg = IbFftConfig::default().with_intervals(28);
+    let ib_cfg = IbFftConfig::default().with_span_scaled_grid(28, 64, 512);
     let cfg = FitFieldConfig::default()
         .with_ibfft(ib_cfg)
         .with_order(InterpolationOrder::Cubic)
         .with_epsilon_r(0.1)
         .with_compute_entropy(true);
-    assert_eq!(cfg.ibfft.intervals, 28);
+    assert_eq!(
+        cfg.ibfft.grid_policy,
+        crate::ibfft::IbFftGridPolicy::SpanScaled {
+            intervals: 28,
+            min_grid_dim: 64,
+            max_grid_dim: 512,
+        }
+    );
     assert_eq!(cfg.ibfft.order, InterpolationOrder::Cubic);
     assert_eq!(cfg.epsilon_r, 0.1);
     assert!(cfg.compute_entropy);
@@ -424,7 +431,8 @@ fn test_eval_self_z_separable_matches_4d_reference_including_boundary_clamps() {
             -8.0,
             8.0,
             &IbFftConfig::default().with_order(order),
-        );
+        )
+        .unwrap();
         let len = order.stencil_len();
         let coords = [
             (-5.0, -5.0),

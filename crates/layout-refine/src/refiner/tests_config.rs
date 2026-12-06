@@ -22,8 +22,12 @@ fn test_spatial_refiner_config_r1_defaults_accessors_rollback_and_solver_config(
     assert_eq!(def.w_sep().to_bits(), 0.0_f64.to_bits());
     assert_eq!(def.seed(), 42);
     assert_eq!(def.max_weight_ratio().to_bits(), 8100.0_f64.to_bits());
-    assert_eq!(def.exact_2hop_floor_work(), 100_000);
-    assert_eq!(def.exact_2hop_linear_factor(), 64);
+    assert_eq!(
+        def.two_hop_strategy(),
+        TwoHopRefinerStrategy::ExactNonHubCsr {
+            non_hub_degree_threshold: Some(64),
+        }
+    );
 
     let mut cfg = SpatialRefinerConfig::new()
         .with_iterations(2)
@@ -44,8 +48,10 @@ fn test_spatial_refiner_config_r1_defaults_accessors_rollback_and_solver_config(
         .with_w_sep(0.4)
         .with_seed(99)
         .with_max_weight_ratio(1000.0)
-        .with_exact_2hop_floor_work(50_000)
-        .with_exact_2hop_linear_factor(32);
+        .with_two_hop_strategy(TwoHopRefinerStrategy::SampledCapped {
+            max_2hop_per_node: 16,
+            non_hub_degree_threshold: Some(32),
+        });
     cfg.validate().unwrap();
 
     cfg.set_iterations(3)
@@ -84,9 +90,7 @@ fn test_spatial_refiner_config_r1_defaults_accessors_rollback_and_solver_config(
         .unwrap()
         .set_max_weight_ratio(1.0)
         .unwrap()
-        .set_exact_2hop_floor_work(200_000)
-        .unwrap()
-        .set_exact_2hop_linear_factor(u128::MAX)
+        .set_two_hop_strategy(TwoHopRefinerStrategy::OneHopOnly)
         .unwrap();
 
     assert_eq!(cfg.iterations(), 3);
@@ -107,8 +111,7 @@ fn test_spatial_refiner_config_r1_defaults_accessors_rollback_and_solver_config(
     assert_eq!(cfg.w_sep(), 0.0);
     assert_eq!(cfg.seed(), 7);
     assert_eq!(cfg.max_weight_ratio(), 1.0);
-    assert_eq!(cfg.exact_2hop_floor_work(), 200_000);
-    assert_eq!(cfg.exact_2hop_linear_factor(), u128::MAX);
+    assert_eq!(cfg.two_hop_strategy(), TwoHopRefinerStrategy::OneHopOnly);
 
     let snapshot = cfg.clone();
     assert!(matches!(cfg.set_k_cap(0), Err(CoreError::InvalidInput(_))));
@@ -159,10 +162,19 @@ fn test_spatial_refiner_config_r1_defaults_accessors_rollback_and_solver_config(
         cfg.set_max_weight_ratio(f64::INFINITY),
         Err(CoreError::NonFiniteValue { .. })
     ));
+    assert!(matches!(
+        cfg.set_two_hop_strategy(TwoHopRefinerStrategy::SampledCapped {
+            max_2hop_per_node: 0,
+            non_hub_degree_threshold: None,
+        }),
+        Err(CoreError::InvalidInput(_))
+    ));
     assert_eq!(cfg, snapshot);
 
-    // Large exact_2hop_linear_factor uses saturating_mul without overflowing.
+    // Explicit OneHopOnly strategy runs cleanly and helper functions work.
     let g = Graph::<()>::from_unweighted_edges(4, &[(0, 1), (1, 2), (2, 3)], false, false).unwrap();
+    assert_eq!(estimate_two_hop_work(&g), 10);
+    assert_eq!(default_non_hub_degree_threshold(400), 20);
     let mut refiner = SpatialIntruderRefiner::<f64>::new(&g, cfg.clone()).unwrap();
     assert_eq!(refiner.config(), &cfg);
     let mut layout = Layout2d::from_xy(vec![0.0, 1.0, 2.0, 3.0], vec![0.0; 4]).unwrap();

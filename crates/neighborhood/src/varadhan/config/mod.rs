@@ -5,5 +5,5 @@ mod dog;
 mod dog_accessors;
 mod rhgh;
 
-pub use dog::{DogVaradhanConfig, DogVaradhanStats};
-pub use rhgh::{RhghLandmarkConfig, RhghLandmarkStats};
+pub use dog::{DogVaradhanConfig, DogVaradhanParamEstimate, DogVaradhanStats};
+pub use rhgh::{RhghLandmarkConfig, RhghLandmarkStats, RhghTopologyEstimate};

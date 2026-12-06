@@ -109,7 +109,7 @@ where
         Default + egraph::layout::TsNetRepulsion<Layout2d<S>>,
 {
     let n = graph.num_nodes();
-    let cfg = TsNetConfig::rn_tsnet().with_seed(42);
+    let cfg = TsNetConfig::rn_tsnet(n).with_seed(42);
     let mut solver = TsNetSolver::<Layout2d<S>>::rn_tsnet(graph, cfg).expect("rn_tsnet init");
     let mut layout = Layout2d::<S>::init(n, 42, 0.5).expect("layout init");
 
@@ -194,7 +194,7 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     // 1. graph t-SNE (`w2 = 0.0` exact 1-hop row-normalized affinities).
     let (twin_graph, _) = make_planted_twin_hub_clique_graph();
     let n_twin = twin_graph.num_nodes();
-    let gt_cfg = TsNetConfig::graph_tsne().with_seed(42);
+    let gt_cfg = TsNetConfig::graph_tsne(n_twin).with_seed(42);
 
     let mut gt_solver =
         TsNetSolver::<Layout2d<f64>>::graph_tsne(&twin_graph, gt_cfg).expect("graph_tsne init");
@@ -212,7 +212,7 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     assert_eq!(gt_solver.num_edges(), twin_graph.num_edges() * 2);
     assert_eq!(gt_solver.num_undirected_edges(), twin_graph.num_edges());
 
-    let rn_1hop_cfg = TsNetConfig::rn_tsnet().with_seed(42);
+    let rn_1hop_cfg = TsNetConfig::rn_tsnet(n_twin).with_seed(42);
     let rn_1hop_solver =
         TsNetSolver::<Layout2d<f64>>::rn_tsnet_with_options(&twin_graph, 0.0, Some(0), rn_1hop_cfg)
             .expect("rn 1hop init");
@@ -225,9 +225,11 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
         "graph_tsne must match rn_tsnet_with_options configured with w2=0 and max_2hop=Some(0)"
     );
 
-    let rn_2hop_solver =
-        TsNetSolver::<Layout2d<f64>>::rn_tsnet(&twin_graph, TsNetConfig::rn_tsnet().with_seed(42))
-            .expect("rn 2hop init");
+    let rn_2hop_solver = TsNetSolver::<Layout2d<f64>>::rn_tsnet(
+        &twin_graph,
+        TsNetConfig::rn_tsnet(n_twin).with_seed(42),
+    )
+    .expect("rn 2hop init");
     assert!(rn_2hop_solver.probabilities_csr().is_none());
     assert!(
         rn_2hop_solver.num_edges() > gt_probs.indices().len(),
@@ -257,21 +259,22 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     ]);
 
     let g0 = Graph::<()>::from_unweighted_edges(0, &[], false, false).expect("g0");
-    let mut s0 =
-        TsNetSolver::<Layout2d<f64>>::l_tsnet(&g0, l_fast_cfg.clone()).expect("l_tsnet n=0");
+    let mut s0 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g0, 1, 1.0, l_fast_cfg.clone())
+        .expect("l_tsnet n=0");
     let mut l0 = Layout2d::<f64>::zeros(0);
     assert_eq!(s0.run(&mut l0).expect("run n=0"), SolverStatus::Converged);
 
     let g1 = Graph::<()>::from_unweighted_edges(1, &[], false, false).expect("g1");
-    let mut s1 =
-        TsNetSolver::<Layout2d<f64>>::l_tsnet(&g1, l_fast_cfg.clone()).expect("l_tsnet n=1");
+    let mut s1 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g1, 1, 1.0, l_fast_cfg.clone())
+        .expect("l_tsnet n=1");
     let mut l1 = Layout2d::<f64>::from_xy(vec![2.25], vec![-1.5]).expect("l1");
     assert_eq!(s1.run(&mut l1).expect("run n=1"), SolverStatus::Converged);
     assert_eq!((l1.x(), l1.y()), (&[2.25][..], &[-1.5][..]));
 
     let g2 = Graph::<()>::from_unweighted_edges(2, &[(0, 1)], false, false).expect("g2");
-    let mut s2 =
-        TsNetSolver::<Layout2d<f64>>::l_tsnet(&g2, l_fast_cfg.clone()).expect("l_tsnet n=2");
+    let (k2, p2) = l_tsnet_knn_params(2).expect("l_tsnet params n=2");
+    let mut s2 = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g2, k2, p2, l_fast_cfg.clone())
+        .expect("l_tsnet n=2");
     let mut l2 = Layout2d::<f64>::init(2, 7, 0.5).expect("l2");
     assert_eq!(s2.run(&mut l2).expect("run n=2"), SolverStatus::Completed);
     assert!(l2.is_all_finite());
@@ -283,8 +286,9 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
         false,
     )
     .expect("disconnected");
-    let mut s_disc =
-        TsNetSolver::<Layout2d<f64>>::l_tsnet(&g_disc, l_fast_cfg).expect("l_tsnet disconnected");
+    let (kd, pd) = l_tsnet_knn_params(8).expect("l_tsnet params n=8");
+    let mut s_disc = TsNetSolver::<Layout2d<f64>>::l_tsnet(&g_disc, kd, pd, l_fast_cfg)
+        .expect("l_tsnet disconnected");
     let mut l_disc = Layout2d::<f64>::init(8, 11, 0.5).expect("l_disc");
     assert_eq!(
         s_disc.run(&mut l_disc).expect("run disconnected"),
@@ -295,6 +299,7 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
     // 3. L-tsNET on a medium graph (`n = 132 > 120`, exercising `k = 120` Partial BFS).
     let med_graph = make_medium_clustered_graph(4, 33, 99);
     let n_med = med_graph.num_nodes();
+    let (k_med, p_med) = l_tsnet_knn_params(n_med).expect("l_tsnet params medium");
     let med_cfg = TsNetConfig::l_tsnet().with_stages(vec![
         TsNetStage::new()
             .with_iterations(40)
@@ -307,8 +312,8 @@ fn graph_tsne_and_l_tsnet_facade_workflows() {
             .with_lambda_c(0.01)
             .with_lambda_r(0.6),
     ]);
-    let mut s_med =
-        TsNetSolver::<Layout2d<f64>>::l_tsnet(&med_graph, med_cfg).expect("l_tsnet medium");
+    let mut s_med = TsNetSolver::<Layout2d<f64>>::l_tsnet(&med_graph, k_med, p_med, med_cfg)
+        .expect("l_tsnet medium");
     let mut l_med = Layout2d::<f64>::init(n_med, 42, 0.5).expect("l_med");
     assert_eq!(
         s_med.run(&mut l_med).expect("run medium"),
@@ -329,7 +334,7 @@ fn evaluate_metrics_with_inputs_populates_degeneracy_and_cluster_area_subreports
     let n = graph.num_nodes();
 
     let mut solver =
-        TsNetSolver::<Layout2d<f64>>::rn_tsnet(&graph, TsNetConfig::rn_tsnet().with_seed(42))
+        TsNetSolver::<Layout2d<f64>>::rn_tsnet(&graph, TsNetConfig::rn_tsnet(n).with_seed(42))
             .expect("rn_tsnet");
     let mut layout = Layout2d::<f64>::init(n, 42, 0.5).expect("init layout");
     assert_eq!(

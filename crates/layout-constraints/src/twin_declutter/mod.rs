@@ -7,5 +7,5 @@ mod solver;
 #[cfg(test)]
 mod tests;
 
-pub use config::TwinDeclutterConfig;
+pub use config::{ClearanceIndexKind, TwinDeclutterConfig};
 pub use solver::{TwinDeclutterer, declutter_twins_2d};

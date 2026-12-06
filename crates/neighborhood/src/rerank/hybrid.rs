@@ -1,4 +1,5 @@
-//! Hybrid 1+2-hop + 2-stage spectral rerank $k$-NN builder with strict margin separation.
+//! Hybrid 1+2-hop + spectral rerank $k$-NN builder with strict margin separation and explicit
+//! [`RerankSearchMode`] dispatch (zero silent fallback).
 
 use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 use egraph_spatial_trees::KdQueryScratch;
@@ -7,7 +8,7 @@ use crate::knn::{KnnGraph, KnnStats, extract_1hop_2hop_csr};
 
 use super::config::HybridKnnConfig;
 use super::kdtree_rerank::{
-    CoarseKdTree, euclidean_dist, select_top_k_pairs, validate_and_center_coords,
+    CoarseKdTree, RerankSearchMode, euclidean_dist, select_top_k_pairs, validate_and_center_coords,
 };
 
 #[inline]
@@ -36,12 +37,12 @@ fn apply_margin_gap(d_raw: &mut [f64], d_2hop_max: f64, margin_gap: f64) {
     }
 }
 
-/// Constructs a variable-length CSR hybrid 1+2-hop + 2-stage spectral rerank [`KnnGraph`].
+/// Constructs a variable-length CSR hybrid 1+2-hop + spectral rerank [`KnnGraph`].
 ///
 /// Preserves every 1-hop and pure 2-hop neighbor without truncation unless `config.max_row_k` is
-/// set, fills residual slots up to `max(kept_12, min_k_i)` via 2-stage coarse
-/// [`egraph_spatial_trees::StaticKdTree`] + full-$D$ reranking, and enforces
-/// $\max(d_{1,2\text{-hop}}) < \min(d_{\text{non-2}})$ when `config.margin_gap > 0.0`.
+/// set, fills residual slots up to `max(kept_12, min_k_i)` via `config.search_mode` with zero
+/// silent fallback, and enforces $\max(d_{1,2\text{-hop}}) < \min(d_{\text{non-2}})$ when
+/// `config.margin_gap > 0.0`.
 pub fn build_hybrid_adaptive_knn<W>(
     graph: &Graph<W>,
     coords_row_major: &[f64],
@@ -115,7 +116,6 @@ pub fn build_hybrid_adaptive_knn<W>(
     let mut n_truncated_1hop = 0usize;
     let mut n_truncated_2hop = 0usize;
     let mut need_fill: Vec<usize> = Vec::new();
-    let mut any_kdtree_row = false;
 
     for i in 0..n {
         let n1 = adj1.neighbors(i);
@@ -155,14 +155,6 @@ pub fn build_hybrid_adaptive_knn<W>(
             if row.len() < min_k_arr[i] {
                 d2_max_arr[i] = row.iter().map(|&(_, d)| d).fold(0.0_f64, f64::max);
                 need_fill.push(i);
-                let cand_k = config
-                    .rerank_factor
-                    .saturating_mul(min_k_arr[i])
-                    .max(min_k_arr[i])
-                    .min(n - 1);
-                if dim > 0 && cand_k < n - 1 {
-                    any_kdtree_row = true;
-                }
             }
             row_12_entries.push(row);
             continue;
@@ -200,23 +192,16 @@ pub fn build_hybrid_adaptive_knn<W>(
         if row.len() < min_k_arr[i] {
             d2_max_arr[i] = row.iter().map(|&(_, d)| d).fold(0.0_f64, f64::max);
             need_fill.push(i);
-            let cand_k = config
-                .rerank_factor
-                .saturating_mul(min_k_arr[i])
-                .max(min_k_arr[i])
-                .min(n - 1);
-            if dim > 0 && cand_k < n - 1 {
-                any_kdtree_row = true;
-            }
         }
         row_12_entries.push(row);
     }
 
     if !need_fill.is_empty() {
-        let tree_opt = if any_kdtree_row {
-            Some(CoarseKdTree::build(&centered, n, dim, config.coarse_dim)?)
-        } else {
-            None
+        let tree_opt = match config.search_mode {
+            RerankSearchMode::KdTree { coarse_dim, .. } if dim > 0 => {
+                Some(CoarseKdTree::build(&centered, n, dim, coarse_dim)?)
+            }
+            _ => None,
         };
         let mut stamp = VisitStamp::new(n);
         let mut kd_scratch = KdQueryScratch::with_capacity(0);
@@ -257,42 +242,36 @@ pub fn build_hybrid_adaptive_knn<W>(
                 continue;
             }
 
-            let cand_k = config
-                .rerank_factor
-                .saturating_mul(target_k)
-                .max(target_k)
-                .min(n - 1);
             let row_i = &centered[i * dim..(i + 1) * dim];
             scored.clear();
 
-            if let Some(tree) = &tree_opt
-                && cand_k < n - 1
-            {
-                tree.k_nearest_excluding_self_with_scratch(
-                    i,
-                    cand_k,
-                    &mut kd_scratch,
-                    &mut cand_buf,
-                )?;
-                for &(j, _) in &cand_buf {
-                    if stamp.visit(j) {
-                        let row_j = &centered[j * dim..(j + 1) * dim];
-                        scored.push((euclidean_dist(row_i, row_j), j as u32));
-                    }
-                }
-                if scored.len() < rem {
-                    for j in 0..n {
+            match config.search_mode {
+                RerankSearchMode::KdTree { rerank_factor, .. } => {
+                    let tree = tree_opt.as_ref().expect("KD-tree built for dim > 0");
+                    let cand_k = rerank_factor.saturating_mul(target_k).max(rem);
+                    // Request at least `kept_i + cand_k` (clamped to `n - 1`) neighbors from the
+                    // KD-tree so pigeonhole guarantees at least `rem` non-1/2-hop candidates
+                    // without ever falling back to a linear scan.
+                    let query_k = kept_i.saturating_add(cand_k).min(n - 1);
+                    tree.k_nearest_excluding_self_with_scratch(
+                        i,
+                        query_k,
+                        &mut kd_scratch,
+                        &mut cand_buf,
+                    )?;
+                    for &(j, _) in &cand_buf {
                         if stamp.visit(j) {
                             let row_j = &centered[j * dim..(j + 1) * dim];
                             scored.push((euclidean_dist(row_i, row_j), j as u32));
                         }
                     }
                 }
-            } else {
-                for j in 0..n {
-                    if stamp.visit(j) {
-                        let row_j = &centered[j * dim..(j + 1) * dim];
-                        scored.push((euclidean_dist(row_i, row_j), j as u32));
+                RerankSearchMode::Exact => {
+                    for j in 0..n {
+                        if stamp.visit(j) {
+                            let row_j = &centered[j * dim..(j + 1) * dim];
+                            scored.push((euclidean_dist(row_i, row_j), j as u32));
+                        }
                     }
                 }
             }

@@ -84,11 +84,11 @@ pub use egraph_layout_composite::{
     extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted, squarified_treemap,
 };
 pub use egraph_layout_constraints::{
-    ConstraintProjector, LayeringMethod, PrismConfig, PrismOverlapRemoval, SeparationConstraint,
-    SparsePcgWorkspace, TwinDeclutterConfig, TwinDeclutterer, assign_layers, cycle_edges,
-    declutter_twins_2d, generate_layered_constraints, project_clustered_rectangle_no_overlap_2d,
-    project_rectangle_no_overlap_2d, remove_cycles, transitive_reduction,
-    transitive_reduction_weighted,
+    ClearanceIndexKind, ConstraintProjector, LayeringMethod, PrismConfig, PrismOverlapRemoval,
+    SeparationConstraint, SparsePcgWorkspace, TwinDeclutterConfig, TwinDeclutterer, assign_layers,
+    cycle_edges, declutter_twins_2d, generate_layered_constraints,
+    project_clustered_rectangle_no_overlap_2d, project_rectangle_no_overlap_2d, remove_cycles,
+    transitive_reduction, transitive_reduction_weighted,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
@@ -120,8 +120,8 @@ pub use egraph_layout_multilevel::{
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_multilevel::{GripConfig, GripSolver, SfcConfig, SfcCurveKind, SfcLayout};
 pub use egraph_layout_neighbor::{
-    Auto2d, Auto3d, DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel,
-    FieldFftStats, FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
+    DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, FieldFftStats,
+    FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
     IbUmapAttractionParams, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion,
     IbUmapSolver, IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule,
     RowNormalized12HopAffinities, TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
@@ -129,7 +129,8 @@ pub use egraph_layout_neighbor::{
     TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetForceLayout,
     TsNetMetricAnchorParams, TsNetRepulsion, TsNetRepulsion2dView, TsNetSolver, TsNetStage,
     TsNetUpdateParams, UnifiedMetricAnchor, compute_median_row_sum_hub_eta,
-    extract_1hop_tether_weights, median_positive_row_sum,
+    extract_1hop_tether_weights, l_tsnet_knn_params, median_positive_row_sum, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
@@ -138,7 +139,8 @@ pub use egraph_layout_refine::{
 };
 pub use egraph_layout_refine::{
     ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig, SpatialIntruderRefiner,
-    SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerStats,
+    SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerStats, TwoHopRefinerStrategy,
+    default_non_hub_degree_threshold, estimate_two_hop_work,
 };
 pub use egraph_layout_sgd::{
     BarrierSymmetry, OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig,

@@ -206,14 +206,14 @@ fn wrap_abs_angle(mut d: f64) -> f64 {
 }
 
 #[inline]
-fn sector_index(dx: f64, dy: f64, num_sectors: usize, sector_width: f64) -> usize {
+pub(super) fn sector_index(dx: f64, dy: f64, num_sectors: usize, sector_width: f64) -> usize {
     let theta = dy.atan2(dx);
     let idx = ((theta + PI) / sector_width).floor() as isize;
     idx.clamp(0, (num_sectors - 1) as isize) as usize
 }
 
 #[allow(clippy::too_many_arguments)]
-fn update_degree_sector_bounds(
+pub(super) fn update_degree_sector_bounds(
     center: usize,
     need: usize,
     pts: &[[f64; 2]],
@@ -277,7 +277,7 @@ fn update_degree_sector_bounds(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn is_degree_proximity_edge_2d<I: NearestNeighborIndex + ?Sized>(
+pub(super) fn is_degree_proximity_edge_2d<I: NearestNeighborIndex + ?Sized>(
     i: usize,
     j: usize,
     d_ij_sq: f64,

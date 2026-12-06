@@ -42,7 +42,7 @@ impl<S: Scalar> IbFft2d<S> {
 
         let inv_hx = 1.0 / spec.hx;
         let inv_hy = 1.0 / spec.hy;
-        let order = spec.effective_order;
+        let order = spec.order;
         let use_bilinear_f32 = !matches!(mode, BinStorageMode::StandardF64);
         let use_cubic_f32 = matches!(mode, BinStorageMode::CompactAllF32);
         let single_pass_bilinear_f32 =
@@ -251,7 +251,7 @@ impl<S: Scalar> IbFft2d<S> {
     where
         F: FnMut(usize, usize, f64, f64, f64),
     {
-        let order = spec.effective_order;
+        let order = spec.order;
         let is_f32 = !self.binned_bilinear_f32.is_empty();
 
         match order {
@@ -344,9 +344,7 @@ impl<S: Scalar> IbFft2d<S> {
         grid_1_r2c: &mut [Complex32],
         grid_xy: &mut [Complex32],
     ) {
-        if matches!(spec.effective_order, InterpolationOrder::Cubic)
-            && !self.binned_cubic_f32.is_empty()
-        {
+        if matches!(spec.order, InterpolationOrder::Cubic) && !self.binned_cubic_f32.is_empty() {
             self.scatter_g_dual_cubic_f32_direct(spec, grid_1_r2c, grid_xy);
             return;
         }

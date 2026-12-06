@@ -10,6 +10,7 @@ use super::repulsion::{
     TsNetAttractionGraph, TsNetCore, TsNetForceLayout, TsNetRepulsion, TsNetSpaceKind,
     TsNetUpdateParams, TsNetWorkspace,
 };
+use super::stage_affinities::sync_stage_affinities;
 
 /// Geodesic tangent-space scratch buffers for [`TsNetSolver`](super::TsNetSolver) on [`ManifoldLayout2d`].
 #[derive(Debug, Clone)]
@@ -70,10 +71,9 @@ fn compute_attractions_manifold<S: Scalar>(
     stage: &TsNetStage,
 ) -> CoreResult<()> {
     let n = core.num_nodes;
-    let exag = stage.exaggeration;
+    let exag = core.effective_exaggeration(stage);
     let attr_gamma = core.config.repulsion_kernel.attr_gamma();
-    let coer = stage.coercive_1hop;
-    let spring = stage.spring_1hop;
+    let (coer, spring) = core.effective_tether_weights(stage);
     let dz = stage.spring_deadzone;
     let tether = if coer > 0.0 || spring > 0.0 {
         core.edge_tether.as_deref()
@@ -126,13 +126,14 @@ fn compute_attractions_manifold<S: Scalar>(
             v2,
             w2,
             row_scale,
+            row_scale_2hop,
             deg_scale,
             ..
         } => {
             ws.attr.fill(0.0);
             let exag_gamma = exag * attr_gamma;
             let has_deg = !deg_scale.is_empty();
-            let mut accum = |us: &[u32], vs: &[u32], scale: f64| -> CoreResult<()> {
+            let mut accum = |us: &[u32], vs: &[u32], rs: &[f64]| -> CoreResult<()> {
                 for (&u, &v) in us.iter().zip(vs.iter()) {
                     let ui = u as usize;
                     let vi = v as usize;
@@ -141,7 +142,7 @@ fn compute_attractions_manifold<S: Scalar>(
                     } else {
                         1.0
                     };
-                    let p = scale * s * (row_scale[ui] + row_scale[vi]);
+                    let p = s * (rs[ui] + rs[vi]);
                     let (tx_u, ty_u) = layout.tangent_delta(ui, vi)?;
                     let dx_u = -tx_u.to_f64();
                     let dy_u = -ty_u.to_f64();
@@ -158,9 +159,9 @@ fn compute_attractions_manifold<S: Scalar>(
                 }
                 Ok(())
             };
-            accum(u1, v1, 1.0)?;
+            accum(u1, v1, row_scale)?;
             if w2 > 0.0 && !u2.is_empty() {
-                accum(u2, v2, w2)?;
+                accum(u2, v2, row_scale_2hop)?;
             }
         }
     }
@@ -189,7 +190,8 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
     let use_met = stage.lambda_metric > 0.0 && core.metric_anchor.is_some();
 
     if !core.stage_entered {
-        let stage_lr = core.config.compute_stage_lr(&stage, core.num_nodes);
+        sync_stage_affinities(core, &stage)?;
+        let stage_lr = core.config.stage_lr(&stage);
         if stage_lr < core.prev_stage_lr {
             let vel_scale = stage_lr / core.prev_stage_lr;
             for v in &mut ws.vel {
@@ -203,7 +205,6 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
             core.config.epsilon_r,
             compute_entropy,
             core.config.entropy_kernel,
-            core.config.kernel_cache_tolerance,
         )?;
         if let Some(ref mut anc) = core.metric_anchor
             && stage.lambda_metric > 0.0
@@ -233,10 +234,7 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
     } else {
         compute_attractions_manifold(core, ws, layout, &stage)?;
     }
-    let eff_ek = core
-        .config
-        .entropy_kernel
-        .unwrap_or_else(|| backend.default_entropy_kernel_for_state(backend_state));
+    let eff_ek = core.config.entropy_kernel;
     backend.compute_repulsion_with_kernels(
         backend_state,
         layout,

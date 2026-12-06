@@ -9,6 +9,8 @@ fn cli_parses_and_validates_tsnet_presets_and_safety_flags() {
     for (method_str, expected) in [
         ("rn-tsnet", LayoutMethod::RnTsnet),
         ("rn-tsnet-fast", LayoutMethod::RnTsnetFast),
+        ("rn-tsnet-balanced", LayoutMethod::RnTsnetBalanced),
+        ("rn-tsnet-drng", LayoutMethod::RnTsnetDrng),
         ("graph-tsne", LayoutMethod::GraphTsne),
         ("l-tsnet", LayoutMethod::LTsnet),
     ] {

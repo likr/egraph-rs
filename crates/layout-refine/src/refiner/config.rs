@@ -1,5 +1,55 @@
 use egraph_core::{CoreError, CoreResult};
 
+/// Explicit strategy for 2-hop topological neighborhood handling inside
+/// [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
+///
+/// Selecting a strategy fixes the exact 2-hop representation with zero silent runtime switching.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwoHopRefinerStrategy {
+    /// Materializes the exact non-hub 2-hop CSR excluding bridge vertices whose degree strictly
+    /// exceeds `non_hub_degree_threshold` (`None` = no bridge degree exclusion).
+    ExactNonHubCsr {
+        /// Optional upper bound on intermediate bridge vertex degree (`None` = unbounded).
+        non_hub_degree_threshold: Option<usize>,
+    },
+    /// Avoids materializing a full 2-hop CSR; checks 2-hop membership on demand against
+    /// non-hub common neighbors (up to `non_hub_degree_threshold`) and samples up to
+    /// `max_2hop_per_node` 2-hop pairs per vertex when `w_fn > 0` or `w_anchor2 > 0`.
+    SampledCapped {
+        /// Per-vertex cap on sampled 2-hop pairs (`>= 1`).
+        max_2hop_per_node: usize,
+        /// Optional upper bound on intermediate bridge vertex degree (`None` = unbounded).
+        non_hub_degree_threshold: Option<usize>,
+    },
+    /// Treats only 1-hop edges as topological neighbors (disables 2-hop extraction and masking).
+    OneHopOnly,
+}
+
+impl Default for TwoHopRefinerStrategy {
+    fn default() -> Self {
+        Self::ExactNonHubCsr {
+            non_hub_degree_threshold: Some(64),
+        }
+    }
+}
+
+impl TwoHopRefinerStrategy {
+    /// Validates strategy parameters fail-fast.
+    pub fn validate(self) -> CoreResult<()> {
+        if let Self::SampledCapped {
+            max_2hop_per_node, ..
+        } = self
+            && max_2hop_per_node == 0
+        {
+            return Err(CoreError::invalid_input(
+                "TwoHopRefinerStrategy::SampledCapped::max_2hop_per_node must be >= 1",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Hyperparameters for [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -40,10 +90,8 @@ pub struct SpatialRefinerConfig {
     pub seed: u64,
     /// Maximum conditioned pair weight ratio passed to `SgdPairBuffer::condition_weights` (`>= 1.0`, `default: 8100.0`).
     pub max_weight_ratio: f64,
-    /// Minimum 2-hop work budget threshold below which exact 2-hop CSR construction is always used (`default: 100_000`).
-    pub exact_2hop_floor_work: u128,
-    /// Linear per-node 2-hop work budget multiplier compared against `sum_u deg(u)^2` (`default: 64`).
-    pub exact_2hop_linear_factor: u128,
+    /// Explicit 2-hop neighborhood strategy (`default: TwoHopRefinerStrategy::ExactNonHubCsr { non_hub_degree_threshold: Some(64) }`).
+    pub two_hop_strategy: TwoHopRefinerStrategy,
 }
 
 impl Default for SpatialRefinerConfig {
@@ -67,8 +115,7 @@ impl Default for SpatialRefinerConfig {
             w_sep: 0.0,
             seed: 42,
             max_weight_ratio: 8100.0,
-            exact_2hop_floor_work: 100_000,
-            exact_2hop_linear_factor: 64,
+            two_hop_strategy: TwoHopRefinerStrategy::default(),
         }
     }
 }
@@ -206,17 +253,10 @@ impl SpatialRefinerConfig {
         self
     }
 
-    /// Sets the minimum 2-hop work budget threshold `exact_2hop_floor_work`.
+    /// Sets the explicit 2-hop neighborhood strategy `two_hop_strategy`.
     #[inline]
-    pub fn with_exact_2hop_floor_work(mut self, exact_2hop_floor_work: u128) -> Self {
-        self.exact_2hop_floor_work = exact_2hop_floor_work;
-        self
-    }
-
-    /// Sets the linear per-node 2-hop work budget multiplier `exact_2hop_linear_factor`.
-    #[inline]
-    pub fn with_exact_2hop_linear_factor(mut self, exact_2hop_linear_factor: u128) -> Self {
-        self.exact_2hop_linear_factor = exact_2hop_linear_factor;
+    pub fn with_two_hop_strategy(mut self, two_hop_strategy: TwoHopRefinerStrategy) -> Self {
+        self.two_hop_strategy = two_hop_strategy;
         self
     }
 
@@ -308,6 +348,7 @@ impl SpatialRefinerConfig {
                 self.max_weight_ratio
             )));
         }
+        self.two_hop_strategy.validate()?;
         Ok(())
     }
 }

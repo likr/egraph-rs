@@ -139,7 +139,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
         TFdpSolver::<Layout2d<f64>, IbFft>::new_with_backend(
             &disc,
             TFdpConfig::new(),
-            IbFft::new().with_intervals(0),
+            IbFft::new().with_span_scaled_grid(0, 64, 512),
         ),
         Err(CoreError::InvalidInput(_))
     ));
@@ -155,7 +155,7 @@ fn test_field_layout_edge_cases_and_error_guards() {
         IbUmapSolver::<Layout2d<f64>, IbFft>::new_with_backend(
             &disc,
             IbUmapConfig::new(),
-            IbFft::new().with_intervals(0),
+            IbFft::new().with_span_scaled_grid(0, 64, 512),
         ),
         Err(CoreError::InvalidInput(_))
     ));

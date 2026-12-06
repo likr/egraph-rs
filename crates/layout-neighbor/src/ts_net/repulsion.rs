@@ -33,7 +33,7 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     ) -> CoreResult<Self::State>;
 
     /// Allocates backend-specific workspace state for `num_nodes` vertices with explicit
-    /// entropy kernel override and kernel FFT cache tolerance configuration.
+    /// [`EntropyKernel`] configuration.
     #[doc(hidden)]
     #[inline]
     fn init_state_with_config(
@@ -42,8 +42,7 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         epsilon_r: f64,
         any_entropy: bool,
         init_entropy: bool,
-        _entropy_kernel: Option<EntropyKernel>,
-        _kernel_cache_tolerance: f64,
+        _entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         self.init_state(num_nodes, epsilon_r, any_entropy, init_entropy)
     }
@@ -60,8 +59,8 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         Ok(())
     }
 
-    /// Notifies the backend when entering an optimization stage with explicit entropy kernel
-    /// override and kernel cache tolerance configuration.
+    /// Notifies the backend when entering an optimization stage with explicit [`EntropyKernel`]
+    /// configuration.
     #[doc(hidden)]
     #[inline]
     fn on_stage_enter_with_kernels(
@@ -69,8 +68,7 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
         state: &mut Self::State,
         epsilon_r: f64,
         compute_entropy: bool,
-        _entropy_kernel: Option<EntropyKernel>,
-        _kernel_cache_tolerance: f64,
+        _entropy_kernel: EntropyKernel,
     ) -> CoreResult<()> {
         self.on_stage_enter(state, epsilon_r, compute_entropy)
     }
@@ -81,13 +79,6 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     #[inline]
     fn has_builtin_step_kernels(&self) -> bool {
         false
-    }
-
-    /// Resolves the backend's default [`EntropyKernel`] when `TsNetConfig::entropy_kernel` is `None`.
-    #[doc(hidden)]
-    #[inline]
-    fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-        EntropyKernel::InverseDistanceLinear
     }
 
     /// Returns whether this backend supports evaluating the given [`FieldRepulsionKernel`].

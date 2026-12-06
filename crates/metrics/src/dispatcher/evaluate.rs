@@ -98,7 +98,9 @@ pub fn evaluate_metrics_with_inputs<W: 'static, L: MetricSpace + 'static>(
     let space = SpaceClass::classify(layout);
     validate_space_support(&flags, &space)?;
 
-    if (flags.sampled_np1 || flags.sampled_np2) && config.np_num_samples == 0 {
+    if (flags.sampled_np1 || flags.sampled_np1_macro || flags.sampled_np2 || flags.sampled_d_rng)
+        && config.np_num_samples == 0
+    {
         return Err(CoreError::invalid_input("np_num_samples must be >= 1"));
     }
 

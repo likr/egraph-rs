@@ -1,0 +1,398 @@
+//! Hop-budget normalization modes ([`Hop2Budget`]) and per-hop row-scale helpers for
+//! row-normalized 1+2-hop joint probabilities.
+
+use egraph_core::{CoreError, CoreResult, Graph};
+
+use crate::knn::{
+    Sparse12HopPairs, TwoHopSamplingMode, canonical_unweighted_1hop, extract_1hop_2hop_csr,
+    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
+};
+
+/// Controls how each vertex's 1-hop vs. 2-hop conditional probability mass is constrained or
+/// partitioned in [`RowNormalized12HopAffinities`](super::RowNormalized12HopAffinities) and
+/// scored 1+2-hop row-normalized builders.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Hop2Budget {
+    /// No per-vertex 2-hop conditional mass cap (baseline direct row normalization).
+    #[default]
+    Uncapped,
+    /// Caps 2-hop conditional probability mass per vertex at `alpha` in `[0.0, 1.0)`, clamping
+    /// `w2_eff(u) <= (alpha / (1 - alpha)) * S1(u) / S2(u)` while leaving vertices whose 2-hop
+    /// fraction is already `<= alpha` untouched (preserving regular meshes while preventing
+    /// hub-adjacent 1-hop starvation).
+    Capped {
+        /// Upper bound on per-vertex 2-hop conditional probability mass in `[0.0, 1.0)`.
+        alpha: f64,
+    },
+    /// Partitions conditional probability mass per vertex strictly into `1 - alpha` on 1-hop
+    /// neighbors and `alpha` on 2-hop neighbors whenever both neighborhoods are non-empty.
+    Pure {
+        /// Exact per-vertex 2-hop conditional probability mass fraction in `[0.0, 1.0)`.
+        alpha: f64,
+    },
+}
+
+impl Hop2Budget {
+    /// Validates budget parameters fail-fast (`alpha` must be finite and in `[0.0, 1.0)`).
+    pub fn validate(self) -> CoreResult<()> {
+        match self {
+            Self::Uncapped => Ok(()),
+            Self::Capped { alpha } | Self::Pure { alpha } => {
+                if !alpha.is_finite() {
+                    return Err(CoreError::non_finite("Hop2Budget::alpha"));
+                }
+                if !(0.0..1.0).contains(&alpha) {
+                    return Err(CoreError::invalid_input(format!(
+                        "Hop2Budget alpha must be finite and in [0.0, 1.0), got {alpha}"
+                    )));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Returns the configured budget fraction `Some(alpha)`, or `None` for [`Self::Uncapped`].
+    #[inline]
+    pub const fn alpha(self) -> Option<f64> {
+        match self {
+            Self::Uncapped => None,
+            Self::Capped { alpha } | Self::Pure { alpha } => Some(alpha),
+        }
+    }
+
+    /// Returns `true` when this budget requests strictly positive 2-hop mass (`alpha > 0.0`).
+    #[inline]
+    pub fn requests_positive_2hop(self) -> bool {
+        match self {
+            Self::Uncapped => false,
+            Self::Capped { alpha } | Self::Pure { alpha } => alpha > 0.0,
+        }
+    }
+
+    /// Bit-level equality helper for stage-transition cache invalidation.
+    #[inline]
+    pub fn to_bits_key(self) -> (u8, u64) {
+        match self {
+            Self::Uncapped => (0, 0),
+            Self::Capped { alpha } => (1, alpha.to_bits()),
+            Self::Pure { alpha } => (2, alpha.to_bits()),
+        }
+    }
+}
+
+/// Computes unnormalized 1-hop row sums $S_1(u) = \sum_{v \in N_1(u)} s_u s_v$.
+pub(super) fn compute_1hop_row_sums(
+    num_nodes: usize,
+    u1: &[u32],
+    v1: &[u32],
+    deg_scale: &[f64],
+) -> Vec<f64> {
+    let mut s1 = vec![0.0_f64; num_nodes];
+    if deg_scale.is_empty() {
+        let mut deg1 = vec![0u32; num_nodes];
+        for (&u, &v) in u1.iter().zip(v1.iter()) {
+            deg1[u as usize] += 1;
+            deg1[v as usize] += 1;
+        }
+        for (dst, &d) in s1.iter_mut().zip(deg1.iter()) {
+            *dst = d as f64;
+        }
+    } else {
+        for (&u, &v) in u1.iter().zip(v1.iter()) {
+            let ui = u as usize;
+            let vi = v as usize;
+            let w_uv = deg_scale[ui] * deg_scale[vi];
+            s1[ui] += w_uv;
+            s1[vi] += w_uv;
+        }
+    }
+    s1
+}
+
+/// Accumulates unweighted 2-hop incident weight sums $\sum_{v \in N_2(u)} s_u s_v$ into `s2`.
+pub(super) fn accumulate_2hop_unweighted_sums(
+    u2: &[u32],
+    v2: &[u32],
+    deg_scale: &[f64],
+    s2: &mut [f64],
+) {
+    assert!(u2.len() == v2.len());
+    if u2.is_empty() {
+        return;
+    }
+    if deg_scale.is_empty() {
+        let mut deg2 = vec![0u32; s2.len()];
+        let len = u2.len();
+        let mut idx = 0usize;
+        while idx < len {
+            let u = u2[idx];
+            let start = idx;
+            while idx < len && u2[idx] == u {
+                deg2[v2[idx] as usize] += 1;
+                idx += 1;
+            }
+            deg2[u as usize] += (idx - start) as u32;
+        }
+        for (dst, &d) in s2.iter_mut().zip(deg2.iter()) {
+            if d != 0 {
+                *dst += d as f64;
+            }
+        }
+    } else {
+        for (&u, &v) in u2.iter().zip(v2.iter()) {
+            let ui = u as usize;
+            let vi = v as usize;
+            let w_uv = deg_scale[ui] * deg_scale[vi];
+            s2[ui] += w_uv;
+            s2[vi] += w_uv;
+        }
+    }
+}
+
+#[inline]
+fn safe_inv_2n(denom: f64, n_f64: f64, numer: f64) -> f64 {
+    if denom > 0.0 {
+        let val = (0.5 * numer) / (denom * n_f64);
+        if val.is_finite() { val } else { 0.0 }
+    } else {
+        0.0
+    }
+}
+
+/// Computes per-vertex 1-hop (`out_r1`) and 2-hop (`out_r2`) row scales with `w2` and any
+/// [`Hop2Budget`] constraint folded directly into `out_r2`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_row_scales_into(
+    num_nodes: usize,
+    s1: &[f64],
+    s2: &[f64],
+    w2: f64,
+    hop2_budget: Hop2Budget,
+    out_r1: &mut [f64],
+    out_r2: &mut [f64],
+) {
+    assert!(s1.len() == num_nodes && s2.len() == num_nodes);
+    assert!(out_r1.len() == num_nodes && out_r2.len() == num_nodes);
+    let n_f64 = num_nodes as f64;
+
+    match hop2_budget {
+        Hop2Budget::Uncapped => {
+            if w2 == 0.0 {
+                for u in 0..num_nodes {
+                    out_r1[u] = safe_inv_2n(s1[u], n_f64, 1.0);
+                    out_r2[u] = 0.0;
+                }
+            } else {
+                for u in 0..num_nodes {
+                    let rs = s1[u] + w2 * s2[u];
+                    let r1 = safe_inv_2n(rs, n_f64, 1.0);
+                    out_r1[u] = r1;
+                    out_r2[u] = w2 * r1;
+                }
+            }
+        }
+        Hop2Budget::Capped { alpha } => {
+            let ratio = alpha / (1.0 - alpha);
+            for u in 0..num_nodes {
+                let s1u = s1[u];
+                let s2u = s2[u];
+                let (w2_eff, rs) = if w2 == 0.0 || s2u <= 0.0 {
+                    (0.0, s1u)
+                } else if s1u > 0.0 {
+                    let w_eff = w2.min(ratio * (s1u / s2u));
+                    (w_eff, s1u + w_eff * s2u)
+                } else {
+                    (w2, w2 * s2u)
+                };
+                let r1 = safe_inv_2n(rs, n_f64, 1.0);
+                out_r1[u] = if s1u > 0.0 { r1 } else { 0.0 };
+                out_r2[u] = if w2_eff > 0.0 { w2_eff * r1 } else { 0.0 };
+            }
+        }
+        Hop2Budget::Pure { alpha } => {
+            if w2 == 0.0 {
+                for u in 0..num_nodes {
+                    out_r1[u] = safe_inv_2n(s1[u], n_f64, 1.0);
+                    out_r2[u] = 0.0;
+                }
+            } else {
+                for u in 0..num_nodes {
+                    let s1u = s1[u];
+                    let s2u = s2[u];
+                    if s1u > 0.0 && s2u > 0.0 {
+                        out_r1[u] = safe_inv_2n(s1u, n_f64, 1.0 - alpha);
+                        out_r2[u] = safe_inv_2n(s2u, n_f64, alpha);
+                    } else if s1u > 0.0 {
+                        out_r1[u] = safe_inv_2n(s1u, n_f64, 1.0);
+                        out_r2[u] = 0.0;
+                    } else if s2u > 0.0 {
+                        out_r1[u] = 0.0;
+                        out_r2[u] = safe_inv_2n(s2u, n_f64, 1.0);
+                    } else {
+                        out_r1[u] = 0.0;
+                        out_r2[u] = 0.0;
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn validate_factorized_params(
+    w2: f64,
+    degree_beta: f64,
+    num_nodes: usize,
+    hop2_budget: Hop2Budget,
+) -> CoreResult<()> {
+    if !w2.is_finite() {
+        return Err(CoreError::non_finite("RowNormalized12HopAffinities::w2"));
+    }
+    if w2 < 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "w2 must be >= 0.0, got {w2}"
+        )));
+    }
+    if !degree_beta.is_finite() {
+        return Err(CoreError::non_finite(
+            "RowNormalized12HopAffinities::degree_beta",
+        ));
+    }
+    if degree_beta < 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "degree_beta must be >= 0.0, got {degree_beta}"
+        )));
+    }
+    hop2_budget.validate()?;
+    if u32::try_from(num_nodes).is_err() {
+        return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
+    }
+    Ok(())
+}
+
+fn collect_upper_pairs(adj: &Graph<f64>) -> (Vec<u32>, Vec<u32>) {
+    let n = adj.num_nodes();
+    let mut u_out = Vec::with_capacity(adj.num_edges());
+    let mut v_out = Vec::with_capacity(adj.num_edges());
+    for u in 0..n {
+        let u_u32 = u as u32;
+        for &v in adj.neighbors(u) {
+            if u_u32 < v {
+                u_out.push(u_u32);
+                v_out.push(v);
+            }
+        }
+    }
+    (u_out, v_out)
+}
+
+pub(super) fn extract_factorized_pairs<W>(
+    graph: &Graph<W>,
+    w2: f64,
+    max_2hop_per_node: Option<usize>,
+    sampling_mode: TwoHopSamplingMode,
+    max_bridge_degree: Option<usize>,
+    seed: u64,
+) -> CoreResult<Sparse12HopPairs> {
+    if w2 == 0.0 || max_2hop_per_node == Some(0) {
+        let adj1 = canonical_unweighted_1hop(graph)?;
+        let (u1, v1) = collect_upper_pairs(&adj1);
+        return Sparse12HopPairs::from_pairs(u1, v1, Vec::new(), Vec::new());
+    }
+    match max_2hop_per_node {
+        None => {
+            let (adj1, adj2) = extract_1hop_2hop_csr(graph)?;
+            let (u1, v1) = collect_upper_pairs(&adj1);
+            let (u2, v2) = collect_upper_pairs(&adj2);
+            Sparse12HopPairs::from_pairs(u1, v1, u2, v2)
+        }
+        Some(cap) => {
+            if sampling_mode == TwoHopSamplingMode::default() && max_bridge_degree.is_none() {
+                extract_sparse_1hop_2hop_pairs(graph, cap, seed)
+            } else {
+                extract_sparse_1hop_2hop_pairs_with_mode(
+                    graph,
+                    cap,
+                    sampling_mode,
+                    max_bridge_degree,
+                    seed,
+                )
+            }
+        }
+    }
+}
+
+pub(super) struct FactorizedScales {
+    pub(super) s1: Vec<f64>,
+    pub(super) s2_fine: Vec<f64>,
+    pub(super) s2_coarse: Vec<f64>,
+    pub(super) row_scale: Vec<f64>,
+    pub(super) row_scale_2hop: Vec<f64>,
+    pub(super) coarse_row_scale: Vec<f64>,
+    pub(super) coarse_row_scale_2hop: Vec<f64>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_factorized_scales(
+    num_nodes: usize,
+    u1: &[u32],
+    v1: &[u32],
+    u2: &[u32],
+    v2: &[u32],
+    deg_scale: &[f64],
+    coarse_2hop_len: Option<usize>,
+    w2: f64,
+    hop2_budget: Hop2Budget,
+) -> FactorizedScales {
+    let s1 = compute_1hop_row_sums(num_nodes, u1, v1, deg_scale);
+    let (s2_coarse, s2_fine) = if let Some(split) = coarse_2hop_len {
+        let mut sc = vec![0.0_f64; num_nodes];
+        accumulate_2hop_unweighted_sums(&u2[..split], &v2[..split], deg_scale, &mut sc);
+        let mut sf = sc.clone();
+        accumulate_2hop_unweighted_sums(&u2[split..], &v2[split..], deg_scale, &mut sf);
+        (sc, sf)
+    } else {
+        let mut sf = vec![0.0_f64; num_nodes];
+        accumulate_2hop_unweighted_sums(u2, v2, deg_scale, &mut sf);
+        (Vec::new(), sf)
+    };
+
+    let mut row_scale = vec![0.0_f64; num_nodes];
+    let mut row_scale_2hop = vec![0.0_f64; num_nodes];
+    compute_row_scales_into(
+        num_nodes,
+        &s1,
+        &s2_fine,
+        w2,
+        hop2_budget,
+        &mut row_scale,
+        &mut row_scale_2hop,
+    );
+
+    let (coarse_row_scale, coarse_row_scale_2hop) = if coarse_2hop_len.is_some() {
+        let mut cr1 = vec![0.0_f64; num_nodes];
+        let mut cr2 = vec![0.0_f64; num_nodes];
+        compute_row_scales_into(
+            num_nodes,
+            &s1,
+            &s2_coarse,
+            w2,
+            hop2_budget,
+            &mut cr1,
+            &mut cr2,
+        );
+        (cr1, cr2)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    FactorizedScales {
+        s1,
+        s2_fine,
+        s2_coarse,
+        row_scale,
+        row_scale_2hop,
+        coarse_row_scale,
+        coarse_row_scale_2hop,
+    }
+}

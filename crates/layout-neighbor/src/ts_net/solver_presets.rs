@@ -1,9 +1,25 @@
-use egraph_core::{CoreResult, Graph, RiemannianLayout};
-use egraph_neighborhood::{SparseProbabilities, TwoHopSamplingMode};
+use egraph_core::{CoreError, CoreResult, Graph, RiemannianLayout};
+use egraph_neighborhood::{Hop2Budget, SparseProbabilities, TwoHopSamplingMode};
 
 use super::config::TsNetConfig;
 use super::repulsion::{DefaultTsNetBackend, TsNetRepulsion};
 use super::solver::TsNetSolver;
+
+/// Pure application-side helper returning conventional classic `L-tsNET` Partial BFS parameters
+/// `(k = min(120, n - 1), uniform_perplexity = min(40.0, 0.5 * (n - 1)).max(1.0))` for a graph
+/// with `num_nodes >= 2` vertices.
+///
+/// Fails fast when `num_nodes < 2`. Never invoked silently by [`TsNetSolver::l_tsnet_with_backend`].
+pub fn l_tsnet_knn_params(num_nodes: usize) -> CoreResult<(usize, f64)> {
+    if num_nodes < 2 {
+        return Err(CoreError::invalid_input(format!(
+            "l_tsnet_knn_params requires num_nodes >= 2, got {num_nodes}"
+        )));
+    }
+    let k = 120usize.min(num_nodes - 1).max(1);
+    let uniform_perplexity = 40.0_f64.min(((num_nodes - 1) as f64) * 0.5).max(1.0);
+    Ok((k, uniform_perplexity))
+}
 
 impl<L, B> TsNetSolver<L, B>
 where
@@ -24,6 +40,22 @@ where
     #[inline]
     pub fn rn_tsnet_fast<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
         Self::rn_tsnet_fast_with_backend(graph, config, B::default())
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the balanced `RN-tsNET`
+    /// preset (`Hop2Budget::Capped { alpha: 0.30 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
+    /// with `B::default()`.
+    #[inline]
+    pub fn rn_tsnet_balanced<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
+        Self::rn_tsnet_balanced_with_backend(graph, config, B::default())
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `dRNG`-oriented
+    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.25 }`, `w2 = 0.5`,
+    /// `max_2hop_per_node = Some(256)`) with `B::default()`.
+    #[inline]
+    pub fn rn_tsnet_drng<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
+        Self::rn_tsnet_drng_with_backend(graph, config, B::default())
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`
@@ -47,11 +79,15 @@ where
     }
 
     /// Constructs a classic `L-tsNET` [`TsNetSolver`] directly from a [`Graph`] using Partial BFS
-    /// $k$-NN (`k = min(120, n - 1)`, `uniform_perplexity = min(40.0, 0.5 * (n - 1))`) and
-    /// `B::default()`.
+    /// $k$-NN with strictly explicit `(k, uniform_perplexity)` (no silent clamping) and `B::default()`.
     #[inline]
-    pub fn l_tsnet<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
-        Self::l_tsnet_with_backend(graph, config, B::default())
+    pub fn l_tsnet<W>(
+        graph: &Graph<W>,
+        k: usize,
+        uniform_perplexity: f64,
+        config: TsNetConfig,
+    ) -> CoreResult<Self> {
+        Self::l_tsnet_with_backend(graph, k, uniform_perplexity, config, B::default())
     }
 }
 
@@ -82,6 +118,48 @@ where
         Self::rn_tsnet_with_options_and_backend(graph, 0.5, Some(256), config, backend)
     }
 
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the balanced `RN-tsNET`
+    /// preset (`Hop2Budget::Capped { alpha: 0.30 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
+    /// and an explicit repulsion `backend`.
+    pub fn rn_tsnet_balanced_with_backend<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
+        Self::from_graph_row_normalized_with_hop_budget_with_backend(
+            graph,
+            0.5,
+            Some(256),
+            0.0,
+            TwoHopSamplingMode::TwoStepRandomWalk,
+            None,
+            Hop2Budget::Capped { alpha: 0.30 },
+            config,
+            backend,
+        )
+    }
+
+    /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `dRNG`-oriented
+    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.25 }`, `w2 = 0.5`,
+    /// `max_2hop_per_node = Some(256)`) and an explicit repulsion `backend`.
+    pub fn rn_tsnet_drng_with_backend<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
+        Self::from_graph_row_normalized_with_hop_budget_with_backend(
+            graph,
+            0.5,
+            Some(256),
+            0.0,
+            TwoHopSamplingMode::TwoStepRandomWalk,
+            None,
+            Hop2Budget::Capped { alpha: 0.25 },
+            config,
+            backend,
+        )
+    }
+
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `RN-tsNET`
     /// row-normalized 1+2-hop pipeline with explicit `w2` and `max_2hop_per_node` overrides,
     /// [`TwoHopSamplingMode::TwoStepRandomWalk`], and an explicit repulsion `backend`.
@@ -92,13 +170,14 @@ where
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
-        Self::from_graph_row_normalized_with_options_with_backend(
+        Self::from_graph_row_normalized_with_hop_budget_with_backend(
             graph,
             w2,
             max_2hop_per_node,
             0.0,
             TwoHopSamplingMode::TwoStepRandomWalk,
             None,
+            Hop2Budget::Uncapped,
             config,
             backend,
         )
@@ -113,31 +192,44 @@ where
         backend: B,
     ) -> CoreResult<Self> {
         config.validate()?;
-        Self::from_graph_row_normalized_with_options_with_backend(
+        Self::from_graph_row_normalized_with_hop_budget_with_backend(
             graph,
             0.0,
             Some(0),
             0.0,
             TwoHopSamplingMode::TwoStepRandomWalk,
             None,
+            Hop2Budget::Uncapped,
             config,
             backend,
         )
     }
 
     /// Constructs a classic `L-tsNET` [`TsNetSolver`] directly from a [`Graph`] using Partial BFS
-    /// $k$-NN (`k = min(120, n - 1)`, `uniform_perplexity = min(40.0, 0.5 * (n - 1))`) and an
-    /// explicit repulsion `backend`.
+    /// $k$-NN with strictly explicit `(k, uniform_perplexity)` and an explicit repulsion `backend`.
     ///
-    /// Graphs with `n <= 1` delegate directly to [`Self::from_probabilities_with_backend`] with
-    /// [`SparseProbabilities::empty`], avoiding empty-graph $k = 0$ errors.
+    /// Fails fast without silent clamping if `n >= 2` and `k == 0`, `k >= n`, or
+    /// `uniform_perplexity <= 0.0`. Callers wanting standard size-clamped defaults may compute
+    /// them explicitly via [`l_tsnet_knn_params`].
     pub fn l_tsnet_with_backend<W>(
         graph: &Graph<W>,
+        k: usize,
+        uniform_perplexity: f64,
         config: TsNetConfig,
         backend: B,
     ) -> CoreResult<Self> {
         config.validate()?;
         backend.validate_config()?;
+        if !uniform_perplexity.is_finite() {
+            return Err(CoreError::non_finite(
+                "TsNetSolver::l_tsnet_with_backend::uniform_perplexity",
+            ));
+        }
+        if uniform_perplexity <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "uniform_perplexity must be > 0.0, got {uniform_perplexity}"
+            )));
+        }
         let n = graph.num_nodes();
         if n <= 1 {
             return Self::from_probabilities_with_backend(
@@ -146,13 +238,16 @@ where
                 backend,
             );
         }
-        let k = 120.min(n - 1).max(1);
-        let uniform_perplexity = 40.0_f64.min(((n - 1) as f64) * 0.5).max(1.0);
+        if k == 0 || k >= n {
+            return Err(CoreError::invalid_input(format!(
+                "L-tsNET k must satisfy 1 <= k < num_nodes ({n}), got {k}"
+            )));
+        }
         Self::from_graph_partial_bfs_with_backend(graph, k, uniform_perplexity, config, backend)
     }
 
-    /// Returns the effective step learning rate for the next step (after stage capping,
-    /// Stage-1 linear warmup, and final-stage cosine annealing), or `0.0` once finished.
+    /// Returns the effective step learning rate for the next step (after Stage-1 linear warmup
+    /// and final-stage cosine annealing), or `0.0` once finished.
     #[inline]
     pub fn current_effective_lr(&self) -> f64 {
         if self.core.status.is_finished() || self.core.stage_idx >= self.core.config.stages.len() {
@@ -162,9 +257,7 @@ where
         let stage_lr = if self.core.stage_entered {
             self.core.active_stage_lr
         } else {
-            self.core
-                .config
-                .compute_stage_lr(stage, self.core.num_nodes)
+            self.core.config.stage_lr(stage)
         };
         self.core.effective_step_lr_with_base(stage, stage_lr)
     }

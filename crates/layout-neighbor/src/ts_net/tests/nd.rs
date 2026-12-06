@@ -4,7 +4,7 @@ use egraph_core::{
 };
 use egraph_neighborhood::SparseProbabilities;
 
-use crate::backends::{Auto3d, BarnesHut, Exact, TsNetBackend3d};
+use crate::backends::{BarnesHut, Exact, TsNetBackend3d};
 
 use super::super::{DefaultTsNetBackend, TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage};
 use super::{make_barbell_graph, make_grid_graph, make_stages};
@@ -158,12 +158,12 @@ fn test_tsnet_3d_and_nd_step_vs_run_bit_exact_f64_and_f32() {
 }
 
 #[test]
-fn test_tsnet_3d_auto3d_resolves_at_256_and_matches_exact_or_barnes_hut() {
-    let g_small = make_grid_graph(16, 16); // N = 256 -> Exact
-    let g_large = make_grid_graph(17, 16); // N = 272 -> BarnesHut
+fn test_tsnet_3d_default_backend_is_explicit_barnes_hut_for_all_sizes() {
+    let g_small = make_grid_graph(16, 16); // N = 256
+    let g_large = make_grid_graph(17, 16); // N = 272
     let cfg = TsNetConfig::pure_2hop().with_stages(make_stages(4, 4, 4, 0.4));
 
-    // Layout3d defaults to Auto3d.
+    // Layout3d defaults unconditionally to BarnesHut, matching explicit BarnesHut bit-for-bit.
     let mut s_small = TsNetSolver::<Layout3d<f64>>::from_graph_row_normalized(
         &g_small,
         0.5,
@@ -171,38 +171,35 @@ fn test_tsnet_3d_auto3d_resolves_at_256_and_matches_exact_or_barnes_hut() {
         cfg.clone(),
     )
     .unwrap();
-    assert!(s_small.backend_state.is_exact());
-    let mut s_small_exact = TsNetSolver::<Layout3d<f64>, Exact>::from_graph_row_normalized(
+    let mut s_small_bh = TsNetSolver::<Layout3d<f64>, BarnesHut>::from_graph_row_normalized(
         &g_small,
         0.5,
         Some(16),
         cfg.clone(),
     )
     .unwrap();
-    let mut l_s_auto = Layout3d::<f64>::init(256, 19, 1.0).unwrap();
-    let mut l_s_ex = l_s_auto.clone();
-    s_small.run(&mut l_s_auto).unwrap();
-    s_small_exact.run(&mut l_s_ex).unwrap();
+    let mut l_s_def = Layout3d::<f64>::init(256, 19, 1.0).unwrap();
+    let mut l_s_bh = l_s_def.clone();
+    s_small.run(&mut l_s_def).unwrap();
+    s_small_bh.run(&mut l_s_bh).unwrap();
     for i in 0..256 {
-        assert_eq!(l_s_auto.x()[i].to_bits(), l_s_ex.x()[i].to_bits());
-        assert_eq!(l_s_auto.y()[i].to_bits(), l_s_ex.y()[i].to_bits());
-        assert_eq!(l_s_auto.z()[i].to_bits(), l_s_ex.z()[i].to_bits());
+        assert_eq!(l_s_def.x()[i].to_bits(), l_s_bh.x()[i].to_bits());
+        assert_eq!(l_s_def.y()[i].to_bits(), l_s_bh.y()[i].to_bits());
+        assert_eq!(l_s_def.z()[i].to_bits(), l_s_bh.z()[i].to_bits());
     }
 
     let n = g_large.num_nodes();
-    let mut s_auto_run = TsNetSolver::<Layout3d<f64>>::from_graph_row_normalized(
+    let mut s_large = TsNetSolver::<Layout3d<f64>>::from_graph_row_normalized(
         &g_large,
         0.5,
         Some(16),
         cfg.clone(),
     )
     .unwrap();
-    assert!(!s_auto_run.backend_state.is_exact());
-
     let mut l_run = Layout3d::<f64>::init(n, 19, 1.0).unwrap();
     let mut l_bh = l_run.clone();
-    assert_eq!(s_auto_run.run(&mut l_run).unwrap(), SolverStatus::Completed);
-    assert_eq!(s_auto_run.total_fft_2d_calls(), 0);
+    assert_eq!(s_large.run(&mut l_run).unwrap(), SolverStatus::Completed);
+    assert_eq!(s_large.total_fft_2d_calls(), 0);
     assert!(l_run.is_all_finite());
 
     let mut s_bh = TsNetSolver::<Layout3d<f64>, BarnesHut>::from_graph_row_normalized(
@@ -219,15 +216,13 @@ fn test_tsnet_3d_auto3d_resolves_at_256_and_matches_exact_or_barnes_hut() {
         assert_eq!(l_run.z()[i].to_bits(), l_bh.z()[i].to_bits());
     }
 
-    // Custom threshold on Auto3d selects BarnesHut even at N=16.
     let g_tiny = make_grid_graph(4, 4);
-    let s_tiny_bh = TsNetSolver::<Layout3d<f64>, Auto3d>::new_with_backend(
+    let s_tiny_bh = TsNetSolver::<Layout3d<f64>, BarnesHut>::new_with_backend(
         &g_tiny,
         TsNetConfig::pure_2hop(),
-        Auto3d::new().with_exact_threshold(8).with_theta(0.4),
+        BarnesHut::new(0.4),
     )
     .unwrap();
-    assert!(!s_tiny_bh.backend_state.is_exact());
     assert_eq!(s_tiny_bh.backend().theta(), 0.4);
 }
 
@@ -270,7 +265,7 @@ fn test_tsnet_3d_barbell_separation_and_entropy_expansion() {
         TsNetBackend3d::BarnesHut(BarnesHut::default()),
     ] {
         let cfg = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(15.0))
+            .with_learning_rate(15.0)
             .with_stages(make_stages(80, 80, 100, 0.4));
         let mut layout = Layout3d::<f64>::init(n, 11, 0.4).unwrap();
         let mut solver =
@@ -323,7 +318,7 @@ fn test_tsnet_3d_barbell_separation_and_entropy_expansion() {
                 .with_lambda_r(1.0),
         ];
         let cfg_ent = TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(50.0))
+            .with_learning_rate(50.0)
             .with_stages(stages);
         let mut s_ent =
             TsNetSolver::<Layout3d<f64>, TsNetBackend3d>::from_probabilities_with_backend(
@@ -353,7 +348,7 @@ fn test_tsnet_3d_barbell_separation_and_entropy_expansion() {
     let mut s_nd = TsNetSolver::<LayoutNd<f64>>::from_probabilities(
         probs_nd,
         TsNetConfig::pure_2hop()
-            .with_learning_rate(Some(50.0))
+            .with_learning_rate(50.0)
             .with_stages(stages_nd),
     )
     .unwrap();
@@ -368,7 +363,9 @@ fn test_tsnet_nd_dims_lock_and_open_custom_surface_backend() {
     let grid = make_grid_graph(3, 3);
 
     // Changing LayoutNd dims mid-run is rejected with DimensionMismatch.
-    let cfg_exact = TsNetConfig::pure_2hop().with_stages(make_stages(4, 0, 0, 0.0));
+    let cfg_exact = TsNetConfig::pure_2hop()
+        .with_entropy_kernel(egraph_spatial_fft::EntropyKernel::InverseDistanceLinear)
+        .with_stages(make_stages(4, 0, 0, 0.0));
     let mut s_dims =
         TsNetSolver::<LayoutNd<f64>>::from_graph_pure_2hop(&grid, cfg_exact.clone()).unwrap();
     let mut l_3d = seeded_layout_nd::<f64>(9, 3, 0.5, 11);

@@ -2,6 +2,7 @@ use egraph_core::{CoreError, CoreResult, Layout2d, LayoutStorage, Scalar};
 
 use super::config::TsNetStage;
 use super::repulsion::{TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetWorkspace};
+use super::stage_affinities::sync_stage_affinities_2d;
 use super::step2d_attraction::compute_attractions_2d_soa;
 use super::step2d_attraction_tiled::Factorized2dCache;
 use super::step2d_custom::{LegacyInterleaved2d, step_2d_custom};
@@ -272,7 +273,8 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
     let n = core.num_nodes;
 
     if !core.stage_entered {
-        let stage_lr = core.config.compute_stage_lr(&stage, n);
+        sync_stage_affinities_2d(core, ws, &stage)?;
+        let stage_lr = core.config.stage_lr(&stage);
         if stage_lr < core.prev_stage_lr {
             let vel_scale = stage_lr / core.prev_stage_lr;
             for v in &mut ws.vel_x {
@@ -289,7 +291,6 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
             core.config.epsilon_r,
             compute_entropy,
             core.config.entropy_kernel,
-            core.config.kernel_cache_tolerance,
         )?;
         if let Some(ref mut anc) = core.metric_anchor
             && stage.lambda_metric > 0.0
@@ -306,10 +307,7 @@ pub(super) fn step_2d<S: Scalar, B: TsNetRepulsion<Layout2d<S>>>(
         }
     }
 
-    let eff_ek = core
-        .config
-        .entropy_kernel
-        .unwrap_or_else(|| backend.default_entropy_kernel_for_state(backend_state));
+    let eff_ek = core.config.entropy_kernel;
 
     if backend.has_builtin_step_kernels() {
         ws.attr_from_p_attr = false;

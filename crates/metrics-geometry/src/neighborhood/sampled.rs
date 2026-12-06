@@ -14,7 +14,7 @@ use super::{collect_2hop_count, k_nearest_metric_excluding_self_into};
 ///
 /// Uses Robert Floyd's $O(k)$ sampling algorithm when $k \le n / 4$ to avoid $O(N)$ auxiliary
 /// allocations on multi-million-node graphs, and partial Fisher-Yates when $k > n / 4$.
-pub(super) fn sample_distinct_vertices(n: usize, k: usize, seed: u64) -> Vec<usize> {
+pub(crate) fn sample_distinct_vertices(n: usize, k: usize, seed: u64) -> Vec<usize> {
     debug_assert!(k > 0 && k < n);
     let mut rng = DeterministicRng::from_seed_u64(seed);
     let mut samples = if k <= n / 4 {

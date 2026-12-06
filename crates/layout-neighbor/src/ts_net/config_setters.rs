@@ -96,25 +96,11 @@ impl TsNetConfig {
     }
 
     /// Validates and updates `learning_rate`, rolling back on error.
-    pub fn set_learning_rate(&mut self, learning_rate: Option<f64>) -> CoreResult<&mut Self> {
+    pub fn set_learning_rate(&mut self, learning_rate: f64) -> CoreResult<&mut Self> {
         let prev = self.learning_rate;
         self.learning_rate = learning_rate;
         if let Err(err) = self.validate() {
             self.learning_rate = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and updates `learning_rate_divisor`, rolling back on error.
-    pub fn set_learning_rate_divisor(
-        &mut self,
-        learning_rate_divisor: f64,
-    ) -> CoreResult<&mut Self> {
-        let prev = self.learning_rate_divisor;
-        self.learning_rate_divisor = learning_rate_divisor;
-        if let Err(err) = self.validate() {
-            self.learning_rate_divisor = prev;
             return Err(err);
         }
         Ok(self)
@@ -167,12 +153,51 @@ impl TsNetConfig {
         Ok(self)
     }
 
+    /// Validates and updates `entropy_kernel`, rolling back on error.
+    pub fn set_entropy_kernel(&mut self, entropy_kernel: EntropyKernel) -> CoreResult<&mut Self> {
+        let prev = self.entropy_kernel;
+        self.entropy_kernel = entropy_kernel;
+        if let Err(err) = self.validate() {
+            self.entropy_kernel = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates and updates `final_lr_floor`, rolling back on error.
     pub fn set_final_lr_floor(&mut self, final_lr_floor: f64) -> CoreResult<&mut Self> {
         let prev = self.final_lr_floor;
         self.final_lr_floor = final_lr_floor;
         if let Err(err) = self.validate() {
             self.final_lr_floor = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `continuous_exag_cosine`, rolling back on error.
+    pub fn set_continuous_exag_cosine(
+        &mut self,
+        continuous_exag_cosine: bool,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.continuous_exag_cosine;
+        self.continuous_exag_cosine = continuous_exag_cosine;
+        if let Err(err) = self.validate() {
+            self.continuous_exag_cosine = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `stage3_decay_tether_to_zero`, rolling back on error.
+    pub fn set_stage3_decay_tether_to_zero(
+        &mut self,
+        stage3_decay_tether_to_zero: bool,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.stage3_decay_tether_to_zero;
+        self.stage3_decay_tether_to_zero = stage3_decay_tether_to_zero;
+        if let Err(err) = self.validate() {
+            self.stage3_decay_tether_to_zero = prev;
             return Err(err);
         }
         Ok(self)
@@ -231,34 +256,6 @@ impl TsNetConfig {
         self.adaptive_gains = adaptive_gains;
         if let Err(err) = self.validate() {
             self.adaptive_gains = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and updates `entropy_kernel`, rolling back on error.
-    pub fn set_entropy_kernel(
-        &mut self,
-        entropy_kernel: Option<EntropyKernel>,
-    ) -> CoreResult<&mut Self> {
-        let prev = self.entropy_kernel;
-        self.entropy_kernel = entropy_kernel;
-        if let Err(err) = self.validate() {
-            self.entropy_kernel = prev;
-            return Err(err);
-        }
-        Ok(self)
-    }
-
-    /// Validates and updates `kernel_cache_tolerance`, rolling back on error.
-    pub fn set_kernel_cache_tolerance(
-        &mut self,
-        kernel_cache_tolerance: f64,
-    ) -> CoreResult<&mut Self> {
-        let prev = self.kernel_cache_tolerance;
-        self.kernel_cache_tolerance = kernel_cache_tolerance;
-        if let Err(err) = self.validate() {
-            self.kernel_cache_tolerance = prev;
             return Err(err);
         }
         Ok(self)

@@ -110,7 +110,7 @@ impl<S: Scalar> FitField2d<S> {
 
         let particle_fwds = 2u64;
         if matches!(
-            spec.effective_order,
+            spec.order,
             InterpolationOrder::Bilinear | InterpolationOrder::Cubic
         ) {
             self.f32_state.phi_1_k2_f32.resize(n, 0.0);
@@ -160,7 +160,7 @@ impl<S: Scalar> FitField2d<S> {
         let ny = spec.ny;
         let half_nx = pad_nx / 2;
         let r2c_stride = half_nx + 1;
-        let stencil_len = spec.effective_order.stencil_len();
+        let stencil_len = spec.order.stencil_len();
 
         let kernel = self.config.repulsion_kernel;
         let screen_inv_sq = kernel.screen_inv_sq(spec);
@@ -212,14 +212,14 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        let total_z = if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+        let total_z = if matches!(spec.order, InterpolationOrder::Bilinear) {
             self.ibfft.gather_c1_bilinear_f32(
                 spec,
                 &self.f32_state.conv_buf,
                 &k1_nonneg,
                 &mut self.f32_state.phi_1_k2_f32,
             )
-        } else if matches!(spec.effective_order, InterpolationOrder::Cubic)
+        } else if matches!(spec.order, InterpolationOrder::Cubic)
             && !self.ibfft.binned_cubic_f32.is_empty()
         {
             self.ibfft.gather_c1_cubic_f32(
@@ -273,7 +273,7 @@ impl<S: Scalar> FitField2d<S> {
         let screen_inv_sq = kernel.screen_inv_sq(spec);
         let max_norm = kernel.max_normalized_repulsion_norm(screen_inv_sq);
         let inv_denom = 1.0 / denom;
-        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+        if matches!(spec.order, InterpolationOrder::Bilinear) {
             self.ibfft.assemble_kl_bilinear_f32(
                 spec,
                 &self.f32_state.conv_buf,
@@ -285,7 +285,7 @@ impl<S: Scalar> FitField2d<S> {
             );
             return;
         }
-        if matches!(spec.effective_order, InterpolationOrder::Cubic)
+        if matches!(spec.order, InterpolationOrder::Cubic)
             && !self.ibfft.binned_cubic_f32.is_empty()
         {
             self.ibfft.assemble_kl_cubic_f32(
@@ -353,13 +353,13 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+        if matches!(spec.order, InterpolationOrder::Bilinear) {
             self.ibfft.gather_r2c_real_bilinear_f32(
                 spec,
                 &self.f32_state.conv_buf[..r2c_len],
                 &mut self.f32_state.h1_f32,
             );
-        } else if matches!(spec.effective_order, InterpolationOrder::Cubic)
+        } else if matches!(spec.order, InterpolationOrder::Cubic)
             && !self.ibfft.binned_cubic_f32.is_empty()
         {
             self.ibfft.gather_r2c_real_cubic_f32(
@@ -407,7 +407,7 @@ impl<S: Scalar> FitField2d<S> {
     }
 
     fn gather_and_assemble_entropy_f32(&self, spec: &IbFftGridSpec, out: &mut FitFieldOutput<S>) {
-        if matches!(spec.effective_order, InterpolationOrder::Bilinear) {
+        if matches!(spec.order, InterpolationOrder::Bilinear) {
             self.ibfft.assemble_entropy_bilinear_f32(
                 spec,
                 &self.f32_state.conv_buf,
@@ -417,7 +417,7 @@ impl<S: Scalar> FitField2d<S> {
             );
             return;
         }
-        if matches!(spec.effective_order, InterpolationOrder::Cubic)
+        if matches!(spec.order, InterpolationOrder::Cubic)
             && !self.ibfft.binned_cubic_f32.is_empty()
         {
             self.ibfft.assemble_entropy_cubic_f32(

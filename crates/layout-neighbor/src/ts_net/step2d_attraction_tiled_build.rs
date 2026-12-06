@@ -284,7 +284,12 @@ pub(super) fn build_vtiles(n: usize, u_slice: &[u32], v_slice: &[u32], perm: &[u
     build_vtiles_from_csr(n, &indptr, &p_nbrs, &tile_counts)
 }
 
-pub(super) fn normalize_row_scale(row_scale: &[f64], inv_perm: &[u32]) -> (Vec<f32>, f64) {
+pub(super) fn normalize_row_scale_into(
+    row_scale: &[f64],
+    inv_perm: &[u32],
+    out: &mut [f32],
+) -> f64 {
+    assert!(out.len() >= inv_perm.len());
     let max_r = row_scale.iter().copied().fold(0.0_f64, f64::max);
     let norm = if max_r > 0.0 && max_r.is_finite() {
         max_r
@@ -292,16 +297,15 @@ pub(super) fn normalize_row_scale(row_scale: &[f64], inv_perm: &[u32]) -> (Vec<f
         1.0
     };
     let inv_norm = 1.0 / norm;
-    let p_r = inv_perm
-        .iter()
-        .map(|&orig| (row_scale[orig as usize] * inv_norm) as f32)
-        .collect();
-    (p_r, norm)
+    for (dst, &orig) in out.iter_mut().zip(inv_perm.iter()) {
+        *dst = (row_scale[orig as usize] * inv_norm) as f32;
+    }
+    norm
 }
 
-pub(super) fn permute_row_scale_f64(row_scale: &[f64], inv_perm: &[u32]) -> Vec<f64> {
-    inv_perm
-        .iter()
-        .map(|&orig| row_scale[orig as usize])
-        .collect()
+pub(super) fn permute_row_scale_f64_into(row_scale: &[f64], inv_perm: &[u32], out: &mut [f64]) {
+    assert!(out.len() >= inv_perm.len());
+    for (dst, &orig) in out.iter_mut().zip(inv_perm.iter()) {
+        *dst = row_scale[orig as usize];
+    }
 }

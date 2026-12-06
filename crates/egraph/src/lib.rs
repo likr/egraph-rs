@@ -40,6 +40,10 @@ pub use egraph_neighborhood as neighborhood;
 #[cfg_attr(docsrs, doc(cfg(feature = "layout")))]
 pub mod layout;
 
+#[cfg(feature = "layout")]
+#[cfg_attr(docsrs, doc(cfg(feature = "layout")))]
+pub mod pipeline;
+
 #[cfg(feature = "clustering")]
 #[cfg_attr(docsrs, doc(cfg(feature = "clustering")))]
 /// Single-threaded graph clustering and coarsening primitives.

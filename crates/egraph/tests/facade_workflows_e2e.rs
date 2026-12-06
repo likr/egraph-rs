@@ -235,10 +235,12 @@ fn workflow_multi_solver_zero_copy_ir_and_custom_ib_umap_plugin() {
 
     let mut ts = TsNetSolver::<Layout2d<f64>>::pure_2hop(
         &g,
-        TsNetConfig::pure_2hop().with_stages(vec![
-            TsNetStage::new().with_iterations(25).with_exaggeration(2.0),
-            TsNetStage::new().with_iterations(25).with_exaggeration(1.0),
-        ]),
+        TsNetConfig::pure_2hop()
+            .with_stages(vec![
+                TsNetStage::new().with_iterations(25).with_exaggeration(2.0),
+                TsNetStage::new().with_iterations(25).with_exaggeration(1.0),
+            ])
+            .with_node_scaled_lrs(n, 3.0),
     )
     .unwrap();
     assert_eq!(ts.probabilities_csr().unwrap().0.len(), n + 1);

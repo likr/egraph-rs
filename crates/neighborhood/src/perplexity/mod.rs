@@ -1,27 +1,38 @@
 //! 2-hop adaptive perplexity sizing, `f64` $\lambda$-rescaling binary search for sparse joint
 //! probabilities, row-normalized symmetrization, and `VisitStamp`-backed Partial BFS.
 
+mod chebyshev_reweight;
 mod config;
 mod config_accessors;
 mod factorized_12hop;
+mod hop123;
+mod hop_budget;
 mod knn_prob;
 mod pair_csr;
 mod probabilities;
 mod row_normalized_12hop;
+mod scored_12hop;
 mod symmetrize;
 mod two_hop;
 
 #[cfg(test)]
 mod tests;
 
+pub use chebyshev_reweight::{ChebyshevDogReweightConfig, apply_chebyshev_dog_reweighting};
 pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use factorized_12hop::RowNormalized12HopAffinities;
+pub use hop_budget::Hop2Budget;
+pub use hop123::{RowNormalized123HopConfig, graph_123hop_row_normalized_probabilities};
 pub use knn_prob::{compute_knn_probabilities, partial_bfs_knn};
 pub use probabilities::SparseProbabilities;
 pub use row_normalized_12hop::{
     graph_12hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities_with_degree_decay,
     graph_12hop_row_normalized_probabilities_with_options,
+};
+pub use scored_12hop::{
+    OneHopWeightingMode, RowNormalized12HopConfig, TwoHopScoringMode,
+    build_row_normalized_12hop_probabilities,
 };
 pub use symmetrize::{graph_row_normalized_probabilities, symmetrize_row_normalized};
 pub use two_hop::{

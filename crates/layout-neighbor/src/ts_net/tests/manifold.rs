@@ -114,7 +114,7 @@ fn test_tsnet_manifold_all_kinds_bit_exact_and_constructors() {
 
     let barbell = make_barbell_graph(6);
     let cfg_bb = TsNetConfig::pure_2hop()
-        .with_learning_rate(Some(12.0))
+        .with_learning_rate(12.0)
         .with_stages(make_stages(40, 40, 40, 0.4));
     let mut s_rn = TsNetSolver::<ManifoldLayout2d<f64>>::from_graph_row_normalized(
         &barbell, 0.5, None, cfg_bb,
@@ -172,7 +172,7 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
 
         let cfg = TsNetConfig::pure_2hop()
             .with_jacobi_precondition(false)
-            .with_learning_rate(Some(0.25))
+            .with_learning_rate(0.25)
             .with_momentum(0.8)
             .with_stages(make_stages(2, 0, 0, 0.0));
 
@@ -198,7 +198,7 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
         let edgeless_p = SparseProbabilities::empty(2);
         let cfg_t = TsNetConfig::pure_2hop()
             .with_jacobi_precondition(false)
-            .with_learning_rate(Some(0.5))
+            .with_learning_rate(0.5)
             .with_momentum(1.0 - 1e-9)
             .with_stages(make_stages(1, 0, 0, 0.0));
         let mut s_t =
@@ -220,7 +220,7 @@ fn test_tsnet_manifold_velocity_parallel_transport() {
     let l_ref = l_s.clone();
     let cfg_s = TsNetConfig::pure_2hop()
         .with_jacobi_precondition(false)
-        .with_learning_rate(Some(0.3))
+        .with_learning_rate(0.3)
         .with_momentum(0.0)
         .with_stages(make_stages(1, 0, 0, 0.0));
     let mut s_s = TsNetSolver::<ManifoldLayout2d<f64>>::from_probabilities(probs, cfg_s).unwrap();

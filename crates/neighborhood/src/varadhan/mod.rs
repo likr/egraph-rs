@@ -11,13 +11,20 @@ mod tests;
 
 use egraph_core::{CoreError, CoreResult};
 
-pub use config::{DogVaradhanConfig, DogVaradhanStats, RhghLandmarkConfig, RhghLandmarkStats};
+pub use config::{
+    DogVaradhanConfig, DogVaradhanParamEstimate, DogVaradhanStats, RhghLandmarkConfig,
+    RhghLandmarkStats, RhghTopologyEstimate,
+};
 pub use dog_landmarks::{
     compute_regularized_dog_varadhan_landmarks,
-    compute_regularized_dog_varadhan_landmarks_from_matrix,
+    compute_regularized_dog_varadhan_landmarks_from_matrix, estimate_dog_varadhan_params,
+    estimate_dog_varadhan_params_from_matrix,
 };
 pub use floors::{apply_relative_distance_floor, compute_horvitz_thompson_gamma};
-pub use rhgh_landmarks::{compute_pivoted_rhgh_landmarks, compute_pivoted_rhgh_landmarks_result};
+pub use rhgh_landmarks::{
+    compute_pivoted_rhgh_landmarks, compute_pivoted_rhgh_landmarks_result,
+    estimate_rhgh_topology_params,
+};
 
 fn eval_alt_pair_distances(
     num_nodes: usize,

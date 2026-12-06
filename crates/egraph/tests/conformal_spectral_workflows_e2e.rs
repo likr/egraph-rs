@@ -165,7 +165,7 @@ fn facade_end_to_end_u32_pivots_amg_eigen_edge_weight_and_conformal_tsnet() -> C
         },
         0.05,
     )?;
-    let ts_cfg = TsNetConfig::conformal_gamma_preset(1.5, 0.1, 0.25)
+    let ts_cfg = TsNetConfig::conformal_gamma_preset(n, 1.5, 0.1, 0.25)
         .with_repulsion_kernel(FieldRepulsionKernel::GeneralizedCauchy { gamma: 1.5 })
         .with_stages(vec![
             TsNetStage::new()

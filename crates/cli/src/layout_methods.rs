@@ -16,7 +16,7 @@ use egraph::layout::{
     SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig,
     StressMajorizationConfig, StressMajorizationSolver, StressMajorizationStrategy, TFdpConfig,
     TFdpRepulsion, TFdpSolver, TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig,
-    YifanHuRepulsion, YifanHuSolver,
+    YifanHuRepulsion, YifanHuSolver, l_tsnet_knn_params,
 };
 use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
 use egraph::neighborhood::DogVaradhanConfig;
@@ -72,6 +72,8 @@ pub fn is_tsnet_method(method: LayoutMethod) -> bool {
         LayoutMethod::TsnetPure2hop
             | LayoutMethod::RnTsnet
             | LayoutMethod::RnTsnetFast
+            | LayoutMethod::RnTsnetBalanced
+            | LayoutMethod::RnTsnetDrng
             | LayoutMethod::GraphTsne
             | LayoutMethod::LTsnet
     )
@@ -94,7 +96,7 @@ fn apply_tsnet_overrides(mut cfg: TsNetConfig, opts: TsNetCliOptions) -> CliResu
         cfg = cfg.with_max_step_norm(Some(cap));
     }
     if let Some(ek) = opts.entropy_kernel {
-        cfg = cfg.with_entropy_kernel(Some(ek));
+        cfg = cfg.with_entropy_kernel(ek);
     }
     if let Some(ag) = opts.adaptive_gains {
         cfg = cfg.with_adaptive_gains(ag);
@@ -181,29 +183,59 @@ where
             solver.run(layout)?;
         }
         LayoutMethod::TsnetPure2hop => {
-            let cfg = apply_tsnet_overrides(TsNetConfig::pure_2hop().with_seed(seed), tsnet_opts)?;
+            let n = graph.num_nodes();
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::pure_2hop_for_nodes(n).with_seed(seed),
+                tsnet_opts,
+            )?;
             let mut solver = TsNetSolver::<L>::from_graph_pure_2hop(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::RnTsnet => {
-            let cfg = apply_tsnet_overrides(TsNetConfig::rn_tsnet().with_seed(seed), tsnet_opts)?;
+            let n = graph.num_nodes();
+            let cfg = apply_tsnet_overrides(TsNetConfig::rn_tsnet(n).with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::rn_tsnet(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::RnTsnetFast => {
+            let n = graph.num_nodes();
             let cfg =
-                apply_tsnet_overrides(TsNetConfig::rn_tsnet_fast().with_seed(seed), tsnet_opts)?;
+                apply_tsnet_overrides(TsNetConfig::rn_tsnet_fast(n).with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::rn_tsnet_fast(graph, cfg)?;
             solver.run(layout)?;
         }
+        LayoutMethod::RnTsnetBalanced => {
+            let n = graph.num_nodes();
+            let cfg = apply_tsnet_overrides(
+                TsNetConfig::rn_tsnet_balanced(n).with_seed(seed),
+                tsnet_opts,
+            )?;
+            let mut solver = TsNetSolver::<L>::rn_tsnet_balanced(graph, cfg)?;
+            solver.run(layout)?;
+        }
+        LayoutMethod::RnTsnetDrng => {
+            let n = graph.num_nodes();
+            let cfg =
+                apply_tsnet_overrides(TsNetConfig::rn_tsnet_drng(n).with_seed(seed), tsnet_opts)?;
+            let mut solver = TsNetSolver::<L>::rn_tsnet_drng(graph, cfg)?;
+            solver.run(layout)?;
+        }
         LayoutMethod::GraphTsne => {
-            let cfg = apply_tsnet_overrides(TsNetConfig::graph_tsne().with_seed(seed), tsnet_opts)?;
+            let n = graph.num_nodes();
+            let cfg =
+                apply_tsnet_overrides(TsNetConfig::graph_tsne(n).with_seed(seed), tsnet_opts)?;
             let mut solver = TsNetSolver::<L>::graph_tsne(graph, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::LTsnet => {
+            let n = graph.num_nodes();
+            let (k, perp) = if n <= 1 {
+                (1, 1.0)
+            } else {
+                l_tsnet_knn_params(n)?
+            };
             let cfg = apply_tsnet_overrides(TsNetConfig::l_tsnet().with_seed(seed), tsnet_opts)?;
-            let mut solver = TsNetSolver::<L>::l_tsnet(graph, cfg)?;
+            let mut solver = TsNetSolver::<L>::l_tsnet(graph, k, perp, cfg)?;
             solver.run(layout)?;
         }
         LayoutMethod::Gumap => {

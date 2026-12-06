@@ -139,7 +139,8 @@ fn tsnet_and_tfdp_new_ir_accessors_and_stage_lr() {
         TsNetStage::new()
             .with_iterations(2)
             .with_exaggeration(4.0)
-            .with_lambda_c(0.1),
+            .with_lambda_c(0.1)
+            .with_learning_rate(Some(80.0)),
         TsNetStage::new()
             .with_iterations(3)
             .with_exaggeration(1.0)
@@ -147,13 +148,13 @@ fn tsnet_and_tfdp_new_ir_accessors_and_stage_lr() {
     ];
     let ts_cfg = TsNetConfig::pure_2hop()
         .with_stages(stages.clone())
-        .with_learning_rate(Some(100.0))
+        .with_learning_rate(100.0)
         .with_momentum(0.8);
 
-    let expected_s0_lr = ts_cfg.compute_stage_lr(&stages[0], n);
-    let expected_s1_lr = ts_cfg.compute_stage_lr(&stages[1], n);
-    assert!(expected_s0_lr > 0.0);
-    assert!(expected_s1_lr > 0.0);
+    let expected_s0_lr = ts_cfg.stage_lr(&stages[0]);
+    let expected_s1_lr = ts_cfg.stage_lr(&stages[1]);
+    assert_eq!(expected_s0_lr, 80.0);
+    assert_eq!(expected_s1_lr, 100.0);
 
     let mut ts = TsNetSolver::<Layout2d<f64>, Exact>::pure_2hop(&g, ts_cfg).unwrap();
     assert_eq!(ts.num_edges(), ts.probabilities_csr().unwrap().1.len());

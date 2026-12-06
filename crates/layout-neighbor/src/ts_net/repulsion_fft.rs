@@ -25,22 +25,6 @@ pub struct FitFft2dState<S: Scalar> {
     total_fft_2d_calls: u64,
 }
 
-#[inline]
-fn resolve_kernel_cache_tol(backend_tol: f64, config_tol: f64) -> f64 {
-    const DEFAULT_TOL: f64 = 0.005;
-    if (backend_tol - DEFAULT_TOL).abs() > 0.0 {
-        if (config_tol - DEFAULT_TOL).abs() == 0.0 {
-            backend_tol
-        } else if backend_tol == 0.0 || config_tol == 0.0 {
-            0.0
-        } else {
-            config_tol
-        }
-    } else {
-        config_tol
-    }
-}
-
 fn init_fit_state<S: Scalar>(
     ibfft: IbFftConfig,
     num_nodes: usize,
@@ -283,8 +267,7 @@ macro_rules! impl_fft_repulsion {
                 epsilon_r: f64,
                 any_entropy: bool,
                 init_entropy: bool,
-                entropy_kernel: Option<EntropyKernel>,
-                kernel_cache_tolerance: f64,
+                entropy_kernel: EntropyKernel,
             ) -> CoreResult<Self::State> {
                 init_fit_state(
                     $ibfft_expr(self),
@@ -292,8 +275,8 @@ macro_rules! impl_fft_repulsion {
                     epsilon_r,
                     any_entropy,
                     init_entropy,
-                    entropy_kernel.unwrap_or(EntropyKernel::InverseSquaredSoftened),
-                    resolve_kernel_cache_tol(self.kernel_cache_tolerance, kernel_cache_tolerance),
+                    entropy_kernel,
+                    self.kernel_cache_tolerance,
                 )
             }
 
@@ -312,21 +295,14 @@ macro_rules! impl_fft_repulsion {
                 state: &mut Self::State,
                 epsilon_r: f64,
                 compute_entropy: bool,
-                entropy_kernel: Option<EntropyKernel>,
-                _kernel_cache_tolerance: f64,
+                entropy_kernel: EntropyKernel,
             ) -> CoreResult<()> {
-                let ek = entropy_kernel.unwrap_or(EntropyKernel::InverseSquaredSoftened);
-                stage_enter_fit_state(state, epsilon_r, compute_entropy, ek)
+                stage_enter_fit_state(state, epsilon_r, compute_entropy, entropy_kernel)
             }
 
             #[inline]
             fn has_builtin_step_kernels(&self) -> bool {
                 true
-            }
-
-            #[inline]
-            fn default_entropy_kernel_for_state(&self, _state: &Self::State) -> EntropyKernel {
-                EntropyKernel::InverseSquaredSoftened
             }
 
             #[inline]
@@ -438,4 +414,4 @@ macro_rules! impl_fft_repulsion {
 }
 
 impl_fft_repulsion!(FitFft, |b: &FitFft| b.ibfft.clone());
-impl_fft_repulsion!(LinearFft, |b: &LinearFft| b.effective_ibfft());
+impl_fft_repulsion!(LinearFft, |b: &LinearFft| b.ibfft.clone());

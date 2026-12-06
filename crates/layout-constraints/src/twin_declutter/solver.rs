@@ -348,7 +348,7 @@ impl<S: Scalar> TwinDeclutterer<S> {
             }
         }
 
-        let mut clearance = ClearanceIndex::new(cent_x, cent_y, diag);
+        let mut clearance = ClearanceIndex::new(cent_x, cent_y, diag, self.config.clearance_index);
 
         let mut moved = 0usize;
         let mut sort_keys: Vec<(f64, f64, usize)> = Vec::new();

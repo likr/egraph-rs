@@ -2,6 +2,7 @@ mod adaptive_gains_and_hooks;
 mod config_accessors;
 mod config_and_constructors;
 mod convergence_and_backends;
+mod hop_budget_and_annealing;
 mod jacobi_and_lr;
 mod kernels_gains_and_coarse;
 mod lr_lifecycle_and_presets;

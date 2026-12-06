@@ -88,7 +88,7 @@ pub(super) fn degree_proximity_edges_euclidean_checked<
     degree_proximity_edges_euclidean_with_index(layout, deg, index, mode, num_sectors)
 }
 
-fn maybe_build_pow2_rescaled_layout<L: EuclideanLayout + ?Sized>(
+pub(super) fn maybe_build_pow2_rescaled_layout<L: EuclideanLayout + ?Sized>(
     layout: &L,
 ) -> CoreResult<Option<LayoutNd<f64>>> {
     let dims = layout.dims();
@@ -146,7 +146,7 @@ fn euclidean_max_coord_abs<L: EuclideanLayout + ?Sized>(layout: &L) -> f64 {
     max_abs
 }
 
-fn extract_2d_points<L: EuclideanLayout + ?Sized>(layout: &L) -> Option<Vec<[f64; 2]>> {
+pub(super) fn extract_2d_points<L: EuclideanLayout + ?Sized>(layout: &L) -> Option<Vec<[f64; 2]>> {
     let n = layout.len();
     match layout.as_euclidean_storage() {
         EuclideanStorageRef::Soa2d { x, y } => {
@@ -255,7 +255,7 @@ fn degree_proximity_edges_euclidean_with_index<
 
 #[allow(clippy::too_many_arguments)]
 #[inline]
-fn count_witnesses_in_knn(
+pub(super) fn count_witnesses_in_knn(
     other_endpoint: usize,
     p_other: &[f64],
     d_ij_sq: f64,
@@ -310,7 +310,7 @@ fn count_witnesses_in_knn(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn is_degree_proximity_edge_euclidean<I: NearestNeighborIndex + ?Sized>(
+pub(super) fn is_degree_proximity_edge_euclidean<I: NearestNeighborIndex + ?Sized>(
     i: usize,
     j: usize,
     d_ij_sq: f64,

@@ -1,6 +1,10 @@
 use egraph_core::{CoreError, CoreResult};
+use egraph_neighborhood::Hop2Budget;
 
 /// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
+///
+/// Every parameter is strictly explicit: when `learning_rate` is `None`, the stage uses
+/// `TsNetConfig::learning_rate` verbatim with zero hidden runtime clamping.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TsNetStage {
@@ -22,11 +26,19 @@ pub struct TsNetStage {
     pub spring_1hop: f64,
     /// Optional slack-tether deadzone radius $r_0 \ge 0$ for `spring_1hop` (`default: 0.0`).
     pub spring_deadzone: f64,
+    /// Optional per-stage explicit learning rate override (`None` inherits `TsNetConfig::learning_rate` verbatim).
+    pub learning_rate: Option<f64>,
     /// Optional per-stage momentum override in `[0.0, 1.0)` (`None` inherits `TsNetConfig::momentum`).
     pub momentum: Option<f64>,
     /// Whether this stage uses the coarse 2-hop subset when `coarse_max_2hop_per_node` is set
     /// (`default: false`).
     pub use_coarse_2hop: bool,
+    /// Optional per-stage 2-hop affinity weight override $w_2 \ge 0.0$ for factorized
+    /// row-normalized 1+2-hop solvers (`None` inherits the base affinity `w2`).
+    pub w2: Option<f64>,
+    /// Optional per-stage [`Hop2Budget`] override for factorized row-normalized 1+2-hop solvers
+    /// (`None` inherits the base affinity `hop2_budget`).
+    pub hop2_budget: Option<Hop2Budget>,
 }
 
 impl Default for TsNetStage {
@@ -41,8 +53,11 @@ impl Default for TsNetStage {
             coercive_1hop: 0.0,
             spring_1hop: 0.0,
             spring_deadzone: 0.0,
+            learning_rate: None,
             momentum: None,
             use_coarse_2hop: false,
+            w2: None,
+            hop2_budget: None,
         }
     }
 }
@@ -107,6 +122,18 @@ impl TsNetStage {
         self
     }
 
+    /// Sets an optional explicit per-stage learning rate (`> 0.0`).
+    pub fn with_learning_rate(mut self, learning_rate: Option<f64>) -> Self {
+        self.learning_rate = learning_rate;
+        self
+    }
+
+    /// Returns the optional explicit per-stage learning rate override.
+    #[inline]
+    pub fn learning_rate(&self) -> Option<f64> {
+        self.learning_rate
+    }
+
     /// Sets an optional per-stage momentum override in `[0.0, 1.0)`.
     pub fn with_momentum(mut self, momentum: Option<f64>) -> Self {
         self.momentum = momentum;
@@ -131,7 +158,31 @@ impl TsNetStage {
         self.use_coarse_2hop
     }
 
-    /// Validates stage weights, exaggeration multiplier, and optional momentum override.
+    /// Sets an optional per-stage 2-hop affinity weight override `w2 >= 0.0`.
+    pub fn with_w2(mut self, w2: Option<f64>) -> Self {
+        self.w2 = w2;
+        self
+    }
+
+    /// Returns the optional per-stage 2-hop affinity weight override.
+    #[inline]
+    pub fn w2(&self) -> Option<f64> {
+        self.w2
+    }
+
+    /// Sets an optional per-stage [`Hop2Budget`] override.
+    pub fn with_hop2_budget(mut self, hop2_budget: Option<Hop2Budget>) -> Self {
+        self.hop2_budget = hop2_budget;
+        self
+    }
+
+    /// Returns the optional per-stage [`Hop2Budget`] override.
+    #[inline]
+    pub fn hop2_budget(&self) -> Option<Hop2Budget> {
+        self.hop2_budget
+    }
+
+    /// Validates stage weights, exaggeration multiplier, and optional per-stage overrides.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.exaggeration.is_finite() || self.exaggeration < 0.0 {
             return Err(CoreError::invalid_input(format!(
@@ -154,6 +205,13 @@ impl TsNetStage {
                 )));
             }
         }
+        if let Some(lr) = self.learning_rate
+            && (!lr.is_finite() || lr <= 0.0)
+        {
+            return Err(CoreError::invalid_input(format!(
+                "stage learning_rate must be finite and > 0.0, got {lr}"
+            )));
+        }
         if let Some(m) = self.momentum
             && (!m.is_finite() || m < 0.0 || m >= 1.0)
         {
@@ -161,28 +219,58 @@ impl TsNetStage {
                 "stage momentum must be finite and in [0.0, 1.0), got {m}"
             )));
         }
+        if let Some(w2) = self.w2 {
+            if !w2.is_finite() {
+                return Err(CoreError::non_finite("TsNetStage::w2"));
+            }
+            if w2 < 0.0 {
+                return Err(CoreError::invalid_input(format!(
+                    "stage w2 must be >= 0.0, got {w2}"
+                )));
+            }
+        }
+        if let Some(budget) = self.hop2_budget {
+            budget.validate()?;
+        }
         Ok(())
     }
 }
 
+/// Pure application-side helper computing linear node-scaled learning rate
+/// $\max(\mathrm{min\_lr}, N / \mathrm{divisor})$.
+///
+/// Never invoked automatically by [`TsNetSolver`](super::TsNetSolver); call explicitly when
+/// building a [`TsNetConfig`](super::TsNetConfig) or use explicit presets such as
+/// [`TsNetConfig::rn_tsnet`](super::TsNetConfig::rn_tsnet).
 #[inline]
-pub(super) fn compute_stage_lr(
+pub fn tsnet_linear_lr(num_nodes: usize, divisor: f64, min_lr: f64) -> f64 {
+    min_lr.max((num_nodes as f64) / divisor)
+}
+
+/// Pure application-side helper computing a quadratic-compression and small-graph stability-capped
+/// learning rate for `stage`.
+///
+/// Never invoked automatically by [`TsNetSolver`](super::TsNetSolver); applications and explicit
+/// presets may apply it when constructing stage schedules so the exact executed learning rate is
+/// visible and tunable on every [`TsNetStage`].
+#[inline]
+pub fn tsnet_stability_capped_stage_lr(
     stage: &TsNetStage,
-    n: usize,
-    learning_rate: f64,
-    momentum: f64,
+    num_nodes: usize,
+    base_lr: f64,
+    default_momentum: f64,
     min_lambda_sum: f64,
 ) -> f64 {
-    let eff_mom = stage.momentum.unwrap_or(momentum);
-    let n_f64 = n as f64;
+    let eff_mom = stage.momentum.unwrap_or(default_momentum);
+    let n_f64 = (num_nodes.max(1)) as f64;
     let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(min_lambda_sum);
     let mut stage_lr = if stage.lambda_c > 0.0 {
         let max_stable_lr = (1.0 + eff_mom) * 0.85 * lambda_sum * n_f64 / stage.lambda_c;
-        learning_rate.min(max_stable_lr)
+        base_lr.min(max_stable_lr)
     } else {
-        learning_rate
+        base_lr
     };
-    if stage.lambda_c == 0.0 || n < 100 || stage.lambda_r > 0.0 {
+    if stage.lambda_c == 0.0 || num_nodes < 100 || stage.lambda_r > 0.0 {
         stage_lr = stage_lr.min(2.0 * n_f64);
     }
     stage_lr
