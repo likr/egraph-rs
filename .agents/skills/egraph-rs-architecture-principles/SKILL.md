@@ -40,13 +40,16 @@ and verify against the **Pre-Design Checklist**.
    - *Litmus Test*: Can an invalid configuration, dtype, or mixed target silently coerce, degrade,
      or leave a stateful solver stuck in `Running`? If yes, fail faster.
 
-4. **No Ad-Hoc Branching or Silent Fallbacks**
-   - Never hide a broken abstraction or missing dependency behind runtime branch hacks (`if active_dims == 2`),
-     undocumented silent defaults, or feature-dependent algorithmic fallbacks (e.g., substituting k-NN
-     for Delaunay when a feature is disabled).
+4. **No Ad-Hoc Branching, Silent Fallbacks, or Hidden Auto-Tuning**
+   - Never hide a broken abstraction, missing dependency, or topology heuristic behind runtime branch
+     hacks (`if active_dims == 2`), `Auto` mode enums, undocumented silent parameter clamping, or
+     feature-dependent algorithmic fallbacks (e.g., substituting k-NN for Delaunay when a feature is disabled).
+   - Application helpers (such as `l_tsnet_knn_params`) may compute explicit starter parameters when called
+     explicitly by callers, but solvers MUST NEVER invoke them silently behind `Option` defaults.
    - Never add `#[cfg(feature = ...)]` `pub` struct fields that break feature unification additivity.
-   - *Litmus Test*: Whenever you feel tempted to write a fallback or special-case branch to keep
-     mismatched code working, stop—fix the trait boundary, split the type, or gate/require the dependency cleanly.
+   - *Litmus Test*: Whenever a solver silently overrides caller-specified configuration heuristics or falls
+     back to another algorithm to avoid returning an error, stop—expose an explicit pluggable policy, a named
+     preset, or fail fast with `CoreError`.
 
 5. **Minimal Evolvable Surface**
    - Expose the smallest coherent public API needed by callers. Hide internal directory layouts,
@@ -65,6 +68,7 @@ When two designs compete, apply these exact resolution rules derived from Axioms
 | **1 Trait vs. Role-Specific Traits** | Separate orthogonal behaviors cleanly: `EdgePolylines<L>` is data, not solver state; processes split into `LayoutGenerator { type Output }`, `IterativeSolver { type Target: ?Sized }`, and `LayoutTransform { type Target: ?Sized }`. | #1 Simple + #4 No Ad-Hoc Branching |
 | **Optional Dependency Fallback vs. Explicit Policy** | Never fall back silently between algorithms on a Cargo feature flag. Either make a lightweight pure-Rust WASM-safe dependency unconditional (`spade`) or feature-gate the entire dependent API cleanly; remove external graph libraries (`petgraph`) whose boundary can be handled cleanly in caller code/docs. | #4 No Fallbacks + #3 Fail Fast + #5 Minimal Surface |
 | **Implicit Coercion / Tolerant API vs. Explicit Rejection** | Never silently wrap Euclidean `Layout2d` as `[0, 1)^2` torus (`TorusLayoutView` sealed / no unconditional `Layout2d` impl), never ignore unsupported WASM `weightDtype: "float64"`, and never merge unrelated metric budgets (`crossing_num_samples` vs. `np_num_samples`). | #3 Fail Fast + #1 Simple |
+| **Implicit Auto-Tuning / `Auto` Mode vs. Pluggable Policies & Named Presets** | Never ship implicit `Auto` modes (`TsNetBackend::Auto`) or hidden runtime tuning inside solvers. Decompose tunable stages into orthogonal policy enums (`Hop2Budget`, `OneHopWeightingMode`, `TwoHopScoringMode`, `TwoHopSamplingMode`, `LayoutNormalization`, `IbFftGridPolicy`, `KernelSofteningPolicy`, `OrtmannPivotStrategy`) and offer explicit named presets (`rn_tsnet`, `rn_tsnet_fast`, `rn_tsnet_balanced`, `rn_tsnet_drng`) mirrored across Rust/Python/WASM/CLI. Clean breaking API alignment is permitted prior to `v6.0.0` GA freeze. | #1 Simple + #3 Fail Fast + #4 No Fallbacks / Auto-Tuning |
 | **Thin Umbrellas / Wrapper Explosion vs. Direct Facade** | Eliminate 1-file pass-through umbrella crates (`spatial`, `layout`) and redundant `*_nd`/`*_manifold` wrapper functions; re-export split crates directly from `egraph` and unify functions generically over `MetricSpace` / `EuclideanLayout`. | #1 Simple + #5 Minimal Surface |
 | **Crate Splitting Boundary** | Place crates flatly 1:1 (`crates/<name>` <-> `egraph-<name>`), split along both domain cohesion and acyclic dependency tiers so primary solver crates compile in parallel without cross-crate bottlenecks (`edge-routing`, `layout-embedding`, `layout-refine`, `layout-composite` separated from leaf `layout-multilevel`), while keeping externally linked deployment/Colab paths untouched. | #2 Performance + #1 Simple + #5 Minimal Surface |
 
@@ -93,3 +97,4 @@ Before finalizing any trait, public type, solver, feature flag, crate boundary, 
 4. **Zero-Fallback Check**: Are all `#[cfg(feature = ...)]` branches strictly additive with zero silent algorithmic switches and zero conditional `pub` struct fields?
 5. **Surface Check**: Are external crate types absent from public APIs, internal modules `pub(crate)`, evolvable structs/enums `#[non_exhaustive]` + non-`Copy`, and bindings free of positional lock-in?
 6. **DAG Check**: Does each crate satisfy flat 1:1 `crates/<x>` <-> `egraph-<x>` naming, omit thin single-file umbrellas, and compile in its proper acyclic tier without pulling unrelated solver families?
+7. **Zero-Auto-Tuning & Pluggability Check**: Can an application compose and override every effective pipeline stage explicitly via orthogonal policy types or named presets across Rust, Python, and WASM without triggering silent fallbacks or hidden runtime adjustments?
