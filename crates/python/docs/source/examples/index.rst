@@ -64,7 +64,7 @@ Quick Example
         graph,
         k=8,
         uniform_perplexity=8.0,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.Exact,
         stage_iterations=(20, 20, 30),
         seed=42,
     ).run(layout)

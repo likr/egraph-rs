@@ -10,7 +10,7 @@ readme = "README.md"
 documentation = "https://docs.rs/egraph-metrics-geometry"
 keywords = ["graph-metrics", "stress", "crossings", "neighborhood", "geometry"]
 categories = ["algorithms", "mathematics", "science"]
-include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs"]
+include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs", "tests/**/*.rs"]
 
 [package.metadata.docs.rs]
 all-features = true

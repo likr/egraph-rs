@@ -62,7 +62,7 @@ Force-Directed and Multilevel Solvers
 tsNET Neighborhood Layouts (``TsNetSolver``)
 --------------------------------------------
 
-:class:`egraph.TsNetSolver` preserves local graph neighborhoods via Kullback–Leibler divergence minimization across :class:`egraph.TsNetBackend` (``Auto``, ``Auto2d``, ``Auto3d``, ``FitFft``, ``LinearFft``, ``BarnesHut``, ``Exact``):
+:class:`egraph.TsNetSolver` preserves local graph neighborhoods via Kullback–Leibler divergence minimization across :class:`egraph.TsNetBackend` (``FitFft``, ``LinearFft``, ``BarnesHut``, ``Exact``):
 
 * ``TsNetSolver.from_graph_partial_bfs(graph, k=..., uniform_perplexity=..., backend=...)``: Builds partial-BFS :math:`k`-NN distances directly from a graph (Meidiana et al., 2025).
 * ``TsNetSolver.from_knn(knn, ...)``: Uses a precomputed :class:`egraph.KnnGraph` (e.g., from :func:`egraph.partial_bfs_knn`).
@@ -81,7 +81,7 @@ tsNET Neighborhood Layouts (``TsNetSolver``)
         lesmis,
         k=15,
         uniform_perplexity=15.0,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.Exact,
         stage_iterations=(20, 20, 30),
         seed=42,
     ).run(l_bfs)
@@ -98,7 +98,7 @@ tsNET Neighborhood Layouts (``TsNetSolver``)
     l_prob = eg.pivot_mds_init(lesmis, num_pivots=16, seed=42)
     eg.TsNetSolver.from_probabilities(
         probs,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.LinearFft,
         stage_iterations=(20, 20, 30),
         seed=42,
     ).run(l_prob)

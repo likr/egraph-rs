@@ -7,8 +7,8 @@ This example demonstrates the published :class:`egraph.TsNetSolver` constructors
 * ``TsNetSolver.from_knn`` paired with :func:`egraph.partial_bfs_knn`
 * ``TsNetSolver.from_probabilities_with_stages`` paired with :func:`egraph.compute_knn_probabilities` and custom :class:`egraph.TsNetStage` schedules
 
-Partial-BFS ``from_graph_partial_bfs`` and ``TsNetBackend.Auto``
-----------------------------------------------------------------
+Partial-BFS ``from_graph_partial_bfs`` and ``TsNetBackend.Exact``
+-----------------------------------------------------------------
 
 .. testcode:: python
 
@@ -21,7 +21,7 @@ Partial-BFS ``from_graph_partial_bfs`` and ``TsNetBackend.Auto``
         graph,
         k=15,
         uniform_perplexity=15.0,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.Exact,
         stage_iterations=(25, 25, 40),
         seed=42,
     )

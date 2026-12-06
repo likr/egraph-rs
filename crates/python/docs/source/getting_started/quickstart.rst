@@ -26,7 +26,7 @@ Here is a minimal example creating a cycle graph directly from CSR arrays, initi
         graph,
         k=5,
         uniform_perplexity=3.0,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.Exact,
         stage_iterations=(30, 30, 40),
         seed=42,
     )
@@ -122,7 +122,7 @@ In v6, use ``egraph.interop`` to convert NetworkX graphs, SciPy CSR matrices, or
         graph,
         k=15,
         uniform_perplexity=10.0,
-        backend=eg.TsNetBackend.Auto,
+        backend=eg.TsNetBackend.Exact,
         stage_iterations=(30, 30, 40),
         seed=42,
     ).run(layout)
