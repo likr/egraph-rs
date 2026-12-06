@@ -228,6 +228,15 @@ fn constraints_twin_declutter_and_refiner_options() {
         ),
     ]);
     assert!(JsSpatialIntruderRefiner::new(&graph, &ref_opts).is_ok());
+    let sampled_strat =
+        egraph_wasm::pluggable_policies::JsTwoHopRefinerStrategy::sampled_capped(16, Some(32))
+            .unwrap();
+    assert_eq!(sampled_strat.kind(), "sampledCapped");
+    assert_eq!(sampled_strat.max_2hop_per_node(), Some(16));
+    assert_eq!(sampled_strat.non_hub_degree_threshold(), Some(32));
+    let sampled_none =
+        egraph_wasm::pluggable_policies::JsTwoHopRefinerStrategy::sampled_capped(16, None).unwrap();
+    assert_eq!(sampled_none.non_hub_degree_threshold(), None);
     assert!(
         JsSpatialIntruderRefiner::new(
             &graph,

@@ -340,6 +340,148 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert_eq!(gt_s.run_2d(&mut l_gt).unwrap(), SolverStatus::Completed);
     assert!(l_gt.is_all_finite());
 
+    // rnTsnetBalanced (4 stages) & rnTsnetDrng (3 stages) defaults and stageIterations guards
+    let bal_def = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[("backend", enum_js(TsNetBackend::Exact as u32))]),
+    )
+    .unwrap();
+    assert_eq!(bal_def.total_iterations(), Some(1000));
+    let drng_def = JsTsNetSolver::rn_tsnet_drng(
+        &hub40,
+        &make_opts(&[("backend", enum_js(TsNetBackend::Exact as u32))]),
+    )
+    .unwrap();
+    assert_eq!(drng_def.total_iterations(), Some(1000));
+    assert!(
+        JsTsNetSolver::rn_tsnet_balanced(
+            &hub40,
+            &make_opts(&[(
+                "stageIterations",
+                js_sys::Array::of3(&2.0.into(), &2.0.into(), &2.0.into()).into(),
+            )]),
+        )
+        .is_err()
+    );
+    let mut bal_4 = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            (
+                "stageIterations",
+                js_sys::Array::of4(&2.0.into(), &2.0.into(), &2.0.into(), &2.0.into()).into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(bal_4.total_iterations(), Some(8));
+    let mut l_bal4 = make_circle_layout(40, 1.0);
+    assert_eq!(bal_4.run_2d(&mut l_bal4).unwrap(), SolverStatus::Completed);
+    assert!(l_bal4.is_all_finite());
+
+    // Explicit w2 and hop2Budget overrides clear preset stage values in WASM
+    let bal_w2 = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("w2", JsValue::from_f64(0.05)),
+        ]),
+    )
+    .unwrap();
+    let bal_sw2 = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            (
+                "stageW2",
+                js_sys::Array::of4(&0.05.into(), &0.05.into(), &0.05.into(), &0.05.into()).into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        bal_w2.to_stage_sparse_probabilities(0.0).unwrap().values(),
+        bal_sw2.to_stage_sparse_probabilities(0.0).unwrap().values()
+    );
+    assert_ne!(
+        bal_w2.to_stage_sparse_probabilities(0.0).unwrap().values(),
+        bal_def.to_stage_sparse_probabilities(0.0).unwrap().values()
+    );
+
+    let unc_hb = make_opts(&[("kind", JsValue::from_str("uncapped"))]);
+    let bal_hb = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("hop2Budget", unc_hb.clone().into()),
+        ]),
+    )
+    .unwrap();
+    let bal_shb = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            (
+                "stageHop2Budgets",
+                js_sys::Array::of4(
+                    &unc_hb.clone().into(),
+                    &unc_hb.clone().into(),
+                    &unc_hb.clone().into(),
+                    &unc_hb.clone().into(),
+                )
+                .into(),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        bal_hb.to_stage_sparse_probabilities(3.0).unwrap().values(),
+        bal_shb.to_stage_sparse_probabilities(3.0).unwrap().values()
+    );
+    assert_ne!(
+        bal_hb.to_stage_sparse_probabilities(3.0).unwrap().values(),
+        bal_def.to_stage_sparse_probabilities(3.0).unwrap().values()
+    );
+
+    let drng_w2 = JsTsNetSolver::rn_tsnet_drng(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("w2", JsValue::from_f64(0.05)),
+        ]),
+    )
+    .unwrap();
+    assert_ne!(
+        drng_w2.to_stage_sparse_probabilities(0.0).unwrap().values(),
+        drng_def
+            .to_stage_sparse_probabilities(0.0)
+            .unwrap()
+            .values()
+    );
+    assert!(
+        JsTsNetSolver::rn_tsnet_balanced(
+            &hub40,
+            &make_opts(&[
+                ("backend", enum_js(TsNetBackend::Exact as u32)),
+                ("w2", JsValue::from_f64(0.0)),
+            ]),
+        )
+        .is_err()
+    );
+    let bal_1hop = JsTsNetSolver::rn_tsnet_balanced(
+        &hub40,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::Exact as u32)),
+            ("w2", JsValue::from_f64(0.0)),
+            ("hop2Budget", unc_hb.into()),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        bal_1hop.to_stage_sparse_probabilities(0.0).unwrap().nnz(),
+        2 * hub40.num_edges()
+    );
+
     // Verify rnTsnet defaults to max2hopPerNode = 256 (matching 256, differing from 32 and null)
     let mut hub300_edges = Vec::new();
     for v in 1..=300u32 {

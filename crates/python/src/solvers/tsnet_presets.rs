@@ -68,7 +68,7 @@ fn build_rn_preset_common(
     graph: &PyGraph,
     base_cfg: TsNetConfig,
     default_hop2_budget: Hop2Budget,
-    w2: StrictF64,
+    w2: Option<StrictF64>,
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
@@ -87,10 +87,20 @@ fn build_rn_preset_common(
     )?;
     let max_2hop_val =
         resolve_stage_two_hop_caps(&mut cfg, max_2hop_per_node.map(|v| v.0), stage_two_hop_caps)?;
+    if w2.is_some() && stage_w2.is_none_or(|obj| obj.is_none()) {
+        for stage in &mut cfg.stages {
+            stage.w2 = None;
+        }
+    }
+    if hop2_budget.is_some() && stage_hop2_budgets.is_none_or(|obj| obj.is_none()) {
+        for stage in &mut cfg.stages {
+            stage.hop2_budget = None;
+        }
+    }
     apply_stage_annealing_overrides(&mut cfg, stage_w2, stage_hop2_budgets)?;
     cfg.validate().map_err(core_error_to_py)?;
     let rn_cfg = RowNormalized12HopConfig::new()
-        .with_w2(w2.0)
+        .with_w2(w2.map_or(0.5, |v| v.0))
         .with_max_2hop_per_node(max_2hop_val)
         .with_coarse_max_2hop_per_node(cfg.coarse_max_2hop_per_node)
         .with_sampling_mode(TwoHopSamplingMode::TwoStepRandomWalk)
@@ -132,7 +142,7 @@ pub(super) fn build_rn_tsnet(
         graph,
         TsNetConfig::rn_tsnet(n),
         Hop2Budget::Uncapped,
-        w2,
+        Some(w2),
         max_2hop_per_node,
         stage_two_hop_caps,
         hop2_budget,
@@ -169,7 +179,7 @@ pub(super) fn build_rn_tsnet_fast(
         graph,
         TsNetConfig::rn_tsnet_fast(n),
         Hop2Budget::Uncapped,
-        w2,
+        Some(w2),
         max_2hop_per_node,
         stage_two_hop_caps,
         hop2_budget,
@@ -189,7 +199,7 @@ pub(super) fn build_rn_tsnet_fast(
 pub(super) fn build_rn_tsnet_balanced(
     py: Python<'_>,
     graph: &PyGraph,
-    w2: StrictF64,
+    w2: Option<StrictF64>,
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
@@ -205,7 +215,7 @@ pub(super) fn build_rn_tsnet_balanced(
         py,
         graph,
         TsNetConfig::rn_tsnet_balanced(n),
-        Hop2Budget::Capped { alpha: 0.30 },
+        Hop2Budget::Capped { alpha: 0.75 },
         w2,
         max_2hop_per_node,
         stage_two_hop_caps,
@@ -226,7 +236,7 @@ pub(super) fn build_rn_tsnet_balanced(
 pub(super) fn build_rn_tsnet_drng(
     py: Python<'_>,
     graph: &PyGraph,
-    w2: StrictF64,
+    w2: Option<StrictF64>,
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
@@ -242,7 +252,7 @@ pub(super) fn build_rn_tsnet_drng(
         py,
         graph,
         TsNetConfig::rn_tsnet_drng(n),
-        Hop2Budget::Capped { alpha: 0.25 },
+        Hop2Budget::Capped { alpha: 0.50 },
         w2,
         max_2hop_per_node,
         stage_two_hop_caps,

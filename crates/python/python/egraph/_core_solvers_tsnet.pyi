@@ -291,7 +291,7 @@ class TsNetSolver:
     @staticmethod
     def rn_tsnet_balanced(
         graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
-        w2: float = 0.5, max_2hop_per_node: int | None = 256,
+        w2: float | None = None, max_2hop_per_node: int | None = 256,
         stage_two_hop_caps: Sequence[int | None] | None = None,
         hop2_budget: Hop2Budget | None = None,
         stage_w2: Sequence[float | None] | None = None,
@@ -306,11 +306,13 @@ class TsNetSolver:
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, seed: int = 42,
         dtype: _DtypeLike | None = None,
-    ) -> TsNetSolver: ...
+    ) -> TsNetSolver:
+        """Balanced RN-tsNET preset (4 stages (250, 250, 425, 75), w2=0.50, Hop2Budget.capped(0.75) -> capped(0.60))."""
+        ...
     @staticmethod
     def rn_tsnet_drng(
         graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
-        w2: float = 0.5, max_2hop_per_node: int | None = 256,
+        w2: float | None = None, max_2hop_per_node: int | None = 256,
         stage_two_hop_caps: Sequence[int | None] | None = None,
         hop2_budget: Hop2Budget | None = None,
         stage_w2: Sequence[float | None] | None = None,
@@ -325,7 +327,9 @@ class TsNetSolver:
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, seed: int = 42,
         dtype: _DtypeLike | None = None,
-    ) -> TsNetSolver: ...
+    ) -> TsNetSolver:
+        """dRNG-oriented RN-tsNET preset (3 stages (250, 250, 500), w2=0.50, Hop2Budget.capped(0.50))."""
+        ...
     @staticmethod
     def graph_tsne(
         graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,

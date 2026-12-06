@@ -199,6 +199,10 @@ impl JsTwoHopRefinerStrategy {
         match self.inner {
             TwoHopRefinerStrategy::ExactNonHubCsr {
                 non_hub_degree_threshold,
+            }
+            | TwoHopRefinerStrategy::SampledCapped {
+                non_hub_degree_threshold,
+                ..
             } => non_hub_degree_threshold,
             _ => None,
         }

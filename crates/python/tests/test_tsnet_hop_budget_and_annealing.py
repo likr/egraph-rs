@@ -176,17 +176,123 @@ class TestTsNetHopBudgetAndPluggablePolicies(unittest.TestCase):
             self.assertEqual(s.run(lay), eg.SolverStatus.Completed)
             self.assertTrue(lay.is_all_finite())
 
-        for preset in (eg.TsNetSolver.rn_tsnet_balanced, eg.TsNetSolver.rn_tsnet_drng):
+        for preset, stage_iters in (
+            (eg.TsNetSolver.rn_tsnet_balanced, (3, 3, 3, 3)),
+            (eg.TsNetSolver.rn_tsnet_drng, (3, 3, 3)),
+        ):
+            s_def = preset(g_small, backend=eg.TsNetBackend.Exact, seed=42)
+            self.assertEqual(s_def.total_iterations, 1000)
             s_p = preset(
                 g_small,
-                stage_iterations=(3, 3, 3),
+                stage_iterations=stage_iters,
                 backend=eg.TsNetBackend.Exact,
                 seed=42,
             )
-            self.assertEqual(s_p.total_iterations, 9)
+            self.assertEqual(s_p.total_iterations, sum(stage_iters))
             lay = eg.Layout2d.from_coords(coords_small)
             self.assertEqual(s_p.run(lay), eg.SolverStatus.Completed)
             self.assertTrue(lay.is_all_finite())
+
+        self.assert_no_panic_raises(
+            (eg.DimensionMismatchError,),
+            lambda: eg.TsNetSolver.rn_tsnet_balanced(g_small, stage_iterations=(3, 3, 3)),
+        )
+
+        # Explicit w2 and hop2_budget overrides must clear pre-populated preset stage values.
+        s_bal_w2 = eg.TsNetSolver.rn_tsnet_balanced(g_small, w2=0.25, backend=eg.TsNetBackend.Exact)
+        s_bal_sw2 = eg.TsNetSolver.rn_tsnet_balanced(
+            g_small, stage_w2=(0.25, 0.25, 0.25, 0.25), backend=eg.TsNetBackend.Exact
+        )
+        s_bal_def = eg.TsNetSolver.rn_tsnet_balanced(g_small, backend=eg.TsNetBackend.Exact)
+        np.testing.assert_allclose(
+            s_bal_w2.to_stage_sparse_probabilities(0).values(),
+            s_bal_sw2.to_stage_sparse_probabilities(0).values(),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            s_bal_w2.to_stage_sparse_probabilities(3).values(),
+            s_bal_sw2.to_stage_sparse_probabilities(3).values(),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        self.assertFalse(
+            np.allclose(
+                s_bal_w2.to_stage_sparse_probabilities(0).values(),
+                s_bal_def.to_stage_sparse_probabilities(0).values(),
+            )
+        )
+
+        g_star = eg.Graph.from_edges(
+            24, [(0, v) for v in range(1, 24)], directed=False, sanitize=True
+        )
+        s_bal_star_def = eg.TsNetSolver.rn_tsnet_balanced(g_star, backend=eg.TsNetBackend.Exact)
+        s_bal_hb = eg.TsNetSolver.rn_tsnet_balanced(
+            g_star, hop2_budget=eg.Hop2Budget.uncapped(), backend=eg.TsNetBackend.Exact
+        )
+        s_bal_shb = eg.TsNetSolver.rn_tsnet_balanced(
+            g_star,
+            stage_hop2_budgets=(eg.Hop2Budget.uncapped(),) * 4,
+            backend=eg.TsNetBackend.Exact,
+        )
+        np.testing.assert_allclose(
+            s_bal_hb.to_stage_sparse_probabilities(3).values(),
+            s_bal_shb.to_stage_sparse_probabilities(3).values(),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        self.assertFalse(
+            np.allclose(
+                s_bal_hb.to_stage_sparse_probabilities(3).values(),
+                s_bal_star_def.to_stage_sparse_probabilities(3).values(),
+            )
+        )
+
+        s_drng_def = eg.TsNetSolver.rn_tsnet_drng(g_small, backend=eg.TsNetBackend.Exact)
+        s_drng_w2 = eg.TsNetSolver.rn_tsnet_drng(g_small, w2=0.25, backend=eg.TsNetBackend.Exact)
+        s_drng_sw2 = eg.TsNetSolver.rn_tsnet_drng(
+            g_small, stage_w2=(0.25, 0.25, 0.25), backend=eg.TsNetBackend.Exact
+        )
+        np.testing.assert_allclose(
+            s_drng_w2.to_stage_sparse_probabilities(0).values(),
+            s_drng_sw2.to_stage_sparse_probabilities(0).values(),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        self.assertFalse(
+            np.allclose(
+                s_drng_w2.to_stage_sparse_probabilities(0).values(),
+                s_drng_def.to_stage_sparse_probabilities(0).values(),
+            )
+        )
+        s_drng_star_def = eg.TsNetSolver.rn_tsnet_drng(g_star, backend=eg.TsNetBackend.Exact)
+        s_drng_hb = eg.TsNetSolver.rn_tsnet_drng(
+            g_star, hop2_budget=eg.Hop2Budget.uncapped(), backend=eg.TsNetBackend.Exact
+        )
+        self.assertFalse(
+            np.allclose(
+                s_drng_hb.to_stage_sparse_probabilities(0).values(),
+                s_drng_star_def.to_stage_sparse_probabilities(0).values(),
+            )
+        )
+
+        self.assert_no_panic_raises(
+            (eg.InvalidInputError,),
+            lambda: eg.TsNetSolver.rn_tsnet_balanced(g_small, w2=0.0, backend=eg.TsNetBackend.Exact),
+        )
+        self.assert_no_panic_raises(
+            (eg.InvalidInputError,),
+            lambda: eg.TsNetSolver.rn_tsnet_drng(g_small, w2=0.0, backend=eg.TsNetBackend.Exact),
+        )
+        for preset_fn in (eg.TsNetSolver.rn_tsnet_balanced, eg.TsNetSolver.rn_tsnet_drng):
+            s_1hop = preset_fn(
+                g_small,
+                w2=0.0,
+                hop2_budget=eg.Hop2Budget.uncapped(),
+                backend=eg.TsNetBackend.Exact,
+            )
+            p_1hop = s_1hop.to_stage_sparse_probabilities(0)
+            self.assertEqual(p_1hop.nnz, 2 * g_small.num_edges)
 
         # Scored affinity mode (Adamic-Adar + endpoint sym norm) via exact CSR path
         s_scored = eg.TsNetSolver.rn_tsnet(

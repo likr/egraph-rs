@@ -16,10 +16,10 @@ pub enum LayoutMethod {
     /// Fast coarse-to-fine Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_fast`).
     #[value(name = "rn-tsnet-fast")]
     RnTsnetFast,
-    /// Balanced `NP1`/`NP2`/`dRNG` Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_balanced`).
+    /// Balanced `NP1`/`NP2`/`dRNG` Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_balanced`, 4 stages with `Capped(0.75 -> 0.60)`).
     #[value(name = "rn-tsnet-balanced")]
     RnTsnetBalanced,
-    /// `dRNG`-oriented Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_drng`).
+    /// `dRNG`-oriented Row-Normalized 1+2-Hop `RN-tsNET` (`TsNetSolver::rn_tsnet_drng`, 3 stages with `Capped(0.50)`).
     #[value(name = "rn-tsnet-drng")]
     RnTsnetDrng,
     /// Exact 1-hop row-normalized `graph t-SNE` (`w2 = 0.0`, `TsNetSolver::graph_tsne`).

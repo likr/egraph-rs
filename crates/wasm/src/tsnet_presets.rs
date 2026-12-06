@@ -149,11 +149,20 @@ fn build_rn_tsnet_inner(
     let mut one_hop_weighting = OneHopWeightingMode::Uniform;
     let mut two_hop_scoring = TwoHopScoringMode::LegacyUnnorm;
     let mut use_2hop_path_scores = false;
+    let mut has_explicit_w2 = false;
+    let mut has_explicit_hop2_budget = false;
+    let mut has_explicit_stage_w2 = false;
+    let mut has_explicit_stage_hop2_budgets = false;
     if check_options_arg(options, ctx)? {
-        w2 = opt_f64_prop(options, "w2", w2)?;
+        let w2_val = get_prop(options, "w2")?;
+        if !w2_val.is_undefined() && !w2_val.is_null() {
+            has_explicit_w2 = true;
+            w2 = opt_f64_prop(options, "w2", w2)?;
+        }
         max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
         let hb_val = get_prop(options, "hop2Budget")?;
         if !hb_val.is_undefined() && !hb_val.is_null() {
+            has_explicit_hop2_budget = true;
             hop2_budget = parse_hop2_budget(&hb_val)?;
         }
         let ohw_val = get_prop(options, "oneHopWeighting")?;
@@ -164,8 +173,22 @@ fn build_rn_tsnet_inner(
             two_hop_scoring = sc.into();
         }
         use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
+        let sw2_val = get_prop(options, "stageW2")?;
+        has_explicit_stage_w2 = !sw2_val.is_undefined() && !sw2_val.is_null();
+        let shb_val = get_prop(options, "stageHop2Budgets")?;
+        has_explicit_stage_hop2_budgets = !shb_val.is_undefined() && !shb_val.is_null();
     }
     apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
+    if has_explicit_w2 && !has_explicit_stage_w2 {
+        for stage in &mut cfg.stages {
+            stage.w2 = None;
+        }
+    }
+    if has_explicit_hop2_budget && !has_explicit_stage_hop2_budgets {
+        for stage in &mut cfg.stages {
+            stage.hop2_budget = None;
+        }
+    }
     apply_stage_annealing_options(options, &mut cfg)?;
     let rn_cfg = RowNormalized12HopConfig::new()
         .with_w2(w2)
@@ -214,7 +237,8 @@ impl JsTsNetSolver {
         )
     }
 
-    /// Constructs the balanced `RN-tsNET` preset (`Hop2Budget.capped(0.30)`, stage-wise `w2` annealing).
+    /// Constructs the balanced `RN-tsNET` preset (`c12_cap_a075_b060_s075`, 4 stages
+    /// `(250, 250, 425, 75)`, `w2 = 0.50`, `Hop2Budget.capped(0.75)` tightening to `capped(0.60)`).
     #[wasm_bindgen(js_name = rnTsnetBalanced)]
     pub fn rn_tsnet_balanced(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
         let n = graph.inner().num_nodes();
@@ -223,12 +247,13 @@ impl JsTsNetSolver {
             options,
             "TsNetSolver.rnTsnetBalanced",
             TsNetConfig::rn_tsnet_balanced(n),
-            Hop2Budget::Capped { alpha: 0.30 },
+            Hop2Budget::Capped { alpha: 0.75 },
             false,
         )
     }
 
-    /// Constructs the `dRNG`-oriented `RN-tsNET` preset (`Hop2Budget.capped(0.25)`, stage-wise `w2` annealing).
+    /// Constructs the `dRNG`-oriented `RN-tsNET` preset (`c1_cap_a050`, 3 canonical stages
+    /// `(250, 250, 500)`, `w2 = 0.50`, `Hop2Budget.capped(0.50)`).
     #[wasm_bindgen(js_name = rnTsnetDrng)]
     pub fn rn_tsnet_drng(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
         let n = graph.inner().num_nodes();
@@ -237,7 +262,7 @@ impl JsTsNetSolver {
             options,
             "TsNetSolver.rnTsnetDrng",
             TsNetConfig::rn_tsnet_drng(n),
-            Hop2Budget::Capped { alpha: 0.25 },
+            Hop2Budget::Capped { alpha: 0.50 },
             false,
         )
     }

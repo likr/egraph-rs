@@ -134,7 +134,7 @@ def run_clustering_solvers_python_checks(eg: Any) -> list[dict[str, Any]]:
         l_k16, l_p16 = eg.l_tsnet_knn_params(16)
         for mk_preset in (
             bind_call(eg.TsNetSolver.rn_tsnet, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
-            bind_call(eg.TsNetSolver.rn_tsnet_balanced, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
+            bind_call(eg.TsNetSolver.rn_tsnet_balanced, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4, 4), seed=42, dtype=dtype_enum),
             bind_call(eg.TsNetSolver.rn_tsnet_drng, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
             bind_call(eg.TsNetSolver.graph_tsne, g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum),
             bind_call(eg.TsNetSolver.l_tsnet, g16, k=l_k16, uniform_perplexity=l_p16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4), seed=42, dtype=dtype_enum),
