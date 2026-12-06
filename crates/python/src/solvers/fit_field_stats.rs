@@ -9,6 +9,7 @@ use pyo3::types::PyDict;
 
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{StrictF64, StrictUsize};
+use crate::pluggable_policies::PyHop2Budget;
 
 /// Telemetry counters from the most recent interpolation-based FFT field evaluation.
 #[pyclass(
@@ -131,8 +132,8 @@ impl PyTsNetStage {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0), lambda_metric = StrictF64(0.0), coercive_1hop = StrictF64(0.0), spring_1hop = StrictF64(0.0), spring_deadzone = StrictF64(0.0), momentum = None, use_coarse_2hop = false),
-        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, lambda_metric=0.0, coercive_1hop=0.0, spring_1hop=0.0, spring_deadzone=0.0, momentum=None, use_coarse_2hop=False)"
+        signature = (iterations, *, exaggeration = StrictF64(1.0), lambda_kl = StrictF64(1.0), lambda_c = StrictF64(0.0), lambda_r = StrictF64(0.0), lambda_metric = StrictF64(0.0), coercive_1hop = StrictF64(0.0), spring_1hop = StrictF64(0.0), spring_deadzone = StrictF64(0.0), learning_rate = None, momentum = None, use_coarse_2hop = false, w2 = None, hop2_budget = None),
+        text_signature = "(iterations, *, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, lambda_metric=0.0, coercive_1hop=0.0, spring_1hop=0.0, spring_deadzone=0.0, learning_rate=None, momentum=None, use_coarse_2hop=False, w2=None, hop2_budget=None)"
     )]
     fn new(
         iterations: StrictUsize,
@@ -144,8 +145,11 @@ impl PyTsNetStage {
         coercive_1hop: StrictF64,
         spring_1hop: StrictF64,
         spring_deadzone: StrictF64,
+        learning_rate: Option<StrictF64>,
         momentum: Option<StrictF64>,
         use_coarse_2hop: bool,
+        w2: Option<StrictF64>,
+        hop2_budget: Option<PyHop2Budget>,
     ) -> PyResult<Self> {
         let inner = TsNetStage::new()
             .with_iterations(iterations.0)
@@ -157,8 +161,11 @@ impl PyTsNetStage {
             .with_coercive_1hop(coercive_1hop.0)
             .with_spring_1hop(spring_1hop.0)
             .with_spring_deadzone(spring_deadzone.0)
+            .with_learning_rate(learning_rate.map(|v| v.0))
             .with_momentum(momentum.map(|v| v.0))
-            .with_coarse_2hop(use_coarse_2hop);
+            .with_coarse_2hop(use_coarse_2hop)
+            .with_w2(w2.map(|v| v.0))
+            .with_hop2_budget(hop2_budget.map(|b| b.inner));
         inner.validate().map_err(core_error_to_py)?;
         Ok(Self { inner })
     }
@@ -209,6 +216,11 @@ impl PyTsNetStage {
     }
 
     #[getter]
+    fn learning_rate(&self) -> Option<f64> {
+        self.inner.learning_rate
+    }
+
+    #[getter]
     fn momentum(&self) -> Option<f64> {
         self.inner.momentum
     }
@@ -216,6 +228,16 @@ impl PyTsNetStage {
     #[getter]
     fn use_coarse_2hop(&self) -> bool {
         self.inner.use_coarse_2hop
+    }
+
+    #[getter]
+    fn w2(&self) -> Option<f64> {
+        self.inner.w2
+    }
+
+    #[getter]
+    fn hop2_budget(&self) -> Option<PyHop2Budget> {
+        self.inner.hop2_budget.map(|inner| PyHop2Budget { inner })
     }
 
     fn __repr__(&self) -> String {
@@ -356,9 +378,7 @@ pub(super) fn build_ibfft_config(
     let order = InterpolationOrder::from_order(interpolation_order).map_err(core_error_to_py)?;
     let cfg = IbFftConfig::default()
         .with_order(order)
-        .with_intervals(intervals)
-        .with_min_grid_dim(min_grid_dim)
-        .with_max_grid_dim(max_grid_dim);
+        .with_span_scaled_grid(intervals, min_grid_dim, max_grid_dim);
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }

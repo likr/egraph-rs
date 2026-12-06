@@ -7,8 +7,14 @@ import numpy.typing as npt
 
 from ._core_core import Graph, Layout2d, LayoutNd
 from ._core_linalg import CsrMatrix
+from ._core_policies import (
+    Hop2Budget as Hop2Budget,
+    OneHopWeightingMode as OneHopWeightingMode,
+    RerankSearchMode as RerankSearchMode,
+)
 from ._core_types import (
     TwoHopSamplingMode as TwoHopSamplingMode,
+    TwoHopScoringMode as TwoHopScoringMode,
     _CoordArrayLike,
     _IndexArrayLike,
     _MatrixArrayLike,
@@ -17,21 +23,29 @@ from ._core_types import (
 
 __all__ = [
     "DogVaradhanLandmarks",
+    "DogVaradhanParamEstimate",
+    "Hop2Budget",
     "KnnBuildResult",
     "KnnGraph",
     "KnnStats",
+    "OneHopWeightingMode",
+    "RerankSearchMode",
     "RhghLandmarkStats",
     "RhghLandmarks",
     "RhghLandmarksResult",
+    "RhghTopologyEstimate",
     "Sparse12HopPairs",
     "SparseProbabilities",
     "TwoHopSamplingMode",
+    "TwoHopScoringMode",
+    "apply_chebyshev_dog_reweighting",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
     "build_gumap_12hop_priority_csr",
     "build_hybrid_adaptive_knn",
     "build_pure_2hop_knn",
     "build_rerank_knn",
+    "build_row_normalized_12hop_probabilities",
     "compute_2hop_neighborhood_sizes",
     "compute_fuzzy_simplicial_set",
     "compute_horvitz_thompson_gamma",
@@ -40,9 +54,14 @@ __all__ = [
     "compute_nodewise_2hop_perplexities",
     "compute_regularized_dog_varadhan_landmarks",
     "compute_regularized_dog_varadhan_landmarks_from_matrix",
+    "default_hub_bridge_degree_cap",
+    "estimate_dog_varadhan_params",
+    "estimate_dog_varadhan_params_from_matrix",
+    "estimate_rhgh_topology_params",
     "extract_1hop_2hop_csr",
     "extract_sparse_1hop_2hop_pairs",
     "find_ab_params",
+    "graph_123hop_row_normalized_probabilities",
     "graph_12hop_row_normalized_probabilities",
     "graph_row_normalized_probabilities",
     "partial_bfs_knn",
@@ -92,11 +111,25 @@ class KnnBuildResult:
     def __repr__(self) -> str: ...
 
 @final
-class RhghLandmarkStats:
+class DogVaradhanParamEstimate:
     @property
-    def gamma(self) -> float: ...
+    def lambda_max(self) -> float: ...
     @property
-    def p_exp(self) -> float: ...
+    def t1(self) -> float: ...
+    @property
+    def t2(self) -> float: ...
+    @property
+    def alpha(self) -> float: ...
+    @property
+    def degree(self) -> int: ...
+    @property
+    def coarse_degree(self) -> int: ...
+    @property
+    def t_coarse(self) -> float: ...
+    def __repr__(self) -> str: ...
+
+@final
+class RhghTopologyEstimate:
     @property
     def deg_cv(self) -> float: ...
     @property
@@ -107,6 +140,18 @@ class RhghLandmarkStats:
     def exp2(self) -> float: ...
     @property
     def s_sw(self) -> float: ...
+    @property
+    def gamma(self) -> float: ...
+    @property
+    def p_exp(self) -> float: ...
+    def __repr__(self) -> str: ...
+
+@final
+class RhghLandmarkStats:
+    @property
+    def gamma(self) -> float: ...
+    @property
+    def p_exp(self) -> float: ...
     @property
     def n_landmarks(self) -> int: ...
     @property
@@ -153,9 +198,11 @@ class DogVaradhanLandmarks:
     @property
     def beta_eff(self) -> float: ...
     @property
-    def beta_auto(self) -> float: ...
+    def beta_recommended(self) -> float: ...
     @property
     def degree(self) -> int: ...
+    @property
+    def coarse_degree(self) -> int: ...
     @property
     def used_coarse_scaffold(self) -> bool: ...
     def alt_distances(
@@ -174,10 +221,6 @@ class RhghLandmarks:
     def gamma(self) -> float: ...
     @property
     def p_exp(self) -> float: ...
-    @property
-    def s_sw(self) -> float: ...
-    @property
-    def exp2(self) -> float: ...
     @property
     def all_converged(self) -> bool: ...
     @property
@@ -241,6 +284,18 @@ class SparseProbabilities:
     def __len__(self) -> int: ...
     def __repr__(self) -> str: ...
 
+def apply_chebyshev_dog_reweighting(
+    graph: Graph,
+    probs: SparseProbabilities,
+    *,
+    degree: int = 16,
+    num_probes: int = 16,
+    t_short: float = 0.4,
+    t_long: float = 3.5,
+    reweight_beta: float = 0.5,
+    seed: int = 42,
+) -> SparseProbabilities: ...
+
 def apply_relative_distance_floor(
     d1: _WeightArrayLike,
     d2: _WeightArrayLike,
@@ -282,8 +337,7 @@ def build_hybrid_adaptive_knn(
     k_factor: float = 3.0,
     k: int | None = None,
     margin_gap: float = 0.1,
-    coarse_dim: int = 10,
-    rerank_factor: int = 16,
+    search_mode: RerankSearchMode | None = None,
     max_row_k: int | None = None,
 ) -> KnnBuildResult: ...
 
@@ -295,9 +349,24 @@ def build_rerank_knn(
     coords: _CoordArrayLike | Layout2d | LayoutNd,
     k: int = 15,
     *,
-    coarse_dim: int = 10,
-    rerank_factor: int = 16,
+    search_mode: RerankSearchMode | None = None,
 ) -> KnnGraph: ...
+
+def build_row_normalized_12hop_probabilities(
+    graph: Graph,
+    *,
+    w2: float = 0.5,
+    max_2hop_per_node: int | None = 256,
+    sampling_mode: TwoHopSamplingMode | None = None,
+    max_bridge_degree: int | None = None,
+    degree_beta: float = 0.0,
+    deg_decay: float = 0.0,
+    hop2_budget: Hop2Budget | None = None,
+    one_hop_weighting: OneHopWeightingMode | None = None,
+    two_hop_scoring: TwoHopScoringMode | None = None,
+    use_2hop_path_scores: bool = False,
+    seed: int = 42,
+) -> SparseProbabilities: ...
 
 def compute_2hop_neighborhood_sizes(graph: Graph) -> npt.NDArray[np.uint32]: ...
 
@@ -344,26 +413,28 @@ def compute_nodewise_2hop_perplexities(
 def compute_regularized_dog_varadhan_landmarks(
     graph: Graph,
     *,
-    degree: int | None = None,
+    degree: int = 40,
+    coarse_degree: int = 75,
     num_landmarks: int = 64,
     seed: int = 42,
     degree_normalize: bool = True,
     p_exp: float = 0.5,
     eps_psd: float = 1e-4,
     t_coarse: float = 48.0,
-    t1: float | None = None,
-    t2: float | None = None,
-    alpha: float | None = None,
-    beta_floor: float | None = None,
+    t1: float = 1.0,
+    t2: float = 4.0,
+    alpha: float = 0.5,
+    beta_floor: float = 1e-4,
     eps_sim: float = 1e-12,
 ) -> DogVaradhanLandmarks: ...
 
 def compute_regularized_dog_varadhan_landmarks_from_matrix(
     graph: Graph,
     matrix: CsrMatrix,
+    lambda_max: float,
     *,
-    lambda_max: float | None = None,
-    degree: int | None = None,
+    degree: int = 40,
+    coarse_degree: int = 75,
     num_landmarks: int = 64,
     min_degree: int = 2,
     jl_dim: int = 64,
@@ -372,14 +443,33 @@ def compute_regularized_dog_varadhan_landmarks_from_matrix(
     p_exp: float = 0.5,
     eps_psd: float = 1e-4,
     t_coarse: float = 48.0,
-    t1: float | None = None,
-    t2: float | None = None,
-    alpha: float | None = None,
-    beta_floor: float | None = None,
+    t1: float = 1.0,
+    t2: float = 4.0,
+    alpha: float = 0.5,
+    beta_floor: float = 1e-4,
     eps_sim: float = 1e-12,
+) -> DogVaradhanLandmarks: ...
+
+def default_hub_bridge_degree_cap(num_nodes: int) -> int: ...
+
+def estimate_dog_varadhan_params(
+    graph: Graph,
+    *,
+    lambda_max: float = 2.0,
+    t_coarse: float = 48.0,
+) -> DogVaradhanParamEstimate: ...
+
+def estimate_dog_varadhan_params_from_matrix(
+    graph: Graph,
+    matrix: CsrMatrix,
+    *,
+    t_coarse: float = 48.0,
     lanczos_steps: int = 16,
     safety_factor: float = 1.05,
-) -> DogVaradhanLandmarks: ...
+    seed: int = 42,
+) -> DogVaradhanParamEstimate: ...
+
+def estimate_rhgh_topology_params(graph: Graph) -> RhghTopologyEstimate: ...
 
 def extract_1hop_2hop_csr(graph: Graph) -> tuple[Graph, Graph]: ...
 
@@ -398,6 +488,17 @@ def find_ab_params(
     *,
     ab_fit_num_samples: int = 300,
 ) -> tuple[float, float]: ...
+
+def graph_123hop_row_normalized_probabilities(
+    graph: Graph,
+    *,
+    w2: float = 0.5,
+    w3: float = 0.157,
+    max_2hop_per_node: int = 64,
+    max_3hop_per_node: int = 32,
+    max_bridge_degree: int | None = None,
+    seed: int = 42,
+) -> SparseProbabilities: ...
 
 def graph_12hop_row_normalized_probabilities(
     graph: Graph,

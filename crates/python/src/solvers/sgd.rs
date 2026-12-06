@@ -4,7 +4,7 @@
 
 use egraph::core::ManifoldKind;
 use egraph::layout::SparseBarrierStats;
-use egraph::neighborhood::DogVaradhanStats;
+use egraph::neighborhood::{DogVaradhanConfig, DogVaradhanStats};
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyGraph;
@@ -211,23 +211,24 @@ impl PySgdSolver {
     /// Construct a 3-tier Sparse Barrier `SgdSolver` with integrated Regularized Chebyshev DoG landmarks.
     #[staticmethod]
     #[pyo3(
-        signature = (graph, *, target = None, degree = None, num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(2), jl_dim = StrictUsize(64), max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = None, omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
-        text_signature = "(graph, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym=None, omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
+        signature = (graph, *, target = None, degree = StrictUsize(DogVaradhanConfig::default().degree), coarse_degree = StrictUsize(DogVaradhanConfig::default().coarse_degree), num_landmarks = StrictUsize(64), degree_normalize = true, p_exp = StrictF64(0.5), eps_psd = StrictF64(1e-4), t_coarse = StrictF64(48.0), t1 = StrictF64(DogVaradhanConfig::default().t1), t2 = StrictF64(DogVaradhanConfig::default().t2), alpha = StrictF64(DogVaradhanConfig::default().alpha), beta_floor = StrictF64(DogVaradhanConfig::default().beta_floor), min_degree = StrictUsize(2), jl_dim = StrictUsize(64), max_2hop_per_node = StrictUsize(32), hinge_repulsion = true, delta_rel = StrictF64(0.25), barrier_sym = None, omega_1 = StrictF64(1.0), omega_2 = StrictF64(1.0), gamma_non2 = StrictF64(1.0), ht_repulsion = true, min_ratio = StrictF64(0.5), eps_dist = StrictF64(1e-6), neg_per_node = None, num_pivots = StrictUsize(50), core_pivots = true, degree_weight_beta = StrictF64(0.0), iterations = StrictUsize(60), eps = StrictF64(0.01), schedule = None, step_scale = StrictF64(1.0), max_mu = None, seed = StrictU64(42), dtype = None),
+        text_signature = "(graph, *, target=None, degree=40, coarse_degree=75, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=1.0, t2=4.0, alpha=0.5, beta_floor=1e-4, min_degree=2, jl_dim=64, max_2hop_per_node=32, hinge_repulsion=True, delta_rel=0.25, barrier_sym=None, omega_1=1.0, omega_2=1.0, gamma_non2=1.0, ht_repulsion=True, min_ratio=0.5, eps_dist=1e-6, neg_per_node=None, num_pivots=50, core_pivots=True, degree_weight_beta=0.0, iterations=60, eps=0.01, schedule=None, step_scale=1.0, max_mu=None, seed=42, dtype=None)"
     )]
     fn sparse_barrier_dog(
         py: Python<'_>,
         graph: &PyGraph,
         target: Option<PyTargetKind>,
-        degree: Option<StrictUsize>,
+        degree: StrictUsize,
+        coarse_degree: StrictUsize,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
         p_exp: StrictF64,
         eps_psd: StrictF64,
         t_coarse: StrictF64,
-        t1: Option<StrictF64>,
-        t2: Option<StrictF64>,
-        alpha: Option<StrictF64>,
-        beta_floor: Option<StrictF64>,
+        t1: StrictF64,
+        t2: StrictF64,
+        alpha: StrictF64,
+        beta_floor: StrictF64,
         min_degree: StrictUsize,
         jl_dim: StrictUsize,
         max_2hop_per_node: StrictUsize,
@@ -254,7 +255,7 @@ impl PySgdSolver {
     ) -> PyResult<Self> {
         let s =
             sgd_sched_args! { target, iterations, eps, schedule, step_scale, max_mu, seed, dtype };
-        let d = sgd_dog_args! { degree, num_landmarks, degree_normalize, p_exp, eps_psd, t_coarse, t1, t2, alpha, beta_floor, min_degree, jl_dim };
+        let d = sgd_dog_args! { degree, coarse_degree, num_landmarks, degree_normalize, p_exp, eps_psd, t_coarse, t1, t2, alpha, beta_floor, min_degree, jl_dim };
         let b = sgd_barrier_args! { max_2hop_per_node, hinge_repulsion, delta_rel, barrier_sym, omega_1, omega_2, gamma_non2, ht_repulsion, min_ratio, eps_dist, neg_per_node, num_pivots, core_pivots, degree_weight_beta };
         build_sparse_barrier_dog(py, graph, d, b, s)
     }

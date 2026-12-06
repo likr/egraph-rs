@@ -64,6 +64,7 @@ __all__ = [
     "minimum_angle",
     "minimum_angle_summary",
     "neighborhood_preservation_1hop",
+    "neighborhood_preservation_1hop_macro",
     "neighborhood_preservation_2hop",
     "node_resolution",
     "prism_distortion",
@@ -72,7 +73,9 @@ __all__ = [
     "relative_neighborhood_preservation",
     "sampled_crossing_number",
     "sampled_crosslessness",
+    "sampled_degree_relative_neighborhood_preservation",
     "sampled_np1",
+    "sampled_np1_macro",
     "sampled_np2",
     "sampled_scale_normalized_stress",
     "sampled_scale_normalized_stress_detail",
@@ -232,6 +235,10 @@ def neighborhood_preservation_1hop(
     graph: Graph, layout: _AnyLayout
 ) -> float: ...
 
+def neighborhood_preservation_1hop_macro(
+    graph: Graph, layout: _AnyLayout
+) -> float: ...
+
 def neighborhood_preservation_2hop(
     graph: Graph, layout: _AnyLayout
 ) -> float: ...
@@ -270,7 +277,24 @@ def sampled_crosslessness(
     seed: int = 42,
 ) -> float: ...
 
+def sampled_degree_relative_neighborhood_preservation(
+    graph: Graph,
+    layout: _AnyLayout,
+    *,
+    num_samples: int = 4096,
+    seed: int = 42,
+    proximity_num_sectors: int = 16,
+) -> float: ...
+
 def sampled_np1(
+    graph: Graph,
+    layout: _AnyLayout,
+    *,
+    num_samples: int = 4096,
+    seed: int = 42,
+) -> float: ...
+
+def sampled_np1_macro(
     graph: Graph,
     layout: _AnyLayout,
     *,

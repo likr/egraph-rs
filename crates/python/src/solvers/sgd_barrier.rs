@@ -109,11 +109,12 @@ pub(super) fn build_sparse_barrier_dog(
         s.max_mu.map(|v| v.0),
     )?;
     let dog_cfg = DogVaradhanConfig::new()
-        .with_t1(d.t1.map(|v| v.0))
-        .with_t2(d.t2.map(|v| v.0))
-        .with_alpha(d.alpha.map(|v| v.0))
-        .with_beta_floor(d.beta_floor.map(|v| v.0))
-        .with_degree(d.degree.map(|v| v.0))
+        .with_t1(d.t1.0)
+        .with_t2(d.t2.0)
+        .with_alpha(d.alpha.0)
+        .with_beta_floor(d.beta_floor.0)
+        .with_degree(d.degree.0)
+        .with_coarse_degree(d.coarse_degree.0)
         .with_n_landmarks(d.num_landmarks.0)
         .with_min_degree(d.min_degree.0)
         .with_jl_dim(d.jl_dim.0)

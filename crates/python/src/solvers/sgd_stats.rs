@@ -180,6 +180,10 @@ impl PyDogVaradhanStats {
         self.inner.degree
     }
     #[getter]
+    fn coarse_degree(&self) -> usize {
+        self.inner.coarse_degree
+    }
+    #[getter]
     fn delta_psd(&self) -> f64 {
         self.inner.delta_psd
     }
@@ -196,8 +200,8 @@ impl PyDogVaradhanStats {
         self.inner.k_med
     }
     #[getter]
-    fn beta_auto(&self) -> f64 {
-        self.inner.beta_auto
+    fn beta_recommended(&self) -> f64 {
+        self.inner.beta_recommended
     }
     #[getter]
     fn beta_eff(&self) -> f64 {
@@ -222,11 +226,12 @@ impl PyDogVaradhanStats {
         d.set_item("t2", self.inner.t2)?;
         d.set_item("alpha", self.inner.alpha)?;
         d.set_item("degree", self.inner.degree)?;
+        d.set_item("coarse_degree", self.inner.coarse_degree)?;
         d.set_item("delta_psd", self.inner.delta_psd)?;
         d.set_item("h_min", self.inner.h_min)?;
         d.set_item("k_min", self.inner.k_min)?;
         d.set_item("k_med", self.inner.k_med)?;
-        d.set_item("beta_auto", self.inner.beta_auto)?;
+        d.set_item("beta_recommended", self.inner.beta_recommended)?;
         d.set_item("beta_eff", self.inner.beta_eff)?;
         d.set_item("n_landmarks", self.inner.n_landmarks)?;
         d.set_item("t_coarse", self.inner.t_coarse)?;
@@ -240,11 +245,12 @@ impl PyDogVaradhanStats {
             "t2",
             "alpha",
             "degree",
+            "coarse_degree",
             "delta_psd",
             "h_min",
             "k_min",
             "k_med",
-            "beta_auto",
+            "beta_recommended",
             "beta_eff",
             "n_landmarks",
             "t_coarse",
@@ -258,11 +264,12 @@ impl PyDogVaradhanStats {
             "t2" => self.inner.t2.into_py_any(py),
             "alpha" => self.inner.alpha.into_py_any(py),
             "degree" => self.inner.degree.into_py_any(py),
+            "coarse_degree" => self.inner.coarse_degree.into_py_any(py),
             "delta_psd" => self.inner.delta_psd.into_py_any(py),
             "h_min" => self.inner.h_min.into_py_any(py),
             "k_min" => self.inner.k_min.into_py_any(py),
             "k_med" => self.inner.k_med.into_py_any(py),
-            "beta_auto" => self.inner.beta_auto.into_py_any(py),
+            "beta_recommended" => self.inner.beta_recommended.into_py_any(py),
             "beta_eff" => self.inner.beta_eff.into_py_any(py),
             "n_landmarks" => self.inner.n_landmarks.into_py_any(py),
             "t_coarse" => self.inner.t_coarse.into_py_any(py),
@@ -277,11 +284,12 @@ impl PyDogVaradhanStats {
             "t1" | "t2"
                 | "alpha"
                 | "degree"
+                | "coarse_degree"
                 | "delta_psd"
                 | "h_min"
                 | "k_min"
                 | "k_med"
-                | "beta_auto"
+                | "beta_recommended"
                 | "beta_eff"
                 | "n_landmarks"
                 | "t_coarse"

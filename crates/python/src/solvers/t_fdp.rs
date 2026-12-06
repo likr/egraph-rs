@@ -4,7 +4,6 @@ use egraph::core::{Layout2d, Layout3d, LayoutNd};
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
 use egraph::layout::{RhoSchedule, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpSolver};
 use egraph::neighborhood::KnnGraph;
-use egraph::spatial::IbFftConfig;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
@@ -83,9 +82,9 @@ impl PyTFdpSolver {
             rho_end = StrictF64(RhoSchedule::default().end_weight),
             rho_power = StrictF64(RhoSchedule::default().power),
             interpolation_order = None,
-            intervals = StrictUsize(IbFftConfig::default().intervals),
-            min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim),
-            max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim),
+            intervals = StrictUsize(25),
+            min_grid_dim = StrictUsize(64),
+            max_grid_dim = StrictUsize(512),
             seed = StrictU64(TFdpConfig::default().seed),
             dtype = None
         ),
@@ -164,9 +163,9 @@ impl PyTFdpSolver {
             rho_end = StrictF64(RhoSchedule::default().end_weight),
             rho_power = StrictF64(RhoSchedule::default().power),
             interpolation_order = None,
-            intervals = StrictUsize(IbFftConfig::default().intervals),
-            min_grid_dim = StrictUsize(IbFftConfig::default().min_grid_dim),
-            max_grid_dim = StrictUsize(IbFftConfig::default().max_grid_dim),
+            intervals = StrictUsize(25),
+            min_grid_dim = StrictUsize(64),
+            max_grid_dim = StrictUsize(512),
             seed = StrictU64(TFdpConfig::default().seed),
             dtype = None
         ),

@@ -226,19 +226,16 @@ fn dijkstra_chebyshev_kernel_declutter_rta_and_stages() {
     .unwrap();
     assert_eq!(sgd.run_2d(&mut l4).unwrap(), SolverStatus::Completed);
 
-    // TsNetBackend::Auto2d + TsNetStage
-    let ts_auto = JsTsNetSolver::pure_2hop(
+    // Explicit TsNetBackend::FitFft + TsNetStage
+    let ts_fit = JsTsNetSolver::pure_2hop(
         &grid,
         &make_opts(&[
-            ("backend", enum_js(TsNetBackend::Auto2d as u32)),
-            ("learningRateDivisor", JsValue::from_f64(2.0)),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
+            ("learningRate", JsValue::from_f64(10.0)),
         ]),
     )
     .unwrap();
-    assert!(!matches!(
-        ts_auto.resolved_backend(),
-        TsNetBackend::Auto | TsNetBackend::Auto2d | TsNetBackend::Auto3d
-    ));
+    assert_eq!(ts_fit.resolved_backend(), TsNetBackend::FitFft);
     let stage = JsTsNetStage::new(
         &JsValue::from_f64(3.0),
         &make_opts(&[

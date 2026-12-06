@@ -74,7 +74,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(dtsText.includes("static rnTsnet(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static rnTsnetFast(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;"));
   assert(dtsText.includes("static graphTsne(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
-  assert(dtsText.includes("static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;"));
+  assert(dtsText.includes("static lTsnet(graph: Graph, options?: TsNetPartialBfsOptions | null): TsNetSolver;"));
   assert(dtsText.includes("export function perAxisRobustNormalizeLayout2d(layout: Layout2d, options?: RobustNormalizeOptions | null): void;"));
   assert(dtsText.includes("static sparseBarrierDog(graph: Graph, options?: SparseBarrierDogOptions | null): SgdSolver;"));
   assert(dtsText.includes("static fromGraphDog(graph: Graph, options?: GuMapDogOptions | null): GuMapSolver;"));
@@ -87,7 +87,7 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   assert(!dtsText.includes("n_epochs_or_options"));
   assert(!dtsText.includes("max_2hop_or_options"));
   assert(!dtsText.includes("w2_or_options"));
-  assert(dtsText.includes("export interface TsNetRowNormalizedOptions extends TsNetOptions {"));
+  assert(dtsText.includes("export interface TsNetRowNormalizedOptions extends TsNetRnOptions {"));
   assert(dtsText.includes("export interface SgdScheduleOptions {"));
   assert(dtsText.includes("export interface GuMapLandmarksOptions extends GuMapOptions {"));
   assert(dtsText.includes("wAnchor2?: number | null;"));
@@ -304,7 +304,10 @@ export async function runClusteringAndSolversSmoke({ eg }) {
 
   // lTsnet V1 preserves 2-stage schedule [250, 250] with exaggeration, accepts 2-element
   // stageIterations + lambdaRStage2, and fails fast on 3-stage overrides.
+  const [kGrid, perpGrid] = eg.lTsnetKnnParams(16);
   const lTsnetExagg = TsNetSolver.lTsnet(grid, {
+    k: kGrid,
+    uniformPerplexity: perpGrid,
     backend: eg.TsNetBackend.Exact,
     exaggeration: 2.0,
     stageIterations: [4, 4],
@@ -331,12 +334,12 @@ export async function runClusteringAndSolversSmoke({ eg }) {
   lExaggRunLayout.free();
 
   assertJsError(
-    () => TsNetSolver.lTsnet(grid, { stageIterations: [4, 4, 4] }),
+    () => TsNetSolver.lTsnet(grid, { k: kGrid, uniformPerplexity: perpGrid, stageIterations: [4, 4, 4] }),
     "lTsnet 3-element stageIterations rejected",
     "InvalidInput",
   );
   assertJsError(
-    () => TsNetSolver.lTsnet(grid, { lambdaCStage3: 0.0 }),
+    () => TsNetSolver.lTsnet(grid, { k: kGrid, uniformPerplexity: perpGrid, lambdaCStage3: 0.0 }),
     "lTsnet lambdaCStage3 rejected",
     "InvalidInput",
   );

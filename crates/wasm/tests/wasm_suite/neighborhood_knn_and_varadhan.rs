@@ -198,7 +198,7 @@ fn neighborhood_2hop_hybrid_knn_probabilities_fuzzy_and_varadhan() {
     assert!(lm1.alpha() >= 0.0);
     assert!(lm1.delta_psd() >= 0.0);
     assert!(lm1.beta_eff() >= 1e-4 && lm1.beta_eff() <= 0.5);
-    assert!(lm1.beta_auto() >= 1e-4 && lm1.beta_auto() <= 0.5);
+    assert!(lm1.beta_recommended() >= 0.0);
 
     let alt = lm1.alt_distances(&[0, 8], &[8, 0]).expect("alt distances");
     assert_eq!(alt.len(), 2);

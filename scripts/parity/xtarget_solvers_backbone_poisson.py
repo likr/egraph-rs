@@ -30,9 +30,10 @@ def run_cross_target_solvers_backbone_poisson_parity(
 
     g16_edges = make_grid_edges(4, 4)
     g16 = eg.Graph.from_edges(16, g16_edges, directed=False, sanitize=True)
-    diff_coords_py, _, _ = eg.compute_diffusion_embedding(g16, dim=3, p=0.5, seed=42)
-    rerank_py = eg.build_rerank_knn(diff_coords_py, k=4, coarse_dim=2, rerank_factor=2)
+    diff_coords_py, _ = eg.compute_diffusion_embedding(g16, dim=3, t=1.0, seed=42)
+    rerank_py = eg.build_rerank_knn(diff_coords_py, k=4, search_mode=eg.RerankSearchMode.kdtree(2, 2))
 
+    lr16 = eg.tsnet_linear_lr(16, divisor=3.0)
     init16_f32 = np.array(make_asymmetric_coords(16, scale=0.8), dtype=np.float32)
     l_ts_py = eg.Layout2d.from_coords(init16_f32)
     ts_partial_py = eg.TsNetSolver.from_graph_partial_bfs(
@@ -40,6 +41,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
         k=8,
         uniform_perplexity=6.0,
         backend=eg.TsNetBackend.FitFft,
+        learning_rate=lr16,
         stage_iterations=(2, 2, 2),
         intervals=1,
         interpolation_order=eg.InterpolationOrder.Bilinear,
@@ -57,6 +59,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
     ts_fit64_py = eg.TsNetSolver.pure_2hop(
         g16,
         backend=eg.TsNetBackend.FitFft,
+        learning_rate=lr16,
         stage_iterations=(2, 2, 2),
         intervals=1,
         min_grid_dim=16,
@@ -72,6 +75,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
     ts_fit32_py = eg.TsNetSolver.pure_2hop(
         g16,
         backend=eg.TsNetBackend.FitFft,
+        learning_rate=lr16,
         stage_iterations=(2, 2, 2),
         intervals=1,
         min_grid_dim=16,
@@ -91,6 +95,7 @@ def run_cross_target_solvers_backbone_poisson_parity(
         degree_beta=0.35,
         mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed,
         backend=eg.TsNetBackend.FitFft,
+        learning_rate=lr16,
         stage_iterations=(2, 2, 2),
         intervals=1,
         interpolation_order=eg.InterpolationOrder.Bilinear,
@@ -269,8 +274,10 @@ const g16 = mod.Graph.fromEdgeList(16, new Uint32Array(spec.g16_edges));
 const init16 = new Float32Array(spec.init16);
 const lTs = mod.Layout2d.fromCoords(init16);
 const lTsProg = mod.Layout2d.fromCoords(init16);
+const lr16 = mod.tsnetLinearLr(16, 3.0);
 const tsOpts = {
   backend: mod.TsNetBackend.FitFft,
+  learningRate: lr16,
   stageIterations: [2, 2, 2],
   intervals: 1,
   interpolationOrder: mod.InterpolationOrder.Bilinear,
@@ -300,7 +307,7 @@ const lTsEkSq = mod.Layout2d.fromCoords(init16);
 tsEkSq.run(lTsEkSq);
 const tsEkSqStats = tsEkSq.lastFftStats();
 const tsFitDef = mod.TsNetSolver.pure2Hop(g16, {
-  backend: mod.TsNetBackend.FitFft, stageIterations: [2, 2, 2], intervals: 1, minGridDim: 16, maxGridDim: 64, seed: 42,
+  backend: mod.TsNetBackend.FitFft, learningRate: lr16, stageIterations: [2, 2, 2], intervals: 1, minGridDim: 16, maxGridDim: 64, seed: 42,
 });
 const lTsFitDef = mod.Layout2d.fromCoords(init16);
 tsFitDef.run(lTsFitDef);

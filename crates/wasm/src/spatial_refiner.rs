@@ -10,10 +10,11 @@ use crate::csr_graph::JsGraph;
 use crate::enums::SolverStatus;
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop_with_default, opt_u128_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_seed_prop_with_default,
     opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
+use crate::pluggable_policies::{JsTwoHopRefinerStrategy, parse_two_hop_refiner_strategy};
 use crate::solver_runner::{run_layout_in_place, run_steps_layout_in_place, step_layout_in_place};
 
 /// Per-round diagnostics emitted by `SpatialIntruderRefiner`.
@@ -137,10 +138,12 @@ impl JsSpatialRefinerStats {
         self.inner.scale_ratio
     }
 
-    /// Returns `true` when the hub-safe 2-hop fallback path was used.
-    #[wasm_bindgen(getter, js_name = usedHubFallback)]
-    pub fn used_hub_fallback(&self) -> bool {
-        self.inner.used_hub_fallback
+    /// Returns the explicit 2-hop expansion strategy executed during refinement.
+    #[wasm_bindgen(getter, js_name = twoHopStrategy)]
+    pub fn two_hop_strategy(&self) -> JsTwoHopRefinerStrategy {
+        JsTwoHopRefinerStrategy {
+            inner: self.inner.two_hop_strategy,
+        }
     }
 
     /// Returns `true` when Tier 3 FPs used one-sided hinge repulsion.
@@ -192,13 +195,10 @@ impl JsSpatialIntruderRefiner {
             cfg.min_sep_ratio = opt_f64_prop(options, "minSepRatio", cfg.min_sep_ratio)?;
             cfg.w_sep = opt_f64_prop(options, "wSep", cfg.w_sep)?;
             cfg.max_weight_ratio = opt_f64_prop(options, "maxWeightRatio", cfg.max_weight_ratio)?;
-            cfg.exact_2hop_floor_work =
-                opt_u128_prop(options, "exact2hopFloorWork", cfg.exact_2hop_floor_work)?;
-            cfg.exact_2hop_linear_factor = opt_u128_prop(
-                options,
-                "exact2hopLinearFactor",
-                cfg.exact_2hop_linear_factor,
-            )?;
+            let strat_val = get_prop(options, "twoHopStrategy")?;
+            if !strat_val.is_undefined() && !strat_val.is_null() {
+                cfg.two_hop_strategy = parse_two_hop_refiner_strategy(&strat_val)?;
+            }
             cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
         }
         cfg.validate().map_err(core_err_to_js)?;
@@ -288,4 +288,17 @@ impl JsSpatialIntruderRefiner {
         let cap = parse_non_negative_usize(k_cap, "kCap")?;
         self.inner.set_k_cap(cap).map_err(core_err_to_js)
     }
+}
+
+/// Pure application-side helper returning the default non-hub bridge degree threshold for `numNodes`.
+#[wasm_bindgen(js_name = defaultNonHubDegreeThreshold)]
+pub fn js_default_non_hub_degree_threshold(num_nodes: f64) -> Result<usize, JsValue> {
+    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+    Ok(egraph::layout::default_non_hub_degree_threshold(n))
+}
+
+/// Pure application-side helper estimating 2-hop wedge expansion work for `graph`.
+#[wasm_bindgen(js_name = estimateTwoHopWork)]
+pub fn js_estimate_two_hop_work(graph: &JsGraph) -> f64 {
+    egraph::layout::estimate_two_hop_work(graph.inner()) as f64
 }

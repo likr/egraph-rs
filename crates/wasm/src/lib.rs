@@ -72,6 +72,7 @@ pub mod overlap_pfs_sfc;
 pub mod overlap_prism;
 pub mod overlap_tree_forbid;
 mod pivot_dist_parse;
+pub mod pluggable_policies;
 pub mod rhgh_landmarks;
 pub mod screened_poisson;
 pub mod screened_poisson_refiner;

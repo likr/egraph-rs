@@ -157,14 +157,17 @@ export interface MetricReportRecord {
     torusCrossingNumber?: number;
     crossingEdgesTorus?: TorusCrossingRecord[];
     neighborhoodPreservation1Hop?: number;
+    neighborhoodPreservation1HopMacro?: number;
     neighborhoodPreservation2Hop?: number;
     sampledNp1?: number;
+    sampledNp1Macro?: number;
     sampledNp2?: number;
     gabrielGraphProperty?: number;
     nodeResolution?: number;
     relativeNeighborhoodPreservation?: number;
     gabrielGraphPreservation?: number;
     degreeRelativeNeighborhoodPreservation?: number;
+    sampledDegreeRelativeNeighborhoodPreservation?: number;
     degreeGabrielGraphPreservation?: number;
     degreeConstrainedRelativeNeighborhoodPreservation?: number;
     degreeConstrainedGabrielGraphPreservation?: number;

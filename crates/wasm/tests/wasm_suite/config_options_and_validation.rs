@@ -218,14 +218,23 @@ fn constraints_twin_declutter_and_refiner_options() {
     let graph = make_grid(3, 3);
     let ref_opts = make_opts(&[
         ("maxWeightRatio", JsValue::from_f64(100.0)),
-        ("exact2hopFloorWork", JsValue::from_f64(1024.0)),
-        ("exact2hopLinearFactor", JsValue::from_f64(64.0)),
+        (
+            "twoHopStrategy",
+            make_opts(&[
+                ("kind", JsValue::from_str("exactNonHubCsr")),
+                ("nonHubDegreeThreshold", JsValue::from_f64(32.0)),
+            ])
+            .into(),
+        ),
     ]);
     assert!(JsSpatialIntruderRefiner::new(&graph, &ref_opts).is_ok());
     assert!(
         JsSpatialIntruderRefiner::new(
             &graph,
-            &make_opts(&[("exact2hopFloorWork", JsValue::from_f64(-1.0))])
+            &make_opts(&[(
+                "twoHopStrategy",
+                make_opts(&[("kind", JsValue::from_str("invalid"))]).into(),
+            )])
         )
         .is_err()
     );

@@ -37,7 +37,7 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     init260_f32 = np.array(make_asymmetric_coords(260, scale=0.6), dtype=np.float32)
 
     ts_auto_small = eg.TsNetSolver.pure_2hop(
-        g16, backend=eg.TsNetBackend.Auto, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
+        g16, backend=eg.TsNetBackend.Exact, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32
     )
     assert ts_auto_small.resolved_backend == eg.TsNetBackend.Exact
     l_auto_sm = eg.Layout2d.from_coords(init16_f32)
@@ -45,8 +45,8 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     assert ts_auto_small.total_fft_2d_calls == 0
 
     ts_auto_big = eg.TsNetSolver.pure_2hop(
-        g260, backend=eg.TsNetBackend.Auto, stage_iterations=(1, 1, 1),
-        learning_rate_divisor=3.0, seed=42, dtype=eg.Dtype.Float32,
+        g260, backend=eg.TsNetBackend.LinearFft, stage_iterations=(1, 1, 1),
+        learning_rate=eg.tsnet_linear_lr(260, divisor=3.0), seed=42, dtype=eg.Dtype.Float32,
     )
     assert ts_auto_big.resolved_backend == eg.TsNetBackend.LinearFft
     l_auto_bg = eg.Layout2d.from_coords(init260_f32)
@@ -64,7 +64,7 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
         eg.TsNetStage(2, exaggeration=1.0, lambda_kl=1.0, lambda_c=0.0, lambda_r=0.0, momentum=0.8),
     ]
     l_st_py = eg.Layout2d.from_coords(init16_f32)
-    ts_st_py = eg.TsNetSolver.from_probabilities_with_stages(probs_csr, stages_py, backend=eg.TsNetBackend.Exact, learning_rate_divisor=3.0, seed=42, dtype=eg.Dtype.Float32)
+    ts_st_py = eg.TsNetSolver.from_probabilities_with_stages(probs_csr, stages_py, backend=eg.TsNetBackend.Exact, learning_rate=eg.tsnet_linear_lr(16, divisor=3.0), seed=42, dtype=eg.Dtype.Float32)
     ts_st_py.run(l_st_py)
 
     pairs_rw = eg.extract_sparse_1hop_2hop_pairs(g16, max_2hop_per_node=8, mode=eg.TwoHopSamplingMode.TwoStepRandomWalk, max_bridge_degree=3, seed=42)
@@ -128,21 +128,26 @@ def run_cross_target_rn_tsnet_declutter_dijkstra_parity(
     l_rn_ovr = eg.Layout2d.from_coords(init16_f32); sv_rn_ovr.run(l_rn_ovr)
     sv_rn_unc = eg.TsNetSolver.rn_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), max_2hop_per_node=None, seed=42, dtype=eg.Dtype.Float32)
     l_rn_unc = eg.Layout2d.from_coords(init16_f32); sv_rn_unc.run(l_rn_unc)
+    l_k16, l_p16 = eg.l_tsnet_knn_params(16)
+    sv_rn_bal = eg.TsNetSolver.rn_tsnet_balanced(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=eg.Dtype.Float32)
+    l_rn_bal = eg.Layout2d.from_coords(init16_f32); sv_rn_bal.run(l_rn_bal)
+    sv_rn_drng = eg.TsNetSolver.rn_tsnet_drng(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=eg.Dtype.Float32)
+    l_rn_drng = eg.Layout2d.from_coords(init16_f32); sv_rn_drng.run(l_rn_drng)
     sv_gts_p = eg.TsNetSolver.graph_tsne(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4, 4), seed=42, dtype=eg.Dtype.Float32)
     l_gts_p = eg.Layout2d.from_coords(init16_f32); sv_gts_p.run(l_gts_p)
-    sv_lts_p = eg.TsNetSolver.l_tsnet(g16, backend=eg.TsNetBackend.Exact, seed=42, dtype=eg.Dtype.Float32)
+    sv_lts_p = eg.TsNetSolver.l_tsnet(g16, k=l_k16, uniform_perplexity=l_p16, backend=eg.TsNetBackend.Exact, seed=42, dtype=eg.Dtype.Float32)
     assert sv_lts_p.total_iterations == 500
     l_lts_p = eg.Layout2d.from_coords(init16_f32); sv_lts_p.run_steps(l_lts_p, 4)
     lts_lr_py = float(sv_lts_p.current_effective_lr)
     sv_lts_p.run_steps(l_lts_p, 256)
     assert sv_lts_p.stage_index == 1
-    sv_lts_s2 = eg.TsNetSolver.l_tsnet(g16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4), lambda_r_stage2=0.4, seed=42, dtype=eg.Dtype.Float32)
+    sv_lts_s2 = eg.TsNetSolver.l_tsnet(g16, k=l_k16, uniform_perplexity=l_p16, backend=eg.TsNetBackend.Exact, stage_iterations=(4, 4), lambda_r_stage2=0.4, seed=42, dtype=eg.Dtype.Float32)
     l_lts_s2 = eg.Layout2d.from_coords(init16_f32); sv_lts_s2.run(l_lts_s2)
-    sv_lts_ex = eg.TsNetSolver.l_tsnet(g16, backend=eg.TsNetBackend.Exact, exaggeration=2.0, seed=42, dtype=eg.Dtype.Float32)
+    sv_lts_ex = eg.TsNetSolver.l_tsnet(g16, k=l_k16, uniform_perplexity=l_p16, backend=eg.TsNetBackend.Exact, exaggeration=2.0, seed=42, dtype=eg.Dtype.Float32)
     assert sv_lts_ex.total_iterations == 500
     l_lts_ex = eg.Layout2d.from_coords(init16_f32); sv_lts_ex.run(l_lts_ex)
     assert sv_lts_ex.stage_index == 1
-    assert_non_panic_error("py/l_tsnet/bad_si3", lambda: eg.TsNetSolver.l_tsnet(g16, stage_iterations=(4, 4, 4)))
+    assert_non_panic_error("py/l_tsnet/bad_si3", lambda: eg.TsNetSolver.l_tsnet(g16, k=l_k16, uniform_perplexity=l_p16, stage_iterations=(4, 4, 4)))
 
     # 1c. Preset parity on >256 2-hop neighbors (star+ring 301), rn_tsnet_fast, stage_two_hop_caps, and max_step_norm=None override
     hub300_edges = [(0, v) for v in range(1, 301)] + [(v, (v % 300) + 1) for v in range(1, 301)]
@@ -279,13 +284,13 @@ const g260 = mod.Graph.fromEdgeList(260, new Uint32Array(spec.g260_edges));
 const init16 = new Float32Array(spec.init16);
 const init260 = new Float32Array(spec.init260);
 
-const tsSm = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.Auto2d, stageIterations: [2, 2, 2], seed: 42 });
+const tsSm = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [2, 2, 2], seed: 42 });
 assert.equal(tsSm.resolvedBackend, mod.TsNetBackend.Exact);
 const lSm = mod.Layout2d.fromCoords(init16);
 tsSm.run(lSm);
 assert.equal(tsSm.totalFft2dCalls, 0);
 
-const tsBg = mod.TsNetSolver.pure2Hop(g260, { backend: mod.TsNetBackend.Auto2d, stageIterations: [1, 1, 1], learningRateDivisor: 3.0, seed: 42 });
+const tsBg = mod.TsNetSolver.pure2Hop(g260, { backend: mod.TsNetBackend.LinearFft, stageIterations: [1, 1, 1], learningRate: mod.tsnetLinearLr(260, 3.0), seed: 42 });
 assert.equal(tsBg.resolvedBackend, mod.TsNetBackend.LinearFft);
 const lBg = mod.Layout2d.fromCoords(init260);
 tsBg.run(lBg);
@@ -297,7 +302,7 @@ const stages = [
   new mod.TsNetStage(2, { exaggeration: 4.0, lambdaKl: 1.0, lambdaC: 0.1, lambdaR: 0.0, momentum: 0.5 }),
   new mod.TsNetStage(2, { exaggeration: 1.0, lambdaKl: 1.0, lambdaC: 0.0, lambdaR: 0.0, momentum: 0.8 }),
 ];
-const tsSt = mod.TsNetSolver.fromProbabilitiesWithStages(probsCsr, stages, { backend: mod.TsNetBackend.Exact, learningRateDivisor: 3.0, seed: 42 });
+const tsSt = mod.TsNetSolver.fromProbabilitiesWithStages(probsCsr, stages, { backend: mod.TsNetBackend.Exact, learningRate: mod.tsnetLinearLr(16, 3.0), seed: 42 });
 const lSt = mod.Layout2d.fromCoords(init16);
 tsSt.run(lSt);
 
@@ -360,21 +365,28 @@ const svRnOvr = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, 
 const lRnOvr = mod.Layout2d.fromCoords(init16); svRnOvr.run(lRnOvr);
 const svRnUnc = mod.TsNetSolver.rnTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], max2hopPerNode: null, seed: 42 });
 const lRnUnc = mod.Layout2d.fromCoords(init16); svRnUnc.run(lRnUnc);
+const svRnBal = mod.TsNetSolver.rnTsnetBalanced(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], seed: 42 });
+const lRnBal = mod.Layout2d.fromCoords(init16); svRnBal.run(lRnBal);
+const svRnDrng = mod.TsNetSolver.rnTsnetDrng(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], seed: 42 });
+const lRnDrng = mod.Layout2d.fromCoords(init16); svRnDrng.run(lRnDrng);
 const svGtsP = mod.TsNetSolver.graphTsne(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4, 4], seed: 42 });
 const lGtsP = mod.Layout2d.fromCoords(init16); svGtsP.run(lGtsP);
-const svLtsP = mod.TsNetSolver.lTsnet(g16, { backend: mod.TsNetBackend.Exact, seed: 42 });
+const lParams16 = mod.lTsnetKnnParams(16);
+const lK16 = lParams16[0];
+const lP16 = lParams16[1];
+const svLtsP = mod.TsNetSolver.lTsnet(g16, { k: lK16, uniformPerplexity: lP16, backend: mod.TsNetBackend.Exact, seed: 42 });
 assert.equal(svLtsP.totalIterations, 500);
 const lLtsP = mod.Layout2d.fromCoords(init16); svLtsP.runSteps(lLtsP, 4);
 const ltsLr = svLtsP.currentEffectiveLr;
 svLtsP.runSteps(lLtsP, 256);
 assert.equal(svLtsP.stageIndex, 1);
-const svLtsS2 = mod.TsNetSolver.lTsnet(g16, { backend: mod.TsNetBackend.Exact, stageIterations: [4, 4], lambdaRStage2: 0.4, seed: 42 });
+const svLtsS2 = mod.TsNetSolver.lTsnet(g16, { k: lK16, uniformPerplexity: lP16, backend: mod.TsNetBackend.Exact, stageIterations: [4, 4], lambdaRStage2: 0.4, seed: 42 });
 const lLtsS2 = mod.Layout2d.fromCoords(init16); svLtsS2.run(lLtsS2);
-const svLtsEx = mod.TsNetSolver.lTsnet(g16, { backend: mod.TsNetBackend.Exact, exaggeration: 2.0, seed: 42 });
+const svLtsEx = mod.TsNetSolver.lTsnet(g16, { k: lK16, uniformPerplexity: lP16, backend: mod.TsNetBackend.Exact, exaggeration: 2.0, seed: 42 });
 assert.equal(svLtsEx.totalIterations, 500);
 const lLtsEx = mod.Layout2d.fromCoords(init16); svLtsEx.run(lLtsEx);
 assert.equal(svLtsEx.stageIndex, 1);
-assertNonPanicError('wasm/l_tsnet/bad_si3', () => mod.TsNetSolver.lTsnet(g16, { stageIterations: [4, 4, 4] }));
+assertNonPanicError('wasm/l_tsnet/bad_si3', () => mod.TsNetSolver.lTsnet(g16, { k: lK16, uniformPerplexity: lP16, stageIterations: [4, 4, 4] }));
 
 const gHub300 = mod.Graph.fromEdgeList(301, new Uint32Array(spec.hub300_edges));
 const init301 = new Float32Array(spec.init301);
@@ -483,7 +495,8 @@ const out = {
   presets: {
     lr0, lr1, ltsLr,
     rnCoords: Array.from(lRnP.coordsView()), rnOvrCoords: Array.from(lRnOvr.coordsView()),
-    rnUncCoords: Array.from(lRnUnc.coordsView()), gtsCoords: Array.from(lGtsP.coordsView()),
+    rnUncCoords: Array.from(lRnUnc.coordsView()), rnBalCoords: Array.from(lRnBal.coordsView()),
+    rnDrngCoords: Array.from(lRnDrng.coordsView()), gtsCoords: Array.from(lGtsP.coordsView()),
     ltsCoords: Array.from(lLtsP.coordsView()), ltsS2Coords: Array.from(lLtsS2.coordsView()),
     ltsExCoords: Array.from(lLtsEx.coordsView()),
     hubDefCoords: Array.from(lHubDef.coordsView()),
@@ -511,7 +524,7 @@ gDeg2.free?.(); dws.free?.(); g6W.free?.(); tr5.free?.(); dag5.free?.();
 lTdFn.free?.(); lTdS.free?.(); lTdR.free?.(); tdS.free?.(); tdR.free?.();
 lRnRw.free?.(); tsRnRw.free?.(); lGmLr.free?.(); lGmDog.free?.(); lGmNew.free?.(); gmNew.free?.(); lSgdNew.free?.(); sgdNew.free?.(); pairsRw.free?.(); lSt.free?.(); tsSt.free?.();
 probsCsr.free?.(); probsRw.free?.(); lBg.free?.(); tsBg.free?.(); lSm.free?.(); tsSm.free?.();
-lRnP.free?.(); svRnP.free?.(); lRnOvr.free?.(); svRnOvr.free?.(); lRnUnc.free?.(); svRnUnc.free?.(); lGtsP.free?.(); svGtsP.free?.(); lLtsP.free?.(); svLtsP.free?.(); lLtsS2.free?.(); svLtsS2.free?.(); lLtsEx.free?.(); svLtsEx.free?.();
+lRnP.free?.(); svRnP.free?.(); lRnOvr.free?.(); svRnOvr.free?.(); lRnUnc.free?.(); svRnUnc.free?.(); lRnBal.free?.(); svRnBal.free?.(); lRnDrng.free?.(); svRnDrng.free?.(); lGtsP.free?.(); svGtsP.free?.(); lLtsP.free?.(); svLtsP.free?.(); lLtsS2.free?.(); svLtsS2.free?.(); lLtsEx.free?.(); svLtsEx.free?.();
 lHubDef.free?.(); svHubDef.free?.(); lHub256.free?.(); svHub256.free?.(); lHub32.free?.(); svHub32.free?.(); lHubFast.free?.(); svHubFast.free?.(); gHub300.free?.();
 lRnNocap.free?.(); svRnNocap.free?.(); lRnCap.free?.(); svRnCap.free?.(); lGtNocap.free?.(); svGtNocap.free?.(); lGtCap.free?.(); svGtCap.free?.(); gStar200.free?.();
 g260.free?.(); g16.free?.();
@@ -536,7 +549,8 @@ console.log(JSON.stringify(out));
     max_f64_diff = max(max_f64_diff, check_array_close("tsnet/presets/lr", [lr0_py, lr1_py, lts_lr_py], [pr_ws["lr0"], pr_ws["lr1"], pr_ws["ltsLr"]], 1e-12))
     for pname, py_lay, ws_k in (
         ("rn_tsnet", l_rn_p, "rnCoords"), ("rn_tsnet_ovr", l_rn_ovr, "rnOvrCoords"),
-        ("rn_tsnet_unc", l_rn_unc, "rnUncCoords"), ("graph_tsne", l_gts_p, "gtsCoords"),
+        ("rn_tsnet_unc", l_rn_unc, "rnUncCoords"), ("rn_tsnet_balanced", l_rn_bal, "rnBalCoords"),
+        ("rn_tsnet_drng", l_rn_drng, "rnDrngCoords"), ("graph_tsne", l_gts_p, "gtsCoords"),
         ("l_tsnet", l_lts_p, "ltsCoords"), ("l_tsnet_s2", l_lts_s2, "ltsS2Coords"),
         ("l_tsnet_ex", l_lts_ex, "ltsExCoords"),
         ("rn_tsnet_hub300_def", l_hub_def_py, "hubDefCoords"),

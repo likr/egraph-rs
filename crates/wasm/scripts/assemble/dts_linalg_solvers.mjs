@@ -177,7 +177,7 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function buildRerankKnn\([^;]+\): KnnGraph;/,
-    "export function buildRerankKnn(coords: Float64Array | number[], numNodes: number, dim: number, k: number, options?: { coarseDim?: number | null; rerankFactor?: number | null } | null): KnnGraph;",
+    "export function buildRerankKnn(coords: Float64Array | number[], numNodes: number, dim: number, k: number, options?: { searchMode?: RerankSearchMode | { kind: string; coarseDim?: number; rerankFactor?: number } | null } | null): KnnGraph;",
   ],
   [
     /export function buildGumap12hopPriorityCsr\([^;]+\): KnnGraph;/,
@@ -186,6 +186,14 @@ export const linalgNeighborhoodDtsReplacements = [
   [
     /export function applyRelativeDistanceFloor\([^;]+\): number;/,
     "export function applyRelativeDistanceFloor(d1: Float64Array, d2: Float64Array, d3: Float64Array, options?: { epsDist?: number | null; minRatio?: number | null } | null): number;",
+  ],
+  [
+    /export function estimateDogVaradhanParams\([^;]+\): DogVaradhanParamEstimate;/,
+    "export function estimateDogVaradhanParams(graph: Graph, options?: { lambdaMax?: number | null; tCoarse?: number | null } | null): DogVaradhanParamEstimate;",
+  ],
+  [
+    /export function estimateDogVaradhanParamsFromMatrix\([^;]+\): DogVaradhanParamEstimate;/,
+    "export function estimateDogVaradhanParamsFromMatrix(graph: Graph, matrix: CsrMatrix, options?: { tCoarse?: number | null; lanczosSteps?: number | null; safetyFactor?: number | null; seed?: number | bigint | null } | null): DogVaradhanParamEstimate;",
   ],
   [
     /export function computeRegularizedDogVaradhanLandmarks\([^;]+\): DogVaradhanLandmarks;/,
@@ -415,6 +423,14 @@ export const clusteringSolversDtsReplacements = [
     "$1static rnTsnetFast(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
   ],
   [
+    /(export class TsNetSolver \{[\s\S]*?)static rnTsnetBalanced\([^;]+\): TsNetSolver;/,
+    "$1static rnTsnetBalanced(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)static rnTsnetDrng\([^;]+\): TsNetSolver;/,
+    "$1static rnTsnetDrng(graph: Graph, options?: TsNetRnOptions | null): TsNetSolver;",
+  ],
+  [
     /(export class TsNetSolver \{[\s\S]*?)toStageSparseProbabilities\([^;]+\): SparseProbabilities;/,
     "$1toStageSparseProbabilities(stageIdx: number): SparseProbabilities;",
   ],
@@ -424,7 +440,7 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static lTsnet\([^;]+\): TsNetSolver;/,
-    "$1static lTsnet(graph: Graph, options?: TsNetOptions | null): TsNetSolver;",
+    "$1static lTsnet(graph: Graph, options?: TsNetPartialBfsOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetStage \{[\s\S]*?)constructor\([^;]+\);/,

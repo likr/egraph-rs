@@ -220,12 +220,12 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         self.assertEqual(sig_hybrid.parameters["k_factor"].default, 3.0)
         self.assertIsNone(sig_hybrid.parameters["k"].default)
         self.assertEqual(sig_hybrid.parameters["margin_gap"].default, 0.1)
-        self.assertEqual(sig_hybrid.parameters["coarse_dim"].default, 10)
-        self.assertEqual(sig_hybrid.parameters["rerank_factor"].default, 16)
+        self.assertIsNone(sig_hybrid.parameters["search_mode"].default)
         self.assertIsNone(sig_hybrid.parameters["max_row_k"].default)
 
         sig_dog = inspect.signature(eg.compute_regularized_dog_varadhan_landmarks)
-        self.assertIsNone(sig_dog.parameters["degree"].default)
+        self.assertEqual(sig_dog.parameters["degree"].default, 40)
+        self.assertEqual(sig_dog.parameters["coarse_degree"].default, 75)
         self.assertEqual(sig_dog.parameters["num_landmarks"].default, 64)
         self.assertEqual(sig_dog.parameters["t_coarse"].default, 48.0)
 
@@ -275,8 +275,21 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         self.assertEqual(jl_dyn.shape, (n_star, 8))
         self.assertTrue(np.all(np.isfinite(jl_dyn)))
 
+        est_mat = eg.estimate_dog_varadhan_params_from_matrix(
+            g_star, l_comb, t_coarse=0.0, seed=42
+        )
         lm_mat = eg.compute_regularized_dog_varadhan_landmarks_from_matrix(
-            g_star, l_comb, num_landmarks=8, t_coarse=0.0, seed=42
+            g_star,
+            l_comb,
+            est_mat.lambda_max,
+            degree=est_mat.degree,
+            coarse_degree=est_mat.coarse_degree,
+            t1=est_mat.t1,
+            t2=est_mat.t2,
+            alpha=est_mat.alpha,
+            num_landmarks=8,
+            t_coarse=0.0,
+            seed=42,
         )
         self.assertFalse(lm_mat.used_coarse_scaffold)
         self.assertIsNone(lm_mat.coarse_table())
@@ -302,7 +315,7 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         v_z = np.array([1.0, -2.0, 3.0, -4.0])
         np.testing.assert_array_equal(eg.chebyshev_heat_spmv_matrix(l_zero, v_z, 1.0), v_z)
         lm_z = eg.compute_regularized_dog_varadhan_landmarks_from_matrix(
-            g_zero, l_zero, t_coarse=0.0
+            g_zero, l_zero, 2.0, t_coarse=0.0
         )
         self.assertTrue(np.all(np.isfinite(lm_z.table())))
 

@@ -82,6 +82,7 @@ export interface KorenSpectralGeneratorOptions {
 
 export interface DogVaradhanOptions {
   degree?: number | null;
+  coarseDegree?: number | null;
   numLandmarks?: number | null;
   minDegree?: number | null;
   jlDim?: number | null;

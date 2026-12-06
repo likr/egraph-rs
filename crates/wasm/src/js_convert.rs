@@ -191,6 +191,7 @@ pub(crate) fn parse_seed_u64(val: &JsValue) -> Result<u64, JsValue> {
     parse_seed_u64_with_default(val, SpectrumEstimateConfig::default().seed)
 }
 
+#[allow(dead_code)]
 pub(crate) fn parse_non_negative_u128(val: &JsValue, name: &str) -> Result<u128, JsValue> {
     if let Some(value) = val.as_f64() {
         if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > MAX_SAFE_INTEGER_F64

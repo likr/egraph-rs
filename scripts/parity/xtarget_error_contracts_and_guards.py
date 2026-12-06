@@ -36,18 +36,15 @@ def run_cross_target_error_contracts_parity(
 
     # 1. Option 1 illegal (target, backend) fail-fast checks in Python -> UnsupportedOperationError
     illegal_pairs: list[tuple[str, Any]] = [
-        ("tsnet/2d/auto3d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Layout2d, backend=eg.TsNetBackend.Auto3d)),
-        ("tsnet/3d/auto2d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.Auto2d)),
         ("tsnet/3d/fit_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.FitFft)),
         ("tsnet/3d/linear_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.LinearFft)),
         ("tfdp/3d/ib_fft", lambda: eg.TFdpSolver(g8, target=eg.TargetKind.Layout3d, backend=eg.FieldRepulsionBackend.IbFft)),
-        ("tsnet/nd/auto2d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.Auto2d)),
-        ("tsnet/nd/auto3d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.Auto3d)),
         ("tsnet/nd/bh", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.BarnesHut)),
         ("tsnet/nd/fit_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.FitFft)),
         ("tsnet/nd/linear_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.LinearFft)),
-        ("tsnet/mani/auto2d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.Auto2d)),
-        ("tsnet/mani/auto3d", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.Auto3d)),
+        ("tsnet/mani/bh", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.BarnesHut)),
+        ("tsnet/mani/fit_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.FitFft)),
+        ("tsnet/mani/linear_fft", lambda: eg.TsNetSolver.pure_2hop(g8, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.LinearFft)),
         ("fr/nd/bh", lambda: eg.FruchtermanReingoldSolver(g8, target=eg.TargetKind.LayoutNd, backend=eg.FrBackend.BarnesHut)),
         ("fr/nd/grid", lambda: eg.FruchtermanReingoldSolver(g8, target=eg.TargetKind.LayoutNd, backend=eg.FrBackend.Grid)),
         ("fa2/nd/bh", lambda: eg.ForceAtlas2Solver(g8, target=eg.TargetKind.LayoutNd, backend=eg.ForceBackend.BarnesHut)),
@@ -165,11 +162,11 @@ def run_cross_target_error_contracts_parity(
     ts_seed_py = l2_ts.coords(copy=True).ravel()
 
     l2_ts_auto2d = eg.Layout2d.init(16, seed=17, dtype=eg.Dtype.Float32)
-    eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout2d, backend=eg.TsNetBackend.Auto2d, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l2_ts_auto2d)
+    eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout2d, backend=eg.TsNetBackend.LinearFft, learning_rate=eg.tsnet_linear_lr(16, divisor=3.0), stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l2_ts_auto2d)
     ts_auto2d_py = l2_ts_auto2d.coords(copy=True).ravel()
 
     l3_ts_auto3d = eg.Layout3d.init(16, seed=17, dtype=eg.Dtype.Float32)
-    eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.Auto3d, stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l3_ts_auto3d)
+    eg.TsNetSolver.pure_2hop(g16, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.BarnesHut, learning_rate=eg.tsnet_linear_lr(16, divisor=3.0), stage_iterations=(2, 2, 2), seed=42, dtype=eg.Dtype.Float32).run(l3_ts_auto3d)
     ts_auto3d_py = l3_ts_auto3d.coords(copy=True).ravel()
 
     # 5. SelLayoutSolver nested t_fdp_config / fr_config fail-fast & backend differentiation in Python
@@ -209,18 +206,15 @@ const expectCode = (label, expectedCode, fn) => {
 
 // Option 1 illegal (target, backend) -> UnsupportedOperation
 const illegalWasm = [
-  ['tsnet/2d/auto3d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Layout2d, backend: mod.TsNetBackend.Auto3d })],
-  ['tsnet/3d/auto2d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.Auto2d })],
   ['tsnet/3d/fitFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.FitFft })],
   ['tsnet/3d/linearFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.LinearFft })],
   ['tfdp/3d/ibFft', () => new mod.TFdpSolver(g8, { target: mod.TargetKind.Layout3d, backend: mod.FieldRepulsionBackend.IbFft })],
-  ['tsnet/nd/auto2d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.Auto2d })],
-  ['tsnet/nd/auto3d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.Auto3d })],
   ['tsnet/nd/bh', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.BarnesHut })],
   ['tsnet/nd/fitFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.FitFft })],
   ['tsnet/nd/linearFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.LayoutNd, backend: mod.TsNetBackend.LinearFft })],
-  ['tsnet/mani/auto2d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.Auto2d })],
-  ['tsnet/mani/auto3d', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.Auto3d })],
+  ['tsnet/mani/bh', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.BarnesHut })],
+  ['tsnet/mani/fitFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.FitFft })],
+  ['tsnet/mani/linearFft', () => mod.TsNetSolver.pure2Hop(g8, { target: mod.TargetKind.Manifold2d, backend: mod.TsNetBackend.LinearFft })],
   ['fr/nd/bh', () => new mod.FruchtermanReingoldSolver(g8, { target: mod.TargetKind.LayoutNd, backend: mod.FrBackend.BarnesHut })],
   ['fr/nd/grid', () => new mod.FruchtermanReingoldSolver(g8, { target: mod.TargetKind.LayoutNd, backend: mod.FrBackend.Grid })],
   ['fa2/nd/bh', () => new mod.ForceAtlas2Solver(g8, { target: mod.TargetKind.LayoutNd, backend: mod.ForceBackend.BarnesHut })],
@@ -304,10 +298,10 @@ const svTs = mod.TsNetSolver.pure2Hop(g16, { backend: mod.TsNetBackend.Exact, st
 svTs.run(l2Ts);
 
 const l2Auto2d = mod.Layout2d.init(16, { seed: 17n });
-const svAuto2d = mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout2d, backend: mod.TsNetBackend.Auto2d, stageIterations: [2, 2, 2], seed: 42 });
+const svAuto2d = mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout2d, backend: mod.TsNetBackend.LinearFft, learningRate: mod.tsnetLinearLr(16, 3.0), stageIterations: [2, 2, 2], seed: 42 });
 svAuto2d.run(l2Auto2d);
 const l3Auto3d = mod.Layout3d.init(16, { seed: 17n });
-const svAuto3d = mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.Auto3d, stageIterations: [2, 2, 2], seed: 42 });
+const svAuto3d = mod.TsNetSolver.pure2Hop(g16, { target: mod.TargetKind.Layout3d, backend: mod.TsNetBackend.BarnesHut, learningRate: mod.tsnetLinearLr(16, 3.0), stageIterations: [2, 2, 2], seed: 42 });
 svAuto3d.run(l3Auto3d);
 
 // SelLayoutSolver nested tFdpConfig / frConfig fail-fast & backend differentiation

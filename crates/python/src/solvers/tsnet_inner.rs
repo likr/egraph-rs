@@ -160,12 +160,30 @@ impl TsNetInner {
     pub(super) fn adaptive_gains(&self) -> bool {
         tsnet_dispatch_ref!(self, s => s.config().adaptive_gains())
     }
-    pub(super) fn entropy_kernel(&self) -> Option<PyEntropyKernel> {
-        let ek: Option<EntropyKernel> = tsnet_dispatch_ref!(self, s => s.config().entropy_kernel());
-        ek.map(PyEntropyKernel::from_core)
+    pub(super) fn entropy_kernel(&self) -> PyEntropyKernel {
+        let ek: EntropyKernel = tsnet_dispatch_ref!(self, s => s.config().entropy_kernel());
+        PyEntropyKernel::from_core(ek)
     }
-    pub(super) fn kernel_cache_tolerance(&self) -> f64 {
-        tsnet_dispatch_ref!(self, s => s.config().kernel_cache_tolerance())
+    pub(super) fn kernel_cache_tolerance(&self) -> Option<f64> {
+        match self {
+            Self::L2F64(s) => match s.backend() {
+                TsNetBackend2d::FitFft(f) => Some(f.kernel_cache_tolerance()),
+                TsNetBackend2d::LinearFft(f) => Some(f.kernel_cache_tolerance()),
+                _ => None,
+            },
+            Self::L2F32(s) => match s.backend() {
+                TsNetBackend2d::FitFft(f) => Some(f.kernel_cache_tolerance()),
+                TsNetBackend2d::LinearFft(f) => Some(f.kernel_cache_tolerance()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    pub(super) fn continuous_exag_cosine(&self) -> bool {
+        tsnet_dispatch_ref!(self, s => s.config().continuous_exag_cosine())
+    }
+    pub(super) fn stage3_decay_tether_to_zero(&self) -> bool {
+        tsnet_dispatch_ref!(self, s => s.config().stage3_decay_tether_to_zero())
     }
     pub(super) fn coarse_max_2hop_per_node(&self) -> Option<usize> {
         tsnet_dispatch_ref!(self, s => s.config().coarse_max_2hop_per_node())
@@ -183,20 +201,12 @@ impl TsNetInner {
         tsnet_dispatch_ref!(self, s => s.to_stage_sparse_probabilities(stage_idx))
     }
     pub(super) fn resolved_backend(&self) -> PyTsNetBackend {
-        let n = self.num_nodes();
         match self {
             Self::L2F64(s) => match s.backend() {
                 TsNetBackend2d::Exact(_) => PyTsNetBackend::Exact,
                 TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
                 TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
                 TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
-                TsNetBackend2d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::LinearFft
-                    }
-                }
                 _ => PyTsNetBackend::Exact,
             },
             Self::L2F32(s) => match s.backend() {
@@ -204,37 +214,16 @@ impl TsNetInner {
                 TsNetBackend2d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
                 TsNetBackend2d::FitFft(_) => PyTsNetBackend::FitFft,
                 TsNetBackend2d::LinearFft(_) => PyTsNetBackend::LinearFft,
-                TsNetBackend2d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::LinearFft
-                    }
-                }
                 _ => PyTsNetBackend::Exact,
             },
             Self::L3F64(s) => match s.backend() {
                 TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
                 TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend3d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::BarnesHut
-                    }
-                }
                 _ => PyTsNetBackend::Exact,
             },
             Self::L3F32(s) => match s.backend() {
                 TsNetBackend3d::Exact(_) => PyTsNetBackend::Exact,
                 TsNetBackend3d::BarnesHut(_) => PyTsNetBackend::BarnesHut,
-                TsNetBackend3d::Auto(a) => {
-                    if n <= a.exact_threshold() {
-                        PyTsNetBackend::Exact
-                    } else {
-                        PyTsNetBackend::BarnesHut
-                    }
-                }
                 _ => PyTsNetBackend::Exact,
             },
             Self::NdF64(_) | Self::NdF32(_) | Self::M2F64(_) | Self::M2F32(_) => {

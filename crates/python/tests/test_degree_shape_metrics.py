@@ -268,7 +268,7 @@ class TestDegreeShapeMetrics(unittest.TestCase):
             eg.degree_constrained_gabriel_graph_preservation(g, l2, proximity_num_sectors=8),
         )
         d_full = rep.to_dict(include_none=True)
-        self.assertEqual(len(d_full), 59)
+        self.assertEqual(len(d_full), 62)
         for key in (
             "degree_relative_neighborhood_preservation",
             "degree_gabriel_graph_preservation",

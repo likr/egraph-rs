@@ -1,6 +1,6 @@
 //! k-NN graph extraction, adaptive perplexity, and distance-floor bindings.
 
-use egraph::neighborhood::{self as nb, HybridKnnConfig, PerplexityConfig};
+use egraph::neighborhood::{self as nb, HybridKnnConfig, PerplexityConfig, RerankSearchMode};
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
@@ -12,6 +12,7 @@ use crate::errors::dimension_mismatch_err;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_coords_any, extract_u32_1d,
 };
+use crate::pluggable_policies::PyRerankSearchMode;
 
 /// Extract disjoint, sorted, self-loop-free unweighted 1-hop and pure 2-hop ``Graph`` instances.
 ///
@@ -153,14 +154,21 @@ fn compute_median_2hop_perplexity(
         .map_err(core_error_to_py)
 }
 
-/// Build a hybrid 1+2-hop + 2-stage spectral rerank `KnnGraph` and summary `stats`.
+/// Pure application-side helper returning the default hub-bridge degree cap for `num_nodes`.
+#[pyfunction]
+#[pyo3(signature = (num_nodes), text_signature = "(num_nodes)")]
+fn default_hub_bridge_degree_cap(num_nodes: StrictUsize) -> usize {
+    nb::default_hub_bridge_degree_cap(num_nodes.0)
+}
+
+/// Build a hybrid 1+2-hop + spectral rerank `KnnGraph` and summary `stats`.
 ///
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, coords, perplexities, *, k_factor = StrictF64(3.0), k = None, margin_gap = StrictF64(0.1), coarse_dim = StrictUsize(10), rerank_factor = StrictUsize(16), max_row_k = None),
-    text_signature = "(graph, coords, perplexities, *, k_factor=3.0, k=None, margin_gap=0.1, coarse_dim=10, rerank_factor=16, max_row_k=None)"
+    signature = (graph, coords, perplexities, *, k_factor = StrictF64(3.0), k = None, margin_gap = StrictF64(0.1), search_mode = None, max_row_k = None),
+    text_signature = "(graph, coords, perplexities, *, k_factor=3.0, k=None, margin_gap=0.1, search_mode=None, max_row_k=None)"
 )]
 fn build_hybrid_adaptive_knn(
     py: Python<'_>,
@@ -170,8 +178,7 @@ fn build_hybrid_adaptive_knn(
     k_factor: StrictF64,
     k: Option<StrictUsize>,
     margin_gap: StrictF64,
-    coarse_dim: StrictUsize,
-    rerank_factor: StrictUsize,
+    search_mode: Option<PyRerankSearchMode>,
     max_row_k: Option<StrictUsize>,
 ) -> PyResult<PyKnnBuildResult> {
     let g = graph.inner();
@@ -187,8 +194,7 @@ fn build_hybrid_adaptive_knn(
         .with_k_factor(k_factor.0)
         .with_k_override(k.map(|v| v.0))
         .with_margin_gap(margin_gap.0)
-        .with_coarse_dim(coarse_dim.0)
-        .with_rerank_factor(rerank_factor.0)
+        .with_search_mode(search_mode.map_or_else(RerankSearchMode::default, |m| m.inner))
         .with_max_row_k(max_row_k.map(|v| v.0));
     let (knn, stats) = py
         .detach(|| nb::build_hybrid_adaptive_knn(&*g, &coords_flat, dim, &perps_vec, &cfg))
@@ -215,22 +221,22 @@ fn partial_bfs_knn(
     Ok(PyKnnGraph::from_inner(knn))
 }
 
-/// Construct a 2-stage coarse `StaticKdTree` + full-dimensional Euclidean reranked `KnnGraph`.
+/// Construct a Euclidean `KnnGraph` using an explicit `RerankSearchMode` (`Exact` or `KdTree`).
 #[pyfunction]
 #[pyo3(
-    signature = (coords, k = StrictUsize(15), *, coarse_dim = StrictUsize(10), rerank_factor = StrictUsize(16)),
-    text_signature = "(coords, k=15, *, coarse_dim=10, rerank_factor=16)"
+    signature = (coords, k = StrictUsize(15), *, search_mode = None),
+    text_signature = "(coords, k=15, *, search_mode=None)"
 )]
 fn build_rerank_knn(
     py: Python<'_>,
     coords: &Bound<'_, PyAny>,
     k: StrictUsize,
-    coarse_dim: StrictUsize,
-    rerank_factor: StrictUsize,
+    search_mode: Option<PyRerankSearchMode>,
 ) -> PyResult<PyKnnGraph> {
     let (flat, n_nodes, dim) = extract_coords_any(coords, "coords")?;
+    let mode = search_mode.map_or_else(RerankSearchMode::default, |m| m.inner);
     let knn = py
-        .detach(|| nb::build_rerank_knn(&flat, n_nodes, dim, k.0, coarse_dim.0, rerank_factor.0))
+        .detach(|| nb::build_rerank_knn(&flat, n_nodes, dim, k.0, mode))
         .map_err(core_error_to_py)?;
     Ok(PyKnnGraph::from_inner(knn))
 }
@@ -318,6 +324,7 @@ fn apply_relative_distance_floor<'py>(
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(extract_1hop_2hop_csr, m)?)?;
+    m.add_function(wrap_pyfunction!(default_hub_bridge_degree_cap, m)?)?;
     m.add_function(wrap_pyfunction!(extract_sparse_1hop_2hop_pairs, m)?)?;
     m.add_function(wrap_pyfunction!(build_pure_2hop_knn, m)?)?;
     m.add_function(wrap_pyfunction!(build_capped_12hop_knn, m)?)?;

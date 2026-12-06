@@ -63,7 +63,15 @@ impl JsTsNetStage {
             let s_1h = opt_f64_prop(iterations_or_options, "spring1hop", 0.0)?;
             let s_dz = opt_f64_prop(iterations_or_options, "springDeadzone", 0.0)?;
             let mom = opt_override_f64_prop(iterations_or_options, "momentum", None)?;
+            let lr = opt_override_f64_prop(iterations_or_options, "learningRate", None)?;
             let use_coarse = opt_bool_prop(iterations_or_options, "useCoarse2hop", false)?;
+            let w2 = opt_override_f64_prop(iterations_or_options, "w2", None)?;
+            let hb_val = crate::js_options::get_prop(iterations_or_options, "hop2Budget")?;
+            let hb = if hb_val.is_undefined() || hb_val.is_null() {
+                None
+            } else {
+                Some(crate::pluggable_policies::parse_hop2_budget(&hb_val)?)
+            };
             TsNetStage::new()
                 .with_iterations(iters)
                 .with_exaggeration(exagg)
@@ -74,8 +82,11 @@ impl JsTsNetStage {
                 .with_coercive_1hop(c_1h)
                 .with_spring_1hop(s_1h)
                 .with_spring_deadzone(s_dz)
+                .with_learning_rate(lr)
                 .with_momentum(mom)
                 .with_coarse_2hop(use_coarse)
+                .with_w2(w2)
+                .with_hop2_budget(hb)
         } else {
             let iters_f = iterations_or_options.as_f64().ok_or_else(|| {
                 invalid_input_err(
@@ -94,8 +105,16 @@ impl JsTsNetStage {
                     .with_coercive_1hop(opt_f64_prop(options, "coercive1hop", 0.0)?)
                     .with_spring_1hop(opt_f64_prop(options, "spring1hop", 0.0)?)
                     .with_spring_deadzone(opt_f64_prop(options, "springDeadzone", 0.0)?)
+                    .with_learning_rate(opt_override_f64_prop(options, "learningRate", None)?)
                     .with_momentum(opt_override_f64_prop(options, "momentum", None)?)
-                    .with_coarse_2hop(opt_bool_prop(options, "useCoarse2hop", false)?);
+                    .with_coarse_2hop(opt_bool_prop(options, "useCoarse2hop", false)?)
+                    .with_w2(opt_override_f64_prop(options, "w2", None)?);
+                let hb_val = crate::js_options::get_prop(options, "hop2Budget")?;
+                if !hb_val.is_undefined() && !hb_val.is_null() {
+                    st = st.with_hop2_budget(Some(crate::pluggable_policies::parse_hop2_budget(
+                        &hb_val,
+                    )?));
+                }
             }
             st
         };
@@ -148,6 +167,11 @@ impl JsTsNetStage {
         self.inner.spring_deadzone
     }
 
+    #[wasm_bindgen(getter, js_name = learningRate)]
+    pub fn learning_rate(&self) -> Option<f64> {
+        self.inner.learning_rate
+    }
+
     #[wasm_bindgen(getter)]
     pub fn momentum(&self) -> Option<f64> {
         self.inner.momentum
@@ -156,6 +180,18 @@ impl JsTsNetStage {
     #[wasm_bindgen(getter, js_name = useCoarse2hop)]
     pub fn use_coarse_2hop(&self) -> bool {
         self.inner.use_coarse_2hop
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn w2(&self) -> Option<f64> {
+        self.inner.w2
+    }
+
+    #[wasm_bindgen(getter, js_name = hop2Budget)]
+    pub fn hop2_budget(&self) -> Option<crate::pluggable_policies::JsHop2Budget> {
+        self.inner
+            .hop2_budget
+            .map(|inner| crate::pluggable_policies::JsHop2Budget { inner })
     }
 }
 
@@ -242,28 +278,61 @@ impl JsTsNetSolver {
         let mut w2 = 0.5_f64;
         let mut max_2hop = Some(256_usize);
         let mut degree_beta = 0.0_f64;
+        let mut deg_decay = 0.0_f64;
         let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
         let mut max_bridge_degree = None;
-        if check_options_arg(options, "TsNetSolver.fromGraphRowNormalizedWithOptions")? {
+        let mut hop2_budget = egraph::neighborhood::Hop2Budget::Uncapped;
+        let mut one_hop_weighting = egraph::neighborhood::OneHopWeightingMode::Uniform;
+        let mut two_hop_scoring = egraph::neighborhood::TwoHopScoringMode::LegacyUnnorm;
+        let mut use_2hop_path_scores = false;
+        let ctx = "TsNetSolver.fromGraphRowNormalizedWithOptions";
+        if check_options_arg(options, ctx)? {
             w2 = opt_f64_prop(options, "w2", w2)?;
             max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
             degree_beta = opt_f64_prop(options, "degreeBeta", degree_beta)?;
+            deg_decay = opt_f64_prop(options, "degDecay", deg_decay)?;
             mode = parse_sampling_mode_from_options(options, mode)?;
             max_bridge_degree = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
+            let hb_val = crate::js_options::get_prop(options, "hop2Budget")?;
+            if !hb_val.is_undefined() && !hb_val.is_null() {
+                hop2_budget = crate::pluggable_policies::parse_hop2_budget(&hb_val)?;
+            }
+            let ohw_val = crate::js_options::get_prop(options, "oneHopWeighting")?;
+            if !ohw_val.is_undefined() && !ohw_val.is_null() {
+                one_hop_weighting =
+                    crate::pluggable_policies::parse_one_hop_weighting_mode(&ohw_val)?;
+            }
+            if let Some(sc) = crate::js_options::opt_enum_prop::<crate::enums::TwoHopScoringMode>(
+                options,
+                "twoHopScoring",
+                ctx,
+            )? {
+                two_hop_scoring = sc.into();
+            }
+            use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
         }
-        let (mut cfg, _, backend) =
-            parse_tsnet_options(options, "TsNetSolver.fromGraphRowNormalizedWithOptions")?;
-        crate::tsnet_presets::apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
-        let inner = Self::build_row_normalized(
-            graph,
-            w2,
-            max_2hop,
-            degree_beta,
-            mode,
-            max_bridge_degree,
-            cfg,
-            backend,
+        let (mut cfg, _, backend) = crate::tsnet_options::parse_tsnet_options_with_base(
+            options,
+            ctx,
+            egraph::layout::TsNetConfig::pure_2hop(),
+            true,
         )?;
+        crate::tsnet_presets::apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
+        crate::tsnet_options::apply_stage_annealing_options(options, &mut cfg)?;
+        let rn_cfg = egraph::neighborhood::RowNormalized12HopConfig::new()
+            .with_w2(w2)
+            .with_max_2hop_per_node(max_2hop)
+            .with_coarse_max_2hop_per_node(cfg.coarse_max_2hop_per_node)
+            .with_sampling_mode(mode)
+            .with_max_bridge_degree(max_bridge_degree)
+            .with_degree_beta(degree_beta)
+            .with_deg_decay(deg_decay)
+            .with_hop2_budget(hop2_budget)
+            .with_onehop_weighting(one_hop_weighting)
+            .with_twohop_scoring(two_hop_scoring)
+            .with_use_2hop_path_scores(use_2hop_path_scores)
+            .with_seed(cfg.seed);
+        let inner = Self::build_row_normalized_config(graph, &rn_cfg, cfg, backend)?;
         Ok(Self::from_parts(inner, Some(mode)))
     }
 

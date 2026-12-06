@@ -227,9 +227,9 @@ export async function runSpatialTreesDatasetsAndNdSmoke({ eg }) {
   rtaInf.free();
   dup.free();
 
-  const tsAuto = TsNetSolver.pure2Hop(g16, { backend: eg.TsNetBackend.Auto, learningRateDivisor: 2 });
-  assert.equal(typeof tsAuto.resolvedBackend, "number");
-  tsAuto.free();
+  const tsFit = TsNetSolver.pure2Hop(g16, { backend: eg.TsNetBackend.FitFft, learningRate: 10 });
+  assert.equal(tsFit.resolvedBackend, eg.TsNetBackend.FitFft);
+  tsFit.free();
   const stage = new TsNetStage(2, { exaggeration: 2, lambdaKl: 1, lambdaC: 0.1, lambdaR: 0 });
   assert.equal(stage.iterations, 2);
   stage.free();

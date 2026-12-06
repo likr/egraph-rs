@@ -154,13 +154,10 @@ impl From<egraph::linalg::SuggestedGeometry> for SuggestedGeometry {
 wasm_enum! {
     /// Repulsion backend selector for `TsNetSolver`.
     pub enum TsNetBackend {
-        Auto = 0,
-        Auto2d = 1,
-        Auto3d = 2,
-        Exact = 3,
-        BarnesHut = 4,
-        FitFft = 5,
-        LinearFft = 6,
+        Exact = 0,
+        BarnesHut = 1,
+        FitFft = 2,
+        LinearFft = 3,
     }
 }
 
@@ -467,6 +464,36 @@ wasm_enum! {
         DegreeGabrielGraphPreservation = 49 => DegreeGabrielGraphPreservation,
         DegreeConstrainedRelativeNeighborhoodPreservation = 50 => DegreeConstrainedRelativeNeighborhoodPreservation,
         DegreeConstrainedGabrielGraphPreservation = 51 => DegreeConstrainedGabrielGraphPreservation,
+        NeighborhoodPreservation1HopMacro = 52 => NeighborhoodPreservation1HopMacro,
+        SampledNp1Macro = 53 => SampledNp1Macro,
+        SampledDegreeRelativeNeighborhoodPreservation = 54 => SampledDegreeRelativeNeighborhoodPreservation,
+    }
+}
+
+wasm_enum! {
+    /// Two-hop affinity scoring strategy for row-normalized 1+2-hop affinities.
+    pub enum TwoHopScoringMode => egraph::neighborhood::TwoHopScoringMode {
+        LegacyUnnorm = 0 => LegacyUnnorm,
+        AdamicAdar = 1 => AdamicAdar,
+        Jaccard = 2 => Jaccard,
+    }
+}
+
+wasm_enum! {
+    /// Spatial clearance index selector for `TwinDeclutterer`.
+    pub enum ClearanceIndexKind => egraph::layout::ClearanceIndexKind {
+        KdTree = 0 => KdTree,
+        SortedX = 1 => SortedX,
+    }
+}
+
+impl From<egraph::layout::ClearanceIndexKind> for ClearanceIndexKind {
+    fn from(value: egraph::layout::ClearanceIndexKind) -> Self {
+        match value {
+            egraph::layout::ClearanceIndexKind::KdTree => Self::KdTree,
+            egraph::layout::ClearanceIndexKind::SortedX => Self::SortedX,
+            _ => Self::KdTree,
+        }
     }
 }
 

@@ -111,7 +111,7 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
     assert_eq!(s_knn.num_nodes(), 16);
     assert_eq!(s_probs.total_iterations(), Some(6));
 
-    // Optional learningRate auto-scaling & Stage 3 LR cap (2 * N for N < 100) + fromGraphRowNormalized
+    // Explicit learningRate default (200.0, no hidden auto-scaling/cap) + fromGraphRowNormalized
     let rn_opts = make_opts(&[
         ("w2", JsValue::from_f64(0.5)),
         ("max2hopPerNode", JsValue::from_f64(8.0)),
@@ -142,7 +142,21 @@ fn tsnet_pure_2hop_and_row_normalized_backends() {
         rn_step.step_2d(&mut lrn_step).unwrap();
     }
     assert_layouts_bit_exact(&lrn_run, &lrn_step);
-    assert!(rn_run.current_stage_lr() <= 32.0);
+    assert!((rn_run.current_stage_lr() - 200.0).abs() < 1e-12);
+
+    // Explicit learningRate override is respected verbatim
+    let rn_explicit_lr = JsTsNetSolver::from_graph_row_normalized(
+        &grid,
+        &make_opts(&[
+            ("w2", JsValue::from_f64(0.5)),
+            ("learningRate", JsValue::from_f64(32.0)),
+            ("backend", enum_js(TsNetBackend::FitFft as u32)),
+            ("stageIterations", stages_2.clone().into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .expect("fromGraphRowNormalized explicit lr");
+    assert!((rn_explicit_lr.current_stage_lr() - 32.0).abs() < 1e-12);
 
     // Explicit mode override in fromGraphRowNormalized
     let rn_deg_opts = make_opts(&[

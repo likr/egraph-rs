@@ -8,6 +8,12 @@ import numpy.typing as npt
 from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_neighborhood import KnnGraph, SparseProbabilities
+from ._core_policies import (
+    Hop2Budget,
+    IbFftGridPolicy,
+    KernelSofteningPolicy,
+    OneHopWeightingMode,
+)
 from ._core_solvers_conformal import (
     FieldRepulsionKernel as FieldRepulsionKernel,
     TsNetStage as TsNetStage,
@@ -21,6 +27,7 @@ from ._core_types import (
     TargetKind as TargetKind,
     TsNetBackend as TsNetBackend,
     TwoHopSamplingMode as TwoHopSamplingMode,
+    TwoHopScoringMode,
     _DtypeLike,
     _WeightArrayLike,
 )
@@ -38,6 +45,9 @@ __all__ = [
     "TsNetSolver",
     "TsNetStage",
     "TwoHopSamplingMode",
+    "l_tsnet_knn_params",
+    "tsnet_linear_lr",
+    "tsnet_stability_capped_stage_lr",
 ]
 
 @final
@@ -67,16 +77,18 @@ class TsNetSolver:
         sigma_tolerance: float = 1e-5, row_normalize: bool = False,
         stage_iterations: Sequence[int] | None = None, exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01, lambda_c_stage3: float = 0.0,
-        lambda_r_stage3: float = 0.0, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, momentum: float = 0.8, epsilon_r: float = 0.05,
-        theta: float = 0.5, intervals: int = 25,
+        lambda_r_stage3: float = 0.0, learning_rate: float = 200.0, momentum: float = 0.8,
+        epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def pure_2hop(
@@ -86,16 +98,18 @@ class TsNetSolver:
         sigma_tolerance: float = 1e-5, row_normalize: bool = False,
         stage_iterations: Sequence[int] | None = None, exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01, lambda_c_stage3: float = 0.0,
-        lambda_r_stage3: float = 0.0, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, momentum: float = 0.8, epsilon_r: float = 0.05,
-        theta: float = 0.5, intervals: int = 25,
+        lambda_r_stage3: float = 0.0, learning_rate: float = 200.0, momentum: float = 0.8,
+        epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_knn(
@@ -105,47 +119,53 @@ class TsNetSolver:
         sigma_tolerance: float = 1e-5, row_normalize: bool = False,
         stage_iterations: Sequence[int] | None = None, exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01, lambda_c_stage3: float = 0.0,
-        lambda_r_stage3: float = 0.0, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, momentum: float = 0.8, epsilon_r: float = 0.05,
-        theta: float = 0.5, intervals: int = 25,
+        lambda_r_stage3: float = 0.0, learning_rate: float = 200.0, momentum: float = 0.8,
+        epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_probabilities(
         probs: SparseProbabilities, backend: TsNetBackend | None = None, *,
         target: TargetKind | None = None, stage_iterations: Sequence[int] | None = None,
         exaggeration: float = 4.0, lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01,
-        lambda_c_stage3: float = 0.0, lambda_r_stage3: float = 0.0,
-        learning_rate: float | None = None, learning_rate_divisor: float = 3.0,
+        lambda_c_stage3: float = 0.0, lambda_r_stage3: float = 0.0, learning_rate: float = 200.0,
         momentum: float = 0.8, epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_probabilities_with_stages(
         probs: SparseProbabilities, stages: Sequence[TsNetStage], *,
         target: TargetKind | None = None, backend: TsNetBackend | None = None,
         repulsion_kernel: FieldRepulsionKernel | None = None, final_lr_floor: float = 1.0,
-        alpha_update_interval: int = 10, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, jacobi_precondition: bool = True,
-        momentum: float = 0.8, epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
+        alpha_update_interval: int = 10, learning_rate: float = 200.0,
+        jacobi_precondition: bool = True, momentum: float = 0.8, epsilon_r: float = 0.05,
+        theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, min_lambda_sum: float = 1e-12, exact_threshold: int = 256,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, min_lambda_sum: float = 1e-12,
         min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
         max_step_norm: float | None = None, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
+        continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -155,15 +175,17 @@ class TsNetSolver:
         metric_anchor: UnifiedMetricAnchor | None = None,
         repulsion_kernel: FieldRepulsionKernel | None = None, final_lr_floor: float = 1.0,
         alpha_update_interval: int = 10, target: TargetKind | None = None,
-        backend: TsNetBackend | None = None, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, jacobi_precondition: bool = True,
-        momentum: float = 0.8, epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
+        backend: TsNetBackend | None = None, learning_rate: float = 200.0,
+        jacobi_precondition: bool = True, momentum: float = 0.8, epsilon_r: float = 0.05,
+        theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, min_lambda_sum: float = 1e-12, exact_threshold: int = 256,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, min_lambda_sum: float = 1e-12,
         min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
         max_step_norm: float | None = None, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
+        continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -173,73 +195,136 @@ class TsNetSolver:
         sigma_iters: int = 50, sigma_tolerance: float = 1e-5, row_normalize: bool = False,
         stage_iterations: Sequence[int] | None = None, exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01, lambda_c_stage3: float = 0.0,
-        lambda_r_stage3: float = 0.0, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, momentum: float = 0.8, epsilon_r: float = 0.05,
-        theta: float = 0.5, intervals: int = 25,
+        lambda_r_stage3: float = 0.0, learning_rate: float = 200.0, momentum: float = 0.8,
+        epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def from_graph_row_normalized(
         graph: Graph, *, w2: float = 0.5, max_2hop_per_node: int | None = 256,
         stage_two_hop_caps: Sequence[int | None] | None = None, degree_beta: float = 0.0,
-        mode: TwoHopSamplingMode | None = None, max_bridge_degree: int | None = None,
+        deg_decay: float = 0.0, mode: TwoHopSamplingMode | None = None,
+        max_bridge_degree: int | None = None, hop2_budget: Hop2Budget | None = None,
+        one_hop_weighting: OneHopWeightingMode | None = None,
+        two_hop_scoring: TwoHopScoringMode | None = None, use_2hop_path_scores: bool = False,
+        stage_w2: Sequence[float | None] | None = None,
+        stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         target: TargetKind | None = None, backend: TsNetBackend | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float = 4.0,
         lambda_c_stage1: float = 0.1, lambda_c_stage2: float = 0.01, lambda_c_stage3: float = 0.0,
-        lambda_r_stage3: float = 0.0, learning_rate: float | None = None,
-        learning_rate_divisor: float = 3.0, momentum: float = 0.8, epsilon_r: float = 0.05,
-        theta: float = 0.5, intervals: int = 25,
+        lambda_r_stage3: float = 0.0, learning_rate: float = 200.0, momentum: float = 0.8,
+        epsilon_r: float = 0.05, theta: float = 0.5, intervals: int = 25,
         interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, jacobi_precondition: bool = True, min_lambda_sum: float = 1e-12,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, jacobi_precondition: bool = True,
+        min_lambda_sum: float = 1e-12, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
         quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
+        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def rn_tsnet(
         graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
         w2: float = 0.5, max_2hop_per_node: int | None = 256,
         stage_two_hop_caps: Sequence[int | None] | None = None,
+        hop2_budget: Hop2Budget | None = None,
+        one_hop_weighting: OneHopWeightingMode | None = None,
+        two_hop_scoring: TwoHopScoringMode | None = None, use_2hop_path_scores: bool = False,
+        stage_w2: Sequence[float | None] | None = None,
+        stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
         lambda_c_stage1: float | None = None, lambda_c_stage2: float | None = None,
         lambda_c_stage3: float | None = None, lambda_r_stage3: float | None = None,
-        learning_rate: float | None = None, learning_rate_divisor: float | None = None,
-        jacobi_precondition: bool | None = None, momentum: float | None = None,
-        epsilon_r: float | None = None, theta: float = 0.5, intervals: int = 25,
-        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, min_lambda_sum: float | None = None, exact_threshold: int = 256,
-        min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        learning_rate: float | None = None, jacobi_precondition: bool | None = None,
+        momentum: float | None = None, epsilon_r: float | None = None, theta: float = 0.5,
+        intervals: int = 25, interpolation_order: InterpolationOrder | int | None = None,
+        min_grid_dim: int = 64, max_grid_dim: int = 512,
+        grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None,
+        min_lambda_sum: float | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
         max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
-        seed: int = 42, dtype: _DtypeLike | None = None,
+        continuous_exag_cosine: bool | None = None,
+        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def rn_tsnet_fast(
         graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
         w2: float = 0.5, max_2hop_per_node: int | None = 256,
         stage_two_hop_caps: Sequence[int | None] | None = None,
+        hop2_budget: Hop2Budget | None = None,
+        stage_w2: Sequence[float | None] | None = None,
+        stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
         lambda_c_stage1: float | None = None, lambda_c_stage2: float | None = None,
         lambda_c_stage3: float | None = None, lambda_r_stage3: float | None = None,
-        learning_rate: float | None = None, learning_rate_divisor: float | None = None,
-        jacobi_precondition: bool | None = None, momentum: float | None = None,
-        epsilon_r: float | None = None, final_lr_floor: float | None = None, theta: float = 0.5,
-        intervals: int = 25, interpolation_order: InterpolationOrder | int | None = None,
-        min_grid_dim: int = 64, max_grid_dim: int = 512, min_lambda_sum: float | None = None,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
-        quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
-        lr_warmup_steps: int | None = None, max_step_norm: float | None = 2.0,
+        learning_rate: float | None = None, jacobi_precondition: bool | None = None,
+        momentum: float | None = None, epsilon_r: float | None = None,
+        final_lr_floor: float | None = None, theta: float = 0.5, intervals: int = 25,
+        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None,
+        min_lambda_sum: float | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
+        max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
+        entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
+        continuous_exag_cosine: bool | None = None,
+        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        dtype: _DtypeLike | None = None,
+    ) -> TsNetSolver: ...
+    @staticmethod
+    def rn_tsnet_balanced(
+        graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
+        w2: float = 0.5, max_2hop_per_node: int | None = 256,
+        stage_two_hop_caps: Sequence[int | None] | None = None,
+        hop2_budget: Hop2Budget | None = None,
+        stage_w2: Sequence[float | None] | None = None,
+        stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
+        stage_iterations: Sequence[int] | None = None, learning_rate: float | None = None,
+        theta: float = 0.5, intervals: int = 25,
+        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        coincident_dist_sq: float = 1e-12, max_step_norm: float | None = 2.0,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        kernel_cache_tolerance: float = 0.005, seed: int = 42,
+        dtype: _DtypeLike | None = None,
+    ) -> TsNetSolver: ...
+    @staticmethod
+    def rn_tsnet_drng(
+        graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
+        w2: float = 0.5, max_2hop_per_node: int | None = 256,
+        stage_two_hop_caps: Sequence[int | None] | None = None,
+        hop2_budget: Hop2Budget | None = None,
+        stage_w2: Sequence[float | None] | None = None,
+        stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
+        stage_iterations: Sequence[int] | None = None, learning_rate: float | None = None,
+        theta: float = 0.5, intervals: int = 25,
+        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        coincident_dist_sq: float = 1e-12, max_step_norm: float | None = 2.0,
+        adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
+        kernel_cache_tolerance: float = 0.005, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def graph_tsne(
@@ -247,32 +332,41 @@ class TsNetSolver:
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
         lambda_c_stage1: float | None = None, lambda_c_stage2: float | None = None,
         lambda_c_stage3: float | None = None, lambda_r_stage3: float | None = None,
-        learning_rate: float | None = None, learning_rate_divisor: float | None = None,
-        jacobi_precondition: bool | None = None, momentum: float | None = None,
-        epsilon_r: float | None = None, theta: float = 0.5, intervals: int = 25,
-        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
-        max_grid_dim: int = 512, min_lambda_sum: float | None = None, exact_threshold: int = 256,
-        min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        learning_rate: float | None = None, jacobi_precondition: bool | None = None,
+        momentum: float | None = None, epsilon_r: float | None = None, theta: float = 0.5,
+        intervals: int = 25, interpolation_order: InterpolationOrder | int | None = None,
+        min_grid_dim: int = 64, max_grid_dim: int = 512,
+        grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None,
+        min_lambda_sum: float | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
         max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
-        seed: int = 42, dtype: _DtypeLike | None = None,
+        continuous_exag_cosine: bool | None = None,
+        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
     def l_tsnet(
-        graph: Graph, *, target: TargetKind | None = None, backend: TsNetBackend | None = None,
+        graph: Graph, *, k: int = 30, uniform_perplexity: float = 30.0,
+        target: TargetKind | None = None, backend: TsNetBackend | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
         lambda_c_stage1: float | None = None, lambda_c_stage2: float | None = None,
         lambda_r_stage2: float | None = None, learning_rate: float | None = None,
-        learning_rate_divisor: float | None = None, jacobi_precondition: bool | None = None,
-        momentum: float | None = None, epsilon_r: float | None = None, theta: float = 0.5,
-        intervals: int = 25, interpolation_order: InterpolationOrder | int | None = None,
-        min_grid_dim: int = 64, max_grid_dim: int = 512, min_lambda_sum: float | None = None,
-        exact_threshold: int = 256, min_total_z: float = 1e-12, entropy_min_dist: float = 1e-12,
-        quadtree_max_depth: int = 32, coincident_dist_sq: float = 1e-12,
-        lr_warmup_steps: int | None = None, max_step_norm: float | None = 5.0,
-        adaptive_gains: bool = True, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42, dtype: _DtypeLike | None = None,
+        jacobi_precondition: bool | None = None, momentum: float | None = None,
+        epsilon_r: float | None = None, theta: float = 0.5, intervals: int = 25,
+        interpolation_order: InterpolationOrder | int | None = None, min_grid_dim: int = 64,
+        max_grid_dim: int = 512, grid_policy: IbFftGridPolicy | None = None,
+        softening_policy: KernelSofteningPolicy | None = None,
+        min_lambda_sum: float | None = None, min_total_z: float = 1e-12,
+        entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
+        coincident_dist_sq: float = 1e-12, lr_warmup_steps: int | None = None,
+        max_step_norm: float | None = 5.0, adaptive_gains: bool = True,
+        entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
+        continuous_exag_cosine: bool | None = None,
+        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     def validate_target(self, layout: _AnyLayout) -> None: ...
     def step(self, layout: _AnyLayout) -> SolverStatus: ...
@@ -308,9 +402,13 @@ class TsNetSolver:
     @property
     def adaptive_gains(self) -> bool: ...
     @property
-    def entropy_kernel(self) -> EntropyKernel | None: ...
+    def entropy_kernel(self) -> EntropyKernel: ...
     @property
-    def kernel_cache_tolerance(self) -> float: ...
+    def kernel_cache_tolerance(self) -> float | None: ...
+    @property
+    def continuous_exag_cosine(self) -> bool: ...
+    @property
+    def stage3_decay_tether_to_zero(self) -> bool: ...
     @property
     def coarse_max_2hop_per_node(self) -> int | None: ...
     def probabilities_csr(
@@ -321,3 +419,21 @@ class TsNetSolver:
     @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
+
+def tsnet_linear_lr(
+    num_nodes: int,
+    *,
+    divisor: float = 3.0,
+    min_lr: float = 10.0,
+) -> float: ...
+
+def tsnet_stability_capped_stage_lr(
+    stage: TsNetStage,
+    num_nodes: int,
+    base_lr: float,
+    *,
+    default_momentum: float = 0.8,
+    min_lambda_sum: float = 1e-12,
+) -> float: ...
+
+def l_tsnet_knn_params(num_nodes: int) -> tuple[int, float]: ...

@@ -193,6 +193,8 @@ fn tsnet_fast_coarse_ir_entropy_cache_gains_and_per_axis_norm() {
     let mut s_l_def = JsTsNetSolver::l_tsnet(
         &grid,
         &make_opts(&[
+            ("k", JsValue::from_f64(15.0)),
+            ("uniformPerplexity", JsValue::from_f64(7.5)),
             ("backend", enum_js(TsNetBackend::Exact as u32)),
             ("stageIterations", si_l.clone().into()),
             ("seed", JsValue::from_f64(42.0)),
@@ -202,6 +204,8 @@ fn tsnet_fast_coarse_ir_entropy_cache_gains_and_per_axis_norm() {
     let mut s_l_mom = JsTsNetSolver::l_tsnet(
         &grid,
         &make_opts(&[
+            ("k", JsValue::from_f64(15.0)),
+            ("uniformPerplexity", JsValue::from_f64(7.5)),
             ("backend", enum_js(TsNetBackend::Exact as u32)),
             ("stageIterations", si_l.into()),
             ("momentum", JsValue::from_f64(0.1)),
@@ -232,6 +236,8 @@ fn tsnet_fast_coarse_ir_entropy_cache_gains_and_per_axis_norm() {
     let mut s_l_exp = JsTsNetSolver::l_tsnet(
         &grid,
         &make_opts(&[
+            ("k", JsValue::from_f64(15.0)),
+            ("uniformPerplexity", JsValue::from_f64(7.5)),
             ("backend", enum_js(TsNetBackend::Exact as u32)),
             ("stages", explicit_l_stages.into()),
             ("seed", JsValue::from_f64(42.0)),

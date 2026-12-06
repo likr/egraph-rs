@@ -102,6 +102,7 @@ use yifan_hu::PyYifanHuSolver;
 /// Register cooperative layout solver, overlap removal, and edge bundling bindings on `egraph._core`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTsNetSolver>()?;
+    tsnet_presets::register(m)?;
     fit_field_stats::register(m)?;
     tsnet_conformal::register(m)?;
     m.add_class::<PySgdSolver>()?;

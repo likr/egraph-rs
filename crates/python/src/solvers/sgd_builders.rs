@@ -77,16 +77,17 @@ pub(super) struct SgdBarrierArgs {
 }
 
 pub(super) struct SgdDogArgs {
-    pub degree: Option<StrictUsize>,
+    pub degree: StrictUsize,
+    pub coarse_degree: StrictUsize,
     pub num_landmarks: StrictUsize,
     pub degree_normalize: bool,
     pub p_exp: StrictF64,
     pub eps_psd: StrictF64,
     pub t_coarse: StrictF64,
-    pub t1: Option<StrictF64>,
-    pub t2: Option<StrictF64>,
-    pub alpha: Option<StrictF64>,
-    pub beta_floor: Option<StrictF64>,
+    pub t1: StrictF64,
+    pub t2: StrictF64,
+    pub alpha: StrictF64,
+    pub beta_floor: StrictF64,
     pub min_degree: StrictUsize,
     pub jl_dim: StrictUsize,
 }
@@ -128,9 +129,10 @@ macro_rules! sgd_barrier_args {
 }
 
 macro_rules! sgd_dog_args {
-    ($deg:expr, $nl:expr, $dn:expr, $pe:expr, $ep:expr, $tc:expr, $t1:expr, $t2:expr, $al:expr, $bf:expr, $md:expr, $jd:expr) => {
+    ($deg:expr, $cdeg:expr, $nl:expr, $dn:expr, $pe:expr, $ep:expr, $tc:expr, $t1:expr, $t2:expr, $al:expr, $bf:expr, $md:expr, $jd:expr) => {
         super::sgd_builders::SgdDogArgs {
             degree: $deg,
+            coarse_degree: $cdeg,
             num_landmarks: $nl,
             degree_normalize: $dn,
             p_exp: $pe,

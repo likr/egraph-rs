@@ -6,9 +6,11 @@
 
 use egraph::clustering::LeidenObjective;
 use egraph::core::{ManifoldKind, SolverStatus};
-use egraph::layout::{BarrierSymmetry, GraphCneObjective, OrtmannPivotStrategy, SgdScheduleKind};
+use egraph::layout::{
+    BarrierSymmetry, ClearanceIndexKind, GraphCneObjective, OrtmannPivotStrategy, SgdScheduleKind,
+};
 use egraph::linalg::SuggestedGeometry;
-use egraph::neighborhood::TwoHopSamplingMode;
+use egraph::neighborhood::{TwoHopSamplingMode, TwoHopScoringMode};
 use egraph::spatial::{EntropyKernel, InterpolationOrder};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -298,22 +300,16 @@ py_enum_mapped! {
 }
 
 py_enum! {
-    /// Repulsion backend for `TsNetSolver`.
+    /// Explicit repulsion backend for `TsNetSolver` (zero runtime size-threshold switching).
     pub enum PyTsNetBackend (name = "TsNetBackend") {
-        /// Automatic backend selection for the active target geometry.
-        Auto = 0,
-        /// Automatic 2D backend (`Exact` for small graphs, `LinearFft` above threshold).
-        Auto2d = 1,
-        /// Automatic 3D backend (`Exact` for small graphs, `BarnesHut` above threshold).
-        Auto3d = 2,
         /// Exact pairwise repulsion.
-        Exact = 3,
+        Exact = 0,
         /// Spatial tree Barnes-Hut approximation.
-        BarnesHut = 4,
+        BarnesHut = 1,
         /// FIt-SNE style FFT interpolation (2D only).
-        FitFft = 5,
+        FitFft = 2,
         /// Linear-grid FFT interpolation (2D only).
-        LinearFft = 6,
+        LinearFft = 3,
     }
 }
 
@@ -376,6 +372,28 @@ py_enum_mapped! {
         DegreeOrderedHubSuppressed = 0 => DegreeOrderedHubSuppressed,
         /// Two-step random-walk 2-hop sampling.
         TwoStepRandomWalk = 1 => TwoStepRandomWalk,
+    }
+}
+
+py_enum_mapped! {
+    /// Two-hop candidate pair scoring mode for row-normalized 1+2-hop affinities.
+    pub enum PyTwoHopScoringMode (name = "TwoHopScoringMode") <-> TwoHopScoringMode {
+        /// Legacy unnormalized uniform 2-hop score.
+        LegacyUnnorm = 0 => LegacyUnnorm,
+        /// Adamic-Adar bridge-penalized 2-hop score.
+        AdamicAdar = 1 => AdamicAdar,
+        /// Jaccard common-neighbor overlap 2-hop score.
+        Jaccard = 2 => Jaccard,
+    }
+}
+
+py_enum_mapped! {
+    /// Nearest-external-cluster clearance index backend for `TwinDeclutterer`.
+    pub enum PyClearanceIndexKind (name = "ClearanceIndexKind") <-> ClearanceIndexKind {
+        /// Static 2D k-d tree exact nearest-neighbor queries (`default`).
+        KdTree = 0 => KdTree,
+        /// Sorted X-coordinate sweep nearest-neighbor queries.
+        SortedX = 1 => SortedX,
     }
 }
 
@@ -456,6 +474,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFrBackend>()?;
     m.add_class::<PyStressMajorizationBackend>()?;
     m.add_class::<PyTwoHopSamplingMode>()?;
+    m.add_class::<PyTwoHopScoringMode>()?;
+    m.add_class::<PyClearanceIndexKind>()?;
     m.add_class::<PySgdScheduleKind>()?;
     m.add_class::<PyBarrierSymmetry>()?;
     m.add_class::<PyOrtmannPivotStrategy>()?;

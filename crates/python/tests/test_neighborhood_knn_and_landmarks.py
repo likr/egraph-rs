@@ -258,7 +258,12 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         perps = np.full(13, 3.0, dtype=np.float64)
         perps[0] = 1.0  # target k=3 < hub's 9 1+2-hop neighbors -> must NOT truncate!
         h_res = eg.build_hybrid_adaptive_knn(
-            g, coords, perps, k_factor=3.0, margin_gap=0.15, coarse_dim=10, rerank_factor=4
+            g,
+            coords,
+            perps,
+            k_factor=3.0,
+            margin_gap=0.15,
+            search_mode=eg.RerankSearchMode.kdtree(10, 4),
         )
         h_knn, h_stats = h_res.knn, h_res.stats
         self.assertEqual(h_stats["n_truncated_1hop"], 0)
@@ -393,7 +398,8 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
         self.assertGreaterEqual(lm.delta_psd, 0.0)
         self.assertGreaterEqual(lm.beta_eff, 1e-4)
         self.assertLessEqual(lm.beta_eff, 0.5)
-        self.assertAlmostEqual(lm.beta_eff, lm.beta_auto, places=12)
+        self.assertGreaterEqual(lm.beta_recommended, 0.0)
+        self.assertAlmostEqual(lm.beta_eff, 1e-4, places=12)
 
         lm_ids = lm.landmarks()
         tbl = lm.table()

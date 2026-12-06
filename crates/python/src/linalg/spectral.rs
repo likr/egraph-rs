@@ -5,6 +5,7 @@ use egraph::linalg::{
     KorenSpectral, KorenSpectralConfig, LanczosEigen, RdMds, RdMdsConfig,
     normalize_layout_2d as linalg_normalize_layout_2d,
     per_axis_robust_normalize_layout_2d as linalg_per_axis_robust_normalize_layout_2d,
+    reweight_edges_degree_penalty as linalg_reweight_edges_degree_penalty,
     robust_normalize_layout_2d as linalg_robust_normalize_layout_2d,
     select_maxmin_sp_pivots as linalg_select_maxmin_sp_pivots,
     smallest_sym_laplacian_eigenpairs_with_config as linalg_smallest_eigenpairs_with_config,
@@ -13,6 +14,7 @@ use egraph::linalg::{
 use egraph::neighborhood::{
     compute_diffusion_embedding as nb_compute_diffusion_embedding,
     compute_resistance_embedding as nb_compute_resistance_embedding,
+    estimate_diffusion_time as nb_estimate_diffusion_time,
 };
 use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
@@ -24,6 +26,7 @@ use crate::errors::{core_error_to_py, dimension_mismatch_err, ffi_error_to_py, i
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::layout_nd::PyLayoutNd;
+use crate::pluggable_policies::PyLayoutNormalization;
 
 pub(super) fn validate_koren_params(
     tol: f64,
@@ -313,7 +316,63 @@ fn per_axis_robust_normalize_layout_2d(
 }
 
 type ResistanceEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>);
-type DiffusionEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>, f64);
+type DiffusionEmbeddingPy<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>);
+
+/// Apply an explicit `LayoutNormalization` policy to a `Layout2d` in place.
+#[pyfunction]
+#[pyo3(
+    signature = (layout, normalization, *, seed = StrictU64(42)),
+    text_signature = "(layout, normalization, *, seed=42)"
+)]
+fn normalize_layout_2d_with_policy(
+    py: Python<'_>,
+    layout: &Bound<'_, PyLayout2d>,
+    normalization: &PyLayoutNormalization,
+    seed: StrictU64,
+) -> PyResult<()> {
+    let policy = normalization.inner.clone();
+    let seed_val = seed.0;
+    let mut borrowed = layout.try_borrow_mut()?;
+    match borrowed.inner_mut() {
+        Layout2dInner::F64(buf) => {
+            let mut soa = buf.to_layout2d();
+            py.detach(|| policy.apply_to(&mut soa, seed_val))
+                .map_err(core_error_to_py)?;
+            buf.copy_from_layout2d(&soa).map_err(ffi_error_to_py)
+        }
+        Layout2dInner::F32(buf) => {
+            let mut soa = buf.to_layout2d();
+            py.detach(|| policy.apply_to(&mut soa, seed_val))
+                .map_err(core_error_to_py)?;
+            buf.copy_from_layout2d(&soa).map_err(ffi_error_to_py)
+        }
+    }
+}
+
+/// Reweight graph edges by hub-penalizing endpoint degrees `w * (deg(u) * deg(v))^exponent`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, *, exponent = StrictF64(0.5)),
+    text_signature = "(graph, *, exponent=0.5)"
+)]
+fn reweight_edges_degree_penalty(
+    py: Python<'_>,
+    graph: &PyGraph,
+    exponent: StrictF64,
+) -> PyResult<PyGraph> {
+    let g = graph.inner();
+    let reweighted = py
+        .detach(|| linalg_reweight_edges_degree_penalty(&*g, exponent.0))
+        .map_err(core_error_to_py)?;
+    Ok(PyGraph::from_graph(reweighted))
+}
+
+/// Pure application-side helper computing heat-diffusion time `t = -ln(p) / lambda_k`.
+#[pyfunction]
+#[pyo3(signature = (p, lambda_k), text_signature = "(p, lambda_k)")]
+fn estimate_diffusion_time(p: StrictF64, lambda_k: StrictF64) -> PyResult<f64> {
+    nb_estimate_diffusion_time(p.0, lambda_k.0).map_err(core_error_to_py)
+}
 
 /// Compute an Onoue (2026) effective-resistance spectral embedding ``(coords, lambdas_kept)``.
 #[pyfunction]
@@ -346,30 +405,26 @@ fn compute_resistance_embedding<'py>(
     ))
 }
 
-/// Compute heat-diffusion spectral embedding `(coords, lambdas, t_used)`.
+/// Compute heat-diffusion spectral embedding `(coords, lambdas)` using explicit diffusion time `t >= 0`.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, dim = StrictUsize(16), *, p = StrictF64(0.5), t = None, tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42)),
-    text_signature = "(graph, dim=16, *, p=0.5, t=None, tol=1e-4, max_iterations=300, seed=42)"
+    signature = (graph, dim = StrictUsize(16), *, t = StrictF64(1.0), tol = StrictF64(1e-4), max_iterations = StrictUsize(300), seed = StrictU64(42)),
+    text_signature = "(graph, dim=16, *, t=1.0, tol=1e-4, max_iterations=300, seed=42)"
 )]
 fn compute_diffusion_embedding<'py>(
     py: Python<'py>,
     graph: &PyGraph,
     dim: StrictUsize,
-    p: StrictF64,
-    t: Option<StrictF64>,
+    t: StrictF64,
     tol: StrictF64,
     max_iterations: StrictUsize,
     seed: StrictU64,
 ) -> PyResult<DiffusionEmbeddingPy<'py>> {
     let g = graph.inner();
     let n = g.num_nodes();
-    let t_opt = t.map(|v| v.0);
-    let (coords, lambdas, t_used) = py
-        .detach(|| {
-            nb_compute_diffusion_embedding(&*g, dim.0, p.0, t_opt, tol.0, max_iterations.0, seed.0)
-        })
+    let (coords, lambdas) = py
+        .detach(|| nb_compute_diffusion_embedding(&*g, dim.0, t.0, tol.0, max_iterations.0, seed.0))
         .map_err(core_error_to_py)?;
     let k = lambdas.len();
     let arr = Array2::from_shape_vec((n, k), coords)
@@ -377,7 +432,6 @@ fn compute_diffusion_embedding<'py>(
     Ok((
         PyArray2::from_owned_array(py, arr),
         PyArray1::from_vec(py, lambdas),
-        t_used,
     ))
 }
 
@@ -418,11 +472,14 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(koren_spectral_init, m)?)?;
     m.add_function(wrap_pyfunction!(rd_mds, m)?)?;
     m.add_function(wrap_pyfunction!(normalize_layout_2d, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_layout_2d_with_policy, m)?)?;
     m.add_function(wrap_pyfunction!(robust_normalize_layout_2d, m)?)?;
     m.add_function(wrap_pyfunction!(per_axis_robust_normalize_layout_2d, m)?)?;
+    m.add_function(wrap_pyfunction!(reweight_edges_degree_penalty, m)?)?;
     m.add_function(wrap_pyfunction!(smallest_laplacian_eigenpairs, m)?)?;
     m.add_function(wrap_pyfunction!(symmetric_eigen_jacobi, m)?)?;
     m.add_function(wrap_pyfunction!(compute_resistance_embedding, m)?)?;
+    m.add_function(wrap_pyfunction!(estimate_diffusion_time, m)?)?;
     m.add_function(wrap_pyfunction!(compute_diffusion_embedding, m)?)?;
     Ok(())
 }

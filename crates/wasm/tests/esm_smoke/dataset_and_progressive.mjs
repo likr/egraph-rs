@@ -180,8 +180,10 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   rep.free();
 
   const resEmb = computeResistanceEmbedding(karate, { dim: 4 });
-  const diffEmb = computeDiffusionEmbedding(karate, { dim: 4, p: 0.5 });
-  const rerank = buildRerankKnn(diffEmb.coords(), 34, diffEmb.dim, 5, { coarseDim: 2, rerankFactor: 2 });
+  const diffEmb = computeDiffusionEmbedding(karate, { dim: 4, t: 1.0 });
+  const rerank = buildRerankKnn(diffEmb.coords(), 34, diffEmb.dim, 5, {
+    searchMode: eg.RerankSearchMode.kdtree(2, 2),
+  });
   assert.equal(rerank.numNodes, 34);
   resEmb.free();
   diffEmb.free();
@@ -369,7 +371,9 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   assert.equal(heatMat.length, 34);
   const jlMat = chebyshevDogJlEmbeddingMatrix(anisoMat, { jlDim: 8, seed: 42 });
   assert.equal(jlMat.length, 34 * 8);
+  const lmaxAniso = anisoMat.estimateLambdaMaxLanczos(16, 1.05, 42);
   const lmMat = computeRegularizedDogVaradhanLandmarksFromMatrix(karate, anisoMat, {
+    lambdaMax: lmaxAniso,
     numLandmarks: 8,
     minDegree: 2,
     jlDim: 8,

@@ -15,13 +15,10 @@ use crate::enums::{
     SolverStatus, TargetKind, TsNetBackend, TwoHopSamplingMode as JsTwoHopSamplingMode,
 };
 use crate::js_convert::{core_err_to_js, parse_f64_sequence};
-use crate::js_options::{
-    check_options_arg, get_prop, opt_f64_prop, opt_maybe_usize_prop, opt_usize_prop,
-};
+use crate::js_options::{check_options_arg, get_prop, opt_f64_prop, opt_usize_prop};
 use crate::neighborhood_types::{JsKnnGraph, JsSparseProbabilities};
 use crate::tsnet_options::{
-    TsNetBackendChoice, opt_override_usize_prop, parse_tsnet_options, tsnet_resolved_backend_2d,
-    tsnet_resolved_backend_3d,
+    TsNetBackendChoice, parse_tsnet_options, tsnet_resolved_backend_2d, tsnet_resolved_backend_3d,
 };
 
 #[derive(Debug, Clone)]
@@ -136,29 +133,25 @@ impl JsTsNetSolver {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn build_row_normalized(
+    pub(crate) fn build_row_normalized_config(
         graph: &JsGraph,
-        w2: f64,
-        max_2hop: Option<usize>,
-        degree_beta: f64,
-        sampling_mode: TwoHopSamplingMode,
-        max_bridge_degree: Option<usize>,
+        rn_cfg: &egraph::neighborhood::RowNormalized12HopConfig,
         cfg: TsNetConfig,
         backend: TsNetBackendChoice,
     ) -> Result<TsNetInner, JsValue> {
         let g = graph.inner();
         match backend {
-            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_graph_row_normalized_with_options_with_backend(
-                g, w2, max_2hop, degree_beta, sampling_mode, max_bridge_degree, cfg, b,
+            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_graph_row_normalized_with_config_and_backend(
+                g, rn_cfg, cfg, b,
             ).map(TsNetInner::Dim2),
-            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_graph_row_normalized_with_options_with_backend(
-                g, w2, max_2hop, degree_beta, sampling_mode, max_bridge_degree, cfg, b,
+            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_graph_row_normalized_with_config_and_backend(
+                g, rn_cfg, cfg, b,
             ).map(TsNetInner::Dim3),
-            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_graph_row_normalized_with_options_with_backend(
-                g, w2, max_2hop, degree_beta, sampling_mode, max_bridge_degree, cfg, b,
+            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_graph_row_normalized_with_config_and_backend(
+                g, rn_cfg, cfg, b,
             ).map(TsNetInner::DimN),
-            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_row_normalized_with_options_with_backend(
-                g, w2, max_2hop, degree_beta, sampling_mode, max_bridge_degree, cfg, b,
+            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_row_normalized_with_config_and_backend(
+                g, rn_cfg, cfg, b,
             ).map(TsNetInner::Manifold),
         }
         .map_err(core_err_to_js)
@@ -301,33 +294,7 @@ impl JsTsNetSolver {
         graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsTsNetSolver, JsValue> {
-        let mut w2 = 0.5_f64;
-        let mut max_2hop = Some(256_usize);
-        let mut degree_beta = 0.0_f64;
-        let mut sampling_mode = TwoHopSamplingMode::TwoStepRandomWalk;
-        let mut max_bridge_degree = None;
-        if check_options_arg(options, "TsNetSolver.fromGraphRowNormalized")? {
-            w2 = opt_f64_prop(options, "w2", w2)?;
-            max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
-            degree_beta = opt_f64_prop(options, "degreeBeta", degree_beta)?;
-            sampling_mode =
-                crate::tsnet_options::parse_sampling_mode_from_options(options, sampling_mode)?;
-            max_bridge_degree = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
-        }
-        let (mut cfg, _, backend) =
-            parse_tsnet_options(options, "TsNetSolver.fromGraphRowNormalized")?;
-        crate::tsnet_presets::apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
-        let inner = Self::build_row_normalized(
-            graph,
-            w2,
-            max_2hop,
-            degree_beta,
-            sampling_mode,
-            max_bridge_degree,
-            cfg,
-            backend,
-        )?;
-        Ok(Self::from_parts(inner, Some(sampling_mode)))
+        Self::from_graph_row_normalized_with_options(graph, options)
     }
 
     #[wasm_bindgen(getter, js_name = samplingMode)]
@@ -359,31 +326,15 @@ impl JsTsNetSolver {
     #[wasm_bindgen(getter, js_name = resolvedBackend)]
     pub fn resolved_backend(&self) -> TsNetBackend {
         match &self.inner {
-            TsNetInner::Dim2(s) => tsnet_resolved_backend_2d(s.backend(), s.num_nodes()),
-            TsNetInner::Dim3(s) => tsnet_resolved_backend_3d(s.backend(), s.num_nodes()),
+            TsNetInner::Dim2(s) => tsnet_resolved_backend_2d(s.backend()),
+            TsNetInner::Dim3(s) => tsnet_resolved_backend_3d(s.backend()),
             TsNetInner::DimN(_) | TsNetInner::Manifold(_) => TsNetBackend::Exact,
         }
     }
 
     #[wasm_bindgen(getter)]
     pub fn backend(&self) -> TsNetBackend {
-        match &self.inner {
-            TsNetInner::Dim2(s) => match s.backend() {
-                TsNetBackend2d::Exact(_) => TsNetBackend::Exact,
-                TsNetBackend2d::BarnesHut(_) => TsNetBackend::BarnesHut,
-                TsNetBackend2d::FitFft(_) => TsNetBackend::FitFft,
-                TsNetBackend2d::LinearFft(_) => TsNetBackend::LinearFft,
-                TsNetBackend2d::Auto(_) => TsNetBackend::Auto2d,
-                _ => TsNetBackend::Auto2d,
-            },
-            TsNetInner::Dim3(s) => match s.backend() {
-                TsNetBackend3d::Exact(_) => TsNetBackend::Exact,
-                TsNetBackend3d::BarnesHut(_) => TsNetBackend::BarnesHut,
-                TsNetBackend3d::Auto(_) => TsNetBackend::Auto3d,
-                _ => TsNetBackend::Auto3d,
-            },
-            TsNetInner::DimN(_) | TsNetInner::Manifold(_) => TsNetBackend::Exact,
-        }
+        self.resolved_backend()
     }
 
     #[wasm_bindgen(getter)]

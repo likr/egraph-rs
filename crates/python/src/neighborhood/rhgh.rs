@@ -1,8 +1,9 @@
 //! Pivoted Resolvent Heat-Geodesic Hybrid (`RhghLandmarks`) Python bindings.
 
 use egraph::neighborhood::{
-    RhghLandmarkConfig, RhghLandmarkStats, RhghLandmarks,
+    RhghLandmarkConfig, RhghLandmarkStats, RhghLandmarks, RhghTopologyEstimate,
     compute_pivoted_rhgh_landmarks_result as nb_compute_pivoted_rhgh_landmarks_result,
+    estimate_rhgh_topology_params as nb_estimate_rhgh_topology_params,
 };
 use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
@@ -39,26 +40,6 @@ impl PyRhghLandmarkStats {
         self.inner.p_exp
     }
     #[getter]
-    fn deg_cv(&self) -> f64 {
-        self.inner.deg_cv
-    }
-    #[getter]
-    fn leaf_fraction(&self) -> f64 {
-        self.inner.leaf_fraction
-    }
-    #[getter]
-    fn mean_degree(&self) -> f64 {
-        self.inner.mean_degree
-    }
-    #[getter]
-    fn exp2(&self) -> f64 {
-        self.inner.exp2
-    }
-    #[getter]
-    fn s_sw(&self) -> f64 {
-        self.inner.s_sw
-    }
-    #[getter]
     fn n_landmarks(&self) -> usize {
         self.inner.n_landmarks
     }
@@ -88,11 +69,6 @@ impl PyRhghLandmarkStats {
         let dict = PyDict::new(py);
         dict.set_item("gamma", self.inner.gamma)?;
         dict.set_item("p_exp", self.inner.p_exp)?;
-        dict.set_item("deg_cv", self.inner.deg_cv)?;
-        dict.set_item("leaf_fraction", self.inner.leaf_fraction)?;
-        dict.set_item("mean_degree", self.inner.mean_degree)?;
-        dict.set_item("exp2", self.inner.exp2)?;
-        dict.set_item("s_sw", self.inner.s_sw)?;
         dict.set_item("n_landmarks", self.inner.n_landmarks)?;
         dict.set_item("num_probes", self.inner.num_probes)?;
         dict.set_item("max_pcg_iters", self.inner.max_pcg_iters)?;
@@ -107,11 +83,6 @@ impl PyRhghLandmarkStats {
         vec![
             "gamma",
             "p_exp",
-            "deg_cv",
-            "leaf_fraction",
-            "mean_degree",
-            "exp2",
-            "s_sw",
             "n_landmarks",
             "num_probes",
             "max_pcg_iters",
@@ -126,11 +97,6 @@ impl PyRhghLandmarkStats {
             key,
             "gamma"
                 | "p_exp"
-                | "deg_cv"
-                | "leaf_fraction"
-                | "mean_degree"
-                | "exp2"
-                | "s_sw"
                 | "n_landmarks"
                 | "num_probes"
                 | "max_pcg_iters"
@@ -144,11 +110,6 @@ impl PyRhghLandmarkStats {
         match key {
             "gamma" => self.inner.gamma.into_py_any(py),
             "p_exp" => self.inner.p_exp.into_py_any(py),
-            "deg_cv" => self.inner.deg_cv.into_py_any(py),
-            "leaf_fraction" => self.inner.leaf_fraction.into_py_any(py),
-            "mean_degree" => self.inner.mean_degree.into_py_any(py),
-            "exp2" => self.inner.exp2.into_py_any(py),
-            "s_sw" => self.inner.s_sw.into_py_any(py),
             "n_landmarks" => self.inner.n_landmarks.into_py_any(py),
             "num_probes" => self.inner.num_probes.into_py_any(py),
             "max_pcg_iters" => self.inner.max_pcg_iters.into_py_any(py),
@@ -234,16 +195,6 @@ impl PyRhghLandmarks {
     }
 
     #[getter]
-    fn s_sw(&self) -> f64 {
-        self.stats.s_sw
-    }
-
-    #[getter]
-    fn exp2(&self) -> f64 {
-        self.stats.exp2
-    }
-
-    #[getter]
     fn all_converged(&self) -> bool {
         self.stats.all_converged
     }
@@ -307,17 +258,77 @@ impl PyRhghLandmarks {
     }
 }
 
+/// Pure application-side estimate of pivoted `RHGH` `(gamma, p_exp)` topology parameters.
+#[pyclass(
+    name = "RhghTopologyEstimate",
+    module = "egraph._core",
+    frozen,
+    from_py_object
+)]
+#[derive(Clone)]
+pub struct PyRhghTopologyEstimate {
+    inner: RhghTopologyEstimate,
+}
+
+#[pymethods]
+impl PyRhghTopologyEstimate {
+    #[getter]
+    fn deg_cv(&self) -> f64 {
+        self.inner.deg_cv
+    }
+    #[getter]
+    fn leaf_fraction(&self) -> f64 {
+        self.inner.leaf_fraction
+    }
+    #[getter]
+    fn mean_degree(&self) -> f64 {
+        self.inner.mean_degree
+    }
+    #[getter]
+    fn exp2(&self) -> f64 {
+        self.inner.exp2
+    }
+    #[getter]
+    fn s_sw(&self) -> f64 {
+        self.inner.s_sw
+    }
+    #[getter]
+    fn gamma(&self) -> f64 {
+        self.inner.gamma
+    }
+    #[getter]
+    fn p_exp(&self) -> f64 {
+        self.inner.p_exp
+    }
+    fn __repr__(&self) -> String {
+        format!(
+            "RhghTopologyEstimate(gamma={:.4}, p_exp={:.4}, s_sw={:.4})",
+            self.inner.gamma, self.inner.p_exp, self.inner.s_sw
+        )
+    }
+}
+
+/// Estimate topology-guided `RHGH` `(gamma, p_exp)` parameters explicitly for `graph`.
+#[pyfunction]
+#[pyo3(signature = (graph), text_signature = "(graph)")]
+fn estimate_rhgh_topology_params(py: Python<'_>, graph: &PyGraph) -> PyRhghTopologyEstimate {
+    let g = graph.inner();
+    let est = py.detach(|| nb_estimate_rhgh_topology_params(&*g));
+    PyRhghTopologyEstimate { inner: est }
+}
+
 /// Compute pure-Rust pivoted Resolvent Heat-Geodesic Hybrid (`RHGH`) landmark tables.
 ///
-/// Returns `(RhghLandmarks, stats_dict)`.
+/// Both `gamma` and `p_exp` are explicit; call `estimate_rhgh_topology_params` for
+/// topology-guided parameter suggestions.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
     signature = (
         graph,
         *,
-        gamma = None,
-        p_exp = None,
+        gamma = StrictF64(RhghLandmarkConfig::default().gamma),
+        p_exp = StrictF64(RhghLandmarkConfig::default().p_exp),
         num_landmarks = StrictUsize(64),
         min_degree = StrictUsize(2),
         num_probes = StrictUsize(64),
@@ -326,13 +337,13 @@ impl PyRhghLandmarks {
         normalize_1hop = true,
         seed = StrictU64(42)
     ),
-    text_signature = "(graph, *, gamma=None, p_exp=None, num_landmarks=64, min_degree=2, num_probes=64, rel_tol=1e-12, max_iterations=500, normalize_1hop=True, seed=42)"
+    text_signature = "(graph, *, gamma=2.0, p_exp=0.75, num_landmarks=64, min_degree=2, num_probes=64, rel_tol=1e-12, max_iterations=500, normalize_1hop=True, seed=42)"
 )]
 fn compute_pivoted_rhgh_landmarks(
     py: Python<'_>,
     graph: &PyGraph,
-    gamma: Option<StrictF64>,
-    p_exp: Option<StrictF64>,
+    gamma: StrictF64,
+    p_exp: StrictF64,
     num_landmarks: StrictUsize,
     min_degree: StrictUsize,
     num_probes: StrictUsize,
@@ -342,8 +353,8 @@ fn compute_pivoted_rhgh_landmarks(
     seed: StrictU64,
 ) -> PyResult<PyRhghLandmarksResult> {
     let cfg = RhghLandmarkConfig::new()
-        .with_gamma(gamma.map(|v| v.0))
-        .with_p_exp(p_exp.map(|v| v.0))
+        .with_gamma(gamma.0)
+        .with_p_exp(p_exp.0)
         .with_n_landmarks(num_landmarks.0)
         .with_min_degree(min_degree.0)
         .with_num_probes(num_probes.0)
@@ -366,9 +377,11 @@ fn compute_pivoted_rhgh_landmarks(
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyRhghTopologyEstimate>()?;
     m.add_class::<PyRhghLandmarks>()?;
     m.add_class::<PyRhghLandmarkStats>()?;
     m.add_class::<PyRhghLandmarksResult>()?;
+    m.add_function(wrap_pyfunction!(estimate_rhgh_topology_params, m)?)?;
     m.add_function(wrap_pyfunction!(compute_pivoted_rhgh_landmarks, m)?)?;
     Ok(())
 }

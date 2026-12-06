@@ -100,6 +100,11 @@ impl JsMetricReport {
         self.inner.neighborhood_preservation_1hop
     }
 
+    #[wasm_bindgen(getter, js_name = neighborhoodPreservation1HopMacro)]
+    pub fn neighborhood_preservation_1hop_macro(&self) -> Option<f64> {
+        self.inner.neighborhood_preservation_1hop_macro
+    }
+
     #[wasm_bindgen(getter, js_name = neighborhoodPreservation2Hop)]
     pub fn neighborhood_preservation_2hop(&self) -> Option<f64> {
         self.inner.neighborhood_preservation_2hop
@@ -108,6 +113,11 @@ impl JsMetricReport {
     #[wasm_bindgen(getter, js_name = sampledNp1)]
     pub fn sampled_np1(&self) -> Option<f64> {
         self.inner.sampled_np1
+    }
+
+    #[wasm_bindgen(getter, js_name = sampledNp1Macro)]
+    pub fn sampled_np1_macro(&self) -> Option<f64> {
+        self.inner.sampled_np1_macro
     }
 
     #[wasm_bindgen(getter, js_name = sampledNp2)]
@@ -138,6 +148,11 @@ impl JsMetricReport {
     #[wasm_bindgen(getter, js_name = degreeRelativeNeighborhoodPreservation)]
     pub fn degree_relative_neighborhood_preservation(&self) -> Option<f64> {
         self.inner.degree_relative_neighborhood_preservation
+    }
+
+    #[wasm_bindgen(getter, js_name = sampledDegreeRelativeNeighborhoodPreservation)]
+    pub fn sampled_degree_relative_neighborhood_preservation(&self) -> Option<f64> {
+        self.inner.sampled_degree_relative_neighborhood_preservation
     }
 
     #[wasm_bindgen(getter, js_name = degreeGabrielGraphPreservation)]

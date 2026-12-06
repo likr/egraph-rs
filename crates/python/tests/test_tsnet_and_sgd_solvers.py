@@ -93,7 +93,7 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
                 np.testing.assert_array_equal(view_run, l_run.coords(copy=True))
                 np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
-        # Verify default learning_rate=None, jacobi_precondition=True, stage_iterations=None across all TsNetSolver constructors
+        # Verify default explicit learning_rate=200.0, jacobi_precondition=True, stage_iterations=None across base TsNetSolver constructors
         for ctor in (
             eg.TsNetSolver,
             eg.TsNetSolver.pure_2hop,
@@ -103,7 +103,7 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
             eg.TsNetSolver.from_graph_row_normalized,
         ):
             params = inspect.signature(ctor).parameters
-            self.assertIsNone(params["learning_rate"].default)
+            self.assertEqual(params["learning_rate"].default, 200.0)
             self.assertIs(params["jacobi_precondition"].default, True)
             self.assertIsNone(params["stage_iterations"].default)
 
@@ -241,8 +241,8 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
                 while not rn_step.is_finished:
                     rn_step.step(l_rn_step)
                 np.testing.assert_array_equal(l_rn_run.coords(copy=True), l_rn_step.coords(copy=True))
-                # Stage 3 LR cap <= 2 * N for N=16 (< 100)
-                self.assertLessEqual(rn_run.current_stage_lr, 2.0 * g.num_nodes)
+                # Base from_graph_row_normalized uses explicit learning_rate=200.0
+                self.assertAlmostEqual(rn_run.current_stage_lr, 200.0, places=12)
 
         # Validation errors
         self.assert_no_panic_raises(

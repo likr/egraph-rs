@@ -5,8 +5,9 @@ use egraph::core::LayoutTransform;
 use egraph::layout::{TwinDeclutterConfig, TwinDeclutterer, declutter_twins_2d};
 use wasm_bindgen::prelude::*;
 
+use crate::enums::ClearanceIndexKind as JsClearanceIndexKind;
 use crate::js_convert::{core_err_to_js, ffi_err_to_js};
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_usize_prop};
+use crate::js_options::{check_options_arg, opt_enum_prop, opt_f64_prop, opt_usize_prop};
 use crate::layout_buffers::JsLayout2d;
 
 fn parse_twin_declutter_config(
@@ -22,6 +23,9 @@ fn parse_twin_declutter_config(
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.degenerate_diag_eps =
             opt_f64_prop(options, "degenerateDiagEps", cfg.degenerate_diag_eps)?;
+        if let Some(ci) = opt_enum_prop::<JsClearanceIndexKind>(options, "clearanceIndex", ctx)? {
+            cfg.clearance_index = ci.into();
+        }
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
@@ -68,6 +72,11 @@ impl JsTwinDeclutterer {
     #[wasm_bindgen(getter, js_name = lastMovedCount)]
     pub fn last_moved_count(&self) -> usize {
         self.inner.last_moved_count()
+    }
+
+    #[wasm_bindgen(getter, js_name = clearanceIndex)]
+    pub fn clearance_index(&self) -> JsClearanceIndexKind {
+        self.inner.config().clearance_index.into()
     }
 }
 

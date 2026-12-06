@@ -138,3 +138,36 @@ pub fn js_pivot_mds_with_pivots(
         .map_err(core_err_to_js)?;
     Ok(JsLayout2d::from_layout2d(&layout))
 }
+
+/// Normalizes a 2D `Layout2d` in place using an explicit `LayoutNormalization` policy.
+#[wasm_bindgen(js_name = normalizeLayout2dWithPolicy)]
+pub fn js_normalize_layout_2d_with_policy(
+    layout: &mut JsLayout2d,
+    policy: &JsValue,
+    seed: &JsValue,
+) -> Result<(), JsValue> {
+    let norm = crate::pluggable_policies::parse_layout_normalization(policy)?;
+    let seed_u64 = crate::js_convert::parse_seed_u64(seed)?;
+    let mut soa = layout.inner().to_layout2d();
+    let mut normalizer =
+        egraph::linalg::LayoutNormalizer::new(norm, seed_u64).map_err(core_err_to_js)?;
+    egraph::core::LayoutTransform::apply(&mut normalizer, &mut soa).map_err(core_err_to_js)?;
+    layout
+        .inner_mut()
+        .copy_from_layout2d(&soa)
+        .map_err(crate::js_convert::ffi_err_to_js)?;
+    Ok(())
+}
+
+/// Reweights graph edges by degree penalty `w'_uv = w_uv * (deg(u) * deg(v))^exponent`.
+#[wasm_bindgen(js_name = reweightEdgesDegreePenalty)]
+pub fn js_reweight_edges_degree_penalty(
+    graph: &JsGraph,
+    exponent: Option<f64>,
+) -> Result<JsGraph, JsValue> {
+    let reweighted =
+        egraph::linalg::reweight_edges_degree_penalty(graph.inner(), exponent.unwrap_or(0.5))
+            .map_err(core_err_to_js)?;
+    let g_f32 = crate::js_convert::csr_f64_to_f32(&reweighted)?;
+    Ok(JsGraph::from_inner(g_f32))
+}

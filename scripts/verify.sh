@@ -309,7 +309,7 @@ if [[ "$RUN_PYTHON" -eq 1 ]]; then
       test_neighborhood_knn_and_landmarks.py test_rta_crosslessness_and_metric_errors.py
       test_screened_poisson.py test_solver_seams_e2e.py test_spatial_trees_dijkstra_and_datasets.py
       test_spectral_and_chebyshev_linalg.py test_tsnet_and_sgd_solvers.py
-      test_tsnet_kernels_and_coarse.py test_tsnet_presets.py
+      test_tsnet_hop_budget_and_annealing.py test_tsnet_kernels_and_coarse.py test_tsnet_presets.py
     )
     TYPED_PY_TESTS=()
     for py_test in "${TYPED_PY_TEST_NAMES[@]}"; do TYPED_PY_TESTS+=("$REPO_ROOT/crates/python/tests/$py_test"); done

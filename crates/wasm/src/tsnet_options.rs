@@ -3,11 +3,11 @@
 use egraph::layout::{
     TsNetConfig, TsNetStage,
     neighbor::{
-        Auto2d, Auto3d, BarnesHut as NeighborBarnesHut, Exact as NeighborExact, FitFft, LinearFft,
-        TsNetBackend2d, TsNetBackend3d,
+        BarnesHut as NeighborBarnesHut, Exact as NeighborExact, FitFft, LinearFft, TsNetBackend2d,
+        TsNetBackend3d,
     },
 };
-use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
+use egraph::neighborhood::{Hop2Budget, SymmetrizationMode, TwoHopSamplingMode};
 use wasm_bindgen::{JsCast, prelude::*};
 
 use crate::enums::{
@@ -21,6 +21,7 @@ use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
     opt_seed_prop_with_default, opt_target_kind, opt_usize_prop, parse_enum_value,
 };
+use crate::pluggable_policies::parse_hop2_budget;
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
 
@@ -31,49 +32,29 @@ pub(crate) enum TsNetBackendChoice {
     Manifold(NeighborExact),
 }
 
-pub(crate) fn tsnet_resolved_backend_2d(
-    backend: &TsNetBackend2d,
-    num_nodes: usize,
-) -> TsNetBackend {
+pub(crate) fn tsnet_resolved_backend_2d(backend: &TsNetBackend2d) -> TsNetBackend {
     match backend {
         TsNetBackend2d::Exact(_) => TsNetBackend::Exact,
         TsNetBackend2d::BarnesHut(_) => TsNetBackend::BarnesHut,
         TsNetBackend2d::FitFft(_) => TsNetBackend::FitFft,
         TsNetBackend2d::LinearFft(_) => TsNetBackend::LinearFft,
-        TsNetBackend2d::Auto(a) => {
-            if num_nodes <= a.exact_threshold() {
-                TsNetBackend::Exact
-            } else {
-                TsNetBackend::LinearFft
-            }
-        }
-        _ => TsNetBackend::Auto2d,
+        _ => TsNetBackend::LinearFft,
     }
 }
 
-pub(crate) fn tsnet_resolved_backend_3d(
-    backend: &TsNetBackend3d,
-    num_nodes: usize,
-) -> TsNetBackend {
+pub(crate) fn tsnet_resolved_backend_3d(backend: &TsNetBackend3d) -> TsNetBackend {
     match backend {
         TsNetBackend3d::Exact(_) => TsNetBackend::Exact,
         TsNetBackend3d::BarnesHut(_) => TsNetBackend::BarnesHut,
-        TsNetBackend3d::Auto(a) => {
-            if num_nodes <= a.exact_threshold() {
-                TsNetBackend::Exact
-            } else {
-                TsNetBackend::BarnesHut
-            }
-        }
-        _ => TsNetBackend::Auto3d,
+        _ => TsNetBackend::BarnesHut,
     }
 }
 
 pub(crate) fn parse_stage_iterations_val(
     si_val: &JsValue,
-    expected_len: usize,
+    expected_len: Option<usize>,
 ) -> Result<Vec<usize>, JsValue> {
-    let mut vals = Vec::with_capacity(expected_len);
+    let mut vals = Vec::with_capacity(expected_len.unwrap_or(3));
     if let Some(arr) = si_val.dyn_ref::<js_sys::Uint32Array>() {
         for v in arr.to_vec() {
             vals.push(v as usize);
@@ -83,11 +64,7 @@ pub(crate) fn parse_stage_iterations_val(
             .map_err(|err| {
                 invalid_input_err(format!("failed to iterate stageIterations: {err:?}"))
             })?
-            .ok_or_else(|| {
-                invalid_input_err(format!(
-                    "stageIterations must be a {expected_len}-element integer array"
-                ))
-            })?;
+            .ok_or_else(|| invalid_input_err("stageIterations must be an integer array"))?;
         for item_res in iter {
             let item = item_res.map_err(|err| {
                 invalid_input_err(format!("failed to read stageIterations: {err:?}"))
@@ -98,13 +75,18 @@ pub(crate) fn parse_stage_iterations_val(
             vals.push(parse_non_negative_usize(num, "stageIterations")?);
         }
     } else {
-        return Err(invalid_input_err(format!(
-            "stageIterations must be a {expected_len}-element integer array"
-        )));
+        return Err(invalid_input_err(
+            "stageIterations must be an integer array",
+        ));
     }
-    if vals.len() != expected_len {
+    if vals.is_empty() {
+        return Err(invalid_input_err("stageIterations must not be empty"));
+    }
+    if let Some(exp) = expected_len
+        && vals.len() != exp
+    {
         return Err(invalid_input_err(format!(
-            "stageIterations must have length {expected_len}, got {}",
+            "stageIterations must have length {exp}, got {}",
             vals.len()
         )));
     }
@@ -146,8 +128,16 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
         let coercive_1hop = opt_f64_prop(&item, "coercive1hop", 0.0)?;
         let spring_1hop = opt_f64_prop(&item, "spring1hop", 0.0)?;
         let spring_deadzone = opt_f64_prop(&item, "springDeadzone", 0.0)?;
+        let learning_rate = opt_override_f64_prop(&item, "learningRate", None)?;
         let momentum = opt_override_f64_prop(&item, "momentum", None)?;
         let use_coarse_2hop = opt_bool_prop(&item, "useCoarse2hop", false)?;
+        let w2 = opt_override_f64_prop(&item, "w2", None)?;
+        let hb_val = get_prop(&item, "hop2Budget")?;
+        let hop2_budget = if hb_val.is_undefined() || hb_val.is_null() {
+            None
+        } else {
+            Some(parse_hop2_budget(&hb_val)?)
+        };
         let stage = TsNetStage::new()
             .with_iterations(iters)
             .with_exaggeration(exagg)
@@ -158,8 +148,11 @@ pub(crate) fn parse_stages_array(stages: &JsValue) -> Result<Vec<TsNetStage>, Js
             .with_coercive_1hop(coercive_1hop)
             .with_spring_1hop(spring_1hop)
             .with_spring_deadzone(spring_deadzone)
+            .with_learning_rate(learning_rate)
             .with_momentum(momentum)
-            .with_coarse_2hop(use_coarse_2hop);
+            .with_coarse_2hop(use_coarse_2hop)
+            .with_w2(w2)
+            .with_hop2_budget(hop2_budget);
         stage
             .validate()
             .map_err(crate::js_convert::core_err_to_js)?;
@@ -217,13 +210,14 @@ pub(crate) fn parse_tsnet_options(
     options: &JsValue,
     ctx: &str,
 ) -> Result<(TsNetConfig, TargetKind, TsNetBackendChoice), JsValue> {
-    parse_tsnet_options_with_base(options, ctx, TsNetConfig::pure_2hop())
+    parse_tsnet_options_with_base(options, ctx, TsNetConfig::pure_2hop(), false)
 }
 
 pub(crate) fn parse_tsnet_options_with_base(
     options: &JsValue,
     ctx: &str,
     base_cfg: TsNetConfig,
+    allow_variable_stages: bool,
 ) -> Result<(TsNetConfig, TargetKind, TsNetBackendChoice), JsValue> {
     let mut cfg = base_cfg;
     let has_opts = check_options_arg(options, ctx)?;
@@ -237,18 +231,9 @@ pub(crate) fn parse_tsnet_options_with_base(
     } else {
         None
     };
-    let default_exact_threshold = if target == TargetKind::Layout3d {
-        Auto3d::default().exact_threshold
-    } else {
-        Auto2d::default().exact_threshold
-    };
-    let exact_threshold = if has_opts {
-        opt_usize_prop(options, "exactThreshold", default_exact_threshold)?
-    } else {
-        default_exact_threshold
-    };
     let mut bh_cfg = NeighborBarnesHut::default();
     let mut exact_cfg = NeighborExact::default();
+    let mut kernel_cache_tol = FitFft::default().kernel_cache_tolerance;
     let ibfft_cfg = if has_opts {
         bh_cfg.theta = opt_f64_prop(options, "theta", bh_cfg.theta)?;
         bh_cfg.quadtree_max_depth =
@@ -258,6 +243,7 @@ pub(crate) fn parse_tsnet_options_with_base(
         exact_cfg.min_total_z = opt_f64_prop(options, "minTotalZ", exact_cfg.min_total_z)?;
         exact_cfg.entropy_min_dist =
             opt_f64_prop(options, "entropyMinDist", exact_cfg.entropy_min_dist)?;
+        kernel_cache_tol = opt_f64_prop(options, "kernelCacheTolerance", kernel_cache_tol)?;
         parse_ibfft_from_options(options)?
     } else {
         Default::default()
@@ -266,12 +252,12 @@ pub(crate) fn parse_tsnet_options_with_base(
     exact_cfg.validate().map_err(core_err_to_js)?;
 
     let backend_choice = match (target, backend_opt) {
-        (TargetKind::Layout2d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto2d)) => {
-            let auto2d = Auto2d::new()
-                .with_exact_threshold(exact_threshold)
-                .with_ibfft(ibfft_cfg);
-            auto2d.validate().map_err(core_err_to_js)?;
-            TsNetBackendChoice::Dim2(TsNetBackend2d::Auto(auto2d))
+        (TargetKind::Layout2d, None | Some(TsNetBackend::LinearFft)) => {
+            let lin_fft = LinearFft::new()
+                .with_ibfft(ibfft_cfg)
+                .with_kernel_cache_tolerance(kernel_cache_tol);
+            lin_fft.validate().map_err(core_err_to_js)?;
+            TsNetBackendChoice::Dim2(TsNetBackend2d::LinearFft(lin_fft))
         }
         (TargetKind::Layout2d, Some(TsNetBackend::Exact)) => {
             TsNetBackendChoice::Dim2(TsNetBackend2d::Exact(exact_cfg))
@@ -280,38 +266,24 @@ pub(crate) fn parse_tsnet_options_with_base(
             TsNetBackendChoice::Dim2(TsNetBackend2d::BarnesHut(bh_cfg))
         }
         (TargetKind::Layout2d, Some(TsNetBackend::FitFft)) => {
-            let fit_fft = FitFft::new().with_ibfft(ibfft_cfg);
+            let fit_fft = FitFft::new()
+                .with_ibfft(ibfft_cfg)
+                .with_kernel_cache_tolerance(kernel_cache_tol);
             fit_fft.validate().map_err(core_err_to_js)?;
             TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(fit_fft))
         }
-        (TargetKind::Layout2d, Some(TsNetBackend::LinearFft)) => {
-            let lin_fft = LinearFft::new().with_ibfft(ibfft_cfg);
-            lin_fft.validate().map_err(core_err_to_js)?;
-            TsNetBackendChoice::Dim2(TsNetBackend2d::LinearFft(lin_fft))
-        }
-        (TargetKind::Layout2d, Some(TsNetBackend::Auto3d)) => {
-            return Err(unsupported_err(
-                "TsNetSolver target Layout2d does not support TsNetBackend.Auto3d; use Auto2d",
-            ));
-        }
-        (TargetKind::Layout3d, None | Some(TsNetBackend::Auto | TsNetBackend::Auto3d)) => {
-            let mut auto3d = Auto3d::new().with_exact_threshold(exact_threshold);
-            auto3d.barnes_hut = bh_cfg;
-            auto3d.validate().map_err(core_err_to_js)?;
-            TsNetBackendChoice::Dim3(TsNetBackend3d::Auto(auto3d))
+        (TargetKind::Layout3d, None | Some(TsNetBackend::BarnesHut)) => {
+            TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(bh_cfg))
         }
         (TargetKind::Layout3d, Some(TsNetBackend::Exact)) => {
             TsNetBackendChoice::Dim3(TsNetBackend3d::Exact(exact_cfg))
-        }
-        (TargetKind::Layout3d, Some(TsNetBackend::BarnesHut)) => {
-            TsNetBackendChoice::Dim3(TsNetBackend3d::BarnesHut(bh_cfg))
         }
         (TargetKind::Layout3d, Some(b)) => {
             return Err(unsupported_err(format!(
                 "TsNetSolver target Layout3d does not support 2D backend {b:?}"
             )));
         }
-        (TargetKind::LayoutNd, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
+        (TargetKind::LayoutNd, None | Some(TsNetBackend::Exact)) => {
             TsNetBackendChoice::DimN(exact_cfg)
         }
         (TargetKind::LayoutNd, Some(b)) => {
@@ -319,7 +291,7 @@ pub(crate) fn parse_tsnet_options_with_base(
                 "TsNetSolver target LayoutNd only supports TsNetBackend.Exact, got {b:?}"
             )));
         }
-        (TargetKind::Manifold2d, None | Some(TsNetBackend::Auto | TsNetBackend::Exact)) => {
+        (TargetKind::Manifold2d, None | Some(TsNetBackend::Exact)) => {
             TsNetBackendChoice::Manifold(exact_cfg)
         }
         (TargetKind::Manifold2d, Some(b)) => {
@@ -349,9 +321,29 @@ pub(crate) fn parse_tsnet_options_with_base(
         } else {
             let si_val = get_prop(options, "stageIterations")?;
             if !si_val.is_undefined() && !si_val.is_null() {
-                let iters = parse_stage_iterations_val(&si_val, cfg.stages.len())?;
-                for (stage, iter_count) in cfg.stages.iter_mut().zip(iters) {
-                    stage.iterations = iter_count;
+                let expected = if allow_variable_stages {
+                    None
+                } else {
+                    Some(cfg.stages.len())
+                };
+                let iters = parse_stage_iterations_val(&si_val, expected)?;
+                if iters.len() == cfg.stages.len() {
+                    for (stage, iter_count) in cfg.stages.iter_mut().zip(iters) {
+                        stage.iterations = iter_count;
+                    }
+                } else {
+                    let mut new_stages = Vec::with_capacity(iters.len());
+                    for (idx, iter_count) in iters.into_iter().enumerate() {
+                        let mut st = cfg
+                            .stages
+                            .get(idx)
+                            .or_else(|| cfg.stages.last())
+                            .cloned()
+                            .unwrap_or_default();
+                        st.iterations = iter_count;
+                        new_stages.push(st);
+                    }
+                    cfg.stages = new_stages;
                 }
             }
             let exagg_val = get_prop(options, "exaggeration")?;
@@ -409,9 +401,15 @@ pub(crate) fn parse_tsnet_options_with_base(
                 s2.lambda_r = lr3;
             }
         }
-        cfg.learning_rate = opt_override_f64_prop(options, "learningRate", cfg.learning_rate)?;
-        cfg.learning_rate_divisor =
-            opt_f64_prop(options, "learningRateDivisor", cfg.learning_rate_divisor)?;
+        let lr_val = get_prop(options, "learningRate")?;
+        if !lr_val.is_undefined() && !lr_val.is_null() {
+            cfg.learning_rate = opt_f64_prop(options, "learningRate", cfg.learning_rate)?;
+            if !has_explicit_stages {
+                for stage in &mut cfg.stages {
+                    stage.learning_rate = None;
+                }
+            }
+        }
         let mom_val = get_prop(options, "momentum")?;
         if !mom_val.is_undefined() && !mom_val.is_null() {
             cfg.momentum = opt_f64_prop(options, "momentum", cfg.momentum)?;
@@ -434,14 +432,17 @@ pub(crate) fn parse_tsnet_options_with_base(
         cfg.max_step_norm = opt_override_f64_prop(options, "maxStepNorm", cfg.max_step_norm)?;
         cfg.adaptive_gains = opt_bool_prop(options, "adaptiveGains", cfg.adaptive_gains)?;
         let ek_val = get_prop(options, "entropyKernel")?;
-        if ek_val.is_null() {
-            cfg.entropy_kernel = None;
-        } else if !ek_val.is_undefined() {
+        if !ek_val.is_undefined() && !ek_val.is_null() {
             let ek: JsEntropyKernel = parse_enum_value(&ek_val, &format!("{ctx}.entropyKernel"))?;
-            cfg.entropy_kernel = Some(ek.into());
+            cfg.entropy_kernel = ek.into();
         }
-        cfg.kernel_cache_tolerance =
-            opt_f64_prop(options, "kernelCacheTolerance", cfg.kernel_cache_tolerance)?;
+        cfg.continuous_exag_cosine =
+            opt_bool_prop(options, "continuousExagCosine", cfg.continuous_exag_cosine)?;
+        cfg.stage3_decay_tether_to_zero = opt_bool_prop(
+            options,
+            "stage3DecayTetherToZero",
+            cfg.stage3_decay_tether_to_zero,
+        )?;
         cfg.coarse_max_2hop_per_node = opt_override_usize_prop(
             options,
             "coarseMax2hopPerNode",
@@ -452,4 +453,75 @@ pub(crate) fn parse_tsnet_options_with_base(
     cfg.validate().map_err(core_err_to_js)?;
 
     Ok((cfg, target, backend_choice))
+}
+
+pub(crate) fn apply_stage_annealing_options(
+    options: &JsValue,
+    cfg: &mut TsNetConfig,
+) -> Result<(), JsValue> {
+    if options.is_undefined() || options.is_null() {
+        return Ok(());
+    }
+    let sw2_val = get_prop(options, "stageW2")?;
+    if !sw2_val.is_undefined() && !sw2_val.is_null() {
+        let iter = js_sys::try_iter(&sw2_val)
+            .map_err(|err| invalid_input_err(format!("failed to iterate stageW2: {err:?}")))?
+            .ok_or_else(|| invalid_input_err("stageW2 must be an array of (number | null)"))?;
+        let mut vals = Vec::with_capacity(cfg.stages.len());
+        for item_res in iter {
+            let item = item_res
+                .map_err(|err| invalid_input_err(format!("failed to read stageW2: {err:?}")))?;
+            if item.is_null() || item.is_undefined() {
+                vals.push(None);
+            } else {
+                let v = item
+                    .as_f64()
+                    .ok_or_else(|| invalid_input_err("stageW2 entries must be number or null"))?;
+                vals.push(Some(v));
+            }
+        }
+        if vals.len() != cfg.stages.len() {
+            return Err(invalid_input_err(format!(
+                "stageW2 length ({}) must match stages length ({})",
+                vals.len(),
+                cfg.stages.len()
+            )));
+        }
+        for (stage, w) in cfg.stages.iter_mut().zip(vals) {
+            stage.w2 = w;
+        }
+    }
+    let shb_val = get_prop(options, "stageHop2Budgets")?;
+    if !shb_val.is_undefined() && !shb_val.is_null() {
+        let iter = js_sys::try_iter(&shb_val)
+            .map_err(|err| {
+                invalid_input_err(format!("failed to iterate stageHop2Budgets: {err:?}"))
+            })?
+            .ok_or_else(|| {
+                invalid_input_err("stageHop2Budgets must be an array of (Hop2Budget | null)")
+            })?;
+        let mut vals: Vec<Option<Hop2Budget>> = Vec::with_capacity(cfg.stages.len());
+        for item_res in iter {
+            let item = item_res.map_err(|err| {
+                invalid_input_err(format!("failed to read stageHop2Budgets: {err:?}"))
+            })?;
+            if item.is_null() || item.is_undefined() {
+                vals.push(None);
+            } else {
+                vals.push(Some(parse_hop2_budget(&item)?));
+            }
+        }
+        if vals.len() != cfg.stages.len() {
+            return Err(invalid_input_err(format!(
+                "stageHop2Budgets length ({}) must match stages length ({})",
+                vals.len(),
+                cfg.stages.len()
+            )));
+        }
+        for (stage, b) in cfg.stages.iter_mut().zip(vals) {
+            stage.hop2_budget = b;
+        }
+    }
+    cfg.validate().map_err(core_err_to_js)?;
+    Ok(())
 }

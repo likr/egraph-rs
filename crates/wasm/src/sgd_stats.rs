@@ -125,6 +125,11 @@ impl JsDogStats {
         self.inner.degree
     }
 
+    #[wasm_bindgen(getter, js_name = coarseDegree)]
+    pub fn coarse_degree(&self) -> usize {
+        self.inner.coarse_degree
+    }
+
     #[wasm_bindgen(getter, js_name = deltaPsd)]
     pub fn delta_psd(&self) -> f64 {
         self.inner.delta_psd
@@ -145,9 +150,9 @@ impl JsDogStats {
         self.inner.k_med
     }
 
-    #[wasm_bindgen(getter, js_name = betaAuto)]
-    pub fn beta_auto(&self) -> f64 {
-        self.inner.beta_auto
+    #[wasm_bindgen(getter, js_name = betaRecommended)]
+    pub fn beta_recommended(&self) -> f64 {
+        self.inner.beta_recommended
     }
 
     #[wasm_bindgen(getter, js_name = betaEff)]

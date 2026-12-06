@@ -186,8 +186,10 @@ pub fn js_build_hybrid_adaptive_knn(
     if check_options_arg(options, "buildHybridAdaptiveKnn")? {
         cfg.k_factor = opt_f64_prop(options, "kFactor", cfg.k_factor)?;
         cfg.margin_gap = opt_f64_prop(options, "marginGap", cfg.margin_gap)?;
-        cfg.coarse_dim = opt_usize_prop(options, "coarseDim", cfg.coarse_dim)?;
-        cfg.rerank_factor = opt_usize_prop(options, "rerankFactor", cfg.rerank_factor)?;
+        let sm_val = crate::js_options::get_prop(options, "searchMode")?;
+        if !sm_val.is_undefined() && !sm_val.is_null() {
+            cfg.search_mode = crate::pluggable_policies::parse_rerank_search_mode(&sm_val)?;
+        }
         cfg.k_override = opt_maybe_usize_prop(options, "k")?;
         cfg.max_row_k = opt_maybe_usize_prop(options, "maxRowK")?;
     }
@@ -321,8 +323,7 @@ pub fn js_compute_horvitz_thompson_gamma(
     compute_horvitz_thompson_gamma(gamma_non2, n, neg).map_err(core_err_to_js)
 }
 
-/// Constructs a two-step coarse `StaticKdTree` + full-`dim` reranked `KnnGraph` from row-major
-/// `(numNodes, dim)` coordinates.
+/// Constructs a Euclidean `KnnGraph` using an explicit `searchMode` (`Exact` or `KdTree`).
 #[wasm_bindgen(js_name = buildRerankKnn)]
 pub fn js_build_rerank_knn(
     coords: &[f64],
@@ -334,15 +335,22 @@ pub fn js_build_rerank_knn(
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     let d = parse_non_negative_usize(dim, "dim")?;
     let k_val = parse_non_negative_usize(k, "k")?;
-    let hyb_def = HybridKnnConfig::default();
-    let mut c_dim = hyb_def.coarse_dim;
-    let mut r_factor = hyb_def.rerank_factor;
+    let mut mode = egraph::neighborhood::RerankSearchMode::default();
     if check_options_arg(options, "buildRerankKnn")? {
-        c_dim = opt_usize_prop(options, "coarseDim", c_dim)?;
-        r_factor = opt_usize_prop(options, "rerankFactor", r_factor)?;
+        let sm_val = crate::js_options::get_prop(options, "searchMode")?;
+        if !sm_val.is_undefined() && !sm_val.is_null() {
+            mode = crate::pluggable_policies::parse_rerank_search_mode(&sm_val)?;
+        }
     }
-    let inner = build_rerank_knn(coords, n, d, k_val, c_dim, r_factor).map_err(core_err_to_js)?;
+    let inner = build_rerank_knn(coords, n, d, k_val, mode).map_err(core_err_to_js)?;
     Ok(JsKnnGraph::from_inner(inner))
+}
+
+/// Pure application-side helper returning the default hub-bridge degree cap for `numNodes`.
+#[wasm_bindgen(js_name = defaultHubBridgeDegreeCap)]
+pub fn js_default_hub_bridge_degree_cap(num_nodes: f64) -> Result<usize, JsValue> {
+    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+    Ok(egraph::neighborhood::default_hub_bridge_degree_cap(n))
 }
 
 /// Computes row-normalized symmetrized graph probabilities from a `Graph`.

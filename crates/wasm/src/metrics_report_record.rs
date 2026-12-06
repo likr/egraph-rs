@@ -16,7 +16,7 @@ impl JsMetricReport {
         let inner = self.inner();
         let obj = js_sys::Object::new();
         let b = inner.baseline_metrics();
-        let entries: [(&str, Option<f64>); 55] = [
+        let entries: [(&str, Option<f64>); 58] = [
             ("scaleNormalizedStress", inner.scale_normalized_stress),
             (
                 "sampledScaleNormalizedStress",
@@ -37,10 +37,15 @@ impl JsMetricReport {
                 inner.neighborhood_preservation_1hop,
             ),
             (
+                "neighborhoodPreservation1HopMacro",
+                inner.neighborhood_preservation_1hop_macro,
+            ),
+            (
                 "neighborhoodPreservation2Hop",
                 inner.neighborhood_preservation_2hop,
             ),
             ("sampledNp1", inner.sampled_np1),
+            ("sampledNp1Macro", inner.sampled_np1_macro),
             ("sampledNp2", inner.sampled_np2),
             ("gabrielGraphProperty", inner.gabriel_graph_property),
             ("nodeResolution", inner.node_resolution),
@@ -52,6 +57,10 @@ impl JsMetricReport {
             (
                 "degreeRelativeNeighborhoodPreservation",
                 inner.degree_relative_neighborhood_preservation,
+            ),
+            (
+                "sampledDegreeRelativeNeighborhoodPreservation",
+                inner.sampled_degree_relative_neighborhood_preservation,
             ),
             (
                 "degreeGabrielGraphPreservation",

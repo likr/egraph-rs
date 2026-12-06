@@ -248,16 +248,17 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
         self.assertEqual(res_coords.shape[0], 9)
         self.assertEqual(len(res_lambdas), res_coords.shape[1])
 
-        diff_coords, diff_lambdas, t_used = eg.compute_diffusion_embedding(
-            g, dim=4, seed=42
+        t_est = eg.estimate_diffusion_time(0.5, 0.25)
+        self.assertGreater(t_est, 0.0)
+        diff_coords, diff_lambdas = eg.compute_diffusion_embedding(
+            g, dim=4, t=t_est, seed=42
         )
         self.assertEqual(diff_coords.shape[0], 9)
         self.assertEqual(len(diff_lambdas), diff_coords.shape[1])
-        self.assertGreater(t_used, 0.0)
 
         rng = np.random.default_rng(42)
         pts = rng.normal(size=(24, 16))
-        knn = eg.build_rerank_knn(pts, k=5, coarse_dim=6, rerank_factor=4)
+        knn = eg.build_rerank_knn(pts, k=5, search_mode=eg.RerankSearchMode.kdtree(6, 4))
         self.assertEqual(knn.num_nodes, 24)
 
         probs = eg.graph_row_normalized_probabilities(g)
@@ -328,6 +329,7 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
             ibumap = eg.IbUmapSolver(
                 g,
                 degree=12,
+                coarse_degree=40,
                 num_landmarks=8,
                 min_degree=1,
                 jl_dim=16,
@@ -335,10 +337,10 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
                 p_exp=0.5,
                 eps_psd=1e-4,
                 t_coarse=32.0,
-                t1=None,
-                t2=None,
-                alpha=None,
-                beta_floor=None,
+                t1=1.0,
+                t2=4.0,
+                alpha=0.5,
+                beta_floor=1e-4,
                 backend=eg.FieldRepulsionBackend.IbFft,
                 iterations=5,
                 interpolation_order=eg.InterpolationOrder.Bilinear,
@@ -355,11 +357,11 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
             ibumap.step(layout)
             self.assertGreater(ibumap.total_fft_2d_calls, 0)
 
-        # Default degree=None alignment across DoG APIs and 64/4096 metric defaults
-        self.assertIsNone(inspect.signature(eg.compute_regularized_dog_varadhan_landmarks).parameters["degree"].default)
-        self.assertIsNone(inspect.signature(eg.SgdSolver.sparse_barrier_dog).parameters["degree"].default)
-        self.assertIsNone(inspect.signature(eg.GuMapSolver.from_graph_dog).parameters["degree"].default)
-        self.assertIsNone(inspect.signature(eg.IbUmapSolver).parameters["degree"].default)
+        # Default explicit degree=40 alignment across DoG APIs and 64/4096 metric defaults
+        self.assertEqual(inspect.signature(eg.compute_regularized_dog_varadhan_landmarks).parameters["degree"].default, 40)
+        self.assertEqual(inspect.signature(eg.SgdSolver.sparse_barrier_dog).parameters["degree"].default, 40)
+        self.assertEqual(inspect.signature(eg.GuMapSolver.from_graph_dog).parameters["degree"].default, 40)
+        self.assertEqual(inspect.signature(eg.IbUmapSolver).parameters["degree"].default, 40)
 
         lm_default = eg.compute_regularized_dog_varadhan_landmarks(g)
         self.assertEqual(lm_default.num_nodes, 9)
@@ -403,7 +405,7 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
             (eg.find_ab_params, {"ab_fit_num_samples": 300}),
             (eg.cluster_area_faithfulness, {"max_grid_bins": 1024, "coh_dominance_min": 0.3}),
             (eg.evaluate_metrics, {"proximity_num_sectors": 16, "distance_symmetry_tol": 1e-9}),
-            (eg.TsNetSolver, {"min_lambda_sum": 1e-12, "exact_threshold": 256, "min_total_z": 1e-12, "entropy_min_dist": 1e-12, "quadtree_max_depth": 32, "coincident_dist_sq": 1e-12}),
+            (eg.TsNetSolver, {"min_lambda_sum": 1e-12, "learning_rate": 200.0, "min_total_z": 1e-12, "entropy_min_dist": 1e-12, "quadtree_max_depth": 32, "coincident_dist_sq": 1e-12}),
             (eg.IbUmapSolver, {"max_2hop_per_node": 32, "tier2_margin": 1.1, "min_dist_sq_clamp": 1e-8, "eps_dist": 1e-6, "sigma_iters": 64, "sigma_tolerance": 1e-5, "quadtree_max_depth": 32, "coincident_dist_sq": 1e-12}),
             (eg.GuMapSolver, {"tier2_margin": 1.1, "min_dist_sq_clamp": 1e-8, "repulsive_dist_sq_eps": 1e-4, "grad_clamp": 4.0, "eps_dist": 1e-6}),
             (eg.PacmapGraphSolver, {"adam_beta1": 0.9, "adam_beta2": 0.999, "adam_eps": 1e-7}),
@@ -421,7 +423,7 @@ class TestLinalgNeighborhoodSolverApiParity(unittest.TestCase):
             (eg.GTreeOverlapRemoval, {"min_edge_dist": 1e-9, "max_stage2_final_iters": 32}),
             (eg.project_1d, {"violation_tol": 1e-9, "split_lm_tol": 1e-9}),
             (eg.TwinDeclutterer, {"degenerate_diag_eps": 1e-12}),
-            (eg.SpatialIntruderRefiner, {"max_weight_ratio": 8100.0, "exact_2hop_floor_work": 100000, "exact_2hop_linear_factor": 64}),
+            (eg.SpatialIntruderRefiner, {"max_weight_ratio": 8100.0, "two_hop_strategy": None}),
             (eg.ClusterRefineSolver, {"geom_eps": 1e-12}),
             (eg.SfcLayout, {"max_order": 15}),
             (eg.GripSolver, {"min_separation_sq_factor": 1e-12, "coincident_sq_factor": 1e-18, "treemap_padding": 0.08}),

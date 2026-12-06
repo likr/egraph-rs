@@ -254,7 +254,7 @@ export async function runLinalgAndNeighborhoodSmoke({ eg, webPkg }) {
   assert(lm.coarseTable() instanceof Float64Array);
   assert.equal(lm.usedCoarseScaffold, true);
   assert(lm.t1 > 0 && lm.t2 > lm.t1);
-  assert(lm.alpha >= 0 && lm.deltaPsd >= 0 && lm.betaEff >= 1e-4 && lm.betaAuto >= 1e-4);
+  assert(lm.alpha >= 0 && lm.deltaPsd >= 0 && lm.betaEff >= 1e-4 && lm.betaRecommended >= 0);
   const alt = lm.altDistances(new Uint32Array([0, 15]), new Uint32Array([15, 0]));
   assert(alt instanceof Float64Array);
   assert(Math.abs(alt[0] - alt[1]) < 1e-12);

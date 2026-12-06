@@ -7,6 +7,7 @@ import numpy.typing as npt
 
 from ._core_core import Graph
 from ._core_neighborhood import SparseProbabilities
+from ._core_policies import Hop2Budget
 from ._core_types import _IndexArrayLike, _MatrixArrayLike
 
 _HopMatrixOrFlatLike = (
@@ -135,8 +136,11 @@ class TsNetStage:
         coercive_1hop: float = 0.0,
         spring_1hop: float = 0.0,
         spring_deadzone: float = 0.0,
+        learning_rate: float | None = None,
         momentum: float | None = None,
         use_coarse_2hop: bool = False,
+        w2: float | None = None,
+        hop2_budget: Hop2Budget | None = None,
     ) -> TsNetStage: ...
     @property
     def iterations(self) -> int: ...
@@ -157,9 +161,15 @@ class TsNetStage:
     @property
     def spring_deadzone(self) -> float: ...
     @property
+    def learning_rate(self) -> float | None: ...
+    @property
     def momentum(self) -> float | None: ...
     @property
     def use_coarse_2hop(self) -> bool: ...
+    @property
+    def w2(self) -> float | None: ...
+    @property
+    def hop2_budget(self) -> Hop2Budget | None: ...
     def __repr__(self) -> str: ...
 
 def extract_1hop_tether_weights(

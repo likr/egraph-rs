@@ -2,9 +2,12 @@
 
 use egraph::linalg::SpectrumEstimateConfig;
 use egraph::neighborhood::{
-    DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanStats, RhghLandmarkStats,
+    DogVaradhanConfig, DogVaradhanLandmarks, DogVaradhanParamEstimate, DogVaradhanStats,
+    RhghLandmarkStats,
     compute_regularized_dog_varadhan_landmarks as nb_compute_regularized_dog_varadhan_landmarks,
     compute_regularized_dog_varadhan_landmarks_from_matrix as nb_compute_regularized_dog_varadhan_landmarks_from_matrix,
+    estimate_dog_varadhan_params as nb_estimate_dog_varadhan_params,
+    estimate_dog_varadhan_params_from_matrix as nb_estimate_dog_varadhan_params_from_matrix,
 };
 use numpy::ndarray::Array2;
 use numpy::{PyArray1, PyArray2};
@@ -21,8 +24,9 @@ struct DogLandmarkMeta {
     t2: f64,
     alpha: f64,
     degree: usize,
+    coarse_degree: usize,
     delta_psd: f64,
-    beta_auto: f64,
+    beta_recommended: f64,
     beta_eff: f64,
     used_coarse_scaffold: bool,
 }
@@ -34,11 +38,67 @@ impl From<&DogVaradhanStats> for DogLandmarkMeta {
             t2: st.t2,
             alpha: st.alpha,
             degree: st.degree,
+            coarse_degree: st.coarse_degree,
             delta_psd: st.delta_psd,
-            beta_auto: st.beta_auto,
+            beta_recommended: st.beta_recommended,
             beta_eff: st.beta_eff,
             used_coarse_scaffold: st.used_coarse_scaffold,
         }
+    }
+}
+
+/// Pure application-side estimate of DoG Varadhan diffusion/degree parameters.
+#[pyclass(
+    name = "DogVaradhanParamEstimate",
+    module = "egraph._core",
+    frozen,
+    from_py_object
+)]
+#[derive(Clone)]
+pub struct PyDogVaradhanParamEstimate {
+    inner: DogVaradhanParamEstimate,
+}
+
+#[pymethods]
+impl PyDogVaradhanParamEstimate {
+    #[getter]
+    fn lambda_max(&self) -> f64 {
+        self.inner.lambda_max
+    }
+    #[getter]
+    fn t1(&self) -> f64 {
+        self.inner.t1
+    }
+    #[getter]
+    fn t2(&self) -> f64 {
+        self.inner.t2
+    }
+    #[getter]
+    fn alpha(&self) -> f64 {
+        self.inner.alpha
+    }
+    #[getter]
+    fn degree(&self) -> usize {
+        self.inner.degree
+    }
+    #[getter]
+    fn coarse_degree(&self) -> usize {
+        self.inner.coarse_degree
+    }
+    #[getter]
+    fn t_coarse(&self) -> f64 {
+        self.inner.t_coarse
+    }
+    fn __repr__(&self) -> String {
+        format!(
+            "DogVaradhanParamEstimate(t1={:.4}, t2={:.4}, alpha={:.4}, degree={}, coarse_degree={}, t_coarse={:.2})",
+            self.inner.t1,
+            self.inner.t2,
+            self.inner.alpha,
+            self.inner.degree,
+            self.inner.coarse_degree,
+            self.inner.t_coarse
+        )
     }
 }
 
@@ -62,8 +122,9 @@ impl PyDogVaradhanLandmarks {
             t2: rhgh.gamma,
             alpha: rhgh.p_exp,
             degree: 0,
+            coarse_degree: 0,
             delta_psd: 0.0,
-            beta_auto: 0.0,
+            beta_recommended: 0.0,
             beta_eff: 0.0,
             used_coarse_scaffold: false,
         };
@@ -143,16 +204,22 @@ impl PyDogVaradhanLandmarks {
         self.stats.beta_eff
     }
 
-    /// Effective rank-1 positivity floor `beta_auto`.
+    /// Diagnostic rank-1 positivity floor recommendation (`beta_recommended`); never applied automatically.
     #[getter]
-    fn beta_auto(&self) -> f64 {
-        self.stats.beta_auto
+    fn beta_recommended(&self) -> f64 {
+        self.stats.beta_recommended
     }
 
     /// Chebyshev polynomial degree used for the DoG filter.
     #[getter]
     fn degree(&self) -> usize {
         self.stats.degree
+    }
+
+    /// Chebyshev polynomial degree used for the coarse heat scaffold.
+    #[getter]
+    fn coarse_degree(&self) -> usize {
+        self.stats.coarse_degree
     }
 
     /// Whether the coarse diffusive heat scaffold was computed and attached.
@@ -199,8 +266,64 @@ impl PyDogVaradhanLandmarks {
     }
 }
 
+/// Estimate spectral-moment DoG Varadhan parameters explicitly for a `Graph`.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, *, lambda_max = StrictF64(DogVaradhanConfig::default().lambda_max), t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse)),
+    text_signature = "(graph, *, lambda_max=2.0, t_coarse=48.0)"
+)]
+fn estimate_dog_varadhan_params(
+    py: Python<'_>,
+    graph: &PyGraph,
+    lambda_max: StrictF64,
+    t_coarse: StrictF64,
+) -> PyResult<PyDogVaradhanParamEstimate> {
+    let g = graph.inner();
+    let est = py
+        .detach(|| nb_estimate_dog_varadhan_params(&*g, lambda_max.0, t_coarse.0))
+        .map_err(core_error_to_py)?;
+    Ok(PyDogVaradhanParamEstimate { inner: est })
+}
+
+/// Estimate spectral-moment DoG Varadhan parameters explicitly for a symmetric PSD `CsrMatrix`.
+#[pyfunction]
+#[pyo3(
+    signature = (
+        graph,
+        matrix,
+        *,
+        t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse),
+        lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps),
+        safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor),
+        seed = StrictU64(DogVaradhanConfig::default().seed),
+    ),
+    text_signature = "(graph, matrix, *, t_coarse=48.0, lanczos_steps=16, safety_factor=1.05, seed=42)"
+)]
+fn estimate_dog_varadhan_params_from_matrix(
+    py: Python<'_>,
+    graph: &PyGraph,
+    matrix: &PyCsrMatrix,
+    t_coarse: StrictF64,
+    lanczos_steps: StrictUsize,
+    safety_factor: StrictF64,
+    seed: StrictU64,
+) -> PyResult<PyDogVaradhanParamEstimate> {
+    let spec_cfg = SpectrumEstimateConfig::default()
+        .with_lanczos_steps(lanczos_steps.0)
+        .with_lanczos_safety_factor(safety_factor.0)
+        .with_seed(seed.0);
+    let g = graph.inner();
+    let mat = matrix.inner();
+    let est = py
+        .detach(|| nb_estimate_dog_varadhan_params_from_matrix(&*g, mat, &spec_cfg, t_coarse.0))
+        .map_err(core_error_to_py)?;
+    Ok(PyDogVaradhanParamEstimate { inner: est })
+}
+
 /// Compute regularized DoG Varadhan landmark tables and optional coarse diffusive scaffold.
 ///
+/// All diffusion times, polynomial degrees, and positivity floor parameters are explicit;
+/// call `estimate_dog_varadhan_params` for spectral-moment parameter suggestions.
 /// Releases the Python GIL during computation.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -208,43 +331,46 @@ impl PyDogVaradhanLandmarks {
     signature = (
         graph,
         *,
-        degree = DogVaradhanConfig::default().degree.map(StrictUsize),
+        degree = StrictUsize(DogVaradhanConfig::default().degree),
+        coarse_degree = StrictUsize(DogVaradhanConfig::default().coarse_degree),
         num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks),
         seed = StrictU64(DogVaradhanConfig::default().seed),
         degree_normalize = DogVaradhanConfig::default().degree_normalize,
         p_exp = StrictF64(DogVaradhanConfig::default().p_exp),
         eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd),
         t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse),
-        t1 = DogVaradhanConfig::default().t1.map(StrictF64),
-        t2 = DogVaradhanConfig::default().t2.map(StrictF64),
-        alpha = DogVaradhanConfig::default().alpha.map(StrictF64),
-        beta_floor = DogVaradhanConfig::default().beta_floor.map(StrictF64),
+        t1 = StrictF64(DogVaradhanConfig::default().t1),
+        t2 = StrictF64(DogVaradhanConfig::default().t2),
+        alpha = StrictF64(DogVaradhanConfig::default().alpha),
+        beta_floor = StrictF64(DogVaradhanConfig::default().beta_floor),
         eps_sim = StrictF64(DogVaradhanConfig::default().eps_sim),
     ),
-    text_signature = "(graph, *, degree=None, num_landmarks=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, eps_sim=1e-12)"
+    text_signature = "(graph, *, degree=40, coarse_degree=75, num_landmarks=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=1.0, t2=4.0, alpha=0.5, beta_floor=1e-4, eps_sim=1e-12)"
 )]
 fn compute_regularized_dog_varadhan_landmarks(
     py: Python<'_>,
     graph: &PyGraph,
-    degree: Option<StrictUsize>,
+    degree: StrictUsize,
+    coarse_degree: StrictUsize,
     num_landmarks: StrictUsize,
     seed: StrictU64,
     degree_normalize: bool,
     p_exp: StrictF64,
     eps_psd: StrictF64,
     t_coarse: StrictF64,
-    t1: Option<StrictF64>,
-    t2: Option<StrictF64>,
-    alpha: Option<StrictF64>,
-    beta_floor: Option<StrictF64>,
+    t1: StrictF64,
+    t2: StrictF64,
+    alpha: StrictF64,
+    beta_floor: StrictF64,
     eps_sim: StrictF64,
 ) -> PyResult<PyDogVaradhanLandmarks> {
     let cfg = DogVaradhanConfig::new()
-        .with_t1(t1.map(|v| v.0))
-        .with_t2(t2.map(|v| v.0))
-        .with_alpha(alpha.map(|v| v.0))
-        .with_beta_floor(beta_floor.map(|v| v.0))
-        .with_degree(degree.map(|d| d.0))
+        .with_t1(t1.0)
+        .with_t2(t2.0)
+        .with_alpha(alpha.0)
+        .with_beta_floor(beta_floor.0)
+        .with_degree(degree.0)
+        .with_coarse_degree(coarse_degree.0)
         .with_n_landmarks(num_landmarks.0)
         .with_eps_psd(eps_psd.0)
         .with_degree_normalize(degree_normalize)
@@ -263,7 +389,7 @@ fn compute_regularized_dog_varadhan_landmarks(
 }
 
 /// Compute regularized DoG Varadhan landmark tables from a custom symmetric PSD `CsrMatrix`
-/// with dynamic `[0, lambda_max]` spectrum scaling.
+/// with an explicit `[0, lambda_max]` spectral upper bound.
 ///
 /// Releases the Python GIL during computation.
 #[pyfunction]
@@ -272,9 +398,10 @@ fn compute_regularized_dog_varadhan_landmarks(
     signature = (
         graph,
         matrix,
+        lambda_max,
         *,
-        lambda_max = None,
-        degree = DogVaradhanConfig::default().degree.map(StrictUsize),
+        degree = StrictUsize(DogVaradhanConfig::default().degree),
+        coarse_degree = StrictUsize(DogVaradhanConfig::default().coarse_degree),
         num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks),
         min_degree = StrictUsize(DogVaradhanConfig::default().min_degree),
         jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim),
@@ -283,22 +410,21 @@ fn compute_regularized_dog_varadhan_landmarks(
         p_exp = StrictF64(DogVaradhanConfig::default().p_exp),
         eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd),
         t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse),
-        t1 = DogVaradhanConfig::default().t1.map(StrictF64),
-        t2 = DogVaradhanConfig::default().t2.map(StrictF64),
-        alpha = DogVaradhanConfig::default().alpha.map(StrictF64),
-        beta_floor = DogVaradhanConfig::default().beta_floor.map(StrictF64),
+        t1 = StrictF64(DogVaradhanConfig::default().t1),
+        t2 = StrictF64(DogVaradhanConfig::default().t2),
+        alpha = StrictF64(DogVaradhanConfig::default().alpha),
+        beta_floor = StrictF64(DogVaradhanConfig::default().beta_floor),
         eps_sim = StrictF64(DogVaradhanConfig::default().eps_sim),
-        lanczos_steps = StrictUsize(SpectrumEstimateConfig::default().lanczos_steps),
-        safety_factor = StrictF64(SpectrumEstimateConfig::default().lanczos_safety_factor),
     ),
-    text_signature = "(graph, matrix, *, lambda_max=None, degree=None, num_landmarks=64, min_degree=2, jl_dim=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, eps_sim=1e-12, lanczos_steps=16, safety_factor=1.05)"
+    text_signature = "(graph, matrix, lambda_max, *, degree=40, coarse_degree=75, num_landmarks=64, min_degree=2, jl_dim=64, seed=42, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=1.0, t2=4.0, alpha=0.5, beta_floor=1e-4, eps_sim=1e-12)"
 )]
 fn compute_regularized_dog_varadhan_landmarks_from_matrix(
     py: Python<'_>,
     graph: &PyGraph,
     matrix: &PyCsrMatrix,
-    lambda_max: Option<StrictF64>,
-    degree: Option<StrictUsize>,
+    lambda_max: StrictF64,
+    degree: StrictUsize,
+    coarse_degree: StrictUsize,
     num_landmarks: StrictUsize,
     min_degree: StrictUsize,
     jl_dim: StrictUsize,
@@ -307,24 +433,19 @@ fn compute_regularized_dog_varadhan_landmarks_from_matrix(
     p_exp: StrictF64,
     eps_psd: StrictF64,
     t_coarse: StrictF64,
-    t1: Option<StrictF64>,
-    t2: Option<StrictF64>,
-    alpha: Option<StrictF64>,
-    beta_floor: Option<StrictF64>,
+    t1: StrictF64,
+    t2: StrictF64,
+    alpha: StrictF64,
+    beta_floor: StrictF64,
     eps_sim: StrictF64,
-    lanczos_steps: StrictUsize,
-    safety_factor: StrictF64,
 ) -> PyResult<PyDogVaradhanLandmarks> {
-    let spectrum_config = SpectrumEstimateConfig::default()
-        .with_lanczos_steps(lanczos_steps.0)
-        .with_lanczos_safety_factor(safety_factor.0)
-        .with_seed(seed.0);
     let cfg = DogVaradhanConfig::new()
-        .with_t1(t1.map(|v| v.0))
-        .with_t2(t2.map(|v| v.0))
-        .with_alpha(alpha.map(|v| v.0))
-        .with_beta_floor(beta_floor.map(|v| v.0))
-        .with_degree(degree.map(|d| d.0))
+        .with_t1(t1.0)
+        .with_t2(t2.0)
+        .with_alpha(alpha.0)
+        .with_beta_floor(beta_floor.0)
+        .with_degree(degree.0)
+        .with_coarse_degree(coarse_degree.0)
         .with_n_landmarks(num_landmarks.0)
         .with_min_degree(min_degree.0)
         .with_jl_dim(jl_dim.0)
@@ -333,14 +454,12 @@ fn compute_regularized_dog_varadhan_landmarks_from_matrix(
         .with_p_exp(p_exp.0)
         .with_eps_sim(eps_sim.0)
         .with_t_coarse(t_coarse.0)
-        .with_seed(seed.0)
-        .with_spectrum_config(spectrum_config);
+        .with_seed(seed.0);
     let g = graph.inner();
     let mat = matrix.inner();
-    let lmax_opt = lambda_max.map(|v| v.0);
     let (inner, stats) = py
         .detach(|| {
-            nb_compute_regularized_dog_varadhan_landmarks_from_matrix(&*g, mat, lmax_opt, &cfg)
+            nb_compute_regularized_dog_varadhan_landmarks_from_matrix(&*g, mat, lambda_max.0, &cfg)
         })
         .map_err(core_error_to_py)?;
     Ok(PyDogVaradhanLandmarks {
@@ -350,7 +469,13 @@ fn compute_regularized_dog_varadhan_landmarks_from_matrix(
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyDogVaradhanParamEstimate>()?;
     m.add_class::<PyDogVaradhanLandmarks>()?;
+    m.add_function(wrap_pyfunction!(estimate_dog_varadhan_params, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        estimate_dog_varadhan_params_from_matrix,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(
         compute_regularized_dog_varadhan_landmarks,
         m

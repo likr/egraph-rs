@@ -136,6 +136,7 @@ pub(crate) fn opt_u32_prop(obj: &JsValue, key: &str, default: u32) -> Result<u32
     parse_non_negative_u32(num, key)
 }
 
+#[allow(dead_code)]
 pub(crate) fn opt_u128_prop(obj: &JsValue, key: &str, default: u128) -> Result<u128, JsValue> {
     let val = get_prop(obj, key)?;
     if val.is_undefined() || val.is_null() {
@@ -172,7 +173,8 @@ pub(crate) fn parse_dog_config_from_options(
     if check_options_arg(options, ctx)? {
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
 
-        cfg.degree = opt_maybe_usize_prop(options, "degree")?;
+        cfg.degree = opt_usize_prop(options, "degree", cfg.degree)?;
+        cfg.coarse_degree = opt_usize_prop(options, "coarseDegree", cfg.coarse_degree)?;
         cfg.n_landmarks = opt_usize_prop(options, "numLandmarks", cfg.n_landmarks)?;
         cfg.min_degree = opt_usize_prop(options, "minDegree", cfg.min_degree)?;
         cfg.jl_dim = opt_usize_prop(options, "jlDim", cfg.jl_dim)?;
@@ -181,45 +183,10 @@ pub(crate) fn parse_dog_config_from_options(
         cfg.eps_psd = opt_f64_prop(options, "epsPsd", cfg.eps_psd)?;
         cfg.eps_sim = opt_f64_prop(options, "epsSim", cfg.eps_sim)?;
         cfg.t_coarse = opt_f64_prop(options, "tCoarse", cfg.t_coarse)?;
-        cfg.t1 = opt_maybe_f64_prop(options, "t1")?;
-        cfg.t2 = opt_maybe_f64_prop(options, "t2")?;
-        cfg.alpha = opt_maybe_f64_prop(options, "alpha")?;
-        cfg.beta_floor = opt_maybe_f64_prop(options, "betaFloor")?;
-
-        cfg.spectrum_config.seed = cfg.seed;
-        let sc_val = get_prop(options, "spectrumConfig")?;
-        if check_options_arg(&sc_val, "spectrumConfig")? {
-            cfg.spectrum_config.power_iters =
-                opt_usize_prop(&sc_val, "powerIters", cfg.spectrum_config.power_iters)?;
-            cfg.spectrum_config.power_safety_factor = opt_f64_prop(
-                &sc_val,
-                "powerSafetyFactor",
-                cfg.spectrum_config.power_safety_factor,
-            )?;
-            cfg.spectrum_config.lanczos_steps =
-                opt_usize_prop(&sc_val, "lanczosSteps", cfg.spectrum_config.lanczos_steps)?;
-            cfg.spectrum_config.lanczos_safety_factor = opt_f64_prop(
-                &sc_val,
-                "lanczosSafetyFactor",
-                cfg.spectrum_config.lanczos_safety_factor,
-            )?;
-            cfg.spectrum_config.seed =
-                opt_seed_prop_with_default(&sc_val, cfg.spectrum_config.seed)?;
-        }
-        if let Some(pi) = opt_maybe_usize_prop(options, "powerIters")? {
-            cfg.spectrum_config.power_iters = pi;
-        }
-        if let Some(psf) = opt_maybe_f64_prop(options, "powerSafetyFactor")? {
-            cfg.spectrum_config.power_safety_factor = psf;
-        }
-        if let Some(ls) = opt_maybe_usize_prop(options, "lanczosSteps")? {
-            cfg.spectrum_config.lanczos_steps = ls;
-        }
-        if let Some(sf) = opt_maybe_f64_prop(options, "safetyFactor")?
-            .or(opt_maybe_f64_prop(options, "lanczosSafetyFactor")?)
-        {
-            cfg.spectrum_config.lanczos_safety_factor = sf;
-        }
+        cfg.t1 = opt_f64_prop(options, "t1", cfg.t1)?;
+        cfg.t2 = opt_f64_prop(options, "t2", cfg.t2)?;
+        cfg.alpha = opt_f64_prop(options, "alpha", cfg.alpha)?;
+        cfg.beta_floor = opt_f64_prop(options, "betaFloor", cfg.beta_floor)?;
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)

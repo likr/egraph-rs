@@ -94,8 +94,9 @@ def _run_py_checks(eg: Any) -> dict[str, Any]:
             seed=42, dtype=eg.Dtype.Float32,
         )),
         "refine": run_l2(eg.SpatialIntruderRefiner(
-            g16, iterations=2, max_weight_ratio=100.0, exact_2hop_floor_work=1024,
-            exact_2hop_linear_factor=32, seed=42, dtype=eg.Dtype.Float32,
+            g16, iterations=2, max_weight_ratio=100.0,
+            two_hop_strategy=eg.TwoHopRefinerStrategy.exact_non_hub_csr(32),
+            seed=42, dtype=eg.Dtype.Float32,
         )),
         "cl_ref": run_l2(eg.ClusterRefineSolver(
             labels16, max_iterations=4, geom_eps=1e-9, seed=42, dtype=eg.Dtype.Float32,
@@ -280,7 +281,8 @@ const out = {
     maxIterations: 6, minEdgeDist: 1e-7, maxStage2FinalIters: 16, seed: 42,
   })),
   refine: runL2(() => new mod.SpatialIntruderRefiner(g16, {
-    iterations: 2, maxWeightRatio: 100.0, exact2hopFloorWork: 1024n, exact2hopLinearFactor: 32, seed: 42,
+    iterations: 2, maxWeightRatio: 100.0,
+    twoHopStrategy: mod.TwoHopRefinerStrategy.exactNonHubCsr(32), seed: 42,
   })),
   cl_ref: runL2(() => new mod.ClusterRefineSolver(labels16, { maxIterations: 4, geomEps: 1e-9, seed: 42 })),
   sfc: sfcCoords,
@@ -328,7 +330,7 @@ const badCases = [
   ['forbid/eps0', 'InvalidInput', () => new mod.ForbidOverlapRemoval(hw, hh, { sgd2Eps: 0 })],
   ['gtree/edge_neg', 'InvalidInput', () => new mod.GTreeOverlapRemoval(hw, hh, { minEdgeDist: -1 })],
   ['refine/wratio0', 'InvalidInput', () => new mod.SpatialIntruderRefiner(g16, { maxWeightRatio: 0 })],
-  ['refine/neg_bigint', 'InvalidInput', () => new mod.SpatialIntruderRefiner(g16, { exact2hopFloorWork: -1n })],
+  ['refine/bad_strategy', 'InvalidInput', () => new mod.SpatialIntruderRefiner(g16, { twoHopStrategy: { kind: 'bogus' } })],
   ['cl_ref/eps_neg', 'InvalidInput', () => new mod.ClusterRefineSolver(labels16, { geomEps: -1 })],
   ['sfc/order_gt_max', 'InvalidInput', () => new mod.SfcLayout(g16, { resolutionOrder: 9, maxOrder: 8 })],
   ['sfc/max16', 'InvalidInput', () => new mod.SfcLayout(g16, { maxOrder: 16 })],

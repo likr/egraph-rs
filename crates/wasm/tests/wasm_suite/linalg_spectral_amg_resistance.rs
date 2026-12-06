@@ -292,10 +292,14 @@ fn amg_pcg_solver_hardened_and_cooperative() {
     )
     .expect("dog jl matrix");
     assert_eq!(jl_mat.len(), n * 8);
+    let lmax_est = l_comb
+        .estimate_lambda_max_lanczos(None, None, &JsValue::UNDEFINED)
+        .unwrap();
     let lm_mat = js_compute_regularized_dog_varadhan_landmarks_from_matrix(
         &grid,
         &l_comb,
         &make_opts(&[
+            ("lambdaMax", JsValue::from_f64(lmax_est)),
             ("numLandmarks", JsValue::from_f64(8.0)),
             ("seed", JsValue::from_f64(42.0)),
             ("tCoarse", JsValue::from_f64(0.0)),

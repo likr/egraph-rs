@@ -107,10 +107,10 @@ def _run_py_checks(eg: Any) -> dict[str, Any]:
     l_ts = eg.Layout2d.init(16, seed=17, dtype=eg.Dtype.Float32)
     sv_ts = eg.TsNetSolver.pure_2hop(
         g16,
-        backend=eg.TsNetBackend.Auto2d,
+        backend=eg.TsNetBackend.FitFft,
+        learning_rate=eg.tsnet_linear_lr(16, divisor=3.0),
         stage_iterations=(2, 2, 2),
         min_lambda_sum=1e-8,
-        exact_threshold=8,
         min_total_z=1e-10,
         entropy_min_dist=1e-10,
         quadtree_max_depth=16,
@@ -315,8 +315,8 @@ const ibCust = runIb(g16, {
 
 const lTs = mod.Layout2d.init(16, { seed: 17 });
 const svTs = mod.TsNetSolver.pure2Hop(g16, {
-  backend: mod.TsNetBackend.Auto2d, stageIterations: [2, 2, 2], minLambdaSum: 1e-8,
-  exactThreshold: 8, minTotalZ: 1e-10, entropyMinDist: 1e-10, quadtreeMaxDepth: 16,
+  backend: mod.TsNetBackend.FitFft, learningRate: mod.tsnetLinearLr(16, 3.0), stageIterations: [2, 2, 2], minLambdaSum: 1e-8,
+  minTotalZ: 1e-10, entropyMinDist: 1e-10, quadtreeMaxDepth: 16,
   coincidentDistSq: 1e-10, perplexityC: 1.0, minPerplexity: 4.0, maxPerplexity: 800.0,
   power: 1.5, sigmaIters: 30, sigmaTolerance: 1e-4, seed: 42,
 });

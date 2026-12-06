@@ -161,8 +161,8 @@ class CoarseBackbone:
         coarse_pivots: int = 64,
         coarse_neg_per_node: int = 16,
         coarse_t_max: int = 80,
-        rhgh_gamma: float | None = None,
-        rhgh_p: float | None = None,
+        rhgh_gamma: float = 0.25,
+        rhgh_p: float = 0.7,
         rcf_steps: int = 2,
         rcf_eta: float = 0.2,
         jitter_scale: float = 0.5,
@@ -176,7 +176,7 @@ class CoarseBackbone:
     def num_nodes(self) -> int: ...
     @property
     def dtype(self) -> Dtype: ...
-    def generate(self) -> Layout2d: ...
+    def generate(self) -> CoarseBackboneResult: ...
     def __repr__(self) -> str: ...
 
 @final
@@ -327,8 +327,8 @@ def coarse_backbone_init(
     coarse_pivots: int = 64,
     coarse_neg_per_node: int = 16,
     coarse_t_max: int = 80,
-    rhgh_gamma: float | None = None,
-    rhgh_p: float | None = None,
+    rhgh_gamma: float = 0.25,
+    rhgh_p: float = 0.7,
     rcf_steps: int = 2,
     rcf_eta: float = 0.2,
     jitter_scale: float = 0.5,
@@ -372,8 +372,8 @@ def pacmap_graph_with_backbone(
     coarse_pivots: int = 64,
     coarse_neg_per_node: int = 16,
     coarse_t_max: int = 80,
-    rhgh_gamma: float | None = None,
-    rhgh_p: float | None = None,
+    rhgh_gamma: float = 0.25,
+    rhgh_p: float = 0.7,
     rcf_steps: int = 2,
     rcf_eta: float = 0.2,
     jitter_scale: float = 0.5,

@@ -8,6 +8,7 @@ import numpy.typing as npt
 from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_types import (
     Dtype as Dtype,
+    LayoutNormalization as LayoutNormalization,
     TargetKind as TargetKind,
     _DtypeLike,
     _IndexArrayLike,
@@ -20,6 +21,7 @@ __all__ = [
     "Dtype",
     "Hde",
     "KorenSpectral",
+    "LayoutNormalization",
     "PivotMds",
     "PivotMdsReport",
     "RdMds",
@@ -31,12 +33,14 @@ __all__ = [
     "hde_nd",
     "koren_spectral_init",
     "normalize_layout_2d",
+    "normalize_layout_2d_with_policy",
     "per_axis_robust_normalize_layout_2d",
     "pivot_mds",
     "pivot_mds_from_distances",
     "pivot_mds_init",
     "rd_mds",
     "representative_mds",
+    "reweight_edges_degree_penalty",
     "robust_normalize_layout_2d",
     "select_maxmin_sp_pivots",
 ]
@@ -267,6 +271,14 @@ def koren_spectral_init(
 def normalize_layout_2d(
     layout: Layout2d, *, target_std: float = 1.0, seed: int = 42
 ) -> None: ...
+
+def normalize_layout_2d_with_policy(
+    layout: Layout2d, normalization: LayoutNormalization, *, seed: int = 42
+) -> None: ...
+
+def reweight_edges_degree_penalty(
+    graph: Graph, *, exponent: float = 0.5
+) -> Graph: ...
 
 def per_axis_robust_normalize_layout_2d(
     layout: Layout2d,

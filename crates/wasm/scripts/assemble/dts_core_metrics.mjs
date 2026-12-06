@@ -141,6 +141,14 @@ const gcafFunctionDtsReplacements = [
     /export function clusterAreaFaithfulnessDetail\([^;]+\): ClusterAreaReport;/,
     "export function clusterAreaFaithfulnessDetail(layout: Layout2d, labels: Uint32Array | number[], options?: ClusterAreaFaithfulnessOptions | null): ClusterAreaReport;",
   ],
+  [
+    /export function sampledDegreeRelativeNeighborhoodPreservation\([^;]+\): number;/,
+    "export function sampledDegreeRelativeNeighborhoodPreservation(graph: Graph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
+  ],
+  [
+    /export function sampledNp1Macro\([^;]+\): number;/,
+    "export function sampledNp1Macro(graph: Graph, layout: Layout2d, options?: SamplingSeedOptions | null): number;",
+  ],
 ];
 
 const layoutTargets = [

@@ -141,8 +141,8 @@ def coarsen_graph(
 def compute_pivoted_rhgh_landmarks(
     graph: Graph,
     *,
-    gamma: float | None = None,
-    p_exp: float | None = None,
+    gamma: float = 2.0,
+    p_exp: float = 0.75,
     num_landmarks: int = 64,
     min_degree: int = 2,
     num_probes: int = 64,

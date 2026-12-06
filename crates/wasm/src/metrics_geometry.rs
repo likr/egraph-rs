@@ -19,8 +19,10 @@ use egraph::metrics::{
     degree_relative_neighborhood_edges_with_sectors,
     degree_relative_neighborhood_preservation_with_sectors,
     gabriel_graph_preservation_with_sectors, gabriel_graph_property, geodesic_distortion,
-    neighborhood_preservation_1hop, neighborhood_preservation_2hop,
-    relative_neighborhood_preservation_with_sectors, sampled_neighborhood_preservation_1hop,
+    neighborhood_preservation_1hop, neighborhood_preservation_1hop_macro,
+    neighborhood_preservation_2hop, relative_neighborhood_preservation_with_sectors,
+    sampled_degree_relative_neighborhood_preservation_with_sectors,
+    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_1hop_macro,
     sampled_neighborhood_preservation_2hop, sampled_scale_normalized_stress,
     scale_normalized_stress, scale_normalized_stress_detail,
     scale_normalized_stress_from_distances,
@@ -143,6 +145,16 @@ pub fn js_neighborhood_preservation_1hop(
     neighborhood_preservation_1hop(graph.inner(), &soa).map_err(core_err_to_js)
 }
 
+/// Computes macro-averaged 1-hop neighborhood preservation (`NP1_macro`) in `[0.0, 1.0]`.
+#[wasm_bindgen(js_name = neighborhoodPreservation1HopMacro)]
+pub fn js_neighborhood_preservation_1hop_macro(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+) -> Result<f64, JsValue> {
+    let soa = layout.inner().to_layout2d();
+    neighborhood_preservation_1hop_macro(graph.inner(), &soa).map_err(core_err_to_js)
+}
+
 /// Computes `StaticKdTree`-accelerated 2-hop neighborhood preservation (`NP2`) in `[0.0, 1.0]`.
 #[wasm_bindgen(js_name = _neighborhoodPreservation2Hop2d)]
 pub fn js_neighborhood_preservation_2hop(
@@ -164,6 +176,41 @@ pub fn js_sampled_np1(
     let soa = layout.inner().to_layout2d();
     sampled_neighborhood_preservation_1hop(graph.inner(), &soa, samples, seed_u64)
         .map_err(core_err_to_js)
+}
+
+/// Estimates macro-averaged 1-hop neighborhood preservation (`NP1_macro`) via vertex sampling.
+#[wasm_bindgen(js_name = sampledNp1Macro)]
+pub fn js_sampled_np1_macro(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    options: &JsValue,
+) -> Result<f64, JsValue> {
+    let (samples, seed_u64) = parse_samples_and_seed(options, "sampledNp1Macro")?;
+    let soa = layout.inner().to_layout2d();
+    sampled_neighborhood_preservation_1hop_macro(graph.inner(), &soa, samples, seed_u64)
+        .map_err(core_err_to_js)
+}
+
+/// Estimates Hong et al. (2022) degree-aware Relative Neighborhood Graph preservation (`Q_{dRNG}`) via vertex sampling.
+#[wasm_bindgen(js_name = sampledDegreeRelativeNeighborhoodPreservation)]
+pub fn js_sampled_degree_relative_neighborhood_preservation(
+    graph: &JsGraph,
+    layout: &JsLayout2d,
+    options: &JsValue,
+) -> Result<f64, JsValue> {
+    let (samples, seed_u64) =
+        parse_samples_and_seed(options, "sampledDegreeRelativeNeighborhoodPreservation")?;
+    let sectors =
+        parse_proximity_num_sectors(options, "sampledDegreeRelativeNeighborhoodPreservation")?;
+    let soa = layout.inner().to_layout2d();
+    sampled_degree_relative_neighborhood_preservation_with_sectors(
+        graph.inner(),
+        &soa,
+        samples,
+        seed_u64,
+        sectors,
+    )
+    .map_err(core_err_to_js)
 }
 
 /// Estimates 2-hop neighborhood preservation (`NP2`) via vertex sampling (`options?: { numSamples?, seed? }`).

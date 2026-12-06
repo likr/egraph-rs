@@ -1,20 +1,30 @@
-//! Canonical paper preset constructors (`rnTsnet`, `rnTsnetFast`, `graphTsne`, `lTsnet`)
-//! and coarse-to-fine `stageTwoHopCaps` validation for `TsNetSolver`.
+//! Canonical paper preset constructors (`rnTsnet`, `rnTsnetFast`, `rnTsnetBalanced`,
+//! `rnTsnetDrng`, `graphTsne`, `lTsnet`), pure LR/kNN helpers, and coarse-to-fine
+//! `stageTwoHopCaps` validation for `TsNetSolver`.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{
-    TsNetConfig, TsNetSolver,
+    TsNetConfig, TsNetSolver, l_tsnet_knn_params as layout_l_tsnet_knn_params,
     neighbor::{Exact as NeighborExact, TsNetBackend2d, TsNetBackend3d},
+    tsnet_linear_lr as layout_tsnet_linear_lr,
 };
-use egraph::neighborhood::TwoHopSamplingMode;
+use egraph::neighborhood::{
+    Hop2Budget, OneHopWeightingMode, RowNormalized12HopConfig, TwoHopSamplingMode,
+    TwoHopScoringMode,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
+use crate::enums::TwoHopScoringMode as JsTwoHopScoringMode;
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
-use crate::js_options::{check_options_arg, get_prop, opt_f64_prop};
+use crate::js_options::{
+    check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_usize_prop,
+};
+use crate::pluggable_policies::{parse_hop2_budget, parse_one_hop_weighting_mode};
 use crate::tsnet::{JsTsNetSolver, TsNetInner};
 use crate::tsnet_options::{
-    TsNetBackendChoice, opt_override_usize_prop, parse_tsnet_options_with_base,
+    TsNetBackendChoice, apply_stage_annealing_options, opt_override_usize_prop,
+    parse_tsnet_options_with_base,
 };
 
 fn cap_rank(cap: Option<usize>) -> usize {
@@ -128,43 +138,46 @@ fn build_rn_tsnet_inner(
     options: &JsValue,
     ctx: &str,
     base_cfg: TsNetConfig,
+    default_budget: Hop2Budget,
+    allow_variable_stages: bool,
 ) -> Result<JsTsNetSolver, JsValue> {
-    let (mut cfg, _, backend) = parse_tsnet_options_with_base(options, ctx, base_cfg)?;
+    let (mut cfg, _, backend) =
+        parse_tsnet_options_with_base(options, ctx, base_cfg, allow_variable_stages)?;
     let mut w2 = 0.5_f64;
     let mut max_2hop = Some(256_usize);
+    let mut hop2_budget = default_budget;
+    let mut one_hop_weighting = OneHopWeightingMode::Uniform;
+    let mut two_hop_scoring = TwoHopScoringMode::LegacyUnnorm;
+    let mut use_2hop_path_scores = false;
     if check_options_arg(options, ctx)? {
         w2 = opt_f64_prop(options, "w2", w2)?;
         max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
+        let hb_val = get_prop(options, "hop2Budget")?;
+        if !hb_val.is_undefined() && !hb_val.is_null() {
+            hop2_budget = parse_hop2_budget(&hb_val)?;
+        }
+        let ohw_val = get_prop(options, "oneHopWeighting")?;
+        if !ohw_val.is_undefined() && !ohw_val.is_null() {
+            one_hop_weighting = parse_one_hop_weighting_mode(&ohw_val)?;
+        }
+        if let Some(sc) = opt_enum_prop::<JsTwoHopScoringMode>(options, "twoHopScoring", ctx)? {
+            two_hop_scoring = sc.into();
+        }
+        use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
     }
     apply_stage_two_hop_caps(options, &mut cfg, &mut max_2hop)?;
-    let g = graph.inner();
-    let inner = match backend {
-        TsNetBackendChoice::Dim2(b) => {
-            TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::rn_tsnet_with_options_and_backend(
-                g, w2, max_2hop, cfg, b,
-            )
-            .map(TsNetInner::Dim2)
-        }
-        TsNetBackendChoice::Dim3(b) => {
-            TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::rn_tsnet_with_options_and_backend(
-                g, w2, max_2hop, cfg, b,
-            )
-            .map(TsNetInner::Dim3)
-        }
-        TsNetBackendChoice::DimN(b) => {
-            TsNetSolver::<LayoutNd<f32>, NeighborExact>::rn_tsnet_with_options_and_backend(
-                g, w2, max_2hop, cfg, b,
-            )
-            .map(TsNetInner::DimN)
-        }
-        TsNetBackendChoice::Manifold(b) => {
-            TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::rn_tsnet_with_options_and_backend(
-                g, w2, max_2hop, cfg, b,
-            )
-            .map(TsNetInner::Manifold)
-        }
-    }
-    .map_err(core_err_to_js)?;
+    apply_stage_annealing_options(options, &mut cfg)?;
+    let rn_cfg = RowNormalized12HopConfig::new()
+        .with_w2(w2)
+        .with_max_2hop_per_node(max_2hop)
+        .with_coarse_max_2hop_per_node(cfg.coarse_max_2hop_per_node)
+        .with_sampling_mode(TwoHopSamplingMode::TwoStepRandomWalk)
+        .with_hop2_budget(hop2_budget)
+        .with_onehop_weighting(one_hop_weighting)
+        .with_twohop_scoring(two_hop_scoring)
+        .with_use_2hop_path_scores(use_2hop_path_scores)
+        .with_seed(cfg.seed);
+    let inner = JsTsNetSolver::build_row_normalized_config(graph, &rn_cfg, cfg, backend)?;
     Ok(JsTsNetSolver::from_parts(
         inner,
         Some(TwoHopSamplingMode::TwoStepRandomWalk),
@@ -173,39 +186,71 @@ fn build_rn_tsnet_inner(
 
 #[wasm_bindgen(js_class = TsNetSolver)]
 impl JsTsNetSolver {
-    /// Constructs a canonical `RN-tsNET` solver using row-normalized 1+2-hop probabilities,
-    /// Stage-1 learning-rate warmup (`25` steps), and step-norm clipping (`2.0`).
+    /// Constructs a canonical `RN-tsNET` solver using row-normalized 1+2-hop probabilities.
     #[wasm_bindgen(js_name = rnTsnet)]
     pub fn rn_tsnet(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+        let n = graph.inner().num_nodes();
         build_rn_tsnet_inner(
             graph,
             options,
             "TsNetSolver.rnTsnet",
-            TsNetConfig::rn_tsnet(),
+            TsNetConfig::rn_tsnet(n),
+            Hop2Budget::Uncapped,
+            true,
         )
     }
 
-    /// Constructs a fast coarse-to-fine `RN-tsNET` solver (`500` iterations across `(125, 125, 250)`
-    /// stages, `lr = N / 2`, `finalLrFloor = 0.02`, and `coarseMax2hopPerNode = 64` active on
-    /// Stages 0..1).
+    /// Constructs a fast coarse-to-fine `RN-tsNET` solver (`500` iterations).
     #[wasm_bindgen(js_name = rnTsnetFast)]
     pub fn rn_tsnet_fast(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+        let n = graph.inner().num_nodes();
         build_rn_tsnet_inner(
             graph,
             options,
             "TsNetSolver.rnTsnetFast",
-            TsNetConfig::rn_tsnet_fast(),
+            TsNetConfig::rn_tsnet_fast(n),
+            Hop2Budget::Uncapped,
+            false,
         )
     }
 
-    /// Constructs a `graph t-SNE` ($w_2 = 0$) solver using exact 1-hop row-normalized
-    /// affinities with Stage-1 learning-rate warmup (`25` steps) and step-norm clipping (`2.0`).
+    /// Constructs the balanced `RN-tsNET` preset (`Hop2Budget.capped(0.30)`, stage-wise `w2` annealing).
+    #[wasm_bindgen(js_name = rnTsnetBalanced)]
+    pub fn rn_tsnet_balanced(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+        let n = graph.inner().num_nodes();
+        build_rn_tsnet_inner(
+            graph,
+            options,
+            "TsNetSolver.rnTsnetBalanced",
+            TsNetConfig::rn_tsnet_balanced(n),
+            Hop2Budget::Capped { alpha: 0.30 },
+            false,
+        )
+    }
+
+    /// Constructs the `dRNG`-oriented `RN-tsNET` preset (`Hop2Budget.capped(0.25)`, stage-wise `w2` annealing).
+    #[wasm_bindgen(js_name = rnTsnetDrng)]
+    pub fn rn_tsnet_drng(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+        let n = graph.inner().num_nodes();
+        build_rn_tsnet_inner(
+            graph,
+            options,
+            "TsNetSolver.rnTsnetDrng",
+            TsNetConfig::rn_tsnet_drng(n),
+            Hop2Budget::Capped { alpha: 0.25 },
+            false,
+        )
+    }
+
+    /// Constructs a `graph t-SNE` ($w_2 = 0$) solver using exact 1-hop row-normalized affinities.
     #[wasm_bindgen(js_name = graphTsne)]
     pub fn graph_tsne(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
+        let n = graph.inner().num_nodes();
         let (cfg, _, backend) = parse_tsnet_options_with_base(
             options,
             "TsNetSolver.graphTsne",
-            TsNetConfig::graph_tsne(),
+            TsNetConfig::graph_tsne(n),
+            false,
         )?;
         let g = graph.inner();
         let inner = match backend {
@@ -232,34 +277,95 @@ impl JsTsNetSolver {
         Ok(Self::from_parts(inner, None))
     }
 
-    /// Constructs an `L-tsNET` V1 solver using Partial BFS $k$-NN
-    /// ($k = \min(120, n - 1)$), two 250-iteration stages (`exaggeration = 12.0/1.0`,
-    /// `momentum = 0.5/0.8`, `lambdaR = 0.0/0.6`), fixed base learning rate `200.0`,
-    /// Jacobs adaptive gains enabled, and `maxStepNorm = 5.0`.
+    /// Constructs an `L-tsNET` V1 solver using Partial BFS $k$-NN with strictly explicit `(k, uniformPerplexity)`.
     #[wasm_bindgen(js_name = lTsnet)]
     pub fn l_tsnet(graph: &JsGraph, options: &JsValue) -> Result<JsTsNetSolver, JsValue> {
-        let (cfg, _, backend) =
-            parse_tsnet_options_with_base(options, "TsNetSolver.lTsnet", TsNetConfig::l_tsnet())?;
+        let (cfg, _, backend) = parse_tsnet_options_with_base(
+            options,
+            "TsNetSolver.lTsnet",
+            TsNetConfig::l_tsnet(),
+            false,
+        )?;
+        let has_opts = check_options_arg(options, "TsNetSolver.lTsnet")?;
+        let k_val = if has_opts {
+            opt_usize_prop(options, "k", 30)?
+        } else {
+            30
+        };
+        let uniform_perplexity = if has_opts {
+            opt_f64_prop(options, "uniformPerplexity", 30.0)?
+        } else {
+            30.0
+        };
         let g = graph.inner();
-        let inner = match backend {
-            TsNetBackendChoice::Dim2(b) => {
-                TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::l_tsnet_with_backend(g, cfg, b)
+        let inner =
+            match backend {
+                TsNetBackendChoice::Dim2(b) => {
+                    TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::l_tsnet_with_backend(
+                        g,
+                        k_val,
+                        uniform_perplexity,
+                        cfg,
+                        b,
+                    )
                     .map(TsNetInner::Dim2)
-            }
-            TsNetBackendChoice::Dim3(b) => {
-                TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::l_tsnet_with_backend(g, cfg, b)
+                }
+                TsNetBackendChoice::Dim3(b) => {
+                    TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::l_tsnet_with_backend(
+                        g,
+                        k_val,
+                        uniform_perplexity,
+                        cfg,
+                        b,
+                    )
                     .map(TsNetInner::Dim3)
-            }
-            TsNetBackendChoice::DimN(b) => {
-                TsNetSolver::<LayoutNd<f32>, NeighborExact>::l_tsnet_with_backend(g, cfg, b)
+                }
+                TsNetBackendChoice::DimN(b) => {
+                    TsNetSolver::<LayoutNd<f32>, NeighborExact>::l_tsnet_with_backend(
+                        g,
+                        k_val,
+                        uniform_perplexity,
+                        cfg,
+                        b,
+                    )
                     .map(TsNetInner::DimN)
+                }
+                TsNetBackendChoice::Manifold(b) => TsNetSolver::<
+                    ManifoldLayout2d<f32>,
+                    NeighborExact,
+                >::l_tsnet_with_backend(
+                    g, k_val, uniform_perplexity, cfg, b
+                )
+                .map(TsNetInner::Manifold),
             }
-            TsNetBackendChoice::Manifold(b) => {
-                TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::l_tsnet_with_backend(g, cfg, b)
-                    .map(TsNetInner::Manifold)
-            }
-        }
-        .map_err(core_err_to_js)?;
+            .map_err(core_err_to_js)?;
         Ok(Self::from_parts(inner, None))
     }
+}
+
+/// Pure application-side helper computing node-scaled tsNET learning rate `max(minLr, numNodes / divisor)`.
+#[wasm_bindgen(js_name = tsnetLinearLr)]
+pub fn js_tsnet_linear_lr(
+    num_nodes: f64,
+    divisor: Option<f64>,
+    min_lr: Option<f64>,
+) -> Result<f64, JsValue> {
+    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+    let div = divisor.unwrap_or(3.0);
+    let min = min_lr.unwrap_or(10.0);
+    if !div.is_finite() || div <= 0.0 {
+        return Err(invalid_input_err("divisor must be finite and > 0.0"));
+    }
+    if !min.is_finite() || min <= 0.0 {
+        return Err(invalid_input_err("minLr must be finite and > 0.0"));
+    }
+    Ok(layout_tsnet_linear_lr(n, div, min))
+}
+
+/// Pure application-side helper returning canonical `[k, uniformPerplexity]` for `L-tsNET` on `numNodes`.
+#[wasm_bindgen(js_name = lTsnetKnnParams)]
+pub fn js_l_tsnet_knn_params(num_nodes: f64) -> Result<Vec<f64>, JsValue> {
+    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+    let (k, perp) = layout_l_tsnet_knn_params(n).map_err(core_err_to_js)?;
+    Ok(vec![k as f64, perp])
 }

@@ -8,7 +8,7 @@ use super::cluster_eval_types::PyClusterAreaReport;
 use super::nd_manifold_helpers::{crossing_pairs_to_py_dicts, torus_crossings_to_py_dicts};
 use super::result_types::PyLayoutDegeneracy;
 
-pub(super) const CANONICAL_KEYS: [&str; 59] = [
+pub(super) const CANONICAL_KEYS: [&str; 62] = [
     "scale_normalized_stress",
     "sampled_scale_normalized_stress",
     "geodesic_distortion",
@@ -21,14 +21,17 @@ pub(super) const CANONICAL_KEYS: [&str; 59] = [
     "torus_crossing_number",
     "crossing_edges_torus",
     "neighborhood_preservation_1hop",
+    "neighborhood_preservation_1hop_macro",
     "neighborhood_preservation_2hop",
     "sampled_np1",
+    "sampled_np1_macro",
     "sampled_np2",
     "gabriel_graph_property",
     "node_resolution",
     "relative_neighborhood_preservation",
     "gabriel_graph_preservation",
     "degree_relative_neighborhood_preservation",
+    "sampled_degree_relative_neighborhood_preservation",
     "degree_gabriel_graph_preservation",
     "degree_constrained_relative_neighborhood_preservation",
     "degree_constrained_gabriel_graph_preservation",
@@ -102,8 +105,12 @@ pub(super) fn lookup_field(
             None => None,
         },
         "neighborhood_preservation_1hop" => opt_f64_py(py, r.neighborhood_preservation_1hop)?,
+        "neighborhood_preservation_1hop_macro" => {
+            opt_f64_py(py, r.neighborhood_preservation_1hop_macro)?
+        }
         "neighborhood_preservation_2hop" => opt_f64_py(py, r.neighborhood_preservation_2hop)?,
         "sampled_np1" => opt_f64_py(py, r.sampled_np1)?,
+        "sampled_np1_macro" => opt_f64_py(py, r.sampled_np1_macro)?,
         "sampled_np2" => opt_f64_py(py, r.sampled_np2)?,
         "gabriel_graph_property" => opt_f64_py(py, r.gabriel_graph_property)?,
         "node_resolution" => opt_f64_py(py, r.node_resolution)?,
@@ -113,6 +120,9 @@ pub(super) fn lookup_field(
         "gabriel_graph_preservation" => opt_f64_py(py, r.gabriel_graph_preservation)?,
         "degree_relative_neighborhood_preservation" => {
             opt_f64_py(py, r.degree_relative_neighborhood_preservation)?
+        }
+        "sampled_degree_relative_neighborhood_preservation" => {
+            opt_f64_py(py, r.sampled_degree_relative_neighborhood_preservation)?
         }
         "degree_gabriel_graph_preservation" => opt_f64_py(py, r.degree_gabriel_graph_preservation)?,
         "degree_constrained_relative_neighborhood_preservation" => {
@@ -210,8 +220,10 @@ pub(super) fn is_field_present(r: &MetricReport, key: &str) -> Option<bool> {
         "torus_crossing_number" => r.torus_crossing_number.is_some(),
         "crossing_edges_torus" => r.crossing_edges_torus.is_some(),
         "neighborhood_preservation_1hop" => r.neighborhood_preservation_1hop.is_some(),
+        "neighborhood_preservation_1hop_macro" => r.neighborhood_preservation_1hop_macro.is_some(),
         "neighborhood_preservation_2hop" => r.neighborhood_preservation_2hop.is_some(),
         "sampled_np1" => r.sampled_np1.is_some(),
+        "sampled_np1_macro" => r.sampled_np1_macro.is_some(),
         "sampled_np2" => r.sampled_np2.is_some(),
         "gabriel_graph_property" => r.gabriel_graph_property.is_some(),
         "node_resolution" => r.node_resolution.is_some(),
@@ -220,6 +232,9 @@ pub(super) fn is_field_present(r: &MetricReport, key: &str) -> Option<bool> {
         "degree_relative_neighborhood_preservation" => {
             r.degree_relative_neighborhood_preservation.is_some()
         }
+        "sampled_degree_relative_neighborhood_preservation" => r
+            .sampled_degree_relative_neighborhood_preservation
+            .is_some(),
         "degree_gabriel_graph_preservation" => r.degree_gabriel_graph_preservation.is_some(),
         "degree_constrained_relative_neighborhood_preservation" => r
             .degree_constrained_relative_neighborhood_preservation

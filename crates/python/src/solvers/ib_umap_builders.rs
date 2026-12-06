@@ -171,7 +171,8 @@ pub(super) fn build_ib_umap_new(
     py: Python<'_>,
     graph: &PyGraph,
     max_2hop_per_node: StrictUsize,
-    degree: Option<StrictUsize>,
+    degree: StrictUsize,
+    coarse_degree: StrictUsize,
     num_landmarks: StrictUsize,
     min_degree: StrictUsize,
     jl_dim: StrictUsize,
@@ -179,21 +180,22 @@ pub(super) fn build_ib_umap_new(
     p_exp: StrictF64,
     eps_psd: StrictF64,
     t_coarse: StrictF64,
-    t1: Option<StrictF64>,
-    t2: Option<StrictF64>,
-    alpha: Option<StrictF64>,
-    beta_floor: Option<StrictF64>,
+    t1: StrictF64,
+    t2: StrictF64,
+    alpha: StrictF64,
+    beta_floor: StrictF64,
     seed: StrictU64,
     opts: IbUmapCommonOpts<'_, '_>,
     dtype: ScalarDtype,
 ) -> PyResult<IbUmapInner> {
     let (cfg, backend_2d) = build_ib_umap_config(opts)?;
     let dog_cfg = DogVaradhanConfig::new()
-        .with_t1(t1.map(|v| v.0))
-        .with_t2(t2.map(|v| v.0))
-        .with_alpha(alpha.map(|v| v.0))
-        .with_beta_floor(beta_floor.map(|v| v.0))
-        .with_degree(degree.map(|v| v.0))
+        .with_t1(t1.0)
+        .with_t2(t2.0)
+        .with_alpha(alpha.0)
+        .with_beta_floor(beta_floor.0)
+        .with_degree(degree.0)
+        .with_coarse_degree(coarse_degree.0)
         .with_n_landmarks(num_landmarks.0)
         .with_min_degree(min_degree.0)
         .with_jl_dim(jl_dim.0)

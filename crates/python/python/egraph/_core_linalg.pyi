@@ -21,6 +21,7 @@ __all__ = [
     "combinatorial_laplacian",
     "compute_diffusion_embedding",
     "compute_resistance_embedding",
+    "estimate_diffusion_time",
     "laplacian",
     "random_walk_laplacian",
     "shifted_normalized_laplacian",
@@ -122,16 +123,17 @@ def shifted_normalized_laplacian(
     lambda_max: float = 2.0,
 ) -> CsrMatrix: ...
 
+def estimate_diffusion_time(p: float, lambda_k: float) -> float: ...
+
 def compute_diffusion_embedding(
     graph: Graph,
     dim: int = 16,
     *,
-    p: float = 0.5,
-    t: float | None = None,
+    t: float = 1.0,
     tol: float = 1e-4,
     max_iterations: int = 300,
     seed: int = 42,
-) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], float]: ...
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]: ...
 
 def compute_resistance_embedding(
     graph: Graph,

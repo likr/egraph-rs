@@ -7,6 +7,7 @@ import numpy.typing as npt
 
 from ._core_core import Graph, Layout2d, LayoutNd
 from ._core_types import (
+    ClearanceIndexKind as ClearanceIndexKind,
     Dtype as Dtype,
     LayeringMethod as LayeringMethod,
     LayoutAxis as LayoutAxis,
@@ -16,6 +17,7 @@ from ._core_types import (
 )
 
 __all__ = [
+    "ClearanceIndexKind",
     "Dtype",
     "LayeringMethod",
     "LayoutAxis",
@@ -55,6 +57,7 @@ class TwinDeclutterer:
         min_pair_rel: float = 5e-7,
         iterations: int = 4,
         degenerate_diag_eps: float = 1e-12,
+        clearance_index: ClearanceIndexKind | None = None,
         dtype: _DtypeLike | None = None,
     ) -> TwinDeclutterer: ...
     def apply(self, layout: Layout2d) -> None: ...
@@ -75,6 +78,8 @@ class TwinDeclutterer:
     @property
     def degenerate_diag_eps(self) -> float: ...
     @property
+    def clearance_index(self) -> ClearanceIndexKind: ...
+    @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
@@ -93,6 +98,7 @@ def declutter_twins_2d(
     min_pair_rel: float = 5e-7,
     iterations: int = 4,
     degenerate_diag_eps: float = 1e-12,
+    clearance_index: ClearanceIndexKind | None = None,
 ) -> int: ...
 
 def generate_layered_constraints(

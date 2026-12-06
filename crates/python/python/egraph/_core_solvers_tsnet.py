@@ -11,6 +11,9 @@ from egraph._core import (
     TsNetSolver as TsNetSolver,
     TsNetStage as TsNetStage,
     TwoHopSamplingMode as TwoHopSamplingMode,
+    l_tsnet_knn_params as l_tsnet_knn_params,
+    tsnet_linear_lr as tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr as tsnet_stability_capped_stage_lr,
 )
 
 __all__ = [
@@ -24,4 +27,7 @@ __all__ = [
     "TsNetSolver",
     "TsNetStage",
     "TwoHopSamplingMode",
+    "l_tsnet_knn_params",
+    "tsnet_linear_lr",
+    "tsnet_stability_capped_stage_lr",
 ]

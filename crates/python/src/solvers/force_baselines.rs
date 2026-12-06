@@ -250,9 +250,9 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
     let mut rho_end = def.rho.end_weight;
     let mut rho_power = def.rho.power;
     let mut interpolation_order = ibfft_def.order.order();
-    let mut intervals = ibfft_def.intervals;
-    let mut min_grid_dim = ibfft_def.min_grid_dim;
-    let mut max_grid_dim = ibfft_def.max_grid_dim;
+    let mut intervals = 25_usize;
+    let mut min_grid_dim = 64_usize;
+    let mut max_grid_dim = 512_usize;
     let mut seed = def.seed;
     for (k_any, v_any) in dict.iter() {
         let key: String = k_any.extract()?;
@@ -286,9 +286,7 @@ fn parse_sel_t_fdp_config(dict: &Bound<'_, PyDict>) -> PyResult<(TFdpConfig, TFd
     let order = InterpolationOrder::from_order(interpolation_order).map_err(core_error_to_py)?;
     let ibfft = IbFftConfig::default()
         .with_order(order)
-        .with_intervals(intervals)
-        .with_min_grid_dim(min_grid_dim)
-        .with_max_grid_dim(max_grid_dim);
+        .with_span_scaled_grid(intervals, min_grid_dim, max_grid_dim);
     let resolved_backend = build_t_fdp_backend_2d(
         backend,
         theta,

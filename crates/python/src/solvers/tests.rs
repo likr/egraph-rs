@@ -21,9 +21,6 @@ use super::sgd_core::default_inv_sq_weights;
 
 #[test]
 fn test_tsnet_and_sgd_enum_mappings_and_weights() {
-    assert_eq!(PyTsNetBackend::Auto.repr_str(), "TsNetBackend.Auto");
-    assert_eq!(PyTsNetBackend::Auto2d.repr_str(), "TsNetBackend.Auto2d");
-    assert_eq!(PyTsNetBackend::Auto3d.repr_str(), "TsNetBackend.Auto3d");
     assert_eq!(PyTsNetBackend::Exact.repr_str(), "TsNetBackend.Exact");
     assert_eq!(
         PyTsNetBackend::BarnesHut.repr_str(),

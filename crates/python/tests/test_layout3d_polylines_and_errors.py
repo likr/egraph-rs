@@ -363,73 +363,73 @@ class TestLayout3dPolylinesAndErrors(unittest.TestCase):
         pfs = eg.PfsPrimeOverlapRemoval.from_radii([0.2] * 9)
         self.assertIsInstance(pfs, LayoutTransform)
 
-    def test_tsnet_auto2d_and_auto3d_target_guards(self) -> None:
+    def test_tsnet_explicit_backend_target_guards(self) -> None:
         g = _make_grid(3, 3)
         n = g.num_nodes
 
         s2 = eg.TsNetSolver.pure_2hop(
             g,
             target=eg.TargetKind.Layout2d,
-            backend=eg.TsNetBackend.Auto2d,
+            backend=eg.TsNetBackend.FitFft,
             stage_iterations=(2, 2, 2),
             seed=42,
         )
         l2 = eg.Layout2d.init(n, seed=7)
         self.assertEqual(s2.run(l2), eg.SolverStatus.Completed)
-        self.assertEqual(s2.resolved_backend, eg.TsNetBackend.Exact)
+        self.assertEqual(s2.resolved_backend, eg.TsNetBackend.FitFft)
         self.assertTrue(l2.is_all_finite())
 
         s3 = eg.TsNetSolver.pure_2hop(
             g,
             target=eg.TargetKind.Layout3d,
-            backend=eg.TsNetBackend.Auto3d,
+            backend=eg.TsNetBackend.BarnesHut,
             stage_iterations=(2, 2, 2),
             seed=42,
         )
         l3 = eg.Layout3d.init(n, seed=7)
         self.assertEqual(s3.run(l3), eg.SolverStatus.Completed)
-        self.assertEqual(s3.resolved_backend, eg.TsNetBackend.Exact)
+        self.assertEqual(s3.resolved_backend, eg.TsNetBackend.BarnesHut)
         self.assertTrue(l3.is_all_finite())
 
-        illegal_auto_pairs: list[tuple[str, object]] = [
+        illegal_backend_pairs: list[tuple[str, object]] = [
             (
-                "auto2d on layout3d",
+                "fit_fft on layout3d",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.Auto2d
+                    g, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.FitFft
                 ),
             ),
             (
-                "auto2d on layout_nd",
+                "linear_fft on layout3d",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.Auto2d
+                    g, target=eg.TargetKind.Layout3d, backend=eg.TsNetBackend.LinearFft
                 ),
             ),
             (
-                "auto2d on manifold2d",
+                "fit_fft on layout_nd",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.Auto2d
+                    g, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.FitFft
                 ),
             ),
             (
-                "auto3d on layout2d",
+                "barnes_hut on layout_nd",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.Layout2d, backend=eg.TsNetBackend.Auto3d
+                    g, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.BarnesHut
                 ),
             ),
             (
-                "auto3d on layout_nd",
+                "fit_fft on manifold2d",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.LayoutNd, backend=eg.TsNetBackend.Auto3d
+                    g, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.FitFft
                 ),
             ),
             (
-                "auto3d on manifold2d",
+                "barnes_hut on manifold2d",
                 lambda: eg.TsNetSolver.pure_2hop(
-                    g, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.Auto3d
+                    g, target=eg.TargetKind.Manifold2d, backend=eg.TsNetBackend.BarnesHut
                 ),
             ),
         ]
-        for label, fn in illegal_auto_pairs:
+        for label, fn in illegal_backend_pairs:
             with self.assertRaises(eg.UnsupportedOperationError, msg=label):
                 fn()  # type: ignore[operator]
 

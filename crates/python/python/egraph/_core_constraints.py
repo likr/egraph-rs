@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from egraph._core import (
+    ClearanceIndexKind as ClearanceIndexKind,
     Dtype as Dtype,
     LayeringMethod as LayeringMethod,
     LayoutAxis as LayoutAxis,
@@ -19,6 +20,7 @@ from egraph._core import (
 )
 
 __all__ = [
+    "ClearanceIndexKind",
     "Dtype",
     "LayeringMethod",
     "LayoutAxis",

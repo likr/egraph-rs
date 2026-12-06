@@ -1,7 +1,11 @@
 //! Spatial intruder post-processing refiner (`SpatialIntruderRefiner`) bindings.
 
 use egraph::layout as egraph_layout;
-use egraph_layout::{SpatialIntruderRefiner, SpatialRefinerConfig};
+use egraph_layout::{
+    SpatialIntruderRefiner, SpatialRefinerConfig, TwoHopRefinerStrategy,
+    default_non_hub_degree_threshold as layout_default_non_hub_degree_threshold,
+    estimate_two_hop_work as layout_estimate_two_hop_work,
+};
 use pyo3::prelude::*;
 
 use super::spatial_refiner_stats::{PySpatialRefinerRoundStats, PySpatialRefinerStats};
@@ -9,6 +13,7 @@ use crate::csr_graph::PyGraph;
 use crate::enums::{PyDtype, PySolverStatus};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::PyLayout2d;
+use crate::pluggable_policies::PyTwoHopRefinerStrategy;
 use crate::solver_common::{
     DualIterativeSolver, SolverAction, execute_solver_action, execute_validate_target,
     format_optional_usize, impl_dual_solver,
@@ -52,11 +57,10 @@ impl PySpatialIntruderRefiner {
             min_sep_ratio = StrictF64(SpatialRefinerConfig::default().min_sep_ratio),
             w_sep = StrictF64(SpatialRefinerConfig::default().w_sep),
             max_weight_ratio = StrictF64(SpatialRefinerConfig::default().max_weight_ratio),
-            exact_2hop_floor_work = StrictU64(SpatialRefinerConfig::default().exact_2hop_floor_work as u64),
-            exact_2hop_linear_factor = StrictU64(SpatialRefinerConfig::default().exact_2hop_linear_factor as u64),
+            two_hop_strategy = None,
             dtype = None
         ),
-        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, max_weight_ratio=8100.0, exact_2hop_floor_work=100000, exact_2hop_linear_factor=64, dtype=None)"
+        text_signature = "(graph, *, iterations=4, k_cap=32, margin_scale=1.2, w_anchor=1.0, w_fn=0.0, w_fp=0.2, fn_shrink=0.88, round_decay=0.75, sgd_iterations=20, eps=0.05, hinge_fp=True, seed=42, w_anchor2=0.0, k_cap_decay=1.0, k_cap_min=1, min_sep_ratio=0.0, w_sep=0.0, max_weight_ratio=8100.0, two_hop_strategy=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -79,8 +83,7 @@ impl PySpatialIntruderRefiner {
         min_sep_ratio: StrictF64,
         w_sep: StrictF64,
         max_weight_ratio: StrictF64,
-        exact_2hop_floor_work: StrictU64,
-        exact_2hop_linear_factor: StrictU64,
+        two_hop_strategy: Option<PyTwoHopRefinerStrategy>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -102,8 +105,9 @@ impl PySpatialIntruderRefiner {
             .with_min_sep_ratio(min_sep_ratio.0)
             .with_w_sep(w_sep.0)
             .with_max_weight_ratio(max_weight_ratio.0)
-            .with_exact_2hop_floor_work(u128::from(exact_2hop_floor_work.0))
-            .with_exact_2hop_linear_factor(u128::from(exact_2hop_linear_factor.0))
+            .with_two_hop_strategy(
+                two_hop_strategy.map_or_else(TwoHopRefinerStrategy::default, |s| s.inner),
+            )
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
@@ -231,9 +235,26 @@ impl PySpatialIntruderRefiner {
     }
 }
 
+/// Pure application-side helper returning the default non-hub bridge degree threshold for `num_nodes`.
+#[pyfunction]
+#[pyo3(signature = (num_nodes), text_signature = "(num_nodes)")]
+fn default_non_hub_degree_threshold(num_nodes: StrictUsize) -> usize {
+    layout_default_non_hub_degree_threshold(num_nodes.0)
+}
+
+/// Pure application-side helper estimating 2-hop wedge expansion work for `graph`.
+#[pyfunction]
+#[pyo3(signature = (graph), text_signature = "(graph)")]
+fn estimate_two_hop_work(py: Python<'_>, graph: &PyGraph) -> u128 {
+    let g = graph.inner();
+    py.detach(|| layout_estimate_two_hop_work(&*g))
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySpatialRefinerRoundStats>()?;
     m.add_class::<PySpatialRefinerStats>()?;
     m.add_class::<PySpatialIntruderRefiner>()?;
+    m.add_function(wrap_pyfunction!(default_non_hub_degree_threshold, m)?)?;
+    m.add_function(wrap_pyfunction!(estimate_two_hop_work, m)?)?;
     Ok(())
 }

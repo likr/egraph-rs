@@ -67,24 +67,25 @@ impl PyGuMapSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = None, num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks), degree_normalize = DogVaradhanConfig::default().degree_normalize, p_exp = StrictF64(DogVaradhanConfig::default().p_exp), eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd), t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(DogVaradhanConfig::default().min_degree), jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim), iterations = StrictUsize(GuMapConfig::default().iterations), negative_sample_rate = StrictUsize(GuMapConfig::default().negative_sample_rate), learning_rate = StrictF64(GuMapConfig::default().learning_rate), min_dist = StrictF64(GuMapConfig::default().min_dist), spread = StrictF64(GuMapConfig::default().spread), a = None, b = None, sigma_iters = StrictUsize(GuMapConfig::default().sigma_iters), sigma_tolerance = StrictF64(GuMapConfig::default().sigma_tolerance), symmetric_negative = GuMapConfig::default().symmetric_negative, tier2_margin = StrictF64(GuMapConfig::default().tier2_margin), min_dist_sq_clamp = StrictF64(GuMapConfig::default().min_dist_sq_clamp), repulsive_dist_sq_eps = StrictF64(GuMapConfig::default().repulsive_dist_sq_eps), grad_clamp = StrictF64(GuMapConfig::default().grad_clamp), eps_dist = StrictF64(GuMapConfig::default().eps_dist), seed = StrictU64(GuMapConfig::default().seed), dtype = None),
-        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, tier2_margin=1.1, min_dist_sq_clamp=1e-8, repulsive_dist_sq_eps=1e-4, grad_clamp=4.0, eps_dist=1e-6, seed=42, dtype=None)"
+        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = StrictUsize(DogVaradhanConfig::default().degree), coarse_degree = StrictUsize(DogVaradhanConfig::default().coarse_degree), num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks), degree_normalize = DogVaradhanConfig::default().degree_normalize, p_exp = StrictF64(DogVaradhanConfig::default().p_exp), eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd), t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse), t1 = StrictF64(DogVaradhanConfig::default().t1), t2 = StrictF64(DogVaradhanConfig::default().t2), alpha = StrictF64(DogVaradhanConfig::default().alpha), beta_floor = StrictF64(DogVaradhanConfig::default().beta_floor), min_degree = StrictUsize(DogVaradhanConfig::default().min_degree), jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim), iterations = StrictUsize(GuMapConfig::default().iterations), negative_sample_rate = StrictUsize(GuMapConfig::default().negative_sample_rate), learning_rate = StrictF64(GuMapConfig::default().learning_rate), min_dist = StrictF64(GuMapConfig::default().min_dist), spread = StrictF64(GuMapConfig::default().spread), a = None, b = None, sigma_iters = StrictUsize(GuMapConfig::default().sigma_iters), sigma_tolerance = StrictF64(GuMapConfig::default().sigma_tolerance), symmetric_negative = GuMapConfig::default().symmetric_negative, tier2_margin = StrictF64(GuMapConfig::default().tier2_margin), min_dist_sq_clamp = StrictF64(GuMapConfig::default().min_dist_sq_clamp), repulsive_dist_sq_eps = StrictF64(GuMapConfig::default().repulsive_dist_sq_eps), grad_clamp = StrictF64(GuMapConfig::default().grad_clamp), eps_dist = StrictF64(GuMapConfig::default().eps_dist), seed = StrictU64(GuMapConfig::default().seed), dtype = None),
+        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=40, coarse_degree=75, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=1.0, t2=4.0, alpha=0.5, beta_floor=1e-4, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, tier2_margin=1.1, min_dist_sq_clamp=1e-8, repulsive_dist_sq_eps=1e-4, grad_clamp=4.0, eps_dist=1e-6, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
         graph: &PyGraph,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,
-        degree: Option<StrictUsize>,
+        degree: StrictUsize,
+        coarse_degree: StrictUsize,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
         p_exp: StrictF64,
         eps_psd: StrictF64,
         t_coarse: StrictF64,
-        t1: Option<StrictF64>,
-        t2: Option<StrictF64>,
-        alpha: Option<StrictF64>,
-        beta_floor: Option<StrictF64>,
+        t1: StrictF64,
+        t2: StrictF64,
+        alpha: StrictF64,
+        beta_floor: StrictF64,
         min_degree: StrictUsize,
         jl_dim: StrictUsize,
         iterations: StrictUsize,
@@ -112,6 +113,7 @@ impl PyGuMapSolver {
             max_2hop_per_node,
             target.unwrap_or(PyTargetKind::Layout2d),
             degree,
+            coarse_degree,
             num_landmarks,
             degree_normalize,
             p_exp,
@@ -210,24 +212,25 @@ impl PyGuMapSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = None, num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks), degree_normalize = DogVaradhanConfig::default().degree_normalize, p_exp = StrictF64(DogVaradhanConfig::default().p_exp), eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd), t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse), t1 = None, t2 = None, alpha = None, beta_floor = None, min_degree = StrictUsize(DogVaradhanConfig::default().min_degree), jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim), iterations = StrictUsize(GuMapConfig::default().iterations), negative_sample_rate = StrictUsize(GuMapConfig::default().negative_sample_rate), learning_rate = StrictF64(GuMapConfig::default().learning_rate), min_dist = StrictF64(GuMapConfig::default().min_dist), spread = StrictF64(GuMapConfig::default().spread), a = None, b = None, sigma_iters = StrictUsize(GuMapConfig::default().sigma_iters), sigma_tolerance = StrictF64(GuMapConfig::default().sigma_tolerance), symmetric_negative = GuMapConfig::default().symmetric_negative, tier2_margin = StrictF64(GuMapConfig::default().tier2_margin), min_dist_sq_clamp = StrictF64(GuMapConfig::default().min_dist_sq_clamp), repulsive_dist_sq_eps = StrictF64(GuMapConfig::default().repulsive_dist_sq_eps), grad_clamp = StrictF64(GuMapConfig::default().grad_clamp), eps_dist = StrictF64(GuMapConfig::default().eps_dist), seed = StrictU64(GuMapConfig::default().seed), dtype = None),
-        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=None, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=None, t2=None, alpha=None, beta_floor=None, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, tier2_margin=1.1, min_dist_sq_clamp=1e-8, repulsive_dist_sq_eps=1e-4, grad_clamp=4.0, eps_dist=1e-6, seed=42, dtype=None)"
+        signature = (graph, max_2hop_per_node = StrictUsize(32), *, target = None, degree = StrictUsize(DogVaradhanConfig::default().degree), coarse_degree = StrictUsize(DogVaradhanConfig::default().coarse_degree), num_landmarks = StrictUsize(DogVaradhanConfig::default().n_landmarks), degree_normalize = DogVaradhanConfig::default().degree_normalize, p_exp = StrictF64(DogVaradhanConfig::default().p_exp), eps_psd = StrictF64(DogVaradhanConfig::default().eps_psd), t_coarse = StrictF64(DogVaradhanConfig::default().t_coarse), t1 = StrictF64(DogVaradhanConfig::default().t1), t2 = StrictF64(DogVaradhanConfig::default().t2), alpha = StrictF64(DogVaradhanConfig::default().alpha), beta_floor = StrictF64(DogVaradhanConfig::default().beta_floor), min_degree = StrictUsize(DogVaradhanConfig::default().min_degree), jl_dim = StrictUsize(DogVaradhanConfig::default().jl_dim), iterations = StrictUsize(GuMapConfig::default().iterations), negative_sample_rate = StrictUsize(GuMapConfig::default().negative_sample_rate), learning_rate = StrictF64(GuMapConfig::default().learning_rate), min_dist = StrictF64(GuMapConfig::default().min_dist), spread = StrictF64(GuMapConfig::default().spread), a = None, b = None, sigma_iters = StrictUsize(GuMapConfig::default().sigma_iters), sigma_tolerance = StrictF64(GuMapConfig::default().sigma_tolerance), symmetric_negative = GuMapConfig::default().symmetric_negative, tier2_margin = StrictF64(GuMapConfig::default().tier2_margin), min_dist_sq_clamp = StrictF64(GuMapConfig::default().min_dist_sq_clamp), repulsive_dist_sq_eps = StrictF64(GuMapConfig::default().repulsive_dist_sq_eps), grad_clamp = StrictF64(GuMapConfig::default().grad_clamp), eps_dist = StrictF64(GuMapConfig::default().eps_dist), seed = StrictU64(GuMapConfig::default().seed), dtype = None),
+        text_signature = "(graph, max_2hop_per_node=32, *, target=None, degree=40, coarse_degree=75, num_landmarks=64, degree_normalize=True, p_exp=0.5, eps_psd=1e-4, t_coarse=48.0, t1=1.0, t2=4.0, alpha=0.5, beta_floor=1e-4, min_degree=2, jl_dim=64, iterations=200, negative_sample_rate=5, learning_rate=1.0, min_dist=0.1, spread=1.0, a=None, b=None, sigma_iters=64, sigma_tolerance=1e-5, symmetric_negative=True, tier2_margin=1.1, min_dist_sq_clamp=1e-8, repulsive_dist_sq_eps=1e-4, grad_clamp=4.0, eps_dist=1e-6, seed=42, dtype=None)"
     )]
     fn from_graph_dog(
         py: Python<'_>,
         graph: &PyGraph,
         max_2hop_per_node: StrictUsize,
         target: Option<PyTargetKind>,
-        degree: Option<StrictUsize>,
+        degree: StrictUsize,
+        coarse_degree: StrictUsize,
         num_landmarks: StrictUsize,
         degree_normalize: bool,
         p_exp: StrictF64,
         eps_psd: StrictF64,
         t_coarse: StrictF64,
-        t1: Option<StrictF64>,
-        t2: Option<StrictF64>,
-        alpha: Option<StrictF64>,
-        beta_floor: Option<StrictF64>,
+        t1: StrictF64,
+        t2: StrictF64,
+        alpha: StrictF64,
+        beta_floor: StrictF64,
         min_degree: StrictUsize,
         jl_dim: StrictUsize,
         iterations: StrictUsize,
@@ -255,6 +258,7 @@ impl PyGuMapSolver {
             max_2hop_per_node,
             target.unwrap_or(PyTargetKind::Layout2d),
             degree,
+            coarse_degree,
             num_landmarks,
             degree_normalize,
             p_exp,

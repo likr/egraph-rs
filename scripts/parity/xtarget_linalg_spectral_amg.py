@@ -86,10 +86,10 @@ def run_cross_target_linalg_spectral_parity(
     aniso_gersh_py = float(aniso_py.gershgorin_spectral_bound())
     aniso_pi_py = float(aniso_py.estimate_lambda_max(num_iters=10, safety_factor=1.02, seed=42))
     aniso_lanc_py = float(aniso_py.estimate_lambda_max_lanczos(num_steps=16, safety_factor=1.05, seed=42))
-    aniso_heat_py = eg.chebyshev_heat_spmv_matrix(aniso_py, heat_in, 0.5)
-    aniso_jl_py = eg.chebyshev_dog_jl_embedding_matrix(aniso_py, jl_dim=12, seed=42)
+    aniso_heat_py = eg.chebyshev_heat_spmv_matrix(aniso_py, heat_in, 0.5, lambda_max=aniso_lanc_py)
+    aniso_jl_py = eg.chebyshev_dog_jl_embedding_matrix(aniso_py, jl_dim=12, lambda_max=aniso_lanc_py, seed=42)
     aniso_lm_py = eg.compute_regularized_dog_varadhan_landmarks_from_matrix(
-        g, aniso_py, num_landmarks=16, seed=42, t_coarse=0.0
+        g, aniso_py, lambda_max=aniso_lanc_py, num_landmarks=16, seed=42, t_coarse=0.0
     )
 
     er_jl_py = eg.compute_effective_resistances(g, jl_dim=64, seed=42, exact=False)
@@ -153,10 +153,10 @@ const anisoTrace = anisoMat.trace();
 const anisoGersh = anisoMat.gershgorinSpectralBound();
 const anisoPi = anisoMat.estimateLambdaMax(10, 1.02, 42);
 const anisoLanc = anisoMat.estimateLambdaMaxLanczos(16, 1.05, 42);
-const anisoHeat = Array.from(mod.chebyshevHeatSpmvMatrix(anisoMat, new Float64Array(spec.heat_in), 2, 0.5));
-const anisoJl = Array.from(mod.chebyshevDogJlEmbeddingMatrix(anisoMat, { jlDim: 12, seed: 42 }));
+const anisoHeat = Array.from(mod.chebyshevHeatSpmvMatrix(anisoMat, new Float64Array(spec.heat_in), 2, 0.5, { lambdaMax: anisoLanc }));
+const anisoJl = Array.from(mod.chebyshevDogJlEmbeddingMatrix(anisoMat, { jlDim: 12, lambdaMax: anisoLanc, seed: 42 }));
 const anisoLm = mod.computeRegularizedDogVaradhanLandmarksFromMatrix(g, anisoMat, {
-  numLandmarks: 16, minDegree: 2, jlDim: 64, seed: 42, degreeNormalize: true, pExp: 0.5, epsPsd: 1e-4, tCoarse: 0.0,
+  lambdaMax: anisoLanc, numLandmarks: 16, minDegree: 2, jlDim: 64, seed: 42, degreeNormalize: true, pExp: 0.5, epsPsd: 1e-4, tCoarse: 0.0,
 });
 
 const erJl = mod.computeEffectiveResistances(g, { jlDim: 64, seed: 42, exact: false });
@@ -195,7 +195,7 @@ const out = {
     alpha: lm.alpha,
     deltaPsd: lm.deltaPsd,
     betaEff: lm.betaEff,
-    betaAuto: lm.betaAuto,
+    betaRecommended: lm.betaRecommended,
     usedCoarseScaffold: lm.usedCoarseScaffold,
     altD,
   },
@@ -304,7 +304,7 @@ console.log(JSON.stringify(out));
         ("alpha", "alpha"),
         ("delta_psd", "deltaPsd"),
         ("beta_eff", "betaEff"),
-        ("beta_auto", "betaAuto"),
+        ("beta_recommended", "betaRecommended"),
     ):
         check_f64(f"dog_varadhan/{py_attr}", [getattr(lm, py_attr)], [ws["lm"][ws_key]])
 

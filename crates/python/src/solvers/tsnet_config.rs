@@ -1,11 +1,11 @@
-//! Backend resolution, stage/cap validation, and `TsNetConfig` builders for `TsNetSolver`.
+//! Backend resolution, stage/cap/annealing validation, and `TsNetConfig` builders for `TsNetSolver`.
 
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
-use egraph::layout::{
-    Auto2d, Auto3d, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
+use egraph::layout::{FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetStage};
+use egraph::neighborhood::{Hop2Budget, SymmetrizationMode};
+use egraph::spatial::{
+    EntropyKernel, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy,
 };
-use egraph::neighborhood::SymmetrizationMode;
-use egraph::spatial::{EntropyKernel, IbFftConfig, InterpolationOrder};
 use numpy::{PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -14,7 +14,8 @@ use crate::enums::{PyTargetKind, PyTsNetBackend};
 use crate::errors::{
     core_error_to_py, dimension_mismatch_err, invalid_input_err, unsupported_operation_err,
 };
-use crate::ffi_convert::{extract_non_negative_usize, is_non_sequence_container};
+use crate::ffi_convert::{StrictF64, extract_non_negative_usize, is_non_sequence_container};
+use crate::pluggable_policies::PyHop2Budget;
 
 pub(super) enum ResolvedTsNetBackend {
     L2(TsNetBackend2d),
@@ -24,36 +25,42 @@ pub(super) enum ResolvedTsNetBackend {
 }
 
 pub(super) struct TsNetBackendOpts {
-    pub(super) exact_threshold: usize,
     pub(super) min_total_z: f64,
     pub(super) entropy_min_dist: f64,
     pub(super) quadtree_max_depth: usize,
     pub(super) coincident_dist_sq: f64,
 }
 
-pub(super) fn parse_stage_iterations_len(
+#[inline]
+pub(super) fn default_backend_for_target(target: PyTargetKind) -> PyTsNetBackend {
+    match target {
+        PyTargetKind::Layout2d => PyTsNetBackend::LinearFft,
+        PyTargetKind::Layout3d => PyTsNetBackend::BarnesHut,
+        PyTargetKind::LayoutNd | PyTargetKind::Manifold2d => PyTsNetBackend::Exact,
+    }
+}
+
+pub(super) fn parse_stage_iterations(
     obj: &Bound<'_, PyAny>,
-    expected_len: usize,
+    expected_len: Option<usize>,
 ) -> PyResult<Vec<usize>> {
     if is_non_sequence_container(obj) {
-        return Err(PyTypeError::new_err(format!(
-            "stage_iterations must be a sequence of {expected_len} positive integers"
-        )));
+        return Err(PyTypeError::new_err(
+            "stage_iterations must be a sequence of positive integers",
+        ));
     }
     if let Ok(arr) = obj.cast::<PyUntypedArray>()
         && arr.ndim() != 1
     {
         return Err(dimension_mismatch_err(format!(
-            "stage_iterations must be a 1D sequence of {expected_len} positive integers, got {}D",
+            "stage_iterations must be a 1D sequence of positive integers, got {}D",
             arr.ndim()
         )));
     }
     let iter = obj.try_iter().map_err(|_| {
-        PyTypeError::new_err(format!(
-            "stage_iterations must be a sequence of {expected_len} positive integers"
-        ))
+        PyTypeError::new_err("stage_iterations must be a sequence of positive integers")
     })?;
-    let mut vals = Vec::with_capacity(expected_len);
+    let mut vals = Vec::with_capacity(expected_len.unwrap_or(3));
     for item_res in iter {
         let item = item_res?;
         let val = extract_non_negative_usize(&item, "stage_iterations entry")?;
@@ -64,9 +71,14 @@ pub(super) fn parse_stage_iterations_len(
         }
         vals.push(val);
     }
-    if vals.len() != expected_len {
+    if vals.is_empty() {
+        return Err(invalid_input_err("stage_iterations must not be empty"));
+    }
+    if let Some(exp) = expected_len
+        && vals.len() != exp
+    {
         return Err(dimension_mismatch_err(format!(
-            "stage_iterations must have length {expected_len}, got {}",
+            "stage_iterations must have length {exp}, got {}",
             vals.len()
         )));
     }
@@ -110,6 +122,89 @@ fn parse_stage_two_hop_caps(
     if vals.len() != expected_len {
         return Err(dimension_mismatch_err(format!(
             "stage_two_hop_caps must have length {expected_len}, got {}",
+            vals.len()
+        )));
+    }
+    Ok(vals)
+}
+
+pub(super) fn parse_stage_w2(
+    obj: &Bound<'_, PyAny>,
+    expected_len: usize,
+) -> PyResult<Vec<Option<f64>>> {
+    if is_non_sequence_container(obj) {
+        return Err(PyTypeError::new_err(format!(
+            "stage_w2 must be a sequence of {expected_len} entries (float | None)"
+        )));
+    }
+    if let Ok(arr) = obj.cast::<PyUntypedArray>()
+        && arr.ndim() != 1
+    {
+        return Err(dimension_mismatch_err(format!(
+            "stage_w2 must be a 1D sequence of {expected_len} entries, got {}D",
+            arr.ndim()
+        )));
+    }
+    let iter = obj.try_iter().map_err(|_| {
+        PyTypeError::new_err(format!(
+            "stage_w2 must be a sequence of {expected_len} entries (float | None)"
+        ))
+    })?;
+    let mut vals = Vec::with_capacity(expected_len);
+    for item_res in iter {
+        let item = item_res?;
+        if item.is_none() {
+            vals.push(None);
+        } else {
+            vals.push(Some(item.extract::<StrictF64>()?.0));
+        }
+    }
+    if vals.len() != expected_len {
+        return Err(dimension_mismatch_err(format!(
+            "stage_w2 must have length {expected_len}, got {}",
+            vals.len()
+        )));
+    }
+    Ok(vals)
+}
+
+pub(super) fn parse_stage_hop2_budgets(
+    obj: &Bound<'_, PyAny>,
+    expected_len: usize,
+) -> PyResult<Vec<Option<Hop2Budget>>> {
+    if is_non_sequence_container(obj) {
+        return Err(PyTypeError::new_err(format!(
+            "stage_hop2_budgets must be a sequence of {expected_len} entries (Hop2Budget | None)"
+        )));
+    }
+    if let Ok(arr) = obj.cast::<PyUntypedArray>()
+        && arr.ndim() != 1
+    {
+        return Err(dimension_mismatch_err(format!(
+            "stage_hop2_budgets must be a 1D sequence of {expected_len} entries, got {}D",
+            arr.ndim()
+        )));
+    }
+    let iter = obj.try_iter().map_err(|_| {
+        PyTypeError::new_err(format!(
+            "stage_hop2_budgets must be a sequence of {expected_len} entries (Hop2Budget | None)"
+        ))
+    })?;
+    let mut vals = Vec::with_capacity(expected_len);
+    for item_res in iter {
+        let item = item_res?;
+        if item.is_none() {
+            vals.push(None);
+        } else {
+            let hb = item.extract::<PyHop2Budget>().map_err(|_| {
+                PyTypeError::new_err("stage_hop2_budgets entries must be Hop2Budget or None")
+            })?;
+            vals.push(Some(hb.inner));
+        }
+    }
+    if vals.len() != expected_len {
+        return Err(dimension_mismatch_err(format!(
+            "stage_hop2_budgets must have length {expected_len}, got {}",
             vals.len()
         )));
     }
@@ -171,13 +266,39 @@ pub(super) fn resolve_stage_two_hop_caps(
     }
 }
 
+pub(super) fn apply_stage_annealing_overrides(
+    cfg: &mut TsNetConfig,
+    stage_w2_obj: Option<&Bound<'_, PyAny>>,
+    stage_hop2_budgets_obj: Option<&Bound<'_, PyAny>>,
+) -> PyResult<()> {
+    if let Some(obj) = stage_w2_obj
+        && !obj.is_none()
+    {
+        let vals = parse_stage_w2(obj, cfg.stages.len())?;
+        for (stage, val) in cfg.stages.iter_mut().zip(vals) {
+            stage.w2 = val;
+        }
+    }
+    if let Some(obj) = stage_hop2_budgets_obj
+        && !obj.is_none()
+    {
+        let vals = parse_stage_hop2_budgets(obj, cfg.stages.len())?;
+        for (stage, val) in cfg.stages.iter_mut().zip(vals) {
+            stage.hop2_budget = val;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_and_resolve_tsnet_backend(
     target: PyTargetKind,
-    choice: PyTsNetBackend,
+    choice: Option<PyTsNetBackend>,
     theta: f64,
     ibfft: IbFftConfig,
+    kernel_cache_tolerance: f64,
     backend_opts: &TsNetBackendOpts,
 ) -> PyResult<ResolvedTsNetBackend> {
+    let resolved_choice = choice.unwrap_or_else(|| default_backend_for_target(target));
     let bh = NeighborBarnesHut::new(theta)
         .with_quadtree_max_depth(backend_opts.quadtree_max_depth)
         .with_coincident_dist_sq(backend_opts.coincident_dist_sq);
@@ -189,73 +310,60 @@ pub(super) fn validate_and_resolve_tsnet_backend(
     ibfft.validate().map_err(core_error_to_py)?;
     match target {
         PyTargetKind::Layout2d => {
-            let b = match choice {
-                PyTsNetBackend::Auto | PyTsNetBackend::Auto2d => TsNetBackend2d::Auto(
-                    Auto2d::new()
-                        .with_exact_threshold(backend_opts.exact_threshold)
-                        .with_ibfft(ibfft),
-                ),
-                PyTsNetBackend::Auto3d => {
-                    return Err(unsupported_operation_err(
-                        "TsNetBackend.Auto3d only supports TargetKind.Layout3d; use TsNetBackend.Auto or TsNetBackend.Auto2d for TargetKind.Layout2d",
-                    ));
-                }
+            let b = match resolved_choice {
                 PyTsNetBackend::Exact => TsNetBackend2d::Exact(exact),
                 PyTsNetBackend::BarnesHut => TsNetBackend2d::BarnesHut(bh),
-                PyTsNetBackend::FitFft => TsNetBackend2d::FitFft(FitFft::new().with_ibfft(ibfft)),
+                PyTsNetBackend::FitFft => {
+                    let fft = FitFft::new()
+                        .with_ibfft(ibfft)
+                        .with_kernel_cache_tolerance(kernel_cache_tolerance);
+                    fft.validate().map_err(core_error_to_py)?;
+                    TsNetBackend2d::FitFft(fft)
+                }
                 PyTsNetBackend::LinearFft => {
-                    TsNetBackend2d::LinearFft(LinearFft::new().with_ibfft(ibfft))
+                    let fft = LinearFft::new()
+                        .with_ibfft(ibfft)
+                        .with_kernel_cache_tolerance(kernel_cache_tolerance);
+                    fft.validate().map_err(core_error_to_py)?;
+                    TsNetBackend2d::LinearFft(fft)
                 }
             };
             Ok(ResolvedTsNetBackend::L2(b))
         }
         PyTargetKind::Layout3d => {
-            let b = match choice {
-                PyTsNetBackend::Auto | PyTsNetBackend::Auto3d => TsNetBackend3d::Auto(
-                    Auto3d::new()
-                        .with_exact_threshold(backend_opts.exact_threshold)
-                        .with_barnes_hut(bh),
-                ),
-                PyTsNetBackend::Auto2d => {
-                    return Err(unsupported_operation_err(
-                        "TsNetBackend.Auto2d only supports TargetKind.Layout2d; use TsNetBackend.Auto or TsNetBackend.Auto3d for TargetKind.Layout3d",
-                    ));
-                }
+            let b = match resolved_choice {
                 PyTsNetBackend::Exact => TsNetBackend3d::Exact(exact),
                 PyTsNetBackend::BarnesHut => TsNetBackend3d::BarnesHut(bh),
                 PyTsNetBackend::FitFft | PyTsNetBackend::LinearFft => {
                     return Err(unsupported_operation_err(
-                        "FFT tsNET backends (TsNetBackend.FitFft / TsNetBackend.LinearFft) only support TargetKind.Layout2d; use Auto, Auto3d, BarnesHut, or Exact for TargetKind.Layout3d",
+                        "FFT tsNET backends (TsNetBackend.FitFft / TsNetBackend.LinearFft) only support TargetKind.Layout2d; use BarnesHut or Exact for TargetKind.Layout3d",
                     ));
                 }
             };
             Ok(ResolvedTsNetBackend::L3(b))
         }
-        PyTargetKind::LayoutNd => match choice {
-            PyTsNetBackend::Auto | PyTsNetBackend::Exact => Ok(ResolvedTsNetBackend::Nd(exact)),
-            PyTsNetBackend::Auto2d
-            | PyTsNetBackend::Auto3d
-            | PyTsNetBackend::BarnesHut
-            | PyTsNetBackend::FitFft
-            | PyTsNetBackend::LinearFft => Err(unsupported_operation_err(
-                "tsNET with TargetKind.LayoutNd only supports TsNetBackend.Exact (or Auto) repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
-            )),
+        PyTargetKind::LayoutNd => match resolved_choice {
+            PyTsNetBackend::Exact => Ok(ResolvedTsNetBackend::Nd(exact)),
+            PyTsNetBackend::BarnesHut | PyTsNetBackend::FitFft | PyTsNetBackend::LinearFft => {
+                Err(unsupported_operation_err(
+                    "tsNET with TargetKind.LayoutNd only supports TsNetBackend.Exact repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
+                ))
+            }
         },
-        PyTargetKind::Manifold2d => match choice {
-            PyTsNetBackend::Auto | PyTsNetBackend::Exact => Ok(ResolvedTsNetBackend::M2(exact)),
-            PyTsNetBackend::Auto2d
-            | PyTsNetBackend::Auto3d
-            | PyTsNetBackend::BarnesHut
-            | PyTsNetBackend::FitFft
-            | PyTsNetBackend::LinearFft => Err(unsupported_operation_err(
-                "tsNET with TargetKind.Manifold2d only supports TsNetBackend.Exact (or Auto) geodesic repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
-            )),
+        PyTargetKind::Manifold2d => match resolved_choice {
+            PyTsNetBackend::Exact => Ok(ResolvedTsNetBackend::M2(exact)),
+            PyTsNetBackend::BarnesHut | PyTsNetBackend::FitFft | PyTsNetBackend::LinearFft => {
+                Err(unsupported_operation_err(
+                    "tsNET with TargetKind.Manifold2d only supports TsNetBackend.Exact geodesic repulsion; use TargetKind.Layout2d or TargetKind.Layout3d for spatial/FFT approximations",
+                ))
+            }
         },
     }
 }
 
 pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) stage_iterations: Option<&'a Bound<'py, PyAny>>,
+    pub(super) allow_variable_stages: bool,
     pub(super) exaggeration: Option<f64>,
     pub(super) lambda_c_stage1: Option<f64>,
     pub(super) lambda_c_stage2: Option<f64>,
@@ -263,7 +371,6 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) lambda_c_stage3: Option<f64>,
     pub(super) lambda_r_stage3: Option<f64>,
     pub(super) learning_rate: Option<f64>,
-    pub(super) learning_rate_divisor: Option<f64>,
     pub(super) jacobi_precondition: Option<bool>,
     pub(super) momentum: Option<f64>,
     pub(super) epsilon_r: Option<f64>,
@@ -273,12 +380,16 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) interpolation_order: Option<usize>,
     pub(super) min_grid_dim: usize,
     pub(super) max_grid_dim: usize,
+    pub(super) grid_policy: Option<IbFftGridPolicy>,
+    pub(super) softening_policy: Option<KernelSofteningPolicy>,
     pub(super) min_lambda_sum: Option<f64>,
     pub(super) lr_warmup_steps: Option<usize>,
     pub(super) max_step_norm: Option<Option<f64>>,
     pub(super) adaptive_gains: Option<bool>,
     pub(super) entropy_kernel: Option<EntropyKernel>,
-    pub(super) kernel_cache_tolerance: Option<f64>,
+    pub(super) kernel_cache_tolerance: f64,
+    pub(super) continuous_exag_cosine: Option<bool>,
+    pub(super) stage3_decay_tether_to_zero: Option<bool>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
@@ -287,7 +398,7 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
 pub(super) fn build_tsnet_config_and_backend(
     base_cfg: TsNetConfig,
     target: PyTargetKind,
-    backend: PyTsNetBackend,
+    backend: Option<PyTsNetBackend>,
     perplexity_c: Option<f64>,
     min_perplexity: Option<f64>,
     max_perplexity: Option<f64>,
@@ -301,20 +412,47 @@ pub(super) fn build_tsnet_config_and_backend(
         Some(ord) => InterpolationOrder::from_order(ord).map_err(core_error_to_py)?,
         None => IbFftConfig::default().order,
     };
-    let ibfft = IbFftConfig::default()
-        .with_order(order)
-        .with_intervals(opts.intervals)
-        .with_min_grid_dim(opts.min_grid_dim)
-        .with_max_grid_dim(opts.max_grid_dim);
-    let resolved =
-        validate_and_resolve_tsnet_backend(target, backend, opts.theta, ibfft, &opts.backend_opts)?;
+    let mut ibfft = IbFftConfig::default().with_order(order);
+    ibfft = match opts.grid_policy {
+        Some(policy) => ibfft.with_grid_policy(policy),
+        None => ibfft.with_span_scaled_grid(opts.intervals, opts.min_grid_dim, opts.max_grid_dim),
+    };
+    if let Some(soft) = opts.softening_policy {
+        ibfft = ibfft.with_softening_policy(soft);
+    }
+    let resolved = validate_and_resolve_tsnet_backend(
+        target,
+        backend,
+        opts.theta,
+        ibfft,
+        opts.kernel_cache_tolerance,
+        &opts.backend_opts,
+    )?;
     let mut stages = base_cfg.stages.clone();
     if let Some(obj) = opts.stage_iterations
         && !obj.is_none()
     {
-        let iters = parse_stage_iterations_len(obj, stages.len())?;
-        for (stage, &it) in stages.iter_mut().zip(iters.iter()) {
-            stage.iterations = it;
+        let expected_len = if opts.allow_variable_stages {
+            None
+        } else {
+            Some(stages.len())
+        };
+        let iters = parse_stage_iterations(obj, expected_len)?;
+        if iters.len() == stages.len() {
+            for (stage, &it) in stages.iter_mut().zip(iters.iter()) {
+                stage.iterations = it;
+            }
+        } else {
+            let mut new_stages = Vec::with_capacity(iters.len());
+            for (idx, &it) in iters.iter().enumerate() {
+                let template = stages
+                    .get(idx)
+                    .or_else(|| stages.last())
+                    .cloned()
+                    .unwrap_or_else(TsNetStage::new);
+                new_stages.push(template.with_iterations(it));
+            }
+            stages = new_stages;
         }
     }
     if let Some(ex) = opts.exaggeration
@@ -352,6 +490,11 @@ pub(super) fn build_tsnet_config_and_backend(
             stage.momentum = None;
         }
     }
+    if opts.learning_rate.is_some() {
+        for stage in &mut stages {
+            stage.learning_rate = None;
+        }
+    }
     let sym = match row_normalize {
         Some(true) => SymmetrizationMode::RowNormalized,
         Some(false) => SymmetrizationMode::StandardTsne,
@@ -367,11 +510,7 @@ pub(super) fn build_tsnet_config_and_backend(
         .with_sigma_tolerance(sigma_tolerance.unwrap_or(base_cfg.sigma_tolerance))
         .with_symmetrization(sym)
         .with_stages(stages)
-        .with_learning_rate(opts.learning_rate.or(base_cfg.learning_rate))
-        .with_learning_rate_divisor(
-            opts.learning_rate_divisor
-                .unwrap_or(base_cfg.learning_rate_divisor),
-        )
+        .with_learning_rate(opts.learning_rate.unwrap_or(base_cfg.learning_rate))
         .with_jacobi_precondition(
             opts.jacobi_precondition
                 .unwrap_or(base_cfg.jacobi_precondition),
@@ -386,10 +525,14 @@ pub(super) fn build_tsnet_config_and_backend(
             None => base_cfg.max_step_norm,
         })
         .with_adaptive_gains(opts.adaptive_gains.unwrap_or(base_cfg.adaptive_gains))
-        .with_entropy_kernel(opts.entropy_kernel.or(base_cfg.entropy_kernel))
-        .with_kernel_cache_tolerance(
-            opts.kernel_cache_tolerance
-                .unwrap_or(base_cfg.kernel_cache_tolerance),
+        .with_entropy_kernel(opts.entropy_kernel.unwrap_or(base_cfg.entropy_kernel))
+        .with_continuous_exag_cosine(
+            opts.continuous_exag_cosine
+                .unwrap_or(base_cfg.continuous_exag_cosine),
+        )
+        .with_stage3_decay_tether_to_zero(
+            opts.stage3_decay_tether_to_zero
+                .unwrap_or(base_cfg.stage3_decay_tether_to_zero),
         )
         .with_seed(opts.seed);
     cfg.validate().map_err(core_error_to_py)?;

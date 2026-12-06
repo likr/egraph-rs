@@ -312,8 +312,8 @@ pub(super) fn build_coarse_backbone_config(
     coarse_pivots: StrictUsize,
     coarse_neg_per_node: StrictUsize,
     coarse_t_max: StrictUsize,
-    rhgh_gamma: Option<StrictF64>,
-    rhgh_p: Option<StrictF64>,
+    rhgh_gamma: StrictF64,
+    rhgh_p: StrictF64,
     rcf_steps: StrictUsize,
     rcf_eta: StrictF64,
     jitter_scale: StrictF64,
@@ -344,8 +344,8 @@ pub(super) fn build_coarse_backbone_config(
         .with_coarse_pivots(coarse_pivots.0)
         .with_coarse_neg_per_node(coarse_neg_per_node.0)
         .with_coarse_t_max(coarse_t_max.0)
-        .with_rhgh_gamma(rhgh_gamma.map(|v| v.0))
-        .with_rhgh_p(rhgh_p.map(|v| v.0))
+        .with_rhgh_gamma(rhgh_gamma.0)
+        .with_rhgh_p(rhgh_p.0)
         .with_rcf_steps(rcf_steps.0)
         .with_rcf_eta(rcf_eta.0)
         .with_jitter_scale(jitter_scale.0)

@@ -2,6 +2,16 @@ from __future__ import annotations
 
 from typing import final
 
+from ._core_policies import (
+    Hop2Budget as Hop2Budget,
+    IbFftGridPolicy as IbFftGridPolicy,
+    KernelSofteningPolicy as KernelSofteningPolicy,
+    LayoutNormalization as LayoutNormalization,
+    OneHopWeightingMode as OneHopWeightingMode,
+    RerankSearchMode as RerankSearchMode,
+    TwoHopRefinerStrategy as TwoHopRefinerStrategy,
+)
+
 @final
 class LayoutAxis:
     X: LayoutAxis
@@ -36,9 +46,6 @@ class SuggestedGeometry:
 
 @final
 class TsNetBackend:
-    Auto: TsNetBackend
-    Auto2d: TsNetBackend
-    Auto3d: TsNetBackend
     Exact: TsNetBackend
     BarnesHut: TsNetBackend
     FitFft: TsNetBackend
@@ -109,6 +116,27 @@ class StressMajorizationBackend:
 class TwoHopSamplingMode:
     DegreeOrderedHubSuppressed: TwoHopSamplingMode
     TwoStepRandomWalk: TwoHopSamplingMode
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
+class TwoHopScoringMode:
+    LegacyUnnorm: TwoHopScoringMode
+    AdamicAdar: TwoHopScoringMode
+    Jaccard: TwoHopScoringMode
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
+class ClearanceIndexKind:
+    KdTree: ClearanceIndexKind
+    SortedX: ClearanceIndexKind
     def __int__(self) -> int: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __ne__(self, value: object, /) -> bool: ...
@@ -361,9 +389,12 @@ class MetricTarget:
     TorusCrossingNumber: MetricTarget
     CrossingEdgesTorus: MetricTarget
     NeighborhoodPreservation1Hop: MetricTarget
+    NeighborhoodPreservation1HopMacro: MetricTarget
     NeighborhoodPreservation2Hop: MetricTarget
     SampledNp1: MetricTarget
+    SampledNp1Macro: MetricTarget
     SampledNp2: MetricTarget
+    SampledDegreeRelativeNeighborhoodPreservation: MetricTarget
     GabrielGraphProperty: MetricTarget
     NodeResolution: MetricTarget
     RelativeNeighborhoodPreservation: MetricTarget
@@ -411,6 +442,7 @@ __all__: list[str] = [
     "AmgLaplacianKind",
     "BackboneLayoutMode",
     "BarrierSymmetry",
+    "ClearanceIndexKind",
     "ClusterRefineMethod",
     "CoarseDistanceBackend",
     "CoarseEdgeLengthMode",
@@ -425,14 +457,20 @@ __all__: list[str] = [
     "GibBoxLayoutMode",
     "GibIntraLayoutMode",
     "GraphCneObjective",
+    "Hop2Budget",
+    "IbFftGridPolicy",
     "InterpolationOrder",
+    "KernelSofteningPolicy",
     "LaplacianKind",
     "LayeringMethod",
     "LayoutAxis",
+    "LayoutNormalization",
     "LeidenObjective",
     "LinLogRepulsion",
     "MetricTarget",
+    "OneHopWeightingMode",
     "OrtmannPivotStrategy",
+    "RerankSearchMode",
     "SelLayoutBackend",
     "SelWeightMapping",
     "SfcCurveKind",
@@ -440,5 +478,7 @@ __all__: list[str] = [
     "StressMajorizationBackend",
     "SuggestedGeometry",
     "TsNetBackend",
+    "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
+    "TwoHopScoringMode",
 ]

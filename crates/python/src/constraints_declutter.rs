@@ -9,7 +9,7 @@ use egraph_layout::{
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyGraph;
-use crate::enums::PyDtype;
+use crate::enums::{PyClearanceIndexKind, PyDtype};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, core_error_to_py};
 use crate::layout_buffers::{Layout2dInner, PyLayout2d};
 use crate::solver_common::{SolverLayout, extract_solver_layout, write_back_solver_layout};
@@ -35,14 +35,18 @@ fn build_twin_declutter_config(
     min_pair_rel: StrictF64,
     iterations: StrictUsize,
     degenerate_diag_eps: StrictF64,
+    clearance_index: Option<PyClearanceIndexKind>,
 ) -> PyResult<TwinDeclutterConfig> {
-    let cfg = TwinDeclutterConfig::new()
+    let mut cfg = TwinDeclutterConfig::new()
         .with_eps_rel(eps_rel.0)
         .with_r_frac(r_frac.0)
         .with_r_cap_rel(r_cap_rel.0)
         .with_min_pair_rel(min_pair_rel.0)
         .with_iterations(iterations.0)
         .with_degenerate_diag_eps(degenerate_diag_eps.0);
+    if let Some(kind) = clearance_index {
+        cfg = cfg.with_clearance_index(kind.to_core());
+    }
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }
@@ -56,8 +60,9 @@ pub struct PyTwinDeclutterer {
 
 #[pymethods]
 impl PyTwinDeclutterer {
-    /// Construct a `TwinDeclutterer` with optional tolerance and spiral budget overrides.
+    /// Construct a `TwinDeclutterer` with optional tolerance, clearance index, and spiral budget overrides.
     #[new]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(
         signature = (
             *,
@@ -67,9 +72,10 @@ impl PyTwinDeclutterer {
             min_pair_rel = StrictF64(TwinDeclutterConfig::default().min_pair_rel),
             iterations = StrictUsize(TwinDeclutterConfig::default().iterations),
             degenerate_diag_eps = StrictF64(TwinDeclutterConfig::default().degenerate_diag_eps),
+            clearance_index = None,
             dtype = None
         ),
-        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12, dtype=None)"
+        text_signature = "(*, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12, clearance_index=None, dtype=None)"
     )]
     fn new(
         eps_rel: StrictF64,
@@ -78,6 +84,7 @@ impl PyTwinDeclutterer {
         min_pair_rel: StrictF64,
         iterations: StrictUsize,
         degenerate_diag_eps: StrictF64,
+        clearance_index: Option<PyClearanceIndexKind>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let dtype = dtype.unwrap_or(ScalarDtype::F64);
@@ -88,6 +95,7 @@ impl PyTwinDeclutterer {
             min_pair_rel,
             iterations,
             degenerate_diag_eps,
+            clearance_index,
         )?;
         let inner = match dtype {
             ScalarDtype::F64 => TwinDeclutterer::<f64>::new(cfg).map(TwinDecluttererInner::F64),
@@ -189,6 +197,16 @@ impl PyTwinDeclutterer {
         }
     }
 
+    /// Explicit nearest-external-cluster clearance index backend.
+    #[getter]
+    fn clearance_index(&self) -> PyClearanceIndexKind {
+        let kind = match &self.inner {
+            TwinDecluttererInner::F64(s) => s.config().clearance_index,
+            TwinDecluttererInner::F32(s) => s.config().clearance_index,
+        };
+        PyClearanceIndexKind::from_core(kind)
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "TwinDeclutterer(dtype={}, last_pass_count={}, last_cluster_count={}, last_moved_count={})",
@@ -214,9 +232,10 @@ impl PyTwinDeclutterer {
         r_cap_rel = StrictF64(TwinDeclutterConfig::default().r_cap_rel),
         min_pair_rel = StrictF64(TwinDeclutterConfig::default().min_pair_rel),
         iterations = StrictUsize(TwinDeclutterConfig::default().iterations),
-        degenerate_diag_eps = StrictF64(TwinDeclutterConfig::default().degenerate_diag_eps)
+        degenerate_diag_eps = StrictF64(TwinDeclutterConfig::default().degenerate_diag_eps),
+        clearance_index = None
     ),
-    text_signature = "(layout, *, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12)"
+    text_signature = "(layout, *, eps_rel=1e-6, r_frac=0.35, r_cap_rel=0.003, min_pair_rel=5e-7, iterations=4, degenerate_diag_eps=1e-12, clearance_index=None)"
 )]
 fn declutter_twins_2d(
     py: Python<'_>,
@@ -227,6 +246,7 @@ fn declutter_twins_2d(
     min_pair_rel: StrictF64,
     iterations: StrictUsize,
     degenerate_diag_eps: StrictF64,
+    clearance_index: Option<PyClearanceIndexKind>,
 ) -> PyResult<usize> {
     let cfg = build_twin_declutter_config(
         eps_rel,
@@ -235,6 +255,7 @@ fn declutter_twins_2d(
         min_pair_rel,
         iterations,
         degenerate_diag_eps,
+        clearance_index,
     )?;
     let target_dtype = match layout.try_borrow()?.inner() {
         Layout2dInner::F64(_) => ScalarDtype::F64,

@@ -17,8 +17,8 @@ use crate::enums::{
 };
 use crate::js_convert::{core_err_to_js, csr_f64_to_f32, ffi_err_to_js, invalid_input_err};
 use crate::js_options::{
-    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_seed_prop_with_default, opt_usize_prop,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop_with_default,
+    opt_usize_prop,
 };
 use crate::layout_buffers::JsLayout2d;
 
@@ -66,8 +66,8 @@ pub(crate) fn parse_coarse_backbone_config(
         cfg.coarse_neg_per_node =
             opt_usize_prop(options, "coarseNegPerNode", cfg.coarse_neg_per_node)?;
         cfg.coarse_t_max = opt_usize_prop(options, "coarseTMax", cfg.coarse_t_max)?;
-        cfg.rhgh_gamma = opt_maybe_f64_prop(options, "rhghGamma")?;
-        cfg.rhgh_p = opt_maybe_f64_prop(options, "rhghP")?;
+        cfg.rhgh_gamma = opt_f64_prop(options, "rhghGamma", cfg.rhgh_gamma)?;
+        cfg.rhgh_p = opt_f64_prop(options, "rhghP", cfg.rhgh_p)?;
         cfg.rcf_steps = opt_usize_prop(options, "rcfSteps", cfg.rcf_steps)?;
         cfg.rcf_eta = opt_f64_prop(options, "rcfEta", cfg.rcf_eta)?;
         cfg.jitter_scale = opt_f64_prop(options, "jitterScale", cfg.jitter_scale)?;

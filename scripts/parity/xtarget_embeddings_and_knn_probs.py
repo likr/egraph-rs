@@ -41,10 +41,10 @@ def run_cross_target_embeddings_knn_probs_parity(
     eg.per_axis_robust_normalize_layout_2d(per_axis_py, target_std=1.5, quantile=0.75, seed=42)
     rd_py = eg.rd_mds(g16, dims=3, seed=42, dtype=eg.Dtype.Float32)
     res_coords_py, res_lams_py = eg.compute_resistance_embedding(g16, dim=3, seed=42)
-    diff_coords_py, diff_lams_py, diff_t_py = eg.compute_diffusion_embedding(g16, dim=3, p=0.5, seed=42)
+    diff_coords_py, diff_lams_py = eg.compute_diffusion_embedding(g16, dim=3, t=1.0, seed=42)
     rep_in = np.array([[0.0, 3.0], [1.0, 2.0], [2.0, 1.0], [3.0, 0.0]], dtype=np.float64)
     rep_py = eg.representative_mds(rep_in, dims=2, dtype=eg.Dtype.Float32)
-    rerank_py = eg.build_rerank_knn(diff_coords_py, k=4, coarse_dim=2, rerank_factor=2)
+    rerank_py = eg.build_rerank_knn(diff_coords_py, k=4, search_mode=eg.RerankSearchMode.kdtree(2, 2))
     capped_res_py = eg.build_capped_12hop_knn(g16, max_2hop_per_node=4, seed=42)
     capped_knn_py = capped_res_py.knn
     capped_k2_py = capped_res_py.k2_deg
@@ -137,9 +137,9 @@ const perAxisCoords = Array.from(perAxis.coordsView());
 const rd = mod.rdMds(g16, { dims: 3, eigEps: 1e-10, tol: 1e-6, maxIterations: 1000, seed: 42 });
 const rdCoords = Array.from(rd.copyCoords());
 const resEmb = mod.computeResistanceEmbedding(g16, { dim: 3, tol: 1e-4, maxIterations: 300, seed: 42, eigEps: 1e-10 });
-const diffEmb = mod.computeDiffusionEmbedding(g16, { dim: 3, p: 0.5, t: null, tol: 1e-4, maxIterations: 300, seed: 42 });
+const diffEmb = mod.computeDiffusionEmbedding(g16, { dim: 3, t: 1.0, tol: 1e-4, maxIterations: 300, seed: 42 });
 const repNd = mod.representativeMds(new Float64Array([0, 3, 1, 2, 2, 1, 3, 0]), 4, 2, 2);
-const rerank = mod.buildRerankKnn(new Float64Array(spec.diff_coords), 16, spec.diff_dim, 4, { coarseDim: 2, rerankFactor: 2 });
+const rerank = mod.buildRerankKnn(new Float64Array(spec.diff_coords), 16, spec.diff_dim, 4, { searchMode: mod.RerankSearchMode.kdtree(2, 2) });
 const cappedKnn = mod.buildCapped12hopKnn(g16, 4, 42);
 const rowProbs = mod.graphRowNormalizedProbabilities(g16);
 const rowProbs12 = mod.graph12hopRowNormalizedProbabilities(g16, { w2: 0.5, max2hopPerNode: 4, degreeBeta: 0.35, seed: 42 });
@@ -239,7 +239,7 @@ console.log(JSON.stringify(out));
     check_close("rd_mds", rd_py.coords(copy=True), ws["rdCoords"], 1e-4)
     check_close("compute_resistance_embedding/lambdas", res_lams_py, ws["res"]["lams"], 1e-10, is_f32=False)
     check_close("compute_resistance_embedding/coords", res_coords_py, ws["res"]["coords"], 1e-10, is_f32=False)
-    check_close("compute_diffusion_embedding/t_used", [diff_t_py], [ws["diff"]["tUsed"]], 1e-12, is_f32=False)
+    check_close("compute_diffusion_embedding/t_used", [1.0], [ws["diff"]["tUsed"]], 1e-12, is_f32=False)
     check_close("compute_diffusion_embedding/lambdas", diff_lams_py, ws["diff"]["lams"], 1e-10, is_f32=False)
     check_close("compute_diffusion_embedding/coords", diff_coords_py, ws["diff"]["coords"], 1e-10, is_f32=False)
     check_close("representative_mds", rep_py.coords(copy=True), ws["repCoords"], 1e-5)

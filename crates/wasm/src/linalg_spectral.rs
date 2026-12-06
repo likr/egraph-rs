@@ -6,8 +6,8 @@ use crate::js_convert::{
     core_err_to_js, ffi_err_to_js, invalid_input_err, parse_non_negative_usize, parse_seed_u64,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_f64_prop,
-    opt_maybe_usize_prop, opt_seed_prop, opt_seed_prop_with_default, opt_usize_prop,
+    check_options_arg, get_prop, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop, opt_seed_prop,
+    opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::linalg_matrix::JsEigenResult;
@@ -338,34 +338,32 @@ pub fn js_compute_resistance_embedding(
     })
 }
 
-/// Computes heat-diffusion spectral embedding $D^{-1/2} U \exp(-0.5 t \Lambda)$.
+/// Pure application-side helper computing heat-diffusion time `t = -ln(p) / lambdaK`.
+#[wasm_bindgen(js_name = estimateDiffusionTime)]
+pub fn js_estimate_diffusion_time(p: f64, lambda_k: f64) -> Result<f64, JsValue> {
+    egraph::neighborhood::estimate_diffusion_time(p, lambda_k).map_err(core_err_to_js)
+}
+
+/// Computes heat-diffusion spectral embedding $D^{-1/2} U \exp(-0.5 t \Lambda)$ with explicit `t`.
 #[wasm_bindgen(js_name = computeDiffusionEmbedding)]
 pub fn js_compute_diffusion_embedding(
     graph: &JsGraph,
     options: &JsValue,
 ) -> Result<JsSpectralEmbeddingResult, JsValue> {
-    let (d, p_val, t, tol_val, m_iters, seed_u64) =
+    let (d, t, tol_val, m_iters, seed_u64) =
         if check_options_arg(options, "computeDiffusionEmbedding")? {
             (
                 opt_usize_prop(options, "dim", 16)?,
-                opt_f64_prop(options, "p", 0.05)?,
-                opt_maybe_f64_prop(options, "t")?,
+                opt_f64_prop(options, "t", 1.0)?,
                 opt_f64_prop(options, "tol", 1e-4)?,
                 opt_usize_prop(options, "maxIterations", 300)?,
                 opt_seed_prop(options)?,
             )
         } else {
-            (
-                16,
-                0.05,
-                None,
-                1e-4,
-                300,
-                parse_seed_u64(&JsValue::UNDEFINED)?,
-            )
+            (16, 1.0, 1e-4, 300, parse_seed_u64(&JsValue::UNDEFINED)?)
         };
-    let (coords, lambdas, t_used) =
-        compute_diffusion_embedding(graph.inner(), d, p_val, t, tol_val, m_iters, seed_u64)
+    let (coords, lambdas) =
+        compute_diffusion_embedding(graph.inner(), d, t, tol_val, m_iters, seed_u64)
             .map_err(core_err_to_js)?;
     let eff_dim = lambdas.len();
     Ok(JsSpectralEmbeddingResult {
@@ -373,6 +371,6 @@ pub fn js_compute_diffusion_embedding(
         lambdas,
         num_nodes: graph.inner().num_nodes(),
         dim: eff_dim,
-        t_used: Some(t_used),
+        t_used: Some(t),
     })
 }

@@ -123,12 +123,14 @@ def run_cross_target_conformal_and_spectral_parity(
         spring_1hop=0.1,
         spring_deadzone=0.2,
     )
+    ts_lr = eg.tsnet_linear_lr(n, divisor=3.0)
     ts_screened_py = eg.TsNetSolver.from_probabilities_with_conformal(
         probs,
         [stage_py],
         edge_tether=tether_py,
         metric_anchor=anchor_py,
         repulsion_kernel=eg.FieldRepulsionKernel.screened_cauchy(0.35, min_screen=2.0),
+        learning_rate=ts_lr,
         final_lr_floor=0.25,
         alpha_update_interval=2,
         backend=eg.TsNetBackend.LinearFft,
@@ -145,6 +147,7 @@ def run_cross_target_conformal_and_spectral_parity(
         edge_tether=tether_py,
         metric_anchor=anchor_py,
         repulsion_kernel=eg.FieldRepulsionKernel.generalized_cauchy(1.5),
+        learning_rate=ts_lr,
         final_lr_floor=0.25,
         alpha_update_interval=2,
         backend=eg.TsNetBackend.LinearFft,
@@ -273,9 +276,11 @@ const stage = new mod.TsNetStage(6, {
   spring1hop: 0.1,
   springDeadzone: 0.2,
 });
+const tsLr = mod.tsnetLinearLr(spec.n, 3.0);
 const tsScr = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tether, anchor, {
   backend: mod.TsNetBackend.LinearFft,
   repulsionKernel: mod.FieldRepulsionKernel.screenedCauchy(0.35, 2.0),
+  learningRate: tsLr,
   finalLrFloor: 0.25,
   alphaUpdateInterval: 2,
   seed: 42,
@@ -286,6 +291,7 @@ tsScr.run(tsScrL);
 const tsGam = mod.TsNetSolver.fromProbabilitiesWithConformal(probs, [stage], tether, anchor, {
   backend: mod.TsNetBackend.LinearFft,
   repulsionKernel: mod.FieldRepulsionKernel.generalizedCauchy(1.5),
+  learningRate: tsLr,
   finalLrFloor: 0.25,
   alphaUpdateInterval: 2,
   seed: 42,

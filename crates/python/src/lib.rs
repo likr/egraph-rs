@@ -47,6 +47,8 @@ mod manifold;
 mod metrics;
 mod neighborhood;
 mod pivot_distance_extract;
+mod pluggable_fft_policies;
+mod pluggable_policies;
 mod solver_common;
 mod solvers;
 mod spatial_dataset;
@@ -84,6 +86,7 @@ fn pep440_version(semver: &str) -> String {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", pep440_version(env!("CARGO_PKG_VERSION")))?;
     enums::register(m)?;
+    pluggable_policies::register(m)?;
     errors::register(m)?;
     csr_graph::register(m)?;
     layout_buffers::register(m)?;

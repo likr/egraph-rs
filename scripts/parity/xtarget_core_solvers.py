@@ -61,6 +61,7 @@ def run_cross_target_core_solvers_parity(
         c9_init = init9_f32 if dtype_enum == eg.Dtype.Float32 else init9_f32.astype(np.float64)
         c11_twin = twin11_f32 if dtype_enum == eg.Dtype.Float32 else twin11_f32.astype(np.float64)
 
+        lr16 = eg.tsnet_linear_lr(16, divisor=3.0)
         out: dict[str, Any] = {}
         for bk_key, bk_enum in (
             ("fit_fft", eg.TsNetBackend.FitFft),
@@ -69,10 +70,12 @@ def run_cross_target_core_solvers_parity(
             ("exact", eg.TsNetBackend.Exact),
         ):
             lay = eg.Layout2d.from_coords(c16)
+            interp = eg.InterpolationOrder.Bilinear if bk_enum == eg.TsNetBackend.LinearFft else eg.InterpolationOrder.Cubic
             sv = eg.TsNetSolver.pure_2hop(
                 g16,
                 backend=bk_enum,
-                interpolation_order=eg.InterpolationOrder.Cubic,
+                interpolation_order=interp,
+                learning_rate=lr16,
                 stage_iterations=(4, 4, 4),
                 seed=42,
                 dtype=dtype_enum,
@@ -92,6 +95,7 @@ def run_cross_target_core_solvers_parity(
                 max_2hop_per_node=cap_val,
                 backend=bk_enum,
                 interpolation_order=eg.InterpolationOrder.Cubic,
+                learning_rate=lr16,
                 stage_iterations=(4, 4, 4),
                 seed=42,
                 dtype=dtype_enum,
@@ -102,7 +106,7 @@ def run_cross_target_core_solvers_parity(
 
         l_rn_def = eg.Layout2d.from_coords(c16)
         sv_rn_def = eg.TsNetSolver.from_graph_row_normalized(
-            g16, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum
+            g16, learning_rate=lr16, stage_iterations=(4, 4, 4), seed=42, dtype=dtype_enum
         )
         sv_rn_def.run(l_rn_def)
         out["tsnet_rn_default"] = l_rn_def.coords(copy=True)
@@ -254,6 +258,7 @@ const runPairAndCheckStep = (mkSolver, initCoords, stepChunk) => {
   return { coords: cR, solverRun: sR, solverStep: sS };
 };
 
+const lr16 = mod.tsnetLinearLr(16, 3.0);
 const solvers = {};
 for (const [pyBk, wasmBk] of [
   ['fit_fft', mod.TsNetBackend.FitFft],
@@ -261,8 +266,9 @@ for (const [pyBk, wasmBk] of [
   ['barnes_hut', mod.TsNetBackend.BarnesHut],
   ['exact', mod.TsNetBackend.Exact],
 ]) {
+  const interp = wasmBk === mod.TsNetBackend.LinearFft ? mod.InterpolationOrder.Bilinear : mod.InterpolationOrder.Cubic;
   const res = runPairAndCheckStep(
-    () => mod.TsNetSolver.pure2Hop(g16, { backend: wasmBk, interpolationOrder: mod.InterpolationOrder.Cubic, stageIterations: [4, 4, 4], seed: 42 }),
+    () => mod.TsNetSolver.pure2Hop(g16, { backend: wasmBk, interpolationOrder: interp, learningRate: lr16, stageIterations: [4, 4, 4], seed: 42 }),
     init16, 5,
   );
   solvers[`tsnet_${pyBk}`] = res.coords;
@@ -275,7 +281,7 @@ for (const [tag, w2Val, capVal, bk] of [
   ['tsnet_rn_capped', 0.35, 8, mod.TsNetBackend.Exact],
 ]) {
   const res = runPairAndCheckStep(
-    () => mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: w2Val, max2hopPerNode: capVal, backend: bk, interpolationOrder: mod.InterpolationOrder.Cubic, stageIterations: [4, 4, 4], seed: 42 }),
+    () => mod.TsNetSolver.fromGraphRowNormalized(g16, { w2: w2Val, max2hopPerNode: capVal, backend: bk, interpolationOrder: mod.InterpolationOrder.Cubic, learningRate: lr16, stageIterations: [4, 4, 4], seed: 42 }),
     init16, 5,
   );
   solvers[tag] = res.coords;
@@ -283,7 +289,7 @@ for (const [tag, w2Val, capVal, bk] of [
   res.solverRun.free?.(); res.solverStep.free?.();
 }
 {
-  const res = runPairAndCheckStep(() => mod.TsNetSolver.fromGraphRowNormalized(g16, { stageIterations: [4, 4, 4], seed: 42 }), init16, 5);
+  const res = runPairAndCheckStep(() => mod.TsNetSolver.fromGraphRowNormalized(g16, { learningRate: lr16, stageIterations: [4, 4, 4], seed: 42 }), init16, 5);
   solvers.tsnet_rn_default = res.coords;
   solvers.tsnet_rn_default_ffts = res.solverRun.totalFft2dCalls;
   res.solverRun.free?.(); res.solverStep.free?.();

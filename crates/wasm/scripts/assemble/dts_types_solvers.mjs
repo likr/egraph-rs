@@ -50,11 +50,9 @@ export interface ResistanceCurvatureFlowOptions extends EffectiveResistanceOptio
 export interface TsNetOptions {
   target?: TargetKind | null;
   backend?: TsNetBackend | null;
-  exactThreshold?: number | null;
   stages?: readonly (TsNetStage | TsNetStageOptions)[] | null;
-  stageIterations?: readonly [number, number] | readonly [number, number, number] | Uint32Array | number[] | null;
+  stageIterations?: readonly number[] | Uint32Array | null;
   learningRate?: number | null;
-  learningRateDivisor?: number | null;
   perplexityC?: number | null;
   minPerplexity?: number | null;
   maxPerplexity?: number | null;
@@ -81,6 +79,8 @@ export interface TsNetOptions {
   interpolationOrder?: InterpolationOrder | null;
   minGridDim?: number | null;
   maxGridDim?: number | null;
+  gridPolicy?: IbFftGridPolicy | { kind: string; nx?: number; ny?: number; intervals?: number; minGridDim?: number; maxGridDim?: number } | null;
+  softeningPolicy?: KernelSofteningPolicy | { kind: string; softeningSq?: number; scale?: number } | null;
   repulsionKernel?: FieldRepulsionKernel | FieldRepulsionKernelLike | null;
   finalLrFloor?: number | null;
   alphaUpdateInterval?: number | null;
@@ -89,6 +89,8 @@ export interface TsNetOptions {
   adaptiveGains?: boolean | null;
   entropyKernel?: EntropyKernel | null;
   kernelCacheTolerance?: number | null;
+  continuousExagCosine?: boolean | null;
+  stage3DecayTetherToZero?: boolean | null;
   coarseMax2hopPerNode?: number | null;
   seed?: number | bigint | null;
 }
@@ -97,15 +99,19 @@ export interface TsNetRnOptions extends TsNetOptions {
   w2?: number | null;
   max2hopPerNode?: number | null;
   stageTwoHopCaps?: readonly (number | null)[] | null;
+  hop2Budget?: Hop2Budget | { kind: string; alpha?: number } | null;
+  oneHopWeighting?: OneHopWeightingMode | { kind: string; exp?: number } | null;
+  twoHopScoring?: TwoHopScoringMode | null;
+  use2hopPathScores?: boolean | null;
+  stageW2?: readonly (number | null)[] | null;
+  stageHop2Budgets?: readonly (Hop2Budget | { kind: string; alpha?: number } | null)[] | null;
 }
 
-export interface TsNetRowNormalizedOptions extends TsNetOptions {
-  w2?: number | null;
-  max2hopPerNode?: number | null;
+export interface TsNetRowNormalizedOptions extends TsNetRnOptions {
   degreeBeta?: number | null;
+  degDecay?: number | null;
   mode?: TwoHopSamplingMode | null;
   maxBridgeDegree?: number | null;
-  stageTwoHopCaps?: readonly (number | null)[] | null;
 }
 
 export interface TsNetKnnOptions extends TsNetOptions {
@@ -129,6 +135,9 @@ export interface TsNetStageOptions {
   spring1hop?: number | null;
   springDeadzone?: number | null;
   momentum?: number | null;
+  learningRate?: number | null;
+  w2?: number | null;
+  hop2Budget?: Hop2Budget | { kind: string; alpha?: number } | null;
   useCoarse2hop?: boolean | null;
 }
 
@@ -281,10 +290,7 @@ export interface SpatialRefinerOptions {
   minSepRatio?: number | null;
   wSep?: number | null;
   maxWeightRatio?: number | null;
-  /** Non-negative integer <= Number.MAX_SAFE_INTEGER or non-negative bigint. */
-  exact2hopFloorWork?: number | bigint | null;
-  /** Non-negative integer <= Number.MAX_SAFE_INTEGER or non-negative bigint. */
-  exact2hopLinearFactor?: number | bigint | null;
+  twoHopStrategy?: TwoHopRefinerStrategy | { kind: string; nonHubDegreeThreshold?: number | null; max2hopPerNode?: number } | null;
   seed?: number | bigint | null;
 }
 

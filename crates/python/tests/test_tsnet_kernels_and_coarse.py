@@ -191,6 +191,8 @@ class TestTsNetKernelsAndCoarse(unittest.TestCase):
             kernel_cache_tolerance=0.0,
             seed=42,
         )
+        assert s_cached.kernel_cache_tolerance is not None
+        assert s_uncached.kernel_cache_tolerance is not None
         self.assertAlmostEqual(s_cached.kernel_cache_tolerance, 0.005)
         self.assertAlmostEqual(s_uncached.kernel_cache_tolerance, 0.0)
         lay_c = eg.Layout2d.from_coords(coords)

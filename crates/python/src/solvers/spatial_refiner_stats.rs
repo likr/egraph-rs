@@ -5,6 +5,8 @@ use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
+use crate::pluggable_policies::PyTwoHopRefinerStrategy;
+
 /// Per-round diagnostics for `SpatialIntruderRefiner`.
 #[pyclass(
     name = "SpatialRefinerRoundStats",
@@ -208,8 +210,10 @@ impl PySpatialRefinerStats {
     }
 
     #[getter]
-    fn used_hub_fallback(&self) -> bool {
-        self.inner.used_hub_fallback
+    fn two_hop_strategy(&self) -> PyTwoHopRefinerStrategy {
+        PyTwoHopRefinerStrategy {
+            inner: self.inner.two_hop_strategy,
+        }
     }
 
     #[getter]
@@ -240,7 +244,12 @@ impl PySpatialRefinerStats {
         dict.set_item("final_scale", self.inner.final_scale)?;
         dict.set_item("d_floor", self.inner.d_floor)?;
         dict.set_item("scale_ratio", self.inner.scale_ratio)?;
-        dict.set_item("used_hub_fallback", self.inner.used_hub_fallback)?;
+        dict.set_item(
+            "two_hop_strategy",
+            PyTwoHopRefinerStrategy {
+                inner: self.inner.two_hop_strategy,
+            },
+        )?;
         dict.set_item("hinge_fp", self.inner.hinge_fp)?;
         let rounds_list = PyList::empty(py);
         for r in &self.inner.round_stats {
@@ -263,7 +272,7 @@ impl PySpatialRefinerStats {
             "final_scale",
             "d_floor",
             "scale_ratio",
-            "used_hub_fallback",
+            "two_hop_strategy",
             "hinge_fp",
             "round_stats",
         ]
@@ -282,7 +291,7 @@ impl PySpatialRefinerStats {
                 | "final_scale"
                 | "d_floor"
                 | "scale_ratio"
-                | "used_hub_fallback"
+                | "two_hop_strategy"
                 | "hinge_fp"
                 | "round_stats"
         )
@@ -335,13 +344,12 @@ impl PySpatialRefinerStats {
                 .into_pyobject(py)?
                 .into_any()
                 .unbind()),
-            "used_hub_fallback" => Ok(self
-                .inner
-                .used_hub_fallback
-                .into_pyobject(py)?
-                .to_owned()
-                .into_any()
-                .unbind()),
+            "two_hop_strategy" => Ok(PyTwoHopRefinerStrategy {
+                inner: self.inner.two_hop_strategy,
+            }
+            .into_pyobject(py)?
+            .into_any()
+            .unbind()),
             "hinge_fp" => Ok(self
                 .inner
                 .hinge_fp

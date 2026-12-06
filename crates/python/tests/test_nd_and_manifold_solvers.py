@@ -86,7 +86,7 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
                     lambda: eg.TsNetSolver.pure_2hop(
                         g,
                         target=eg.TargetKind.LayoutNd,
-                        backend=eg.TsNetBackend.Auto,
+                        backend=eg.TsNetBackend.Exact,
                         stage_iterations=(2, 2, 2),
                         seed=42,
                         dtype=dt,
@@ -159,7 +159,7 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
                     lambda: eg.TsNetSolver.from_graph_row_normalized(
                         g,
                         target=eg.TargetKind.Manifold2d,
-                        backend=eg.TsNetBackend.Auto,
+                        backend=eg.TsNetBackend.Exact,
                         stage_iterations=(2, 2, 2),
                         seed=42,
                         dtype=dt,
@@ -225,17 +225,13 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
         self.assertIn("TsNetStage(", repr(stages[0]))
 
         ts = eg.TsNetSolver.from_probabilities_with_stages(
-            probs, stages, backend=eg.TsNetBackend.Auto, learning_rate_divisor=4.0, seed=42
+            probs,
+            stages,
+            backend=eg.TsNetBackend.FitFft,
+            learning_rate=eg.tsnet_linear_lr(16, divisor=4.0),
+            seed=42,
         )
-        self.assertIn(
-            ts.resolved_backend,
-            (
-                eg.TsNetBackend.Exact,
-                eg.TsNetBackend.FitFft,
-                eg.TsNetBackend.LinearFft,
-                eg.TsNetBackend.BarnesHut,
-            ),
-        )
+        self.assertEqual(ts.resolved_backend, eg.TsNetBackend.FitFft)
         self.assertEqual(ts.total_iterations, 7)
         lay = eg.Layout2d.init(16, seed=7)
         self.assertEqual(ts.run(lay), eg.SolverStatus.Completed)
@@ -244,8 +240,8 @@ class TestNdAndManifoldSolvers(unittest.TestCase):
             g,
             mode=eg.TwoHopSamplingMode.TwoStepRandomWalk,
             max_bridge_degree=12,
-            backend=eg.TsNetBackend.Auto,
-            learning_rate_divisor=3.0,
+            backend=eg.TsNetBackend.FitFft,
+            learning_rate=eg.tsnet_linear_lr(16, divisor=3.0),
             stage_iterations=(2, 2, 2),
         )
         self.assertEqual(ts_rw.run(eg.Layout2d.init(16, seed=7)), eg.SolverStatus.Completed)

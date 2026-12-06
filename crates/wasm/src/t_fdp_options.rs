@@ -27,9 +27,19 @@ pub(crate) fn parse_ibfft_from_options(options: &JsValue) -> Result<IbFftConfig,
     {
         cfg.order = ord.into();
     }
-    cfg.intervals = opt_usize_prop(options, "intervals", cfg.intervals)?;
-    cfg.min_grid_dim = opt_usize_prop(options, "minGridDim", cfg.min_grid_dim)?;
-    cfg.max_grid_dim = opt_usize_prop(options, "maxGridDim", cfg.max_grid_dim)?;
+    let gp_val = get_prop(options, "gridPolicy")?;
+    if !gp_val.is_undefined() && !gp_val.is_null() {
+        cfg.grid_policy = crate::pluggable_policies::parse_ibfft_grid_policy(&gp_val)?;
+    } else {
+        let intervals = opt_usize_prop(options, "intervals", 25)?;
+        let min_dim = opt_usize_prop(options, "minGridDim", 64)?;
+        let max_dim = opt_usize_prop(options, "maxGridDim", 512)?;
+        cfg = cfg.with_span_scaled_grid(intervals, min_dim, max_dim);
+    }
+    let sp_val = get_prop(options, "softeningPolicy")?;
+    if !sp_val.is_undefined() && !sp_val.is_null() {
+        cfg.softening_policy = crate::pluggable_policies::parse_kernel_softening_policy(&sp_val)?;
+    }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }

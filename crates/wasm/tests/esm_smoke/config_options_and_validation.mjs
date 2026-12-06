@@ -98,13 +98,12 @@ export function runConfigOptionsAndValidationSmoke({ eg }) {
 
     const ref = new eg.SpatialIntruderRefiner(g, {
       maxWeightRatio: 100.0,
-      exact2hopFloorWork: 1024n,
-      exact2hopLinearFactor: 64,
+      twoHopStrategy: eg.TwoHopRefinerStrategy.exactNonHubCsr(32),
     });
     ref.free();
     assertJsError(
-      () => new eg.SpatialIntruderRefiner(g, { exact2hopFloorWork: -1n }),
-      "SpatialIntruderRefiner negative BigInt",
+      () => new eg.SpatialIntruderRefiner(g, { twoHopStrategy: { kind: "invalid" } }),
+      "SpatialIntruderRefiner invalid strategy",
       "InvalidInput",
     );
 

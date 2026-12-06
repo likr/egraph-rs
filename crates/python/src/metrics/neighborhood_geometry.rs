@@ -24,6 +24,21 @@ fn neighborhood_preservation_1hop(
     })
 }
 
+/// Compute macro-averaged 1-hop neighborhood preservation (`NP1_macro`) in `[0.0, 1.0]`.
+#[pyfunction]
+#[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
+fn neighborhood_preservation_1hop_macro(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::neighborhood_preservation_1hop_macro(&*g, l)
+    })
+}
+
 /// Compute 2-hop neighborhood preservation (`NP2`) in `[0.0, 1.0]`.
 #[pyfunction]
 #[pyo3(signature = (graph, layout), text_signature = "(graph, layout)")]
@@ -57,6 +72,27 @@ fn sampled_np1(
     let (samples, seed_val) = (num_samples.0, seed.0);
     dispatch_owned_metric!(py, owned, |l| {
         egraph_metrics::sampled_neighborhood_preservation_1hop(&*g, l, samples, seed_val)
+    })
+}
+
+/// Estimate macro-averaged 1-hop neighborhood preservation (`NP1_macro`) in `[0.0, 1.0]` via deterministic vertex sampling.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, num_samples = StrictUsize(4096), seed = StrictU64(42)),
+    text_signature = "(graph, layout, *, num_samples=4096, seed=42)"
+)]
+fn sampled_np1_macro(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    num_samples: StrictUsize,
+    seed: StrictU64,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let (samples, seed_val) = (num_samples.0, seed.0);
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::sampled_neighborhood_preservation_1hop_macro(&*g, l, samples, seed_val)
     })
 }
 
@@ -231,6 +267,30 @@ fn degree_relative_neighborhood_preservation(
     })
 }
 
+/// Estimate Hong et al. (2022) degree-aware Relative Neighborhood Graph preservation (`Q_{dRNG}`) via deterministic vertex sampling.
+#[pyfunction]
+#[pyo3(
+    signature = (graph, layout, *, num_samples = StrictUsize(4096), seed = StrictU64(42), proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors)),
+    text_signature = "(graph, layout, *, num_samples=4096, seed=42, proximity_num_sectors=16)"
+)]
+fn sampled_degree_relative_neighborhood_preservation(
+    py: Python<'_>,
+    graph: &PyGraph,
+    layout: MetricLayoutInput<'_>,
+    num_samples: StrictUsize,
+    seed: StrictU64,
+    proximity_num_sectors: StrictUsize,
+) -> PyResult<f64> {
+    let owned = layout.extract_owned()?;
+    let g = graph.inner();
+    let (samples, seed_val, sectors) = (num_samples.0, seed.0, proximity_num_sectors.0);
+    dispatch_owned_metric!(py, owned, |l| {
+        egraph_metrics::sampled_degree_relative_neighborhood_preservation_with_sectors(
+            &*g, l, samples, seed_val, sectors,
+        )
+    })
+}
+
 /// Extract Hong et al. (2022) degree-aware Relative Neighborhood Graph (`dRNG`) edges `(u, v)` (`u < v`) as a `(E, 2)` `uint32` NumPy array.
 #[pyfunction]
 #[pyo3(
@@ -338,8 +398,10 @@ fn degree_constrained_relative_neighborhood_edges<'py>(
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(neighborhood_preservation_1hop, m)?)?;
+    m.add_function(wrap_pyfunction!(neighborhood_preservation_1hop_macro, m)?)?;
     m.add_function(wrap_pyfunction!(neighborhood_preservation_2hop, m)?)?;
     m.add_function(wrap_pyfunction!(sampled_np1, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled_np1_macro, m)?)?;
     m.add_function(wrap_pyfunction!(sampled_np2, m)?)?;
     m.add_function(wrap_pyfunction!(relative_neighborhood_preservation, m)?)?;
     m.add_function(wrap_pyfunction!(gabriel_graph_preservation, m)?)?;
@@ -351,6 +413,10 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(degree_gabriel_graph_edges, m)?)?;
     m.add_function(wrap_pyfunction!(
         degree_relative_neighborhood_preservation,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        sampled_degree_relative_neighborhood_preservation,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(degree_relative_neighborhood_edges, m)?)?;

@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._core_core import Graph, Layout2d
+from ._core_policies import TwoHopRefinerStrategy as TwoHopRefinerStrategy
 from ._core_types import (
     DensityFieldKernel as DensityFieldKernel,
     Dtype as Dtype,
@@ -25,6 +26,9 @@ __all__ = [
     "SpatialIntruderRefiner",
     "SpatialRefinerRoundStats",
     "SpatialRefinerStats",
+    "TwoHopRefinerStrategy",
+    "default_non_hub_degree_threshold",
+    "estimate_two_hop_work",
 ]
 
 @final
@@ -138,7 +142,7 @@ class SpatialRefinerStats:
     @property
     def scale_ratio(self) -> float: ...
     @property
-    def used_hub_fallback(self) -> bool: ...
+    def two_hop_strategy(self) -> TwoHopRefinerStrategy: ...
     @property
     def hinge_fp(self) -> bool: ...
     @property
@@ -296,8 +300,7 @@ class SpatialIntruderRefiner:
         min_sep_ratio: float = 0.0,
         w_sep: float = 0.0,
         max_weight_ratio: float = 8100.0,
-        exact_2hop_floor_work: int = 100000,
-        exact_2hop_linear_factor: int = 64,
+        two_hop_strategy: TwoHopRefinerStrategy | None = None,
         dtype: _DtypeLike | None = None,
     ) -> SpatialIntruderRefiner: ...
     def validate_target(self, layout: Layout2d) -> None: ...
@@ -321,3 +324,7 @@ class SpatialIntruderRefiner:
     @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
+
+def default_non_hub_degree_threshold(num_nodes: int) -> int: ...
+
+def estimate_two_hop_work(graph: Graph) -> int: ...
