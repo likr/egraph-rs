@@ -1,8 +1,8 @@
 //! Execution engine for [`TsNetPipelineSpec`] supporting both one-shot and cooperative stepping.
 
 use egraph_core::{
-    CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, LayoutGenerator, LayoutTransform,
-    Scalar, SolverStatus,
+    CoreError, CoreResult, EdgeWeight, Graph, IterativeSolver, Layout2d, LayoutGenerator,
+    LayoutTransform, Scalar, SolverStatus,
 };
 use egraph_layout_constraints::TwinDeclutterer;
 use egraph_layout_multilevel::CoarseBackbone;
@@ -171,9 +171,17 @@ fn build_metric_anchor<W: EdgeWeight>(
                 )?;
                 return Ok((tether, anchor));
             }
-            let k_piv = (*num_pivots).min(n).max(1);
-            let k_anc = (*num_anchor_pivots).min(k_piv).max(1);
-            let pivots = select_maxmin_sp_pivots(graph, k_piv, *seed, 1)?;
+            if *num_pivots == 0 || *num_pivots > n {
+                return Err(CoreError::invalid_input(format!(
+                    "MetricAnchorStage::HopPivots num_pivots must be in 1..={n}, got {num_pivots}"
+                )));
+            }
+            if *num_anchor_pivots == 0 || *num_anchor_pivots > *num_pivots {
+                return Err(CoreError::invalid_input(format!(
+                    "MetricAnchorStage::HopPivots num_anchor_pivots must be in 1..={num_pivots}, got {num_anchor_pivots}"
+                )));
+            }
+            let pivots = select_maxmin_sp_pivots(graph, *num_pivots, *seed, 1)?;
             let mut ws = BfsWorkspace::new(n);
             let mut row = vec![0.0_f64; n];
             let mut dists = Vec::with_capacity(pivots.len() * n);
@@ -185,7 +193,7 @@ fn build_metric_anchor<W: EdgeWeight>(
                 n,
                 &pivots,
                 &dists,
-                k_anc,
+                *num_anchor_pivots,
                 *weighting,
                 *min_dist_clamp,
             )?;

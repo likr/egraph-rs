@@ -556,20 +556,133 @@ fn test_stage_override_presets_and_continuous_cosine_exag_guards() {
             .is_ok()
     );
 
-    // Presets rn_tsnet_balanced, rn_tsnet_drng, and from_graph_row_normalized_with_config.
+    // Presets rn_tsnet_balanced (4-stage c12_cap_a075_b060_s075), rn_tsnet_drng (3-stage c1_cap_a050),
+    // and from_graph_row_normalized_with_config.
+    let bal_cfg = TsNetConfig::rn_tsnet_balanced(n);
+    assert_eq!(bal_cfg.stages().len(), 4);
+    assert_eq!(
+        bal_cfg
+            .stages()
+            .iter()
+            .map(|s| s.iterations)
+            .collect::<Vec<_>>(),
+        vec![250, 250, 425, 75]
+    );
+    assert_eq!(
+        bal_cfg
+            .stages()
+            .iter()
+            .map(|s| s.exaggeration)
+            .collect::<Vec<_>>(),
+        vec![4.0, 1.0, 1.0, 1.0]
+    );
+    assert_eq!(
+        bal_cfg
+            .stages()
+            .iter()
+            .map(|s| s.lambda_c)
+            .collect::<Vec<_>>(),
+        vec![0.1, 0.01, 0.0, 0.0]
+    );
+    assert!(
+        bal_cfg
+            .stages()
+            .iter()
+            .all(|s| s.w2 == Some(0.50) && s.lambda_r == 0.0)
+    );
+    assert_eq!(
+        bal_cfg
+            .stages()
+            .iter()
+            .map(|s| s.hop2_budget)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(Hop2Budget::Capped { alpha: 0.75 }),
+            Some(Hop2Budget::Capped { alpha: 0.75 }),
+            Some(Hop2Budget::Capped { alpha: 0.75 }),
+            Some(Hop2Budget::Capped { alpha: 0.60 }),
+        ]
+    );
+    assert_eq!(bal_cfg.lr_warmup_steps(), 25);
+    assert_eq!(bal_cfg.max_step_norm(), Some(2.0));
+    assert_eq!(
+        bal_cfg.entropy_kernel(),
+        egraph_spatial_fft::EntropyKernel::InverseDistanceLinear
+    );
+
+    let drng_cfg = TsNetConfig::rn_tsnet_drng(n);
+    assert_eq!(drng_cfg.stages().len(), 3);
+    assert_eq!(
+        drng_cfg
+            .stages()
+            .iter()
+            .map(|s| s.iterations)
+            .collect::<Vec<_>>(),
+        vec![250, 250, 500]
+    );
+    assert_eq!(
+        drng_cfg
+            .stages()
+            .iter()
+            .map(|s| s.exaggeration)
+            .collect::<Vec<_>>(),
+        vec![4.0, 1.0, 1.0]
+    );
+    assert_eq!(
+        drng_cfg
+            .stages()
+            .iter()
+            .map(|s| s.lambda_c)
+            .collect::<Vec<_>>(),
+        vec![0.1, 0.01, 0.0]
+    );
+    assert!(drng_cfg.stages().iter().all(|s| {
+        s.w2 == Some(0.50)
+            && s.lambda_r == 0.0
+            && s.hop2_budget == Some(Hop2Budget::Capped { alpha: 0.50 })
+    }));
+    assert_eq!(drng_cfg.lr_warmup_steps(), 25);
+    assert_eq!(drng_cfg.max_step_norm(), Some(2.0));
+    assert_eq!(
+        drng_cfg.entropy_kernel(),
+        egraph_spatial_fft::EntropyKernel::InverseDistanceLinear
+    );
+
+    let s_bal_def = TsNetSolver::<Layout2d<f64>, Exact>::rn_tsnet_balanced_with_backend(
+        &g,
+        bal_cfg,
+        Exact::new(),
+    )
+    .unwrap();
+    assert_eq!(s_bal_def.total_iterations(), Some(1000));
+    let s_drng_def =
+        TsNetSolver::<Layout2d<f64>, Exact>::rn_tsnet_drng_with_backend(&g, drng_cfg, Exact::new())
+            .unwrap();
+    assert_eq!(s_drng_def.total_iterations(), Some(1000));
+
     let mut s_bal = TsNetSolver::<Layout2d<f64>, Exact>::rn_tsnet_balanced_with_backend(
         &g,
         TsNetConfig::rn_tsnet_balanced(n).with_stages(vec![
             TsNetStage::new()
-                .with_iterations(3)
+                .with_iterations(2)
                 .with_exaggeration(4.0)
-                .with_w2(Some(0.5))
-                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.3 })),
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
             TsNetStage::new()
-                .with_iterations(3)
+                .with_iterations(2)
                 .with_exaggeration(1.0)
-                .with_w2(Some(0.15))
-                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.3 })),
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
+            TsNetStage::new()
+                .with_iterations(2)
+                .with_exaggeration(1.0)
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
+            TsNetStage::new()
+                .with_iterations(2)
+                .with_exaggeration(1.0)
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.60 })),
         ]),
         Exact::new(),
     )
@@ -578,15 +691,20 @@ fn test_stage_override_presets_and_continuous_cosine_exag_guards() {
         &g,
         TsNetConfig::rn_tsnet_drng(n).with_stages(vec![
             TsNetStage::new()
-                .with_iterations(3)
+                .with_iterations(2)
                 .with_exaggeration(4.0)
-                .with_w2(Some(0.5))
-                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
             TsNetStage::new()
-                .with_iterations(3)
+                .with_iterations(2)
                 .with_exaggeration(1.0)
-                .with_w2(Some(0.0))
-                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
+            TsNetStage::new()
+                .with_iterations(2)
+                .with_exaggeration(1.0)
+                .with_w2(Some(0.50))
+                .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
         ]),
         Exact::new(),
     )

@@ -2,15 +2,17 @@
 
 use egraph::core::{CoreError, Graph, Layout2d, SolverStatus};
 use egraph::layout::neighbor::Exact;
-use egraph::layout::{SpatialRefinerConfig, TsNetBackend2d, TsNetStage, TwinDeclutterConfig};
+use egraph::layout::{
+    MetricAnchorWeighting, SpatialRefinerConfig, TsNetBackend2d, TsNetStage, TwinDeclutterConfig,
+};
 use egraph::linalg::{LayoutNormalization, LayoutNormalizer, PivotMds};
 use egraph::neighborhood::{
     ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, RowNormalized12HopConfig,
     RowNormalized123HopConfig, TwoHopScoringMode,
 };
 use egraph::pipeline::{
-    AffinityStage, InitialLayoutStage, LayoutPipeline, PostTransformStage, TsNetPipelineSpec,
-    build_tsnet_pipeline, run_tsnet_pipeline,
+    AffinityStage, InitialLayoutStage, LayoutPipeline, MetricAnchorStage, PostTransformStage,
+    TsNetPipelineSpec, build_tsnet_pipeline, run_tsnet_pipeline,
 };
 
 fn grid_graph(rows: usize, cols: usize) -> Graph<()> {
@@ -51,17 +53,38 @@ fn pluggable_tsnet_pipeline_composes_all_stages_and_recipes() {
         .push_post_transform(PostTransformStage::TwinDeclutter(
             TwinDeclutterConfig::default(),
         ));
+    assert_eq!(spec.solver.stages.len(), 4);
+    assert_eq!(
+        spec.affinity,
+        AffinityStage::RowNormalized12Hop {
+            config: RowNormalized12HopConfig::new()
+                .with_w2(0.5)
+                .with_max_2hop_per_node(Some(256))
+                .with_hop2_budget(Hop2Budget::Capped { alpha: 0.75 }),
+        }
+    );
+    let drng_spec = TsNetPipelineSpec::rn_tsnet_drng(n);
+    assert_eq!(drng_spec.solver.stages.len(), 3);
+    assert_eq!(
+        drng_spec.affinity,
+        AffinityStage::RowNormalized12Hop {
+            config: RowNormalized12HopConfig::new()
+                .with_w2(0.5)
+                .with_max_2hop_per_node(Some(256))
+                .with_hop2_budget(Hop2Budget::Capped { alpha: 0.50 }),
+        }
+    );
     spec.solver = spec.solver.with_stages(vec![
         TsNetStage::new()
             .with_iterations(4)
             .with_exaggeration(4.0)
             .with_w2(Some(0.5))
-            .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.3 })),
+            .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
         TsNetStage::new()
             .with_iterations(4)
             .with_exaggeration(1.0)
-            .with_w2(Some(0.15))
-            .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.3 })),
+            .with_w2(Some(0.5))
+            .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.60 })),
     ]);
 
     let mut run = build_tsnet_pipeline::<f64, ()>(&g, &spec).unwrap();
@@ -74,12 +97,20 @@ fn pluggable_tsnet_pipeline_composes_all_stages_and_recipes() {
 
     // 2. Scored 1+2-hop (AdamicAdar + EndpointSymNorm) + Chebyshev DoG reweighting + Conformal anchor
     let mut conf = TsNetPipelineSpec::conformal_gamma(n, 1.5, 0.1, 0.2)
+        .with_metric_anchor(Some(MetricAnchorStage::HopPivots {
+            num_pivots: 12,
+            num_anchor_pivots: 8,
+            weighting: MetricAnchorWeighting::BalancedInvD2,
+            min_dist_clamp: 0.05,
+            seed: 42,
+            edge_tether_degree_exp: 0.0,
+        }))
         .with_affinity(AffinityStage::RowNormalized12Hop {
             config: RowNormalized12HopConfig::new()
                 .with_w2(0.5)
                 .with_onehop_weighting(OneHopWeightingMode::EndpointSymNorm { exp: 0.5 })
                 .with_twohop_scoring(TwoHopScoringMode::AdamicAdar)
-                .with_hop2_budget(Hop2Budget::Capped { alpha: 0.3 }),
+                .with_hop2_budget(Hop2Budget::Capped { alpha: 0.75 }),
         })
         .with_dog_reweight(Some(
             ChebyshevDogReweightConfig::new().with_reweight_beta(0.3),
@@ -159,4 +190,24 @@ fn pluggable_pipeline_fails_fast_on_invalid_stages() {
         run_tsnet_pipeline::<f64, ()>(&g, &bad_bfs),
         Err(CoreError::InvalidInput(_))
     ));
+
+    // MetricAnchorStage fails fast without silent clamping when num_pivots > n or bounds are invalid.
+    for (num_pivots, num_anchor_pivots) in [(n + 1, 2), (0, 1), (4, 5), (4, 0)] {
+        let bad_anchor =
+            TsNetPipelineSpec::rn_tsnet(n).with_metric_anchor(Some(MetricAnchorStage::HopPivots {
+                num_pivots,
+                num_anchor_pivots,
+                weighting: MetricAnchorWeighting::BalancedInvD2,
+                min_dist_clamp: 0.05,
+                seed: 42,
+                edge_tether_degree_exp: 0.0,
+            }));
+        assert!(
+            matches!(
+                build_tsnet_pipeline::<f64, ()>(&g, &bad_anchor),
+                Err(CoreError::InvalidInput(_))
+            ),
+            "expected InvalidInput for num_pivots={num_pivots}, num_anchor_pivots={num_anchor_pivots}"
+        );
+    }
 }

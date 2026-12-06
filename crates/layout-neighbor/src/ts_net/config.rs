@@ -218,10 +218,10 @@ impl TsNetConfig {
             .with_node_scaled_lrs(num_nodes, 2.0)
     }
 
-    /// Returns the balanced `RN-tsNET` preset for `num_nodes` vertices combining capped 2-hop
-    /// budget (`Hop2Budget::Capped { alpha: 0.30 }`) and stage-wise $w_2$ annealing
-    /// (`0.50 -> 0.35 -> 0.15`) to preserve 1-hop neighborhoods (`NP1` / `dRNG`) while retaining
-    /// strong 2-hop structure (`NP2`).
+    /// Returns the balanced `RN-tsNET` preset (`c12_cap_a075_b060_s075`) for `num_nodes` vertices:
+    /// 4 stages `(250, 250, 425, 75)` with `w2 = 0.50`, `Hop2Budget::Capped { alpha: 0.75 }` on
+    /// Stages 0..2 tightening to `Hop2Budget::Capped { alpha: 0.60 }` in Stage 3 (`75` steps) to
+    /// preserve 1-hop neighborhoods (`NP1` / `dRNG`) while retaining strong 2-hop structure (`NP2`).
     pub fn rn_tsnet_balanced(num_nodes: usize) -> Self {
         Self::pure_2hop()
             .with_stages(vec![
@@ -231,31 +231,36 @@ impl TsNetConfig {
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.1)
                     .with_w2(Some(0.50))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
                 TsNetStage::new()
                     .with_iterations(250)
                     .with_exaggeration(1.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.01)
-                    .with_w2(Some(0.35))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
                 TsNetStage::new()
-                    .with_iterations(500)
+                    .with_iterations(425)
                     .with_exaggeration(1.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.0)
-                    .with_w2(Some(0.15))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.30 })),
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.75 })),
+                TsNetStage::new()
+                    .with_iterations(75)
+                    .with_exaggeration(1.0)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.0)
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.60 })),
             ])
-            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
             .with_lr_warmup_steps(25)
             .with_max_step_norm(Some(2.0))
             .with_node_scaled_lrs(num_nodes, 3.0)
     }
 
-    /// Returns the `dRNG`-oriented `RN-tsNET` preset for `num_nodes` vertices using capped 2-hop
-    /// budget (`Hop2Budget::Capped { alpha: 0.25 }`) and stage-wise $w_2$ annealing down to pure
-    /// 1-hop (`0.50 -> 0.25 -> 0.0`) in Stage 3.
+    /// Returns the `dRNG`-oriented `RN-tsNET` preset (`c1_cap_a050`) for `num_nodes` vertices:
+    /// 3 canonical stages `(250, 250, 500)` with `w2 = 0.50` and `Hop2Budget::Capped { alpha: 0.50 }`.
     pub fn rn_tsnet_drng(num_nodes: usize) -> Self {
         Self::pure_2hop()
             .with_stages(vec![
@@ -265,23 +270,22 @@ impl TsNetConfig {
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.1)
                     .with_w2(Some(0.50))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
                 TsNetStage::new()
                     .with_iterations(250)
                     .with_exaggeration(1.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.01)
-                    .with_w2(Some(0.25))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
                 TsNetStage::new()
                     .with_iterations(500)
                     .with_exaggeration(1.0)
                     .with_lambda_kl(1.0)
                     .with_lambda_c(0.0)
-                    .with_w2(Some(0.0))
-                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.25 })),
+                    .with_w2(Some(0.50))
+                    .with_hop2_budget(Some(Hop2Budget::Capped { alpha: 0.50 })),
             ])
-            .with_entropy_kernel(EntropyKernel::InverseSquaredSoftened)
             .with_lr_warmup_steps(25)
             .with_max_step_norm(Some(2.0))
             .with_node_scaled_lrs(num_nodes, 3.0)

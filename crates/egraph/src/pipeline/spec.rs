@@ -331,28 +331,30 @@ impl TsNetPipelineSpec {
         Self::rn_tsnet(num_nodes).with_solver(TsNetConfig::rn_tsnet_fast(num_nodes))
     }
 
-    /// Creates a balanced (`NP1`/`NP2`/`dRNG`) `RN-tsNET` pipeline spec for `num_nodes` vertices
-    /// using `Hop2Budget::Capped { alpha: 0.30 }` and stage-wise $w_2$ annealing (`0.50 -> 0.35 -> 0.15`).
+    /// Creates a balanced (`NP1`/`NP2`/`dRNG`) `RN-tsNET` pipeline spec (`c12_cap_a075_b060_s075`)
+    /// for `num_nodes` vertices: 4 stages `(250, 250, 425, 75)`, `w2 = 0.50`, base
+    /// `Hop2Budget::Capped { alpha: 0.75 }` tightening to `Hop2Budget::Capped { alpha: 0.60 }` in
+    /// Stage 3.
     pub fn rn_tsnet_balanced(num_nodes: usize) -> Self {
         Self::rn_tsnet(num_nodes)
             .with_affinity(AffinityStage::RowNormalized12Hop {
                 config: RowNormalized12HopConfig::new()
                     .with_w2(0.5)
                     .with_max_2hop_per_node(Some(256))
-                    .with_hop2_budget(Hop2Budget::Capped { alpha: 0.30 }),
+                    .with_hop2_budget(Hop2Budget::Capped { alpha: 0.75 }),
             })
             .with_solver(TsNetConfig::rn_tsnet_balanced(num_nodes))
     }
 
-    /// Creates a `dRNG`-oriented `RN-tsNET` pipeline spec for `num_nodes` vertices using
-    /// `Hop2Budget::Capped { alpha: 0.25 }` and Stage-3 annealing down to pure 1-hop (`w2 = 0.0`).
+    /// Creates a `dRNG`-oriented `RN-tsNET` pipeline spec (`c1_cap_a050`) for `num_nodes` vertices:
+    /// 3 canonical stages `(250, 250, 500)` with `w2 = 0.50` and `Hop2Budget::Capped { alpha: 0.50 }`.
     pub fn rn_tsnet_drng(num_nodes: usize) -> Self {
         Self::rn_tsnet(num_nodes)
             .with_affinity(AffinityStage::RowNormalized12Hop {
                 config: RowNormalized12HopConfig::new()
                     .with_w2(0.5)
                     .with_max_2hop_per_node(Some(256))
-                    .with_hop2_budget(Hop2Budget::Capped { alpha: 0.25 }),
+                    .with_hop2_budget(Hop2Budget::Capped { alpha: 0.50 }),
             })
             .with_solver(TsNetConfig::rn_tsnet_drng(num_nodes))
     }

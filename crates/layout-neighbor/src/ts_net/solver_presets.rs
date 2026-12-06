@@ -43,7 +43,7 @@ where
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the balanced `RN-tsNET`
-    /// preset (`Hop2Budget::Capped { alpha: 0.30 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
+    /// preset (`Hop2Budget::Capped { alpha: 0.75 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
     /// with `B::default()`.
     #[inline]
     pub fn rn_tsnet_balanced<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
@@ -51,7 +51,7 @@ where
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `dRNG`-oriented
-    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.25 }`, `w2 = 0.5`,
+    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.50 }`, `w2 = 0.5`,
     /// `max_2hop_per_node = Some(256)`) with `B::default()`.
     #[inline]
     pub fn rn_tsnet_drng<W>(graph: &Graph<W>, config: TsNetConfig) -> CoreResult<Self> {
@@ -119,7 +119,7 @@ where
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the balanced `RN-tsNET`
-    /// preset (`Hop2Budget::Capped { alpha: 0.30 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
+    /// preset (`Hop2Budget::Capped { alpha: 0.75 }`, `w2 = 0.5`, `max_2hop_per_node = Some(256)`)
     /// and an explicit repulsion `backend`.
     pub fn rn_tsnet_balanced_with_backend<W>(
         graph: &Graph<W>,
@@ -133,14 +133,14 @@ where
             0.0,
             TwoHopSamplingMode::TwoStepRandomWalk,
             None,
-            Hop2Budget::Capped { alpha: 0.30 },
+            Hop2Budget::Capped { alpha: 0.75 },
             config,
             backend,
         )
     }
 
     /// Constructs a [`TsNetSolver`] directly from a [`Graph`] using the `dRNG`-oriented
-    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.25 }`, `w2 = 0.5`,
+    /// `RN-tsNET` preset (`Hop2Budget::Capped { alpha: 0.50 }`, `w2 = 0.5`,
     /// `max_2hop_per_node = Some(256)`) and an explicit repulsion `backend`.
     pub fn rn_tsnet_drng_with_backend<W>(
         graph: &Graph<W>,
@@ -154,7 +154,7 @@ where
             0.0,
             TwoHopSamplingMode::TwoStepRandomWalk,
             None,
-            Hop2Budget::Capped { alpha: 0.25 },
+            Hop2Budget::Capped { alpha: 0.50 },
             config,
             backend,
         )
