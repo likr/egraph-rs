@@ -1,4 +1,4 @@
-import { TargetKind, TsNetBackend, TsNetSolver } from "egraph";
+import { TargetKind, TsNetBackend, TsNetSolver, tsnetLinearLr } from "egraph";
 import { CITATIONS } from "../citations";
 import { Layout3dPage } from "../components/Layout3dPage";
 
@@ -10,6 +10,7 @@ const createSolver = ({ graph, numNodes, seed }) => {
     k: effK,
     uniformPerplexity: Math.min(8, Math.max(1.5, (numNodes - 1) * 0.5)),
     stageIterations: [100, 60, 120],
+    learningRate: tsnetLinearLr(numNodes),
     seed,
   });
 };

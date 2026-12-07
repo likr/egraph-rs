@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { PivotMds, SolverStatus, TargetKind, TsNetBackend, TsNetSolver } from "egraph";
+import { PivotMds, SolverStatus, TargetKind, TsNetBackend, TsNetSolver, tsnetLinearLr } from "egraph";
 import { CITATIONS } from "../citations";
 import { DemoControls } from "../components/DemoControls";
 import { DemoHeader } from "../components/DemoHeader";
@@ -48,6 +48,7 @@ export function ExampleTsNet() {
         uniformPerplexity: effPerp,
         stageIterations: [120, 80, 150],
         exaggeration,
+        learningRate: tsnetLinearLr(loaded.numNodes),
         seed,
       });
       return {
