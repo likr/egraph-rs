@@ -14,11 +14,27 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 | **Coordinate buffers** | `DrawingEuclidean2d` / `DrawingHyperbolic2d` / `DrawingSpherical2d` / `DrawingTorus2d` | `Layout2d`, `Layout3d`, `LayoutNd` (zero-copy `coords(copy=False)` / `coordsView()`), `ManifoldLayout2d`, `EdgePolylines` |
 | **Mode, target, dtype & metric selectors** | String literals (`"layout2d"`, `"fit_fft"`, `"sns"`, `"float32"`) | Native typed enums across Rust, Python, and WASM (`TargetKind`, `Dtype` / `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `FieldRepulsionBackend`, `ForceBackend`, `MetricTarget`, etc.) |
 | **Overlap removal** | `OverwrapRemoval` ($O(N^2)$) | `PrismOverlapRemoval` ($O(N \log N)$ Delaunay + bounded CG), `PfsPrimeOverlapRemoval` / `TwinDeclutterer` (`LayoutTransform.apply()`) |
-| **tsNET family** | `TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet` | Unified `TsNetSolver` (`from_knn`, `from_probabilities`, `from_graph_partial_bfs`, `pure_2hop`, `from_graph_row_normalized`, plus presets `rn_tsnet`, `rn_tsnet_fast`, `graph_tsne`, `l_tsnet`) with typed `TsNetBackend` (`Auto`, `Auto2d`, `Auto3d`, `FitFft`, `LinearFft`, `BarnesHut`, `Exact`) and `EntropyKernel` |
+| **tsNET family** | `TsNet`, `BhTsNet`, `FitTsNet`, `LTsNet` | Unified `TsNetSolver` (`from_knn`, `from_probabilities`, `from_graph_partial_bfs`, `pure_2hop`, `from_graph_row_normalized`, plus presets `rn_tsnet`, `rn_tsnet_fast`, `rn_tsnet_balanced`, `rn_tsnet_drng`, `graph_tsne`, `l_tsnet`) with explicit `TsNetBackend` (`FitFft`, `LinearFft`, `BarnesHut`, `Exact`), `EntropyKernel`, and `TsNetPipelineSpec` |
 | **Stress metric** | Unscaled `stress(drawing, dm)` (`NS`) | Scale-Normalized Stress (`scale_normalized_stress` / `scaleNormalizedStress`, `evaluate_metrics` / `evaluateMetrics`) |
 | **WASM packaging** | `egraph/dist/web/egraph_wasm`, UMD/Rollup, $2N$ `x(u)`/`y(u)` FFI loops | Pure ESM (`"type": "module"`), `await init()`, `Graph.fromCsr`, `coordsView()`, `runProgressive()` |
 | **Community detection** | `Louvain`, `LabelPropagation`, `SpectralClustering`, `InfoMap` | `louvain_communities`, `label_propagation`, `spectral_clustering`, `kmeans_plus_plus`, `coarsen_graph` (`InfoMap` removed) |
 | **Python runtime** | Python `>= 3.6`, optional NumPy | Python `>= 3.10` (`abi3-py310`), required `numpy >= 1.26` |
+
+---
+
+## Upgrading from `v6.0.0-rc.3` to `v6.0.0-rc.4`
+
+1. **Explicit `TsNetBackend` Variants Only (`Auto` / `Auto2d` / `Auto3d` Removed Across All Targets)**:
+   - Removed `TsNetBackend.Auto`, `TsNetBackend.Auto2d`, `TsNetBackend.Auto3d`, and Rust `Auto2d` / `Auto3d` structs (`DefaultTsNetBackend` now resolves 2D `TsNetSolver` defaults to explicit `LinearFft` and 3D to `BarnesHut`).
+   - Pass an explicit backend (`TsNetBackend.FitFft`, `TsNetBackend.LinearFft`, `TsNetBackend.BarnesHut`, or `TsNetBackend.Exact` in Python/WASM; typed backend structs in Rust).
+2. **Explicit Learning Rates & `L-tsNET` `(k, uniform_perplexity)` (Zero Hidden Auto-Tuning)**:
+   - Removed `TsNetConfig::learning_rate_divisor` (`learningRateDivisor` in WASM) and hidden per-stage LR scaling/clamping; `TsNetConfig::learning_rate` (`default: 200.0`) is applied verbatim unless overridden per stage (`TsNetStage.learning_rate`).
+   - For $O(N)$ node-scaled learning rates, pass `learning_rate=tsnet_linear_lr(n)` (`learningRate: tsnetLinearLr(n)` in WASM, `TsNetConfig::with_node_scaled_lrs` / `tsnet_linear_lr` / `tsnet_stability_capped_stage_lr` in Rust) or use node-aware presets (`rn_tsnet`, `rn_tsnet_fast`, `rn_tsnet_balanced`, `rn_tsnet_drng`, `graph_tsne`).
+   - `TsNetSolver::l_tsnet*` in Rust now requires explicit `(k, uniform_perplexity)` parameters; call `l_tsnet_knn_params(n)` (`lTsnetKnnParams(n)` in WASM) if you want standard size-clamped defaults.
+   - `TsNetConfig::entropy_kernel` is now a concrete `EntropyKernel` value (default `InverseSquaredSoftened`) rather than `Option<EntropyKernel>`.
+3. **Composable `LayoutPipeline` & Explicit Pluggable Policies (All Targets)**:
+   - Use `LayoutPipeline` / `TsNetPipelineSpec` / `build_tsnet_pipeline` / `run_tsnet_pipeline` in Rust (`egraph::prelude::*`) to compose generators, `LayoutNormalizer` (`LayoutNormalization`), affinity builders (`RowNormalized12HopConfig`, `RowNormalized123HopConfig`, `Hop2Budget`, `OneHopWeightingMode`, `TwoHopScoringMode`, `ChebyshevDogReweightConfig`), `IbFftGridPolicy`, `KernelSofteningPolicy`, `ClearanceIndexKind`, `TwoHopRefinerStrategy`, and `RerankSearchMode`.
+   - New `RN-tsNET` presets `rn_tsnet_balanced` (`rnTsnetBalanced`) and `rn_tsnet_drng` (`rnTsnetDrng`) plus new macro/sampled neighborhood metrics (`neighborhood_preservation_1hop_macro`, `sampled_np1_macro`, `sampled_degree_relative_neighborhood_preservation`) are available across Rust, Python, WASM/TS, and CLI.
 
 ---
 

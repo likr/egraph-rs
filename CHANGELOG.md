@@ -5,6 +5,33 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-rc.4] - 2026-12-07
+
+### Added
+
+- **Composable Zero-Fallback Layout Pipelines (`egraph-rs`)**:
+  - Added `LayoutPipeline`, `TsNetPipelineSpec`, `TsNetPipelineRun`, `AffinityStage`, `InitialLayoutStage`, `MetricAnchorStage`, `PostTransformStage`, `build_tsnet_pipeline`, and `run_tsnet_pipeline` in `egraph-rs` (`egraph::pipeline` and `egraph::prelude`) for explicit, inspectable composition of initialization, normalization, affinity construction, repulsion, anchoring, and post-layout refinement.
+- **Explicit Pluggable Policies & Presets (`egraph-neighborhood`, `egraph-linalg-mds`, `egraph-spatial-fft`, `egraph-layout-constraints`, `egraph-layout-refine`, `egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Exposed explicit policy types and constructors across Rust, Python, WASM/TS, and CLI: `Hop2Budget` (`Uncapped`, `Capped`, `Pure`), `OneHopWeightingMode` (`Uniform`, `EndpointSymNorm`), `TwoHopScoringMode` (`LegacyUnnorm`, `AdamicAdar`, `Jaccard`), `RowNormalized12HopConfig`, `RowNormalized123HopConfig`, `ChebyshevDogReweightConfig`, `RerankSearchMode`, `LayoutNormalization` / `LayoutNormalizer`, `IbFftGridPolicy`, `KernelSofteningPolicy`, `ClearanceIndexKind` (`KdTree`, `SortedX`), `TwoHopRefinerStrategy`, `reweight_edges_degree_penalty`, `tsnet_linear_lr` (`tsnetLinearLr`), `tsnet_stability_capped_stage_lr`, `l_tsnet_knn_params` (`lTsnetKnnParams`), and `TsNetConfig::with_node_scaled_lrs` / `continuous_exag_cosine` / `stage3_decay_tether_to_zero` / per-stage `w2`, `hop2_budget`, and `learning_rate` overrides (`stageW2`, `stageHop2Budgets`).
+  - Added `TsNetConfig::rn_tsnet_balanced` / `TsNetSolver::rn_tsnet_balanced` (`rnTsnetBalanced`) and `TsNetConfig::rn_tsnet_drng` / `TsNetSolver::rn_tsnet_drng` (`rnTsnetDrng`).
+- **Additional Proximity & Neighborhood Metrics (`egraph-metrics-geometry`, `egraph-metrics`, `egraph-python`, `egraph-wasm`, `egraph-cli`)**:
+  - Added `neighborhood_preservation_1hop_macro` (`MetricTarget::NeighborhoodPreservation1HopMacro`), `sampled_np1_macro` (`MetricTarget::SampledNp1Macro`), and `sampled_degree_relative_neighborhood_preservation` (`MetricTarget::SampledDegreeRelativeNeighborhoodPreservation`).
+
+### Changed
+
+- **Zero Silent Fallbacks & Zero Hidden Auto-Tuning Across Core & Bindings**:
+  - Removed `TsNetBackend::{Auto, Auto2d, Auto3d}` (and `Auto2d` / `Auto3d` backend structs in Rust), requiring callers to specify explicit repulsion backends (`FitFft`, `LinearFft`, `BarnesHut`, or `Exact`).
+  - Removed `TsNetConfig::learning_rate_divisor` and hidden stage learning-rate auto-scaling/clamping: `TsNetConfig::learning_rate` (default `200.0`) is now used verbatim unless callers set explicit stage learning rates, call `with_node_scaled_lrs` / `tsnet_linear_lr` (`tsnetLinearLr`), or select node-count-aware presets (`rn_tsnet`, `rn_tsnet_fast`, `rn_tsnet_balanced`, `rn_tsnet_drng`, `graph_tsne`).
+  - Required explicit `(k, uniform_perplexity)` on `TsNetSolver::l_tsnet*` (with `l_tsnet_knn_params` / `lTsnetKnnParams` for callers requesting standard clamped sizing) and explicit `entropy_kernel: EntropyKernel` without backend-dependent overrides, while eliminating silent fallback paths across `egraph-layout-*`, `egraph-neighborhood`, `egraph-linalg-*`, and `egraph-spatial-*`.
+- **Algebraic, Neighborhood, FFT & Kernel Optimizations**:
+  - Accelerated PivotMDS (`egraph-linalg`, `egraph-linalg-mds`) with compact BFS, tridiagonal QR, and kernel-major projections; optimized exact 1+2-hop extraction, bucketed CSR construction, and pair affinity building (`egraph-neighborhood`); improved smooth/R2C FFT binning, KD-tree queries, and `TwinDeclutterer` (`egraph-spatial-fft`, `egraph-spatial-trees`, `egraph-layout-constraints`); and added cache-tiled `f64`/`f32` attraction kernels and NEON 2D updates (`egraph-layout-neighbor`).
+
+### Fixed
+
+- **Preset Parameter Propagation & Packaging/Demo Alignment**:
+  - Fixed `rn_tsnet_balanced` / `rn_tsnet_drng` preset schedules, fail-fast anchor validation, and preset `hop2_budget` / `SampledCapped` propagation across Python, WASM/TS, and CLI.
+  - Included integration test files in `egraph-metrics-geometry` package metadata, updated Sphinx docs for explicit `TsNetBackend` usage, and passed explicit `tsnetLinearLr` in the `examples/web` tsNET demos.
+
 ## [6.0.0-rc.3] - 2026-12-04
 
 ### Added

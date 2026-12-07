@@ -2,7 +2,7 @@
 
 Single-threaded algebraic multigrid PCG solvers and effective resistance curvature for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-linalg-amg` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
+> **Recommended Entry Point**: `egraph-linalg-amg` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.4`) and import items via `use egraph::prelude::*;` (or `use egraph::linalg::...;`).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Provides smoothed-aggregation algebraic multigrid preconditioned conjugate gradi
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-linalg-amg@6.0.0-rc.3
+cargo add egraph-linalg-amg@6.0.0-rc.4
 ```
 
 ## Links

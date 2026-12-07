@@ -2,7 +2,7 @@
 
 Embedded benchmark datasets and synthetic graph generators for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-dataset` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::dataset::...;`).
+> **Recommended Entry Point**: `egraph-dataset` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.4`) and import items via `use egraph::prelude::*;` (or `use egraph::dataset::...;`).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Provides strictly single-threaded, pure-Rust CSR loaders for **35 classic and li
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-dataset@6.0.0-rc.3
+cargo add egraph-dataset@6.0.0-rc.4
 ```
 
 ## Feature Flags

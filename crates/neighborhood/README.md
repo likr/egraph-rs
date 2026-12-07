@@ -2,7 +2,7 @@
 
 Single-threaded neighborhood graph, adaptive perplexity, fuzzy simplicial set, and Varadhan landmark primitives for `egraph-rs`.
 
-> **Recommended Entry Point**: `egraph-neighborhood` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.3`) and import items via `use egraph::prelude::*;` (or `use egraph::neighborhood::...;`).
+> **Recommended Entry Point**: `egraph-neighborhood` is a component crate of **`egraph-rs`**. Most Rust users should install **`egraph-rs`** (`cargo add egraph-rs@6.0.0-rc.4`) and import items via `use egraph::prelude::*;` (or `use egraph::neighborhood::...;`).
 
 ## Overview
 
@@ -16,7 +16,7 @@ Provides sparse neighborhood and affinity representations for tsNET, UMAP, and C
 ## Direct Dependency (Minimal / Advanced Use)
 
 ```bash
-cargo add egraph-neighborhood@6.0.0-rc.3
+cargo add egraph-neighborhood@6.0.0-rc.4
 ```
 
 ## Links

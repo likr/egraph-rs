@@ -1,6 +1,6 @@
 # egraph
 
-A fast, strictly single-threaded pure-CPU graph drawing and layout library for **Native Rust** (`egraph-rs`), **Python** (`abi3-py310`), **WebAssembly/TypeScript** (pure ESM), and the **`egraph` CLI** (`6.0.0-rc.3`).
+A fast, strictly single-threaded pure-CPU graph drawing and layout library for **Native Rust** (`egraph-rs`), **Python** (`abi3-py310`), **WebAssembly/TypeScript** (pure ESM), and the **`egraph` CLI** (`6.0.0-rc.4`).
 
 ## Choosing an Algorithm
 
@@ -8,7 +8,7 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 |---|---|
 | **Fast algebraic / spectral initialization** | `PivotMds` (Brandes & Pich, 2007), `ClassicalMds` (Torgerson, 1952), `Hde` (Harel & Koren, 2004), `RdMds` (Onoue, 2026), `KorenSpectral` (Koren, 2005) |
 | **Global distance & stress fidelity** | `StressMajorizationSolver` (Gansner et al., 2005), `KamadaKawaiSolver` (Kamada & Kawai, 1989), `MaxentStressSolver` (Gansner et al., 2013), `SgdSolver` (`full`, Zheng et al., 2019; `ortmann_sparse_stress`, Ortmann et al., 2016; `random_pair` and `omega`, Onoue, 2026) |
-| **Local neighborhood preservation** | `TsNetSolver` (`pure_2hop`, `rn_tsnet`, `graph_tsne`, `l_tsnet`; Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
+| **Local neighborhood preservation** | `TsNetSolver` (`pure_2hop`, `rn_tsnet`, `rn_tsnet_fast`, `rn_tsnet_balanced`, `rn_tsnet_drng`, `graph_tsne`, `l_tsnet`; Kruiger et al., 2017; Meidiana et al., 2025), `TFdpSolver` (Zhong et al., 2024), `IbUmapSolver` (Chen et al., 2026), `GuMapSolver` (Meidiana & Hong, 2025), `SnapTFdpSolver` (Chen et al., 2026), `LargeVisSolver` (Tang et al., 2016), `DrGraphSolver` (Zhu et al., 2021), `GraphCneSolver` (Böhm et al., 2022; Böhm et al., 2025) |
 | **Force-directed & multilevel** | `ForceAtlas2Solver` (Jacomy et al., 2014), `YifanHuSolver` (Hu, 2005), `FruchtermanReingoldSolver` (Fruchterman & Reingold, 1991), `LinLogSolver` (Noack, 2007), `GemSolver` (Frick et al., 1995), `GripSolver` (Gajer & Kobourov, 2002) |
 | **Communities, compound graphs, backbones & DAGs** | `leiden_communities` (Traag et al., 2019), `louvain_communities` (Blondel et al., 2008), `GroupInABoxSolver` (Rodrigues et al., 2011; Chaturvedi et al., 2014), `CoseSolver` (Doğrusöz et al., 2009), `FcoseSolver` + `FcoseDraftGenerator` (Balcı & Doğrusöz, 2022), `BackboneSolver` (Nocaj et al., 2015), `SelLayoutSolver` (Xue et al., 2025), `ClusterRefineSolver` (Cai et al., 2024), DAG layering & VPSC |
 | **Post-processing & edge routing** | `PrismOverlapRemoval` (Gansner & Hu, 2010), `GTreeOverlapRemoval` (Nachmanson et al., 2016), `ForbidOverlapRemoval` (Giovannangeli et al., 2023), `PfsPrimeOverlapRemoval` (Hayashi et al., 1998), `EdgePolylines` + `FdebSolver` (Holten & van Wijk, 2009) |
@@ -24,10 +24,10 @@ A fast, strictly single-threaded pure-CPU graph drawing and layout library for *
 
 ## Quick Start (Rust / crates.io)
 
-**Package: `egraph-rs` (`6.0.0-rc.3`, library crate `egraph`)**
+**Package: `egraph-rs` (`6.0.0-rc.4`, library crate `egraph`)**
 
 ```bash
-cargo add egraph-rs@6.0.0-rc.3
+cargo add egraph-rs@6.0.0-rc.4
 ```
 
 ```rust
@@ -72,10 +72,10 @@ See [crates/egraph/README.md](crates/egraph/README.md) for Rust feature flags an
 
 ## Quick Start (Python)
 
-**Version: `6.0.0-rc.3` (`6.0.0rc3`)**
+**Version: `6.0.0-rc.4` (`6.0.0rc4`)**
 
 ```bash
-pip install --pre "egraph[interop,viz]==6.0.0rc3"
+pip install --pre "egraph[interop,viz]==6.0.0rc4"
 ```
 
 ```python
