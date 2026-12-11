@@ -16,6 +16,11 @@ include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs"]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
+[features]
+default = []
+serde = ["dep:serde", "egraph-core/serde", "egraph-linalg/serde"]
+
 [dependencies]
 egraph-core.workspace = true
 egraph-linalg.workspace = true
+serde = { workspace = true, optional = true }

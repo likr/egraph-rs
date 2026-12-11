@@ -16,6 +16,8 @@
 //!   with two-pass MGS reorthogonalization via [`LinearOperator`] and
 //!   [`smallest_sym_laplacian_eigenpairs`].
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod chebyshev;
 mod csr_matrix;
 mod eigen;
@@ -38,10 +40,10 @@ pub use csr_matrix::{
 };
 pub use eigen::{
     EigenResult, GeneralizedDavidsonEigen, LanczosEigen, SubspaceEigen,
-    smallest_eigenpairs_from_inverse_operator, smallest_sym_laplacian_eigenpairs,
-    smallest_sym_laplacian_eigenpairs_preconditioned,
-    smallest_sym_laplacian_eigenpairs_with_config, symmetric_eigen_jacobi,
-    symmetric_eigen_tridiagonal_qr,
+    canonicalize_eigenpair_signs, smallest_eigenpairs_from_inverse_operator,
+    smallest_sym_laplacian_eigenpairs, smallest_sym_laplacian_eigenpairs_preconditioned,
+    smallest_sym_laplacian_eigenpairs_with_config, smallest_sym_laplacian_eigenpairs_with_ops,
+    symmetric_eigen_jacobi, symmetric_eigen_tridiagonal_qr,
 };
 pub use operator::{FnOperator, LinearOperator};
 pub use shortest_path::{

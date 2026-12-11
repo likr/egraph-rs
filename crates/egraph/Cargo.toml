@@ -64,7 +64,7 @@ baselines = [
 eval-baselines = ["metrics", "clustering", "egraph-metrics?/eval-baselines"]
 dataset = ["dep:egraph-dataset"]
 dataset-embedded = ["dataset", "egraph-dataset/embedded"]
-serde = ["egraph-core/serde"]
+serde = ["egraph-core/serde", "egraph-linalg?/serde", "egraph-linalg-mds?/serde"]
 full = [
     "spatial",
     "edge-routing",

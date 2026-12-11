@@ -24,9 +24,10 @@ pub use crate::linalg::{
     AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig,
     GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig,
     LayoutNormalization, LayoutNormalizer, LinearOperator, PivotMds, PivotMdsConfig,
-    PivotMdsReport, RdMds, RdMdsConfig, SpectrumEstimateConfig,
+    PivotMdsReport, RdMds, RdMdsConfig, SpectralCoords, SpectralCoordsConfig, SpectralCoordsReport,
+    SpectralFilter, SpectrumEstimateConfig, canonicalize_eigenpair_signs,
     per_axis_robust_normalize_euclidean_layout, per_axis_robust_normalize_layout_2d,
-    reweight_edges_degree_penalty,
+    reweight_edges_degree_penalty, smallest_sym_laplacian_eigenpairs_with_ops,
 };
 
 #[cfg(feature = "neighborhood")]

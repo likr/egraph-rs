@@ -16,6 +16,7 @@ mod pivot_kernel_major;
 mod pluggable_norm;
 mod rd_mds;
 mod spectral;
+mod spectral_coords;
 mod storage;
 
 pub use classical::{ClassicalMds, ClassicalMdsConfig};
@@ -30,6 +31,9 @@ pub use pivot_kernel::PivotMdsReport;
 pub use pluggable_norm::{LayoutNormalization, LayoutNormalizer, reweight_edges_degree_penalty};
 pub use rd_mds::{RdMds, RdMdsConfig};
 pub use spectral::{KorenSpectral, KorenSpectralConfig};
+pub use spectral_coords::{
+    SpectralCoords, SpectralCoordsConfig, SpectralCoordsReport, SpectralFilter,
+};
 
 #[cfg(test)]
 mod tests_generators;
