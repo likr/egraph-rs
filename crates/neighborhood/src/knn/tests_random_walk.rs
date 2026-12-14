@@ -284,3 +284,152 @@ fn test_two_step_random_walk_n_truncated_2hop_accounting() {
     assert_eq!(trunc_bridge, 4);
     assert_eq!(p_bridge.num_2hop(), 1); // only (5, 7)
 }
+
+#[test]
+fn test_exact_first_probing_when_pot_gt_cap_and_skipped_bridge_accounting() {
+    // 6-clique (0..=5) where 0 connects to 6,7 and 1 connects to 8, plus 6-9.
+    // For node 0: neighbors in clique have deg >= 5 -> pot(0) >= 21 > cap = 6,
+    // yet unique 2-hop neighbors of every node are <= 6 (e.g., |H2(0)| = 2, |H2(6)| = 6).
+    let mut edges = Vec::new();
+    for a in 0..6u32 {
+        for b in (a + 1)..6u32 {
+            edges.push((a, b));
+        }
+    }
+    edges.extend([(0, 6), (0, 7), (1, 8), (6, 9)]);
+    let g = Graph::<f64>::from_edges(10, &edges, None, false, false).unwrap();
+
+    let (p1, trunc1) =
+        capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk(&g, 6, None, 1).unwrap();
+    let (p2, trunc2) =
+        capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk(&g, 6, None, 999).unwrap();
+    let (_, adj2_exact) = extract_1hop_2hop_csr(&g).unwrap();
+    // Every node has |H2(u)| <= 6, so exact-first must recover all exact pairs with 0 truncation.
+    assert_eq!(trunc1, 0);
+    assert_eq!(trunc2, 0);
+    assert_eq!(p1, p2);
+    assert_eq!(p1.num_2hop(), adj2_exact.num_edges());
+
+    // When a bridge exceeds max_bridge_degree, skipped_bridge still counts truncation even if
+    // |H2(u)| <= cap (both pot <= cap and pot > cap).
+    // Bridge 0 has deg = 7 and bridge 1 has deg = 6 (> 5); only node 9 touches solely bridge 6 (deg = 2).
+    let (p_b, trunc_b) =
+        capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk(&g, 6, Some(5), 42).unwrap();
+    assert_eq!(trunc_b, 9);
+    let pairs_b: Vec<(u32, u32)> = p_b
+        .u2()
+        .iter()
+        .copied()
+        .zip(p_b.v2().iter().copied())
+        .collect();
+    assert!(pairs_b.contains(&(0, 9)));
+    assert!(!pairs_b.contains(&(0, 8)));
+
+    // When |H2(0)| == cap + 1 (5 unique 2-hop neighbors, cap = 4), node 0 must trigger RW and
+    // must NOT truncate exact_buf by vertex-ID order.
+    let mut g_plus_edges = vec![(0, 1)];
+    for v in 2..=6u32 {
+        g_plus_edges.push((1, v));
+    }
+    let g_plus = Graph::<f64>::from_edges(7, &g_plus_edges, None, false, false).unwrap();
+    let mut seen_6 = false;
+    for seed in 0..32u64 {
+        let (p_rw, trunc_rw) =
+            capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk(&g_plus, 4, None, seed)
+                .unwrap();
+        // Nodes 0 and 2..=6 each have |H2| = 5 > 4 (node 1 has pot = 0).
+        assert_eq!(trunc_rw, 6);
+        if p_rw
+            .u2()
+            .iter()
+            .zip(p_rw.v2().iter())
+            .any(|(&a, &b)| a == 0 && b == 6)
+        {
+            seen_6 = true;
+        }
+    }
+    assert!(
+        seen_6,
+        "RW fallback must sample high-ID 2-hop neighbors without ID bias"
+    );
+}
+
+#[test]
+fn test_empirical_random_walk_weights_ra_and_rw_scaling() {
+    // Diamond + asymmetric bridge graph:
+    // 0 -- {1, 2} -- 3 (multi-bridge: deg(1)=2 -> 1/1 = 1.0, deg(2)=4 -> 1/3) => RA(0,3) = 4/3.
+    // 2 also connects to leaves 4, 5.
+    let edges = vec![(0, 1), (0, 2), (1, 3), (2, 3), (2, 4), (2, 5)];
+    let g = Graph::<f64>::from_edges(6, &edges, None, false, false).unwrap();
+
+    let (sp_unc, w_unc) = capped_2hop::extract_uncapped_1hop_2hop_pairs_ra(&g, None).unwrap();
+    let (sp_cap, w_cap, trunc_cap) =
+        capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk_weighted(&g, 10, None, 42).unwrap();
+    assert_eq!(trunc_cap, 0);
+    assert_eq!(sp_unc, sp_cap);
+    assert_eq!(w_unc.len(), sp_unc.num_2hop());
+    assert_eq!(w_cap.len(), sp_cap.num_2hop());
+
+    let pos_03 = sp_unc
+        .u2()
+        .iter()
+        .zip(sp_unc.v2().iter())
+        .position(|(&u, &v)| u == 0 && v == 3)
+        .unwrap();
+    assert!((w_unc[pos_03] - (4.0_f32 / 3.0_f32)).abs() < 1e-6);
+    assert!((w_cap[pos_03] - w_unc[pos_03]).abs() < 1e-6);
+
+    // With max_bridge_degree = Some(2): bridge 2 (deg=4) is excluded, so RA(0,3) = 1.0 via bridge 1.
+    let (sp_b2, w_b2) = capped_2hop::extract_uncapped_1hop_2hop_pairs_ra(&g, Some(2)).unwrap();
+    let pos_03_b2 = sp_b2
+        .u2()
+        .iter()
+        .zip(sp_b2.v2().iter())
+        .position(|(&u, &v)| u == 0 && v == 3)
+        .unwrap();
+    assert!((w_b2[pos_03_b2] - 1.0).abs() < 1e-6);
+
+    // RW-sampled multiplicity test: vertex 0 connects to 4 parallel degree-2 bridges {1..=4} -> 5,
+    // plus 4 single-bridge degree-2 neighbors {6..=9} -> {10..=13}, with cap = 4 (< 5 unique 2-hop).
+    // Expected RA(0, 5) = 4.0, expected RA(0, 10) = 1.0 (ratio ~ 4:1).
+    let mut rw_edges = Vec::new();
+    for b in 1..=4u32 {
+        rw_edges.push((0, b));
+        rw_edges.push((b, 5));
+    }
+    for k in 0..4u32 {
+        let b = 6 + k;
+        let t = 10 + k;
+        rw_edges.push((0, b));
+        rw_edges.push((b, t));
+        // Give t another path so its own row also stays exact/high degree.
+        rw_edges.push((t, 14));
+    }
+    let g_rw = Graph::<f64>::from_edges(15, &rw_edges, None, false, false).unwrap();
+    let mut sum_w05 = 0.0_f64;
+    let mut cnt_w05 = 0usize;
+    let mut sum_other = 0.0_f64;
+    let mut cnt_other = 0usize;
+    for seed in 0..64u64 {
+        let (sp_r, w_r, _) =
+            capped_2hop::extract_sparse_1hop_2hop_pairs_random_walk_weighted(&g_rw, 4, None, seed)
+                .unwrap();
+        assert_eq!(w_r.len(), sp_r.num_2hop());
+        for ((&u, &v), &w) in sp_r.u2().iter().zip(sp_r.v2().iter()).zip(w_r.iter()) {
+            assert!(w.is_finite() && w > 0.0);
+            if u == 0 && v == 5 {
+                sum_w05 += w as f64;
+                cnt_w05 += 1;
+            } else if u == 0 && (10..=13).contains(&v) {
+                sum_other += w as f64;
+                cnt_other += 1;
+            }
+        }
+    }
+    let mean_05 = sum_w05 / (cnt_w05 as f64);
+    let mean_other = sum_other / (cnt_other as f64);
+    assert!(
+        mean_05 > mean_other * 2.5,
+        "expected multi-bridge weight ({mean_05:.3}) >> single-bridge ({mean_other:.3})"
+    );
+}

@@ -166,7 +166,7 @@ fn test_scored_12hop_123hop_and_chebyshev_reweighting() {
     edges.push((0, 5));
     let g = Graph::<()>::from_unweighted_edges(16, &edges, false, true).unwrap();
 
-    // 1) Scored 1+2-hop matches factorized when using default LegacyUnnorm + Uniform.
+    // 1) Scored 1+2-hop matches factorized when using default UnnormalizedLogDegree + Uniform.
     let factor_cfg = RowNormalized12HopConfig::new()
         .with_w2(0.4)
         .with_hop2_budget(Hop2Budget::Capped { alpha: 0.35 });

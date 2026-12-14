@@ -4,8 +4,8 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, VisitStamp};
 
 use crate::knn::canonical_unweighted_1hop;
 
+use super::pair_csr::symmetrize_directed_rows_to_probs;
 use super::probabilities::SparseProbabilities;
-use super::scored_12hop::symmetrize_directed_rows_to_probs;
 
 /// Configuration for pluggable bounded 1+2+3-hop row-normalized affinity construction.
 ///

@@ -2,9 +2,11 @@
 //! probabilities, row-normalized symmetrization, and `VisitStamp`-backed Partial BFS.
 
 mod chebyshev_reweight;
+mod coarse_partition;
 mod config;
 mod config_accessors;
 mod factorized_12hop;
+mod factorized_12hop_csr;
 mod hop123;
 mod hop_budget;
 mod knn_prob;
@@ -12,6 +14,7 @@ mod pair_csr;
 mod probabilities;
 mod row_normalized_12hop;
 mod scored_12hop;
+mod scored_12hop_builder;
 mod symmetrize;
 mod two_hop;
 
@@ -21,7 +24,7 @@ mod tests;
 pub use chebyshev_reweight::{ChebyshevDogReweightConfig, apply_chebyshev_dog_reweighting};
 pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use factorized_12hop::RowNormalized12HopAffinities;
-pub use hop_budget::Hop2Budget;
+pub use hop_budget::{Hop2Budget, TwoHopWeightingMode};
 pub use hop123::{RowNormalized123HopConfig, graph_123hop_row_normalized_probabilities};
 pub use knn_prob::{compute_knn_probabilities, partial_bfs_knn};
 pub use probabilities::SparseProbabilities;
@@ -30,10 +33,8 @@ pub use row_normalized_12hop::{
     graph_12hop_row_normalized_probabilities_with_degree_decay,
     graph_12hop_row_normalized_probabilities_with_options,
 };
-pub use scored_12hop::{
-    OneHopWeightingMode, RowNormalized12HopConfig, TwoHopScoringMode,
-    build_row_normalized_12hop_probabilities,
-};
+pub use scored_12hop::{OneHopWeightingMode, RowNormalized12HopConfig, TwoHopScoringMode};
+pub use scored_12hop_builder::build_row_normalized_12hop_probabilities;
 pub use symmetrize::{graph_row_normalized_probabilities, symmetrize_row_normalized};
 pub use two_hop::{
     compute_2hop_neighborhood_sizes, compute_median_2hop_perplexity,

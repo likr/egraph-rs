@@ -17,6 +17,9 @@ pub use capped_2hop::{
     TwoHopSamplingMode, build_capped_12hop_knn, default_hub_bridge_degree_cap,
     extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
 };
+pub(crate) use capped_2hop::{
+    extract_sparse_1hop_2hop_pairs_random_walk_weighted, extract_uncapped_1hop_2hop_pairs_ra,
+};
 pub use graph::{KnnGraph, KnnStats, Sparse12HopPairs};
 pub use priority_csr::build_gumap_12hop_priority_csr;
 #[allow(unused_imports)]

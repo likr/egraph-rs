@@ -1,46 +1,47 @@
 //! Factorized undirected half-storage for row-normalized 1+2-hop joint probabilities,
-//! supporting [`Hop2Budget`] normalization and deterministic coarse-to-fine 2-hop partitioning.
+//! supporting [`Hop2Budget`] normalization, optional empirical 2-hop pair weights, and
+//! deterministic coarse-to-fine 2-hop partitioning.
 
 use egraph_core::{CoreError, CoreResult, Graph};
 
 use crate::knn::{Sparse12HopPairs, TwoHopSamplingMode};
 
+use super::coarse_partition::partition_coarse_2hop;
+use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting;
 use super::hop_budget::{
-    Hop2Budget, build_factorized_scales, compute_row_scales_into, extract_factorized_pairs,
+    Hop2Budget, TwoHopWeightingMode, build_factorized_scales, compute_row_scales_into,
     validate_factorized_params,
 };
-use super::pair_csr::{
-    expand_three_way_to_csr, partition_coarse_2hop, validate_disjoint_sorted_pairs,
-    validate_pair_slice,
-};
-use super::probabilities::SparseProbabilities;
+use super::pair_csr::{validate_disjoint_sorted_pairs, validate_pair_slice, validate_weights_2hop};
 use super::scored_12hop::RowNormalized12HopConfig;
 
 /// Factorized undirected half-storage for directly row-normalized 1+2-hop joint probabilities:
-/// $$P_{uv} = P_{vu} = s_u s_v \cdot (r_h[u] + r_h[v])$$
-/// where $h = 1$ for 1-hop edges (`row_scale`), $h = 2$ for pure 2-hop edges (`row_scale_2hop`,
-/// folding in $w_2$ and any [`Hop2Budget`] constraint), and
+/// $$P_{uv} = P_{vu} = s_u s_v w_{uv}^{(2)} \cdot (r_h[u] + r_h[v])$$
+/// where $h = 1$ for 1-hop edges (`row_scale`, $w_{uv}^{(1)} = 1$), $h = 2$ for pure 2-hop edges
+/// (`row_scale_2hop`, folding in $w_2$ and any [`Hop2Budget`] constraint, with $w_{uv}^{(2)}$
+/// from `weights_2hop()` or $1.0$ when `None`), and
 /// $s_u = \max(\deg_1(u), 1)^{-\beta}$ when `degree_beta > 0.0` (or $1.0$ when `deg_scale` is empty).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowNormalized12HopAffinities {
-    num_nodes: usize,
-    u1: Vec<u32>,
-    v1: Vec<u32>,
-    u2: Vec<u32>,
-    v2: Vec<u32>,
-    w2: f64,
-    degree_beta: f64,
-    s1: Vec<f64>,
-    s2_fine: Vec<f64>,
-    s2_coarse: Vec<f64>,
-    row_scale: Vec<f64>,
-    row_scale_2hop: Vec<f64>,
-    deg_scale: Vec<f64>,
-    coarse_2hop_len: Option<usize>,
-    coarse_row_scale: Vec<f64>,
-    coarse_row_scale_2hop: Vec<f64>,
-    hop2_budget: Hop2Budget,
+    pub(super) num_nodes: usize,
+    pub(super) u1: Vec<u32>,
+    pub(super) v1: Vec<u32>,
+    pub(super) u2: Vec<u32>,
+    pub(super) v2: Vec<u32>,
+    pub(super) weights_2hop: Option<Vec<f32>>,
+    pub(super) w2: f64,
+    pub(super) degree_beta: f64,
+    pub(super) s1: Vec<f64>,
+    pub(super) s2_fine: Vec<f64>,
+    pub(super) s2_coarse: Vec<f64>,
+    pub(super) row_scale: Vec<f64>,
+    pub(super) row_scale_2hop: Vec<f64>,
+    pub(super) deg_scale: Vec<f64>,
+    pub(super) coarse_2hop_len: Option<usize>,
+    pub(super) coarse_row_scale: Vec<f64>,
+    pub(super) coarse_row_scale_2hop: Vec<f64>,
+    pub(super) hop2_budget: Hop2Budget,
 }
 
 impl RowNormalized12HopAffinities {
@@ -55,6 +56,7 @@ impl RowNormalized12HopAffinities {
         Self::build_inner(
             num_nodes,
             sp,
+            None,
             w2,
             degree_beta,
             None,
@@ -76,6 +78,7 @@ impl RowNormalized12HopAffinities {
         Self::build_inner(
             num_nodes,
             sp,
+            None,
             w2,
             degree_beta,
             Some(coarse_max_2hop_per_node),
@@ -95,10 +98,10 @@ impl RowNormalized12HopAffinities {
         config.validate()?;
         if !config.is_factorizable() {
             return Err(CoreError::invalid_input(
-                "RowNormalized12HopAffinities requires uniform 1-hop weighting, deg_decay == 0.0, LegacyUnnorm scoring, and use_2hop_path_scores == false; use build_row_normalized_12hop_probabilities for scored CSR affinities",
+                "RowNormalized12HopAffinities requires uniform 1-hop weighting, deg_decay == 0.0, UnnormalizedLogDegree scoring, and use_2hop_path_scores == false; use build_row_normalized_12hop_probabilities for scored CSR affinities",
             ));
         }
-        Self::from_graph_with_hop_budget(
+        Self::from_graph_inner(
             graph,
             config.w2,
             config.max_2hop_per_node,
@@ -107,6 +110,7 @@ impl RowNormalized12HopAffinities {
             config.max_bridge_degree,
             config.coarse_max_2hop_per_node,
             config.hop2_budget,
+            config.twohop_weighting,
             config.seed,
         )
     }
@@ -152,12 +156,44 @@ impl RowNormalized12HopAffinities {
         hop2_budget: Hop2Budget,
         seed: u64,
     ) -> CoreResult<Self> {
+        Self::from_graph_inner(
+            graph,
+            w2,
+            max_2hop_per_node,
+            degree_beta,
+            sampling_mode,
+            max_bridge_degree,
+            coarse_max_2hop_per_node,
+            hop2_budget,
+            TwoHopWeightingMode::Uniform,
+            seed,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn from_graph_inner<W>(
+        graph: &Graph<W>,
+        w2: f64,
+        max_2hop_per_node: Option<usize>,
+        degree_beta: f64,
+        sampling_mode: TwoHopSamplingMode,
+        max_bridge_degree: Option<usize>,
+        coarse_max_2hop_per_node: Option<usize>,
+        hop2_budget: Hop2Budget,
+        twohop_weighting: TwoHopWeightingMode,
+        seed: u64,
+    ) -> CoreResult<Self> {
         validate_factorized_params(w2, degree_beta, graph.num_nodes(), hop2_budget)?;
         let n = graph.num_nodes();
         if n < 2 {
+            let empty_weights = match twohop_weighting {
+                TwoHopWeightingMode::Uniform => None,
+                TwoHopWeightingMode::EmpiricalRandomWalk => Some(Vec::new()),
+            };
             return Self::build_inner(
                 n,
                 Sparse12HopPairs::empty(),
+                empty_weights,
                 w2,
                 degree_beta,
                 coarse_max_2hop_per_node,
@@ -166,18 +202,20 @@ impl RowNormalized12HopAffinities {
             );
         }
 
-        let sp = extract_factorized_pairs(
+        let (sp, weights_2hop) = extract_factorized_pairs_with_weighting(
             graph,
             w2,
             max_2hop_per_node,
             sampling_mode,
             max_bridge_degree,
+            twohop_weighting,
             seed,
         )?;
 
         Self::build_inner(
             n,
             sp,
+            weights_2hop,
             w2,
             degree_beta,
             coarse_max_2hop_per_node,
@@ -187,9 +225,10 @@ impl RowNormalized12HopAffinities {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn build_inner(
+    pub(super) fn build_inner(
         num_nodes: usize,
         sp: Sparse12HopPairs,
+        mut weights_2hop: Option<Vec<f32>>,
         w2: f64,
         degree_beta: f64,
         coarse_cap: Option<usize>,
@@ -202,6 +241,11 @@ impl RowNormalized12HopAffinities {
             validate_pair_slice(num_nodes, &u1, &v1, "RowNormalized12HopAffinities::tier1")?;
             validate_pair_slice(num_nodes, &u2, &v2, "RowNormalized12HopAffinities::tier2")?;
             validate_disjoint_sorted_pairs(&u1, &v1, &u2, &v2, "RowNormalized12HopAffinities")?;
+            if let Some(ref w2h) = weights_2hop {
+                validate_weights_2hop(w2h, u2.len(), "RowNormalized12HopAffinities::weights_2hop")?;
+            }
+        } else if let Some(ref w2h) = weights_2hop {
+            debug_assert_eq!(w2h.len(), u2.len());
         }
 
         let deg_scale: Vec<f64> = if degree_beta == 0.0 {
@@ -217,8 +261,15 @@ impl RowNormalized12HopAffinities {
                 .collect()
         };
 
-        let coarse_2hop_len =
-            coarse_cap.map(|cap| partition_coarse_2hop(num_nodes, &mut u2, &mut v2, cap));
+        let coarse_2hop_len = coarse_cap.map(|cap| {
+            partition_coarse_2hop(
+                num_nodes,
+                &mut u2,
+                &mut v2,
+                weights_2hop.as_deref_mut(),
+                cap,
+            )
+        });
 
         let scales = build_factorized_scales(
             num_nodes,
@@ -226,6 +277,7 @@ impl RowNormalized12HopAffinities {
             &v1,
             &u2,
             &v2,
+            weights_2hop.as_deref(),
             &deg_scale,
             coarse_2hop_len,
             w2,
@@ -238,6 +290,7 @@ impl RowNormalized12HopAffinities {
             v1,
             u2,
             v2,
+            weights_2hop,
             w2,
             degree_beta,
             s1: scales.s1,
@@ -340,6 +393,14 @@ impl RowNormalized12HopAffinities {
         &self.v2
     }
 
+    /// Returns the optional canonical 2-hop pair weights aligned 1:1 with `u2()` / `v2()`
+    /// (`None` when [`TwoHopWeightingMode::Uniform`], `Some(w)` when
+    /// [`TwoHopWeightingMode::EmpiricalRandomWalk`]).
+    #[inline]
+    pub fn weights_2hop(&self) -> Option<&[f32]> {
+        self.weights_2hop.as_deref()
+    }
+
     /// Returns the per-node full-graph 1-hop scale factor $r_1[u]$.
     #[inline]
     pub fn row_scale(&self) -> &[f64] {
@@ -375,134 +436,5 @@ impl RowNormalized12HopAffinities {
     #[inline]
     pub fn deg_scale(&self) -> &[f64] {
         &self.deg_scale
-    }
-
-    /// Computes per-vertex 1-hop (`out_r1`) and 2-hop (`out_r2`) row scales for an arbitrary
-    /// stage override `(w2, hop2_budget, use_coarse)` in $O(N)$ without modifying `self`.
-    pub fn compute_stage_row_scales(
-        &self,
-        w2: f64,
-        hop2_budget: Hop2Budget,
-        use_coarse: bool,
-        out_r1: &mut [f64],
-        out_r2: &mut [f64],
-    ) -> CoreResult<()> {
-        if !w2.is_finite() {
-            return Err(CoreError::non_finite(
-                "RowNormalized12HopAffinities::compute_stage_row_scales::w2",
-            ));
-        }
-        if w2 < 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "w2 must be >= 0.0, got {w2}"
-            )));
-        }
-        hop2_budget.validate()?;
-        if out_r1.len() != self.num_nodes {
-            return Err(CoreError::dimension_mismatch(
-                self.num_nodes,
-                out_r1.len(),
-                "RowNormalized12HopAffinities::compute_stage_row_scales::out_r1",
-            ));
-        }
-        if out_r2.len() != self.num_nodes {
-            return Err(CoreError::dimension_mismatch(
-                self.num_nodes,
-                out_r2.len(),
-                "RowNormalized12HopAffinities::compute_stage_row_scales::out_r2",
-            ));
-        }
-        let s2 = if use_coarse && self.coarse_2hop_len.is_some() {
-            &self.s2_coarse
-        } else {
-            &self.s2_fine
-        };
-        compute_row_scales_into(
-            self.num_nodes,
-            &self.s1,
-            s2,
-            w2,
-            hop2_budget,
-            out_r1,
-            out_r2,
-        );
-        Ok(())
-    }
-
-    /// Expands factorized 1+2-hop affinities into a symmetric CSR [`SparseProbabilities`] using
-    /// caller-supplied `row_scale_1hop` and `row_scale_2hop` slices.
-    pub fn to_sparse_probabilities_with_scales(
-        &self,
-        active_w2: f64,
-        use_coarse: bool,
-        row_scale_1hop: &[f64],
-        row_scale_2hop: &[f64],
-    ) -> CoreResult<SparseProbabilities> {
-        if row_scale_1hop.len() != self.num_nodes {
-            return Err(CoreError::dimension_mismatch(
-                self.num_nodes,
-                row_scale_1hop.len(),
-                "RowNormalized12HopAffinities::to_sparse_probabilities_with_scales::r1",
-            ));
-        }
-        if row_scale_2hop.len() != self.num_nodes {
-            return Err(CoreError::dimension_mismatch(
-                self.num_nodes,
-                row_scale_2hop.len(),
-                "RowNormalized12HopAffinities::to_sparse_probabilities_with_scales::r2",
-            ));
-        }
-        let (b_u, b_v, c_u, c_v) = if active_w2 == 0.0 || self.u2.is_empty() {
-            (&[][..], &[][..], &[][..], &[][..])
-        } else if use_coarse && let Some(k) = self.coarse_2hop_len {
-            if k == 0 {
-                (&[][..], &[][..], &[][..], &[][..])
-            } else {
-                (&self.u2[..k], &self.v2[..k], &[][..], &[][..])
-            }
-        } else if let Some(k) = self.coarse_2hop_len {
-            (&self.u2[..k], &self.v2[..k], &self.u2[k..], &self.v2[k..])
-        } else {
-            (&self.u2[..], &self.v2[..], &[][..], &[][..])
-        };
-        expand_three_way_to_csr(
-            self.num_nodes,
-            &self.u1,
-            &self.v1,
-            b_u,
-            b_v,
-            c_u,
-            c_v,
-            row_scale_1hop,
-            row_scale_2hop,
-            &self.deg_scale,
-        )
-    }
-
-    /// Expands the full factorized 1+2-hop affinities into a symmetric CSR [`SparseProbabilities`].
-    pub fn to_sparse_probabilities(&self) -> CoreResult<SparseProbabilities> {
-        self.to_sparse_probabilities_with_scales(
-            self.w2,
-            false,
-            &self.row_scale,
-            &self.row_scale_2hop,
-        )
-    }
-
-    /// Expands the coarse 1+2-hop subset into a symmetric CSR [`SparseProbabilities`].
-    ///
-    /// Fails fast if `coarse_2hop_len()` is `None`.
-    pub fn to_coarse_sparse_probabilities(&self) -> CoreResult<SparseProbabilities> {
-        if self.coarse_2hop_len.is_none() {
-            return Err(CoreError::invalid_input(
-                "coarse 2-hop subset was not partitioned on RowNormalized12HopAffinities",
-            ));
-        }
-        self.to_sparse_probabilities_with_scales(
-            self.w2,
-            true,
-            &self.coarse_row_scale,
-            &self.coarse_row_scale_2hop,
-        )
     }
 }

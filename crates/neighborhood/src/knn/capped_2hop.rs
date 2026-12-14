@@ -10,6 +10,8 @@ use super::two_hop::Canonical1Hop;
 mod capped_2hop_bucket;
 #[path = "capped_2hop_extract.rs"]
 mod capped_2hop_extract;
+#[path = "capped_2hop_ra.rs"]
+mod capped_2hop_ra;
 #[path = "capped_2hop_rw.rs"]
 mod capped_2hop_rw;
 #[cfg(test)]
@@ -18,10 +20,12 @@ mod tests_permutation;
 
 pub use capped_2hop_extract::default_hub_bridge_degree_cap;
 use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_degree_ordered;
+pub(crate) use capped_2hop_ra::extract_uncapped_1hop_2hop_pairs_ra;
 #[cfg(not(test))]
 use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
 #[cfg(test)]
 pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
+pub(crate) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted;
 
 #[inline]
 pub(super) fn collect_1hop_pairs(adj1: &Canonical1Hop<'_>) -> (Vec<u32>, Vec<u32>) {
@@ -65,9 +69,9 @@ pub enum TwoHopSamplingMode {
     /// `Some(default_hub_bridge_degree_cap(n))` explicitly) and traversing truncated bridges via
     /// random-start coprime-stride indexing.
     DegreeOrderedHubSuppressed,
-    /// Uniform 2-step random walk with dead-end leaf filtering (`deg(w) > 1`), exact enumeration
-    /// when `sum(deg(w) - 1) <= max_2hop_per_node`, and up to `4 * max_2hop_per_node` zero-bounce
-    /// draws otherwise.
+    /// Uniform 2-step random walk with dead-end leaf filtering (`deg(w) > 1`), exact-first
+    /// enumeration when `|H2(u)| <= max_2hop_per_node`, and up to `4 * max_2hop_per_node`
+    /// zero-bounce draws otherwise.
     #[default]
     TwoStepRandomWalk,
 }
@@ -77,8 +81,8 @@ pub enum TwoHopSamplingMode {
 ///
 /// Delegates to [`TwoHopSamplingMode::default`] ([`TwoHopSamplingMode::TwoStepRandomWalk`] with
 /// `max_bridge_degree = None`): dead-end leaves (`deg(w) <= 1`) are filtered out, rows whose
-/// two-step walk potential satisfies `sum(deg(w) - 1) <= max_2hop_per_node` are enumerated
-/// exactly (preserving vertex-permutation invariance), and larger rows perform up to
+/// unique 2-hop neighborhood satisfies `|H2(u)| <= max_2hop_per_node` are enumerated
+/// deterministically (preserving vertex-permutation invariance), and larger rows perform up to
 /// `4 * max_2hop_per_node` zero-bounce two-step random walks seeded via
 /// `DeterministicRng::from_seed_u64(seed)`. Use [`extract_sparse_1hop_2hop_pairs_with_mode`] to
 /// select [`TwoHopSamplingMode::DegreeOrderedHubSuppressed`] or an explicit `max_bridge_degree`

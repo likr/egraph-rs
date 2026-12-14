@@ -2,77 +2,18 @@ use egraph_core::{CoreResult, DeterministicRng, Graph};
 
 use super::super::graph::Sparse12HopPairs;
 use super::super::two_hop::canonical_unweighted_1hop;
-use super::capped_2hop_bucket::finish_fwd_back_2hop_pairs;
+use super::capped_2hop_bucket::{
+    clamp_pos_f32, finish_fwd_back_2hop_pairs, finish_fwd_back_2hop_pairs_weighted,
+};
 use super::capped_2hop_extract::sample_non_u_neighbor;
+use super::capped_2hop_ra::{
+    advance_epoch, collect_1hop_and_non_leaf_bits, is_canonical_undirected_csr,
+};
 
-#[inline]
-fn is_canonical_undirected_csr<W>(graph: &Graph<W>) -> bool {
-    if graph.is_directed() {
-        return false;
-    }
-    let n = graph.num_nodes();
-    for u in 0..n {
-        let u_u32 = u as u32;
-        let row = graph.neighbors(u);
-        if let Some((&first, rest)) = row.split_first() {
-            if first == u_u32 {
-                return false;
-            }
-            let mut prev = first;
-            for &v in rest {
-                if v <= prev || v == u_u32 {
-                    return false;
-                }
-                prev = v;
-            }
-        }
-    }
-    true
-}
-
-#[inline]
-fn collect_1hop_and_non_leaf_bits<W>(adj1: &Graph<W>) -> (Vec<u32>, Vec<u32>, Vec<u64>) {
-    let n = adj1.num_nodes();
-    let num_edges = adj1.num_edges();
-    let mut u1: Vec<u32> = Vec::with_capacity(num_edges);
-    let mut v1: Vec<u32> = Vec::with_capacity(num_edges);
-    let mut non_leaf_bits = vec![0u64; n.div_ceil(64)];
-    let indptr = adj1.indptr();
-    let indices = adj1.indices();
-    let u1_ptr = u1.as_mut_ptr();
-    let v1_ptr = v1.as_mut_ptr();
-    let mut len1 = 0usize;
-    for (word_idx, word) in non_leaf_bits.iter_mut().enumerate() {
-        let base = word_idx << 6;
-        let end_u = (base + 64).min(n);
-        let mut mask = 0u64;
-        for u in base..end_u {
-            // SAFETY: `u < n`, `indptr.len() == n + 1`, `len1 <= num_edges`.
-            unsafe {
-                let s = *indptr.get_unchecked(u) as usize;
-                let e = *indptr.get_unchecked(u + 1) as usize;
-                let deg = e - s;
-                if deg > 1 {
-                    mask |= 1u64 << (u - base);
-                }
-                let u_u32 = u as u32;
-                let row = indices.get_unchecked(s..e);
-                let first_gt = row.partition_point(|&v| v <= u_u32);
-                for &v in row.get_unchecked(first_gt..) {
-                    *u1_ptr.add(len1) = u_u32;
-                    *v1_ptr.add(len1) = v;
-                    len1 += 1;
-                }
-            }
-        }
-        *word = mask;
-    }
-    // SAFETY: `len1` elements written within `num_edges` capacity.
-    unsafe {
-        u1.set_len(len1);
-        v1.set_len(len1);
-    }
-    (u1, v1, non_leaf_bits)
+#[inline(always)]
+fn mark_truncated(truncated_bits: &mut [u64], u: usize, n_truncated_2hop: &mut usize) {
+    truncated_bits[u >> 6] |= 1u64 << (u & 63);
+    *n_truncated_2hop += 1;
 }
 
 pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
@@ -81,22 +22,48 @@ pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_random_walk<W>(
     max_bridge_degree: Option<usize>,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, usize)> {
-    if is_canonical_undirected_csr(graph) {
-        return extract_rw_on_canonical_csr(graph, max_2hop_per_node, max_bridge_degree, seed);
-    }
-    let adj1 = canonical_unweighted_1hop(graph)?;
-    extract_rw_on_canonical_csr(&adj1, max_2hop_per_node, max_bridge_degree, seed)
+    let (pairs, _w, n_trunc) = if is_canonical_undirected_csr(graph) {
+        extract_rw_on_canonical_csr::<W, false>(graph, max_2hop_per_node, max_bridge_degree, seed)?
+    } else {
+        let adj1 = canonical_unweighted_1hop(graph)?;
+        extract_rw_on_canonical_csr::<f64, false>(
+            &adj1,
+            max_2hop_per_node,
+            max_bridge_degree,
+            seed,
+        )?
+    };
+    Ok((pairs, n_trunc))
 }
 
-fn extract_rw_on_canonical_csr<W>(
+pub(crate) fn extract_sparse_1hop_2hop_pairs_random_walk_weighted<W>(
+    graph: &Graph<W>,
+    max_2hop_per_node: usize,
+    max_bridge_degree: Option<usize>,
+    seed: u64,
+) -> CoreResult<(Sparse12HopPairs, Vec<f32>, usize)> {
+    let (pairs, w_opt, n_trunc) = if is_canonical_undirected_csr(graph) {
+        extract_rw_on_canonical_csr::<W, true>(graph, max_2hop_per_node, max_bridge_degree, seed)?
+    } else {
+        let adj1 = canonical_unweighted_1hop(graph)?;
+        extract_rw_on_canonical_csr::<f64, true>(&adj1, max_2hop_per_node, max_bridge_degree, seed)?
+    };
+    Ok((pairs, w_opt.unwrap_or_default(), n_trunc))
+}
+
+fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
     adj1: &Graph<W>,
     max_2hop_per_node: usize,
     max_bridge_degree: Option<usize>,
     seed: u64,
-) -> CoreResult<(Sparse12HopPairs, usize)> {
+) -> CoreResult<(Sparse12HopPairs, Option<Vec<f32>>, usize)> {
     let n = adj1.num_nodes();
     if n <= 1 || adj1.nnz() == 0 {
-        return Ok((Sparse12HopPairs::default(), 0));
+        return Ok((
+            Sparse12HopPairs::default(),
+            if WEIGHTED { Some(Vec::new()) } else { None },
+            0,
+        ));
     }
 
     let (u1, v1, non_leaf_bits) = collect_1hop_and_non_leaf_bits(adj1);
@@ -115,6 +82,7 @@ fn extract_rw_on_canonical_csr<W>(
         }
         return Ok((
             Sparse12HopPairs::from_validated_parts(u1, v1, Vec::new(), Vec::new()),
+            if WEIGHTED { Some(Vec::new()) } else { None },
             n_truncated_2hop,
         ));
     }
@@ -128,166 +96,274 @@ fn extract_rw_on_canonical_csr<W>(
     let cap_est = (adj1.num_edges().saturating_mul(16)).min(n.saturating_mul(max_2hop_per_node));
     let mut fwd_indptr = vec![0usize; n + 1];
     let mut fwd_v: Vec<u32> = Vec::with_capacity(cap_est);
-    let mut f_cap = fwd_v.capacity();
-    let mut f_ptr = fwd_v.as_mut_ptr();
-    let mut f_len = 0usize;
+    let mut fwd_w: Vec<f32> = if WEIGHTED {
+        Vec::with_capacity(cap_est)
+    } else {
+        Vec::new()
+    };
     let mut back_2hop: Vec<(u32, u32)> = Vec::with_capacity(cap_est / 2);
-    let mut b_cap = back_2hop.capacity();
-    let mut b_ptr = back_2hop.as_mut_ptr();
-    let mut b_len = 0usize;
+    let mut back_w: Vec<f32> = if WEIGHTED {
+        Vec::with_capacity(cap_est / 2)
+    } else {
+        Vec::new()
+    };
     let mut back_deg = vec![0u32; n];
     let mut truncated_bits = vec![0u64; n.div_ceil(64)];
     let mut n_truncated_2hop = 0usize;
 
-    assert!(
-        adj_indptr.len() > n
-            && marks.len() >= n
-            && non_leaf_bits.len() * 64 >= n
-            && truncated_bits.len() * 64 >= n
-            && back_deg.len() >= n
-            && fwd_indptr.len() > n
-    );
-    let m_ptr = marks.as_mut_ptr();
-    let idx_ptr = adj_indices.as_ptr();
-    let ind_ptr = adj_indptr.as_ptr();
-    let nlb_ptr = non_leaf_bits.as_ptr();
-    let tb_ptr = truncated_bits.as_mut_ptr();
-    let bd_ptr = back_deg.as_mut_ptr();
+    let probe_cap = max_2hop_per_node.saturating_add(1).min(n);
+    let mut exact_buf: Vec<u32> = Vec::with_capacity(probe_cap);
+    let mut pos_in_row: Vec<u32> = if WEIGHTED { vec![0u32; n] } else { Vec::new() };
+    let mut row_weights: Vec<f64> = if WEIGHTED {
+        Vec::with_capacity(probe_cap)
+    } else {
+        Vec::new()
+    };
+    let mut row_hits: Vec<u32> = if WEIGHTED {
+        Vec::with_capacity(probe_cap)
+    } else {
+        Vec::new()
+    };
 
     for u in 0..n {
-        // SAFETY: `u < n < fwd_indptr.len()`.
-        unsafe {
-            *fwd_indptr.get_unchecked_mut(u) = f_len;
-        }
-        // SAFETY: `u < n` and `adj_indptr.len() > n` verified above.
-        let (us, ue) = unsafe { (*ind_ptr.add(u) as usize, *ind_ptr.add(u + 1) as usize) };
+        fwd_indptr[u] = fwd_v.len();
+        let us = adj_indptr[u] as usize;
+        let ue = adj_indptr[u + 1] as usize;
         if us == ue {
             continue;
         }
-        let n1_u = unsafe { std::slice::from_raw_parts(idx_ptr.add(us), ue - us) };
-        epoch = epoch.wrapping_add(1);
-        if epoch == 0 {
-            marks.fill(0);
-            epoch = 1;
-        }
-        // SAFETY: `u < n` and every CSR neighbor `< n`.
-        unsafe {
-            *m_ptr.add(u) = epoch;
-        }
+        let n1_u = &adj_indices[us..ue];
+        advance_epoch::<WEIGHTED>(&mut marks, &mut epoch);
+        marks[u] = epoch;
         non_leaf.clear();
         let mut skipped_bridge = false;
         let mut pot = 0usize;
         for &w in n1_u {
             let wi = w as usize;
-            // SAFETY: Validated CSR neighbor `wi < n`.
-            unsafe {
-                *m_ptr.add(wi) = epoch;
-                // Skip dead-end leaves (deg == 1) in L1 cache without reading adj_indptr[wi].
-                if ((*nlb_ptr.add(wi >> 6) >> (wi & 63)) & 1) == 0 {
-                    continue;
-                }
-                let ws = *ind_ptr.add(wi);
-                let deg_w = (*ind_ptr.add(wi + 1) - ws) as usize;
-                if max_bridge_degree.is_some_and(|b| deg_w > b) {
-                    skipped_bridge = true;
-                    continue;
-                }
-                non_leaf.push((ws, deg_w as u32));
-                pot = pot.saturating_add(deg_w - 1);
+            marks[wi] = epoch;
+            if ((non_leaf_bits[wi >> 6] >> (wi & 63)) & 1) == 0 {
+                continue;
             }
-        }
-        if skipped_bridge || pot > max_2hop_per_node {
-            // SAFETY: `u < n <= truncated_bits.len() * 64`.
-            unsafe {
-                *tb_ptr.add(u >> 6) |= 1u64 << (u & 63);
+            let ws = adj_indptr[wi];
+            let deg_w = (adj_indptr[wi + 1] - ws) as usize;
+            if max_bridge_degree.is_some_and(|b| deg_w > b) {
+                skipped_bridge = true;
+                continue;
             }
-            n_truncated_2hop += 1;
+            non_leaf.push((ws, deg_w as u32));
+            pot = pot.saturating_add(deg_w - 1);
         }
         if non_leaf.is_empty() {
+            if skipped_bridge {
+                mark_truncated(&mut truncated_bits, u, &mut n_truncated_2hop);
+            }
             continue;
         }
 
         let u_u32 = u as u32;
         let need = pot.min(max_2hop_per_node);
-        if f_cap - f_len < need {
-            // SAFETY: `f_len <= f_cap` and `[0..f_len)` elements are initialized.
-            unsafe {
-                fwd_v.set_len(f_len);
-            }
-            fwd_v.reserve(need);
-            f_cap = fwd_v.capacity();
-            f_ptr = fwd_v.as_mut_ptr();
+        fwd_v.reserve(need);
+        back_2hop.reserve(need);
+        if WEIGHTED {
+            fwd_w.reserve(need);
+            back_w.reserve(need);
         }
-        if b_cap - b_len < need {
-            // SAFETY: `b_len <= b_cap` and `[0..b_len)` elements are initialized.
-            unsafe {
-                back_2hop.set_len(b_len);
-            }
-            back_2hop.reserve(need);
-            b_cap = back_2hop.capacity();
-            b_ptr = back_2hop.as_mut_ptr();
-        }
+
         if pot <= max_2hop_per_node {
-            for &(ws, deg_w) in &non_leaf {
-                let s = ws as usize;
-                // SAFETY: Validated CSR slice, vertex indices `< n`, and `f_len < f_cap`, `b_len < b_cap`.
-                unsafe {
-                    for &v in std::slice::from_raw_parts(idx_ptr.add(s), deg_w as usize) {
+            if skipped_bridge {
+                mark_truncated(&mut truncated_bits, u, &mut n_truncated_2hop);
+            }
+            if !WEIGHTED {
+                for &(ws, deg_w) in &non_leaf {
+                    let s = ws as usize;
+                    for &v in &adj_indices[s..s + deg_w as usize] {
                         let vi = v as usize;
-                        let slot = m_ptr.add(vi);
-                        if *slot != epoch {
-                            *slot = epoch;
+                        if marks[vi] != epoch {
+                            marks[vi] = epoch;
                             if u_u32 < v {
-                                *f_ptr.add(f_len) = v;
-                                f_len += 1;
-                            } else if ((*tb_ptr.add(vi >> 6) >> (vi & 63)) & 1) != 0 {
-                                *b_ptr.add(b_len) = (v, u_u32);
-                                b_len += 1;
-                                *bd_ptr.add(vi) += 1;
+                                fwd_v.push(v);
+                            } else if ((truncated_bits[vi >> 6] >> (vi & 63)) & 1) != 0 {
+                                back_2hop.push((v, u_u32));
+                                back_deg[vi] += 1;
                             }
                         }
                     }
                 }
+            } else {
+                let seen_mark = epoch + 1;
+                exact_buf.clear();
+                row_weights.clear();
+                for &(ws, deg_w) in &non_leaf {
+                    let s = ws as usize;
+                    let inv_w = 1.0_f64 / ((deg_w - 1) as f64);
+                    for &v in &adj_indices[s..s + deg_w as usize] {
+                        let vi = v as usize;
+                        let m = marks[vi];
+                        if m == epoch {
+                            continue;
+                        }
+                        if m == seen_mark {
+                            row_weights[pos_in_row[vi] as usize] += inv_w;
+                        } else {
+                            marks[vi] = seen_mark;
+                            pos_in_row[vi] = exact_buf.len() as u32;
+                            exact_buf.push(v);
+                            row_weights.push(inv_w);
+                        }
+                    }
+                }
+                for (&v, &w) in exact_buf.iter().zip(row_weights.iter()) {
+                    let w32 = clamp_pos_f32(w);
+                    if u_u32 < v {
+                        fwd_v.push(v);
+                        fwd_w.push(w32);
+                    } else if ((truncated_bits[v as usize >> 6] >> (v as usize & 63)) & 1) != 0 {
+                        back_2hop.push((v, u_u32));
+                        back_w.push(w32);
+                        back_deg[v as usize] += 1;
+                    }
+                }
             }
-        } else {
-            let max_draws = max_2hop_per_node.saturating_mul(4);
+            continue;
+        }
+
+        // Exact-first probing when pot > max_2hop_per_node: run RW only if |H2(u)| > max_2hop_per_node.
+        exact_buf.clear();
+        if WEIGHTED {
+            row_weights.clear();
+        }
+        let seen_mark = if WEIGHTED { epoch + 1 } else { epoch };
+        let mut exceeded = false;
+        'probe: for &(ws, deg_w) in &non_leaf {
+            let s = ws as usize;
+            let inv_w = if WEIGHTED {
+                1.0_f64 / ((deg_w - 1) as f64)
+            } else {
+                0.0
+            };
+            for &v in &adj_indices[s..s + deg_w as usize] {
+                let vi = v as usize;
+                let m = marks[vi];
+                if m == epoch {
+                    continue;
+                }
+                if WEIGHTED && m == seen_mark {
+                    row_weights[pos_in_row[vi] as usize] += inv_w;
+                } else {
+                    if exact_buf.len() >= max_2hop_per_node {
+                        exceeded = true;
+                        break 'probe;
+                    }
+                    marks[vi] = seen_mark;
+                    if WEIGHTED {
+                        pos_in_row[vi] = exact_buf.len() as u32;
+                        row_weights.push(inv_w);
+                    }
+                    exact_buf.push(v);
+                }
+            }
+        }
+
+        if !exceeded {
+            if skipped_bridge {
+                mark_truncated(&mut truncated_bits, u, &mut n_truncated_2hop);
+            }
+            for (idx, &v) in exact_buf.iter().enumerate() {
+                if u_u32 < v {
+                    fwd_v.push(v);
+                    if WEIGHTED {
+                        fwd_w.push(clamp_pos_f32(row_weights[idx]));
+                    }
+                } else if ((truncated_bits[v as usize >> 6] >> (v as usize & 63)) & 1) != 0 {
+                    back_2hop.push((v, u_u32));
+                    if WEIGHTED {
+                        back_w.push(clamp_pos_f32(row_weights[idx]));
+                    }
+                    back_deg[v as usize] += 1;
+                }
+            }
+            continue;
+        }
+
+        mark_truncated(&mut truncated_bits, u, &mut n_truncated_2hop);
+        advance_epoch::<WEIGHTED>(&mut marks, &mut epoch);
+        marks[u] = epoch;
+        for &w in n1_u {
+            marks[w as usize] = epoch;
+        }
+
+        let max_draws = max_2hop_per_node.saturating_mul(4);
+        if !WEIGHTED {
             let mut collected = 0usize;
             for _ in 0..max_draws {
                 let (ws, deg_w) = non_leaf[rng.gen_range_usize(non_leaf.len())];
                 let n1_w = &adj_indices[ws as usize..ws as usize + deg_w as usize];
                 let v = sample_non_u_neighbor(n1_w, u_u32, &mut rng);
                 let vi = v as usize;
-                // SAFETY: `vi < n` and `collected < max_2hop_per_node == need <= f_cap - f_len`.
-                unsafe {
-                    let slot = m_ptr.add(vi);
-                    if *slot != epoch {
-                        *slot = epoch;
-                        if u_u32 < v {
-                            *f_ptr.add(f_len) = v;
-                            f_len += 1;
-                        } else if ((*tb_ptr.add(vi >> 6) >> (vi & 63)) & 1) != 0 {
-                            *b_ptr.add(b_len) = (v, u_u32);
-                            b_len += 1;
-                            *bd_ptr.add(vi) += 1;
-                        }
-                        collected += 1;
-                        if collected >= max_2hop_per_node {
-                            break;
-                        }
+                if marks[vi] != epoch {
+                    marks[vi] = epoch;
+                    if u_u32 < v {
+                        fwd_v.push(v);
+                    } else if ((truncated_bits[vi >> 6] >> (vi & 63)) & 1) != 0 {
+                        back_2hop.push((v, u_u32));
+                        back_deg[vi] += 1;
                     }
+                    collected += 1;
+                    if collected >= max_2hop_per_node {
+                        break;
+                    }
+                }
+            }
+        } else {
+            let seen_rw = epoch + 1;
+            exact_buf.clear();
+            row_hits.clear();
+            let mut collected = 0usize;
+            for _ in 0..max_draws {
+                let (ws, deg_w) = non_leaf[rng.gen_range_usize(non_leaf.len())];
+                let n1_w = &adj_indices[ws as usize..ws as usize + deg_w as usize];
+                let v = sample_non_u_neighbor(n1_w, u_u32, &mut rng);
+                let vi = v as usize;
+                let m = marks[vi];
+                if m == epoch {
+                    continue;
+                }
+                if m == seen_rw {
+                    row_hits[pos_in_row[vi] as usize] += 1;
+                } else if collected < max_2hop_per_node {
+                    marks[vi] = seen_rw;
+                    pos_in_row[vi] = exact_buf.len() as u32;
+                    exact_buf.push(v);
+                    row_hits.push(1);
+                    collected += 1;
+                }
+            }
+            let scale = (non_leaf.len() as f64) / (max_draws as f64);
+            for (&v, &hits) in exact_buf.iter().zip(row_hits.iter()) {
+                let w32 = clamp_pos_f32((hits as f64) * scale);
+                if u_u32 < v {
+                    fwd_v.push(v);
+                    fwd_w.push(w32);
+                } else if ((truncated_bits[v as usize >> 6] >> (v as usize & 63)) & 1) != 0 {
+                    back_2hop.push((v, u_u32));
+                    back_w.push(w32);
+                    back_deg[v as usize] += 1;
                 }
             }
         }
     }
-    fwd_indptr[n] = f_len;
-    // SAFETY: `f_len <= fwd_v.capacity()` and `b_len <= back_2hop.capacity()`.
-    unsafe {
-        fwd_v.set_len(f_len);
-        back_2hop.set_len(b_len);
-    }
+    fwd_indptr[n] = fwd_v.len();
 
-    Ok((
-        finish_fwd_back_2hop_pairs(n, u1, v1, fwd_indptr, fwd_v, back_2hop, back_deg),
-        n_truncated_2hop,
-    ))
+    if !WEIGHTED {
+        Ok((
+            finish_fwd_back_2hop_pairs(n, u1, v1, fwd_indptr, fwd_v, back_2hop, back_deg),
+            None,
+            n_truncated_2hop,
+        ))
+    } else {
+        let (pairs, w2h) = finish_fwd_back_2hop_pairs_weighted(
+            n, u1, v1, fwd_indptr, fwd_v, fwd_w, back_2hop, back_w, back_deg,
+        );
+        Ok((pairs, Some(w2h), n_truncated_2hop))
+    }
 }

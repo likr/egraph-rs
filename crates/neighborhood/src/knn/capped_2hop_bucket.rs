@@ -293,3 +293,191 @@ pub(super) fn finish_fwd_back_2hop_pairs(
     }
     Sparse12HopPairs::from_validated_parts(u1, v1, u2, v2)
 }
+
+#[inline(always)]
+pub(super) fn clamp_pos_f32(w: f64) -> f32 {
+    if w.is_nan() {
+        f32::MIN_POSITIVE
+    } else if w >= f32::MAX as f64 {
+        f32::MAX
+    } else {
+        (w as f32).max(f32::MIN_POSITIVE)
+    }
+}
+
+#[inline]
+pub(super) fn sort_lockstep_vw(vs: &mut [u32], ws: &mut [f32], scratch: &mut Vec<(u32, f32)>) {
+    let len = vs.len();
+    debug_assert_eq!(len, ws.len());
+    if len <= 1 {
+        return;
+    }
+    if len <= 20 {
+        for i in 1..len {
+            let kv = vs[i];
+            let kw = ws[i];
+            let mut j = i;
+            while j > 0 && vs[j - 1] > kv {
+                vs[j] = vs[j - 1];
+                ws[j] = ws[j - 1];
+                j -= 1;
+            }
+            vs[j] = kv;
+            ws[j] = kw;
+        }
+        return;
+    }
+    scratch.clear();
+    scratch.extend(vs.iter().copied().zip(ws.iter().copied()));
+    scratch.sort_unstable_by_key(|&(v, _)| v);
+    for (idx, &(v, w)) in scratch.iter().enumerate() {
+        vs[idx] = v;
+        ws[idx] = w;
+    }
+}
+
+/// Finishes pre-grouped duplicate-free forward `(v, w)` neighbors (`u < v`) merged with backward
+/// `((u, v), w)` edges emitted by later rows, averaging weights (`0.5 * (w_fwd + w_back)`) when
+/// both directions are observed and clamping to positive finite `f32`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn finish_fwd_back_2hop_pairs_weighted(
+    n: usize,
+    u1: Vec<u32>,
+    v1: Vec<u32>,
+    fwd_indptr: Vec<usize>,
+    fwd_v: Vec<u32>,
+    fwd_w: Vec<f32>,
+    back_2hop: Vec<(u32, u32)>,
+    back_w: Vec<f32>,
+    back_deg: Vec<u32>,
+) -> (Sparse12HopPairs, Vec<f32>) {
+    let fwd_len = fwd_v.len();
+    let back_len = back_2hop.len();
+    debug_assert_eq!(fwd_len, fwd_w.len());
+    debug_assert_eq!(back_len, back_w.len());
+    if fwd_len == 0 && back_len == 0 {
+        return (
+            Sparse12HopPairs::from_validated_parts(u1, v1, Vec::new(), Vec::new()),
+            Vec::new(),
+        );
+    }
+    let total_cap = fwd_len.saturating_add(back_len);
+    if u32::try_from(back_len).is_err() {
+        let mut raw: Vec<(u32, u32, f32)> = Vec::with_capacity(total_cap);
+        for u in 0..n {
+            let u_u32 = u as u32;
+            let s = fwd_indptr[u];
+            let e = fwd_indptr[u + 1];
+            for (&v, &w) in fwd_v[s..e].iter().zip(fwd_w[s..e].iter()) {
+                raw.push((u_u32, v, w));
+            }
+        }
+        for (&(u, v), &w) in back_2hop.iter().zip(back_w.iter()) {
+            raw.push((u, v, w));
+        }
+        raw.sort_unstable_by_key(|&(u, v, _)| (u, v));
+        let mut u2 = Vec::with_capacity(raw.len());
+        let mut v2 = Vec::with_capacity(raw.len());
+        let mut w2 = Vec::with_capacity(raw.len());
+        let mut i = 0usize;
+        while i < raw.len() {
+            let (u, v, first_w) = raw[i];
+            if i + 1 < raw.len() && raw[i + 1].0 == u && raw[i + 1].1 == v {
+                let avg = clamp_pos_f32(0.5 * ((first_w as f64) + (raw[i + 1].2 as f64)));
+                u2.push(u);
+                v2.push(v);
+                w2.push(avg);
+                i += 2;
+            } else {
+                u2.push(u);
+                v2.push(v);
+                w2.push(clamp_pos_f32(first_w as f64));
+                i += 1;
+            }
+        }
+        return (Sparse12HopPairs::from_validated_parts(u1, v1, u2, v2), w2);
+    }
+
+    let mut back_indptr = vec![0u32; n + 1];
+    let mut running = 0u32;
+    for (dst, &cnt) in back_indptr[1..].iter_mut().zip(back_deg.iter()) {
+        running += cnt;
+        *dst = running;
+    }
+    debug_assert_eq!(running as usize, back_len);
+    drop(back_deg);
+
+    let mut back_cursor = back_indptr[..n].to_vec();
+    let mut back_cols = vec![0u32; back_len];
+    let mut back_vals = vec![0.0_f32; back_len];
+    for (&(u, v), &w) in back_2hop.iter().zip(back_w.iter()) {
+        let ui = u as usize;
+        let pos = back_cursor[ui] as usize;
+        back_cols[pos] = v;
+        back_vals[pos] = w;
+        back_cursor[ui] = (pos + 1) as u32;
+    }
+    drop(back_2hop);
+    drop(back_w);
+    drop(back_cursor);
+
+    let mut u2 = vec![0u32; total_cap];
+    let mut v2 = vec![0u32; total_cap];
+    let mut w2 = vec![0.0_f32; total_cap];
+    let mut scratch: Vec<(u32, f32)> = Vec::new();
+    let mut write = 0usize;
+
+    for u in 0..n {
+        let fs = fwd_indptr[u];
+        let fe = fwd_indptr[u + 1];
+        let flen = fe - fs;
+        let bs = back_indptr[u] as usize;
+        let be = back_indptr[u + 1] as usize;
+        let blen = be - bs;
+        let row_len = flen + blen;
+        if row_len == 0 {
+            continue;
+        }
+        let u_u32 = u as u32;
+        if flen > 0 {
+            v2[write..write + flen].copy_from_slice(&fwd_v[fs..fe]);
+            w2[write..write + flen].copy_from_slice(&fwd_w[fs..fe]);
+        }
+        if blen > 0 {
+            v2[write + flen..write + row_len].copy_from_slice(&back_cols[bs..be]);
+            w2[write + flen..write + row_len].copy_from_slice(&back_vals[bs..be]);
+        }
+        sort_lockstep_vw(
+            &mut v2[write..write + row_len],
+            &mut w2[write..write + row_len],
+            &mut scratch,
+        );
+        let cnt = if blen == 0 {
+            row_len
+        } else {
+            let dst_v = &mut v2[write..write + row_len];
+            let dst_w = &mut w2[write..write + row_len];
+            let mut prev = dst_v[0];
+            let mut out = 1usize;
+            for idx in 1..row_len {
+                let v = dst_v[idx];
+                if v != prev {
+                    dst_v[out] = v;
+                    dst_w[out] = dst_w[idx];
+                    out += 1;
+                    prev = v;
+                } else {
+                    dst_w[out - 1] =
+                        clamp_pos_f32(0.5 * ((dst_w[out - 1] as f64) + (dst_w[idx] as f64)));
+                }
+            }
+            out
+        };
+        u2[write..write + cnt].fill(u_u32);
+        write += cnt;
+    }
+    u2.truncate(write);
+    v2.truncate(write);
+    w2.truncate(write);
+    (Sparse12HopPairs::from_validated_parts(u1, v1, u2, v2), w2)
+}

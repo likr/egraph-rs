@@ -1,12 +1,8 @@
-//! Hop-budget normalization modes ([`Hop2Budget`]) and per-hop row-scale helpers for
-//! row-normalized 1+2-hop joint probabilities.
+//! Hop-budget normalization modes ([`Hop2Budget`]), 2-hop pair weighting modes
+//! ([`TwoHopWeightingMode`]), and per-hop row-scale helpers for row-normalized 1+2-hop joint
+//! probabilities.
 
-use egraph_core::{CoreError, CoreResult, Graph};
-
-use crate::knn::{
-    Sparse12HopPairs, TwoHopSamplingMode, canonical_unweighted_1hop, extract_1hop_2hop_csr,
-    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
-};
+use egraph_core::{CoreError, CoreResult};
 
 /// Controls how each vertex's 1-hop vs. 2-hop conditional probability mass is constrained or
 /// partitioned in [`RowNormalized12HopAffinities`](super::RowNormalized12HopAffinities) and
@@ -81,6 +77,19 @@ impl Hop2Budget {
     }
 }
 
+/// Weighting rule applied to extracted 2-hop pairs prior to row normalization.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TwoHopWeightingMode {
+    /// Unweighted uniform 2-hop pairs (`weights_2hop: None`, zero extra allocation; default).
+    #[default]
+    Uniform,
+    /// Resource-Allocation multiplicity (`sum 1 / (deg(w) - 1)`) on exact rows and empirical
+    /// random-walk hit multiplicity (`hits[v] * L_u / draws`) on sampled rows, symmetrized into
+    /// canonical undirected half-storage (`weights_2hop: Some(...)`).
+    EmpiricalRandomWalk,
+}
+
 /// Computes unnormalized 1-hop row sums $S_1(u) = \sum_{v \in N_1(u)} s_u s_v$.
 pub(super) fn compute_1hop_row_sums(
     num_nodes: usize,
@@ -146,6 +155,35 @@ pub(super) fn accumulate_2hop_unweighted_sums(
             let w_uv = deg_scale[ui] * deg_scale[vi];
             s2[ui] += w_uv;
             s2[vi] += w_uv;
+        }
+    }
+}
+
+/// Accumulates weighted 2-hop incident weight sums $\sum_{v \in N_2(u)} s_u s_v w_{uv}^{(2)}$ into `s2`.
+pub(super) fn accumulate_2hop_weighted_sums(
+    u2: &[u32],
+    v2: &[u32],
+    weights_2hop: &[f32],
+    deg_scale: &[f64],
+    s2: &mut [f64],
+) {
+    assert!(u2.len() == v2.len() && u2.len() == weights_2hop.len());
+    if u2.is_empty() {
+        return;
+    }
+    if deg_scale.is_empty() {
+        for ((&u, &v), &w2h) in u2.iter().zip(v2.iter()).zip(weights_2hop.iter()) {
+            let w = w2h as f64;
+            s2[u as usize] += w;
+            s2[v as usize] += w;
+        }
+    } else {
+        for ((&u, &v), &w2h) in u2.iter().zip(v2.iter()).zip(weights_2hop.iter()) {
+            let ui = u as usize;
+            let vi = v as usize;
+            let w = (w2h as f64) * deg_scale[ui] * deg_scale[vi];
+            s2[ui] += w;
+            s2[vi] += w;
         }
     }
 }
@@ -270,58 +308,6 @@ pub(super) fn validate_factorized_params(
     Ok(())
 }
 
-fn collect_upper_pairs(adj: &Graph<f64>) -> (Vec<u32>, Vec<u32>) {
-    let n = adj.num_nodes();
-    let mut u_out = Vec::with_capacity(adj.num_edges());
-    let mut v_out = Vec::with_capacity(adj.num_edges());
-    for u in 0..n {
-        let u_u32 = u as u32;
-        for &v in adj.neighbors(u) {
-            if u_u32 < v {
-                u_out.push(u_u32);
-                v_out.push(v);
-            }
-        }
-    }
-    (u_out, v_out)
-}
-
-pub(super) fn extract_factorized_pairs<W>(
-    graph: &Graph<W>,
-    w2: f64,
-    max_2hop_per_node: Option<usize>,
-    sampling_mode: TwoHopSamplingMode,
-    max_bridge_degree: Option<usize>,
-    seed: u64,
-) -> CoreResult<Sparse12HopPairs> {
-    if w2 == 0.0 || max_2hop_per_node == Some(0) {
-        let adj1 = canonical_unweighted_1hop(graph)?;
-        let (u1, v1) = collect_upper_pairs(&adj1);
-        return Sparse12HopPairs::from_pairs(u1, v1, Vec::new(), Vec::new());
-    }
-    match max_2hop_per_node {
-        None => {
-            let (adj1, adj2) = extract_1hop_2hop_csr(graph)?;
-            let (u1, v1) = collect_upper_pairs(&adj1);
-            let (u2, v2) = collect_upper_pairs(&adj2);
-            Sparse12HopPairs::from_pairs(u1, v1, u2, v2)
-        }
-        Some(cap) => {
-            if sampling_mode == TwoHopSamplingMode::default() && max_bridge_degree.is_none() {
-                extract_sparse_1hop_2hop_pairs(graph, cap, seed)
-            } else {
-                extract_sparse_1hop_2hop_pairs_with_mode(
-                    graph,
-                    cap,
-                    sampling_mode,
-                    max_bridge_degree,
-                    seed,
-                )
-            }
-        }
-    }
-}
-
 pub(super) struct FactorizedScales {
     pub(super) s1: Vec<f64>,
     pub(super) s2_fine: Vec<f64>,
@@ -339,6 +325,7 @@ pub(super) fn build_factorized_scales(
     v1: &[u32],
     u2: &[u32],
     v2: &[u32],
+    weights_2hop: Option<&[f32]>,
     deg_scale: &[f64],
     coarse_2hop_len: Option<usize>,
     w2: f64,
@@ -347,13 +334,37 @@ pub(super) fn build_factorized_scales(
     let s1 = compute_1hop_row_sums(num_nodes, u1, v1, deg_scale);
     let (s2_coarse, s2_fine) = if let Some(split) = coarse_2hop_len {
         let mut sc = vec![0.0_f64; num_nodes];
-        accumulate_2hop_unweighted_sums(&u2[..split], &v2[..split], deg_scale, &mut sc);
+        if let Some(w2h) = weights_2hop {
+            accumulate_2hop_weighted_sums(
+                &u2[..split],
+                &v2[..split],
+                &w2h[..split],
+                deg_scale,
+                &mut sc,
+            );
+        } else {
+            accumulate_2hop_unweighted_sums(&u2[..split], &v2[..split], deg_scale, &mut sc);
+        }
         let mut sf = sc.clone();
-        accumulate_2hop_unweighted_sums(&u2[split..], &v2[split..], deg_scale, &mut sf);
+        if let Some(w2h) = weights_2hop {
+            accumulate_2hop_weighted_sums(
+                &u2[split..],
+                &v2[split..],
+                &w2h[split..],
+                deg_scale,
+                &mut sf,
+            );
+        } else {
+            accumulate_2hop_unweighted_sums(&u2[split..], &v2[split..], deg_scale, &mut sf);
+        }
         (sc, sf)
     } else {
         let mut sf = vec![0.0_f64; num_nodes];
-        accumulate_2hop_unweighted_sums(u2, v2, deg_scale, &mut sf);
+        if let Some(w2h) = weights_2hop {
+            accumulate_2hop_weighted_sums(u2, v2, w2h, deg_scale, &mut sf);
+        } else {
+            accumulate_2hop_unweighted_sums(u2, v2, deg_scale, &mut sf);
+        }
         (Vec::new(), sf)
     };
 

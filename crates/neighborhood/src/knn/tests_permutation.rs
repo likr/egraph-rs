@@ -424,13 +424,25 @@ fn test_random_walk_2hop_large_graph_matches_reference_rng_bit_for_bit() {
                 pot = pot.saturating_add(dw - 1);
             }
         }
-        if pot > max_2hop {
-            expected_trunc += 1;
-        }
         if non_leaf.is_empty() {
             continue;
         }
         let u_u32 = u as u32;
+        let mut exact_buf = Vec::new();
+        let mut exceeded = false;
+        if pot > max_2hop {
+            'probe: for &w in &non_leaf {
+                for &v in adj1.neighbors(w as usize) {
+                    if stamp.visit(v as usize) {
+                        if exact_buf.len() >= max_2hop {
+                            exceeded = true;
+                            break 'probe;
+                        }
+                        exact_buf.push(v);
+                    }
+                }
+            }
+        }
         if pot <= max_2hop {
             for &w in &non_leaf {
                 for &v in adj1.neighbors(w as usize) {
@@ -439,7 +451,17 @@ fn test_random_walk_2hop_large_graph_matches_reference_rng_bit_for_bit() {
                     }
                 }
             }
+        } else if !exceeded {
+            for &v in &exact_buf {
+                expected_2hop.insert(if u_u32 < v { (u_u32, v) } else { (v, u_u32) });
+            }
         } else {
+            expected_trunc += 1;
+            stamp.clear();
+            stamp.mark(u);
+            for &w in n1_u {
+                stamp.mark(w as usize);
+            }
             let mut collected = 0usize;
             for _ in 0..(max_2hop * 4) {
                 let w = non_leaf[rng.gen_range_usize(non_leaf.len())];
