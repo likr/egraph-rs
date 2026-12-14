@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use egraph_core::{CoreError, CoreResult, Graph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
 use egraph_linalg::smallest_sym_laplacian_eigenpairs;
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
@@ -206,12 +206,12 @@ impl SpectralClustering {
     }
 
     /// Runs Ng-Jordan-Weiss spectral clustering and returns [`SpectralClusteringResult`].
-    pub fn run<W: Scalar>(&self, graph: &Graph<W>) -> CoreResult<SpectralClusteringResult> {
+    pub fn run<W: EdgeWeight>(&self, graph: &Graph<W>) -> CoreResult<SpectralClusteringResult> {
         spectral_clustering(graph, &self.config)
     }
 }
 
-impl<W: Scalar> CommunityDetector<W> for SpectralClustering {
+impl<W: EdgeWeight> CommunityDetector<W> for SpectralClustering {
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         self.run(graph).map(Into::into)
     }
@@ -270,7 +270,7 @@ fn orthogonalize_against_basis(
 /// eigensolver dropped a non-$D^{1/2}\mathbf{1}$ nullspace vector, we scan connected
 /// component indicators $D^{1/2}\mathbf{1}_{C}$ to find an orthogonal complement so no
 /// component collapses to the origin.
-fn find_missing_nullspace_mode<W: Scalar>(
+fn find_missing_nullspace_mode<W: EdgeWeight>(
     graph: &Graph<W>,
     inv_sqrt_deg: &[f64],
     vectors: &[f64],
@@ -366,7 +366,7 @@ fn find_missing_nullspace_mode<W: Scalar>(
 /// mode when present, L2-normalizes each vertex row, clusters the normalized embedding with
 /// [`kmeans_plus_plus`], and returns a [`SpectralClusteringResult`] with canonical `0..c`
 /// cluster labels.
-pub fn spectral_clustering<W: Scalar>(
+pub fn spectral_clustering<W: EdgeWeight>(
     graph: &Graph<W>,
     config: &SpectralClusteringConfig,
 ) -> CoreResult<SpectralClusteringResult> {

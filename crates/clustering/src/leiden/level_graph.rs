@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, Graph, Scalar};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
 use super::config::LeidenObjective;
 
@@ -16,7 +16,7 @@ pub(super) struct LeidenLevelGraph {
 }
 
 impl LeidenLevelGraph {
-    pub(super) fn from_csr<W: Scalar>(
+    pub(super) fn from_csr<W: EdgeWeight>(
         graph: &Graph<W>,
         objective: LeidenObjective,
     ) -> CoreResult<Self> {
@@ -31,7 +31,10 @@ impl LeidenLevelGraph {
                 let end = graph.indptr()[u + 1] as usize;
                 let mut sum = 0.0_f64;
                 for &w in &ws[start..end] {
-                    let wf = w.to_f64();
+                    if !w.weight_is_finite() {
+                        return Err(CoreError::non_finite("leiden::graph::weights"));
+                    }
+                    let wf = w.weight_to_f64();
                     if !wf.is_finite() {
                         return Err(CoreError::non_finite("leiden::graph::weights"));
                     }

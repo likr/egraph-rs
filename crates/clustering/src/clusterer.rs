@@ -1,7 +1,7 @@
 //! Unified clustering result and trait abstractions for graph community detection and
 //! feature-space clustering.
 
-use egraph_core::{CoreResult, Graph, Scalar};
+use egraph_core::{CoreResult, EdgeWeight, Graph};
 
 /// Unified result returned by [`CommunityDetector`] and [`Clusterer`].
 #[non_exhaustive]
@@ -80,26 +80,26 @@ impl ClusterResult {
 /// Implemented by [`Louvain`](crate::Louvain), [`Leiden`](crate::Leiden),
 /// [`SpectralClustering`](crate::SpectralClustering), and
 /// [`LabelPropagation`](crate::LabelPropagation).
-pub trait CommunityDetector<W: Scalar = f64> {
+pub trait CommunityDetector<W: EdgeWeight = f64> {
     /// Detects communities on an undirected [`Graph`] and returns a unified [`ClusterResult`].
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult>;
 }
 
-impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &T {
+impl<W: EdgeWeight, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &T {
     #[inline]
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)
     }
 }
 
-impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &mut T {
+impl<W: EdgeWeight, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for &mut T {
     #[inline]
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)
     }
 }
 
-impl<W: Scalar, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for Box<T> {
+impl<W: EdgeWeight, T: CommunityDetector<W> + ?Sized> CommunityDetector<W> for Box<T> {
     #[inline]
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         (**self).detect(graph)

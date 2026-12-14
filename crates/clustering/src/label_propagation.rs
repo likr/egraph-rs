@@ -1,6 +1,6 @@
 //! Pure-Rust asynchronous Label Propagation using `DeterministicRng` and `VisitStamp`.
 
-use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph, Scalar, VisitStamp};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, VisitStamp};
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
 
@@ -113,12 +113,12 @@ impl LabelPropagation {
     }
 
     /// Runs asynchronous Label Propagation and returns the specialized [`LabelPropagationResult`].
-    pub fn run<W: Scalar>(&self, graph: &Graph<W>) -> CoreResult<LabelPropagationResult> {
+    pub fn run<W: EdgeWeight>(&self, graph: &Graph<W>) -> CoreResult<LabelPropagationResult> {
         label_propagation(graph, &self.config)
     }
 }
 
-impl<W: Scalar> CommunityDetector<W> for LabelPropagation {
+impl<W: EdgeWeight> CommunityDetector<W> for LabelPropagation {
     fn detect(&self, graph: &Graph<W>) -> CoreResult<ClusterResult> {
         self.run(graph).map(Into::into)
     }
@@ -145,7 +145,7 @@ fn canonicalize_labels(labels: &mut [u32], n: usize) -> usize {
 /// Each sweep shuffles vertices via Fisher-Yates (`DeterministicRng::shuffle`) and counts
 /// neighbor label votes in a flat `VisitStamp`-guarded accumulator without hash maps.
 /// Convergence stops early once every vertex already holds a maximum-vote neighbor label.
-pub fn label_propagation<W: Scalar>(
+pub fn label_propagation<W: EdgeWeight>(
     graph: &Graph<W>,
     config: &LabelPropagationConfig,
 ) -> CoreResult<LabelPropagationResult> {
@@ -158,7 +158,10 @@ pub fn label_propagation<W: Scalar>(
 
     if let Some(ws) = graph.weights() {
         for &w in ws {
-            let wf = w.to_f64();
+            if !w.weight_is_finite() {
+                return Err(CoreError::non_finite("label_propagation::graph::weights"));
+            }
+            let wf = w.weight_to_f64();
             if !wf.is_finite() {
                 return Err(CoreError::non_finite("label_propagation::graph::weights"));
             }
@@ -218,7 +221,7 @@ pub fn label_propagation<W: Scalar>(
 
             for pos in start..end {
                 let w = match weights_opt {
-                    Some(ws) => ws[pos].to_f64(),
+                    Some(ws) => ws[pos].weight_to_f64(),
                     None => 1.0,
                 };
                 if w <= 0.0 {

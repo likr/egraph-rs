@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use egraph_core::{Graph, Scalar};
+use egraph_core::{EdgeWeight, Graph};
 pub(super) use egraph_dataset::{dataset_1138_bus, dataset_karate, dataset_lesmis};
 
 use super::super::*;
@@ -33,7 +33,7 @@ pub(super) fn make_ring_of_cliques(num_cliques: usize, clique_size: usize) -> Gr
     Graph::from_edges(num_cliques * clique_size, &edges, None, false, false).unwrap()
 }
 
-pub(super) fn oracle_quality_and_modularity<W: Scalar>(
+pub(super) fn oracle_quality_and_modularity<W: EdgeWeight>(
     graph: &Graph<W>,
     labels: &[u32],
     num_communities: usize,
@@ -53,7 +53,7 @@ pub(super) fn oracle_quality_and_modularity<W: Scalar>(
         let row_end = graph.indptr()[u + 1] as usize;
         for pos in row_start..row_end {
             let v = graph.indices()[pos] as usize;
-            let w = graph.weights().map_or(1.0, |ws| ws[pos].to_f64());
+            let w = graph.weights().map_or(1.0, |ws| ws[pos].weight_to_f64());
             k_c[cu] += w;
             two_m += w;
             if labels[v] as usize == cu {
@@ -97,7 +97,7 @@ pub(super) fn oracle_quality_and_modularity<W: Scalar>(
     (quality, modularity)
 }
 
-pub(super) fn assert_canonical_and_connected<W: Scalar>(graph: &Graph<W>, res: &LeidenResult) {
+pub(super) fn assert_canonical_and_connected<W: EdgeWeight>(graph: &Graph<W>, res: &LeidenResult) {
     let n = graph.num_nodes();
     assert_eq!(res.labels.len(), n);
     if n == 0 {
@@ -141,7 +141,7 @@ pub(super) fn assert_canonical_and_connected<W: Scalar>(graph: &Graph<W>, res: &
             let row_end = graph.indptr()[u + 1] as usize;
             for pos in row_start..row_end {
                 if let Some(ws) = graph.weights()
-                    && ws[pos].to_f64() <= 0.0
+                    && ws[pos].weight_to_f64() <= 0.0
                 {
                     continue;
                 }
