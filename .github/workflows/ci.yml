@@ -226,6 +226,7 @@ jobs:
               crates/python/tests/test_screened_poisson.py
               crates/python/tests/test_spatial_trees_dijkstra_and_datasets.py
               crates/python/tests/test_spectral_and_chebyshev_linalg.py
+              crates/python/tests/test_spectral_coords.py
               crates/python/tests/test_tsnet_and_sgd_solvers.py
             )
             mypy --strict crates/python/python/egraph "${TYPED_PY_TESTS[@]}"
