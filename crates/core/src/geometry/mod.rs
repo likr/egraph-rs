@@ -2,11 +2,14 @@
 //! `EuclideanLayout`) and repulsion backend abstraction (`RepulsionBackend`).
 
 mod euclidean_impls;
+mod force_buffer;
 mod layout2d_impl;
 mod layout_nd_impl;
 
 #[cfg(test)]
 mod tests;
+
+pub use force_buffer::{ForceBufferMut, ForceBufferRef};
 
 use crate::error::{CoreError, CoreResult};
 use crate::scalar::Scalar;

@@ -22,7 +22,8 @@ pub use csr::{Graph, GraphBuilder};
 pub use error::{CoreError, CoreResult};
 pub use extents::{NodeExtents2d, NodeShape2d};
 pub use geometry::{
-    EuclideanLayout, LayoutStorage, MetricSpace, RepulsionBackend, RiemannianLayout,
+    EuclideanLayout, ForceBufferMut, ForceBufferRef, LayoutStorage, MetricSpace, RepulsionBackend,
+    RiemannianLayout,
 };
 #[doc(hidden)]
 pub use geometry::{EuclideanStorageMut, EuclideanStorageRef};
