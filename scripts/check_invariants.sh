@@ -206,6 +206,15 @@ if [[ -d "$REPO_ROOT/crates" ]]; then
   else
     pass "Zero thread_rng/from_entropy calls in crates/*/src/"
   fi
+
+  SIMD_HITS="$(grep -rnE 'std::arch|#\[cfg\(target_arch|cfg!\(target_arch|#\[cfg\(target_feature|cfg!\(target_feature|#\[target_feature' "$REPO_ROOT/crates" --include="*.rs" \
+    --exclude-dir=target --exclude-dir=.worktrees || true)"
+  if [[ -n "$SIMD_HITS" ]]; then
+    fail_hard "Forbidden std::arch / target_arch / target_feature references found in crates/:"
+    printf '%s\n' "$SIMD_HITS" | head -n 20 | sed 's/^/       /'
+  else
+    pass "Zero std::arch / target_arch / target_feature references in crates/"
+  fi
 fi
 
 # 3. wasm32-unknown-unknown cross-compilation check
