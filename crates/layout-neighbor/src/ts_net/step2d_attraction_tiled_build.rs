@@ -1,7 +1,7 @@
 pub(super) const TILE_B: usize = 8192;
 const _: () = assert!(TILE_B <= 65536);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct VTile {
     pub(super) single_u: Vec<u32>,
     pub(super) single_v: Vec<u16>,
@@ -275,13 +275,166 @@ fn build_vtiles_from_csr(
     tiles
 }
 
+fn build_vtiles_unbatched(n: usize, u_slice: &[u32], v_slice: &[u32], perm: &[u32]) -> Vec<VTile> {
+    let (indptr, p_nbrs, tile_counts) =
+        permute_half_csr_with_tile_counts(n, u_slice, v_slice, perm);
+    build_vtiles_from_csr(n, &indptr, &p_nbrs, &tile_counts)
+}
+
+fn build_vtiles_batched(
+    n: usize,
+    u_slice: &[u32],
+    v_slice: &[u32],
+    perm: &[u32],
+    num_batches: usize,
+) -> Vec<VTile> {
+    assert!(u_slice.len() == v_slice.len() && perm.len() >= n);
+    let num_tiles = n.div_ceil(TILE_B);
+    let mut tile_counts = vec![0usize; num_tiles];
+    // SAFETY: `u_slice`/`v_slice` vertices are `< n <= perm.len()`, and `hi / TILE_B < num_tiles`.
+    unsafe {
+        let perm_ptr = perm.as_ptr();
+        let tc_ptr = tile_counts.as_mut_ptr();
+        let mut prev_u = u32::MAX;
+        let mut prev_pa = 0u32;
+        for (&u, &v) in u_slice.iter().zip(v_slice.iter()) {
+            if u != prev_u {
+                prev_u = u;
+                prev_pa = *perm_ptr.add(u as usize);
+            }
+            let pb = *perm_ptr.add(v as usize);
+            let hi = if prev_pa < pb { pb } else { prev_pa };
+            *tc_ptr.add((hi as usize) / TILE_B) += 1;
+        }
+    }
+
+    let tiles_per_batch = num_tiles.div_ceil(num_batches.max(1)).max(1);
+    let mut tiles = Vec::with_capacity(num_tiles);
+    let mut b0 = 0usize;
+    while b0 < num_tiles {
+        let b1 = (b0 + tiles_per_batch).min(num_tiles);
+        let batch_edges: usize = tile_counts[b0..b1].iter().sum();
+        if batch_edges == 0 {
+            for _ in b0..b1 {
+                tiles.push(new_tile_with_cap(0));
+            }
+            b0 = b1;
+            continue;
+        }
+
+        let mut deg = vec![0u32; n];
+        // SAFETY: `u_slice`/`v_slice` vertices are `< n <= perm.len() == deg.len()`.
+        unsafe {
+            let perm_ptr = perm.as_ptr();
+            let deg_ptr = deg.as_mut_ptr();
+            let mut prev_u = u32::MAX;
+            let mut prev_pa = 0u32;
+            for (&u, &v) in u_slice.iter().zip(v_slice.iter()) {
+                if u != prev_u {
+                    prev_u = u;
+                    prev_pa = *perm_ptr.add(u as usize);
+                }
+                let pb = *perm_ptr.add(v as usize);
+                let (lo, hi) = if prev_pa < pb {
+                    (prev_pa, pb)
+                } else {
+                    (pb, prev_pa)
+                };
+                let tb = (hi as usize) / TILE_B;
+                if tb >= b0 && tb < b1 {
+                    *deg_ptr.add(lo as usize) += 1;
+                }
+            }
+        }
+
+        let mut indptr = Vec::with_capacity(n + 1);
+        indptr.push(0u32);
+        let mut sum = 0u32;
+        let mut cur = deg;
+        for d in &mut cur {
+            let cnt = *d;
+            *d = sum;
+            sum += cnt;
+            indptr.push(sum);
+        }
+        debug_assert_eq!(sum as usize, batch_edges);
+
+        let mut p_nbrs: Vec<u32> = Vec::with_capacity(batch_edges);
+        // SAFETY: `cur[lo]` starts at `indptr[lo]` and advances `deg[lo]` times, initializing
+        // `0..batch_edges` before `set_len(batch_edges)`.
+        unsafe {
+            let perm_ptr = perm.as_ptr();
+            let cur_ptr = cur.as_mut_ptr();
+            let out_ptr = p_nbrs.as_mut_ptr();
+            let mut prev_u = u32::MAX;
+            let mut prev_pa = 0u32;
+            for (&u, &v) in u_slice.iter().zip(v_slice.iter()) {
+                if u != prev_u {
+                    prev_u = u;
+                    prev_pa = *perm_ptr.add(u as usize);
+                }
+                let pb = *perm_ptr.add(v as usize);
+                let (lo, hi) = if prev_pa < pb {
+                    (prev_pa, pb)
+                } else {
+                    (pb, prev_pa)
+                };
+                let tb = (hi as usize) / TILE_B;
+                if tb >= b0 && tb < b1 {
+                    let pos = *cur_ptr.add(lo as usize) as usize;
+                    *out_ptr.add(pos) = hi;
+                    *cur_ptr.add(lo as usize) = (pos + 1) as u32;
+                }
+            }
+            p_nbrs.set_len(batch_edges);
+        }
+        drop(cur);
+
+        let batch_tiles_len = b1 - b0;
+        let mut batch_tiles: Vec<VTile> = tile_counts[b0..b1]
+            .iter()
+            .map(|&cnt| new_tile_with_cap(cnt))
+            .collect();
+        let mut pending = vec![
+            PendingRun {
+                u: u32::MAX,
+                cnt: 0,
+                v0: 0,
+                v1: 0,
+            };
+            batch_tiles_len
+        ];
+        for (a, win) in indptr.windows(2).enumerate() {
+            let s = win[0] as usize;
+            let e = win[1] as usize;
+            let a_u32 = a as u32;
+            for &b in &p_nbrs[s..e] {
+                let bi = b as usize;
+                let tb = bi / TILE_B;
+                let lv = (bi - tb * TILE_B) as u16;
+                let rel_tb = tb - b0;
+                push_pending_edge(&mut batch_tiles[rel_tb], &mut pending[rel_tb], a_u32, lv);
+            }
+        }
+        for (tile, &p) in batch_tiles.iter_mut().zip(pending.iter()) {
+            flush_pending(tile, p);
+        }
+        tiles.extend(batch_tiles);
+        b0 = b1;
+    }
+    tiles
+}
+
 pub(super) fn build_vtiles(n: usize, u_slice: &[u32], v_slice: &[u32], perm: &[u32]) -> Vec<VTile> {
     if u_slice.is_empty() {
         return Vec::new();
     }
-    let (indptr, p_nbrs, tile_counts) =
-        permute_half_csr_with_tile_counts(n, u_slice, v_slice, perm);
-    build_vtiles_from_csr(n, &indptr, &p_nbrs, &tile_counts)
+    let num_tiles = n.div_ceil(TILE_B);
+    if u_slice.len() > 1_000_000 && num_tiles > 4 {
+        build_vtiles_batched(n, u_slice, v_slice, perm, 4)
+    } else {
+        build_vtiles_unbatched(n, u_slice, v_slice, perm)
+    }
 }
 
 pub(super) fn normalize_row_scale_into(
@@ -307,5 +460,42 @@ pub(super) fn permute_row_scale_f64_into(row_scale: &[f64], inv_perm: &[u32], ou
     assert!(out.len() >= inv_perm.len());
     for (dst, &orig) in out.iter_mut().zip(inv_perm.iter()) {
         *dst = row_scale[orig as usize];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batched_build_vtiles_matches_unbatched_bit_for_bit() {
+        let n = TILE_B * 5 + 17;
+        let mut perm: Vec<u32> = (0..n as u32).collect();
+        // Reverse permutation inside each block to scramble `(lo, hi)` across all 6 tiles.
+        perm.reverse();
+
+        let mut u_slice = Vec::new();
+        let mut v_slice = Vec::new();
+        for u in (0..n as u32).step_by(37) {
+            for t in 0..6u32 {
+                let v = ((t as usize * TILE_B + (u as usize % 97) + 1) % n) as u32;
+                if u != v {
+                    u_slice.push(u);
+                    v_slice.push(v);
+                }
+            }
+            // Add an extra run >= 3 inside tile 0 so `v_local` and `u_runs` are also exercised.
+            for off in 1..=4u32 {
+                let v = (u + off) % (n as u32);
+                if u != v {
+                    u_slice.push(u);
+                    v_slice.push(v);
+                }
+            }
+        }
+
+        let unbatched = build_vtiles_unbatched(n, &u_slice, &v_slice, &perm);
+        let batched = build_vtiles_batched(n, &u_slice, &v_slice, &perm, 4);
+        assert_eq!(unbatched, batched);
     }
 }
