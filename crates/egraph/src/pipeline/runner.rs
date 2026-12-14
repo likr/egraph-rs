@@ -15,9 +15,9 @@ use egraph_linalg_mds::{
     Hde, KorenSpectral, LayoutNormalizer, PivotMds, reweight_edges_degree_penalty,
 };
 use egraph_neighborhood::{
-    SparseProbabilities, apply_chebyshev_dog_reweighting, build_pure_2hop_knn,
-    build_row_normalized_12hop_probabilities, compute_knn_probabilities,
-    compute_nodewise_2hop_perplexities, graph_123hop_row_normalized_probabilities, partial_bfs_knn,
+    apply_chebyshev_dog_reweighting, build_pure_2hop_knn, build_row_normalized_12hop_probabilities,
+    compute_knn_probabilities, compute_nodewise_2hop_perplexities,
+    graph_123hop_row_normalized_probabilities, partial_bfs_knn,
 };
 
 use super::spec::{
@@ -144,11 +144,10 @@ fn generate_initial_layout<S: Scalar, W: EdgeWeight>(
     }
 }
 
-fn build_metric_anchor<W: EdgeWeight>(
+fn build_unified_metric_anchor<W: EdgeWeight>(
     graph: &Graph<W>,
-    probs: &SparseProbabilities,
     stage: &MetricAnchorStage,
-) -> CoreResult<(Vec<f32>, UnifiedMetricAnchor)> {
+) -> CoreResult<UnifiedMetricAnchor> {
     let n = graph.num_nodes();
     match stage {
         MetricAnchorStage::HopPivots {
@@ -157,19 +156,17 @@ fn build_metric_anchor<W: EdgeWeight>(
             weighting,
             min_dist_clamp,
             seed,
-            edge_tether_degree_exp,
+            ..
         } => {
-            let tether = extract_1hop_tether_weights(graph, probs, *edge_tether_degree_exp)?;
             if n == 0 {
-                let anchor = UnifiedMetricAnchor::from_hop_pivots(
+                return UnifiedMetricAnchor::from_hop_pivots(
                     0,
                     &[],
                     &[],
                     0,
                     *weighting,
                     *min_dist_clamp,
-                )?;
-                return Ok((tether, anchor));
+                );
             }
             if *num_pivots == 0 || *num_pivots > n {
                 return Err(CoreError::invalid_input(format!(
@@ -189,15 +186,14 @@ fn build_metric_anchor<W: EdgeWeight>(
                 ws.bfs_from(graph, p as usize, &mut row)?;
                 dists.extend_from_slice(&row);
             }
-            let anchor = UnifiedMetricAnchor::from_f64_pivots(
+            UnifiedMetricAnchor::from_f64_pivots(
                 n,
                 &pivots,
                 &dists,
                 *num_anchor_pivots,
                 *weighting,
                 *min_dist_clamp,
-            )?;
-            Ok((tether, anchor))
+            )
         }
     }
 }
@@ -206,12 +202,17 @@ fn build_tsnet_solver<S: Scalar, W: EdgeWeight>(
     graph: &Graph<W>,
     spec: &TsNetPipelineSpec,
 ) -> CoreResult<TsNetSolver<Layout2d<S>, TsNetBackend2d>> {
-    let needs_csr = spec.dog_reweight.is_some() || spec.metric_anchor.is_some();
+    let has_active_tether = spec
+        .solver
+        .stages
+        .iter()
+        .any(|s| s.iterations > 0 && (s.coercive_1hop > 0.0 || s.spring_1hop > 0.0));
+    let needs_csr = spec.dog_reweight.is_some() || has_active_tether;
 
-    // Fast path: keep factorized 1+2-hop IR when no CSR reweighting / conformal anchor is requested.
+    // Fast path: keep factorized 1+2-hop IR when no CSR reweighting / 1-hop tether is active.
     if !needs_csr {
-        match &spec.affinity {
-            AffinityStage::RowNormalized12Hop { config } => {
+        match (&spec.affinity, &spec.metric_anchor) {
+            (AffinityStage::RowNormalized12Hop { config }, None) => {
                 return TsNetSolver::<Layout2d<S>, TsNetBackend2d>::from_graph_row_normalized_with_config_and_backend(
                     graph,
                     config,
@@ -219,17 +220,30 @@ fn build_tsnet_solver<S: Scalar, W: EdgeWeight>(
                     spec.backend.clone(),
                 );
             }
-            AffinityStage::Pure2HopPerplexity => {
+            (AffinityStage::RowNormalized12Hop { config }, Some(anchor_stage)) => {
+                let anchor = build_unified_metric_anchor(graph, anchor_stage)?;
+                return TsNetSolver::<Layout2d<S>, TsNetBackend2d>::from_graph_row_normalized_with_config_conformal_and_backend(
+                    graph,
+                    config,
+                    spec.solver.clone(),
+                    anchor,
+                    spec.backend.clone(),
+                );
+            }
+            (AffinityStage::Pure2HopPerplexity, None) => {
                 return TsNetSolver::<Layout2d<S>, TsNetBackend2d>::from_graph_pure_2hop_with_backend(
                     graph,
                     spec.solver.clone(),
                     spec.backend.clone(),
                 );
             }
-            AffinityStage::PartialBfsPerplexity {
-                k,
-                uniform_perplexity,
-            } => {
+            (
+                AffinityStage::PartialBfsPerplexity {
+                    k,
+                    uniform_perplexity,
+                },
+                None,
+            ) => {
                 return TsNetSolver::<Layout2d<S>, TsNetBackend2d>::l_tsnet_with_backend(
                     graph,
                     *k,
@@ -238,7 +252,7 @@ fn build_tsnet_solver<S: Scalar, W: EdgeWeight>(
                     spec.backend.clone(),
                 );
             }
-            AffinityStage::RowNormalized123Hop { config } => {
+            (AffinityStage::RowNormalized123Hop { config }, None) => {
                 let probs = graph_123hop_row_normalized_probabilities(graph, config)?;
                 return TsNetSolver::<Layout2d<S>, TsNetBackend2d>::from_probabilities_with_backend(
                     probs,
@@ -246,10 +260,13 @@ fn build_tsnet_solver<S: Scalar, W: EdgeWeight>(
                     spec.backend.clone(),
                 );
             }
+            (_, Some(_)) => {
+                // Non-RowNormalized12Hop affinities with a metric anchor use the materialized CSR path.
+            }
         }
     }
 
-    // Materialized CSR path (for Chebyshev DoG spectral reweighting and/or metric anchors).
+    // Materialized CSR path (for Chebyshev DoG spectral reweighting, 1-hop tethers, or non-factorized conformal anchors).
     let mut probs = match &spec.affinity {
         AffinityStage::RowNormalized12Hop { config } => {
             build_row_normalized_12hop_probabilities(graph, config)?
@@ -282,10 +299,23 @@ fn build_tsnet_solver<S: Scalar, W: EdgeWeight>(
     }
 
     if let Some(ref anchor_stage) = spec.metric_anchor {
-        let (tether, anchor) = build_metric_anchor(graph, &probs, anchor_stage)?;
+        let anchor = build_unified_metric_anchor(graph, anchor_stage)?;
+        let tether = if has_active_tether {
+            let MetricAnchorStage::HopPivots {
+                edge_tether_degree_exp,
+                ..
+            } = anchor_stage;
+            Some(extract_1hop_tether_weights(
+                graph,
+                &probs,
+                *edge_tether_degree_exp,
+            )?)
+        } else {
+            None
+        };
         TsNetSolver::<Layout2d<S>, TsNetBackend2d>::from_probabilities_with_conformal_and_backend(
             probs,
-            Some(tether),
+            tether,
             Some(anchor),
             spec.solver.clone(),
             spec.backend.clone(),

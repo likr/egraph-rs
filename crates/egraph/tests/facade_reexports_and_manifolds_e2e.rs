@@ -160,3 +160,71 @@ fn workflow_maxent_repulsion_backend_and_baselines_smoke() {
     assert_eq!(cr.accumulate_repulsion(&layout, &mut buf).unwrap(), None);
     assert!(buf.iter().all(|&f| f == 1.0));
 }
+
+#[test]
+fn facade_orthogonal_engine_kernel_and_buffer_reexports() {
+    let _ = std::any::type_name::<egraph::prelude::ForceBufferRef<'static>>();
+    let _ = std::any::type_name::<egraph::prelude::ForceBufferMut<'static>>();
+
+    #[cfg(feature = "spatial")]
+    {
+        use egraph::prelude::{
+            Fft2dEngine, FitFieldEvaluator, R2cFft2dEngine, ScreenedPoissonEvaluator,
+        };
+
+        fn assert_fft_f64<T: egraph::spatial::Fft2dEngine<egraph::spatial::Complex64>>() {}
+        fn assert_fft_f32<T: egraph::spatial::Fft2dEngine<egraph::spatial::Complex32>>() {}
+        fn assert_r2c<T: egraph::spatial::R2cFft2dEngine>() {}
+        fn assert_fit<T: egraph::spatial::FitFieldEvaluator<f64>>() {}
+        fn assert_sp<T: egraph::spatial::ScreenedPoissonEvaluator<f64>>() {}
+        fn assert_prelude_fit<T: FitFieldEvaluator<f64>>() {}
+        fn assert_prelude_sp<T: ScreenedPoissonEvaluator<f64>>() {}
+
+        assert_fft_f64::<egraph::spatial::Fft2dWorkspace>();
+        assert_fft_f32::<egraph::spatial::Fft2dWorkspaceF32>();
+        assert_r2c::<egraph::spatial::R2cFft2dWorkspaceF32>();
+        assert_fit::<egraph::spatial::FitField2d<f64>>();
+        assert_sp::<egraph::spatial::ScreenedPoissonField2d<f64>>();
+        assert_prelude_fit::<egraph::spatial::FitField2d<f64>>();
+        assert_prelude_sp::<egraph::spatial::ScreenedPoissonField2d<f64>>();
+        let _ = std::any::type_name::<&dyn Fft2dEngine<egraph::spatial::Complex64>>();
+        let _ = std::any::type_name::<&dyn R2cFft2dEngine>();
+    }
+
+    #[cfg(feature = "neighborhood")]
+    {
+        let _w = egraph::prelude::TwoHopWeightingMode::Uniform;
+        let _w_egraph = egraph::neighborhood::TwoHopWeightingMode::EmpiricalRandomWalk;
+        assert_ne!(_w, _w_egraph);
+    }
+
+    #[cfg(feature = "layout")]
+    {
+        fn assert_tsnet_k<T: egraph::layout::TsNetStepKernels<Layout2d<f64>>>() {}
+        fn assert_riem_k<T: egraph::layout::TsNetStepKernels<ManifoldLayout2d<f64>>>() {}
+        fn assert_ib_k<T: egraph::layout::IbUmapStepKernels<Layout2d<f64>>>() {}
+        fn assert_tf_k<T: egraph::layout::TFdpStepKernels<Layout2d<f64>>>() {}
+        fn assert_fa2_k<T: egraph::layout::ForceAtlas2StepKernels<Layout2d<f64>>>() {}
+        fn assert_yh_k<T: egraph::layout::YifanHuStepKernels<Layout2d<f64>>>() {}
+        fn assert_refiner_b<T: egraph::layout::SpatialIntruderBackend<f64>>() {}
+
+        assert_tsnet_k::<egraph::layout::BasicTsNetKernels>();
+        assert_riem_k::<egraph::layout::RiemannianTsNetKernels>();
+        assert_ib_k::<egraph::layout::BasicIbUmapKernels>();
+        assert_tf_k::<egraph::layout::BasicTFdpKernels>();
+        assert_fa2_k::<egraph::layout::BasicForceAtlas2Kernels>();
+        assert_yh_k::<egraph::layout::BasicYifanHuKernels>();
+        assert_refiner_b::<egraph::layout::BasicSpatialIntruderBackend>();
+        let _ = std::any::type_name::<egraph::layout::TsNetKernelInit<'static>>();
+        let _ = std::any::type_name::<egraph::layout::TsNetUpdateParams<'static>>();
+        let _ = std::any::type_name::<egraph::layout::SpatialRefinerRoundParams<'static>>();
+    }
+
+    #[cfg(all(feature = "layout", feature = "baselines"))]
+    {
+        fn assert_fr_k<T: egraph::layout::FrStepKernels<Layout2d<f64>>>() {}
+        fn assert_ll_k<T: egraph::layout::LinLogStepKernels<Layout2d<f64>>>() {}
+        assert_fr_k::<egraph::layout::BasicFrKernels>();
+        assert_ll_k::<egraph::layout::BasicLinLogKernels>();
+    }
+}

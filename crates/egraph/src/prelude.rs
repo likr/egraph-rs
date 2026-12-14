@@ -1,16 +1,17 @@
 //! Curated foundational types, traits, solvers, and evaluators for `egraph`.
 
 pub use egraph_core::{
-    CoreError, CoreResult, EdgePolylines, EuclideanLayout, Graph, GraphBuilder, IterativeSolver,
-    Layout2d, Layout3d, LayoutGenerator, LayoutNd, LayoutStorage, LayoutTransform, ManifoldKind,
-    ManifoldLayout2d, ManifoldMetric, MetricSpace, NodeExtents2d, NodeShape2d, PinMask,
-    RepulsionBackend, RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, EdgePolylines, EuclideanLayout, ForceBufferMut, ForceBufferRef, Graph,
+    GraphBuilder, IterativeSolver, Layout2d, Layout3d, LayoutGenerator, LayoutNd, LayoutStorage,
+    LayoutTransform, ManifoldKind, ManifoldLayout2d, ManifoldMetric, MetricSpace, NodeExtents2d,
+    NodeShape2d, PinMask, RepulsionBackend, RiemannianLayout, SolverStatus,
 };
 
 #[cfg(feature = "spatial")]
 #[cfg_attr(docsrs, doc(cfg(feature = "spatial")))]
 pub use crate::spatial::{
-    ArenaOctree3d, ArenaQuadtree2d, IbFftGridPolicy, KernelSofteningPolicy, NearestNeighborIndex,
+    ArenaOctree3d, ArenaQuadtree2d, Fft2dEngine, FitFieldEvaluator, IbFftGridPolicy,
+    KernelSofteningPolicy, NearestNeighborIndex, R2cFft2dEngine, ScreenedPoissonEvaluator,
     SpatialIndex, TorusView,
 };
 
@@ -36,6 +37,7 @@ pub use egraph_neighborhood::{
     ChebyshevDogReweightConfig, Hop2Budget, KnnGraph, OneHopWeightingMode, PerplexityConfig,
     RerankSearchMode, RowNormalized12HopAffinities, RowNormalized12HopConfig,
     RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities, TwoHopScoringMode,
+    TwoHopWeightingMode,
 };
 
 #[cfg(feature = "clustering")]

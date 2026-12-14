@@ -107,6 +107,8 @@ where
     Layout2d<S>: DefaultTsNetBackend,
     <Layout2d<S> as DefaultTsNetBackend>::Backend:
         Default + egraph::layout::TsNetRepulsion<Layout2d<S>>,
+    <Layout2d<S> as DefaultTsNetBackend>::StepKernels:
+        Default + egraph::layout::TsNetStepKernels<Layout2d<S>>,
 {
     let n = graph.num_nodes();
     let cfg = TsNetConfig::rn_tsnet(n).with_seed(42);

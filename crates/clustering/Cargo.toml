@@ -10,7 +10,7 @@ readme = "README.md"
 documentation = "https://docs.rs/egraph-clustering"
 keywords = ["clustering", "community", "louvain", "leiden", "coarsening"]
 categories = ["algorithms", "science"]
-include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs"]
+include = ["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs", "tests/**/*.rs"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -102,15 +102,19 @@ pub use egraph_layout_embedding::{
     SnapTFdpSolver,
 };
 pub use egraph_layout_force::{
-    DefaultForceBackend, ForceAtlas2Config, ForceAtlas2Solver, ForceBackend, ForceRepulsion,
-    ForceRepulsionParams, YifanHuConfig, YifanHuLevelCoords, YifanHuRepulsion, YifanHuSolver,
+    BasicForceAtlas2Kernels, BasicYifanHuKernels, DefaultForceBackend, ForceAtlas2AttractionParams,
+    ForceAtlas2Config, ForceAtlas2Solver, ForceAtlas2StepKernels, ForceAtlas2UpdateParams,
+    ForceBackend, ForceRepulsion, ForceRepulsionParams, YifanHuAttractionParams, YifanHuConfig,
+    YifanHuLevelCoords, YifanHuLevelStepOutcome, YifanHuLevelStepParams, YifanHuRepulsion,
+    YifanHuSolver, YifanHuStepKernels,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_force::{
-    DefaultFrBackend, FrBackend, FrRepulsion, FruchtermanReingoldConfig, FruchtermanReingoldSolver,
-    GemConfig, GemSolver, Grid, LinLogConfig, LinLogRepulsion, LinLogRepulsionBackend,
-    LinLogSolver,
+    BasicFrKernels, BasicLinLogKernels, DefaultFrBackend, FrAttractionParams, FrBackend,
+    FrRepulsion, FrStepKernels, FruchtermanReingoldConfig, FruchtermanReingoldSolver, GemConfig,
+    GemSolver, Grid, LinLogAttractionParams, LinLogConfig, LinLogRepulsion, LinLogRepulsionBackend,
+    LinLogSolver, LinLogStepKernels, LinLogUpdateParams,
 };
 pub use egraph_layout_multilevel::{
     CoarseBackbone, CoarseBackboneConfig, CoarseBackboneResult, CoarseBackboneStats,
@@ -120,27 +124,29 @@ pub use egraph_layout_multilevel::{
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_multilevel::{GripConfig, GripSolver, SfcConfig, SfcCurveKind, SfcLayout};
 pub use egraph_layout_neighbor::{
-    DefaultIbUmapBackend, DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, FieldFftStats,
-    FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
-    IbUmapAttractionParams, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion,
-    IbUmapSolver, IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule,
+    BasicIbUmapKernels, BasicTFdpKernels, BasicTsNetKernels, DefaultIbUmapBackend,
+    DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, FieldFftStats, FieldRepulsionKernel,
+    FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft, IbUmapAttractionParams, IbUmapBackend2d,
+    IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, IbUmapStepKernels,
+    IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule, RiemannianTsNetKernels,
     RowNormalized12HopAffinities, TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
-    TFdpRepulsion, TFdpSolver, TFdpUpdateParams, TsNetAffinityIr, TsNetAttractionGraph,
-    TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetForceLayout,
-    TsNetMetricAnchorParams, TsNetRepulsion, TsNetRepulsion2dView, TsNetSolver, TsNetStage,
-    TsNetUpdateParams, UnifiedMetricAnchor, compute_median_row_sum_hub_eta,
+    TFdpRepulsion, TFdpSolver, TFdpStepKernels, TFdpUpdateParams, TsNetAffinityIr,
+    TsNetAttractionGraph, TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
+    TsNetKernelInit, TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage,
+    TsNetStepKernels, TsNetUpdateParams, UnifiedMetricAnchor, compute_median_row_sum_hub_eta,
     extract_1hop_tether_weights, l_tsnet_knn_params, median_positive_row_sum, tsnet_linear_lr,
     tsnet_stability_capped_stage_lr,
+};
+pub use egraph_layout_refine::{
+    BasicSpatialIntruderBackend, ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig,
+    SpatialIntruderBackend, SpatialIntruderRefiner, SpatialRefinerConfig,
+    SpatialRefinerRoundParams, SpatialRefinerRoundStats, SpatialRefinerStats,
+    TwoHopRefinerStrategy, default_non_hub_degree_threshold, estimate_two_hop_work,
 };
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use egraph_layout_refine::{
     ClusterRefineConfig, ClusterRefineMethod, ClusterRefineSolver, refine_cluster_layout,
-};
-pub use egraph_layout_refine::{
-    ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig, SpatialIntruderRefiner,
-    SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerStats, TwoHopRefinerStrategy,
-    default_non_hub_degree_threshold, estimate_two_hop_work,
 };
 pub use egraph_layout_sgd::{
     BarrierSymmetry, OrtmannPivotStrategy, OrtmannSparseProblem, OrtmannSparseStressConfig,

@@ -187,7 +187,7 @@ fn workflow_multi_solver_zero_copy_ir_and_custom_ib_umap_plugin() {
     impl IbUmapRepulsion<Layout2d<f64>> for InverseSquarePlugin {
         type State = usize;
 
-        fn validate_config(&self) -> CoreResult<()> {
+        fn validate(&self) -> CoreResult<()> {
             Ok(())
         }
 
@@ -204,10 +204,15 @@ fn workflow_multi_solver_zero_copy_ir_and_custom_ib_umap_plugin() {
             b: f64,
             c_k: f64,
             repulsive_eps: f64,
-            rep_forces: &mut [f64],
+            mut rep_out: ForceBufferMut<'_>,
         ) -> CoreResult<()> {
             let n = layout.len();
             let two_b_ck = 2.0 * b * c_k;
+            let ForceBufferMut::Soa2d { x: rep_x, y: rep_y } = rep_out.reborrow() else {
+                return Err(CoreError::unsupported(
+                    "InverseSquarePlugin requires Soa2d force buffer",
+                ));
+            };
             for i in 0..n {
                 let mut fx = 0.0;
                 let mut fy = 0.0;
@@ -222,8 +227,8 @@ fn workflow_multi_solver_zero_copy_ir_and_custom_ib_umap_plugin() {
                     fx += k * dx;
                     fy += k * dy;
                 }
-                rep_forces[2 * i] = fx;
-                rep_forces[2 * i + 1] = fy;
+                rep_x[i] = fx;
+                rep_y[i] = fy;
             }
             Ok(())
         }

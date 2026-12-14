@@ -15,8 +15,8 @@ use egraph::layout::{
     PacmapGraphConfig, PacmapGraphSolver, SelConfig, SelLayoutSolver, SfcConfig, SfcLayout,
     SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig,
     StressMajorizationConfig, StressMajorizationSolver, StressMajorizationStrategy, TFdpConfig,
-    TFdpRepulsion, TFdpSolver, TsNetConfig, TsNetRepulsion, TsNetSolver, YifanHuConfig,
-    YifanHuRepulsion, YifanHuSolver, l_tsnet_knn_params,
+    TFdpRepulsion, TFdpSolver, TFdpStepKernels, TsNetConfig, TsNetRepulsion, TsNetSolver,
+    TsNetStepKernels, YifanHuConfig, YifanHuRepulsion, YifanHuSolver, l_tsnet_knn_params,
 };
 use egraph::linalg::{Hde, KorenSpectral, PivotMds, normalize_layout_2d};
 use egraph::neighborhood::DogVaradhanConfig;
@@ -148,6 +148,7 @@ where
         + DefaultFrBackend
         + 'static,
     <L as DefaultTsNetBackend>::Backend: TsNetRepulsion<L> + Default,
+    <L as DefaultTsNetBackend>::StepKernels: TsNetStepKernels<L> + Default,
     <L as DefaultStressStrategy>::Strategy: StressMajorizationStrategy<L> + Default,
     <L as DefaultFrBackend>::Backend: FrRepulsion<L> + Default,
 {
@@ -285,7 +286,9 @@ where
         + DefaultStressStrategy
         + 'static,
     <L as DefaultTsNetBackend>::Backend: TsNetRepulsion<L> + Default,
+    <L as DefaultTsNetBackend>::StepKernels: TsNetStepKernels<L> + Default,
     <L as DefaultTFdpBackend>::Backend: TFdpRepulsion<L> + Default,
+    <L as DefaultTFdpBackend>::StepKernels: TFdpStepKernels<L> + Default,
     <L as DefaultForceBackend>::Backend:
         ForceRepulsion<L> + LinLogRepulsionBackend<L> + YifanHuRepulsion<L> + Default,
     <L as DefaultFrBackend>::Backend: FrRepulsion<L> + Default,
