@@ -2,6 +2,7 @@ use egraph_core::{CoreError, CoreResult, DeterministicRng, Graph};
 
 /// Compact pivot-major shortest-path distance storage returned by
 /// [`select_maxmin_sp_pivots_with_compact_distances`].
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompactPivotDistances {
     /// Compact `u8` hop distances (`u8::MAX` for unreachable pairs) when all reachable distances `< 255`.
@@ -342,7 +343,7 @@ mod tests {
                     }
                 }
             }
-            CompactPivotDistances::U32(_) => panic!("expected U8 compact distances"),
+            _ => panic!("expected U8 compact distances"),
         }
     }
 

@@ -340,6 +340,11 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                             },
                             |i, vals| set_storage_row(&mut storage, i, vals),
                         )?,
+                        _ => {
+                            return Err(CoreError::unsupported(
+                                "unsupported CompactPivotDistances variant",
+                            ));
+                        }
                     }
                 } else {
                     self.compute_graph_with_pivots(graph, pivots, layout, dims)?
