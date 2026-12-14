@@ -1,39 +1,124 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph, IterativeSolver, Layout2d,
-    RiemannianLayout, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, ForceBufferMut, ForceBufferRef, IterativeSolver,
+    Layout2d, RiemannianLayout, SolverStatus,
 };
 
 use crate::backend::DefaultFrBackend;
-use crate::graph_edges::{
-    extract_canonical_undirected_edges, extract_canonical_undirected_unweighted_edges,
-};
 
 use super::config::FruchtermanReingoldConfig;
+use super::kernels::{BasicFrKernels, FrAttractionParams, FrStepKernels};
 use super::repulsion::FrRepulsion;
 
 #[derive(Debug, Clone)]
-struct FrScratch {
-    dims: usize,
-    disp: Vec<f64>,
-    log_ij: Vec<f64>,
-    log_ji: Vec<f64>,
-    delta_buf: Vec<f64>,
+pub(super) enum FrScratch {
+    Soa2d {
+        fx: Vec<f64>,
+        fy: Vec<f64>,
+    },
+    Soa3d {
+        fx: Vec<f64>,
+        fy: Vec<f64>,
+        fz: Vec<f64>,
+    },
+    Interleaved {
+        dims: usize,
+        num_nodes: usize,
+        disp: Vec<f64>,
+    },
 }
 
 impl FrScratch {
     fn new(num_nodes: usize, dims: usize) -> CoreResult<Self> {
-        let total = num_nodes
-            .checked_mul(dims)
-            .ok_or_else(|| CoreError::invalid_input("FR displacement buffer size overflow"))?;
-        Ok(Self {
-            dims,
-            disp: vec![0.0; total],
-            log_ij: vec![0.0; dims],
-            log_ji: vec![0.0; dims],
-            delta_buf: vec![0.0; dims],
-        })
+        match dims {
+            2 => Ok(Self::Soa2d {
+                fx: vec![0.0; num_nodes],
+                fy: vec![0.0; num_nodes],
+            }),
+            3 => Ok(Self::Soa3d {
+                fx: vec![0.0; num_nodes],
+                fy: vec![0.0; num_nodes],
+                fz: vec![0.0; num_nodes],
+            }),
+            _ => {
+                let total = num_nodes.checked_mul(dims).ok_or_else(|| {
+                    CoreError::invalid_input("FR displacement buffer size overflow")
+                })?;
+                Ok(Self::Interleaved {
+                    dims,
+                    num_nodes,
+                    disp: vec![0.0; total],
+                })
+            }
+        }
+    }
+
+    #[inline]
+    fn dims(&self) -> usize {
+        match self {
+            Self::Soa2d { .. } => 2,
+            Self::Soa3d { .. } => 3,
+            Self::Interleaved { dims, .. } => *dims,
+        }
+    }
+
+    #[inline]
+    fn zero_fill(&mut self) {
+        match self {
+            Self::Soa2d { fx, fy } => {
+                fx.fill(0.0);
+                fy.fill(0.0);
+            }
+            Self::Soa3d { fx, fy, fz } => {
+                fx.fill(0.0);
+                fy.fill(0.0);
+                fz.fill(0.0);
+            }
+            Self::Interleaved { disp, .. } => disp.fill(0.0),
+        }
+    }
+
+    #[inline]
+    fn as_mut(&mut self) -> ForceBufferMut<'_> {
+        match self {
+            Self::Soa2d { fx, fy } => ForceBufferMut::Soa2d { x: fx, y: fy },
+            Self::Soa3d { fx, fy, fz } => ForceBufferMut::Soa3d {
+                x: fx,
+                y: fy,
+                z: fz,
+            },
+            Self::Interleaved {
+                dims,
+                num_nodes,
+                disp,
+            } => ForceBufferMut::Interleaved {
+                values: disp,
+                num_nodes: *num_nodes,
+                dims: *dims,
+            },
+        }
+    }
+
+    #[inline]
+    fn as_ref(&self) -> ForceBufferRef<'_> {
+        match self {
+            Self::Soa2d { fx, fy } => ForceBufferRef::Soa2d { x: fx, y: fy },
+            Self::Soa3d { fx, fy, fz } => ForceBufferRef::Soa3d {
+                x: fx,
+                y: fy,
+                z: fz,
+            },
+            Self::Interleaved {
+                dims,
+                num_nodes,
+                disp,
+            } => ForceBufferRef::Interleaved {
+                values: disp,
+                num_nodes: *num_nodes,
+                dims: *dims,
+            },
+        }
     }
 }
 
@@ -46,9 +131,9 @@ pub(super) struct FrState {
     pub(super) edges_w: Vec<f64>,
     pub(super) k: f64,
     pub(super) initial_temperature: f64,
-    locked_tangent_dim: Option<usize>,
-    scratch: Option<FrScratch>,
-    rng: DeterministicRng,
+    pub(super) locked_tangent_dim: Option<usize>,
+    pub(super) scratch: Option<FrScratch>,
+    pub(super) rng: DeterministicRng,
     pub(super) iter: usize,
     pub(super) status: SolverStatus,
 }
@@ -66,7 +151,8 @@ impl FrState {
 
 /// Cooperative Fruchterman–Reingold (1991) layout solver implementing [`IterativeSolver`].
 ///
-/// Parameterized at compile time by target [`RiemannianLayout`] `L` and repulsion backend `B`:
+/// Parameterized at compile time by target [`RiemannianLayout`] `L`, repulsion backend `R`,
+/// and step kernels `K`:
 /// - [`Layout2d`](egraph_core::Layout2d) / [`Layout3d`](egraph_core::Layout3d):
 ///   supports [`Exact`](crate::Exact) (default), [`BarnesHut`](crate::BarnesHut),
 ///   [`Grid`](crate::Grid), and [`FrBackend`](crate::FrBackend).
@@ -101,146 +187,66 @@ impl FrState {
 #[derive(Debug)]
 pub struct FruchtermanReingoldSolver<
     L: RiemannianLayout + DefaultFrBackend = Layout2d<f64>,
-    B: FrRepulsion<L> = <L as DefaultFrBackend>::Backend,
+    R: FrRepulsion<L> = <L as DefaultFrBackend>::Backend,
+    K: FrStepKernels<L> = BasicFrKernels,
 > {
     pub(super) state: FrState,
-    pub(super) backend: B,
-    repulsion_state: B::State,
+    pub(super) backend: R,
+    repulsion_state: R::State,
+    pub(super) kernels: K,
+    kernels_state: K::State,
     _layout: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for FruchtermanReingoldSolver<L, B>
+impl<L, R, K> FruchtermanReingoldSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultFrBackend,
-    B: FrRepulsion<L> + Clone,
-    B::State: Clone,
+    R: FrRepulsion<L>,
+    K: FrStepKernels<L>,
+{
+    pub(super) fn from_parts(
+        state: FrState,
+        backend: R,
+        repulsion_state: R::State,
+        kernels: K,
+        kernels_state: K::State,
+    ) -> Self {
+        Self {
+            state,
+            backend,
+            repulsion_state,
+            kernels,
+            kernels_state,
+            _layout: PhantomData,
+        }
+    }
+}
+
+impl<L, R, K> Clone for FruchtermanReingoldSolver<L, R, K>
+where
+    L: RiemannianLayout + DefaultFrBackend,
+    R: FrRepulsion<L> + Clone,
+    R::State: Clone,
+    K: FrStepKernels<L> + Clone,
+    K::State: Clone,
 {
     fn clone(&self) -> Self {
         Self {
             state: self.state.clone(),
             backend: self.backend.clone(),
             repulsion_state: self.repulsion_state.clone(),
+            kernels: self.kernels.clone(),
+            kernels_state: self.kernels_state.clone(),
             _layout: PhantomData,
         }
     }
 }
 
-impl<L, B> FruchtermanReingoldSolver<L, B>
+impl<L, R, K> IterativeSolver for FruchtermanReingoldSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultFrBackend,
-    B: FrRepulsion<L> + Default,
-{
-    /// Constructs a [`FruchtermanReingoldSolver`] with the default backend `B::default()`.
-    pub fn new<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: FruchtermanReingoldConfig,
-    ) -> CoreResult<Self> {
-        Self::with_backend(graph, config, B::default())
-    }
-
-    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`Graph<W>`] (or ignoring
-    /// stored edge weights) with `B::default()`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(
-        graph: &Graph<W>,
-        config: FruchtermanReingoldConfig,
-    ) -> CoreResult<Self> {
-        Self::with_backend_unweighted(graph, config, B::default())
-    }
-}
-
-impl<L, B> FruchtermanReingoldSolver<L, B>
-where
-    L: RiemannianLayout + DefaultFrBackend,
-    B: FrRepulsion<L>,
-{
-    /// Constructs a [`FruchtermanReingoldSolver`] from a [`Graph`], [`FruchtermanReingoldConfig`],
-    /// and explicit `backend`.
-    pub fn with_backend<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: FruchtermanReingoldConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let (n, edges_u, edges_v, edges_w, _) =
-            extract_canonical_undirected_edges(graph, "FruchtermanReingoldSolver::graph_weights")?;
-        Self::from_canonical_edges(n, edges_u, edges_v, edges_w, config, backend)
-    }
-
-    /// Constructs a [`FruchtermanReingoldSolver`] from an unweighted [`Graph<W>`] (or ignoring
-    /// stored edge weights) and explicit `backend`, without requiring `W: Scalar`.
-    pub fn with_backend_unweighted<W>(
-        graph: &Graph<W>,
-        config: FruchtermanReingoldConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let (n, edges_u, edges_v, edges_w, _) =
-            extract_canonical_undirected_unweighted_edges(graph)?;
-        Self::from_canonical_edges(n, edges_u, edges_v, edges_w, config, backend)
-    }
-
-    fn from_canonical_edges(
-        n: usize,
-        edges_u: Vec<u32>,
-        edges_v: Vec<u32>,
-        edges_w: Vec<f64>,
-        config: FruchtermanReingoldConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        let mut repulsion_state = backend.init_state(n)?;
-        backend.configure_numerics(
-            &mut repulsion_state,
-            config.coincident_dist_sq,
-            config.coincident_perturb_dist,
-            config.bh_eps_sq,
-        )?;
-        let n_eff = n.max(1) as f64;
-        let effective_area = config.area.unwrap_or(if let Some(kv) = config.k {
-            kv * kv * n_eff
-        } else {
-            n_eff
-        });
-        let k = config.k.unwrap_or_else(|| (effective_area / n_eff).sqrt());
-        let initial_temperature = config
-            .initial_temperature
-            .unwrap_or_else(|| 0.1 * effective_area.sqrt());
-        let status = if config.iterations == 0 {
-            SolverStatus::Completed
-        } else {
-            SolverStatus::Initialized
-        };
-        let seed = config.seed;
-
-        let state = FrState {
-            config,
-            num_nodes: n,
-            edges_u,
-            edges_v,
-            edges_w,
-            k,
-            initial_temperature,
-            locked_tangent_dim: None,
-            scratch: None,
-            rng: DeterministicRng::from_seed_u64(seed),
-            iter: 0,
-            status,
-        };
-
-        Ok(Self {
-            state,
-            backend,
-            repulsion_state,
-            _layout: PhantomData,
-        })
-    }
-}
-
-impl<L, B> IterativeSolver for FruchtermanReingoldSolver<L, B>
-where
-    L: RiemannianLayout + DefaultFrBackend,
-    B: FrRepulsion<L>,
+    R: FrRepulsion<L>,
+    K: FrStepKernels<L>,
 {
     type Target = L;
 
@@ -287,93 +293,43 @@ where
         }
 
         let mut scratch = match self.state.scratch.take() {
-            Some(existing) if existing.dims == dims => existing,
+            Some(existing) if existing.dims() == dims => existing,
             _ => FrScratch::new(n, dims)?,
         };
 
         let result = (|| -> CoreResult<()> {
-            scratch.disp.fill(0.0);
+            scratch.zero_fill();
 
-            // 1. Repulsion via backend B specialized for space L.
+            // 1. Repulsion via backend R specialized for space L.
             self.backend.accumulate_repulsion(
                 &mut self.repulsion_state,
                 target,
                 self.state.k,
                 self.state.iter,
                 &mut self.state.rng,
-                &mut scratch.disp,
+                scratch.as_mut(),
             )?;
 
-            // 2. Geodesic edge attraction: f_a(d) = d^2 / k in tangent space.
-            let inv_k = 1.0 / self.state.k;
-            for idx in 0..self.state.edges_u.len() {
-                let u = self.state.edges_u[idx] as usize;
-                let v = self.state.edges_v[idx] as usize;
-                let w = self.state.edges_w[idx];
-                if w == 0.0 {
-                    continue;
-                }
-                target.log_map_into(u, v, &mut scratch.log_ij)?;
-                target.log_map_into(v, u, &mut scratch.log_ji)?;
-                let mut d_sq = 0.0_f64;
-                for &val in &scratch.log_ij {
-                    d_sq += val * val;
-                }
-                let factor = w * d_sq.sqrt() * inv_k;
-                let base_u = u * dims;
-                let base_v = v * dims;
-                for d in 0..dims {
-                    scratch.disp[base_u + d] += factor * scratch.log_ij[d];
-                    scratch.disp[base_v + d] += factor * scratch.log_ji[d];
-                }
-            }
+            // 2. Geodesic edge attraction & barycentric gravity via step kernels K.
+            let attr_params = FrAttractionParams::new(
+                &self.state.edges_u,
+                &self.state.edges_v,
+                &self.state.edges_w,
+                self.state.k,
+                self.state.config.gravity,
+                self.state.config.gravity_anchor_limit,
+            );
+            self.kernels.compute_attraction_and_gravity(
+                &mut self.kernels_state,
+                target,
+                &attr_params,
+                scratch.as_mut(),
+            )?;
 
-            // 3. O(N) intrinsic Riemannian barycentric gravity when gravity > 0.0.
-            if self.state.config.gravity > 0.0 {
-                let anchors = n.min(self.state.config.gravity_anchor_limit);
-                let scale_g = self.state.config.gravity / (anchors as f64);
-                for i in 0..n {
-                    let base_i = i * dims;
-                    for m in 0..anchors {
-                        let anchor = (m * n) / anchors;
-                        if anchor == i {
-                            continue;
-                        }
-                        target.log_map_into(i, anchor, &mut scratch.log_ij)?;
-                        for d in 0..dims {
-                            scratch.disp[base_i + d] += scale_g * scratch.log_ij[d];
-                        }
-                    }
-                }
-            }
-
-            // 4. Temperature cooling and exponential map update.
+            // 3. Temperature cooling and exponential map update via step kernels K.
             let temp = self.state.current_temperature();
-            for i in 0..n {
-                let base = i * dims;
-                let mut len_sq = 0.0_f64;
-                for d in 0..dims {
-                    let v = scratch.disp[base + d];
-                    len_sq += v * v;
-                }
-                let len = len_sq.sqrt();
-                if len > 1e-24 && temp > 0.0 {
-                    let scale = len.min(temp) / len;
-                    for d in 0..dims {
-                        scratch.delta_buf[d] = scratch.disp[base + d] * scale;
-                    }
-                    if let Err(err) = target.exp_map(i, &scratch.delta_buf) {
-                        return Err(match err {
-                            CoreError::NonFiniteValue { context } => {
-                                CoreError::numerical_breakdown(format!(
-                                    "FruchtermanReingoldSolver coordinates became non-finite ({context})"
-                                ))
-                            }
-                            other => other,
-                        });
-                    }
-                }
-            }
+            self.kernels
+                .apply_update(&mut self.kernels_state, target, scratch.as_ref(), temp)?;
             Ok(())
         })();
 

@@ -1,17 +1,15 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Graph,
-    IterativeSolver, Layout2d, SolverStatus,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, IterativeSolver, Layout2d,
+    SolverStatus,
 };
 
 use crate::backend::DefaultForceBackend;
-use crate::graph_edges::{
-    extract_canonical_undirected_edges, extract_canonical_undirected_unweighted_edges,
-};
 
-use super::config::{ForceAtlas2Config, validate_node_radii};
+use super::config::ForceAtlas2Config;
 use super::dim3::{Fa2Buf3d, step_3d};
+use super::kernels::{BasicForceAtlas2Kernels, ForceAtlas2StepKernels};
 use super::nd::{ForceAtlas2NdScratch, step_nd};
 use super::repulsion::ForceRepulsion;
 use super::step2d::{Fa2Buf2d, step_2d};
@@ -42,13 +40,16 @@ enum Fa2SpaceBuf {
 
 /// Cooperative ForceAtlas2 layout solver implementing [`IterativeSolver`].
 ///
-/// Parameterized at compile time by target layout `L` and repulsion backend `B`:
-/// - [`Layout2d`](egraph_core::Layout2d): defaults to [`BarnesHut`](crate::BarnesHut);
-///   supports [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
-/// - [`Layout3d`](egraph_core::Layout3d): defaults to [`BarnesHut`](crate::BarnesHut);
-///   supports [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
-/// - [`LayoutNd`](egraph_core::LayoutNd): defaults to [`Exact`](crate::Exact);
-///   rejects [`BarnesHut`](crate::BarnesHut) and [`ForceBackend`](crate::ForceBackend) at compile time:
+/// Parameterized at compile time by target layout `L`, repulsion backend `R`, and step kernels `K`:
+/// - [`Layout2d`](egraph_core::Layout2d): defaults to `R =` [`BarnesHut`](crate::BarnesHut),
+///   `K =` [`BasicForceAtlas2Kernels`]; supports [`BarnesHut`](crate::BarnesHut),
+///   [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
+/// - [`Layout3d`](egraph_core::Layout3d): defaults to `R =` [`BarnesHut`](crate::BarnesHut),
+///   `K =` [`BasicForceAtlas2Kernels`]; supports [`BarnesHut`](crate::BarnesHut),
+///   [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
+/// - [`LayoutNd`](egraph_core::LayoutNd): defaults to `R =` [`Exact`](crate::Exact),
+///   `K =` [`BasicForceAtlas2Kernels`]; rejects [`BarnesHut`](crate::BarnesHut) and
+///   [`ForceBackend`](crate::ForceBackend) at compile time:
 ///
 /// ```compile_fail
 /// use egraph_core::{Graph, LayoutNd};
@@ -60,20 +61,50 @@ enum Fa2SpaceBuf {
 #[derive(Debug)]
 pub struct ForceAtlas2Solver<
     L: EuclideanLayout + DefaultForceBackend = Layout2d<f64>,
-    B: ForceRepulsion<L> = <L as DefaultForceBackend>::Backend,
+    R: ForceRepulsion<L> = <L as DefaultForceBackend>::Backend,
+    K: ForceAtlas2StepKernels<L> = BasicForceAtlas2Kernels,
 > {
     pub(super) state: ForceAtlas2State,
     space: Fa2SpaceBuf,
-    pub(super) backend: B,
-    repulsion_state: B::State,
+    pub(super) backend: R,
+    repulsion_state: R::State,
+    pub(super) kernels: K,
+    kernels_state: K::State,
     _layout: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for ForceAtlas2Solver<L, B>
+impl<L, R, K> ForceAtlas2Solver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: ForceRepulsion<L> + Clone,
-    B::State: Clone,
+    R: ForceRepulsion<L>,
+    K: ForceAtlas2StepKernels<L>,
+{
+    pub(super) fn from_parts(
+        state: ForceAtlas2State,
+        backend: R,
+        repulsion_state: R::State,
+        kernels: K,
+        kernels_state: K::State,
+    ) -> Self {
+        Self {
+            state,
+            space: Fa2SpaceBuf::Uninit,
+            backend,
+            repulsion_state,
+            kernels,
+            kernels_state,
+            _layout: PhantomData,
+        }
+    }
+}
+
+impl<L, R, K> Clone for ForceAtlas2Solver<L, R, K>
+where
+    L: EuclideanLayout + DefaultForceBackend,
+    R: ForceRepulsion<L> + Clone,
+    R::State: Clone,
+    K: ForceAtlas2StepKernels<L> + Clone,
+    K::State: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -81,223 +112,18 @@ where
             space: self.space.clone(),
             backend: self.backend.clone(),
             repulsion_state: self.repulsion_state.clone(),
+            kernels: self.kernels.clone(),
+            kernels_state: self.kernels_state.clone(),
             _layout: PhantomData,
         }
     }
 }
 
-impl<L, B> ForceAtlas2Solver<L, B>
+impl<L, R, K> IterativeSolver for ForceAtlas2Solver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: ForceRepulsion<L> + Default,
-{
-    /// Constructs a [`ForceAtlas2Solver`] with the default backend `B::default()` using
-    /// `config.default_node_radius`.
-    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
-        Self::with_backend(graph, config, B::default())
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] (or ignoring stored
-    /// edge weights) with `B::default()` and `config.default_node_radius`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &Graph<W>, config: ForceAtlas2Config) -> CoreResult<Self> {
-        Self::with_backend_unweighted(graph, config, B::default())
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and `B::default()`.
-    pub fn with_node_radii<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        node_radii: &[f64],
-    ) -> CoreResult<Self> {
-        Self::with_node_radii_and_backend(graph, config, node_radii, B::default())
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] with explicit
-    /// per-node radii and `B::default()`, without requiring `W: Scalar`.
-    pub fn with_node_radii_unweighted<W>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        node_radii: &[f64],
-    ) -> CoreResult<Self> {
-        Self::with_node_radii_and_backend_unweighted(graph, config, node_radii, B::default())
-    }
-}
-
-impl<L, B> ForceAtlas2Solver<L, B>
-where
-    L: EuclideanLayout + DefaultForceBackend,
-    B: ForceRepulsion<L>,
-{
-    /// Constructs a [`ForceAtlas2Solver`] with an explicit repulsion `backend` using
-    /// `config.default_node_radius`.
-    pub fn with_backend<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let n = graph.num_nodes();
-        let radii = vec![config.default_node_radius; n];
-        Self::with_node_radii_and_backend(graph, config, &radii, backend)
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] (or ignoring stored
-    /// edge weights) with an explicit repulsion `backend`, without requiring `W: Scalar`.
-    pub fn with_backend_unweighted<W>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let n = graph.num_nodes();
-        let radii = vec![config.default_node_radius; n];
-        Self::with_node_radii_and_backend_unweighted(graph, config, &radii, backend)
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] with explicit per-node radii and an explicit `backend`.
-    pub fn with_node_radii_and_backend<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        node_radii: &[f64],
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        validate_node_radii(graph.num_nodes(), node_radii)?;
-        let (n, edges_u, edges_v, raw_weights, deg) =
-            extract_canonical_undirected_edges(graph, "ForceAtlas2Solver::graph_weights")?;
-        Self::from_canonical_edges(
-            n,
-            edges_u,
-            edges_v,
-            raw_weights,
-            deg,
-            config,
-            node_radii,
-            backend,
-        )
-    }
-
-    /// Constructs a [`ForceAtlas2Solver`] from an unweighted [`Graph<W>`] with explicit
-    /// per-node radii and an explicit `backend`, without requiring `W: Scalar`.
-    pub fn with_node_radii_and_backend_unweighted<W>(
-        graph: &Graph<W>,
-        config: ForceAtlas2Config,
-        node_radii: &[f64],
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        validate_node_radii(graph.num_nodes(), node_radii)?;
-        let (n, edges_u, edges_v, raw_weights, deg) =
-            extract_canonical_undirected_unweighted_edges(graph)?;
-        Self::from_canonical_edges(
-            n,
-            edges_u,
-            edges_v,
-            raw_weights,
-            deg,
-            config,
-            node_radii,
-            backend,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn from_canonical_edges(
-        n: usize,
-        edges_u: Vec<u32>,
-        edges_v: Vec<u32>,
-        raw_weights: Vec<f64>,
-        deg: Vec<usize>,
-        config: ForceAtlas2Config,
-        node_radii: &[f64],
-        backend: B,
-    ) -> CoreResult<Self> {
-        let repulsion_state = backend.init_state(n)?;
-        let max_displacement = config.max_displacement.unwrap_or_else(|| {
-            config.default_max_displacement_base * ((n as f64) / 1000.0).sqrt().max(1.0)
-        });
-
-        let mut masses = Vec::with_capacity(n);
-        let mut total_mass = 0.0_f64;
-        for &d in &deg {
-            let m = (d as f64) + 1.0;
-            masses.push(m);
-            total_mass += m;
-        }
-        let mean_mass = if n > 0 { total_mass / (n as f64) } else { 1.0 };
-
-        let influence = config.edge_weight_influence;
-        let mut edges_w = Vec::with_capacity(edges_u.len());
-        for idx in 0..edges_u.len() {
-            let raw_w = raw_weights[idx];
-            let w_pow = if influence == 0.0 {
-                1.0
-            } else if (influence - 1.0).abs() <= 1e-15 {
-                raw_w
-            } else if raw_w == 0.0 {
-                0.0
-            } else {
-                raw_w.powf(influence)
-            };
-            if !w_pow.is_finite() {
-                return Err(CoreError::non_finite(
-                    "ForceAtlas2Solver::edge_weight_influence::powf",
-                ));
-            }
-            let eff_w = if config.outbound_attraction_distribution {
-                let mu = masses[edges_u[idx] as usize];
-                let mv = masses[edges_v[idx] as usize];
-                w_pow * mean_mass * 0.5 * (1.0 / mu + 1.0 / mv)
-            } else {
-                w_pow
-            };
-            if !eff_w.is_finite() {
-                return Err(CoreError::non_finite(
-                    "ForceAtlas2Solver::outbound_attraction_distribution::eff_w",
-                ));
-            }
-            edges_w.push(eff_w);
-        }
-
-        let status = if config.iterations == 0 {
-            SolverStatus::Completed
-        } else {
-            SolverStatus::Initialized
-        };
-
-        let state = ForceAtlas2State {
-            config,
-            num_nodes: n,
-            edges_u,
-            edges_v,
-            edges_w,
-            masses,
-            node_radii: node_radii.to_vec(),
-            swing_buf: vec![0.0; n],
-            global_speed: 1.0,
-            max_displacement,
-            iter: 0,
-            status,
-        };
-
-        Ok(Self {
-            state,
-            space: Fa2SpaceBuf::Uninit,
-            backend,
-            repulsion_state,
-            _layout: PhantomData,
-        })
-    }
-}
-
-impl<L, B> IterativeSolver for ForceAtlas2Solver<L, B>
-where
-    L: EuclideanLayout + DefaultForceBackend,
-    B: ForceRepulsion<L>,
+    R: ForceRepulsion<L>,
+    K: ForceAtlas2StepKernels<L>,
 {
     type Target = L;
 
@@ -358,6 +184,8 @@ where
                 buf,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             Fa2SpaceBuf::Dim3(buf) => step_3d(
@@ -365,6 +193,8 @@ where
                 buf,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             Fa2SpaceBuf::Nd(scratch) => step_nd(
@@ -372,6 +202,8 @@ where
                 scratch,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             Fa2SpaceBuf::Uninit => unreachable!("space buffer initialized above"),

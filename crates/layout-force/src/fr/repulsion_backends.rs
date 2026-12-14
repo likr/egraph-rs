@@ -1,4 +1,6 @@
-use egraph_core::{CoreError, CoreResult, DeterministicRng, Layout2d, Layout3d, Scalar};
+use egraph_core::{
+    CoreError, CoreResult, DeterministicRng, ForceBufferMut, Layout2d, Layout3d, Scalar,
+};
 
 use crate::backend::{BarnesHut, Exact, FrBackend, Grid};
 
@@ -38,19 +40,10 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for Grid {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(2)
-            .ok_or_else(|| CoreError::invalid_input("FR 2D grid buffer size overflow"))?;
-        if disp.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                disp.len(),
-                "FrRepulsion<Grid, Layout2d>::accumulate_repulsion",
-            ));
-        }
+        disp.validate_shape(n, 2, "FrRepulsion<Grid, Layout2d>::accumulate_repulsion")?;
         if n < 2 {
             return Ok(());
         }
@@ -84,8 +77,7 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for Grid {
                 min_y = min_y.min(state.y_buf[i]);
             }
         }
-        compute_grid_repulsion_2d(state, min_x, min_y, k, rng, disp);
-        Ok(())
+        compute_grid_repulsion_2d(state, min_x, min_y, k, rng, disp)
     }
 }
 
@@ -120,19 +112,10 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for Grid {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(3)
-            .ok_or_else(|| CoreError::invalid_input("FR 3D grid buffer size overflow"))?;
-        if disp.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                disp.len(),
-                "FrRepulsion<Grid, Layout3d>::accumulate_repulsion",
-            ));
-        }
+        disp.validate_shape(n, 3, "FrRepulsion<Grid, Layout3d>::accumulate_repulsion")?;
         if n < 2 {
             return Ok(());
         }
@@ -181,8 +164,7 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for Grid {
                 min_z = min_z.min(state.z_buf[i]);
             }
         }
-        compute_grid_repulsion_3d(state, min_x, min_y, min_z, k, rng, disp);
-        Ok(())
+        compute_grid_repulsion_3d(state, min_x, min_y, min_z, k, rng, disp)
     }
 }
 
@@ -262,7 +244,7 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for FrBackend {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), FrDynamic2dState::Exact(st)) => {
@@ -355,7 +337,7 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for FrBackend {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), FrDynamic3dState::Exact(st)) => {

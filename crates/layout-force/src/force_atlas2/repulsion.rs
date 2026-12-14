@@ -1,11 +1,13 @@
 use std::fmt;
 
-use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, LayoutStorage};
+use egraph_core::{
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, ForceBufferMut, LayoutStorage,
+};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backend::Exact;
 
-use super::exact::{exact_2d, exact_3d, exact_nd};
+use super::exact::{exact_2d_interleaved, exact_2d_soa, exact_3d, exact_3d_soa, exact_nd};
 use super::overlap_quadtree::OverlapQuadtree;
 
 /// Parameters passed to [`ForceRepulsion::accumulate_repulsion`].
@@ -115,13 +117,13 @@ pub trait ForceRepulsion<L: LayoutStorage + ?Sized> {
     /// Initializes backend-specific scratch state for `num_nodes` vertices.
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State>;
 
-    /// Accumulates repulsive forces into `forces` (row-major `num_nodes * dims`).
+    /// Accumulates repulsive forces into `forces` (native SoA or row-major interleaved view).
     fn accumulate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &L,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()>;
 }
 
@@ -132,8 +134,6 @@ pub struct Fa2BarnesHut2dState {
     pub(super) overlap_tree: OverlapQuadtree,
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
-    pub(super) rep_x: Vec<f64>,
-    pub(super) rep_y: Vec<f64>,
 }
 
 /// Scratch state for 3D [`BarnesHut`](crate::BarnesHut) repulsion in [`ForceAtlas2Solver`](super::ForceAtlas2Solver).
@@ -143,9 +143,6 @@ pub struct Fa2BarnesHut3dState {
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
     pub(super) z_buf: Vec<f64>,
-    pub(super) rep_x: Vec<f64>,
-    pub(super) rep_y: Vec<f64>,
-    pub(super) rep_z: Vec<f64>,
 }
 
 /// Scratch state for [`ForceBackend`](crate::ForceBackend) in 2D [`ForceAtlas2Solver`](super::ForceAtlas2Solver).
@@ -182,29 +179,48 @@ impl<L: EuclideanLayout> ForceRepulsion<L> for Exact {
         _state: &mut Self::State,
         layout: &L,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
         let dims = layout.dims();
-        let expected = n
-            .checked_mul(dims)
-            .ok_or_else(|| CoreError::invalid_input("ForceAtlas2 repulsion buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "ForceRepulsion<Exact>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(n, dims, "ForceRepulsion<Exact>::accumulate_repulsion")?;
         if n < 2 {
             return Ok(());
         }
 
-        match layout.as_euclidean_storage() {
-            EuclideanStorageRef::Soa2d { x, y } => exact_2d(x, y, params, forces),
-            EuclideanStorageRef::Soa3d { x, y, z } => exact_3d(x, y, z, params, forces),
-            EuclideanStorageRef::FlatNd { coords, dims, .. } => {
-                exact_nd(coords, n, dims, params, forces)
+        match (layout.as_euclidean_storage(), forces) {
+            (EuclideanStorageRef::Soa2d { x, y }, ForceBufferMut::Soa2d { x: fx, y: fy }) => {
+                exact_2d_soa(x, y, params, fx, fy);
+            }
+            (EuclideanStorageRef::Soa2d { x, y }, ForceBufferMut::Interleaved { values, .. }) => {
+                exact_2d_interleaved(x, y, params, values);
+            }
+            (
+                EuclideanStorageRef::Soa3d { x, y, z },
+                ForceBufferMut::Soa3d {
+                    x: fx,
+                    y: fy,
+                    z: fz,
+                },
+            ) => {
+                exact_3d_soa(x, y, z, params, fx, fy, fz);
+            }
+            (
+                EuclideanStorageRef::Soa3d { x, y, z },
+                ForceBufferMut::Interleaved { values, .. },
+            ) => {
+                exact_3d(x, y, z, params, values);
+            }
+            (
+                EuclideanStorageRef::FlatNd { coords, dims, .. },
+                ForceBufferMut::Interleaved { values, .. },
+            ) => {
+                exact_nd(coords, n, dims, params, values);
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "ForceRepulsion<Exact> buffer layout mismatch",
+                ));
             }
         }
         Ok(())

@@ -5,13 +5,15 @@ use egraph_core::{RiemannianLayout, SolverStatus};
 use crate::backend::DefaultFrBackend;
 
 use super::config::FruchtermanReingoldConfig;
+use super::kernels::FrStepKernels;
 use super::repulsion::FrRepulsion;
 use super::solver::FruchtermanReingoldSolver;
 
-impl<L, B> FruchtermanReingoldSolver<L, B>
+impl<L, R, K> FruchtermanReingoldSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultFrBackend,
-    B: FrRepulsion<L>,
+    R: FrRepulsion<L>,
+    K: FrStepKernels<L>,
 {
     /// Returns the solver configuration.
     #[inline]
@@ -21,8 +23,14 @@ where
 
     /// Returns the configured repulsion backend.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the configured step kernels.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the expected number of vertices in the target layout.

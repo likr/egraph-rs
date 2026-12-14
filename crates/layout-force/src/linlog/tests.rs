@@ -396,8 +396,19 @@ fn test_linlog_config_r1_accessors_defaults_rollback_and_deep_quadtree() {
     let mut ox = vec![0.0; n];
     let mut oy = vec![0.0; n];
     gq.build(&xs, &ys, &masses);
-    gq.compute_general_repulsion(&xs, &ys, &masses, 0.5, -1.5, 1e-6, &mut ox, &mut oy)
-        .unwrap();
+    gq.accumulate_general_repulsion_weighted(
+        &xs,
+        &ys,
+        &masses,
+        0.5,
+        -1.5,
+        1e-6,
+        egraph_core::ForceBufferMut::Soa2d {
+            x: &mut ox,
+            y: &mut oy,
+        },
+    )
+    .unwrap();
     assert!(ox.iter().all(|v| v.is_finite()));
     assert!(oy.iter().all(|v| v.is_finite()));
 }

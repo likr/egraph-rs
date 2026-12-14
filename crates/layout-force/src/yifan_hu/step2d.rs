@@ -1,7 +1,9 @@
 use egraph_core::{
-    CoreError, CoreResult, EuclideanLayout, EuclideanStorageMut, Scalar, SolverStatus,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageMut, ForceBufferMut, ForceBufferRef,
+    Scalar, SolverStatus,
 };
 
+use super::kernels::{YifanHuAttractionParams, YifanHuLevelStepParams, YifanHuStepKernels};
 use super::repulsion::{YifanHuLevelCoords, YifanHuRepulsion};
 use super::solver::YifanHuState;
 
@@ -12,7 +14,8 @@ pub(super) struct YhBuf2d {
     tmp_x: Vec<f64>,
     tmp_y: Vec<f64>,
     counts: Vec<f64>,
-    forces: Vec<f64>,
+    fx: Vec<f64>,
+    fy: Vec<f64>,
 }
 
 impl YhBuf2d {
@@ -23,7 +26,8 @@ impl YhBuf2d {
             tmp_x: vec![0.0; num_nodes],
             tmp_y: vec![0.0; num_nodes],
             counts: vec![0.0; num_nodes],
-            forces: vec![0.0; num_nodes * 2],
+            fx: vec![0.0; num_nodes],
+            fy: vec![0.0; num_nodes],
         }
     }
 }
@@ -153,11 +157,13 @@ fn write_active_coords_to_layout_2d<S: Scalar>(
     Ok(())
 }
 
-pub(super) fn step_2d<L: EuclideanLayout, B: YifanHuRepulsion<L>>(
+pub(super) fn step_2d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStepKernels<L>>(
     state: &mut YifanHuState,
     buf: &mut YhBuf2d,
-    backend: &B,
-    rep_state: &mut B::State,
+    backend: &R,
+    rep_state: &mut R::State,
+    kernels: &K,
+    kernel_state: &mut K::State,
     layout: &mut L,
 ) -> CoreResult<SolverStatus> {
     let n = state.num_nodes;
@@ -200,7 +206,8 @@ pub(super) fn step_2d<L: EuclideanLayout, B: YifanHuRepulsion<L>>(
 
     let eps_sq = (1e-8 * k_level * k_level).max(1e-24);
     let rep_scale = state.config.relative_strength * k_level * k_level;
-    buf.forces[..(ln * 2)].fill(0.0);
+    buf.fx[..ln].fill(0.0);
+    buf.fy[..ln].fill(0.0);
     let coords_view = YifanHuLevelCoords::Soa2d {
         x: &buf.active_x[..ln],
         y: &buf.active_y[..ln],
@@ -210,103 +217,50 @@ pub(super) fn step_2d<L: EuclideanLayout, B: YifanHuRepulsion<L>>(
         &coords_view,
         eps_sq,
         rep_scale,
-        &mut buf.forces[..(ln * 2)],
+        ForceBufferMut::Soa2d {
+            x: &mut buf.fx[..ln],
+            y: &mut buf.fy[..ln],
+        },
     )?;
 
     let level_graph = &state.levels[state.current_level].graph;
     let use_weights = state.current_level == 0 && state.has_explicit_weights;
-    for u in 0..ln {
-        let ux = buf.active_x[u];
-        let uy = buf.active_y[u];
-        let nbrs = level_graph.neighbors(u);
-        let weights = level_graph.neighbor_weights(u);
-        let mut ax = 0.0_f64;
-        let mut ay = 0.0_f64;
-        for (pos, &v_u32) in nbrs.iter().enumerate() {
-            let v = v_u32 as usize;
-            let w = if use_weights {
-                weights.map_or(1.0, |ws| ws[pos])
-            } else {
-                1.0
-            };
-            if w == 0.0 {
-                continue;
-            }
-            let dx = buf.active_x[v] - ux;
-            let dy = buf.active_y[v] - uy;
-            let d = dx.hypot(dy);
-            let mult = w * (d / k_level);
-            ax += mult * dx;
-            ay += mult * dy;
-        }
-        buf.forces[2 * u] += ax;
-        buf.forces[2 * u + 1] += ay;
-    }
+    let attr_params = YifanHuAttractionParams::new(coords_view, level_graph, use_weights, k_level);
+    kernels.compute_level_attraction(
+        kernel_state,
+        &attr_params,
+        ForceBufferMut::Soa2d {
+            x: &mut buf.fx[..ln],
+            y: &mut buf.fy[..ln],
+        },
+    )?;
 
-    let mut energy = 0.0_f64;
-    for i in 0..ln {
-        let fxi = if buf.forces[2 * i].is_finite() {
-            buf.forces[2 * i]
-        } else {
-            0.0
-        };
-        let fyi = if buf.forces[2 * i + 1].is_finite() {
-            buf.forces[2 * i + 1]
-        } else {
-            0.0
-        };
-        buf.forces[2 * i] = fxi;
-        buf.forces[2 * i + 1] = fyi;
-        energy += fxi * fxi + fyi * fyi;
-    }
-    if !energy.is_finite() {
-        energy = f64::MAX;
-    }
-
-    if state.level_iter > 0 {
-        if energy < state.prev_energy {
-            state.level_progress += 1;
-            if state.level_progress >= 5 {
-                state.level_progress = 0;
-                state.level_step_len =
-                    (state.level_step_len / state.config.step_ratio).min(4.0 * k_level);
-            }
-        } else {
-            state.level_progress = 0;
-            state.level_step_len *= state.config.step_ratio;
-        }
-    }
-    state.prev_energy = energy;
-
-    let mut max_disp = 0.0_f64;
-    let mut max_force = 0.0_f64;
-    let step_len = state.level_step_len;
-    for i in 0..ln {
-        let fxi = buf.forces[2 * i];
-        let fyi = buf.forces[2 * i + 1];
-        let f_norm = fxi.hypot(fyi);
-        if f_norm > max_force {
-            max_force = f_norm;
-        }
-        if f_norm > 1e-12 {
-            let scale = step_len / f_norm;
-            let nx = buf.active_x[i] + fxi * scale;
-            let ny = buf.active_y[i] + fyi * scale;
-            if nx.is_finite() && ny.is_finite() {
-                buf.active_x[i] = nx;
-                buf.active_y[i] = ny;
-                if step_len > max_disp {
-                    max_disp = step_len;
-                }
-            }
-        }
-    }
+    let step_params = YifanHuLevelStepParams::new(
+        ForceBufferRef::Soa2d {
+            x: &buf.fx[..ln],
+            y: &buf.fy[..ln],
+        },
+        k_level,
+        state.config.step_ratio,
+        state.level_iter,
+    );
+    let outcome = kernels.apply_level_step(
+        kernel_state,
+        ForceBufferMut::Soa2d {
+            x: &mut buf.active_x[..ln],
+            y: &mut buf.active_y[..ln],
+        },
+        &mut state.prev_energy,
+        &mut state.level_progress,
+        &mut state.level_step_len,
+        &step_params,
+    )?;
 
     state.level_iter += 1;
     state.total_iter_executed += 1;
 
-    let level_converged =
-        max_disp <= state.config.convergence_tolerance * k_level || max_force <= 1e-12;
+    let level_converged = outcome.max_displacement <= state.config.convergence_tolerance * k_level
+        || outcome.max_force <= 1e-12;
     let level_exhausted = state.level_iter >= state.config.max_iterations_per_level;
 
     if level_converged || level_exhausted {

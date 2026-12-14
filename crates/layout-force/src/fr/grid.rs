@@ -1,4 +1,4 @@
-use egraph_core::DeterministicRng;
+use egraph_core::{CoreError, CoreResult, DeterministicRng, ForceBufferMut};
 
 use super::helpers::{Grid3Cell, Grid3Entry, GridCell, GridEntry, clamp_cell_coord};
 
@@ -51,7 +51,8 @@ impl FrGrid3dState {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_grid_pair_2d(
+#[inline]
+fn eval_grid_pair_2d(
     x_buf: &[f64],
     y_buf: &[f64],
     i: usize,
@@ -61,26 +62,40 @@ fn apply_grid_pair_2d(
     coincident_dist_sq: f64,
     coincident_perturb_dist: f64,
     rng: &mut DeterministicRng,
-    disp: &mut [f64],
-) {
+) -> Option<(f64, f64)> {
     let dx = x_buf[i] - x_buf[j];
     let dy = y_buf[i] - y_buf[j];
     let d_sq = dx * dx + dy * dy;
     if d_sq >= cutoff_sq {
-        return;
+        return None;
     }
-    let (fx, fy) = if d_sq > coincident_dist_sq {
+    if d_sq > coincident_dist_sq {
         let mult = k_sq / d_sq;
-        (mult * dx, mult * dy)
+        Some((mult * dx, mult * dy))
     } else {
         let angle = rng.next_f64() * std::f64::consts::TAU;
         let mag = k_sq / coincident_perturb_dist;
-        (mag * angle.cos(), mag * angle.sin())
-    };
-    disp[2 * i] += fx;
-    disp[2 * i + 1] += fy;
-    disp[2 * j] -= fx;
-    disp[2 * j + 1] -= fy;
+        Some((mag * angle.cos(), mag * angle.sin()))
+    }
+}
+
+#[inline]
+fn add_pair_2d(disp: &mut ForceBufferMut<'_>, i: usize, j: usize, fx: f64, fy: f64) {
+    match disp {
+        ForceBufferMut::Soa2d { x, y } => {
+            x[i] += fx;
+            y[i] += fy;
+            x[j] -= fx;
+            y[j] -= fy;
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            values[2 * i] += fx;
+            values[2 * i + 1] += fy;
+            values[2 * j] -= fx;
+            values[2 * j + 1] -= fy;
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn compute_grid_repulsion_2d(
@@ -89,9 +104,19 @@ pub(super) fn compute_grid_repulsion_2d(
     min_y: f64,
     k: f64,
     rng: &mut DeterministicRng,
-    disp: &mut [f64],
-) {
+    mut disp: ForceBufferMut<'_>,
+) -> CoreResult<()> {
     let n = state.x_buf.len();
+    disp.validate_shape(n, 2, "compute_grid_repulsion_2d")?;
+    if !matches!(
+        disp,
+        ForceBufferMut::Soa2d { .. } | ForceBufferMut::Interleaved { .. }
+    ) {
+        return Err(CoreError::invalid_input(
+            "FrRepulsion<Grid, Layout2d> buffer layout mismatch",
+        ));
+    }
+
     let cell_size = 2.0 * k;
     let inv_cell = 1.0 / cell_size;
     let cutoff_sq = cell_size * cell_size;
@@ -134,7 +159,7 @@ pub(super) fn compute_grid_repulsion_2d(
             let u = state.entries[p].node;
             for q in (p + 1)..cell.end {
                 let v = state.entries[q].node;
-                apply_grid_pair_2d(
+                if let Some((fx, fy)) = eval_grid_pair_2d(
                     &state.x_buf,
                     &state.y_buf,
                     u,
@@ -144,8 +169,9 @@ pub(super) fn compute_grid_repulsion_2d(
                     coincident_dist_sq,
                     coincident_perturb_dist,
                     rng,
-                    disp,
-                );
+                ) {
+                    add_pair_2d(&mut disp, u, v, fx, fy);
+                }
             }
         }
 
@@ -160,7 +186,7 @@ pub(super) fn compute_grid_repulsion_2d(
                     let u = state.entries[p].node;
                     for q in nb.start..nb.end {
                         let v = state.entries[q].node;
-                        apply_grid_pair_2d(
+                        if let Some((fx, fy)) = eval_grid_pair_2d(
                             &state.x_buf,
                             &state.y_buf,
                             u,
@@ -170,13 +196,15 @@ pub(super) fn compute_grid_repulsion_2d(
                             coincident_dist_sq,
                             coincident_perturb_dist,
                             rng,
-                            disp,
-                        );
+                        ) {
+                            add_pair_2d(&mut disp, u, v, fx, fy);
+                        }
                     }
                 }
             }
         }
     }
+    Ok(())
 }
 
 const HALF_NEIGHBOR_OFFSETS_3D: [(i64, i64, i64); 13] = [
@@ -196,7 +224,8 @@ const HALF_NEIGHBOR_OFFSETS_3D: [(i64, i64, i64); 13] = [
 ];
 
 #[allow(clippy::too_many_arguments)]
-fn apply_grid_pair_3d(
+#[inline]
+fn eval_grid_pair_3d(
     x_buf: &[f64],
     y_buf: &[f64],
     z_buf: &[f64],
@@ -207,18 +236,17 @@ fn apply_grid_pair_3d(
     coincident_dist_sq: f64,
     coincident_perturb_dist: f64,
     rng: &mut DeterministicRng,
-    disp: &mut [f64],
-) {
+) -> Option<(f64, f64, f64)> {
     let dx = x_buf[i] - x_buf[j];
     let dy = y_buf[i] - y_buf[j];
     let dz = z_buf[i] - z_buf[j];
     let d_sq = dx * dx + dy * dy + dz * dz;
     if d_sq >= cutoff_sq {
-        return;
+        return None;
     }
-    let (fx, fy, fz) = if d_sq > coincident_dist_sq {
+    if d_sq > coincident_dist_sq {
         let mult = k_sq / d_sq;
-        (mult * dx, mult * dy, mult * dz)
+        Some((mult * dx, mult * dy, mult * dz))
     } else {
         let rx = rng.next_f64() - 0.5;
         let ry = rng.next_f64() - 0.5;
@@ -227,17 +255,34 @@ fn apply_grid_pair_3d(
         let mag = k_sq / coincident_perturb_dist;
         if norm > 1e-12 {
             let s = mag / norm;
-            (s * rx, s * ry, s * rz)
+            Some((s * rx, s * ry, s * rz))
         } else {
-            (mag, 0.0, 0.0)
+            Some((mag, 0.0, 0.0))
         }
-    };
-    disp[3 * i] += fx;
-    disp[3 * i + 1] += fy;
-    disp[3 * i + 2] += fz;
-    disp[3 * j] -= fx;
-    disp[3 * j + 1] -= fy;
-    disp[3 * j + 2] -= fz;
+    }
+}
+
+#[inline]
+fn add_pair_3d(disp: &mut ForceBufferMut<'_>, i: usize, j: usize, fx: f64, fy: f64, fz: f64) {
+    match disp {
+        ForceBufferMut::Soa3d { x, y, z } => {
+            x[i] += fx;
+            y[i] += fy;
+            z[i] += fz;
+            x[j] -= fx;
+            y[j] -= fy;
+            z[j] -= fz;
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            values[3 * i] += fx;
+            values[3 * i + 1] += fy;
+            values[3 * i + 2] += fz;
+            values[3 * j] -= fx;
+            values[3 * j + 1] -= fy;
+            values[3 * j + 2] -= fz;
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn compute_grid_repulsion_3d(
@@ -247,9 +292,19 @@ pub(super) fn compute_grid_repulsion_3d(
     min_z: f64,
     k: f64,
     rng: &mut DeterministicRng,
-    disp: &mut [f64],
-) {
+    mut disp: ForceBufferMut<'_>,
+) -> CoreResult<()> {
     let n = state.x_buf.len();
+    disp.validate_shape(n, 3, "compute_grid_repulsion_3d")?;
+    if !matches!(
+        disp,
+        ForceBufferMut::Soa3d { .. } | ForceBufferMut::Interleaved { .. }
+    ) {
+        return Err(CoreError::invalid_input(
+            "FrRepulsion<Grid, Layout3d> buffer layout mismatch",
+        ));
+    }
+
     let cell_size = 2.0 * k;
     let inv_cell = 1.0 / cell_size;
     let cutoff_sq = cell_size * cell_size;
@@ -305,7 +360,7 @@ pub(super) fn compute_grid_repulsion_3d(
             let u = state.entries[p].node;
             for q in (p + 1)..cell.end {
                 let v = state.entries[q].node;
-                apply_grid_pair_3d(
+                if let Some((fx, fy, fz)) = eval_grid_pair_3d(
                     &state.x_buf,
                     &state.y_buf,
                     &state.z_buf,
@@ -316,8 +371,9 @@ pub(super) fn compute_grid_repulsion_3d(
                     coincident_dist_sq,
                     coincident_perturb_dist,
                     rng,
-                    disp,
-                );
+                ) {
+                    add_pair_3d(&mut disp, u, v, fx, fy, fz);
+                }
             }
         }
 
@@ -332,7 +388,7 @@ pub(super) fn compute_grid_repulsion_3d(
                     let u = state.entries[p].node;
                     for q in nb.start..nb.end {
                         let v = state.entries[q].node;
-                        apply_grid_pair_3d(
+                        if let Some((fx, fy, fz)) = eval_grid_pair_3d(
                             &state.x_buf,
                             &state.y_buf,
                             &state.z_buf,
@@ -343,11 +399,13 @@ pub(super) fn compute_grid_repulsion_3d(
                             coincident_dist_sq,
                             coincident_perturb_dist,
                             rng,
-                            disp,
-                        );
+                        ) {
+                            add_pair_3d(&mut disp, u, v, fx, fy, fz);
+                        }
                     }
                 }
             }
         }
     }
+    Ok(())
 }

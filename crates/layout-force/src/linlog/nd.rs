@@ -1,8 +1,9 @@
 use egraph_core::{
     CoreError, CoreResult, DeterministicRng, EuclideanLayout, EuclideanStorageMut,
-    EuclideanStorageRef, Scalar,
+    EuclideanStorageRef, ForceBufferMut, ForceBufferRef, Scalar,
 };
 
+use super::kernels::{LinLogAttractionParams, LinLogStepKernels, LinLogUpdateParams};
 use super::repulsion::LinLogRepulsionBackend;
 use super::solver::LinLogState;
 
@@ -12,7 +13,6 @@ pub(super) struct LinLogNdScratch {
     forces: Vec<f64>,
     prev_forces: Vec<f64>,
     att_hess: Vec<f64>,
-    barycenter: Vec<f64>,
     min_axis: Vec<f64>,
     max_axis: Vec<f64>,
 }
@@ -27,18 +27,19 @@ impl LinLogNdScratch {
             forces: vec![0.0; total],
             prev_forces: vec![0.0; total],
             att_hess: vec![0.0; num_nodes],
-            barycenter: vec![0.0; dims],
             min_axis: vec![0.0; dims],
             max_axis: vec![0.0; dims],
         })
     }
 }
 
-pub(super) fn step_nd<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
+pub(super) fn step_nd<L: EuclideanLayout, R: LinLogRepulsionBackend<L>, K: LinLogStepKernels<L>>(
     state: &mut LinLogState,
     scratch: &mut LinLogNdScratch,
-    backend: &B,
-    rep_state: &mut B::State,
+    backend: &R,
+    rep_state: &mut R::State,
+    kernels: &K,
+    kernel_state: &mut K::State,
     layout: &mut L,
 ) -> CoreResult<()> {
     let n = state.num_nodes;
@@ -87,172 +88,60 @@ pub(super) fn step_nd<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
         &state.masses,
         state.config.repulsion_exponent,
         state.config.coulomb_eps_sq,
-        &mut scratch.forces,
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.forces,
+            num_nodes: n,
+            dims,
+        },
     )?;
 
     let dest_layout = staged.as_mut().unwrap_or(layout);
-    let EuclideanStorageMut::FlatNd { coords, .. } = dest_layout.as_euclidean_storage_mut() else {
-        return Err(CoreError::numerical_breakdown(
-            "LinLogSolver N-D storage mismatch",
-        ));
-    };
+    let attr_params = LinLogAttractionParams::new(
+        &state.edges_u,
+        &state.edges_v,
+        &state.edges_w,
+        &state.masses,
+        state.total_mass,
+        state.config.attraction_exponent,
+        state.config.gravity,
+    );
+    kernels.compute_attraction_and_gravity(
+        kernel_state,
+        dest_layout,
+        &attr_params,
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.forces,
+            num_nodes: n,
+            dims,
+        },
+        &mut scratch.att_hess,
+    )?;
 
-    let a_exp = state.config.attraction_exponent;
-    let a_is_zero = a_exp.abs() <= 1e-12;
-    let a_is_one = (a_exp - 1.0).abs() <= 1e-12;
-    let a_hess_scale = a_exp.abs().max(1.0);
-    scratch.att_hess.fill(0.0);
-
-    for idx in 0..state.edges_u.len() {
-        let u = state.edges_u[idx] as usize;
-        let v = state.edges_v[idx] as usize;
-        let w = state.edges_w[idx];
-        if w == 0.0 {
-            continue;
-        }
-        let base_u = u * dims;
-        let base_v = v * dims;
-        let mut d_sq = 0.0_f64;
-        for axis in 0..dims {
-            let delta = coords[base_v + axis].to_f64() - coords[base_u + axis].to_f64();
-            d_sq += delta * delta;
-        }
-        let (factor, hess) = if a_is_zero {
-            if d_sq > 1e-24 {
-                let dist = d_sq.sqrt();
-                (w / dist, w / dist)
-            } else {
-                (0.0, 0.0)
-            }
-        } else if a_is_one {
-            (w, w)
-        } else if a_exp > 0.0 && d_sq <= 1e-24 {
-            (0.0, 0.0)
-        } else {
-            let d_reg = (d_sq + 1e-24).sqrt();
-            let f = w * d_reg.powf(a_exp - 1.0);
-            (f, a_hess_scale * f)
-        };
-
-        for axis in 0..dims {
-            let a = factor * (coords[base_v + axis].to_f64() - coords[base_u + axis].to_f64());
-            scratch.forces[base_u + axis] += a;
-            scratch.forces[base_v + axis] -= a;
-        }
-        scratch.att_hess[u] += hess;
-        scratch.att_hess[v] += hess;
-    }
-
-    if state.config.gravity > 0.0 && state.total_mass > 0.0 {
-        scratch.barycenter.fill(0.0);
-        for (i, &m) in state.masses.iter().enumerate().take(n) {
-            let base = i * dims;
-            for axis in 0..dims {
-                scratch.barycenter[axis] += m * coords[base + axis].to_f64();
-            }
-        }
-        for b in &mut scratch.barycenter {
-            *b /= state.total_mass;
-        }
-
-        let g = state.config.gravity;
-        for i in 0..n {
-            let base = i * dims;
-            let mut d_sq = 0.0_f64;
-            for axis in 0..dims {
-                let delta = scratch.barycenter[axis] - coords[base + axis].to_f64();
-                d_sq += delta * delta;
-            }
-            let dist = d_sq.sqrt();
-            if dist > 1e-12 {
-                let factor = if a_is_zero {
-                    (g * state.masses[i]) / dist
-                } else if a_is_one {
-                    g * state.masses[i]
-                } else {
-                    g * state.masses[i] * dist.powf(a_exp - 1.0)
-                };
-                for axis in 0..dims {
-                    scratch.forces[base + axis] +=
-                        factor * (scratch.barycenter[axis] - coords[base + axis].to_f64());
-                }
-                scratch.att_hess[i] += a_hess_scale * factor;
-            }
-        }
-    }
-
-    let mut total_swing = 0.0_f64;
-    let mut total_traction = 0.0_f64;
-    for i in 0..n {
-        let base = i * dims;
-        let mut swg_sq = 0.0_f64;
-        let mut tra_sq = 0.0_f64;
-        for axis in 0..dims {
-            let idx = base + axis;
-            let fi = if scratch.forces[idx].is_finite() {
-                scratch.forces[idx]
-            } else {
-                0.0
-            };
-            scratch.forces[idx] = fi;
-            let df = fi - scratch.prev_forces[idx];
-            let sf = fi + scratch.prev_forces[idx];
-            swg_sq += df * df;
-            tra_sq += sf * sf;
-        }
-        let swg = swg_sq.sqrt();
-        let tra = 0.5 * tra_sq.sqrt();
-        state.swing_buf[i] = swg;
-        let m = state.masses[i];
-        total_swing += m * swg;
-        total_traction += m * tra;
-    }
-
-    let min_speed = state.config.min_speed;
-    let max_speed = state.config.max_speed;
-    let target_speed = if total_swing > 1e-12 {
-        (total_traction / total_swing).clamp(min_speed, max_speed)
-    } else {
-        (state.global_speed * 1.5).min(max_speed)
-    };
-    if state.iter > 0 {
-        let max_rise = 0.5 * state.global_speed;
-        state.global_speed += (target_speed - state.global_speed).min(max_rise);
-    } else {
-        state.global_speed = target_speed;
-    }
-    state.global_speed = state.global_speed.clamp(min_speed, max_speed);
-
-    let speed = state.global_speed;
-    let max_disp = state.max_displacement;
-    for i in 0..n {
-        let base = i * dims;
-        let local_factor =
-            speed / (1.0 + (speed * state.swing_buf[i]).sqrt() + 0.5 * scratch.att_hess[i]);
-        let mut disp_sq = 0.0_f64;
-        for axis in 0..dims {
-            let da = scratch.forces[base + axis] * local_factor;
-            disp_sq += da * da;
-        }
-        let disp = disp_sq.sqrt();
-        let cap = if disp > max_disp {
-            max_disp / disp
-        } else {
-            1.0
-        };
-        for axis in 0..dims {
-            let idx = base + axis;
-            let fi = scratch.forces[idx];
-            let next_c = L::Scalar::from_f64(coords[idx].to_f64() + fi * local_factor * cap);
-            if !next_c.is_finite() {
-                return Err(CoreError::numerical_breakdown(
-                    "LinLogSolver N-D coordinates became non-finite",
-                ));
-            }
-            coords[idx] = next_c;
-            scratch.prev_forces[idx] = fi;
-        }
-    }
+    let mut update_params = LinLogUpdateParams::new(
+        &state.masses,
+        ForceBufferRef::Interleaved {
+            values: &scratch.forces,
+            num_nodes: n,
+            dims,
+        },
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.prev_forces,
+            num_nodes: n,
+            dims,
+        },
+        &scratch.att_hess,
+        state.config.min_speed,
+        state.config.max_speed,
+        state.max_displacement,
+        state.iter,
+    );
+    kernels.apply_update(
+        kernel_state,
+        dest_layout,
+        &mut state.swing_buf,
+        &mut state.global_speed,
+        &mut update_params,
+    )?;
 
     if let Some(copy) = staged
         && let (

@@ -1,10 +1,10 @@
-use egraph_core::CoreResult;
+use egraph_core::{CoreError, CoreResult, ForceBufferMut};
 
 use super::overlap_quadtree::OverlapQuadtree;
 
 impl OverlapQuadtree {
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn compute_repulsion(
+    pub(super) fn accumulate_repulsion(
         &mut self,
         xs: &[f64],
         ys: &[f64],
@@ -14,13 +14,11 @@ impl OverlapQuadtree {
         scaling_ratio: f64,
         seed: u64,
         iter: usize,
-        out_fx: &mut [f64],
-        out_fy: &mut [f64],
+        mut forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = xs.len();
+        forces.validate_shape(n, 2, "OverlapQuadtree::accumulate_repulsion")?;
         if n < 2 || self.nodes.is_empty() {
-            out_fx.fill(0.0);
-            out_fy.fill(0.0);
             return Ok(());
         }
         let needed = Self::checked_depth_stack_len(self.max_depth)?;
@@ -96,8 +94,24 @@ impl OverlapQuadtree {
                 }
             }
 
-            out_fx[i] = fx;
-            out_fy[i] = fy;
+            match &mut forces {
+                ForceBufferMut::Soa2d {
+                    x: out_fx,
+                    y: out_fy,
+                } => {
+                    out_fx[i] += fx;
+                    out_fy[i] += fy;
+                }
+                ForceBufferMut::Interleaved { values, .. } => {
+                    values[2 * i] += fx;
+                    values[2 * i + 1] += fy;
+                }
+                _ => {
+                    return Err(CoreError::invalid_input(
+                        "OverlapQuadtree expects 2D force buffer",
+                    ));
+                }
+            }
         }
         Ok(())
     }

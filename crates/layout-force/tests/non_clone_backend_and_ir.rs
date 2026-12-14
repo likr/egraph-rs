@@ -1,7 +1,8 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, LayoutStorage, SolverStatus,
+    CoreError, CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, LayoutStorage,
+    SolverStatus,
 };
 #[cfg(feature = "baselines")]
 use egraph_core::{DeterministicRng, MetricSpace, RiemannianLayout};
@@ -39,7 +40,7 @@ impl<L: LayoutStorage + ?Sized> ForceRepulsion<L> for NonCloneStateBackend {
         state: &mut Self::State,
         _layout: &L,
         _params: &ForceRepulsionParams<'_>,
-        _forces: &mut [f64],
+        _forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         state.calls += 1;
         Ok(())
@@ -63,7 +64,7 @@ impl<L: LayoutStorage + ?Sized> YifanHuRepulsion<L> for NonCloneStateBackend {
         _coords: &YifanHuLevelCoords<'_>,
         _eps_sq: f64,
         _rep_scale: f64,
-        _forces: &mut [f64],
+        _forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         state.calls += 1;
         Ok(())
@@ -89,7 +90,7 @@ impl<L: LayoutStorage + ?Sized> LinLogRepulsionBackend<L> for NonCloneStateBacke
         _masses: &[f64],
         _repulsion_exponent: f64,
         _eps_sq: f64,
-        _forces: &mut [f64],
+        _forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         state.calls += 1;
         Ok(())
@@ -115,7 +116,7 @@ impl<L: RiemannianLayout + ?Sized> FrRepulsion<L> for NonCloneStateBackend {
         _k: f64,
         _iter: usize,
         _rng: &mut DeterministicRng,
-        _disp: &mut [f64],
+        _disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         state.calls += 1;
         Ok(())

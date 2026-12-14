@@ -13,8 +13,10 @@
 
 mod barnes_hut;
 mod config;
+mod constructors;
 mod grid;
 mod helpers;
+mod kernels;
 mod repulsion;
 mod repulsion_backends;
 mod solver;
@@ -28,5 +30,6 @@ mod tests_manifold;
 mod tests_nd;
 
 pub use config::FruchtermanReingoldConfig;
+pub use kernels::{BasicFrKernels, FrAttractionParams, FrStepKernels};
 pub use repulsion::FrRepulsion;
 pub use solver::FruchtermanReingoldSolver;

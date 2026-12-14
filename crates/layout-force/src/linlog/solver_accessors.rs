@@ -5,13 +5,15 @@ use egraph_core::{EuclideanLayout, SolverStatus};
 use crate::backend::DefaultForceBackend;
 
 use super::config::LinLogConfig;
+use super::kernels::LinLogStepKernels;
 use super::repulsion::LinLogRepulsionBackend;
 use super::solver::LinLogSolver;
 
-impl<L, B> LinLogSolver<L, B>
+impl<L, R, K> LinLogSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: LinLogRepulsionBackend<L>,
+    R: LinLogRepulsionBackend<L>,
+    K: LinLogStepKernels<L>,
 {
     /// Returns the solver configuration.
     #[inline]
@@ -21,8 +23,14 @@ where
 
     /// Returns the configured repulsion backend.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the configured step kernels.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the expected number of vertices in the target layout.

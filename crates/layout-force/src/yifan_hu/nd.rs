@@ -1,7 +1,9 @@
 use egraph_core::{
-    CoreError, CoreResult, EuclideanLayout, EuclideanStorageMut, Scalar, SolverStatus,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageMut, ForceBufferMut, ForceBufferRef,
+    Scalar, SolverStatus,
 };
 
+use super::kernels::{YifanHuAttractionParams, YifanHuLevelStepParams, YifanHuStepKernels};
 use super::repulsion::{YifanHuLevelCoords, YifanHuRepulsion};
 use super::solver::YifanHuState;
 
@@ -174,11 +176,13 @@ fn write_active_coords_to_layout_nd<S: Scalar>(
     Ok(())
 }
 
-pub(super) fn step_nd<L: EuclideanLayout, B: YifanHuRepulsion<L>>(
+pub(super) fn step_nd<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStepKernels<L>>(
     state: &mut YifanHuState,
     scratch: &mut YifanHuNdScratch,
-    backend: &B,
-    rep_state: &mut B::State,
+    backend: &R,
+    rep_state: &mut R::State,
+    kernels: &K,
+    kernel_state: &mut K::State,
     layout: &mut L,
 ) -> CoreResult<SolverStatus> {
     let dims = scratch.dims;
@@ -232,102 +236,54 @@ pub(super) fn step_nd<L: EuclideanLayout, B: YifanHuRepulsion<L>>(
         &coords_view,
         eps_sq,
         rep_scale,
-        &mut scratch.forces[..active_len],
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.forces[..active_len],
+            num_nodes: ln,
+            dims,
+        },
     )?;
 
     let level_graph = &state.levels[state.current_level].graph;
     let use_weights = state.current_level == 0 && state.has_explicit_weights;
-    for u in 0..ln {
-        let base_u = u * dims;
-        let nbrs = level_graph.neighbors(u);
-        let weights = level_graph.neighbor_weights(u);
-        for (pos, &v_u32) in nbrs.iter().enumerate() {
-            let v = v_u32 as usize;
-            let w = if use_weights {
-                weights.map_or(1.0, |ws| ws[pos])
-            } else {
-                1.0
-            };
-            if w == 0.0 {
-                continue;
-            }
-            let base_v = v * dims;
-            let mut dist_sq = 0.0_f64;
-            for axis in 0..dims {
-                let delta = scratch.active[base_v + axis] - scratch.active[base_u + axis];
-                dist_sq += delta * delta;
-            }
-            let mult = w * (dist_sq.sqrt() / k_level);
-            for axis in 0..dims {
-                let delta = scratch.active[base_v + axis] - scratch.active[base_u + axis];
-                scratch.forces[base_u + axis] += mult * delta;
-            }
-        }
-    }
+    let attr_params = YifanHuAttractionParams::new(coords_view, level_graph, use_weights, k_level);
+    kernels.compute_level_attraction(
+        kernel_state,
+        &attr_params,
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.forces[..active_len],
+            num_nodes: ln,
+            dims,
+        },
+    )?;
 
-    let mut energy = 0.0_f64;
-    for f_slot in scratch.forces.iter_mut().take(active_len) {
-        let fi = if f_slot.is_finite() { *f_slot } else { 0.0 };
-        *f_slot = fi;
-        energy += fi * fi;
-    }
-    if !energy.is_finite() {
-        energy = f64::MAX;
-    }
-
-    if state.level_iter > 0 {
-        if energy < state.prev_energy {
-            state.level_progress += 1;
-            if state.level_progress >= 5 {
-                state.level_progress = 0;
-                state.level_step_len =
-                    (state.level_step_len / state.config.step_ratio).min(4.0 * k_level);
-            }
-        } else {
-            state.level_progress = 0;
-            state.level_step_len *= state.config.step_ratio;
-        }
-    }
-    state.prev_energy = energy;
-
-    let mut max_disp = 0.0_f64;
-    let mut max_force = 0.0_f64;
-    let step_len = state.level_step_len;
-    for i in 0..ln {
-        let base = i * dims;
-        let mut f_norm_sq = 0.0_f64;
-        for axis in 0..dims {
-            let fi = scratch.forces[base + axis];
-            f_norm_sq += fi * fi;
-        }
-        let f_norm = f_norm_sq.sqrt();
-        if f_norm > max_force {
-            max_force = f_norm;
-        }
-        if f_norm > 1e-12 {
-            let scale = step_len / f_norm;
-            let mut all_finite = true;
-            for axis in 0..dims {
-                let next_c = scratch.active[base + axis] + scratch.forces[base + axis] * scale;
-                scratch.dir_buf[axis] = next_c;
-                if !next_c.is_finite() {
-                    all_finite = false;
-                }
-            }
-            if all_finite {
-                scratch.active[base..base + dims].copy_from_slice(&scratch.dir_buf[..dims]);
-                if step_len > max_disp {
-                    max_disp = step_len;
-                }
-            }
-        }
-    }
+    let step_params = YifanHuLevelStepParams::new(
+        ForceBufferRef::Interleaved {
+            values: &scratch.forces[..active_len],
+            num_nodes: ln,
+            dims,
+        },
+        k_level,
+        state.config.step_ratio,
+        state.level_iter,
+    );
+    let outcome = kernels.apply_level_step(
+        kernel_state,
+        ForceBufferMut::Interleaved {
+            values: &mut scratch.active[..active_len],
+            num_nodes: ln,
+            dims,
+        },
+        &mut state.prev_energy,
+        &mut state.level_progress,
+        &mut state.level_step_len,
+        &step_params,
+    )?;
 
     state.level_iter += 1;
     state.total_iter_executed += 1;
 
-    let level_converged =
-        max_disp <= state.config.convergence_tolerance * k_level || max_force <= 1e-12;
+    let level_converged = outcome.max_displacement <= state.config.convergence_tolerance * k_level
+        || outcome.max_force <= 1e-12;
     let level_exhausted = state.level_iter >= state.config.max_iterations_per_level;
 
     if level_converged || level_exhausted {

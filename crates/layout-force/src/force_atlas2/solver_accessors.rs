@@ -5,13 +5,15 @@ use egraph_core::{EuclideanLayout, SolverStatus};
 use crate::backend::DefaultForceBackend;
 
 use super::config::ForceAtlas2Config;
+use super::kernels::ForceAtlas2StepKernels;
 use super::repulsion::ForceRepulsion;
 use super::solver::ForceAtlas2Solver;
 
-impl<L, B> ForceAtlas2Solver<L, B>
+impl<L, R, K> ForceAtlas2Solver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: ForceRepulsion<L>,
+    R: ForceRepulsion<L>,
+    K: ForceAtlas2StepKernels<L>,
 {
     /// Returns the solver configuration.
     #[inline]
@@ -21,8 +23,14 @@ where
 
     /// Returns the configured repulsion backend.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the configured step kernels.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the expected number of vertices in the target layout.

@@ -1,18 +1,16 @@
 use std::marker::PhantomData;
 
 use egraph_core::{
-    CoreError, CoreResult, EdgeWeight, EuclideanLayout, EuclideanStorageRef, Graph,
-    IterativeSolver, Layout2d, SolverStatus,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, IterativeSolver, Layout2d,
+    SolverStatus,
 };
 
 use crate::backend::DefaultForceBackend;
-use crate::graph_edges::{
-    extract_canonical_undirected_edges, extract_canonical_undirected_unweighted_edges,
-};
 
-use super::config::{LinLogConfig, LinLogRepulsion};
+use super::config::LinLogConfig;
 use super::dim3::{LinLogBuf3d, step_3d};
 use super::energy::compute_energy;
+use super::kernels::{BasicLinLogKernels, LinLogStepKernels};
 use super::nd::{LinLogNdScratch, step_nd};
 use super::repulsion::LinLogRepulsionBackend;
 use super::step2d::{LinLogBuf2d, step_2d};
@@ -44,13 +42,16 @@ enum LinLogSpaceBuf {
 /// Cooperative true Noack (2007/2009) LinLog / $(a, r)$-PolyLog solver implementing
 /// [`IterativeSolver`].
 ///
-/// Parameterized at compile time by target layout `L` and repulsion backend `B`:
-/// - [`Layout2d`](egraph_core::Layout2d): defaults to [`BarnesHut`](crate::BarnesHut);
-///   supports [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
-/// - [`Layout3d`](egraph_core::Layout3d): defaults to [`BarnesHut`](crate::BarnesHut);
-///   supports [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
-/// - [`LayoutNd`](egraph_core::LayoutNd): defaults to [`Exact`](crate::Exact);
-///   rejects [`BarnesHut`](crate::BarnesHut) and [`ForceBackend`](crate::ForceBackend) at compile time:
+/// Parameterized at compile time by target layout `L`, repulsion backend `R`, and step kernels `K`:
+/// - [`Layout2d`](egraph_core::Layout2d): defaults to `R =` [`BarnesHut`](crate::BarnesHut),
+///   `K =` [`BasicLinLogKernels`]; supports [`BarnesHut`](crate::BarnesHut),
+///   [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
+/// - [`Layout3d`](egraph_core::Layout3d): defaults to `R =` [`BarnesHut`](crate::BarnesHut),
+///   `K =` [`BasicLinLogKernels`]; supports [`BarnesHut`](crate::BarnesHut),
+///   [`Exact`](crate::Exact), and [`ForceBackend`](crate::ForceBackend).
+/// - [`LayoutNd`](egraph_core::LayoutNd): defaults to `R =` [`Exact`](crate::Exact),
+///   `K =` [`BasicLinLogKernels`]; rejects [`BarnesHut`](crate::BarnesHut) and
+///   [`ForceBackend`](crate::ForceBackend) at compile time:
 ///
 /// ```compile_fail
 /// use egraph_core::{Graph, LayoutNd};
@@ -62,175 +63,40 @@ enum LinLogSpaceBuf {
 #[derive(Debug)]
 pub struct LinLogSolver<
     L: EuclideanLayout + DefaultForceBackend = Layout2d<f64>,
-    B: LinLogRepulsionBackend<L> = <L as DefaultForceBackend>::Backend,
+    R: LinLogRepulsionBackend<L> = <L as DefaultForceBackend>::Backend,
+    K: LinLogStepKernels<L> = BasicLinLogKernels,
 > {
     pub(super) state: LinLogState,
     space: LinLogSpaceBuf,
-    pub(super) backend: B,
-    repulsion_state: B::State,
+    pub(super) backend: R,
+    repulsion_state: R::State,
+    pub(super) kernels: K,
+    kernels_state: K::State,
     _layout: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for LinLogSolver<L, B>
+impl<L, R, K> LinLogSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: LinLogRepulsionBackend<L> + Clone,
-    B::State: Clone,
+    R: LinLogRepulsionBackend<L>,
+    K: LinLogStepKernels<L>,
 {
-    fn clone(&self) -> Self {
+    pub(super) fn from_parts(
+        state: LinLogState,
+        backend: R,
+        repulsion_state: R::State,
+        kernels: K,
+        kernels_state: K::State,
+    ) -> Self {
         Self {
-            state: self.state.clone(),
-            space: self.space.clone(),
-            backend: self.backend.clone(),
-            repulsion_state: self.repulsion_state.clone(),
-            _layout: PhantomData,
-        }
-    }
-}
-
-impl<L, B> LinLogSolver<L, B>
-where
-    L: EuclideanLayout + DefaultForceBackend,
-    B: LinLogRepulsionBackend<L> + Default,
-{
-    /// Constructs a [`LinLogSolver`] with the default backend `B::default()`.
-    pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: LinLogConfig) -> CoreResult<Self> {
-        Self::with_backend(graph, config, B::default())
-    }
-
-    /// Constructs a [`LinLogSolver`] from an unweighted [`Graph<W>`] (or ignoring stored edge
-    /// weights) with `B::default()`, without requiring `W: Scalar`.
-    pub fn new_unweighted<W>(graph: &Graph<W>, config: LinLogConfig) -> CoreResult<Self> {
-        Self::with_backend_unweighted(graph, config, B::default())
-    }
-}
-
-impl<L, B> LinLogSolver<L, B>
-where
-    L: EuclideanLayout + DefaultForceBackend,
-    B: LinLogRepulsionBackend<L>,
-{
-    /// Constructs a [`LinLogSolver`] from a [`Graph`], [`LinLogConfig`], and explicit `backend`.
-    pub fn with_backend<W: EdgeWeight>(
-        graph: &Graph<W>,
-        config: LinLogConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let (n, edges_u, edges_v, raw_weights, _) =
-            extract_canonical_undirected_edges(graph, "LinLogSolver::graph_weights")?;
-        Self::from_canonical_edges(n, edges_u, edges_v, raw_weights, config, backend)
-    }
-
-    /// Constructs a [`LinLogSolver`] from an unweighted [`Graph<W>`] (or ignoring stored edge
-    /// weights) and explicit `backend`, without requiring `W: Scalar`.
-    pub fn with_backend_unweighted<W>(
-        graph: &Graph<W>,
-        config: LinLogConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        config.validate()?;
-        backend.validate()?;
-        let (n, edges_u, edges_v, raw_weights, _) =
-            extract_canonical_undirected_unweighted_edges(graph)?;
-        Self::from_canonical_edges(n, edges_u, edges_v, raw_weights, config, backend)
-    }
-
-    fn from_canonical_edges(
-        n: usize,
-        edges_u: Vec<u32>,
-        edges_v: Vec<u32>,
-        raw_weights: Vec<f64>,
-        config: LinLogConfig,
-        backend: B,
-    ) -> CoreResult<Self> {
-        let mut repulsion_state = backend.init_state(n)?;
-        backend.configure_quadtree(
-            &mut repulsion_state,
-            config.quadtree_max_depth,
-            config.quadtree_coincident_dist_sq,
-        )?;
-        let max_displacement = config.max_displacement.unwrap_or_else(|| {
-            config.default_max_displacement_base * ((n as f64) / 1000.0).sqrt().max(1.0)
-        });
-        let influence = config.edge_weight_influence;
-        let mut edges_w = Vec::with_capacity(edges_u.len());
-        let mut weighted_deg = vec![0.0_f64; n];
-        for idx in 0..edges_u.len() {
-            let raw_w = raw_weights[idx];
-            let w_eff = if influence == 0.0 {
-                1.0
-            } else if (influence - 1.0).abs() <= 1e-15 {
-                raw_w
-            } else if raw_w == 0.0 {
-                0.0
-            } else {
-                raw_w.powf(influence)
-            };
-            if !w_eff.is_finite() {
-                return Err(CoreError::non_finite(
-                    "LinLogSolver::edge_weight_influence::powf",
-                ));
-            }
-            edges_w.push(w_eff);
-            let u = edges_u[idx] as usize;
-            let v = edges_v[idx] as usize;
-            weighted_deg[u] += w_eff;
-            weighted_deg[v] += w_eff;
-            if !weighted_deg[u].is_finite() || !weighted_deg[v].is_finite() {
-                return Err(CoreError::non_finite("LinLogSolver::weighted_degree"));
-            }
-        }
-
-        let mut masses = Vec::with_capacity(n);
-        let mut total_mass = 0.0_f64;
-        for &d in &weighted_deg {
-            let m = match config.repulsion_model {
-                LinLogRepulsion::NodeRepulsion => 1.0,
-                LinLogRepulsion::EdgeRepulsion => {
-                    if d > 0.0 {
-                        d
-                    } else {
-                        config.isolated_node_mass
-                    }
-                }
-            };
-            masses.push(m);
-            total_mass += m;
-            if !total_mass.is_finite() {
-                return Err(CoreError::non_finite("LinLogSolver::total_mass"));
-            }
-        }
-
-        let status = if config.iterations == 0 {
-            SolverStatus::Completed
-        } else {
-            SolverStatus::Initialized
-        };
-
-        let state = LinLogState {
-            config,
-            num_nodes: n,
-            edges_u,
-            edges_v,
-            edges_w,
-            masses,
-            total_mass,
-            swing_buf: vec![0.0; n],
-            global_speed: 1.0,
-            max_displacement,
-            iter: 0,
-            status,
-        };
-
-        Ok(Self {
             state,
             space: LinLogSpaceBuf::Uninit,
             backend,
             repulsion_state,
+            kernels,
+            kernels_state,
             _layout: PhantomData,
-        })
+        }
     }
 
     /// Evaluates the exact Noack (2009) $(a, r)$-LinLog energy $U_{(a,r)}(p)$ of `layout`.
@@ -240,10 +106,32 @@ where
     }
 }
 
-impl<L, B> IterativeSolver for LinLogSolver<L, B>
+impl<L, R, K> Clone for LinLogSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: LinLogRepulsionBackend<L>,
+    R: LinLogRepulsionBackend<L> + Clone,
+    R::State: Clone,
+    K: LinLogStepKernels<L> + Clone,
+    K::State: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            space: self.space.clone(),
+            backend: self.backend.clone(),
+            repulsion_state: self.repulsion_state.clone(),
+            kernels: self.kernels.clone(),
+            kernels_state: self.kernels_state.clone(),
+            _layout: PhantomData,
+        }
+    }
+}
+
+impl<L, R, K> IterativeSolver for LinLogSolver<L, R, K>
+where
+    L: EuclideanLayout + DefaultForceBackend,
+    R: LinLogRepulsionBackend<L>,
+    K: LinLogStepKernels<L>,
 {
     type Target = L;
 
@@ -304,6 +192,8 @@ where
                 buf,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             LinLogSpaceBuf::Dim3(buf) => step_3d(
@@ -311,6 +201,8 @@ where
                 buf,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             LinLogSpaceBuf::Nd(scratch) => step_nd(
@@ -318,6 +210,8 @@ where
                 scratch,
                 &self.backend,
                 &mut self.repulsion_state,
+                &self.kernels,
+                &mut self.kernels_state,
                 target,
             ),
             LinLogSpaceBuf::Uninit => unreachable!("space buffer initialized above"),

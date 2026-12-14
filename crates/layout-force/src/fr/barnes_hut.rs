@@ -1,4 +1,6 @@
-use egraph_core::{CoreError, CoreResult, DeterministicRng, Layout2d, Layout3d, Scalar};
+use egraph_core::{
+    CoreError, CoreResult, DeterministicRng, ForceBufferMut, Layout2d, Layout3d, Scalar,
+};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backend::BarnesHut;
@@ -12,8 +14,6 @@ pub struct FrBarnesHut2dState {
     quadtree: ArenaQuadtree2d<f64>,
     x_buf: Vec<f64>,
     y_buf: Vec<f64>,
-    rep_x: Vec<f64>,
-    rep_y: Vec<f64>,
 }
 
 /// Scratch state for 3D [`BarnesHut`] repulsion in [`FruchtermanReingoldSolver`](super::FruchtermanReingoldSolver).
@@ -24,9 +24,6 @@ pub struct FrBarnesHut3dState {
     x_buf: Vec<f64>,
     y_buf: Vec<f64>,
     z_buf: Vec<f64>,
-    rep_x: Vec<f64>,
-    rep_y: Vec<f64>,
-    rep_z: Vec<f64>,
 }
 
 impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
@@ -43,8 +40,6 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
             quadtree: ArenaQuadtree2d::new(),
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
-            rep_x: vec![0.0; num_nodes],
-            rep_y: vec![0.0; num_nodes],
         })
     }
 
@@ -66,19 +61,14 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(2)
-            .ok_or_else(|| CoreError::invalid_input("FR 2D buffer size overflow"))?;
-        if disp.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                disp.len(),
-                "FrRepulsion<BarnesHut, Layout2d>::accumulate_repulsion",
-            ));
-        }
+        disp.validate_shape(
+            n,
+            2,
+            "FrRepulsion<BarnesHut, Layout2d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -109,19 +99,38 @@ impl<S: Scalar> FrRepulsion<Layout2d<S>> for BarnesHut {
             }
         }
 
-        state.rep_x.resize(n, 0.0);
-        state.rep_y.resize(n, 0.0);
         state.quadtree.build_xy(&state.x_buf, &state.y_buf)?;
-        state.quadtree.compute_coulomb_repulsion(
-            self.theta(),
-            state.bh_eps_sq,
-            &mut state.rep_x,
-            &mut state.rep_y,
-        )?;
+        let theta_sq = self.theta() * self.theta();
         let k_sq = k * k;
-        for i in 0..n {
-            disp[2 * i] += k_sq * state.rep_x[i];
-            disp[2 * i + 1] += k_sq * state.rep_y[i];
+        match disp {
+            ForceBufferMut::Soa2d {
+                x: disp_x,
+                y: disp_y,
+            } => {
+                for i in 0..n {
+                    let (fx, fy) =
+                        state
+                            .quadtree
+                            .eval_point_coulomb_raw(i, theta_sq, state.bh_eps_sq)?;
+                    disp_x[i] += k_sq * fx;
+                    disp_y[i] += k_sq * fy;
+                }
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                for i in 0..n {
+                    let (fx, fy) =
+                        state
+                            .quadtree
+                            .eval_point_coulomb_raw(i, theta_sq, state.bh_eps_sq)?;
+                    values[2 * i] += k_sq * fx;
+                    values[2 * i + 1] += k_sq * fy;
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "FrRepulsion<BarnesHut, Layout2d> buffer layout mismatch",
+                ));
+            }
         }
         Ok(())
     }
@@ -142,9 +151,6 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             z_buf: vec![0.0; num_nodes],
-            rep_x: vec![0.0; num_nodes],
-            rep_y: vec![0.0; num_nodes],
-            rep_z: vec![0.0; num_nodes],
         })
     }
 
@@ -166,19 +172,14 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(3)
-            .ok_or_else(|| CoreError::invalid_input("FR 3D buffer size overflow"))?;
-        if disp.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                disp.len(),
-                "FrRepulsion<BarnesHut, Layout3d>::accumulate_repulsion",
-            ));
-        }
+        disp.validate_shape(
+            n,
+            3,
+            "FrRepulsion<BarnesHut, Layout3d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -222,24 +223,43 @@ impl<S: Scalar> FrRepulsion<Layout3d<S>> for BarnesHut {
             }
         }
 
-        state.rep_x.resize(n, 0.0);
-        state.rep_y.resize(n, 0.0);
-        state.rep_z.resize(n, 0.0);
         state
             .octree
             .build_xyz(&state.x_buf, &state.y_buf, &state.z_buf)?;
-        state.octree.compute_coulomb_repulsion(
-            self.theta(),
-            state.bh_eps_sq,
-            &mut state.rep_x,
-            &mut state.rep_y,
-            &mut state.rep_z,
-        )?;
+        let theta_sq = self.theta() * self.theta();
         let k_sq = k * k;
-        for i in 0..n {
-            disp[3 * i] += k_sq * state.rep_x[i];
-            disp[3 * i + 1] += k_sq * state.rep_y[i];
-            disp[3 * i + 2] += k_sq * state.rep_z[i];
+        match disp {
+            ForceBufferMut::Soa3d {
+                x: disp_x,
+                y: disp_y,
+                z: disp_z,
+            } => {
+                for i in 0..n {
+                    let (fx, fy, fz) =
+                        state
+                            .octree
+                            .eval_point_coulomb_raw(i, theta_sq, state.bh_eps_sq)?;
+                    disp_x[i] += k_sq * fx;
+                    disp_y[i] += k_sq * fy;
+                    disp_z[i] += k_sq * fz;
+                }
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                for i in 0..n {
+                    let (fx, fy, fz) =
+                        state
+                            .octree
+                            .eval_point_coulomb_raw(i, theta_sq, state.bh_eps_sq)?;
+                    values[3 * i] += k_sq * fx;
+                    values[3 * i + 1] += k_sq * fy;
+                    values[3 * i + 2] += k_sq * fz;
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "FrRepulsion<BarnesHut, Layout3d> buffer layout mismatch",
+                ));
+            }
         }
         Ok(())
     }

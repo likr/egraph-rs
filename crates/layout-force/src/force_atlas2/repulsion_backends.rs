@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backend::{BarnesHut, Exact, ForceBackend};
 
-use super::exact::exact_3d;
+use super::exact::{exact_3d, exact_3d_soa};
 use super::overlap_quadtree::OverlapQuadtree;
 use super::repulsion::{
     Fa2BarnesHut2dState, Fa2BarnesHut3dState, Fa2Dynamic2dState, Fa2Dynamic3dState, ForceRepulsion,
@@ -24,8 +24,6 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for BarnesHut {
             overlap_tree: OverlapQuadtree::default(),
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
-            rep_x: vec![0.0; num_nodes],
-            rep_y: vec![0.0; num_nodes],
         })
     }
 
@@ -34,19 +32,14 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for BarnesHut {
         state: &mut Self::State,
         layout: &Layout2d<S>,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(2)
-            .ok_or_else(|| CoreError::invalid_input("ForceAtlas2 2D buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "ForceRepulsion<BarnesHut, Layout2d>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(
+            n,
+            2,
+            "ForceRepulsion<BarnesHut, Layout2d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -59,8 +52,6 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for BarnesHut {
             state.x_buf[i] = xs[i].to_f64();
             state.y_buf[i] = ys[i].to_f64();
         }
-        state.rep_x.resize(n, 0.0);
-        state.rep_y.resize(n, 0.0);
 
         if params.prevent_overlap {
             state
@@ -78,7 +69,7 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for BarnesHut {
             state
                 .overlap_tree
                 .build(&state.x_buf, &state.y_buf, params.masses, params.node_radii);
-            state.overlap_tree.compute_repulsion(
+            state.overlap_tree.accumulate_repulsion(
                 &state.x_buf,
                 &state.y_buf,
                 params.masses,
@@ -87,28 +78,45 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for BarnesHut {
                 params.scaling_ratio,
                 params.seed,
                 params.iter,
-                &mut state.rep_x,
-                &mut state.rep_y,
+                forces,
             )?;
-            for i in 0..n {
-                forces[2 * i] += state.rep_x[i];
-                forces[2 * i + 1] += state.rep_y[i];
-            }
         } else {
             state
                 .quadtree
                 .build_weighted_xy(&state.x_buf, &state.y_buf, params.masses)?;
-            state.quadtree.compute_coulomb_repulsion(
-                self.theta(),
-                params.eps_sq,
-                &mut state.rep_x,
-                &mut state.rep_y,
-            )?;
+            let theta_sq = self.theta() * self.theta();
             let sr = params.scaling_ratio;
-            for i in 0..n {
-                let scale = sr * params.masses[i];
-                forces[2 * i] += scale * state.rep_x[i];
-                forces[2 * i + 1] += scale * state.rep_y[i];
+            match forces {
+                ForceBufferMut::Soa2d {
+                    x: out_fx,
+                    y: out_fy,
+                } => {
+                    for i in 0..n {
+                        let (fx, fy) =
+                            state
+                                .quadtree
+                                .eval_point_coulomb_raw(i, theta_sq, params.eps_sq)?;
+                        let scale = sr * params.masses[i];
+                        out_fx[i] += scale * fx;
+                        out_fy[i] += scale * fy;
+                    }
+                }
+                ForceBufferMut::Interleaved { values, .. } => {
+                    for i in 0..n {
+                        let (fx, fy) =
+                            state
+                                .quadtree
+                                .eval_point_coulomb_raw(i, theta_sq, params.eps_sq)?;
+                        let scale = sr * params.masses[i];
+                        values[2 * i] += scale * fx;
+                        values[2 * i + 1] += scale * fy;
+                    }
+                }
+                _ => {
+                    return Err(CoreError::invalid_input(
+                        "ForceRepulsion<BarnesHut, Layout2d> buffer layout mismatch",
+                    ));
+                }
             }
         }
         Ok(())
@@ -129,9 +137,6 @@ impl<S: Scalar> ForceRepulsion<Layout3d<S>> for BarnesHut {
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             z_buf: vec![0.0; num_nodes],
-            rep_x: vec![0.0; num_nodes],
-            rep_y: vec![0.0; num_nodes],
-            rep_z: vec![0.0; num_nodes],
         })
     }
 
@@ -140,25 +145,44 @@ impl<S: Scalar> ForceRepulsion<Layout3d<S>> for BarnesHut {
         state: &mut Self::State,
         layout: &Layout3d<S>,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(3)
-            .ok_or_else(|| CoreError::invalid_input("ForceAtlas2 3D buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "ForceRepulsion<BarnesHut, Layout3d>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(
+            n,
+            3,
+            "ForceRepulsion<BarnesHut, Layout3d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
 
         if params.prevent_overlap {
-            exact_3d(layout.x(), layout.y(), layout.z(), params, forces);
+            match forces {
+                ForceBufferMut::Soa3d {
+                    x: out_fx,
+                    y: out_fy,
+                    z: out_fz,
+                } => {
+                    exact_3d_soa(
+                        layout.x(),
+                        layout.y(),
+                        layout.z(),
+                        params,
+                        out_fx,
+                        out_fy,
+                        out_fz,
+                    );
+                }
+                ForceBufferMut::Interleaved { values, .. } => {
+                    exact_3d(layout.x(), layout.y(), layout.z(), params, values);
+                }
+                _ => {
+                    return Err(CoreError::invalid_input(
+                        "ForceRepulsion<BarnesHut, Layout3d> buffer layout mismatch",
+                    ));
+                }
+            }
             return Ok(());
         }
 
@@ -173,26 +197,46 @@ impl<S: Scalar> ForceRepulsion<Layout3d<S>> for BarnesHut {
             state.y_buf[i] = ys[i].to_f64();
             state.z_buf[i] = zs[i].to_f64();
         }
-        state.rep_x.resize(n, 0.0);
-        state.rep_y.resize(n, 0.0);
-        state.rep_z.resize(n, 0.0);
 
         state
             .octree
             .build_weighted_xyz(&state.x_buf, &state.y_buf, &state.z_buf, params.masses)?;
-        state.octree.compute_coulomb_repulsion(
-            self.theta(),
-            params.eps_sq,
-            &mut state.rep_x,
-            &mut state.rep_y,
-            &mut state.rep_z,
-        )?;
+        let theta_sq = self.theta() * self.theta();
         let sr = params.scaling_ratio;
-        for i in 0..n {
-            let scale = sr * params.masses[i];
-            forces[3 * i] += scale * state.rep_x[i];
-            forces[3 * i + 1] += scale * state.rep_y[i];
-            forces[3 * i + 2] += scale * state.rep_z[i];
+        match forces {
+            ForceBufferMut::Soa3d {
+                x: out_fx,
+                y: out_fy,
+                z: out_fz,
+            } => {
+                for i in 0..n {
+                    let (fx, fy, fz) =
+                        state
+                            .octree
+                            .eval_point_coulomb_raw(i, theta_sq, params.eps_sq)?;
+                    let scale = sr * params.masses[i];
+                    out_fx[i] += scale * fx;
+                    out_fy[i] += scale * fy;
+                    out_fz[i] += scale * fz;
+                }
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                for i in 0..n {
+                    let (fx, fy, fz) =
+                        state
+                            .octree
+                            .eval_point_coulomb_raw(i, theta_sq, params.eps_sq)?;
+                    let scale = sr * params.masses[i];
+                    values[3 * i] += scale * fx;
+                    values[3 * i + 1] += scale * fy;
+                    values[3 * i + 2] += scale * fz;
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "ForceRepulsion<BarnesHut, Layout3d> buffer layout mismatch",
+                ));
+            }
         }
         Ok(())
     }
@@ -223,7 +267,7 @@ impl<S: Scalar> ForceRepulsion<Layout2d<S>> for ForceBackend {
         state: &mut Self::State,
         layout: &Layout2d<S>,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), Fa2Dynamic2dState::Exact) => {
@@ -264,7 +308,7 @@ impl<S: Scalar> ForceRepulsion<Layout3d<S>> for ForceBackend {
         state: &mut Self::State,
         layout: &Layout3d<S>,
         params: &ForceRepulsionParams<'_>,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), Fa2Dynamic3dState::Exact) => {

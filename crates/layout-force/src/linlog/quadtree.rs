@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut};
 
 #[derive(Debug, Clone, Copy)]
 struct GenQuadNode {
@@ -309,7 +309,7 @@ impl GenRepulsionQuadtree {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn compute_general_repulsion(
+    pub(super) fn accumulate_general_repulsion_weighted(
         &mut self,
         xs: &[f64],
         ys: &[f64],
@@ -317,13 +317,15 @@ impl GenRepulsionQuadtree {
         theta: f64,
         repulsion_exponent: f64,
         eps_sq: f64,
-        out_x: &mut [f64],
-        out_y: &mut [f64],
+        mut forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = xs.len();
+        forces.validate_shape(
+            n,
+            2,
+            "GenRepulsionQuadtree::accumulate_general_repulsion_weighted",
+        )?;
         if n < 2 || self.nodes.is_empty() {
-            out_x.fill(0.0);
-            out_y.fill(0.0);
             return Ok(());
         }
         let needed = Self::checked_depth_stack_len(self.max_depth)?;
@@ -391,8 +393,22 @@ impl GenRepulsionQuadtree {
                 }
             }
 
-            out_x[i] = fx;
-            out_y[i] = fy;
+            let mi = masses[i];
+            match &mut forces {
+                ForceBufferMut::Soa2d { x: out_x, y: out_y } => {
+                    out_x[i] += mi * fx;
+                    out_y[i] += mi * fy;
+                }
+                ForceBufferMut::Interleaved { values, .. } => {
+                    values[2 * i] += mi * fx;
+                    values[2 * i + 1] += mi * fy;
+                }
+                _ => {
+                    return Err(CoreError::invalid_input(
+                        "GenRepulsionQuadtree expects 2D force buffer",
+                    ));
+                }
+            }
         }
         Ok(())
     }

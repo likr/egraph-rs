@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backend::{BarnesHut, Exact, ForceBackend};
@@ -23,8 +23,6 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout2d<S>> for BarnesHut {
             gen_quadtree: GenRepulsionQuadtree::default(),
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
-            rep_x: vec![0.0; num_nodes],
-            rep_y: vec![0.0; num_nodes],
         })
     }
 
@@ -50,19 +48,14 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout2d<S>> for BarnesHut {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(2)
-            .ok_or_else(|| CoreError::invalid_input("LinLog 2D buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "LinLogRepulsionBackend<BarnesHut, Layout2d>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(
+            n,
+            2,
+            "LinLogRepulsionBackend<BarnesHut, Layout2d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -75,37 +68,52 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout2d<S>> for BarnesHut {
             state.x_buf[i] = xs[i].to_f64();
             state.y_buf[i] = ys[i].to_f64();
         }
-        state.rep_x.resize(n, 0.0);
-        state.rep_y.resize(n, 0.0);
 
         let is_coulomb = (repulsion_exponent - (-1.0)).abs() <= 1e-12;
         if is_coulomb {
             state
                 .quadtree
                 .build_weighted_xy(&state.x_buf, &state.y_buf, masses)?;
-            state.quadtree.compute_coulomb_repulsion(
-                self.theta(),
-                eps_sq,
-                &mut state.rep_x,
-                &mut state.rep_y,
-            )?;
+            let theta_sq = self.theta() * self.theta();
+            match forces {
+                ForceBufferMut::Soa2d {
+                    x: out_fx,
+                    y: out_fy,
+                } => {
+                    for i in 0..n {
+                        let (fx, fy) =
+                            state.quadtree.eval_point_coulomb_raw(i, theta_sq, eps_sq)?;
+                        let mi = masses[i];
+                        out_fx[i] += mi * fx;
+                        out_fy[i] += mi * fy;
+                    }
+                }
+                ForceBufferMut::Interleaved { values, .. } => {
+                    for i in 0..n {
+                        let (fx, fy) =
+                            state.quadtree.eval_point_coulomb_raw(i, theta_sq, eps_sq)?;
+                        let mi = masses[i];
+                        values[2 * i] += mi * fx;
+                        values[2 * i + 1] += mi * fy;
+                    }
+                }
+                _ => {
+                    return Err(CoreError::invalid_input(
+                        "LinLogRepulsionBackend<BarnesHut, Layout2d> buffer layout mismatch",
+                    ));
+                }
+            }
         } else {
             state.gen_quadtree.build(&state.x_buf, &state.y_buf, masses);
-            state.gen_quadtree.compute_general_repulsion(
+            state.gen_quadtree.accumulate_general_repulsion_weighted(
                 &state.x_buf,
                 &state.y_buf,
                 masses,
                 self.theta(),
                 repulsion_exponent,
                 eps_sq,
-                &mut state.rep_x,
-                &mut state.rep_y,
+                forces,
             )?;
-        }
-        for i in 0..n {
-            let mi = masses[i];
-            forces[2 * i] += mi * state.rep_x[i];
-            forces[2 * i + 1] += mi * state.rep_y[i];
         }
         Ok(())
     }
@@ -125,7 +133,6 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout3d<S>> for BarnesHut {
             x_buf: vec![0.0; num_nodes],
             y_buf: vec![0.0; num_nodes],
             z_buf: vec![0.0; num_nodes],
-            rep_3d_flat: vec![0.0; num_nodes * 3],
         })
     }
 
@@ -147,19 +154,14 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout3d<S>> for BarnesHut {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        let expected = n
-            .checked_mul(3)
-            .ok_or_else(|| CoreError::invalid_input("LinLog 3D buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "LinLogRepulsionBackend<BarnesHut, Layout3d>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(
+            n,
+            3,
+            "LinLogRepulsionBackend<BarnesHut, Layout3d>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -175,22 +177,48 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout3d<S>> for BarnesHut {
             state.y_buf[i] = ys[i].to_f64();
             state.z_buf[i] = zs[i].to_f64();
         }
-        state.rep_3d_flat.resize(expected, 0.0);
 
         state
             .octree
             .build_weighted_xyz(&state.x_buf, &state.y_buf, &state.z_buf, masses)?;
-        state.octree.compute_power_repulsion_flat(
-            self.theta(),
-            repulsion_exponent,
-            eps_sq,
-            &mut state.rep_3d_flat,
-        )?;
-        for (i, &mi) in masses.iter().enumerate().take(n) {
-            let base = i * 3;
-            forces[base] += mi * state.rep_3d_flat[base];
-            forces[base + 1] += mi * state.rep_3d_flat[base + 1];
-            forces[base + 2] += mi * state.rep_3d_flat[base + 2];
+        let theta_sq = self.theta() * self.theta();
+        match forces {
+            ForceBufferMut::Soa3d {
+                x: out_fx,
+                y: out_fy,
+                z: out_fz,
+            } => {
+                for (i, &mi) in masses.iter().enumerate().take(n) {
+                    let (fx, fy, fz) = state.octree.eval_point_power_raw(
+                        i,
+                        theta_sq,
+                        repulsion_exponent,
+                        eps_sq,
+                    )?;
+                    out_fx[i] += mi * fx;
+                    out_fy[i] += mi * fy;
+                    out_fz[i] += mi * fz;
+                }
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                for (i, &mi) in masses.iter().enumerate().take(n) {
+                    let (fx, fy, fz) = state.octree.eval_point_power_raw(
+                        i,
+                        theta_sq,
+                        repulsion_exponent,
+                        eps_sq,
+                    )?;
+                    let base = i * 3;
+                    values[base] += mi * fx;
+                    values[base + 1] += mi * fy;
+                    values[base + 2] += mi * fz;
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "LinLogRepulsionBackend<BarnesHut, Layout3d> buffer layout mismatch",
+                ));
+            }
         }
         Ok(())
     }
@@ -245,7 +273,7 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout2d<S>> for ForceBackend {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), LinLogDynamic2dState::Exact) => {
@@ -315,7 +343,7 @@ impl<S: Scalar> LinLogRepulsionBackend<Layout3d<S>> for ForceBackend {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, state) {
             (Self::Exact(ex), LinLogDynamic3dState::Exact) => {

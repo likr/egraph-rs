@@ -1,34 +1,40 @@
 use egraph_core::{
     CoreError, CoreResult, DeterministicRng, EuclideanLayout, EuclideanStorageMut,
-    EuclideanStorageRef, Scalar,
+    EuclideanStorageRef, ForceBufferMut, ForceBufferRef, Scalar,
 };
 
+use super::kernels::{LinLogAttractionParams, LinLogStepKernels, LinLogUpdateParams};
 use super::repulsion::LinLogRepulsionBackend;
 use super::solver::LinLogState;
 
 #[derive(Debug, Clone)]
 pub(super) struct LinLogBuf2d {
-    forces: Vec<f64>,
-    prev_forces: Vec<f64>,
+    fx: Vec<f64>,
+    fy: Vec<f64>,
+    prev_fx: Vec<f64>,
+    prev_fy: Vec<f64>,
     att_hess: Vec<f64>,
 }
 
 impl LinLogBuf2d {
     pub(super) fn new(num_nodes: usize) -> Self {
-        let len = num_nodes * 2;
         Self {
-            forces: vec![0.0; len],
-            prev_forces: vec![0.0; len],
+            fx: vec![0.0; num_nodes],
+            fy: vec![0.0; num_nodes],
+            prev_fx: vec![0.0; num_nodes],
+            prev_fy: vec![0.0; num_nodes],
             att_hess: vec![0.0; num_nodes],
         }
     }
 }
 
-pub(super) fn step_2d<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
+pub(super) fn step_2d<L: EuclideanLayout, R: LinLogRepulsionBackend<L>, K: LinLogStepKernels<L>>(
     state: &mut LinLogState,
     buf: &mut LinLogBuf2d,
-    backend: &B,
-    rep_state: &mut B::State,
+    backend: &R,
+    rep_state: &mut R::State,
+    kernels: &K,
+    kernel_state: &mut K::State,
     layout: &mut L,
 ) -> CoreResult<()> {
     let n = state.num_nodes;
@@ -68,168 +74,64 @@ pub(super) fn step_2d<L: EuclideanLayout, B: LinLogRepulsionBackend<L>>(
         }
     }
 
-    buf.forces.fill(0.0);
+    buf.fx.fill(0.0);
+    buf.fy.fill(0.0);
     backend.accumulate_repulsion(
         rep_state,
         staged.as_ref().unwrap_or(layout),
         &state.masses,
         state.config.repulsion_exponent,
         state.config.coulomb_eps_sq,
-        &mut buf.forces,
+        ForceBufferMut::Soa2d {
+            x: &mut buf.fx,
+            y: &mut buf.fy,
+        },
     )?;
 
     let dest_layout = staged.as_mut().unwrap_or(layout);
-    let EuclideanStorageMut::Soa2d {
-        x: xs_mut,
-        y: ys_mut,
-    } = dest_layout.as_euclidean_storage_mut()
-    else {
-        return Err(CoreError::numerical_breakdown(
-            "LinLogSolver 2D storage mismatch",
-        ));
-    };
+    let attr_params = LinLogAttractionParams::new(
+        &state.edges_u,
+        &state.edges_v,
+        &state.edges_w,
+        &state.masses,
+        state.total_mass,
+        state.config.attraction_exponent,
+        state.config.gravity,
+    );
+    kernels.compute_attraction_and_gravity(
+        kernel_state,
+        dest_layout,
+        &attr_params,
+        ForceBufferMut::Soa2d {
+            x: &mut buf.fx,
+            y: &mut buf.fy,
+        },
+        &mut buf.att_hess,
+    )?;
 
-    let a_exp = state.config.attraction_exponent;
-    let a_is_zero = a_exp.abs() <= 1e-12;
-    let a_is_one = (a_exp - 1.0).abs() <= 1e-12;
-    let a_hess_scale = a_exp.abs().max(1.0);
-    buf.att_hess.fill(0.0);
-
-    for idx in 0..state.edges_u.len() {
-        let u = state.edges_u[idx] as usize;
-        let v = state.edges_v[idx] as usize;
-        let w = state.edges_w[idx];
-        if w == 0.0 {
-            continue;
-        }
-        let dx = xs_mut[v].to_f64() - xs_mut[u].to_f64();
-        let dy = ys_mut[v].to_f64() - ys_mut[u].to_f64();
-        let d_sq = dx * dx + dy * dy;
-        let (factor, hess) = if a_is_zero {
-            if d_sq > 1e-24 {
-                let d = d_sq.sqrt();
-                (w / d, w / d)
-            } else {
-                (0.0, 0.0)
-            }
-        } else if a_is_one {
-            (w, w)
-        } else if a_exp > 0.0 && d_sq <= 1e-24 {
-            (0.0, 0.0)
-        } else {
-            let d_reg = (d_sq + 1e-24).sqrt();
-            let f = w * d_reg.powf(a_exp - 1.0);
-            (f, a_hess_scale * f)
-        };
-
-        let ax = factor * dx;
-        let ay = factor * dy;
-        buf.forces[2 * u] += ax;
-        buf.forces[2 * u + 1] += ay;
-        buf.forces[2 * v] -= ax;
-        buf.forces[2 * v + 1] -= ay;
-        buf.att_hess[u] += hess;
-        buf.att_hess[v] += hess;
-    }
-
-    if state.config.gravity > 0.0 && state.total_mass > 0.0 {
-        let mut bx = 0.0_f64;
-        let mut by = 0.0_f64;
-        for i in 0..n {
-            bx += state.masses[i] * xs_mut[i].to_f64();
-            by += state.masses[i] * ys_mut[i].to_f64();
-        }
-        bx /= state.total_mass;
-        by /= state.total_mass;
-
-        let g = state.config.gravity;
-        for i in 0..n {
-            let dx = bx - xs_mut[i].to_f64();
-            let dy = by - ys_mut[i].to_f64();
-            let d = dx.hypot(dy);
-            if d > 1e-12 {
-                let factor = if a_is_zero {
-                    (g * state.masses[i]) / d
-                } else if a_is_one {
-                    g * state.masses[i]
-                } else {
-                    g * state.masses[i] * d.powf(a_exp - 1.0)
-                };
-                buf.forces[2 * i] += factor * dx;
-                buf.forces[2 * i + 1] += factor * dy;
-                buf.att_hess[i] += a_hess_scale * factor;
-            }
-        }
-    }
-
-    let mut total_swing = 0.0_f64;
-    let mut total_traction = 0.0_f64;
-    for i in 0..n {
-        let fxi = if buf.forces[2 * i].is_finite() {
-            buf.forces[2 * i]
-        } else {
-            0.0
-        };
-        let fyi = if buf.forces[2 * i + 1].is_finite() {
-            buf.forces[2 * i + 1]
-        } else {
-            0.0
-        };
-        buf.forces[2 * i] = fxi;
-        buf.forces[2 * i + 1] = fyi;
-
-        let pfx = buf.prev_forces[2 * i];
-        let pfy = buf.prev_forces[2 * i + 1];
-        let swg = (fxi - pfx).hypot(fyi - pfy);
-        let tra = 0.5 * (fxi + pfx).hypot(fyi + pfy);
-        state.swing_buf[i] = swg;
-        let m = state.masses[i];
-        total_swing += m * swg;
-        total_traction += m * tra;
-    }
-
-    let min_speed = state.config.min_speed;
-    let max_speed = state.config.max_speed;
-    let target_speed = if total_swing > 1e-12 {
-        (total_traction / total_swing).clamp(min_speed, max_speed)
-    } else {
-        (state.global_speed * 1.5).min(max_speed)
-    };
-    if state.iter > 0 {
-        let max_rise = 0.5 * state.global_speed;
-        state.global_speed += (target_speed - state.global_speed).min(max_rise);
-    } else {
-        state.global_speed = target_speed;
-    }
-    state.global_speed = state.global_speed.clamp(min_speed, max_speed);
-
-    let speed = state.global_speed;
-    let max_disp = state.max_displacement;
-    for i in 0..n {
-        let fxi = buf.forces[2 * i];
-        let fyi = buf.forces[2 * i + 1];
-        let local_factor =
-            speed / (1.0 + (speed * state.swing_buf[i]).sqrt() + 0.5 * buf.att_hess[i]);
-        let mut dx = fxi * local_factor;
-        let mut dy = fyi * local_factor;
-        let disp = dx.hypot(dy);
-        if disp > max_disp {
-            let cap = max_disp / disp;
-            dx *= cap;
-            dy *= cap;
-        }
-        let nx = L::Scalar::from_f64(xs_mut[i].to_f64() + dx);
-        let ny = L::Scalar::from_f64(ys_mut[i].to_f64() + dy);
-        if !nx.is_finite() || !ny.is_finite() {
-            return Err(CoreError::numerical_breakdown(
-                "LinLogSolver 2D coordinates became non-finite",
-            ));
-        }
-        xs_mut[i] = nx;
-        ys_mut[i] = ny;
-        buf.prev_forces[2 * i] = fxi;
-        buf.prev_forces[2 * i + 1] = fyi;
-    }
+    let mut update_params = LinLogUpdateParams::new(
+        &state.masses,
+        ForceBufferRef::Soa2d {
+            x: &buf.fx,
+            y: &buf.fy,
+        },
+        ForceBufferMut::Soa2d {
+            x: &mut buf.prev_fx,
+            y: &mut buf.prev_fy,
+        },
+        &buf.att_hess,
+        state.config.min_speed,
+        state.config.max_speed,
+        state.max_displacement,
+        state.iter,
+    );
+    kernels.apply_update(
+        kernel_state,
+        dest_layout,
+        &mut state.swing_buf,
+        &mut state.global_speed,
+        &mut update_params,
+    )?;
 
     if let Some(copy) = staged
         && let (

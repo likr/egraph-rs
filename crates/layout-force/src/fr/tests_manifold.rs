@@ -1,6 +1,6 @@
 use egraph_core::{
-    CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, LayoutStorage, ManifoldKind,
-    ManifoldLayout2d, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
+    CoreError, CoreResult, DeterministicRng, ForceBufferMut, Graph, IterativeSolver, LayoutStorage,
+    ManifoldKind, ManifoldLayout2d, MetricSpace, RiemannianLayout, Scalar, SolverStatus,
 };
 
 use super::*;
@@ -211,8 +211,11 @@ impl FrRepulsion<CustomRiemannianRing> for CustomRingBackend {
         k: f64,
         _iter: usize,
         _rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
+        let ForceBufferMut::Interleaved { values: disp, .. } = disp else {
+            return Err(CoreError::invalid_input("expected 1D interleaved disp"));
+        };
         let n = layout.len();
         let mut log_buf = [0.0_f64; 1];
         for i in 0..n {

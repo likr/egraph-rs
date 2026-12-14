@@ -1,7 +1,8 @@
 use std::fmt;
 
 use egraph_core::{
-    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, LayoutStorage, Scalar,
+    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, ForceBufferMut, LayoutStorage,
+    Scalar,
 };
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
@@ -39,7 +40,7 @@ pub trait LinLogRepulsionBackend<L: LayoutStorage + ?Sized> {
         Ok(())
     }
 
-    /// Accumulates repulsive forces into `forces` (row-major `num_nodes * dims`).
+    /// Accumulates repulsive forces into `forces` (native SoA or row-major interleaved view).
     fn accumulate_repulsion(
         &self,
         state: &mut Self::State,
@@ -47,7 +48,7 @@ pub trait LinLogRepulsionBackend<L: LayoutStorage + ?Sized> {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()>;
 }
 
@@ -58,8 +59,6 @@ pub struct LinLogBarnesHut2dState {
     pub(super) gen_quadtree: GenRepulsionQuadtree,
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
-    pub(super) rep_x: Vec<f64>,
-    pub(super) rep_y: Vec<f64>,
 }
 
 /// Scratch state for 3D [`BarnesHut`](crate::BarnesHut) repulsion in [`LinLogSolver`](super::LinLogSolver).
@@ -69,7 +68,6 @@ pub struct LinLogBarnesHut3dState {
     pub(super) x_buf: Vec<f64>,
     pub(super) y_buf: Vec<f64>,
     pub(super) z_buf: Vec<f64>,
-    pub(super) rep_3d_flat: Vec<f64>,
 }
 
 /// Scratch state for [`ForceBackend`](crate::ForceBackend) in 2D [`LinLogSolver`](super::LinLogSolver).
@@ -108,20 +106,15 @@ impl<L: EuclideanLayout> LinLogRepulsionBackend<L> for Exact {
         masses: &[f64],
         repulsion_exponent: f64,
         eps_sq: f64,
-        forces: &mut [f64],
+        forces: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
         let dims = layout.dims();
-        let expected = n
-            .checked_mul(dims)
-            .ok_or_else(|| CoreError::invalid_input("LinLog repulsion buffer overflow"))?;
-        if forces.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                forces.len(),
-                "LinLogRepulsionBackend<Exact>::accumulate_repulsion",
-            ));
-        }
+        forces.validate_shape(
+            n,
+            dims,
+            "LinLogRepulsionBackend<Exact>::accumulate_repulsion",
+        )?;
         if n < 2 {
             return Ok(());
         }
@@ -129,8 +122,38 @@ impl<L: EuclideanLayout> LinLogRepulsionBackend<L> for Exact {
         let is_coulomb = (repulsion_exponent - (-1.0)).abs() <= 1e-12;
         let pow_exp = 0.5 * (repulsion_exponent - 1.0);
 
-        match layout.as_euclidean_storage() {
-            EuclideanStorageRef::Soa2d { x, y } => {
+        match (layout.as_euclidean_storage(), forces) {
+            (EuclideanStorageRef::Soa2d { x, y }, ForceBufferMut::Soa2d { x: fx, y: fy }) => {
+                for i in 0..n {
+                    let xi = x[i].to_f64();
+                    let yi = y[i].to_f64();
+                    let mi = masses[i];
+                    let mut acc_x = 0.0_f64;
+                    let mut acc_y = 0.0_f64;
+                    for j in (i + 1)..n {
+                        let dx = xi - x[j].to_f64();
+                        let dy = yi - y[j].to_f64();
+                        let d_sq_reg = dx * dx + dy * dy + eps_sq;
+                        let mult = if is_coulomb {
+                            (mi * masses[j]) / d_sq_reg
+                        } else {
+                            (mi * masses[j]) * d_sq_reg.powf(pow_exp)
+                        };
+                        let fx_ij = mult * dx;
+                        let fy_ij = mult * dy;
+                        acc_x += fx_ij;
+                        acc_y += fy_ij;
+                        fx[j] -= fx_ij;
+                        fy[j] -= fy_ij;
+                    }
+                    fx[i] += acc_x;
+                    fy[i] += acc_y;
+                }
+            }
+            (
+                EuclideanStorageRef::Soa2d { x, y },
+                ForceBufferMut::Interleaved { values: forces, .. },
+            ) => {
                 for i in 0..n {
                     let xi = x[i].to_f64();
                     let yi = y[i].to_f64();
@@ -157,7 +180,51 @@ impl<L: EuclideanLayout> LinLogRepulsionBackend<L> for Exact {
                     forces[2 * i + 1] += acc_y;
                 }
             }
-            EuclideanStorageRef::Soa3d { x, y, z } => {
+            (
+                EuclideanStorageRef::Soa3d { x, y, z },
+                ForceBufferMut::Soa3d {
+                    x: fx,
+                    y: fy,
+                    z: fz,
+                },
+            ) => {
+                for i in 0..n {
+                    let xi = x[i].to_f64();
+                    let yi = y[i].to_f64();
+                    let zi = z[i].to_f64();
+                    let mi = masses[i];
+                    let mut acc_x = 0.0_f64;
+                    let mut acc_y = 0.0_f64;
+                    let mut acc_z = 0.0_f64;
+                    for j in (i + 1)..n {
+                        let dx = xi - x[j].to_f64();
+                        let dy = yi - y[j].to_f64();
+                        let dz = zi - z[j].to_f64();
+                        let d_sq_reg = dx * dx + dy * dy + dz * dz + eps_sq;
+                        let mult = if is_coulomb {
+                            (mi * masses[j]) / d_sq_reg
+                        } else {
+                            (mi * masses[j]) * d_sq_reg.powf(pow_exp)
+                        };
+                        let fx_ij = mult * dx;
+                        let fy_ij = mult * dy;
+                        let fz_ij = mult * dz;
+                        acc_x += fx_ij;
+                        acc_y += fy_ij;
+                        acc_z += fz_ij;
+                        fx[j] -= fx_ij;
+                        fy[j] -= fy_ij;
+                        fz[j] -= fz_ij;
+                    }
+                    fx[i] += acc_x;
+                    fy[i] += acc_y;
+                    fz[i] += acc_z;
+                }
+            }
+            (
+                EuclideanStorageRef::Soa3d { x, y, z },
+                ForceBufferMut::Interleaved { values: forces, .. },
+            ) => {
                 for i in 0..n {
                     let xi = x[i].to_f64();
                     let yi = y[i].to_f64();
@@ -191,7 +258,10 @@ impl<L: EuclideanLayout> LinLogRepulsionBackend<L> for Exact {
                     forces[3 * i + 2] += acc_z;
                 }
             }
-            EuclideanStorageRef::FlatNd { coords, dims, .. } => {
+            (
+                EuclideanStorageRef::FlatNd { coords, dims, .. },
+                ForceBufferMut::Interleaved { values: forces, .. },
+            ) => {
                 for i in 0..n {
                     let base_i = i * dims;
                     let mi = masses[i];
@@ -217,6 +287,11 @@ impl<L: EuclideanLayout> LinLogRepulsionBackend<L> for Exact {
                         }
                     }
                 }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "LinLogRepulsionBackend<Exact> buffer layout mismatch",
+                ));
             }
         }
         Ok(())

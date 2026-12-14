@@ -5,13 +5,15 @@ use egraph_core::{EuclideanLayout, Graph, SolverStatus};
 use crate::backend::DefaultForceBackend;
 
 use super::config::YifanHuConfig;
+use super::kernels::YifanHuStepKernels;
 use super::repulsion::YifanHuRepulsion;
 use super::solver::YifanHuSolver;
 
-impl<L, B> YifanHuSolver<L, B>
+impl<L, R, K> YifanHuSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultForceBackend,
-    B: YifanHuRepulsion<L>,
+    R: YifanHuRepulsion<L>,
+    K: YifanHuStepKernels<L>,
 {
     /// Returns the solver configuration.
     #[inline]
@@ -21,8 +23,14 @@ where
 
     /// Returns the configured repulsion backend.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the configured step kernels.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the expected number of vertices in the target layout.

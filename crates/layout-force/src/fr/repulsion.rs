@@ -1,6 +1,6 @@
 use std::fmt;
 
-use egraph_core::{CoreError, CoreResult, DeterministicRng, RiemannianLayout};
+use egraph_core::{CoreError, CoreResult, DeterministicRng, ForceBufferMut, RiemannianLayout};
 
 use crate::backend::Exact;
 
@@ -40,7 +40,7 @@ pub trait FrRepulsion<L: RiemannianLayout + ?Sized> {
         Ok(())
     }
 
-    /// Accumulates repulsive forces into `disp` (row-major `num_nodes * tangent_dim`).
+    /// Accumulates repulsive forces into `disp` (native SoA or row-major interleaved view).
     fn accumulate_repulsion(
         &self,
         state: &mut Self::State,
@@ -48,7 +48,7 @@ pub trait FrRepulsion<L: RiemannianLayout + ?Sized> {
         k: f64,
         iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()>;
 }
 
@@ -124,68 +124,152 @@ impl<L: RiemannianLayout> FrRepulsion<L> for Exact {
         k: f64,
         _iter: usize,
         rng: &mut DeterministicRng,
-        disp: &mut [f64],
+        disp: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
         let dims = layout.tangent_dim();
-        let expected = n
-            .checked_mul(dims)
-            .ok_or_else(|| CoreError::invalid_input("FR repulsion buffer size overflow"))?;
-        if disp.len() != expected {
-            return Err(CoreError::dimension_mismatch(
-                expected,
-                disp.len(),
-                "FrRepulsion<Exact>::accumulate_repulsion",
-            ));
-        }
+        disp.validate_shape(n, dims, "FrRepulsion<Exact>::accumulate_repulsion")?;
         if n < 2 {
             return Ok(());
         }
 
-        state.log_ij.resize(dims, 0.0);
-        state.log_ji.resize(dims, 0.0);
-        state.delta_buf.resize(dims, 0.0);
         let k_sq = k * k;
         let coincident_dist_sq = state.coincident_dist_sq;
         let coincident_perturb_dist = state.coincident_perturb_dist;
 
-        for i in 0..n {
-            let base_i = i * dims;
-            for j in (i + 1)..n {
-                let base_j = j * dims;
-                layout.log_map_into(i, j, &mut state.log_ij)?;
-                layout.log_map_into(j, i, &mut state.log_ji)?;
-                let mut d_sq = 0.0_f64;
-                for &v in &state.log_ij {
-                    d_sq += v * v;
-                }
-                if d_sq > coincident_dist_sq {
-                    let mult = k_sq / d_sq;
-                    for d in 0..dims {
-                        disp[base_i + d] -= mult * state.log_ij[d];
-                        disp[base_j + d] -= mult * state.log_ji[d];
-                    }
-                } else {
-                    let mut norm_sq = 0.0_f64;
-                    for slot in &mut state.delta_buf {
-                        let c = rng.next_f64() - 0.5;
-                        *slot = c;
-                        norm_sq += c * c;
-                    }
-                    let norm = norm_sq.sqrt();
-                    let mag = k_sq / coincident_perturb_dist;
-                    if norm > 1e-12 {
-                        let scale = mag / norm;
-                        for d in 0..dims {
-                            let f = scale * state.delta_buf[d];
-                            disp[base_i + d] += f;
-                            disp[base_j + d] -= f;
+        match disp {
+            ForceBufferMut::Soa2d {
+                x: disp_x,
+                y: disp_y,
+            } => {
+                let mut log_ij = [0.0_f64; 2];
+                let mut log_ji = [0.0_f64; 2];
+                for i in 0..n {
+                    for j in (i + 1)..n {
+                        layout.log_map_into(i, j, &mut log_ij)?;
+                        layout.log_map_into(j, i, &mut log_ji)?;
+                        let d_sq = log_ij[0] * log_ij[0] + log_ij[1] * log_ij[1];
+                        if d_sq > coincident_dist_sq {
+                            let mult = k_sq / d_sq;
+                            disp_x[i] -= mult * log_ij[0];
+                            disp_y[i] -= mult * log_ij[1];
+                            disp_x[j] -= mult * log_ji[0];
+                            disp_y[j] -= mult * log_ji[1];
+                        } else {
+                            let c0 = rng.next_f64() - 0.5;
+                            let c1 = rng.next_f64() - 0.5;
+                            let norm = (c0 * c0 + c1 * c1).sqrt();
+                            let mag = k_sq / coincident_perturb_dist;
+                            if norm > 1e-12 {
+                                let scale = mag / norm;
+                                let fx = scale * c0;
+                                let fy = scale * c1;
+                                disp_x[i] += fx;
+                                disp_y[i] += fy;
+                                disp_x[j] -= fx;
+                                disp_y[j] -= fy;
+                            } else {
+                                disp_x[i] += mag;
+                                disp_x[j] -= mag;
+                            }
                         }
-                    } else {
-                        disp[base_i] += mag;
-                        disp[base_j] -= mag;
                     }
                 }
+            }
+            ForceBufferMut::Soa3d {
+                x: disp_x,
+                y: disp_y,
+                z: disp_z,
+            } => {
+                let mut log_ij = [0.0_f64; 3];
+                let mut log_ji = [0.0_f64; 3];
+                for i in 0..n {
+                    for j in (i + 1)..n {
+                        layout.log_map_into(i, j, &mut log_ij)?;
+                        layout.log_map_into(j, i, &mut log_ji)?;
+                        let d_sq =
+                            log_ij[0] * log_ij[0] + log_ij[1] * log_ij[1] + log_ij[2] * log_ij[2];
+                        if d_sq > coincident_dist_sq {
+                            let mult = k_sq / d_sq;
+                            disp_x[i] -= mult * log_ij[0];
+                            disp_y[i] -= mult * log_ij[1];
+                            disp_z[i] -= mult * log_ij[2];
+                            disp_x[j] -= mult * log_ji[0];
+                            disp_y[j] -= mult * log_ji[1];
+                            disp_z[j] -= mult * log_ji[2];
+                        } else {
+                            let c0 = rng.next_f64() - 0.5;
+                            let c1 = rng.next_f64() - 0.5;
+                            let c2 = rng.next_f64() - 0.5;
+                            let norm = (c0 * c0 + c1 * c1 + c2 * c2).sqrt();
+                            let mag = k_sq / coincident_perturb_dist;
+                            if norm > 1e-12 {
+                                let scale = mag / norm;
+                                let fx = scale * c0;
+                                let fy = scale * c1;
+                                let fz = scale * c2;
+                                disp_x[i] += fx;
+                                disp_y[i] += fy;
+                                disp_z[i] += fz;
+                                disp_x[j] -= fx;
+                                disp_y[j] -= fy;
+                                disp_z[j] -= fz;
+                            } else {
+                                disp_x[i] += mag;
+                                disp_x[j] -= mag;
+                            }
+                        }
+                    }
+                }
+            }
+            ForceBufferMut::Interleaved { values: disp, .. } => {
+                state.log_ij.resize(dims, 0.0);
+                state.log_ji.resize(dims, 0.0);
+                state.delta_buf.resize(dims, 0.0);
+                for i in 0..n {
+                    let base_i = i * dims;
+                    for j in (i + 1)..n {
+                        let base_j = j * dims;
+                        layout.log_map_into(i, j, &mut state.log_ij)?;
+                        layout.log_map_into(j, i, &mut state.log_ji)?;
+                        let mut d_sq = 0.0_f64;
+                        for &v in &state.log_ij {
+                            d_sq += v * v;
+                        }
+                        if d_sq > coincident_dist_sq {
+                            let mult = k_sq / d_sq;
+                            for d in 0..dims {
+                                disp[base_i + d] -= mult * state.log_ij[d];
+                                disp[base_j + d] -= mult * state.log_ji[d];
+                            }
+                        } else {
+                            let mut norm_sq = 0.0_f64;
+                            for slot in &mut state.delta_buf {
+                                let c = rng.next_f64() - 0.5;
+                                *slot = c;
+                                norm_sq += c * c;
+                            }
+                            let norm = norm_sq.sqrt();
+                            let mag = k_sq / coincident_perturb_dist;
+                            if norm > 1e-12 {
+                                let scale = mag / norm;
+                                for d in 0..dims {
+                                    let f = scale * state.delta_buf[d];
+                                    disp[base_i + d] += f;
+                                    disp[base_j + d] -= f;
+                                }
+                            } else {
+                                disp[base_i] += mag;
+                                disp[base_j] -= mag;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "FrRepulsion<Exact> buffer layout mismatch",
+                ));
             }
         }
         Ok(())

@@ -12,8 +12,13 @@
 
 mod config;
 mod config_accessors;
+mod constructors;
 mod dim3;
 mod energy;
+mod kernels;
+mod kernels_attraction;
+mod kernels_impl;
+mod kernels_update;
 mod nd;
 mod quadtree;
 mod repulsion;
@@ -28,5 +33,8 @@ mod tests;
 mod tests_nd;
 
 pub use config::{LinLogConfig, LinLogRepulsion};
+pub use kernels::{
+    BasicLinLogKernels, LinLogAttractionParams, LinLogStepKernels, LinLogUpdateParams,
+};
 pub use repulsion::LinLogRepulsionBackend;
 pub use solver::LinLogSolver;

@@ -151,8 +151,21 @@ fn test_overlap_quadtree_deep_depth_zero_panic() {
     let mut fx = vec![0.0; n];
     let mut fy = vec![0.0; n];
     qt.build(&xs, &ys, &masses, &radii);
-    qt.compute_repulsion(&xs, &ys, &masses, &radii, 0.5, 2.0, 42, 0, &mut fx, &mut fy)
-        .unwrap();
+    qt.accumulate_repulsion(
+        &xs,
+        &ys,
+        &masses,
+        &radii,
+        0.5,
+        2.0,
+        42,
+        0,
+        egraph_core::ForceBufferMut::Soa2d {
+            x: &mut fx,
+            y: &mut fy,
+        },
+    )
+    .unwrap();
     assert!(fx.iter().all(|v| v.is_finite()));
     assert!(fy.iter().all(|v| v.is_finite()));
 }
