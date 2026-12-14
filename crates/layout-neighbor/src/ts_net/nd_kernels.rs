@@ -192,12 +192,13 @@ impl<S: Scalar> TsNetStepKernels<LayoutNd<S>> for BasicTsNetKernels {
         if state.log_buf.len() != dims {
             state.log_buf.resize(dims, 0.0);
         }
-        params.anchor.accumulate_forces_riemannian(
+        params.anchor.accumulate_forces_riemannian_with_alpha(
             layout,
             dims,
             met,
             &mut state.log_buf,
             params.zero_mean,
+            params.scale_alpha,
         )
     }
 

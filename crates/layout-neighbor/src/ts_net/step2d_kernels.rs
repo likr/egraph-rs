@@ -131,9 +131,12 @@ impl<S: Scalar> TsNetStepKernels<Layout2d<S>> for BasicTsNetKernels {
             ));
         }
         met_out.validate_shape(n, 2, "BasicTsNetKernels::compute_metric_anchor")?;
-        params
-            .anchor
-            .accumulate_forces_2d_buffer(layout.x(), layout.y(), met_out)
+        params.anchor.accumulate_forces_2d_buffer_with_alpha(
+            layout.x(),
+            layout.y(),
+            met_out,
+            params.scale_alpha,
+        )
     }
 
     fn apply_update(

@@ -104,18 +104,20 @@ pub(super) fn step_manifold<
             compute_entropy,
             core.config.entropy_kernel,
         )?;
-        if let Some(ref mut anc) = core.metric_anchor
+        if let Some(ref anc) = core.metric_anchor
             && stage.lambda_metric > 0.0
+            && let Some(alpha) = anc.compute_scale_alpha_riemannian_opt(layout)
         {
-            anc.update_scale_alpha_riemannian(layout);
+            core.active_scale_alpha = alpha;
         }
         core.stage_entered = true;
     } else if use_met {
         let alpha_interval = core.config.alpha_update_interval.max(1);
         if core.iteration.is_multiple_of(alpha_interval)
-            && let Some(ref mut anc) = core.metric_anchor
+            && let Some(ref anc) = core.metric_anchor
+            && let Some(alpha) = anc.compute_scale_alpha_riemannian_opt(layout)
         {
-            anc.update_scale_alpha_riemannian(layout);
+            core.active_scale_alpha = alpha;
         }
     }
 
@@ -163,7 +165,7 @@ pub(super) fn step_manifold<
             ws.met.resize(n * 2, 0.0);
         }
         if let Some(ref anc) = core.metric_anchor {
-            let met_params = TsNetCore::metric_anchor_params(anc, false);
+            let met_params = TsNetCore::metric_anchor_params(anc, core.active_scale_alpha, false);
             kernels.compute_metric_anchor(
                 kernel_state,
                 layout,

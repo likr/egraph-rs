@@ -1,4 +1,5 @@
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use egraph_core::{CoreError, CoreResult, RiemannianLayout, SolverStatus};
 use egraph_neighborhood::{Hop2Budget, SparseProbabilities};
@@ -66,6 +67,27 @@ where
         probs: SparseProbabilities,
         edge_tether: Option<Vec<f32>>,
         metric_anchor: Option<UnifiedMetricAnchor>,
+        config: TsNetConfig,
+        backend: R,
+        kernels: K,
+    ) -> CoreResult<Self> {
+        Self::from_probabilities_with_shared_conformal_and_backend_and_kernels(
+            probs,
+            edge_tether,
+            metric_anchor.map(Arc::new),
+            config,
+            backend,
+            kernels,
+        )
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from precomputed `probs`, optional per-edge 1-hop
+    /// slack-tether weights, optional shared `Arc<UnifiedMetricAnchor>`, `config`, `backend`,
+    /// and `kernels`.
+    pub fn from_probabilities_with_shared_conformal_and_backend_and_kernels(
+        probs: SparseProbabilities,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<Arc<UnifiedMetricAnchor>>,
         config: TsNetConfig,
         backend: R,
         kernels: K,
@@ -178,7 +200,7 @@ where
         n: usize,
         affinity: TsNetAffinityBacking,
         edge_tether: Option<Vec<f32>>,
-        metric_anchor: Option<UnifiedMetricAnchor>,
+        metric_anchor: Option<Arc<UnifiedMetricAnchor>>,
         inv_jacobi: Vec<f64>,
         active_w2: f64,
         active_hop2_budget: Hop2Budget,
@@ -230,12 +252,14 @@ where
             .map(|idx| config.stage_lr(&config.stages[idx]))
             .unwrap_or(base_lr);
 
+        let active_scale_alpha = metric_anchor.as_ref().map_or(1.0, |a| a.scale_alpha());
         let core = TsNetCore {
             config,
             num_nodes: n,
             affinity,
             edge_tether,
             metric_anchor,
+            active_scale_alpha,
             inv_jacobi,
             status,
             iteration: 0,

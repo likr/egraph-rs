@@ -106,8 +106,8 @@ impl UnifiedMetricAnchor {
         let active_slice = &piv_dists[..h * num_nodes];
         let resolved = weighting.resolve_for_hop_dists(active_slice);
         let mut dists_f32 = vec![0.0_f32; h * num_nodes];
-        let mut raw_weights = vec![0.0_f64; h * num_nodes];
         let mut active_cnt = 0usize;
+        let mut max_w = 0.0_f64;
 
         for (k, &p) in sub_pivots.iter().enumerate() {
             let pi = p as usize;
@@ -122,18 +122,20 @@ impl UnifiedMetricAnchor {
                 let w = resolved.eval_weight(df);
                 if w > 0.0 && w.is_finite() {
                     dists_f32[idx] = df as f32;
-                    raw_weights[idx] = w;
+                    max_w = max_w.max(w);
                     active_cnt += 1;
                 }
             }
         }
-        Ok(Self::finalize(
+        Ok(Self::normalize_and_finalize(
             num_nodes,
             sub_pivots,
             dists_f32,
-            &raw_weights,
+            max_w,
             soft_eps,
             active_cnt,
+            false,
+            |_, _, idx| resolved.eval_weight(active_slice[idx].to_f64()),
         ))
     }
 
@@ -247,8 +249,9 @@ impl UnifiedMetricAnchor {
 
         let resolved = weighting.resolve_for_dists_f64(active_slice);
         let mut dists_f32 = vec![0.0_f32; h * num_nodes];
-        let mut raw_weights = vec![0.0_f64; h * num_nodes];
         let mut active_cnt = 0usize;
+        let mut max_w = 0.0_f64;
+        let mut has_underflow_f32 = false;
 
         for (k, &p) in sub_pivots.iter().enumerate() {
             let pi = p as usize;
@@ -268,18 +271,31 @@ impl UnifiedMetricAnchor {
                 let w = resolved.eval_weight(df);
                 if w > 0.0 && w.is_finite() {
                     dists_f32[idx] = d_f32;
-                    raw_weights[idx] = w;
+                    if d_f32 == 0.0 {
+                        has_underflow_f32 = true;
+                    }
+                    max_w = max_w.max(w);
                     active_cnt += 1;
                 }
             }
         }
-        Ok(Self::finalize(
+        Ok(Self::normalize_and_finalize(
             num_nodes,
             sub_pivots,
             dists_f32,
-            &raw_weights,
+            max_w,
             soft_eps,
             active_cnt,
+            has_underflow_f32,
+            |pi, v, idx| {
+                let df = active_slice[idx];
+                if v == pi || !df.is_finite() || df <= 0.0 {
+                    0.0
+                } else {
+                    let w = resolved.eval_weight(df);
+                    if w > 0.0 && w.is_finite() { w } else { 0.0 }
+                }
+            },
         ))
     }
 
@@ -341,25 +357,29 @@ impl UnifiedMetricAnchor {
 
         let h = sub_pivots.len();
         let mut dists_f32 = vec![0.0_f32; h * num_nodes];
-        let mut raw_weights = vec![0.0_f64; h * num_nodes];
         let mut active_cnt = 0usize;
+        let mut max_w = 0.0_f64;
         let eps_d = min_dist.max(1e-4);
+
+        let eval_pair = |k_pi: usize, v: usize| -> f64 {
+            let prow = &embedding_row_major[k_pi * dim..(k_pi + 1) * dim];
+            let vrow = &embedding_row_major[v * dim..(v + 1) * dim];
+            let mut sq = 0.0_f64;
+            for c in 0..dim {
+                let diff = vrow[c] - prow[c];
+                sq += diff * diff;
+            }
+            sq.sqrt().max(eps_d)
+        };
 
         for (k, &p) in sub_pivots.iter().enumerate() {
             let pi = p as usize;
-            let prow = &embedding_row_major[pi * dim..(pi + 1) * dim];
             let row_off = k * num_nodes;
             for v in 0..num_nodes {
                 if v == pi {
                     continue;
                 }
-                let vrow = &embedding_row_major[v * dim..(v + 1) * dim];
-                let mut sq = 0.0_f64;
-                for c in 0..dim {
-                    let diff = vrow[c] - prow[c];
-                    sq += diff * diff;
-                }
-                let df = sq.sqrt().max(eps_d);
+                let df = eval_pair(pi, v);
                 let d_f32 = df as f32;
                 if !d_f32.is_finite() {
                     return Err(CoreError::numerical_breakdown(
@@ -370,59 +390,84 @@ impl UnifiedMetricAnchor {
                 if w.is_finite() && w > 0.0 {
                     let idx = row_off + v;
                     dists_f32[idx] = d_f32;
-                    raw_weights[idx] = w;
+                    max_w = max_w.max(w);
                     active_cnt += 1;
                 }
             }
         }
-        Ok(Self::finalize(
+        Ok(Self::normalize_and_finalize(
             num_nodes,
             sub_pivots,
             dists_f32,
-            &raw_weights,
+            max_w,
             soft_eps,
             active_cnt,
+            false,
+            |pi, v, _| 1.0 / eval_pair(pi, v).powf(power),
         ))
     }
 
-    fn finalize(
+    #[allow(clippy::too_many_arguments)]
+    fn normalize_and_finalize<F>(
         num_nodes: usize,
         pivots: Vec<u32>,
         piv_dists_f32: Vec<f32>,
-        raw_weights: &[f64],
+        max_w: f64,
         soft_eps: f64,
         active_cnt: usize,
-    ) -> Self {
-        let max_w = raw_weights.iter().copied().fold(0.0_f64, f64::max);
-        let mut weights = vec![0.0_f32; raw_weights.len()];
+        has_underflow_f32: bool,
+        eval_w_at: F,
+    ) -> Self
+    where
+        F: Fn(usize, usize, usize) -> f64,
+    {
+        let h = pivots.len();
+        let mut weights = vec![0.0_f32; h * num_nodes];
         let mut sum_wd2 = 0.0_f64;
         if max_w > 0.0 {
             // Scale by `1 / max_w` before summing so weights spanning extreme magnitudes
-            // normalize cleanly in `f64` before narrowing to `f32`.
+            // normalize cleanly in `f64` before narrowing to `f32`, without a temporary `Vec<f64>`.
             let inv_max = 1.0 / max_w;
-            let scaled_total: f64 = raw_weights.iter().map(|&w| w * inv_max).sum();
+            let mut scaled_total = 0.0_f64;
+            for (k, &p) in pivots.iter().enumerate() {
+                let pi = p as usize;
+                let row_off = k * num_nodes;
+                for v in 0..num_nodes {
+                    let idx = row_off + v;
+                    if piv_dists_f32[idx] > 0.0 || (has_underflow_f32 && v != pi) {
+                        let w = eval_w_at(pi, v, idx);
+                        if w > 0.0 {
+                            scaled_total += w * inv_max;
+                        }
+                    }
+                }
+            }
             let inv_scaled_total = if scaled_total > 0.0 && scaled_total.is_finite() {
                 1.0 / scaled_total
             } else {
                 0.0
             };
-            for ((dst, &rw), &df32) in weights
-                .iter_mut()
-                .zip(raw_weights.iter())
-                .zip(piv_dists_f32.iter())
-            {
-                if rw > 0.0 {
-                    let wn = (rw * inv_max) * inv_scaled_total;
-                    *dst = wn as f32;
-                    let df = df32 as f64;
-                    let term = wn * df * df;
-                    if term.is_finite() {
-                        sum_wd2 += term;
+            for (k, &p) in pivots.iter().enumerate() {
+                let pi = p as usize;
+                let row_off = k * num_nodes;
+                for v in 0..num_nodes {
+                    let idx = row_off + v;
+                    let df32 = piv_dists_f32[idx];
+                    if df32 > 0.0 || (has_underflow_f32 && v != pi) {
+                        let w = eval_w_at(pi, v, idx);
+                        if w > 0.0 {
+                            let wn = (w * inv_max) * inv_scaled_total;
+                            weights[idx] = wn as f32;
+                            let df = df32 as f64;
+                            let term = wn * df * df;
+                            if term.is_finite() {
+                                sum_wd2 += term;
+                            }
+                        }
                     }
                 }
             }
         }
-        let h = pivots.len();
         let active_fraction = (active_cnt as f64) / ((h * num_nodes).max(1) as f64);
         let active_csr =
             ActiveAnchorCsr::from_dense(num_nodes, &pivots, &piv_dists_f32, &weights, active_cnt);
@@ -485,5 +530,160 @@ impl UnifiedMetricAnchor {
     #[inline]
     pub fn active_fraction(&self) -> f64 {
         self.active_fraction
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use egraph_core::{Graph, IterativeSolver, Layout2d, Layout3d};
+    use egraph_neighborhood::RowNormalized12HopConfig;
+
+    use super::*;
+    use crate::Exact;
+    use crate::ts_net::{TsNetConfig, TsNetSolver, TsNetStage};
+
+    #[test]
+    fn two_pass_normalization_matches_f64_reference_within_one_ulp() -> CoreResult<()> {
+        let n = 6usize;
+        let pivots = [0u32, 3, 5];
+        let hop_u32: Vec<u32> = vec![
+            0,
+            1,
+            2,
+            3,
+            u32::MAX,
+            2, // p=0
+            3,
+            2,
+            1,
+            0,
+            1,
+            2, // p=3
+            2,
+            3,
+            1,
+            2,
+            4,
+            0, // p=5
+        ];
+        let hop_u8: Vec<u8> = hop_u32
+            .iter()
+            .map(|&d| if d == u32::MAX { u8::MAX } else { d as u8 })
+            .collect();
+        let f64_dists: Vec<f64> = hop_u32
+            .iter()
+            .map(|&d| {
+                if d == u32::MAX {
+                    f64::INFINITY
+                } else {
+                    f64::from(d)
+                }
+            })
+            .collect();
+
+        for weighting in [
+            MetricAnchorWeighting::BalancedInvD2,
+            MetricAnchorWeighting::InversePower { power: 1.5 },
+            MetricAnchorWeighting::RelativeLongRangeGated {
+                median_frac: 0.35,
+                power: 1.0,
+            },
+        ] {
+            let a_u32 =
+                UnifiedMetricAnchor::from_hop_pivots(n, &pivots, &hop_u32, 3, weighting, 0.05)?;
+            let a_u8 =
+                UnifiedMetricAnchor::from_hop_pivots_u8(n, &pivots, &hop_u8, 3, weighting, 0.05)?;
+            let a_f64 =
+                UnifiedMetricAnchor::from_f64_pivots(n, &pivots, &f64_dists, 3, weighting, 0.05)?;
+
+            let resolved = weighting.resolve_for_dists_f64(&f64_dists);
+            let mut raw = vec![0.0_f64; pivots.len() * n];
+            for (k, &p) in pivots.iter().enumerate() {
+                for v in 0..n {
+                    let idx = k * n + v;
+                    let df = f64_dists[idx];
+                    if v != p as usize && df.is_finite() && df > 0.0 {
+                        let w = resolved.eval_weight(df);
+                        if w > 0.0 && w.is_finite() {
+                            raw[idx] = w;
+                        }
+                    }
+                }
+            }
+            let total: f64 = raw.iter().sum();
+            for (idx, &rw) in raw.iter().enumerate() {
+                let ref_f32 = (rw / total) as f32;
+                let got_u32 = a_u32.weights()[idx];
+                let got_u8 = a_u8.weights()[idx];
+                let got_f64 = a_f64.weights()[idx];
+                assert!((got_u32.to_bits() as i64 - ref_f32.to_bits() as i64).abs() <= 1);
+                assert_eq!(got_u32.to_bits(), got_u8.to_bits());
+                assert_eq!(got_u32.to_bits(), got_f64.to_bits());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn arc_shared_anchor_is_immutable_and_matches_owned_solver() -> CoreResult<()> {
+        let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3)];
+        let g = Graph::<()>::from_unweighted_edges(6, &edges, false, false)?;
+        let pivots = [0u32, 3];
+        let dists = [0u8, 1, 2, 1, 2, 1, 1, 2, 1, 0, 1, 2];
+        let anchor = UnifiedMetricAnchor::from_hop_pivots_u8(
+            6,
+            &pivots,
+            &dists,
+            2,
+            MetricAnchorWeighting::BalancedInvD2,
+            0.05,
+        )?;
+        let shared = Arc::new(anchor.clone());
+        let cfg = TsNetConfig::pure_2hop()
+            .with_alpha_update_interval(1)
+            .with_stages(vec![
+                TsNetStage::new().with_iterations(4).with_lambda_metric(0.3),
+            ]);
+        let rn = RowNormalized12HopConfig::new().with_w2(0.5);
+
+        let mut s_owned = TsNetSolver::<Layout2d<f64>, Exact>::from_graph_row_normalized_with_config_conformal_and_backend(
+            &g,
+            &rn,
+            cfg.clone(),
+            anchor,
+            Exact::default(),
+        )?;
+        let mut s_shared = TsNetSolver::<Layout2d<f64>, Exact>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
+            &g,
+            &rn,
+            cfg.clone(),
+            Arc::clone(&shared),
+            Exact::default(),
+        )?;
+        assert_eq!(Arc::strong_count(&shared), 2);
+
+        let mut l1 = Layout2d::<f64>::init(6, 7, 1.0)?;
+        let mut l2 = Layout2d::<f64>::init(6, 7, 1.0)?;
+        s_owned.run(&mut l1)?;
+        s_shared.run(&mut l2)?;
+        assert_eq!(l1.x(), l2.x());
+        assert_eq!(l1.y(), l2.y());
+        assert_eq!(shared.scale_alpha(), 1.0);
+
+        let mut s3 = TsNetSolver::<Layout3d<f64>, Exact>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
+            &g,
+            &rn,
+            cfg,
+            Arc::clone(&shared),
+            Exact::default(),
+        )?;
+        assert_eq!(Arc::strong_count(&shared), 3);
+        let mut l3 = Layout3d::<f64>::init(6, 7, 1.0)?;
+        s3.run(&mut l3)?;
+        assert!(l3.x().iter().all(|v| v.is_finite()));
+        assert_eq!(shared.scale_alpha(), 1.0);
+        Ok(())
     }
 }

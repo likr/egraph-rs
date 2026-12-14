@@ -89,7 +89,11 @@ macro_rules! impl_metric_anchor_kernels {
                 assert_eq!(params.pivots, params.anchor.pivots());
                 assert_eq!(params.piv_dists_f32, params.anchor.pivot_distances());
                 assert_eq!(params.weights, params.anchor.weights());
-                assert_eq!(params.scale_alpha, params.anchor.scale_alpha());
+                assert!(
+                    params.scale_alpha.is_finite() && (1e-4..=1e4).contains(&params.scale_alpha),
+                    "expected finite clamped scale_alpha, got {}",
+                    params.scale_alpha
+                );
                 assert_eq!(params.soft_eps, params.anchor.soft_eps());
 
                 match self.mode {

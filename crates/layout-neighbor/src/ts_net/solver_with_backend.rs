@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use egraph_core::{CoreResult, Graph, RiemannianLayout};
 use egraph_neighborhood::{
     Hop2Budget, KnnGraph, RowNormalized12HopConfig, SparseProbabilities, TwoHopSamplingMode,
@@ -57,6 +59,26 @@ where
         backend: R,
     ) -> CoreResult<Self> {
         Self::from_probabilities_with_conformal_and_backend_and_kernels(
+            probs,
+            edge_tether,
+            metric_anchor,
+            config,
+            backend,
+            K::default(),
+        )
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from precomputed `probs`, optional 1-hop slack-tether
+    /// weights, optional shared `Arc<UnifiedMetricAnchor>`, `config`, `backend`, and `K::default()`.
+    #[inline]
+    pub fn from_probabilities_with_shared_conformal_and_backend(
+        probs: SparseProbabilities,
+        edge_tether: Option<Vec<f32>>,
+        metric_anchor: Option<Arc<UnifiedMetricAnchor>>,
+        config: TsNetConfig,
+        backend: R,
+    ) -> CoreResult<Self> {
+        Self::from_probabilities_with_shared_conformal_and_backend_and_kernels(
             probs,
             edge_tether,
             metric_anchor,

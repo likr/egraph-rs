@@ -290,7 +290,7 @@ where
     /// Returns the optional persistent scale-aligned metric skeleton anchor.
     #[inline]
     pub fn metric_anchor(&self) -> Option<&UnifiedMetricAnchor> {
-        self.core.metric_anchor.as_ref()
+        self.core.metric_anchor.as_deref()
     }
 
     /// Returns the explicit learning rate of the current stage.

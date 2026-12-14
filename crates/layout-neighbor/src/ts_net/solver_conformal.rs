@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use egraph_core::{CoreError, CoreResult, Graph, RiemannianLayout};
 use egraph_neighborhood::{
     RowNormalized12HopAffinities, RowNormalized12HopConfig,
@@ -99,6 +101,26 @@ where
         backend: R,
     ) -> CoreResult<Self> {
         Self::from_graph_row_normalized_with_config_conformal_and_backend_and_kernels(
+            graph,
+            rn_config,
+            config,
+            metric_anchor,
+            backend,
+            K::default(),
+        )
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from [`RowNormalized12HopConfig`],
+    /// shared `Arc<UnifiedMetricAnchor>`, explicit `backend`, and `K::default()`.
+    #[inline]
+    pub fn from_graph_row_normalized_with_config_shared_conformal_and_backend<W>(
+        graph: &Graph<W>,
+        rn_config: &RowNormalized12HopConfig,
+        config: TsNetConfig,
+        metric_anchor: Arc<UnifiedMetricAnchor>,
+        backend: R,
+    ) -> CoreResult<Self> {
+        Self::from_graph_row_normalized_with_config_shared_conformal_and_backend_and_kernels(
             graph,
             rn_config,
             config,
@@ -210,6 +232,26 @@ where
         backend: R,
         kernels: K,
     ) -> CoreResult<Self> {
+        Self::from_graph_row_normalized_with_config_shared_conformal_and_backend_and_kernels(
+            graph,
+            rn_config,
+            config,
+            Arc::new(metric_anchor),
+            backend,
+            kernels,
+        )
+    }
+
+    /// Constructs a conformal [`TsNetSolver`] from [`RowNormalized12HopConfig`],
+    /// shared `Arc<UnifiedMetricAnchor>`, explicit `backend`, and explicit `kernels`.
+    pub fn from_graph_row_normalized_with_config_shared_conformal_and_backend_and_kernels<W>(
+        graph: &Graph<W>,
+        rn_config: &RowNormalized12HopConfig,
+        config: TsNetConfig,
+        metric_anchor: Arc<UnifiedMetricAnchor>,
+        backend: R,
+        kernels: K,
+    ) -> CoreResult<Self> {
         rn_config.validate()?;
         config.validate()?;
         validate_backend_and_kernels(&config, &backend, &kernels)?;
@@ -275,7 +317,7 @@ where
         }
 
         let probs = build_row_normalized_12hop_probabilities(graph, rn_config)?;
-        Self::from_probabilities_with_conformal_and_backend_and_kernels(
+        Self::from_probabilities_with_shared_conformal_and_backend_and_kernels(
             probs,
             None,
             Some(metric_anchor),

@@ -62,11 +62,12 @@ fn dist_2d(dx: f64, dy: f64) -> f64 {
 }
 
 impl UnifiedMetricAnchor {
-    /// Updates optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA slices.
-    pub fn update_scale_alpha_2d<S: Scalar>(&mut self, x: &[S], y: &[S]) {
+    /// Computes optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA
+    /// slices without mutating `self`, returning `None` on empty/mismatched or non-finite inputs.
+    pub(super) fn compute_scale_alpha_2d_opt<S: Scalar>(&self, x: &[S], y: &[S]) -> Option<f64> {
         let n = self.num_nodes;
         if n == 0 || x.len() != n || y.len() != n {
-            return;
+            return None;
         }
         let mut num = 0.0_f64;
         for (k, &p) in self.pivots.iter().enumerate() {
@@ -84,19 +85,44 @@ impl UnifiedMetricAnchor {
             }
         }
         let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
-        if alpha.is_finite() {
+        alpha.is_finite().then_some(alpha)
+    }
+
+    /// Computes optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA
+    /// slices without mutating `self` (falling back to `self.scale_alpha()` on empty/invalid inputs).
+    pub fn compute_scale_alpha_2d<S: Scalar>(&self, x: &[S], y: &[S]) -> f64 {
+        self.compute_scale_alpha_2d_opt(x, y)
+            .unwrap_or(self.scale_alpha)
+    }
+
+    /// Updates optimal least-squares scale $\alpha^* = \frac{\sum w d r}{\sum w d^2}$ from 2D SoA slices.
+    pub fn update_scale_alpha_2d<S: Scalar>(&mut self, x: &[S], y: &[S]) {
+        if let Some(alpha) = self.compute_scale_alpha_2d_opt(x, y) {
             self.scale_alpha = alpha;
         }
     }
 
     /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
-    /// row-major `met` (`len == 2 * num_nodes`), including $O(h^2)$ pivot-to-pivot skeleton forces.
+    /// row-major `met` (`len == 2 * num_nodes`), including $O(h^2)$ pivot-to-pivot skeleton forces,
+    /// using `self.scale_alpha()`.
     pub fn accumulate_forces_2d<S: Scalar>(&self, x: &[S], y: &[S], met: &mut [f64]) {
+        self.accumulate_forces_2d_with_alpha(x, y, met, self.scale_alpha);
+    }
+
+    /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
+    /// row-major `met` (`len == 2 * num_nodes`) with an explicit scale `alpha`.
+    pub fn accumulate_forces_2d_with_alpha<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
+        met: &mut [f64],
+        alpha: f64,
+    ) {
         let n = self.num_nodes;
         if n == 0 || x.len() != n || y.len() != n || met.len() != n * 2 {
             return;
         }
-        let _ = self.accumulate_forces_2d_buffer(
+        let _ = self.accumulate_forces_2d_buffer_with_alpha(
             x,
             y,
             ForceBufferMut::Interleaved {
@@ -104,16 +130,30 @@ impl UnifiedMetricAnchor {
                 num_nodes: n,
                 dims: 2,
             },
+            alpha,
         );
     }
 
     /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
-    /// a native 2D [`ForceBufferMut`] (`Soa2d` or `Interleaved`).
+    /// a native 2D [`ForceBufferMut`] (`Soa2d` or `Interleaved`) using `self.scale_alpha()`.
+    #[allow(dead_code)]
     pub(super) fn accumulate_forces_2d_buffer<S: Scalar>(
         &self,
         x: &[S],
         y: &[S],
+        met: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
+        self.accumulate_forces_2d_buffer_with_alpha(x, y, met, self.scale_alpha)
+    }
+
+    /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
+    /// a native 2D [`ForceBufferMut`] (`Soa2d` or `Interleaved`) with an explicit scale `alpha`.
+    pub(super) fn accumulate_forces_2d_buffer_with_alpha<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
         mut met: ForceBufferMut<'_>,
+        alpha: f64,
     ) -> CoreResult<()> {
         let n = self.num_nodes;
         met.validate_shape(n, 2, "UnifiedMetricAnchor::accumulate_forces_2d")?;
@@ -123,7 +163,6 @@ impl UnifiedMetricAnchor {
         }
         met.zero_fill();
         let h = self.pivots.len();
-        let alpha = self.scale_alpha;
         let add_force = |buf: &mut ForceBufferMut<'_>, idx: usize, fx: f64, fy: f64| match buf {
             ForceBufferMut::Soa2d { x: mx, y: my } => {
                 mx[idx] += fx;
@@ -231,11 +270,16 @@ impl UnifiedMetricAnchor {
         Ok(())
     }
 
-    /// Updates optimal least-squares scale $\alpha^*$ from 3D SoA slices.
-    pub(super) fn update_scale_alpha_3d<S: Scalar>(&mut self, x: &[S], y: &[S], z: &[S]) {
+    /// Computes optimal least-squares scale $\alpha^*$ from 3D SoA slices without mutating `self`.
+    pub(super) fn compute_scale_alpha_3d_opt<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
+        z: &[S],
+    ) -> Option<f64> {
         let n = self.num_nodes;
         if n == 0 || x.len() != n || y.len() != n || z.len() != n {
-            return;
+            return None;
         }
         let mut num = 0.0_f64;
         for (k, &p) in self.pivots.iter().enumerate() {
@@ -256,12 +300,27 @@ impl UnifiedMetricAnchor {
             }
         }
         let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
-        if alpha.is_finite() {
+        alpha.is_finite().then_some(alpha)
+    }
+
+    /// Computes optimal least-squares scale $\alpha^*$ from 3D SoA slices without mutating `self`.
+    #[allow(dead_code)]
+    pub(super) fn compute_scale_alpha_3d<S: Scalar>(&self, x: &[S], y: &[S], z: &[S]) -> f64 {
+        self.compute_scale_alpha_3d_opt(x, y, z)
+            .unwrap_or(self.scale_alpha)
+    }
+
+    /// Updates optimal least-squares scale $\alpha^*$ from 3D SoA slices.
+    #[allow(dead_code)]
+    pub(super) fn update_scale_alpha_3d<S: Scalar>(&mut self, x: &[S], y: &[S], z: &[S]) {
+        if let Some(alpha) = self.compute_scale_alpha_3d_opt(x, y, z) {
             self.scale_alpha = alpha;
         }
     }
 
-    /// Accumulates zero-mean-centered 3D Self-Softened BSM anchor forces into row-major `met` (`3*n`).
+    /// Accumulates zero-mean-centered 3D Self-Softened BSM anchor forces into row-major `met` (`3*n`)
+    /// using `self.scale_alpha()`.
+    #[allow(dead_code)]
     pub(super) fn accumulate_forces_3d<S: Scalar>(
         &self,
         x: &[S],
@@ -269,13 +328,25 @@ impl UnifiedMetricAnchor {
         z: &[S],
         met: &mut [f64],
     ) {
+        self.accumulate_forces_3d_with_alpha(x, y, z, met, self.scale_alpha);
+    }
+
+    /// Accumulates zero-mean-centered 3D Self-Softened BSM anchor forces into row-major `met` (`3*n`)
+    /// with an explicit scale `alpha`.
+    pub(super) fn accumulate_forces_3d_with_alpha<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
+        z: &[S],
+        met: &mut [f64],
+        alpha: f64,
+    ) {
         let n = self.num_nodes;
         if n == 0 || x.len() != n || y.len() != n || z.len() != n || met.len() != n * 3 {
             return;
         }
         met.fill(0.0);
         let h = self.pivots.len();
-        let alpha = self.scale_alpha;
         for (k, &p) in self.pivots.iter().enumerate() {
             let pi = p as usize;
             let px = x[pi].to_f64();
@@ -364,14 +435,14 @@ impl UnifiedMetricAnchor {
         }
     }
 
-    /// Updates optimal least-squares scale $\alpha^*$ from any [`RiemannianLayout`].
-    pub(super) fn update_scale_alpha_riemannian<L: RiemannianLayout + ?Sized>(
-        &mut self,
+    /// Computes optimal least-squares scale $\alpha^*$ from any [`RiemannianLayout`] without mutating `self`.
+    pub(super) fn compute_scale_alpha_riemannian_opt<L: RiemannianLayout + ?Sized>(
+        &self,
         layout: &L,
-    ) {
+    ) -> Option<f64> {
         let n = self.num_nodes;
         if n == 0 || layout.len() != n {
-            return;
+            return None;
         }
         let mut num = 0.0_f64;
         for (k, &p) in self.pivots.iter().enumerate() {
@@ -389,13 +460,33 @@ impl UnifiedMetricAnchor {
             }
         }
         let alpha = (num / self.sum_wd2).clamp(1e-4, 1e4);
-        if alpha.is_finite() {
+        alpha.is_finite().then_some(alpha)
+    }
+
+    /// Computes optimal least-squares scale $\alpha^*$ from any [`RiemannianLayout`] without mutating `self`.
+    #[allow(dead_code)]
+    pub(super) fn compute_scale_alpha_riemannian<L: RiemannianLayout + ?Sized>(
+        &self,
+        layout: &L,
+    ) -> f64 {
+        self.compute_scale_alpha_riemannian_opt(layout)
+            .unwrap_or(self.scale_alpha)
+    }
+
+    /// Updates optimal least-squares scale $\alpha^*$ from any [`RiemannianLayout`].
+    #[allow(dead_code)]
+    pub(super) fn update_scale_alpha_riemannian<L: RiemannianLayout + ?Sized>(
+        &mut self,
+        layout: &L,
+    ) {
+        if let Some(alpha) = self.compute_scale_alpha_riemannian_opt(layout) {
             self.scale_alpha = alpha;
         }
     }
 
     /// Accumulates Riemannian tangent-space Self-Softened BSM anchor forces into row-major `met`
-    /// (`len == num_nodes * dims`).
+    /// (`len == num_nodes * dims`) using `self.scale_alpha()`.
+    #[allow(dead_code)]
     pub(super) fn accumulate_forces_riemannian<L: RiemannianLayout + ?Sized>(
         &self,
         layout: &L,
@@ -404,13 +495,33 @@ impl UnifiedMetricAnchor {
         log_buf: &mut [f64],
         zero_mean: bool,
     ) -> CoreResult<()> {
+        self.accumulate_forces_riemannian_with_alpha(
+            layout,
+            dims,
+            met,
+            log_buf,
+            zero_mean,
+            self.scale_alpha,
+        )
+    }
+
+    /// Accumulates Riemannian tangent-space Self-Softened BSM anchor forces into row-major `met`
+    /// (`len == num_nodes * dims`) with an explicit scale `alpha`.
+    pub(super) fn accumulate_forces_riemannian_with_alpha<L: RiemannianLayout + ?Sized>(
+        &self,
+        layout: &L,
+        dims: usize,
+        met: &mut [f64],
+        log_buf: &mut [f64],
+        zero_mean: bool,
+        alpha: f64,
+    ) -> CoreResult<()> {
         let n = self.num_nodes;
         if n == 0 || dims == 0 || layout.len() != n || met.len() != n * dims {
             return Ok(());
         }
         met.fill(0.0);
         let h = self.pivots.len();
-        let alpha = self.scale_alpha;
         for (k, &p) in self.pivots.iter().enumerate() {
             let pi = p as usize;
             let start = self.active_csr.ptr[k];

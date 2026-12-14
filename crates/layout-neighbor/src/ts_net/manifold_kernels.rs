@@ -209,22 +209,24 @@ impl<S: Scalar> TsNetStepKernels<ManifoldLayout2d<S>> for BasicTsNetKernels {
         met_out.validate_shape(n, 2, "BasicTsNetKernels(manifold)::compute_metric_anchor")?;
         match met_out {
             ForceBufferMut::Interleaved { values, .. } => {
-                params.anchor.accumulate_forces_riemannian(
+                params.anchor.accumulate_forces_riemannian_with_alpha(
                     layout,
                     2,
                     values,
                     &mut state.log_buf,
                     params.zero_mean,
+                    params.scale_alpha,
                 )
             }
             ForceBufferMut::Soa2d { x, y } => {
                 let mut tmp = vec![0.0; n * 2];
-                params.anchor.accumulate_forces_riemannian(
+                params.anchor.accumulate_forces_riemannian_with_alpha(
                     layout,
                     2,
                     &mut tmp,
                     &mut state.log_buf,
                     params.zero_mean,
+                    params.scale_alpha,
                 )?;
                 for i in 0..n {
                     x[i] = tmp[2 * i];

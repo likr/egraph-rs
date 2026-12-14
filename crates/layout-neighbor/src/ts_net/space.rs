@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use egraph_core::SolverStatus;
 use egraph_neighborhood::{Hop2Budget, RowNormalized12HopAffinities};
 
@@ -43,7 +45,8 @@ pub struct TsNetCore {
     pub(super) num_nodes: usize,
     pub(super) affinity: TsNetAffinityBacking,
     pub(super) edge_tether: Option<Vec<f32>>,
-    pub(super) metric_anchor: Option<UnifiedMetricAnchor>,
+    pub(super) metric_anchor: Option<Arc<UnifiedMetricAnchor>>,
+    pub(super) active_scale_alpha: f64,
     pub(super) inv_jacobi: Vec<f64>,
     pub(super) status: SolverStatus,
     pub(super) iteration: usize,
@@ -235,6 +238,7 @@ impl TsNetCore {
 
     pub(super) fn metric_anchor_params(
         anchor: &UnifiedMetricAnchor,
+        scale_alpha: f64,
         zero_mean: bool,
     ) -> TsNetMetricAnchorParams<'_> {
         TsNetMetricAnchorParams {
@@ -243,7 +247,7 @@ impl TsNetCore {
             pivots: anchor.pivots(),
             piv_dists_f32: anchor.pivot_distances(),
             weights: anchor.weights(),
-            scale_alpha: anchor.scale_alpha(),
+            scale_alpha,
             soft_eps: anchor.soft_eps(),
             zero_mean,
         }

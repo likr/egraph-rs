@@ -209,18 +209,23 @@ impl<S: Scalar> TsNetStepKernels<Layout3d<S>> for BasicTsNetKernels {
         met_out.validate_shape(n, 3, "BasicTsNetKernels(3d)::compute_metric_anchor")?;
         match met_out {
             ForceBufferMut::Interleaved { values, .. } => {
-                params
-                    .anchor
-                    .accumulate_forces_3d(layout.x(), layout.y(), layout.z(), values);
+                params.anchor.accumulate_forces_3d_with_alpha(
+                    layout.x(),
+                    layout.y(),
+                    layout.z(),
+                    values,
+                    params.scale_alpha,
+                );
                 Ok(())
             }
             ForceBufferMut::Soa3d { x, y, z } => {
                 state.met_tmp.resize(n * 3, 0.0);
-                params.anchor.accumulate_forces_3d(
+                params.anchor.accumulate_forces_3d_with_alpha(
                     layout.x(),
                     layout.y(),
                     layout.z(),
                     &mut state.met_tmp,
+                    params.scale_alpha,
                 );
                 for i in 0..n {
                     x[i] = state.met_tmp[3 * i];
