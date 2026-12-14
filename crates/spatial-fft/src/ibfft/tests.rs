@@ -241,7 +241,7 @@ fn test_ibfft_euclidean_layout_entrypoints_and_config_builders() {
 
 #[test]
 fn test_ibfft_compact_bilinear_sizes_and_smooth_oracle() {
-    use super::config::{CompactBinnedParticleF32, CompactBinnedParticleF64};
+    use super::grid_spec::{CompactBinnedParticleF32, CompactBinnedParticleF64};
     use crate::smooth_fft::{SmoothFft2dWorkspace, is_smooth_235};
 
     assert_eq!(std::mem::size_of::<CompactBinnedParticleF32>(), 20);

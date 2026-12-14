@@ -4,9 +4,9 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::Complex32;
 
-use super::kernels::{Plan1d, fft_2d_pruned_inner, validate_2d_dims};
-#[cfg(test)]
-use super::kernels::{ensure_plan, fft_1d_dispatched};
+use super::kernels::{
+    Plan1d, ensure_plan, fft_1d_dispatched, fft_2d_pruned_inner, validate_2d_dims,
+};
 
 /// Reusable workspace for zero-allocation repeated 1D and 2D Radix-4/2 FFTs in `f32`.
 ///
@@ -43,7 +43,6 @@ impl Fft2dWorkspaceF32 {
     /// Computes an in-place 1D Radix-4/2 FFT (or inverse FFT when `inverse == true`).
     ///
     /// Returns [`CoreError::InvalidInput`] if `data.len()` is zero or not a power of two.
-    #[cfg(test)]
     pub fn fft_1d(&mut self, data: &mut [Complex32], inverse: bool) -> CoreResult<()> {
         let n = data.len();
         if n == 0 || !n.is_power_of_two() {
@@ -88,6 +87,7 @@ impl Fft2dWorkspaceF32 {
     ///
     /// Produces bit-identical output on the full `width x height` grid while skipping zero row
     /// transforms and zero column loads; increments [`Self::fft_2d_call_count`] by `1`.
+    #[cfg(test)]
     pub(crate) fn fft_2d_pruned_forward(
         &mut self,
         data: &mut [Complex32],
@@ -126,6 +126,7 @@ impl Fft2dWorkspaceF32 {
     ///
     /// Produces bit-identical output on `[0..active_cols) x [0..active_rows)` while skipping
     /// unused column transforms and row scatters; increments [`Self::fft_2d_call_count`] by `1`.
+    #[cfg(test)]
     pub(crate) fn fft_2d_pruned_inverse(
         &mut self,
         data: &mut [Complex32],
@@ -167,7 +168,6 @@ impl Fft2dWorkspaceF32 {
     }
 
     /// Performs in-place 2D frequency-domain convolution `IFFT(FFT(signal) * kernel_fft)`.
-    #[cfg(test)]
     pub fn convolve_2d_in_place(
         &mut self,
         signal: &mut [Complex32],

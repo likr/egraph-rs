@@ -5,7 +5,8 @@ use egraph_core::Scalar;
 use crate::Complex64;
 
 use super::IbFft2d;
-use super::config::{IbFftGridSpec, InterpolationOrder, cell_grid_indices};
+use super::config::InterpolationOrder;
+use super::grid_spec::{IbFftGridSpec, cell_grid_indices};
 
 #[inline]
 pub(super) fn eval_self_z_bilinear(wu0: f64, wv0: f64, k1_nonneg: &[[f64; 4]; 4]) -> f64 {

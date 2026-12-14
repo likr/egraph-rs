@@ -4,14 +4,12 @@ use std::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign};
 
 use egraph_core::{CoreError, CoreResult};
 
-#[cfg(test)]
 mod fft_f32;
 mod kernels;
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-pub(crate) use fft_f32::Fft2dWorkspaceF32;
+pub use fft_f32::Fft2dWorkspaceF32;
 use kernels::{Plan1d, ensure_plan, fft_1d_dispatched, fft_2d_pruned_inner, validate_2d_dims};
 
 /// Double-precision complex scalar for 1D and 2D Fast Fourier Transforms.

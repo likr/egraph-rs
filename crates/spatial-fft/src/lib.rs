@@ -6,8 +6,9 @@ mod fit_field;
 mod ibfft;
 mod screened_poisson;
 mod smooth_fft;
+mod traits;
 
-pub use fft::{Complex64, Fft2dWorkspace};
+pub use fft::{Complex64, Fft2dWorkspace, Fft2dWorkspaceF32};
 pub use fft_r2c::{Complex32, R2cFft2dWorkspaceF32};
 pub use fit_field::{
     EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
@@ -23,6 +24,7 @@ pub use smooth_fft::{
     SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32, is_smooth_235,
     next_smooth_235,
 };
+pub use traits::{Fft2dEngine, FitFieldEvaluator, R2cFft2dEngine, ScreenedPoissonEvaluator};
 
 use egraph_core::{CoreError, CoreResult, Scalar};
 

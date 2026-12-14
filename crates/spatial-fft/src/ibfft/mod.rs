@@ -19,21 +19,21 @@ mod binning_gather;
 mod binning_gather_f32;
 mod binning_gather_f32_batch;
 mod config;
+mod grid_spec;
 mod smooth_ops;
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
 pub(crate) use binning_gather::eval_self_z_separable;
-pub(crate) use config::{
+pub use config::{IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy};
+pub use grid_spec::IbFftGridSpec;
+pub(crate) use grid_spec::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
     DualCell,
 };
-pub use config::{
-    IbFftConfig, IbFftGridPolicy, IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy,
-};
 #[cfg(test)]
-pub(crate) use config::{cell_grid_indices, stencil_axis};
+pub(crate) use grid_spec::{cell_grid_indices, stencil_axis};
 
 /// Particle bin precision mode selected by `IbFft2d` prepare paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,27 +231,6 @@ impl<S: Scalar> IbFft2d<S> {
                 self.active_cells.clear();
                 return Ok(None);
             }
-            #[cfg(target_arch = "aarch64")]
-            if std::any::TypeId::of::<S>() == std::any::TypeId::of::<f64>() {
-                // SAFETY: `TypeId` guarantees `S` is `f64`.
-                let (xs_f64, ys_f64) = unsafe {
-                    (
-                        std::slice::from_raw_parts(xs.as_ptr().cast::<f64>(), n),
-                        std::slice::from_raw_parts(ys.as_ptr().cast::<f64>(), n),
-                    )
-                };
-                if let Some(bounds) = binning::bounds_f64_neon(xs_f64, ys_f64) {
-                    bounds
-                } else {
-                    return Err(CoreError::non_finite(context));
-                }
-            } else {
-                match binning::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
-                    Some(bounds) => bounds,
-                    None => return Err(CoreError::non_finite(context)),
-                }
-            }
-            #[cfg(not(target_arch = "aarch64"))]
             match binning::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
                 Some(bounds) => bounds,
                 None => return Err(CoreError::non_finite(context)),

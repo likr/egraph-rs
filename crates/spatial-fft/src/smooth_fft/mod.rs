@@ -8,16 +8,9 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::{Complex32, Complex64};
 
-#[cfg(target_arch = "aarch64")]
-mod batch8_neon;
-#[cfg(target_arch = "aarch64")]
-mod batch8_pack_neon;
 mod kernels;
 mod kernels_batch8;
-#[cfg(not(target_arch = "aarch64"))]
 mod kernels_batch8_scalar;
-#[cfg(target_arch = "aarch64")]
-mod kernels_neon;
 mod plan;
 mod r2c_f32;
 #[cfg(test)]

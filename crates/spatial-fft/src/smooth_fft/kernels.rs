@@ -8,29 +8,11 @@ const SIN_2PI_5: f64 = 0.951_056_516_295_153_5;
 const SIN_4PI_5: f64 = 0.587_785_252_292_473_1;
 
 #[inline]
-fn stockham_stage<C: SmoothComplex + 'static, const INVERSE: bool>(
+fn stockham_stage<C: SmoothComplex, const INVERSE: bool>(
     src: &[C],
     dst: &mut [C],
     stage: &StagePlan<C>,
 ) {
-    #[cfg(target_arch = "aarch64")]
-    if std::any::TypeId::of::<C>() == std::any::TypeId::of::<crate::Complex32>() && stage.p >= 2 {
-        // SAFETY: `TypeId` guarantees `C` and `Complex32` are the identical concrete type.
-        let (src_c32, dst_c32, stage_c32) = unsafe {
-            (
-                std::slice::from_raw_parts(src.as_ptr().cast::<crate::Complex32>(), src.len()),
-                std::slice::from_raw_parts_mut(
-                    dst.as_mut_ptr().cast::<crate::Complex32>(),
-                    dst.len(),
-                ),
-                &*(stage as *const StagePlan<C>).cast::<StagePlan<crate::Complex32>>(),
-            )
-        };
-        if super::kernels_neon::stockham_stage_c32_neon::<INVERSE>(src_c32, dst_c32, stage_c32) {
-            return;
-        }
-    }
-
     let q = stage.q;
     let r = stage.r;
     let p = stage.p;

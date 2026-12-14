@@ -4,10 +4,10 @@ use egraph_core::Scalar;
 
 use crate::Complex32;
 
-use super::config::{
+use super::config::InterpolationOrder;
+use super::grid_spec::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
-    DualCell, IbFftGridSpec, InterpolationOrder, bilinear_axis, cell_grid_indices,
-    cell_origin_axis, stencil_axis,
+    DualCell, IbFftGridSpec, bilinear_axis, cell_grid_indices, cell_origin_axis, stencil_axis,
 };
 use super::{BinStorageMode, IbFft2d};
 
@@ -412,82 +412,4 @@ pub(super) fn bounds_scalar<S: Scalar>(
         idx += 1;
     }
     all_finite.then_some((min_x, max_x, min_y, max_y))
-}
-
-#[cfg(target_arch = "aarch64")]
-pub(super) fn bounds_f64_neon(xs: &[f64], ys: &[f64]) -> Option<(f64, f64, f64, f64)> {
-    use std::arch::aarch64::{
-        vandq_u64, vcltq_u64, vdupq_n_f64, vdupq_n_u64, vgetq_lane_f64, vld1q_f64, vmaxnmq_f64,
-        vminnmq_f64, vminvq_u32, vreinterpretq_u32_u64, vreinterpretq_u64_f64,
-    };
-
-    let n = xs.len();
-    let vec_end = n & !1usize;
-    // SAFETY: Caller runs on aarch64 and verified `xs.len() == ys.len() >= 2`.
-    unsafe {
-        let (xs_ptr, ys_ptr) = (xs.as_ptr(), ys.as_ptr());
-        let abs_mask = vdupq_n_u64(0x7FFF_FFFF_FFFF_FFFF);
-        let inf_bits = vdupq_n_u64(0x7FF0_0000_0000_0000);
-        let (mut min_xv, mut min_yv) = (vdupq_n_f64(xs[0]), vdupq_n_f64(ys[0]));
-        let (mut max_xv, mut max_yv) = (min_xv, min_yv);
-        let (mut min_xv1, mut min_yv1) = (min_xv, min_yv);
-        let (mut max_xv1, mut max_yv1) = (min_xv, min_yv);
-        let mut all_ok = vdupq_n_u64(u64::MAX);
-        let mut all_ok1 = all_ok;
-        let vec4_end = n & !3usize;
-        let mut i = 0usize;
-        while i < vec4_end {
-            let (xv0, yv0) = (vld1q_f64(xs_ptr.add(i)), vld1q_f64(ys_ptr.add(i)));
-            let (xv1, yv1) = (vld1q_f64(xs_ptr.add(i + 2)), vld1q_f64(ys_ptr.add(i + 2)));
-            let fx0 = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(xv0), abs_mask), inf_bits);
-            let fy0 = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(yv0), abs_mask), inf_bits);
-            let fx1 = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(xv1), abs_mask), inf_bits);
-            let fy1 = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(yv1), abs_mask), inf_bits);
-            all_ok = vandq_u64(all_ok, vandq_u64(fx0, fy0));
-            all_ok1 = vandq_u64(all_ok1, vandq_u64(fx1, fy1));
-            min_xv = vminnmq_f64(min_xv, xv0);
-            max_xv = vmaxnmq_f64(max_xv, xv0);
-            min_yv = vminnmq_f64(min_yv, yv0);
-            max_yv = vmaxnmq_f64(max_yv, yv0);
-            min_xv1 = vminnmq_f64(min_xv1, xv1);
-            max_xv1 = vmaxnmq_f64(max_xv1, xv1);
-            min_yv1 = vminnmq_f64(min_yv1, yv1);
-            max_yv1 = vmaxnmq_f64(max_yv1, yv1);
-            i += 4;
-        }
-        all_ok = vandq_u64(all_ok, all_ok1);
-        min_xv = vminnmq_f64(min_xv, min_xv1);
-        max_xv = vmaxnmq_f64(max_xv, max_xv1);
-        min_yv = vminnmq_f64(min_yv, min_yv1);
-        max_yv = vmaxnmq_f64(max_yv, max_yv1);
-        while i < vec_end {
-            let (xv, yv) = (vld1q_f64(xs_ptr.add(i)), vld1q_f64(ys_ptr.add(i)));
-            let fx = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(xv), abs_mask), inf_bits);
-            let fy = vcltq_u64(vandq_u64(vreinterpretq_u64_f64(yv), abs_mask), inf_bits);
-            all_ok = vandq_u64(all_ok, vandq_u64(fx, fy));
-            min_xv = vminnmq_f64(min_xv, xv);
-            max_xv = vmaxnmq_f64(max_xv, xv);
-            min_yv = vminnmq_f64(min_yv, yv);
-            max_yv = vmaxnmq_f64(max_yv, yv);
-            i += 2;
-        }
-        if vminvq_u32(vreinterpretq_u32_u64(all_ok)) == 0 {
-            return None;
-        }
-        let mut min_x = vgetq_lane_f64::<0>(min_xv).min(vgetq_lane_f64::<1>(min_xv));
-        let mut max_x = vgetq_lane_f64::<0>(max_xv).max(vgetq_lane_f64::<1>(max_xv));
-        let mut min_y = vgetq_lane_f64::<0>(min_yv).min(vgetq_lane_f64::<1>(min_yv));
-        let mut max_y = vgetq_lane_f64::<0>(max_yv).max(vgetq_lane_f64::<1>(max_yv));
-        if vec_end < n {
-            let (x, y) = (*xs_ptr.add(vec_end), *ys_ptr.add(vec_end));
-            if !x.is_finite() || !y.is_finite() {
-                return None;
-            }
-            min_x = min_x.min(x);
-            max_x = max_x.max(x);
-            min_y = min_y.min(y);
-            max_y = max_y.max(y);
-        }
-        Some((min_x, max_x, min_y, max_y))
-    }
 }

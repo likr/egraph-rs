@@ -5,33 +5,13 @@ use super::plan::{SmoothPlan1d, ensure_smooth_plan_pair};
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Batch8Bufs {
-    #[cfg(target_arch = "aarch64")]
-    pub(super) soa_a: Vec<f32>,
-    #[cfg(target_arch = "aarch64")]
-    pub(super) soa_b: Vec<f32>,
-    #[cfg(not(target_arch = "aarch64"))]
     pub(super) re: Vec<[f32; 8]>,
-    #[cfg(not(target_arch = "aarch64"))]
     pub(super) im: Vec<[f32; 8]>,
-    #[cfg(not(target_arch = "aarch64"))]
     pub(super) scr_re: Vec<[f32; 8]>,
-    #[cfg(not(target_arch = "aarch64"))]
     pub(super) scr_im: Vec<[f32; 8]>,
 }
 
 impl Batch8Bufs {
-    #[cfg(target_arch = "aarch64")]
-    fn ensure_len(&mut self, len: usize) {
-        let need = len * 16;
-        if self.soa_a.len() < need {
-            self.soa_a.resize(need, 0.0);
-        }
-        if self.soa_b.len() < need {
-            self.soa_b.resize(need, 0.0);
-        }
-    }
-
-    #[cfg(not(target_arch = "aarch64"))]
     fn ensure_len(&mut self, len: usize) {
         if self.re.len() < len {
             self.re.resize(len, [0.0; 8]);
@@ -65,60 +45,22 @@ pub(super) fn transform_columns_batch8_f32(
     batch.ensure_len(height);
     let mut col = 0usize;
     while col + 8 <= active_cols {
-        #[cfg(target_arch = "aarch64")]
-        {
-            let max_rows = active_read_rows.max(active_write_rows);
-            assert!(
-                (max_rows == 0 || (max_rows - 1) * stride + col + 8 <= data.len())
-                    && batch.soa_a.len() >= height * 16
-                    && batch.soa_b.len() >= height * 16
-            );
-            // SAFETY: Bounds verified above (`max_rows <= height`).
-            unsafe {
-                super::batch8_pack_neon::pack_8cols_to_soa8(
-                    data,
-                    stride,
-                    col,
-                    active_read_rows,
-                    height,
-                    &mut batch.soa_a,
-                );
-                let out_in_a = super::batch8_neon::smooth_fft_soa8_neon(
-                    &mut batch.soa_a,
-                    &mut batch.soa_b,
-                    col_plan,
-                    inverse,
-                );
-                let out_soa = if out_in_a { &batch.soa_a } else { &batch.soa_b };
-                super::batch8_pack_neon::unpack_soa8_to_8cols(
-                    out_soa,
-                    data,
-                    stride,
-                    col,
-                    active_write_rows,
-                    inverse.then_some(1.0_f32 / (height as f32)),
-                );
-            }
+        for r in 0..active_read_rows {
+            let row = &data[r * stride + col..r * stride + col + 8];
+            batch.re[r] = std::array::from_fn(|l| row[l].re);
+            batch.im[r] = std::array::from_fn(|l| row[l].im);
         }
-        #[cfg(not(target_arch = "aarch64"))]
-        {
-            for r in 0..active_read_rows {
-                let row = &data[r * stride + col..r * stride + col + 8];
-                batch.re[r] = std::array::from_fn(|l| row[l].re);
-                batch.im[r] = std::array::from_fn(|l| row[l].im);
-            }
-            if active_read_rows < height {
-                batch.re[active_read_rows..height].fill([0.0; 8]);
-                batch.im[active_read_rows..height].fill([0.0; 8]);
-            }
-            super::kernels_batch8_scalar::fft_1d_batch8_f32(batch, col_plan, inverse);
-            for r in 0..active_write_rows {
-                let row = &mut data[r * stride + col..r * stride + col + 8];
-                let vr = batch.re[r];
-                let vi = batch.im[r];
-                for l in 0..8 {
-                    row[l] = Complex32::new(vr[l], vi[l]);
-                }
+        if active_read_rows < height {
+            batch.re[active_read_rows..height].fill([0.0; 8]);
+            batch.im[active_read_rows..height].fill([0.0; 8]);
+        }
+        super::kernels_batch8_scalar::fft_1d_batch8_f32(batch, col_plan, inverse);
+        for r in 0..active_write_rows {
+            let row = &mut data[r * stride + col..r * stride + col + 8];
+            let vr = batch.re[r];
+            let vi = batch.im[r];
+            for l in 0..8 {
+                row[l] = Complex32::new(vr[l], vi[l]);
             }
         }
         col += 8;
@@ -157,60 +99,24 @@ pub(super) fn transform_rows_batch8_f32(
     batch.ensure_len(row_len);
     let mut row = 0usize;
     while row + 8 <= active_rows {
-        #[cfg(target_arch = "aarch64")]
-        {
-            assert!(
-                (row + 7) * stride + row_len <= data.len()
-                    && batch.soa_a.len() >= row_len * 16
-                    && batch.soa_b.len() >= row_len * 16
-            );
-            // SAFETY: Bounds verified above (`row + 8 <= active_rows`).
-            unsafe {
-                super::batch8_pack_neon::pack_8rows_to_soa8(
-                    data,
-                    stride,
-                    row,
-                    row_len,
-                    &mut batch.soa_a,
-                );
-                let out_in_a = super::batch8_neon::smooth_fft_soa8_neon(
-                    &mut batch.soa_a,
-                    &mut batch.soa_b,
-                    row_plan,
-                    inverse,
-                );
-                let out_soa = if out_in_a { &batch.soa_a } else { &batch.soa_b };
-                super::batch8_pack_neon::unpack_soa8_to_8rows(
-                    out_soa,
-                    data,
-                    stride,
-                    row,
-                    row_len,
-                    inverse.then_some(1.0_f32 / (row_len as f32)),
-                );
+        let base = row * stride;
+        for c in 0..row_len {
+            let mut vr = [0.0_f32; 8];
+            let mut vi = [0.0_f32; 8];
+            for l in 0..8 {
+                let v = data[base + l * stride + c];
+                vr[l] = v.re;
+                vi[l] = v.im;
             }
+            batch.re[c] = vr;
+            batch.im[c] = vi;
         }
-        #[cfg(not(target_arch = "aarch64"))]
-        {
-            let base = row * stride;
-            for c in 0..row_len {
-                let mut vr = [0.0_f32; 8];
-                let mut vi = [0.0_f32; 8];
-                for l in 0..8 {
-                    let v = data[base + l * stride + c];
-                    vr[l] = v.re;
-                    vi[l] = v.im;
-                }
-                batch.re[c] = vr;
-                batch.im[c] = vi;
-            }
-            super::kernels_batch8_scalar::fft_1d_batch8_f32(batch, row_plan, inverse);
-            for c in 0..row_len {
-                let vr = batch.re[c];
-                let vi = batch.im[c];
-                for l in 0..8 {
-                    data[base + l * stride + c] = Complex32::new(vr[l], vi[l]);
-                }
+        super::kernels_batch8_scalar::fft_1d_batch8_f32(batch, row_plan, inverse);
+        for c in 0..row_len {
+            let vr = batch.re[c];
+            let vi = batch.im[c];
+            for l in 0..8 {
+                data[base + l * stride + c] = Complex32::new(vr[l], vi[l]);
             }
         }
         row += 8;
