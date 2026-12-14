@@ -8,12 +8,12 @@ use egraph::layout::{
 };
 use egraph::neighborhood::{
     Hop2Budget, OneHopWeightingMode, RowNormalized12HopConfig, TwoHopSamplingMode,
-    TwoHopScoringMode,
+    TwoHopScoringMode, TwoHopWeightingMode,
 };
 use pyo3::prelude::*;
 
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopScoringMode};
+use crate::enums::{PyTargetKind, PyTsNetBackend, PyTwoHopScoringMode, PyTwoHopWeightingMode};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::pluggable_policies::{PyHop2Budget, PyOneHopWeightingMode};
@@ -74,6 +74,7 @@ fn build_rn_preset_common(
     hop2_budget: Option<PyHop2Budget>,
     one_hop_weighting: Option<PyOneHopWeightingMode>,
     two_hop_scoring: Option<PyTwoHopScoringMode>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
@@ -109,6 +110,9 @@ fn build_rn_preset_common(
         .with_twohop_scoring(
             two_hop_scoring.map_or(TwoHopScoringMode::UnnormalizedLogDegree, |m| m.to_core()),
         )
+        .with_twohop_weighting(
+            two_hop_weighting.map_or(TwoHopWeightingMode::Uniform, |m| m.to_core()),
+        )
         .with_use_2hop_path_scores(use_2hop_path_scores)
         .with_seed(cfg.seed);
     let g = graph.inner();
@@ -128,6 +132,7 @@ pub(super) fn build_rn_tsnet(
     hop2_budget: Option<PyHop2Budget>,
     one_hop_weighting: Option<PyOneHopWeightingMode>,
     two_hop_scoring: Option<PyTwoHopScoringMode>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
@@ -148,6 +153,7 @@ pub(super) fn build_rn_tsnet(
         hop2_budget,
         one_hop_weighting,
         two_hop_scoring,
+        two_hop_weighting,
         use_2hop_path_scores,
         stage_w2,
         stage_hop2_budgets,
@@ -166,6 +172,7 @@ pub(super) fn build_rn_tsnet_fast(
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
     target: PyTargetKind,
@@ -185,6 +192,7 @@ pub(super) fn build_rn_tsnet_fast(
         hop2_budget,
         None,
         None,
+        two_hop_weighting,
         false,
         stage_w2,
         stage_hop2_budgets,
@@ -203,6 +211,7 @@ pub(super) fn build_rn_tsnet_balanced(
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
     target: PyTargetKind,
@@ -222,6 +231,7 @@ pub(super) fn build_rn_tsnet_balanced(
         hop2_budget,
         None,
         None,
+        two_hop_weighting,
         false,
         stage_w2,
         stage_hop2_budgets,
@@ -240,6 +250,7 @@ pub(super) fn build_rn_tsnet_drng(
     max_2hop_per_node: Option<StrictUsize>,
     stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
     hop2_budget: Option<PyHop2Budget>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
     target: PyTargetKind,
@@ -259,6 +270,7 @@ pub(super) fn build_rn_tsnet_drng(
         hop2_budget,
         None,
         None,
+        two_hop_weighting,
         false,
         stage_w2,
         stage_hop2_budgets,

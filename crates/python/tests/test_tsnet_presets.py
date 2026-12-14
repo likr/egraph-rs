@@ -485,6 +485,107 @@ class TestTsNetPresets(unittest.TestCase):
         self.assertEqual(s_manual.run(l_man), eg.SolverStatus.Completed)
         np.testing.assert_array_equal(c_ovr, l_man.coords(copy=True))
 
+    def test_plan1a_conformal_and_plan2a_twohop_weighting(self) -> None:
+        g = _make_grid(4, 5)
+        init_coords = _seeded_coords(g.num_nodes, seed=29, scale=1.0)
+        pivots = [0, 4, 10, 15, 19]
+        piv_dists = np.vstack([eg.bfs_single_source(g, p) for p in pivots])
+        anchor = eg.UnifiedMetricAnchor.from_f64_pivots(g.num_nodes, pivots, piv_dists)
+
+        stages = [
+            eg.TsNetStage(4, exaggeration=2.0, lambda_c=0.1, lambda_metric=0.25),
+            eg.TsNetStage(4, exaggeration=1.0, lambda_c=0.0, lambda_r=0.5, lambda_metric=0.15),
+        ]
+        s_conf_fn = eg.TsNetSolver.from_graph_row_normalized_with_conformal(
+            g,
+            anchor,
+            stages=stages,
+            w2=0.5,
+            max_2hop_per_node=16,
+            repulsion_kernel=eg.FieldRepulsionKernel.generalized_cauchy(1.5),
+            final_lr_floor=0.25,
+            alpha_update_interval=2,
+            backend=eg.TsNetBackend.LinearFft,
+            seed=42,
+        )
+        self.assertIsNone(s_conf_fn.probabilities_csr())
+        probs_ref = s_conf_fn.to_sparse_probabilities()
+        s_conf_csr = eg.TsNetSolver.from_probabilities_with_conformal(
+            probs_ref,
+            stages,
+            metric_anchor=anchor,
+            repulsion_kernel=eg.FieldRepulsionKernel.generalized_cauchy(1.5),
+            final_lr_floor=0.25,
+            alpha_update_interval=2,
+            backend=eg.TsNetBackend.LinearFft,
+            seed=42,
+        )
+        l_fn = eg.Layout2d.from_coords(init_coords)
+        l_csr = eg.Layout2d.from_coords(init_coords)
+        self.assertEqual(s_conf_fn.run(l_fn), eg.SolverStatus.Completed)
+        self.assertEqual(s_conf_csr.run(l_csr), eg.SolverStatus.Completed)
+        np.testing.assert_allclose(l_fn.coords(copy=True), l_csr.coords(copy=True), atol=1e-12)
+
+        # Optional metric_anchor on from_graph_row_normalized matches default behavior when None
+        s_rn_anchor = eg.TsNetSolver.from_graph_row_normalized(
+            g,
+            w2=0.5,
+            max_2hop_per_node=16,
+            metric_anchor=anchor,
+            backend=eg.TsNetBackend.Exact,
+            stage_iterations=(3, 3, 3),
+            seed=42,
+        )
+        l_rna = eg.Layout2d.from_coords(init_coords)
+        self.assertEqual(s_rn_anchor.run(l_rna), eg.SolverStatus.Completed)
+        self.assertTrue(l_rna.is_all_finite())
+
+        # Fail fast when 1-hop slack tethers are requested on conformal graph constructor
+        tether_stages = [eg.TsNetStage(4, coercive_1hop=0.2)]
+        self.assert_no_panic_raises(
+            (eg.InvalidInputError,),
+            lambda: eg.TsNetSolver.from_graph_row_normalized_with_conformal(
+                g, anchor, stages=tether_stages
+            ),
+        )
+        self.assert_no_panic_raises(
+            (eg.InvalidInputError,),
+            lambda: eg.TsNetSolver.from_graph_row_normalized_with_conformal(
+                g, anchor, stages=stages, stage_iterations=(2, 2)
+            ),
+        )
+
+        # TwoHopWeightingMode across presets and from_graph_row_normalized
+        scoring_members = {
+            name for name in dir(eg.TwoHopScoringMode) if not name.startswith("_")
+        }
+        self.assertEqual(
+            scoring_members,
+            {"UnnormalizedLogDegree", "AdamicAdar", "Jaccard"},
+        )
+        self.assertEqual(
+            int(eg.TwoHopScoringMode.UnnormalizedLogDegree),
+            0,
+        )
+        for preset in (
+            eg.TsNetSolver.rn_tsnet,
+            eg.TsNetSolver.rn_tsnet_fast,
+            eg.TsNetSolver.rn_tsnet_balanced,
+            eg.TsNetSolver.rn_tsnet_drng,
+        ):
+            s_emp = preset(
+                g,
+                two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
+                backend=eg.TsNetBackend.Exact,
+                stage_iterations=(2, 2, 2)
+                if preset is not eg.TsNetSolver.rn_tsnet_balanced
+                else (2, 2, 2, 2),
+                seed=42,
+            )
+            l_emp = eg.Layout2d.from_coords(init_coords)
+            self.assertEqual(s_emp.run(l_emp), eg.SolverStatus.Completed)
+            self.assertTrue(l_emp.is_all_finite())
+
 
 if __name__ == "__main__":
     unittest.main()

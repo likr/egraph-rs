@@ -73,6 +73,7 @@ from ._core_types import (
     TwoHopRefinerStrategy as TwoHopRefinerStrategy,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
 )
 from egraph.interop import (
     from_igraph as from_igraph,
@@ -235,6 +236,10 @@ __all__ = [
     "SpatialRefinerRoundStats",
     "SpatialRefinerStats",
     "SpectralClusteringResult",
+    "SpectralCoords",
+    "SpectralCoordsConfig",
+    "SpectralCoordsReport",
+    "SpectralFilter",
     "SpectralFilterProjection",
     "SpectralMomentStats",
     "StressEvaluation",
@@ -250,6 +255,7 @@ __all__ = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
     "UnifiedMetricAnchor",
     "UnsupportedOperationError",
     "YifanHuSolver",

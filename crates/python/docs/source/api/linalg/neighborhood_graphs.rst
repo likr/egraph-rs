@@ -50,3 +50,4 @@ Builders
 .. autofunction:: egraph.compute_nodewise_2hop_perplexities
 .. autofunction:: egraph.compute_median_2hop_perplexity
 .. autofunction:: egraph.graph_12hop_row_normalized_probabilities
+.. autofunction:: egraph.build_row_normalized_12hop_probabilities

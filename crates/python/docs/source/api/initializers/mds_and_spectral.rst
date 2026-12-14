@@ -26,6 +26,22 @@ LayoutGenerator Classes
    :members:
    :undoc-members:
 
+.. autoclass:: egraph.SpectralFilter
+   :members:
+   :undoc-members:
+
+.. autoclass:: egraph.SpectralCoordsConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: egraph.SpectralCoordsReport
+   :members:
+   :undoc-members:
+
+.. autoclass:: egraph.SpectralCoords
+   :members:
+   :undoc-members:
+
 Functional Wrappers & Normalization Helpers
 -------------------------------------------
 

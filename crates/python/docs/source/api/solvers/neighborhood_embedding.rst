@@ -85,3 +85,11 @@ Sampling-Based & Contrastive Neighbor Solvers
 .. autoclass:: egraph.TwoHopSamplingMode
    :members:
    :undoc-members:
+
+.. autoclass:: egraph.TwoHopScoringMode
+   :members:
+   :undoc-members:
+
+.. autoclass:: egraph.TwoHopWeightingMode
+   :members:
+   :undoc-members:

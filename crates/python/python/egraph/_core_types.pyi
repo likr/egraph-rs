@@ -48,6 +48,7 @@ from ._core_enum_types import (
     TwoHopRefinerStrategy as TwoHopRefinerStrategy,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
 )
 
 _IndexArrayLike = npt.NDArray[np.integer[Any]] | Sequence[int]
@@ -223,4 +224,5 @@ __all__: list[str] = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
 ]

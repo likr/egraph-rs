@@ -1,36 +1,25 @@
 //! Constructor builders for `TsNetSolver` enforcing explicit target, backend, and pluggable affinity policies.
 
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
-use egraph::layout::{TsNetConfig, TsNetSolver, TsNetStage};
-use egraph::neighborhood::{
-    Hop2Budget, OneHopWeightingMode, RowNormalized12HopConfig, TwoHopScoringMode,
-};
-use pyo3::exceptions::PyTypeError;
+use egraph::layout::{TsNetConfig, TsNetSolver};
 use pyo3::prelude::*;
 
 use crate::array_extract::extract_perplexities;
 use crate::csr_graph::PyGraph;
-use crate::enums::{
-    PyEntropyKernel, PyTargetKind, PyTsNetBackend, PyTwoHopSamplingMode, PyTwoHopScoringMode,
-};
+use crate::enums::{PyEntropyKernel, PyTargetKind, PyTsNetBackend};
 use crate::errors::core_error_to_py;
-use crate::ffi_convert::{
-    ScalarDtype, StrictF64, StrictU64, StrictUsize, is_non_sequence_container,
-};
+use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
 use crate::pivot_distance_extract::extract_f32_1d;
-use crate::pluggable_policies::{
-    PyHop2Budget, PyIbFftGridPolicy, PyKernelSofteningPolicy, PyOneHopWeightingMode,
-};
+use crate::pluggable_policies::{PyIbFftGridPolicy, PyKernelSofteningPolicy};
 
-use super::fit_field_stats::PyTsNetStage;
 use super::tsnet::PyTsNetSolver;
 use super::tsnet_config::{
-    ResolvedTsNetBackend, TsNetBackendOpts, TsNetStageOpts, apply_stage_annealing_overrides,
-    build_tsnet_config_and_backend, resolve_stage_two_hop_caps,
+    ResolvedTsNetBackend, TsNetBackendOpts, TsNetStageOpts, build_tsnet_config_and_backend,
 };
 use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
 use super::tsnet_inner::TsNetInner;
+use super::tsnet_row_normalized::parse_tsnet_stages;
 
 macro_rules! tsnet_backend_opts {
     ($mz:expr, $emd:expr, $qmd:expr, $cds:expr) => {
@@ -267,22 +256,7 @@ pub(super) fn build_from_probabilities_with_stages(
     seed: StrictU64,
     dtype: ScalarDtype,
 ) -> PyResult<PyTsNetSolver> {
-    if is_non_sequence_container(stages) {
-        return Err(PyTypeError::new_err(
-            "stages must be a sequence or iterable of TsNetStage",
-        ));
-    }
-    let iter = stages
-        .try_iter()
-        .map_err(|_| PyTypeError::new_err("stages must be a sequence or iterable of TsNetStage"))?;
-    let mut stage_vec: Vec<TsNetStage> = Vec::new();
-    for item_res in iter {
-        let item = item_res?;
-        let st = item
-            .extract::<PyTsNetStage>()
-            .map_err(|_| PyTypeError::new_err("stages entries must be TsNetStage instances"))?;
-        stage_vec.push(st.inner);
-    }
+    let stage_vec = parse_tsnet_stages(stages)?;
     let tether_vec = match edge_tether {
         Some(obj) if !obj.is_none() => Some(extract_f32_1d(obj, "edge_tether")?),
         _ => None,
@@ -385,67 +359,6 @@ pub(super) fn build_from_graph_partial_bfs(
     let (k_val, u_perp) = (k.0, uniform_perplexity.0);
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
         S::from_graph_partial_bfs_with_backend(&*g, k_val, u_perp, cfg, b)
-    })?;
-    Ok(PyTsNetSolver::from_inner(inner))
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_from_graph_row_normalized(
-    py: Python<'_>,
-    graph: &PyGraph,
-    w2: StrictF64,
-    max_2hop_per_node: Option<StrictUsize>,
-    stage_two_hop_caps: Option<&Bound<'_, PyAny>>,
-    degree_beta: StrictF64,
-    deg_decay: StrictF64,
-    mode: PyTwoHopSamplingMode,
-    max_bridge_degree: Option<StrictUsize>,
-    hop2_budget: Option<PyHop2Budget>,
-    one_hop_weighting: Option<PyOneHopWeightingMode>,
-    two_hop_scoring: Option<PyTwoHopScoringMode>,
-    use_2hop_path_scores: bool,
-    stage_w2: Option<&Bound<'_, PyAny>>,
-    stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
-    target: PyTargetKind,
-    backend: Option<PyTsNetBackend>,
-    opts: TsNetStageOpts<'_, '_>,
-    dtype: ScalarDtype,
-) -> PyResult<PyTsNetSolver> {
-    let (mut cfg, resolved) = build_tsnet_config_and_backend(
-        TsNetConfig::default(),
-        target,
-        backend,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Some(false),
-        opts,
-    )?;
-    let max_2hop_val =
-        resolve_stage_two_hop_caps(&mut cfg, max_2hop_per_node.map(|v| v.0), stage_two_hop_caps)?;
-    apply_stage_annealing_overrides(&mut cfg, stage_w2, stage_hop2_budgets)?;
-    cfg.validate().map_err(core_error_to_py)?;
-    let rn_cfg = RowNormalized12HopConfig::new()
-        .with_w2(w2.0)
-        .with_max_2hop_per_node(max_2hop_val)
-        .with_coarse_max_2hop_per_node(cfg.coarse_max_2hop_per_node)
-        .with_sampling_mode(mode.to_core())
-        .with_max_bridge_degree(max_bridge_degree.map(|v| v.0))
-        .with_degree_beta(degree_beta.0)
-        .with_deg_decay(deg_decay.0)
-        .with_hop2_budget(hop2_budget.map_or(Hop2Budget::Uncapped, |b| b.inner))
-        .with_onehop_weighting(one_hop_weighting.map_or(OneHopWeightingMode::Uniform, |m| m.inner))
-        .with_twohop_scoring(
-            two_hop_scoring.map_or(TwoHopScoringMode::UnnormalizedLogDegree, |m| m.to_core()),
-        )
-        .with_use_2hop_path_scores(use_2hop_path_scores)
-        .with_seed(cfg.seed);
-    let g = graph.inner();
-    let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
-        S::from_graph_row_normalized_with_config_and_backend(&*g, &rn_cfg, cfg, b)
     })?;
     Ok(PyTsNetSolver::from_inner(inner))
 }

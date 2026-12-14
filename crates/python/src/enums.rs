@@ -10,7 +10,7 @@ use egraph::layout::{
     BarrierSymmetry, ClearanceIndexKind, GraphCneObjective, OrtmannPivotStrategy, SgdScheduleKind,
 };
 use egraph::linalg::SuggestedGeometry;
-use egraph::neighborhood::{TwoHopSamplingMode, TwoHopScoringMode};
+use egraph::neighborhood::{TwoHopSamplingMode, TwoHopScoringMode, TwoHopWeightingMode};
 use egraph::spatial::{EntropyKernel, InterpolationOrder};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -378,12 +378,22 @@ py_enum_mapped! {
 py_enum_mapped! {
     /// Two-hop candidate pair scoring mode for row-normalized 1+2-hop affinities.
     pub enum PyTwoHopScoringMode (name = "TwoHopScoringMode") <-> TwoHopScoringMode {
-        /// Legacy unnormalized uniform 2-hop score.
-        LegacyUnnorm = 0 => UnnormalizedLogDegree,
+        /// Unnormalized intermediate-degree 2-hop score `sum_m 1 / max(ln(1 + deg(m)), 1)`.
+        UnnormalizedLogDegree = 0 => UnnormalizedLogDegree,
         /// Adamic-Adar bridge-penalized 2-hop score.
         AdamicAdar = 1 => AdamicAdar,
         /// Jaccard common-neighbor overlap 2-hop score.
         Jaccard = 2 => Jaccard,
+    }
+}
+
+py_enum_mapped! {
+    /// Two-hop pair weighting mode for row-normalized 1+2-hop affinities.
+    pub enum PyTwoHopWeightingMode (name = "TwoHopWeightingMode") <-> TwoHopWeightingMode {
+        /// Uniform unit weight `1.0` per 2-hop pair (zero extra memory overhead).
+        Uniform = 0 => Uniform,
+        /// Empirical 2-step random-walk / Resource-Allocation multiplicity weights.
+        EmpiricalRandomWalk = 1 => EmpiricalRandomWalk,
     }
 }
 
@@ -458,7 +468,7 @@ py_enum_mapped! {
     }
 }
 
-/// Register all 37 native enum classes on `egraph._core`.
+/// Register all 38 native enum classes on `egraph._core`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTargetKind>()?;
     m.add_class::<PyDtype>()?;
@@ -475,6 +485,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyStressMajorizationBackend>()?;
     m.add_class::<PyTwoHopSamplingMode>()?;
     m.add_class::<PyTwoHopScoringMode>()?;
+    m.add_class::<PyTwoHopWeightingMode>()?;
     m.add_class::<PyClearanceIndexKind>()?;
     m.add_class::<PySgdScheduleKind>()?;
     m.add_class::<PyBarrierSymmetry>()?;

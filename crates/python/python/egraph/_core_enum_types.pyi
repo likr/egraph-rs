@@ -124,9 +124,19 @@ class TwoHopSamplingMode:
 
 @final
 class TwoHopScoringMode:
-    LegacyUnnorm: TwoHopScoringMode
+    UnnormalizedLogDegree: TwoHopScoringMode
     AdamicAdar: TwoHopScoringMode
     Jaccard: TwoHopScoringMode
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
+class TwoHopWeightingMode:
+    Uniform: TwoHopWeightingMode
+    EmpiricalRandomWalk: TwoHopWeightingMode
     def __int__(self) -> int: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __ne__(self, value: object, /) -> bool: ...
@@ -481,4 +491,5 @@ __all__: list[str] = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
 ]

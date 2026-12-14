@@ -43,6 +43,7 @@ from egraph._core import (
     TwoHopRefinerStrategy as TwoHopRefinerStrategy,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
 )
 
 __all__ = [
@@ -88,4 +89,5 @@ __all__ = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
 ]

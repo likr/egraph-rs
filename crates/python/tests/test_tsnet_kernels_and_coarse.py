@@ -250,6 +250,65 @@ class TestTsNetKernelsAndCoarse(unittest.TestCase):
             ),
         )
 
+        # EmpiricalRandomWalk weighting with coarse-to-fine caps matches CSR expansion
+        g_hub_emp = _make_hub_ring(90)
+        coords_emp = _seeded_coords(91, seed=13)
+        s_emp_coarse = eg.TsNetSolver.from_graph_row_normalized(
+            g_hub_emp,
+            w2=0.5,
+            max_2hop_per_node=24,
+            stage_two_hop_caps=(4, 4, 24),
+            two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
+            stage_iterations=(2, 2, 2),
+            backend=eg.TsNetBackend.Exact,
+            seed=42,
+        )
+        s_uni_coarse = eg.TsNetSolver.from_graph_row_normalized(
+            g_hub_emp,
+            w2=0.5,
+            max_2hop_per_node=24,
+            stage_two_hop_caps=(4, 4, 24),
+            two_hop_weighting=eg.TwoHopWeightingMode.Uniform,
+            stage_iterations=(2, 2, 2),
+            backend=eg.TsNetBackend.Exact,
+            seed=42,
+        )
+        p_emp_c0 = s_emp_coarse.to_stage_sparse_probabilities(0)
+        p_uni_c0 = s_uni_coarse.to_stage_sparse_probabilities(0)
+        self.assertTrue(
+            p_emp_c0.nnz != p_uni_c0.nnz
+            or not np.allclose(p_emp_c0.values(), p_uni_c0.values())
+        )
+        l_emp_c = eg.Layout2d.from_coords(coords_emp)
+        self.assertEqual(s_emp_coarse.run(l_emp_c), eg.SolverStatus.Completed)
+        self.assertTrue(l_emp_c.is_all_finite())
+
+        s_emp_full = eg.TsNetSolver.from_graph_row_normalized(
+            g_hub_emp,
+            w2=0.5,
+            max_2hop_per_node=24,
+            two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
+            stage_iterations=(2, 2, 2),
+            backend=eg.TsNetBackend.Exact,
+            seed=42,
+        )
+        p_emp_full = s_emp_full.to_sparse_probabilities()
+        s_emp_csr = eg.TsNetSolver.from_probabilities_with_stages(
+            p_emp_full,
+            [
+                eg.TsNetStage(2, exaggeration=4.0, lambda_c=0.1),
+                eg.TsNetStage(2, exaggeration=1.0, lambda_c=0.01),
+                eg.TsNetStage(2, exaggeration=1.0, lambda_c=0.0),
+            ],
+            backend=eg.TsNetBackend.Exact,
+            seed=42,
+        )
+        l_emp_fac = eg.Layout2d.from_coords(coords_emp)
+        l_emp_csr = eg.Layout2d.from_coords(coords_emp)
+        self.assertEqual(s_emp_full.run(l_emp_fac), eg.SolverStatus.Completed)
+        self.assertEqual(s_emp_csr.run(l_emp_csr), eg.SolverStatus.Completed)
+        np.testing.assert_allclose(l_emp_fac.coords(copy=True), l_emp_csr.coords(copy=True), atol=1e-12)
+
 
 if __name__ == "__main__":
     unittest.main()

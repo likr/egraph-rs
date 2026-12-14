@@ -15,6 +15,7 @@ from ._core_policies import (
 from ._core_types import (
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
     _CoordArrayLike,
     _IndexArrayLike,
     _MatrixArrayLike,
@@ -38,6 +39,7 @@ __all__ = [
     "SparseProbabilities",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
     "apply_chebyshev_dog_reweighting",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
@@ -364,6 +366,7 @@ def build_row_normalized_12hop_probabilities(
     hop2_budget: Hop2Budget | None = None,
     one_hop_weighting: OneHopWeightingMode | None = None,
     two_hop_scoring: TwoHopScoringMode | None = None,
+    two_hop_weighting: TwoHopWeightingMode | None = None,
     use_2hop_path_scores: bool = False,
     seed: int = 42,
 ) -> SparseProbabilities: ...
@@ -508,6 +511,7 @@ def graph_12hop_row_normalized_probabilities(
     degree_beta: float = 0.0,
     mode: TwoHopSamplingMode | None = None,
     max_bridge_degree: int | None = None,
+    two_hop_weighting: TwoHopWeightingMode | None = None,
     seed: int = 42,
 ) -> SparseProbabilities: ...
 

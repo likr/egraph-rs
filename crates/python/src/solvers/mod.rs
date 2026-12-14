@@ -64,6 +64,7 @@ mod tsnet_config;
 mod tsnet_conformal;
 mod tsnet_inner;
 mod tsnet_methods;
+mod tsnet_row_normalized;
 mod yifan_hu;
 
 #[cfg(test)]

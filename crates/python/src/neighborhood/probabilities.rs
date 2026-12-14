@@ -3,13 +3,14 @@
 use egraph::neighborhood::{
     self as nb, ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, PerplexityConfig,
     RowNormalized12HopConfig, RowNormalized123HopConfig, SymmetrizationMode, TwoHopScoringMode,
+    TwoHopWeightingMode,
 };
 use pyo3::prelude::*;
 
 use super::types::{PyKnnGraph, PySparseProbabilities};
 use crate::array_extract::{extract_f64_1d, extract_perplexities};
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyTwoHopSamplingMode, PyTwoHopScoringMode};
+use crate::enums::{PyTwoHopSamplingMode, PyTwoHopScoringMode, PyTwoHopWeightingMode};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_u32_1d};
 use crate::pluggable_policies::{PyHop2Budget, PyOneHopWeightingMode};
 
@@ -71,8 +72,8 @@ fn graph_row_normalized_probabilities(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, *, w2 = StrictF64(0.5), max_2hop_per_node = Some(StrictUsize(256)), degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, seed = StrictU64(42)),
-    text_signature = "(graph, *, w2=0.5, max_2hop_per_node=256, degree_beta=0.0, mode=None, max_bridge_degree=None, seed=42)"
+    signature = (graph, *, w2 = StrictF64(0.5), max_2hop_per_node = Some(StrictUsize(256)), degree_beta = StrictF64(0.0), mode = None, max_bridge_degree = None, two_hop_weighting = None, seed = StrictU64(42)),
+    text_signature = "(graph, *, w2=0.5, max_2hop_per_node=256, degree_beta=0.0, mode=None, max_bridge_degree=None, two_hop_weighting=None, seed=42)"
 )]
 fn graph_12hop_row_normalized_probabilities(
     py: Python<'_>,
@@ -82,10 +83,14 @@ fn graph_12hop_row_normalized_probabilities(
     degree_beta: StrictF64,
     mode: Option<PyTwoHopSamplingMode>,
     max_bridge_degree: Option<StrictUsize>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     seed: StrictU64,
 ) -> PyResult<PySparseProbabilities> {
     let sampling_mode = mode
         .unwrap_or(PyTwoHopSamplingMode::TwoStepRandomWalk)
+        .to_core();
+    let weighting_mode = two_hop_weighting
+        .unwrap_or(PyTwoHopWeightingMode::Uniform)
         .to_core();
     let g = graph.inner();
     let w2_val = w2.0;
@@ -95,15 +100,27 @@ fn graph_12hop_row_normalized_probabilities(
     let seed_val = seed.0;
     let probs = py
         .detach(|| {
-            nb::graph_12hop_row_normalized_probabilities_with_options(
-                &*g,
-                w2_val,
-                cap_opt,
-                beta_val,
-                sampling_mode,
-                bridge_cap,
-                seed_val,
-            )
+            if weighting_mode == TwoHopWeightingMode::Uniform {
+                nb::graph_12hop_row_normalized_probabilities_with_options(
+                    &*g,
+                    w2_val,
+                    cap_opt,
+                    beta_val,
+                    sampling_mode,
+                    bridge_cap,
+                    seed_val,
+                )
+            } else {
+                let cfg = RowNormalized12HopConfig::new()
+                    .with_w2(w2_val)
+                    .with_max_2hop_per_node(cap_opt)
+                    .with_degree_beta(beta_val)
+                    .with_sampling_mode(sampling_mode)
+                    .with_max_bridge_degree(bridge_cap)
+                    .with_twohop_weighting(weighting_mode)
+                    .with_seed(seed_val);
+                nb::build_row_normalized_12hop_probabilities(&*g, &cfg)
+            }
         })
         .map_err(core_error_to_py)?;
     Ok(PySparseProbabilities::from_inner(probs))
@@ -211,10 +228,11 @@ fn compute_horvitz_thompson_gamma(
         hop2_budget = None,
         one_hop_weighting = None,
         two_hop_scoring = None,
+        two_hop_weighting = None,
         use_2hop_path_scores = false,
         seed = StrictU64(42)
     ),
-    text_signature = "(graph, *, w2=0.5, max_2hop_per_node=256, sampling_mode=None, max_bridge_degree=None, degree_beta=0.0, deg_decay=0.0, hop2_budget=None, one_hop_weighting=None, two_hop_scoring=None, use_2hop_path_scores=False, seed=42)"
+    text_signature = "(graph, *, w2=0.5, max_2hop_per_node=256, sampling_mode=None, max_bridge_degree=None, degree_beta=0.0, deg_decay=0.0, hop2_budget=None, one_hop_weighting=None, two_hop_scoring=None, two_hop_weighting=None, use_2hop_path_scores=False, seed=42)"
 )]
 fn build_row_normalized_12hop_probabilities(
     py: Python<'_>,
@@ -228,6 +246,7 @@ fn build_row_normalized_12hop_probabilities(
     hop2_budget: Option<PyHop2Budget>,
     one_hop_weighting: Option<PyOneHopWeightingMode>,
     two_hop_scoring: Option<PyTwoHopScoringMode>,
+    two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
     seed: StrictU64,
 ) -> PyResult<PySparseProbabilities> {
@@ -246,6 +265,9 @@ fn build_row_normalized_12hop_probabilities(
         .with_onehop_weighting(one_hop_weighting.map_or(OneHopWeightingMode::Uniform, |m| m.inner))
         .with_twohop_scoring(
             two_hop_scoring.map_or(TwoHopScoringMode::UnnormalizedLogDegree, |m| m.to_core()),
+        )
+        .with_twohop_weighting(
+            two_hop_weighting.map_or(TwoHopWeightingMode::Uniform, |m| m.to_core()),
         )
         .with_use_2hop_path_scores(use_2hop_path_scores)
         .with_seed(seed.0);

@@ -16,6 +16,8 @@ mod pivot_mds_report;
 mod resistance;
 mod shortest_path;
 mod spectral;
+mod spectral_coords;
+mod spectral_coords_types;
 mod spectral_generators;
 
 #[cfg(test)]
@@ -34,6 +36,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     resistance::register(m)?;
     curvature_flow::register(m)?;
     spectral::register(m)?;
+    spectral_coords_types::register(m)?;
+    spectral_coords::register(m)?;
     spectral_generators::register(m)?;
     mds::register(m)?;
     pivot_mds::register(m)?;

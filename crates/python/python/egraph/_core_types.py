@@ -47,6 +47,7 @@ from ._core_enum_types import (
     TwoHopRefinerStrategy as TwoHopRefinerStrategy,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
 )
 from egraph._core import (
     Dtype as Dtype,
@@ -174,4 +175,5 @@ __all__ = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
 ]

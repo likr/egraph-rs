@@ -70,6 +70,7 @@ from ._core_types import (
     TwoHopRefinerStrategy as TwoHopRefinerStrategy,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
+    TwoHopWeightingMode as TwoHopWeightingMode,
 )
 
 __version__: str
@@ -226,6 +227,10 @@ __all__ = [
     "SpatialRefinerRoundStats",
     "SpatialRefinerStats",
     "SpectralClusteringResult",
+    "SpectralCoords",
+    "SpectralCoordsConfig",
+    "SpectralCoordsReport",
+    "SpectralFilter",
     "SpectralFilterProjection",
     "SpectralMomentStats",
     "StressEvaluation",
@@ -241,6 +246,7 @@ __all__ = [
     "TwoHopRefinerStrategy",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
+    "TwoHopWeightingMode",
     "UnifiedMetricAnchor",
     "UnsupportedOperationError",
     "YifanHuSolver",
