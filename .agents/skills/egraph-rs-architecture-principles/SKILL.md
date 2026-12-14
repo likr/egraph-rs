@@ -24,12 +24,17 @@ and verify against the **Pre-Design Checklist**.
      values (`Option`/constants), or mode checks into an existing type, the abstraction is *Easy*, not *Simple*.
 
 2. **Performance-First Zero-Cost Abstraction**
-   - Single-threaded pure-CPU throughput (contiguous CSR/SoA buffers, cache locality, SIMD, zero
-     per-step heap allocations) is non-negotiable.
-   - Abstract statically (monomorphization + associated types) and never force indirect iterators or
-     element-wise copies inside inner solver/metric hot loops.
+   - Single-threaded portable pure-Rust throughput (contiguous CSR/SoA buffers, cache locality, zero
+     per-step heap allocations) is non-negotiable. Keep the core workspace strictly free of
+     `std::arch`, `target_arch`, and `target_feature` (enforced by `scripts/check_invariants.sh`),
+     delegating platform-specific SIMD or parallel acceleration to external crates behind open traits.
+   - Abstract statically via hookless `<L, R, K>` monomorphization (`*Repulsion` + `*StepKernels`,
+     `Fft2dEngine`, `R2cFft2dEngine`, `FitFieldEvaluator`, `ScreenedPoissonEvaluator`,
+     `SpatialIntruderBackend`) and associated types—never force indirect iterators, `Option<CoreResult<()>>`
+     hook callbacks, or element-wise AoS/SoA copies inside inner solver/metric hot loops.
    - *Litmus Test*: Does the abstraction preserve zero-overhead access to contiguous slices (`&Graph<W>`,
-     SoA `&[S]` / simultaneous multi-axis `&mut [S]`) without tying public contracts to private SIMD/padding details?
+     SoA `ForceBufferRef`/`ForceBufferMut`, simultaneous multi-axis `&mut [S]`) without `std::arch` or
+     runtime hook overhead?
 
 3. **Fail Fast**
    - Prefer compile-time rejection (types, associated `type Target`, minimal trait bounds) over runtime checks.
@@ -62,7 +67,7 @@ When two designs compete, apply these exact resolution rules derived from Axioms
 
 | Recurring Trade-Off | Resolution Criteria | Governing Axioms |
 |---|---|---|
-| **Open vs. Sealed Trait** | Keep domain extension points **open** (`LayoutStorage`, `MetricSpace`, `RiemannianLayout`, `RepulsionBackend<L>`, `LinearOperator`, `NearestNeighborIndex`) with `f64` math and minimal required methods. **Seal** internal memory-layout contracts (`EuclideanLayout` restricted to `Layout2d`/`Layout3d`/`LayoutNd`) when stable Rust lacks specialization for simultaneous multi-axis `&mut` borrows and future SIMD layout tuning. | #2 Performance + #5 Evolvable Surface |
+| **Open vs. Sealed Trait** | Keep domain extension points **open** (`LayoutStorage`, `MetricSpace`, `RiemannianLayout`, `Fft2dEngine`, `R2cFft2dEngine`, `FitFieldEvaluator`, `ScreenedPoissonEvaluator`, `SpatialIntruderBackend`, and solver `*Repulsion`/`*StepKernels` traits across all 7 `<L, R, K>` solvers) with `f64` math, `ForceBufferRef`/`ForceBufferMut` native SoA views, and zero `Option<CoreResult<()>>` hooks. **Seal** internal memory-layout contracts (`EuclideanLayout` restricted to `Layout2d`/`Layout3d`/`LayoutNd`) when stable Rust lacks specialization for simultaneous multi-axis `&mut` borrows and internal layout tuning. | #2 Performance + #5 Evolvable Surface |
 | **Graph Abstraction Trait vs. Concrete `Graph`** | Keep solvers directly on contiguous `&Graph<W>` (`indptr: &[u32]`) because indirect iterator traits degrade inner-loop cache locality; instead, remove unnecessary `W: Scalar` bounds from unweighted topological APIs so `Graph<()>` works cleanly. | #2 Performance + #1 Simple |
 | **Unified Multi-Mode Type vs. Separate Types** | Enforce **1 algorithm = 1 type** and compile-time target binding (`IterativeSolver { type Target: ?Sized }`). Split whenever variants diverge in state, config, telemetry, or target geometry (`FieldLayoutSolver` -> `TFdpSolver`/`IbUmapSolver`, `SgdSolver` variants split, no `ActiveLayoutKind`). | #1 Simple + #3 Fail Fast + #4 No Ad-Hoc Branching |
 | **1 Trait vs. Role-Specific Traits** | Separate orthogonal behaviors cleanly: `EdgePolylines<L>` is data, not solver state; processes split into `LayoutGenerator { type Output }`, `IterativeSolver { type Target: ?Sized }`, and `LayoutTransform { type Target: ?Sized }`. | #1 Simple + #4 No Ad-Hoc Branching |
@@ -77,7 +82,8 @@ When two designs compete, apply these exact resolution rules derived from Axioms
 ### 3.1 Rust Core API, Traits & External Isolation
 - **Geometry & Solver Lifecycle**: Support open-ended/convergence iteration via `total_iterations() -> Option<usize>`, `#[non_exhaustive]` `SolverStatus` with `Failed`, `&mut T`/`Box<T>` blanket impls, and invariant-preserving validation before `run_steps(target, 0)` and `run(target)`.
 - **Uniform Layout & ID Symmetry**: Support first-class `Layout2d<S>`, `Layout3d<S>`, and `LayoutNd<S>` with symmetric constructors/validators (`validate_finite` everywhere); unify discrete node/layer/cluster IDs as `u32` and prefer borrowed `&[T]` slice inputs on constructors.
-- **Zero External Leakage**: Wrap RNG solely in `DeterministicRng` (no `as_rng_core_mut()` or public `impl RngCore` dependency on `rand_core`/`rand_chacha`); keep core dependencies pure Rust and `serde` strictly opt-in behind a feature flag.
+- **Zero External Leakage & Portable Core**: Wrap RNG solely in `DeterministicRng` (no `as_rng_core_mut()` or public `impl RngCore` dependency on `rand_core`/`rand_chacha`); keep core dependencies pure Rust and `serde` strictly opt-in behind a feature flag; keep `crates/` free of `std::arch`, `target_arch`, and `target_feature`, exposing external SIMD/parallel boundaries solely through open pluggable traits (`Fft2dEngine`, `R2cFft2dEngine`, `FitFieldEvaluator`, `ScreenedPoissonEvaluator`, `*Repulsion`, `*StepKernels`, `SpatialIntruderBackend`).
+- **Hookless `<L, R, K>` Static Dispatch**: Parameterize all 7 iterative field/force solvers (`TsNetSolver`, `IbUmapSolver`, `TFdpSolver`, `ForceAtlas2Solver`, `FruchtermanReingoldSolver`, `YifanHuSolver`, `LinLogSolver`) orthogonally over `<L, R, K>` (`*Repulsion` + `*StepKernels`) using `ForceBufferRef`/`ForceBufferMut` native 2D SoA views and `validate(&self)` without `Option<CoreResult<()>>` hook methods.
 
 ### 3.2 SemVer Defense & Crate Visibility
 - Mark every public enum, error (`CoreError`, `ErrorKind`), config, input, stats, stage, and report struct `#[non_exhaustive]`; equip evolvable configs with `with_*` builders; **never** derive `Copy` on evolvable Config/Report/Stats/Stage/Result structs.
@@ -92,7 +98,7 @@ When two designs compete, apply these exact resolution rules derived from Axioms
 
 Before finalizing any trait, public type, solver, feature flag, crate boundary, or binding signature:
 1. **Simple Check**: Does every type own exactly one algorithm/role with zero fake steps, dummy outputs, or hidden mode flags?
-2. **Performance Check**: Do hot loops run over contiguous CSR/SoA memory without dynamic dispatch or allocation, while keeping SIMD/borrow tuning internal via sealed storage contracts?
+2. **Performance & Portability Check**: Do hot loops run over contiguous CSR/SoA memory (`ForceBufferRef`/`ForceBufferMut`) via hookless `<L, R, K>` static dispatch without dynamic dispatch, `Option<CoreResult<()>>` hooks, per-step allocation, or `std::arch` / `target_arch` / `target_feature` intrinsics?
 3. **Fail-Fast Check**: Are geometry/target incompatibilities caught at compile time, and do runtime/FFI errors reject bad inputs (including `steps == 0` and unsupported dtypes) cleanly before mutating state?
 4. **Zero-Fallback Check**: Are all `#[cfg(feature = ...)]` branches strictly additive with zero silent algorithmic switches and zero conditional `pub` struct fields?
 5. **Surface Check**: Are external crate types absent from public APIs, internal modules `pub(crate)`, evolvable structs/enums `#[non_exhaustive]` + non-`Copy`, and bindings free of positional lock-in?
