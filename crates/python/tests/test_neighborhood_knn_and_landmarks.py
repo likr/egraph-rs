@@ -496,55 +496,6 @@ class TestNeighborhoodKnnAndLandmarks(unittest.TestCase):
             lambda: eg.compute_regularized_dog_varadhan_landmarks(g, beta_floor=1.0),
         )
 
-    def test_exact_first_rw_and_two_hop_weighting_modes(self) -> None:
-        # 5-clique + 2-hop leaf 5 via bridge 4: walk potential > 6 due to clique triangles,
-        # yet unique 2-hop neighborhood size is <= 6 -> exact-first yields exact deterministic pairs.
-        clique_edges = [(u, v) for u in range(5) for v in range(u + 1, 5)] + [(4, 5)]
-        g_clq = eg.Graph.from_edges(6, clique_edges, directed=False, sanitize=True)
-        sp_cap = eg.extract_sparse_1hop_2hop_pairs(g_clq, max_2hop_per_node=6, seed=11)
-        sp_cap_other = eg.extract_sparse_1hop_2hop_pairs(g_clq, max_2hop_per_node=6, seed=99)
-        np.testing.assert_array_equal(sp_cap.u2(), sp_cap_other.u2())
-        np.testing.assert_array_equal(sp_cap.v2(), sp_cap_other.v2())
-        self.assertEqual(sp_cap.num_2hop, 4)
-
-        # TwoHopWeightingMode on graph_12hop_row_normalized_probabilities & build_row_normalized_12hop_probabilities
-        g_multi = eg.Graph.from_edges(
-            5,
-            [(0, 1), (0, 2), (1, 3), (2, 3), (1, 4)],
-            directed=False,
-            sanitize=True,
-        )
-        p_uni = eg.graph_12hop_row_normalized_probabilities(
-            g_multi, max_2hop_per_node=None, two_hop_weighting=eg.TwoHopWeightingMode.Uniform
-        )
-        p_emp = eg.graph_12hop_row_normalized_probabilities(
-            g_multi,
-            max_2hop_per_node=None,
-            two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
-        )
-        self.assertAlmostEqual(float(np.sum(p_uni.values())), 1.0, places=12)
-        self.assertAlmostEqual(float(np.sum(p_emp.values())), 1.0, places=12)
-        self.assertFalse(np.allclose(p_uni.values(), p_emp.values()))
-
-        p_b_emp = eg.build_row_normalized_12hop_probabilities(
-            g_multi,
-            max_2hop_per_node=None,
-            two_hop_scoring=eg.TwoHopScoringMode.UnnormalizedLogDegree,
-            two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
-        )
-        np.testing.assert_allclose(p_b_emp.values(), p_emp.values(), atol=1e-12)
-
-        # Incompatible EmpiricalRandomWalk + DegreeOrderedHubSuppressed with finite cap must fail fast
-        self.assert_no_panic_raises(
-            (eg.InvalidInputError,),
-            lambda: eg.build_row_normalized_12hop_probabilities(
-                g_multi,
-                max_2hop_per_node=2,
-                sampling_mode=eg.TwoHopSamplingMode.DegreeOrderedHubSuppressed,
-                two_hop_weighting=eg.TwoHopWeightingMode.EmpiricalRandomWalk,
-            ),
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

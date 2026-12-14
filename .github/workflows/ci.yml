@@ -206,6 +206,7 @@ jobs:
               crates/python/tests/test_clustering_and_manifold.py
               crates/python/tests/test_coarse_backbone.py
               crates/python/tests/test_community_and_clustered_layouts.py
+              crates/python/tests/test_conformal_and_twohop_weighting.py
               crates/python/tests/test_constraints_and_layering.py
               crates/python/tests/test_csr_and_layout2d.py
               crates/python/tests/test_docstrings.py
