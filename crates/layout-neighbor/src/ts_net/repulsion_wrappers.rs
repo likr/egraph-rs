@@ -1,9 +1,9 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats};
 
-use crate::backends::{BarnesHut, Exact, TsNetBackend2d};
+use crate::backends::{BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d};
 
-use super::repulsion::{TsNetRepulsion, TsNetRepulsion2dView};
+use super::repulsion::TsNetRepulsion;
 use super::repulsion_barnes_hut::BarnesHut2dState;
 use super::repulsion_fft::FitFft2dState;
 use super::repulsion_impls::ExactTsNetState;
@@ -24,8 +24,8 @@ pub struct Backend2dState<S: Scalar>(Backend2dStateInner<S>);
 impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
     type State = Backend2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
+    fn validate(&self) -> CoreResult<()> {
+        TsNetBackend2d::validate(self)
     }
 
     fn init_state(
@@ -34,38 +34,22 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
         epsilon_r: f64,
         any_entropy: bool,
         init_entropy: bool,
-    ) -> CoreResult<Self::State> {
-        self.init_state_with_config(
-            num_nodes,
-            epsilon_r,
-            any_entropy,
-            init_entropy,
-            EntropyKernel::InverseSquaredSoftened,
-        )
-    }
-
-    fn init_state_with_config(
-        &self,
-        num_nodes: usize,
-        epsilon_r: f64,
-        any_entropy: bool,
-        init_entropy: bool,
         entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         Ok(Backend2dState(match self {
-            Self::Exact(b) => Backend2dStateInner::Exact(
-                <Exact as TsNetRepulsion<Layout2d<S>>>::init_state_with_config(
+            Self::Exact(b) => {
+                Backend2dStateInner::Exact(<Exact as TsNetRepulsion<Layout2d<S>>>::init_state(
                     b,
                     num_nodes,
                     epsilon_r,
                     any_entropy,
                     init_entropy,
                     entropy_kernel,
-                )?,
-            ),
+                )?)
+            }
             Self::BarnesHut(b) => Backend2dStateInner::BarnesHut(<BarnesHut as TsNetRepulsion<
                 Layout2d<S>,
-            >>::init_state_with_config(
+            >>::init_state(
                 b,
                 num_nodes,
                 epsilon_r,
@@ -73,14 +57,20 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
                 init_entropy,
                 entropy_kernel,
             )?),
-            Self::FitFft(b) => Backend2dStateInner::FitFft(b.init_state_with_config(
-                num_nodes,
-                epsilon_r,
-                any_entropy,
-                init_entropy,
-                entropy_kernel,
-            )?),
-            Self::LinearFft(b) => Backend2dStateInner::LinearFft(b.init_state_with_config(
+            Self::FitFft(b) => {
+                Backend2dStateInner::FitFft(<FitFft as TsNetRepulsion<Layout2d<S>>>::init_state(
+                    b,
+                    num_nodes,
+                    epsilon_r,
+                    any_entropy,
+                    init_entropy,
+                    entropy_kernel,
+                )?)
+            }
+            Self::LinearFft(b) => Backend2dStateInner::LinearFft(<LinearFft as TsNetRepulsion<
+                Layout2d<S>,
+            >>::init_state(
+                b,
                 num_nodes,
                 epsilon_r,
                 any_entropy,
@@ -95,39 +85,29 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
         state: &mut Self::State,
         epsilon_r: f64,
         compute_entropy: bool,
-    ) -> CoreResult<()> {
-        match (self, &mut state.0) {
-            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
-                b.on_stage_enter(st, epsilon_r, compute_entropy)
-            }
-            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
-                b.on_stage_enter(st, epsilon_r, compute_entropy)
-            }
-            _ => Ok(()),
-        }
-    }
-
-    fn on_stage_enter_with_kernels(
-        &self,
-        state: &mut Self::State,
-        epsilon_r: f64,
-        compute_entropy: bool,
         entropy_kernel: EntropyKernel,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
             (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
-                b.on_stage_enter_with_kernels(st, epsilon_r, compute_entropy, entropy_kernel)
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::on_stage_enter(
+                    b,
+                    st,
+                    epsilon_r,
+                    compute_entropy,
+                    entropy_kernel,
+                )
             }
             (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
-                b.on_stage_enter_with_kernels(st, epsilon_r, compute_entropy, entropy_kernel)
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::on_stage_enter(
+                    b,
+                    st,
+                    epsilon_r,
+                    compute_entropy,
+                    entropy_kernel,
+                )
             }
             _ => Ok(()),
         }
-    }
-
-    #[inline]
-    fn has_builtin_step_kernels(&self) -> bool {
-        true
     }
 
     #[inline]
@@ -143,50 +123,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
         true
     }
 
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<S>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            FieldRepulsionKernel::Cauchy,
-            EntropyKernel::InverseSquaredSoftened,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernel(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<S>,
-        kernel: FieldRepulsionKernel,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            kernel,
-            EntropyKernel::InverseSquaredSoftened,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernels(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &Layout2d<S>,
@@ -194,113 +131,65 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
         entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
+        ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
-            (Self::Exact(b), Backend2dStateInner::Exact(st)) => b.compute_repulsion_with_kernels(
+            (Self::Exact(b), Backend2dStateInner::Exact(st)) => b.evaluate_repulsion(
                 st,
                 layout,
                 kernel,
                 entropy_kernel,
                 epsilon_r,
                 compute_entropy,
-                rep_forces,
-                ent_forces,
+                rep_out,
+                ent_out,
             ),
-            (Self::BarnesHut(b), Backend2dStateInner::BarnesHut(st)) => b
-                .compute_repulsion_with_kernels(
-                    st,
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                ),
-            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => b.compute_repulsion_with_kernels(
+            (Self::BarnesHut(b), Backend2dStateInner::BarnesHut(st)) => b.evaluate_repulsion(
                 st,
                 layout,
                 kernel,
                 entropy_kernel,
                 epsilon_r,
                 compute_entropy,
-                rep_forces,
-                ent_forces,
+                rep_out,
+                ent_out,
             ),
-            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => b
-                .compute_repulsion_with_kernels(
-                    st,
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                ),
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => b.evaluate_repulsion(
+                st,
+                layout,
+                kernel,
+                entropy_kernel,
+                epsilon_r,
+                compute_entropy,
+                rep_out,
+                ent_out,
+            ),
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => b.evaluate_repulsion(
+                st,
+                layout,
+                kernel,
+                entropy_kernel,
+                epsilon_r,
+                compute_entropy,
+                rep_out,
+                ent_out,
+            ),
             _ => Err(CoreError::numerical_breakdown(
                 "TsNetBackend2d variant mismatch",
             )),
         }
     }
 
-    fn try_compute_repulsion_2d_soa<'a>(
-        &self,
-        state: &'a mut Self::State,
-        layout: &Layout2d<S>,
-        kernel: FieldRepulsionKernel,
-        entropy_kernel: EntropyKernel,
-        epsilon_r: f64,
-        compute_entropy: bool,
-    ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
-        match (self, &mut state.0) {
-            (Self::Exact(b), Backend2dStateInner::Exact(st)) => b.try_compute_repulsion_2d_soa(
-                st,
-                layout,
-                kernel,
-                entropy_kernel,
-                epsilon_r,
-                compute_entropy,
-            ),
-            (Self::BarnesHut(b), Backend2dStateInner::BarnesHut(st)) => b
-                .try_compute_repulsion_2d_soa(
-                    st,
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                ),
-            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => b.try_compute_repulsion_2d_soa(
-                st,
-                layout,
-                kernel,
-                entropy_kernel,
-                epsilon_r,
-                compute_entropy,
-            ),
-            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => b
-                .try_compute_repulsion_2d_soa(
-                    st,
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                ),
-            _ => Some(Err(CoreError::numerical_breakdown(
-                "TsNetBackend2d variant mismatch",
-            ))),
-        }
-    }
-
     #[inline]
     fn last_fft_stats<'a>(&self, state: &'a Self::State) -> Option<&'a FitFieldStats> {
         match (self, &state.0) {
-            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => b.last_fft_stats(st),
-            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => b.last_fft_stats(st),
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::last_fft_stats(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::last_fft_stats(b, st)
+            }
             _ => None,
         }
     }
@@ -308,8 +197,12 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
     #[inline]
     fn total_fft_2d_calls(&self, state: &Self::State) -> u64 {
         match (self, &state.0) {
-            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => b.total_fft_2d_calls(st),
-            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => b.total_fft_2d_calls(st),
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::total_fft_2d_calls(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::total_fft_2d_calls(b, st)
+            }
             _ => 0,
         }
     }

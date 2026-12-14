@@ -1,6 +1,6 @@
 use egraph_core::{
-    CoreResult, DeterministicRng, EuclideanLayout, Layout2d, Layout3d, LayoutNd, LayoutStorage,
-    Scalar, SolverStatus,
+    CoreResult, DeterministicRng, EuclideanLayout, ForceBufferMut, ForceBufferRef, Layout2d,
+    Layout3d, LayoutNd, LayoutStorage, Scalar, SolverStatus,
 };
 
 use crate::backends::{BarnesHut, Exact, IbFft};
@@ -11,7 +11,7 @@ use super::t_fdp_step::{
 };
 use super::t_fdp_step3d::{TFdp3dWorkspace, step_3d, validate_3d};
 
-/// Borrowed CSR and attraction parameters passed to [`TFdpRepulsion::try_compute_attraction`].
+/// Borrowed CSR and attraction parameters passed to [`TFdpStepKernels::compute_attraction`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct TFdpAttractionParams<'a> {
@@ -25,14 +25,14 @@ pub struct TFdpAttractionParams<'a> {
     pub inv_alpha_sq: f64,
 }
 
-/// Borrowed force buffers and integration parameters passed to [`TFdpRepulsion::try_apply_update`].
+/// Borrowed force buffers and integration parameters passed to [`TFdpStepKernels::apply_update`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct TFdpUpdateParams<'a> {
-    /// Row-major attractive forces (`len == num_nodes * dims`).
-    pub attr_forces: &'a [f64],
-    /// Row-major repulsive forces (`len == num_nodes * dims`).
-    pub rep_forces: &'a [f64],
+    /// Attractive force buffer view (`len == num_nodes`).
+    pub attr_forces: ForceBufferRef<'a>,
+    /// Repulsive force buffer view (`len == num_nodes`).
+    pub rep_forces: ForceBufferRef<'a>,
     /// Effective repulsion scale $\rho(t) \cdot \mathrm{rep\_scale}$.
     pub rho: f64,
     /// Active iteration learning rate.
@@ -49,54 +49,21 @@ pub trait TFdpRepulsion<L: LayoutStorage + ?Sized> {
     type State;
 
     /// Validates backend parameters before solver construction.
-    fn validate_config(&self) -> CoreResult<()>;
+    fn validate(&self) -> CoreResult<()>;
 
     /// Allocates backend-specific workspace state for `num_nodes` vertices.
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State>;
 
     /// Evaluates unnormalized Student-$t$ repulsion forces
-    /// $\sum_{j \neq i} (x_i - x_j) / (1 + d_{ij}^2)^\gamma$ into `rep_forces`
-    /// (row-major `layout.len() * dims`).
+    /// $\sum_{j \neq i} (x_i - x_j) / (1 + d_{ij}^2)^\gamma$ into `rep_out`
+    /// (native SoA or row-major interleaved view).
     fn compute_repulsion(
         &self,
         state: &mut Self::State,
         layout: &L,
         gamma: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()>;
-
-    /// Optional hook overriding the built-in single-threaded CSR attraction kernel.
-    ///
-    /// Returning `None` delegates to the built-in single-threaded CSR attraction loop.
-    /// Returning `Some(Ok(()))` indicates `attr_forces` (row-major `layout.len() * dims`) has
-    /// been populated; returning `Some(Err(e))` fails the step immediately without fallback.
-    #[inline]
-    fn try_compute_attraction(
-        &self,
-        _state: &mut Self::State,
-        _layout: &L,
-        _params: &TFdpAttractionParams<'_>,
-        _attr_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
-        None
-    }
-
-    /// Optional hook overriding the built-in single-threaded momentum velocity update, coordinate
-    /// integration, and mean-centering kernel.
-    ///
-    /// `vel` holds the persistent row-major velocity buffer (`len == layout.len() * dims`) updated
-    /// in place. Returning `None` delegates to the built-in single-threaded update loop; returning
-    /// `Some(Err(e))` fails the step immediately without fallback.
-    #[inline]
-    fn try_apply_update(
-        &self,
-        _state: &mut Self::State,
-        _layout: &mut L,
-        _vel: &mut [f64],
-        _params: &TFdpUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
-        None
-    }
 
     /// Returns telemetry counters from the most recent `IbFft` step, if applicable.
     #[inline]
@@ -108,6 +75,49 @@ pub trait TFdpRepulsion<L: LayoutStorage + ?Sized> {
     #[inline]
     fn total_fft_2d_calls(&self, _state: &Self::State) -> u64 {
         0
+    }
+}
+
+/// Open attraction and momentum-update kernel trait for [`TFdpSolver`](super::TFdpSolver).
+pub trait TFdpStepKernels<L: LayoutStorage + ?Sized> {
+    /// Per-solver mutable scratch state owned by these step kernels.
+    type State;
+
+    /// Validates kernel configuration before solver construction.
+    fn validate(&self) -> CoreResult<()>;
+
+    /// Allocates kernel-specific workspace state for `num_nodes` vertices.
+    fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State>;
+
+    /// Evaluates attractive forces from `params` into `attr_out`.
+    fn compute_attraction(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        params: &TFdpAttractionParams<'_>,
+        attr_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()>;
+
+    /// Updates `vel`, coordinates, and zero-mean centering on `layout` using `params`.
+    fn apply_update(
+        &self,
+        state: &mut Self::State,
+        layout: &mut L,
+        vel: ForceBufferMut<'_>,
+        params: &TFdpUpdateParams<'_>,
+    ) -> CoreResult<()>;
+}
+
+/// Default pure-Rust `t-FDP` attraction and momentum-update step kernels.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct BasicTFdpKernels;
+
+impl BasicTFdpKernels {
+    /// Creates a new [`BasicTFdpKernels`].
+    #[inline]
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -160,31 +170,34 @@ impl TFdpWorkspace {
     pub(super) fn capacities(&self) -> (usize, usize, usize, usize) {
         match &self.0 {
             TFdpSpaceKind::Euclidean2d(w) => (
-                w.attr.capacity(),
-                w.vel.capacity(),
-                w.next_x.capacity(),
-                w.rep.capacity(),
+                w.attr_x.capacity(),
+                w.vel_x.capacity(),
+                w.attr_y.capacity(),
+                w.rep_x.capacity(),
             ),
             TFdpSpaceKind::Euclidean3d(w) => (
-                w.attr.capacity(),
-                w.vel.capacity(),
-                w.next_x.capacity(),
-                w.rep.capacity(),
+                w.attr_x.capacity(),
+                w.vel_x.capacity(),
+                w.attr_y.capacity(),
+                w.rep_x.capacity(),
             ),
             TFdpSpaceKind::EuclideanNd(w) => (
                 w.attr.capacity(),
                 w.vel.capacity(),
-                w.next.capacity(),
+                w.rep.capacity(),
                 w.rep.capacity(),
             ),
         }
     }
 }
 
-/// Associates each [`EuclideanLayout`] target with its default [`TFdpRepulsion`] backend.
+/// Associates each [`EuclideanLayout`] target with its default [`TFdpRepulsion`] backend
+/// and [`TFdpStepKernels`].
 pub trait DefaultTFdpBackend: EuclideanLayout {
-    /// Default repulsion backend used when `B` is omitted on [`TFdpSolver`](super::TFdpSolver).
+    /// Default repulsion backend used when `R` is omitted on [`TFdpSolver`](super::TFdpSolver).
     type Backend: TFdpRepulsion<Self>;
+    /// Default step kernels used when `K` is omitted on [`TFdpSolver`](super::TFdpSolver).
+    type StepKernels: TFdpStepKernels<Self>;
 
     #[doc(hidden)]
     fn init_tfdp_workspace(num_nodes: usize) -> TFdpWorkspace
@@ -195,17 +208,21 @@ pub trait DefaultTFdpBackend: EuclideanLayout {
     fn validate_tfdp_target(&self, core: &TFdpCore, ws: &TFdpWorkspace) -> CoreResult<()>;
 
     #[doc(hidden)]
-    fn step_tfdp_target<B: TFdpRepulsion<Self>>(
+    #[allow(clippy::too_many_arguments)]
+    fn step_tfdp_target<R: TFdpRepulsion<Self>, K: TFdpStepKernels<Self>>(
         &mut self,
         core: &mut TFdpCore,
         ws: &mut TFdpWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()>;
 }
 
 impl<S: Scalar> DefaultTFdpBackend for Layout2d<S> {
     type Backend = IbFft;
+    type StepKernels = BasicTFdpKernels;
 
     #[inline]
     fn init_tfdp_workspace(num_nodes: usize) -> TFdpWorkspace {
@@ -218,19 +235,30 @@ impl<S: Scalar> DefaultTFdpBackend for Layout2d<S> {
     }
 
     #[inline]
-    fn step_tfdp_target<B: TFdpRepulsion<Self>>(
+    fn step_tfdp_target<R: TFdpRepulsion<Self>, K: TFdpStepKernels<Self>>(
         &mut self,
         core: &mut TFdpCore,
         ws: &mut TFdpWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()> {
-        step_2d(self, core, ws, backend, backend_state)
+        step_2d(
+            self,
+            core,
+            ws,
+            backend,
+            backend_state,
+            kernels,
+            kernel_state,
+        )
     }
 }
 
 impl<S: Scalar> DefaultTFdpBackend for Layout3d<S> {
     type Backend = BarnesHut;
+    type StepKernels = BasicTFdpKernels;
 
     #[inline]
     fn init_tfdp_workspace(num_nodes: usize) -> TFdpWorkspace {
@@ -243,19 +271,30 @@ impl<S: Scalar> DefaultTFdpBackend for Layout3d<S> {
     }
 
     #[inline]
-    fn step_tfdp_target<B: TFdpRepulsion<Self>>(
+    fn step_tfdp_target<R: TFdpRepulsion<Self>, K: TFdpStepKernels<Self>>(
         &mut self,
         core: &mut TFdpCore,
         ws: &mut TFdpWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()> {
-        step_3d(self, core, ws, backend, backend_state)
+        step_3d(
+            self,
+            core,
+            ws,
+            backend,
+            backend_state,
+            kernels,
+            kernel_state,
+        )
     }
 }
 
 impl<S: Scalar> DefaultTFdpBackend for LayoutNd<S> {
     type Backend = Exact;
+    type StepKernels = BasicTFdpKernels;
 
     #[inline]
     fn init_tfdp_workspace(_num_nodes: usize) -> TFdpWorkspace {
@@ -268,13 +307,23 @@ impl<S: Scalar> DefaultTFdpBackend for LayoutNd<S> {
     }
 
     #[inline]
-    fn step_tfdp_target<B: TFdpRepulsion<Self>>(
+    fn step_tfdp_target<R: TFdpRepulsion<Self>, K: TFdpStepKernels<Self>>(
         &mut self,
         core: &mut TFdpCore,
         ws: &mut TFdpWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()> {
-        step_nd(self, core, ws, backend, backend_state)
+        step_nd(
+            self,
+            core,
+            ws,
+            backend,
+            backend_state,
+            kernels,
+            kernel_state,
+        )
     }
 }

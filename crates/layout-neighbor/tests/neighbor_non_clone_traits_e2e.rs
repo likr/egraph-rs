@@ -1,11 +1,12 @@
 //! Integration tests verifying repulsion traits allow non-`Clone` workspace state
 //! and solvers conditionally implement `Clone` when their backend does.
 
-use egraph_core::{CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, SolverStatus};
 use egraph_layout_neighbor::{
     Exact, IbUmapConfig, IbUmapRepulsion, IbUmapSolver, TFdpConfig, TFdpRepulsion, TFdpSolver,
     TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage,
 };
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 fn make_grid(rows: usize, cols: usize) -> Graph<f64> {
     let n = rows * cols;
@@ -38,7 +39,7 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
     impl IbUmapRepulsion<Layout2d<f64>> for NonCloneBackend {
         type State = NonCloneState;
 
-        fn validate_config(&self) -> CoreResult<()> {
+        fn validate(&self) -> CoreResult<()> {
             Ok(())
         }
 
@@ -57,11 +58,11 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
             _b: f64,
             _c_k: f64,
             repulsive_eps: f64,
-            rep_forces: &mut [f64],
+            mut rep_out: ForceBufferMut<'_>,
         ) -> CoreResult<()> {
             state.calls += 1;
             state.last_eps = repulsive_eps;
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             Ok(())
         }
     }
@@ -69,7 +70,7 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
     impl TFdpRepulsion<Layout2d<f64>> for NonCloneBackend {
         type State = NonCloneState;
 
-        fn validate_config(&self) -> CoreResult<()> {
+        fn validate(&self) -> CoreResult<()> {
             Ok(())
         }
 
@@ -85,10 +86,10 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
             state: &mut Self::State,
             _layout: &Layout2d<f64>,
             _gamma: f64,
-            rep_forces: &mut [f64],
+            mut rep_out: ForceBufferMut<'_>,
         ) -> CoreResult<()> {
             state.calls += 1;
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             Ok(())
         }
     }
@@ -96,7 +97,7 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
     impl TsNetRepulsion<Layout2d<f64>> for NonCloneBackend {
         type State = NonCloneState;
 
-        fn validate_config(&self) -> CoreResult<()> {
+        fn validate(&self) -> CoreResult<()> {
             Ok(())
         }
 
@@ -106,6 +107,7 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
             _epsilon_r: f64,
             _any_entropy: bool,
             _init_entropy: bool,
+            _entropy_kernel: EntropyKernel,
         ) -> CoreResult<Self::State> {
             Ok(NonCloneState {
                 calls: 0,
@@ -113,19 +115,23 @@ fn neighbor_repulsion_traits_support_non_clone_state_and_conditional_solver_clon
             })
         }
 
-        fn compute_repulsion(
+        fn evaluate_repulsion(
             &self,
             state: &mut Self::State,
             _layout: &Layout2d<f64>,
+            _kernel: FieldRepulsionKernel,
+            _entropy_kernel: EntropyKernel,
             epsilon_r: f64,
-            _compute_entropy: bool,
-            rep_forces: &mut [f64],
-            ent_forces: &mut [f64],
+            compute_entropy: bool,
+            mut rep_out: ForceBufferMut<'_>,
+            mut ent_out: ForceBufferMut<'_>,
         ) -> CoreResult<()> {
             state.calls += 1;
             state.last_eps = epsilon_r;
-            rep_forces.fill(0.0);
-            ent_forces.fill(0.0);
+            rep_out.zero_fill();
+            if compute_entropy {
+                ent_out.zero_fill();
+            }
             Ok(())
         }
     }

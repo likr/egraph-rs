@@ -15,12 +15,15 @@ use super::ib_umap::IbUmapSolver;
 use super::ib_umap_config::{
     IbUmapConfig, IbUmapHubDamping, compute_median_row_sum_hub_eta, median_positive_row_sum,
 };
-use super::ib_umap_repulsion::{DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion};
+use super::ib_umap_repulsion::{
+    DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion, IbUmapStepKernels,
+};
 
-impl<L, B> IbUmapSolver<L, B>
+impl<L, R, K> IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L>,
+    R: IbUmapRepulsion<L>,
+    K: IbUmapStepKernels<L>,
 {
     fn finish_from_pairs<W>(
         graph: &Graph<W>,
@@ -28,7 +31,8 @@ where
         d1: Vec<f64>,
         d2: Vec<f64>,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         let n = graph.num_nodes();
         let knn = build_gumap_12hop_priority_csr(
@@ -62,38 +66,47 @@ where
                 }
             }
         }
-        Self::from_fuzzy_set_with_backend(probs, Some(&degrees), config, backend)
+        Self::from_fuzzy_set_with_backend_and_kernels(
+            probs,
+            Some(&degrees),
+            config,
+            backend,
+            kernels,
+        )
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
-    /// Varadhan parameters, `config.max_2hop_per_node()`, and an explicit repulsion `backend`.
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] with explicit `backend` and `kernels`.
     #[inline]
-    pub fn new_with_backend<W: EdgeWeight>(
+    pub fn new_with_backend_and_kernels<W: EdgeWeight>(
         graph: &Graph<W>,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         let max_2hop = config.max_2hop_per_node;
-        Self::from_graph_dog_with_backend(
+        Self::from_graph_dog_with_backend_and_kernels(
             graph,
             max_2hop,
             &DogVaradhanConfig::default(),
             config,
             backend,
+            kernels,
         )
     }
 
     /// Constructs an [`IbUmapSolver`] from a [`Graph`], precomputed [`DogVaradhanLandmarks`],
-    /// and an explicit repulsion `backend`.
-    pub fn from_landmarks_with_backend<W>(
+    /// and explicit `backend` and `kernels`.
+    pub fn from_landmarks_with_backend_and_kernels<W>(
         graph: &Graph<W>,
         landmarks: &DogVaradhanLandmarks,
         max_2hop_per_node: usize,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         let n = graph.num_nodes();
         let (pairs, d1, d2) = compute_12hop_alt_distances(
             graph,
@@ -101,35 +114,37 @@ where
             max_2hop_per_node,
             config.seed,
             config.eps_dist,
-            "IbUmapSolver::from_landmarks_with_backend::landmarks",
+            "IbUmapSolver::from_landmarks_with_backend_and_kernels::landmarks",
         )?;
         if n <= 1 {
             drop(pairs);
             drop(d1);
             drop(d2);
             let degs = vec![0u32; n];
-            return Self::from_fuzzy_set_with_backend(
+            return Self::from_fuzzy_set_with_backend_and_kernels(
                 SparseProbabilities::empty(n),
                 Some(&degs),
                 config,
                 backend,
+                kernels,
             );
         }
-        Self::finish_from_pairs(graph, pairs, d1, d2, config, backend)
+        Self::finish_from_pairs(graph, pairs, d1, d2, config, backend, kernels)
     }
 
-    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using $O(|E|)$ 1+2-hop pair
-    /// sampling, regularized DoG Varadhan landmark ALT distances, and an explicit repulsion
-    /// `backend`.
-    pub fn from_graph_dog_with_backend<W: EdgeWeight>(
+    /// Constructs an [`IbUmapSolver`] from a [`Graph`] using $O(|E|)$ 1+2-hop pair sampling,
+    /// regularized DoG Varadhan landmark ALT distances, and explicit `backend` and `kernels`.
+    pub fn from_graph_dog_with_backend_and_kernels<W: EdgeWeight>(
         graph: &Graph<W>,
         max_2hop_per_node: usize,
         dog_cfg: &DogVaradhanConfig,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         let n = graph.num_nodes();
         if u32::try_from(n).is_err() {
             return Err(CoreError::invalid_csr("n_nodes exceeds u32::MAX"));
@@ -141,7 +156,7 @@ where
             max_2hop_per_node,
             config.seed,
             config.eps_dist,
-            "IbUmapSolver::from_graph_dog_with_backend::landmarks",
+            "IbUmapSolver::from_graph_dog_with_backend_and_kernels::landmarks",
         )?;
         drop(landmarks);
         if n <= 1 {
@@ -149,41 +164,46 @@ where
             drop(d1);
             drop(d2);
             let degs = vec![0u32; n];
-            return Self::from_fuzzy_set_with_backend(
+            return Self::from_fuzzy_set_with_backend_and_kernels(
                 SparseProbabilities::empty(n),
                 Some(&degs),
                 config,
                 backend,
+                kernels,
             );
         }
-        Self::finish_from_pairs(graph, pairs, d1, d2, config, backend)
+        Self::finish_from_pairs(graph, pairs, d1, d2, config, backend, kernels)
     }
 
     /// Constructs an [`IbUmapSolver`] from a validated [`KnnGraph`] via
-    /// [`compute_fuzzy_simplicial_set`] with an explicit repulsion `backend`.
-    pub fn from_knn_with_backend(
+    /// [`compute_fuzzy_simplicial_set`] with explicit `backend` and `kernels`.
+    pub fn from_knn_with_backend_and_kernels(
         knn: &KnnGraph,
         sigma_iters: usize,
         sigma_tolerance: f64,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         let probs = compute_fuzzy_simplicial_set(knn, sigma_iters, sigma_tolerance)?;
-        Self::from_fuzzy_set_with_backend(probs, None, config, backend)
+        Self::from_fuzzy_set_with_backend_and_kernels(probs, None, config, backend, kernels)
     }
 
     /// Constructs an [`IbUmapSolver`] directly from a precomputed fuzzy simplicial set
-    /// [`SparseProbabilities`], optional per-node degrees, and an explicit repulsion `backend`.
-    pub fn from_fuzzy_set_with_backend(
+    /// [`SparseProbabilities`], optional per-node degrees, and explicit `backend` and `kernels`.
+    pub fn from_fuzzy_set_with_backend_and_kernels(
         probs: SparseProbabilities,
         degrees: Option<&[u32]>,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         validate_sparse_probabilities(&probs)?;
         let n = probs.num_nodes();
         if let Some(deg) = degrees
@@ -192,7 +212,7 @@ where
             return Err(CoreError::dimension_mismatch(
                 n,
                 deg.len(),
-                "IbUmapSolver::from_fuzzy_set_with_backend::degrees",
+                "IbUmapSolver::from_fuzzy_set_with_backend_and_kernels::degrees",
             ));
         }
         let (_n, indptr, indices, values) = probs.into_parts();
@@ -201,24 +221,35 @@ where
             let wf = w as f32;
             if !wf.is_finite() {
                 return Err(CoreError::non_finite(
-                    "IbUmapSolver::from_fuzzy_set_with_backend::edge_weights",
+                    "IbUmapSolver::from_fuzzy_set_with_backend_and_kernels::edge_weights",
                 ));
             }
             edge_weights.push(wf);
         }
-        Self::build_inner(n, indptr, indices, edge_weights, degrees, config, backend)
+        Self::build_inner(
+            n,
+            indptr,
+            indices,
+            edge_weights,
+            degrees,
+            config,
+            backend,
+            kernels,
+        )
     }
 
     /// Constructs an [`IbUmapSolver`] from a borrowed [`SparseProbabilities`] without cloning
-    /// its `f64` values vector, using an explicit repulsion `backend`.
-    pub fn from_fuzzy_set_ref_with_backend(
+    /// its `f64` values vector, using explicit `backend` and `kernels`.
+    pub fn from_fuzzy_set_ref_with_backend_and_kernels(
         probs: &SparseProbabilities,
         degrees: Option<&[u32]>,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         validate_sparse_probabilities(probs)?;
         let n = probs.num_nodes();
         if let Some(deg) = degrees
@@ -227,7 +258,7 @@ where
             return Err(CoreError::dimension_mismatch(
                 n,
                 deg.len(),
-                "IbUmapSolver::from_fuzzy_set_ref_with_backend::degrees",
+                "IbUmapSolver::from_fuzzy_set_ref_with_backend_and_kernels::degrees",
             ));
         }
         let indptr = probs.indptr().to_vec();
@@ -237,14 +268,24 @@ where
             let wf = w as f32;
             if !wf.is_finite() {
                 return Err(CoreError::non_finite(
-                    "IbUmapSolver::from_fuzzy_set_ref_with_backend::edge_weights",
+                    "IbUmapSolver::from_fuzzy_set_ref_with_backend_and_kernels::edge_weights",
                 ));
             }
             edge_weights.push(wf);
         }
-        Self::build_inner(n, indptr, indices, edge_weights, degrees, config, backend)
+        Self::build_inner(
+            n,
+            indptr,
+            indices,
+            edge_weights,
+            degrees,
+            config,
+            backend,
+            kernels,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build_inner(
         n: usize,
         indptr: Vec<u32>,
@@ -252,7 +293,8 @@ where
         edge_weights: Vec<f32>,
         degrees: Option<&[u32]>,
         config: IbUmapConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         let (a, b) = config.resolve_ab()?;
         let effective_mode = config.effective_hub_damping_mode()?.clone();
@@ -316,6 +358,7 @@ where
         };
 
         let backend_state = backend.init_state(n)?;
+        let kernel_state = kernels.init_state(n)?;
         let space = L::init_ib_umap_workspace(n);
 
         let total_iterations = config.iterations;
@@ -347,6 +390,8 @@ where
             space,
             backend,
             backend_state,
+            kernels,
+            kernel_state,
             _target: PhantomData,
         })
     }

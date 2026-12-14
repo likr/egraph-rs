@@ -9,30 +9,34 @@ use egraph_spatial_fft::FitFieldStats;
 
 use super::config::{TsNetConfig, TsNetStage};
 use super::metric_anchor::UnifiedMetricAnchor;
-use super::repulsion::{DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetWorkspace};
+use super::repulsion::{
+    DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetStepKernels, TsNetWorkspace,
+};
 use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
 use super::stage_affinities::stage_sparse_probabilities;
 
 /// Cooperative, zero-allocation-per-step unified tsNET solver (`Kruiger et al., 2017`) with
 /// FFT-accelerated repulsion (`Linderman et al., 2019`) implementing [`IterativeSolver`].
 ///
-/// The repulsion backend `B` is bound at the type level via [`TsNetRepulsion<L>`], rejecting
-/// unsupported `(layout, backend)` combinations at compile time:
+/// The repulsion backend `R` is bound at the type level via [`TsNetRepulsion<L>`], and the
+/// attraction/metric-anchor/update step kernels `K` are bound orthogonally via
+/// [`TsNetStepKernels<L>`], rejecting unsupported `(L, R)` or `(L, K)` combinations at compile
+/// time:
 /// - [`Layout2d`](egraph_core::Layout2d): [`Exact`](crate::Exact),
 ///   [`BarnesHut`](crate::BarnesHut), [`FitFft`](crate::FitFft),
 ///   [`LinearFft`](crate::LinearFft) (default), and
-///   [`TsNetBackend2d`](crate::TsNetBackend2d).
+///   [`TsNetBackend2d`](crate::TsNetBackend2d), with [`BasicTsNetKernels`](crate::BasicTsNetKernels).
 /// - [`Layout3d`](egraph_core::Layout3d): [`Exact`](crate::Exact),
 ///   [`BarnesHut`](crate::BarnesHut) (default), and
-///   [`TsNetBackend3d`](crate::TsNetBackend3d).
+///   [`TsNetBackend3d`](crate::TsNetBackend3d), with [`BasicTsNetKernels`](crate::BasicTsNetKernels).
 /// - [`LayoutNd`](egraph_core::LayoutNd) / [`ManifoldLayout2d`](egraph_core::ManifoldLayout2d):
-///   [`Exact`](crate::Exact) (default).
-/// - External [`RiemannianLayout`] targets (e.g., surface layouts): [`Exact`](crate::Exact) or
-///   custom external [`TsNetRepulsion`] implementations.
+///   [`Exact`](crate::Exact) and [`BasicTsNetKernels`](crate::BasicTsNetKernels) (default).
+/// - External [`RiemannianLayout`] targets (e.g., surface layouts): [`Exact`](crate::Exact) and
+///   [`RiemannianTsNetKernels`](crate::RiemannianTsNetKernels) or custom external implementations.
 ///
 /// # Compile-time Space/Backend Guards
 ///
-/// Unsupported `(L, B)` pairs fail to compile:
+/// Unsupported `(L, R)` pairs fail to compile:
 ///
 /// ```compile_fail
 /// use egraph_core::{Graph, Layout3d};
@@ -67,20 +71,25 @@ use super::stage_affinities::stage_sparse_probabilities;
 /// ```
 pub struct TsNetSolver<
     L: RiemannianLayout + DefaultTsNetBackend = Layout2d<f64>,
-    B: TsNetRepulsion<L> = <L as DefaultTsNetBackend>::Backend,
+    R: TsNetRepulsion<L> = <L as DefaultTsNetBackend>::Backend,
+    K: TsNetStepKernels<L> = <L as DefaultTsNetBackend>::StepKernels,
 > {
     pub(super) core: TsNetCore,
     pub(super) space: TsNetWorkspace,
-    pub(super) backend: B,
-    pub(super) backend_state: B::State,
+    pub(super) backend: R,
+    pub(super) backend_state: R::State,
+    pub(super) kernels: K,
+    pub(super) kernel_state: K::State,
     pub(super) _target: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for TsNetSolver<L, B>
+impl<L, R, K> Clone for TsNetSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L> + Clone,
-    B::State: Clone,
+    R: TsNetRepulsion<L> + Clone,
+    R::State: Clone,
+    K: TsNetStepKernels<L> + Clone,
+    K::State: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -88,16 +97,20 @@ where
             space: self.space.clone(),
             backend: self.backend.clone(),
             backend_state: self.backend_state.clone(),
+            kernels: self.kernels.clone(),
+            kernel_state: self.kernel_state.clone(),
             _target: PhantomData,
         }
     }
 }
 
-impl<L, B> fmt::Debug for TsNetSolver<L, B>
+impl<L, R, K> fmt::Debug for TsNetSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L> + fmt::Debug,
-    B::State: fmt::Debug,
+    R: TsNetRepulsion<L> + fmt::Debug,
+    R::State: fmt::Debug,
+    K: TsNetStepKernels<L> + fmt::Debug,
+    K::State: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TsNetSolver")
@@ -105,14 +118,17 @@ where
             .field("space", &self.space)
             .field("backend", &self.backend)
             .field("backend_state", &self.backend_state)
+            .field("kernels", &self.kernels)
+            .field("kernel_state", &self.kernel_state)
             .finish()
     }
 }
 
-impl<L, B> TsNetSolver<L, B>
+impl<L, R, K> TsNetSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L>,
+    R: TsNetRepulsion<L>,
+    K: TsNetStepKernels<L>,
 {
     /// Returns the telemetry counters from the most recent FFT field evaluation, if any.
     #[inline]
@@ -146,8 +162,14 @@ where
 
     /// Returns the repulsion backend configuration.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the attraction, metric-anchor, and momentum-update step kernels.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the number of vertices expected in the target layout.
@@ -303,10 +325,11 @@ where
     }
 }
 
-impl<L, B> TsNetSolver<L, B>
+impl<L, R, K> TsNetSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L>,
+    R: TsNetRepulsion<L>,
+    K: TsNetStepKernels<L>,
 {
     fn step_unchecked(&mut self, target: &mut L) -> CoreResult<SolverStatus> {
         if let Err(err) = target.step_tsnet_target(
@@ -314,6 +337,8 @@ where
             &mut self.space,
             &self.backend,
             &mut self.backend_state,
+            &self.kernels,
+            &mut self.kernel_state,
         ) {
             if matches!(
                 err,
@@ -332,10 +357,11 @@ where
     }
 }
 
-impl<L, B> IterativeSolver for TsNetSolver<L, B>
+impl<L, R, K> IterativeSolver for TsNetSolver<L, R, K>
 where
     L: RiemannianLayout + DefaultTsNetBackend,
-    B: TsNetRepulsion<L>,
+    R: TsNetRepulsion<L>,
+    K: TsNetStepKernels<L>,
 {
     type Target = L;
 
@@ -368,7 +394,8 @@ where
             return Ok(self.core.status);
         }
 
-        if steps >= 16 && self.core.num_nodes >= 4096 && self.backend.has_builtin_step_kernels() {
+        if steps >= 16 && self.core.can_permute_2d() && self.kernels.supports_2d_node_permutation()
+        {
             let status = self.step_unchecked(target)?;
             if steps == 1 || status.is_finished() {
                 return Ok(status);

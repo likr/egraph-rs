@@ -4,7 +4,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{
+    CoreError, CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, SolverStatus,
+};
 use egraph_layout_neighbor::{
     BarnesHut, DefaultIbUmapBackend, Exact, IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapRepulsion,
     IbUmapSolver,
@@ -53,7 +55,7 @@ impl CountingZeroRepulsion {
 impl IbUmapRepulsion<Layout2d<f64>> for CountingZeroRepulsion {
     type State = usize;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate_calls.set(self.validate_calls.get() + 1);
         Ok(())
     }
@@ -71,11 +73,11 @@ impl IbUmapRepulsion<Layout2d<f64>> for CountingZeroRepulsion {
         _b: f64,
         _c_k: f64,
         _repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         self.compute_calls.set(self.compute_calls.get() + 1);
-        assert_eq!(rep_forces.len(), layout.len() * 2);
-        rep_forces.fill(0.0);
+        assert_eq!(rep_out.len(), layout.len());
+        rep_out.zero_fill();
         Ok(())
     }
 }
@@ -107,7 +109,7 @@ impl FaultingIbUmapRepulsion {
 impl IbUmapRepulsion<Layout2d<f64>> for FaultingIbUmapRepulsion {
     type State = usize;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         if matches!(self.phase, FaultPhase::ValidateUnavailable) {
             return Err(CoreError::backend_unavailable("no device adapter"));
         }
@@ -129,7 +131,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for FaultingIbUmapRepulsion {
         _b: f64,
         _c_k: f64,
         _repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let count = self.compute_calls.get() + 1;
         self.compute_calls.set(count);
@@ -144,7 +146,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for FaultingIbUmapRepulsion {
                 CoreError::numerical_breakdown("synthetic repulsion breakdown"),
             ),
             _ => {
-                rep_forces.fill(0.0);
+                rep_out.zero_fill();
                 Ok(())
             }
         }

@@ -19,10 +19,11 @@ pub use egraph_spatial_fft::{
     EntropyKernel, FieldRepulsionKernel, IbFftGridPolicy, KernelSofteningPolicy,
 };
 pub use field_layout::{
-    DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats, IbUmapAttractionParams, IbUmapConfig,
-    IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, IbUmapUpdateParams, RhoSchedule,
-    TFdpAttractionParams, TFdpConfig, TFdpRepulsion, TFdpSolver, TFdpUpdateParams,
-    compute_median_row_sum_hub_eta, median_positive_row_sum,
+    BasicIbUmapKernels, BasicTFdpKernels, DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats,
+    IbUmapAttractionParams, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver,
+    IbUmapStepKernels, IbUmapUpdateParams, RhoSchedule, TFdpAttractionParams, TFdpConfig,
+    TFdpRepulsion, TFdpSolver, TFdpStepKernels, TFdpUpdateParams, compute_median_row_sum_hub_eta,
+    median_positive_row_sum,
 };
 #[doc(hidden)]
 pub use field_layout::{
@@ -39,9 +40,9 @@ pub use ts_net::{
     FitFft2dState, TsNetCore, TsNetWorkspace,
 };
 pub use ts_net::{
-    DefaultTsNetBackend, MetricAnchorWeighting, TsNetAffinityIr, TsNetAttractionGraph,
-    TsNetAttractionParams, TsNetConfig, TsNetForceLayout, TsNetMetricAnchorParams, TsNetRepulsion,
-    TsNetRepulsion2dView, TsNetSolver, TsNetStage, TsNetUpdateParams, UnifiedMetricAnchor,
-    extract_1hop_tether_weights, l_tsnet_knn_params, tsnet_linear_lr,
-    tsnet_stability_capped_stage_lr,
+    BasicTsNetKernels, DefaultTsNetBackend, MetricAnchorWeighting, RiemannianTsNetKernels,
+    TsNetAffinityIr, TsNetAttractionGraph, TsNetAttractionParams, TsNetConfig, TsNetKernelInit,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetStepKernels,
+    TsNetUpdateParams, UnifiedMetricAnchor, extract_1hop_tether_weights, l_tsnet_knn_params,
+    tsnet_linear_lr, tsnet_stability_capped_stage_lr,
 };

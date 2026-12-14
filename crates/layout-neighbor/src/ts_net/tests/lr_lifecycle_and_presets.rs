@@ -1,75 +1,83 @@
 use std::cell::Cell;
 
-use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
-use egraph_spatial_fft::EntropyKernel;
+use egraph_core::{
+    CoreError, CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, SolverStatus,
+};
 
 use crate::backends::Exact;
 
 use super::super::{
-    TsNetAffinityIr, TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetUpdateParams,
+    BasicTsNetKernels, TsNetAffinityIr, TsNetAttractionParams, TsNetConfig, TsNetKernelInit,
+    TsNetMetricAnchorParams, TsNetSolver, TsNetStage, TsNetStepKernels, TsNetUpdateParams,
 };
 use super::{make_grid_graph, make_stages, seeded_layout};
 
 pub(super) struct SpyLrAndNormHook(pub(super) Option<usize>, pub(super) Cell<usize>);
 
-impl TsNetRepulsion<Layout2d<f64>> for SpyLrAndNormHook {
-    type State = Vec<f64>;
-    fn validate_config(&self) -> CoreResult<()> {
+impl TsNetStepKernels<Layout2d<f64>> for SpyLrAndNormHook {
+    type State = (
+        <BasicTsNetKernels as TsNetStepKernels<Layout2d<f64>>>::State,
+        Vec<f64>,
+    );
+
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
-    fn init_state(&self, _: usize, _: f64, _: bool, _: bool) -> CoreResult<Self::State> {
-        Ok(Vec::new())
+
+    fn init_state(&self, n: usize, params: &TsNetKernelInit<'_>) -> CoreResult<Self::State> {
+        Ok((
+            <BasicTsNetKernels as TsNetStepKernels<Layout2d<f64>>>::init_state(
+                &BasicTsNetKernels,
+                n,
+                params,
+            )?,
+            Vec::new(),
+        ))
     }
-    fn supports_entropy_kernel(&self, _: EntropyKernel) -> bool {
-        true
-    }
-    fn compute_repulsion(
+
+    fn compute_attraction(
         &self,
-        _: &mut Self::State,
-        _: &Layout2d<f64>,
-        _: f64,
-        _: bool,
-        rep: &mut [f64],
-        ent: &mut [f64],
+        state: &mut Self::State,
+        layout: &Layout2d<f64>,
+        params: &TsNetAttractionParams<'_>,
+        attr_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
-        rep.fill(0.0);
-        ent.fill(0.0);
-        Ok(())
+        BasicTsNetKernels.compute_attraction(&mut state.0, layout, params, attr_out)
     }
-    fn compute_repulsion_with_kernels(
+
+    fn compute_metric_anchor(
         &self,
-        _: &mut Self::State,
-        _: &Layout2d<f64>,
-        _: egraph_spatial_fft::FieldRepulsionKernel,
-        _: EntropyKernel,
-        _: f64,
-        _: bool,
-        rep: &mut [f64],
-        ent: &mut [f64],
+        state: &mut Self::State,
+        layout: &Layout2d<f64>,
+        params: &TsNetMetricAnchorParams<'_>,
+        met_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
-        rep.fill(0.0);
-        ent.fill(0.0);
-        Ok(())
+        BasicTsNetKernels.compute_metric_anchor(&mut state.0, layout, params, met_out)
     }
-    fn try_apply_update(
+
+    fn apply_update(
         &self,
         state: &mut Self::State,
         _: &mut Layout2d<f64>,
-        _: &mut [f64],
+        _: ForceBufferMut<'_>,
+        _: ForceBufferMut<'_>,
         params: &TsNetUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
+    ) -> CoreResult<()> {
         let step_idx = self.1.get();
         self.1.set(step_idx + 1);
-        state.extend([params.effective_lr, params.max_step_norm.unwrap_or(-1.0)]);
-        (self.0 == Some(step_idx))
-            .then(|| Err(CoreError::numerical_breakdown("injected failure")))
-            .or(Some(Ok(())))
+        state
+            .1
+            .extend([params.effective_lr, params.max_step_norm.unwrap_or(-1.0)]);
+        if self.0 == Some(step_idx) {
+            return Err(CoreError::numerical_breakdown("injected failure"));
+        }
+        Ok(())
     }
 }
 
 #[test]
 fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
-    type SHook = TsNetSolver<Layout2d<f64>, SpyLrAndNormHook>;
+    type SHook = TsNetSolver<Layout2d<f64>, Exact, SpyLrAndNormHook>;
     type SExact = TsNetSolver<Layout2d<f64>, Exact>;
 
     let grid = make_grid_graph(4, 4);
@@ -89,8 +97,13 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
         .with_lr_warmup_steps(3)
         .with_final_lr_floor(0.25);
 
-    let mut solver =
-        SHook::rn_tsnet_with_backend(&grid, cfg, SpyLrAndNormHook(None, Cell::new(0))).unwrap();
+    let mut solver = SHook::rn_tsnet_with_backend_and_kernels(
+        &grid,
+        cfg,
+        Exact::new(),
+        SpyLrAndNormHook(None, Cell::new(0)),
+    )
+    .unwrap();
     let mut layout = seeded_layout::<f64>(n, 0.5, 21);
     let mut predicted = Vec::new();
     for _ in 0..7 {
@@ -99,7 +112,7 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     }
     assert_eq!(solver.status(), SolverStatus::Completed);
     assert_eq!(solver.current_effective_lr(), 0.0);
-    let actual: Vec<f64> = solver.backend_state.iter().step_by(2).copied().collect();
+    let actual: Vec<f64> = solver.kernel_state.1.iter().step_by(2).copied().collect();
     for (step, (p, a)) in predicted.iter().zip(actual.iter()).enumerate() {
         assert_eq!(p.to_bits(), a.to_bits(), "step {step}: {p} vs {a}");
     }
@@ -109,9 +122,10 @@ fn test_current_effective_lr_lifecycle_and_graph_tsne_parity() {
     assert_eq!(predicted[4].to_bits(), 30.0_f64.to_bits());
     assert_eq!(predicted[6].to_bits(), 7.5_f64.to_bits());
 
-    let mut s_fail = SHook::rn_tsnet_with_backend(
+    let mut s_fail = SHook::rn_tsnet_with_backend_and_kernels(
         &grid,
         TsNetConfig::rn_tsnet(n),
+        Exact::new(),
         SpyLrAndNormHook(Some(0), Cell::new(0)),
     )
     .unwrap();

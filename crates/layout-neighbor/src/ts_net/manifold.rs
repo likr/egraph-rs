@@ -1,16 +1,13 @@
 use egraph_core::{
-    CoreError, CoreResult, LayoutStorage, ManifoldKind, ManifoldLayout2d, RiemannianLayout, Scalar,
+    CoreError, CoreResult, ForceBufferMut, ForceBufferRef, LayoutStorage, ManifoldKind,
+    ManifoldLayout2d, Scalar,
 };
 
-use crate::manifold_utils::{clamp_manifold_tangent_step, guard_spherical_boundary};
-
-use super::config::TsNetStage;
-use super::manifold_center::CompressionCenter;
-use super::repulsion::{
-    TsNetAttractionGraph, TsNetCore, TsNetForceLayout, TsNetRepulsion, TsNetSpaceKind,
-    TsNetUpdateParams, TsNetWorkspace,
-};
+use super::repulsion::{TsNetRepulsion, TsNetStepKernels, TsNetUpdateParams};
+use super::space::TsNetCore;
+use super::space_backend::{TsNetSpaceKind, TsNetWorkspace};
 use super::stage_affinities::sync_stage_affinities;
+use super::step2d::validate_finite_slice;
 
 /// Geodesic tangent-space scratch buffers for [`TsNetSolver`](super::TsNetSolver) on [`ManifoldLayout2d`].
 #[derive(Debug, Clone)]
@@ -22,7 +19,6 @@ pub(super) struct TsNetManifoldWorkspace {
     pub(super) rep: Vec<f64>,
     pub(super) ent: Vec<f64>,
     pub(super) met: Vec<f64>,
-    pub(super) log_buf: [f64; 2],
 }
 
 impl TsNetManifoldWorkspace {
@@ -36,7 +32,6 @@ impl TsNetManifoldWorkspace {
             rep: vec![0.0; num_nodes * 2],
             ent: vec![0.0; ent_len],
             met: Vec::new(),
-            log_buf: [0.0; 2],
         }
     }
 }
@@ -64,116 +59,19 @@ pub(super) fn validate_manifold<S: Scalar>(
     LayoutStorage::validate_finite(layout)
 }
 
-fn compute_attractions_manifold<S: Scalar>(
-    core: &TsNetCore,
-    ws: &mut TsNetManifoldWorkspace,
-    layout: &ManifoldLayout2d<S>,
-    stage: &TsNetStage,
-) -> CoreResult<()> {
-    let n = core.num_nodes;
-    let exag = core.effective_exaggeration(stage);
-    let attr_gamma = core.config.repulsion_kernel.attr_gamma();
-    let (coer, spring) = core.effective_tether_weights(stage);
-    let dz = stage.spring_deadzone;
-    let tether = if coer > 0.0 || spring > 0.0 {
-        core.edge_tether.as_deref()
-    } else {
-        None
-    };
-
-    match core.attraction_graph(stage) {
-        TsNetAttractionGraph::SymmetricWeightedCsr {
-            indptr,
-            indices,
-            p_vals,
-        } => {
-            for i in 0..n {
-                let start = indptr[i] as usize;
-                let end = indptr[i + 1] as usize;
-                let mut ax = 0.0_f64;
-                let mut ay = 0.0_f64;
-                for pos in start..end {
-                    let j = indices[pos] as usize;
-                    if j == i {
-                        continue;
-                    }
-                    let (tx_s, ty_s) = layout.tangent_delta(i, j)?;
-                    let dx = -tx_s.to_f64();
-                    let dy = -ty_s.to_f64();
-                    let dist_sq = dx * dx + dy * dy;
-                    let tw = tether.map_or(0.0, |t| t[pos] as f64);
-                    let mult = TsNetCore::attraction_edge_mult(
-                        p_vals[pos],
-                        exag,
-                        attr_gamma,
-                        dist_sq,
-                        tw,
-                        coer,
-                        spring,
-                        dz,
-                    );
-                    ax += mult * dx;
-                    ay += mult * dy;
-                }
-                ws.attr[2 * i] = ax;
-                ws.attr[2 * i + 1] = ay;
-            }
-        }
-        TsNetAttractionGraph::UndirectedFactorized12Hop {
-            u1,
-            v1,
-            u2,
-            v2,
-            w2,
-            row_scale,
-            row_scale_2hop,
-            deg_scale,
-            ..
-        } => {
-            ws.attr.fill(0.0);
-            let exag_gamma = exag * attr_gamma;
-            let has_deg = !deg_scale.is_empty();
-            let mut accum = |us: &[u32], vs: &[u32], rs: &[f64]| -> CoreResult<()> {
-                for (&u, &v) in us.iter().zip(vs.iter()) {
-                    let ui = u as usize;
-                    let vi = v as usize;
-                    let s = if has_deg {
-                        deg_scale[ui] * deg_scale[vi]
-                    } else {
-                        1.0
-                    };
-                    let p = s * (rs[ui] + rs[vi]);
-                    let (tx_u, ty_u) = layout.tangent_delta(ui, vi)?;
-                    let dx_u = -tx_u.to_f64();
-                    let dy_u = -ty_u.to_f64();
-                    let mult_u = (p * exag_gamma) / (1.0 + dx_u * dx_u + dy_u * dy_u);
-                    ws.attr[2 * ui] += mult_u * dx_u;
-                    ws.attr[2 * ui + 1] += mult_u * dy_u;
-
-                    let (tx_v, ty_v) = layout.tangent_delta(vi, ui)?;
-                    let dx_v = -tx_v.to_f64();
-                    let dy_v = -ty_v.to_f64();
-                    let mult_v = (p * exag_gamma) / (1.0 + dx_v * dx_v + dy_v * dy_v);
-                    ws.attr[2 * vi] += mult_v * dx_v;
-                    ws.attr[2 * vi + 1] += mult_v * dy_v;
-                }
-                Ok(())
-            };
-            accum(u1, v1, row_scale)?;
-            if w2 > 0.0 && !u2.is_empty() {
-                accum(u2, v2, row_scale_2hop)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn step_manifold<
+    S: Scalar,
+    R: TsNetRepulsion<ManifoldLayout2d<S>>,
+    K: TsNetStepKernels<ManifoldLayout2d<S>>,
+>(
     layout: &mut ManifoldLayout2d<S>,
     core: &mut TsNetCore,
     workspace: &mut TsNetWorkspace,
-    backend: &B,
-    backend_state: &mut B::State,
+    backend: &R,
+    backend_state: &mut R::State,
+    kernels: &K,
+    kernel_state: &mut K::State,
 ) -> CoreResult<()> {
     let TsNetSpaceKind::Manifold2d(ws) = &mut workspace.0 else {
         return Err(CoreError::numerical_breakdown(
@@ -200,7 +98,7 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
         }
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
-        backend.on_stage_enter_with_kernels(
+        backend.on_stage_enter(
             backend_state,
             core.config.epsilon_r,
             compute_entropy,
@@ -221,187 +119,120 @@ pub(super) fn step_manifold<S: Scalar, B: TsNetRepulsion<ManifoldLayout2d<S>>>(
         }
     }
 
+    let n = core.num_nodes;
     let attr_params = core.attraction_params(&stage);
-    if let Some(res) =
-        backend.try_compute_attraction(backend_state, layout, &attr_params, &mut ws.attr)
-    {
-        res?;
-        if ws.attr.iter().any(|v| !v.is_finite()) {
-            return Err(CoreError::non_finite(
-                "TsNetRepulsion::try_compute_attraction::attr_forces",
-            ));
-        }
-    } else {
-        compute_attractions_manifold(core, ws, layout, &stage)?;
-    }
+    kernels.compute_attraction(
+        kernel_state,
+        layout,
+        &attr_params,
+        ForceBufferMut::Interleaved {
+            values: &mut ws.attr,
+            num_nodes: n,
+            dims: 2,
+        },
+    )?;
+    validate_finite_slice(&ws.attr, "TsNetSolver(manifold)::attr")?;
+
     let eff_ek = core.config.entropy_kernel;
-    backend.compute_repulsion_with_kernels(
+    let ent_nodes = ws.ent.len() / 2;
+    backend.evaluate_repulsion(
         backend_state,
         layout,
         core.config.repulsion_kernel,
         eff_ek,
         core.config.epsilon_r,
         compute_entropy,
-        &mut ws.rep,
-        &mut ws.ent,
+        ForceBufferMut::Interleaved {
+            values: &mut ws.rep,
+            num_nodes: n,
+            dims: 2,
+        },
+        ForceBufferMut::Interleaved {
+            values: &mut ws.ent,
+            num_nodes: ent_nodes,
+            dims: 2,
+        },
     )?;
+    validate_finite_slice(&ws.rep, "TsNetSolver(manifold)::rep")?;
+    if compute_entropy {
+        validate_finite_slice(&ws.ent, "TsNetSolver(manifold)::ent")?;
+    }
 
-    let n = core.num_nodes;
     if use_met {
         if ws.met.len() != n * 2 {
             ws.met.resize(n * 2, 0.0);
         }
         if let Some(ref anc) = core.metric_anchor {
             let met_params = TsNetCore::metric_anchor_params(anc, false);
-            if let Some(res) =
-                backend.try_compute_metric_anchor(backend_state, layout, &met_params, &mut ws.met)
-            {
-                res?;
-                if ws.met.iter().any(|v| !v.is_finite()) {
-                    return Err(CoreError::non_finite(
-                        "TsNetRepulsion::try_compute_metric_anchor::met_forces",
-                    ));
-                }
-            } else {
-                anc.accumulate_forces_riemannian(layout, 2, &mut ws.met, &mut ws.log_buf, false)?;
-            }
+            kernels.compute_metric_anchor(
+                kernel_state,
+                layout,
+                &met_params,
+                ForceBufferMut::Interleaved {
+                    values: &mut ws.met,
+                    num_nodes: n,
+                    dims: 2,
+                },
+            )?;
+            validate_finite_slice(&ws.met, "TsNetSolver(manifold)::met")?;
         }
     }
 
     let effective_lr = core.effective_step_lr(&stage);
-    let momentum = stage.momentum.unwrap_or(core.config.momentum);
-    let use_jacobi = core.config.jacobi_precondition;
-    let adaptive_gains = core.config.adaptive_gains;
-    let ent_slice = if compute_entropy {
-        ws.ent.as_slice()
-    } else {
-        &[]
-    };
     let update_params = TsNetUpdateParams {
-        attr_forces: &ws.attr,
-        rep_forces: &ws.rep,
-        ent_forces: ent_slice,
-        forces: TsNetForceLayout::Interleaved {
-            attr_forces: &ws.attr,
-            rep_forces: &ws.rep,
-            ent_forces: ent_slice,
+        num_nodes: n,
+        dims: 2,
+        attr_forces: ForceBufferRef::Interleaved {
+            values: &ws.attr,
+            num_nodes: n,
+            dims: 2,
         },
-        metric_forces: use_met.then_some(ws.met.as_slice()),
+        rep_forces: ForceBufferRef::Interleaved {
+            values: &ws.rep,
+            num_nodes: n,
+            dims: 2,
+        },
+        ent_forces: ForceBufferRef::Interleaved {
+            values: &ws.ent,
+            num_nodes: ws.ent.len() / 2,
+            dims: 2,
+        },
+        metric_forces: use_met.then_some(ForceBufferRef::Interleaved {
+            values: &ws.met,
+            num_nodes: n,
+            dims: 2,
+        }),
         inv_jacobi: &core.inv_jacobi,
-        jacobi_precondition: use_jacobi,
+        jacobi_precondition: core.config.jacobi_precondition,
         compute_entropy,
         lambda_kl: stage.lambda_kl,
         lambda_c: stage.lambda_c,
         lambda_r: stage.lambda_r,
+        min_lambda_sum: core.config.min_lambda_sum,
         lambda_metric: stage.lambda_metric,
         effective_lr,
-        momentum,
-        adaptive_gains,
+        momentum: stage.momentum.unwrap_or(core.config.momentum),
+        adaptive_gains: core.config.adaptive_gains,
         max_step_norm: core.config.max_step_norm,
     };
-    if let Some(res) = backend.try_apply_update_with_gains(
-        backend_state,
+    kernels.apply_update(
+        kernel_state,
         layout,
-        &mut ws.vel,
-        &mut ws.gains,
+        ForceBufferMut::Interleaved {
+            values: &mut ws.vel,
+            num_nodes: n,
+            dims: 2,
+        },
+        ForceBufferMut::Interleaved {
+            values: &mut ws.gains,
+            num_nodes: n,
+            dims: 2,
+        },
         &update_params,
-    ) {
-        res?;
-        LayoutStorage::validate_finite(layout)?;
-        if ws.vel.iter().any(|v| !v.is_finite()) {
-            return Err(CoreError::non_finite(
-                "TsNetRepulsion::try_apply_update::vel",
-            ));
-        }
-        if ws.gains.iter().any(|v| !v.is_finite()) {
-            return Err(CoreError::non_finite(
-                "TsNetRepulsion::try_apply_update_with_gains::gains",
-            ));
-        }
-        return Ok(());
-    }
+    )?;
 
-    let n_sq_f64 = (n as f64) * (n as f64);
-    let lambda_sum =
-        (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(core.config.min_lambda_sum);
-    let center = if stage.lambda_c > 0.0 {
-        CompressionCenter::compute(layout)
-    } else {
-        CompressionCenter::None
-    };
-
-    for i in 0..n {
-        let grad_kl_x = 4.0 * (ws.attr[2 * i] - ws.rep[2 * i]);
-        let grad_kl_y = 4.0 * (ws.attr[2 * i + 1] - ws.rep[2 * i + 1]);
-        let (grad_c_x, grad_c_y) = if stage.lambda_c > 0.0 {
-            center.gradient_at(layout, i)
-        } else {
-            (0.0, 0.0)
-        };
-        let (grad_r_x, grad_r_y) = if compute_entropy {
-            (-ws.ent[2 * i] / n_sq_f64, -ws.ent[2 * i + 1] / n_sq_f64)
-        } else {
-            (0.0, 0.0)
-        };
-
-        let mut raw_gx =
-            (stage.lambda_kl * grad_kl_x + stage.lambda_c * grad_c_x + stage.lambda_r * grad_r_x)
-                / lambda_sum;
-        let mut raw_gy =
-            (stage.lambda_kl * grad_kl_y + stage.lambda_c * grad_c_y + stage.lambda_r * grad_r_y)
-                / lambda_sum;
-        if use_met {
-            raw_gx += stage.lambda_metric * (4.0 * ws.met[2 * i]);
-            raw_gy += stage.lambda_metric * (4.0 * ws.met[2 * i + 1]);
-        }
-        let gx = if raw_gx.is_finite() { raw_gx } else { 0.0 };
-        let gy = if raw_gy.is_finite() { raw_gy } else { 0.0 };
-
-        let lr_i = if use_jacobi {
-            effective_lr * core.inv_jacobi[i]
-        } else {
-            effective_lr
-        };
-        let (raw_vx, raw_vy) = if adaptive_gains {
-            let g_x = TsNetCore::jacobs_gain_step(gx, ws.vel[2 * i], ws.gains[2 * i]);
-            let g_y = TsNetCore::jacobs_gain_step(gy, ws.vel[2 * i + 1], ws.gains[2 * i + 1]);
-            ws.gains[2 * i] = g_x;
-            ws.gains[2 * i + 1] = g_y;
-            (
-                momentum * ws.vel[2 * i] - lr_i * g_x * gx,
-                momentum * ws.vel[2 * i + 1] - lr_i * g_y * gy,
-            )
-        } else {
-            (
-                momentum * ws.vel[2 * i] - lr_i * gx,
-                momentum * ws.vel[2 * i + 1] - lr_i * gy,
-            )
-        };
-        let (mut cvx, mut cvy) = clamp_manifold_tangent_step(layout, raw_vx, raw_vy);
-        if let Some(cap) = core.config.max_step_norm {
-            let norm = cvx.hypot(cvy);
-            if norm > cap {
-                let scale = cap / norm;
-                cvx *= scale;
-                cvy *= scale;
-            }
-        }
-        ws.vel[2 * i] = cvx;
-        ws.vel[2 * i + 1] = cvy;
-    }
-
-    for i in 0..n {
-        let vx = ws.vel[2 * i];
-        let vy = ws.vel[2 * i + 1];
-        if vx != 0.0 || vy != 0.0 {
-            let delta = [vx, vy];
-            let mut vel = [vx, vy];
-            layout.exp_map_and_transport(i, &delta, &mut vel)?;
-            guard_spherical_boundary(layout, i)?;
-            ws.vel[2 * i] = if vel[0].is_finite() { vel[0] } else { 0.0 };
-            ws.vel[2 * i + 1] = if vel[1].is_finite() { vel[1] } else { 0.0 };
-        }
-    }
-
+    LayoutStorage::validate_finite(layout)?;
+    validate_finite_slice(&ws.vel, "TsNetSolver(manifold)::vel")?;
+    validate_finite_slice(&ws.gains, "TsNetSolver(manifold)::gains")?;
     Ok(())
 }

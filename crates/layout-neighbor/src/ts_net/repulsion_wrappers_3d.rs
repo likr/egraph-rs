@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, Layout3d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout3d, Scalar};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use crate::backends::{BarnesHut, Exact, TsNetBackend3d};
@@ -21,8 +21,8 @@ pub struct Backend3dState<S: Scalar>(Backend3dStateInner<S>);
 impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
     type State = Backend3dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
+    fn validate(&self) -> CoreResult<()> {
+        TsNetBackend3d::validate(self)
     }
 
     fn init_state(
@@ -31,6 +31,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
         epsilon_r: f64,
         any_entropy: bool,
         init_entropy: bool,
+        entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         Ok(Backend3dState(match self {
             Self::Exact(b) => {
@@ -40,6 +41,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
                     epsilon_r,
                     any_entropy,
                     init_entropy,
+                    entropy_kernel,
                 )?)
             }
             Self::BarnesHut(b) => {
@@ -51,14 +53,10 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
                     epsilon_r,
                     any_entropy,
                     init_entropy,
+                    entropy_kernel,
                 )?))
             }
         }))
-    }
-
-    #[inline]
-    fn has_builtin_step_kernels(&self) -> bool {
-        true
     }
 
     #[inline]
@@ -74,50 +72,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
         true
     }
 
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout3d<S>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            FieldRepulsionKernel::Cauchy,
-            EntropyKernel::InverseSquaredSoftened,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernel(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout3d<S>,
-        kernel: FieldRepulsionKernel,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            kernel,
-            EntropyKernel::InverseSquaredSoftened,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernels(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &Layout3d<S>,
@@ -125,31 +80,30 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for TsNetBackend3d {
         entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
+        ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
-            (Self::Exact(b), Backend3dStateInner::Exact(st)) => b.compute_repulsion_with_kernels(
+            (Self::Exact(b), Backend3dStateInner::Exact(st)) => b.evaluate_repulsion(
                 st,
                 layout,
                 kernel,
                 entropy_kernel,
                 epsilon_r,
                 compute_entropy,
-                rep_forces,
-                ent_forces,
+                rep_out,
+                ent_out,
             ),
-            (Self::BarnesHut(b), Backend3dStateInner::BarnesHut(st)) => b
-                .compute_repulsion_with_kernels(
-                    st.as_mut(),
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                ),
+            (Self::BarnesHut(b), Backend3dStateInner::BarnesHut(st)) => b.evaluate_repulsion(
+                st.as_mut(),
+                layout,
+                kernel,
+                entropy_kernel,
+                epsilon_r,
+                compute_entropy,
+                rep_out,
+                ent_out,
+            ),
             _ => Err(CoreError::numerical_breakdown(
                 "TsNetBackend3d variant mismatch",
             )),

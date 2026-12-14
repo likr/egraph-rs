@@ -46,7 +46,9 @@ pub struct TsNetConfig {
     pub epsilon_r: f64,
     /// Radial repulsion kernel family (`FieldRepulsionKernel::Cauchy` by default).
     pub repulsion_kernel: FieldRepulsionKernel,
-    /// Explicit C2 entropy repulsion kernel (`EntropyKernel::InverseSquaredSoftened` by default).
+    /// Explicit C2 entropy repulsion kernel (`EntropyKernel::InverseDistanceLinear` in
+    /// [`TsNetConfig::pure_2hop`](Self::pure_2hop); `EntropyKernel::InverseSquaredSoftened` in
+    /// [`TsNetConfig::rn_tsnet`](Self::rn_tsnet) and [`TsNetConfig::rn_tsnet_fast`](Self::rn_tsnet_fast)).
     pub entropy_kernel: EntropyKernel,
     /// Cosine learning-rate decay floor factor in `(0.0, 1.0]` applied during the final non-zero
     /// stage (`1.0` disables annealing, default).

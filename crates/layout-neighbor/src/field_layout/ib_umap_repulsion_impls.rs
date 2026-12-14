@@ -1,4 +1,6 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
+use std::f64;
+
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
 use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d};
 
 use crate::backends::{BarnesHut, Exact, IbFft, IbUmapBackend2d};
@@ -6,7 +8,6 @@ use crate::backends::{BarnesHut, Exact, IbFft, IbUmapBackend2d};
 use super::config::FieldFftStats;
 use super::ib_umap_repulsion::IbUmapRepulsion;
 use super::quadtree::FieldQuadtree;
-use super::repulsion_impls::check_rep_slice;
 
 fn validate_repulsive_eps(repulsive_eps: f64, ctx: &'static str) -> CoreResult<()> {
     if !repulsive_eps.is_finite() {
@@ -16,6 +17,34 @@ fn validate_repulsive_eps(repulsive_eps: f64, ctx: &'static str) -> CoreResult<(
         return Err(CoreError::invalid_input(format!(
             "{ctx}: repulsive_eps must be > 0.0, got {repulsive_eps}"
         )));
+    }
+    Ok(())
+}
+
+fn write_2d_repulsion<S: Scalar>(
+    src_x: &[S],
+    src_y: &[S],
+    mut rep_out: ForceBufferMut<'_>,
+) -> CoreResult<()> {
+    let n = src_x.len();
+    match rep_out.reborrow() {
+        ForceBufferMut::Soa2d { x, y } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64();
+                y[i] = src_y[i].to_f64();
+            }
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[2 * i] = src_x[i].to_f64();
+                values[2 * i + 1] = src_y[i].to_f64();
+            }
+        }
+        _ => {
+            return Err(CoreError::invalid_input(
+                "IbUmapRepulsion 2D requires Soa2d or Interleaved ForceBufferMut",
+            ));
+        }
     }
     Ok(())
 }
@@ -68,7 +97,7 @@ pub struct IbUmapBackend2dState<S: Scalar>(IbUmapBackend2dStateInner<S>);
 impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for Exact {
     type State = ExactIbUmapState;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -84,39 +113,69 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for Exact {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         validate_repulsive_eps(
             repulsive_eps,
             "Exact::compute_repulsion(IbUmap 2d)::repulsive_eps",
         )?;
         let n = layout.len();
-        check_rep_slice(n, 2, rep_forces, "Exact::compute_repulsion(IbUmap 2d)")?;
+        rep_out.validate_shape(n, 2, "Exact::compute_repulsion(IbUmap 2d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         let two_b_ck = 2.0 * b * c_k;
         let xs = layout.x();
         let ys = layout.y();
-        for i in 0..n {
-            let xi = xs[i].to_f64();
-            let yi = ys[i].to_f64();
-            let mut fx = 0.0_f64;
-            let mut fy = 0.0_f64;
-            for j in 0..n {
-                if j == i {
-                    continue;
+        match rep_out {
+            ForceBufferMut::Soa2d { x: rx, y: ry } => {
+                for i in 0..n {
+                    let xi = xs[i].to_f64();
+                    let yi = ys[i].to_f64();
+                    let mut fx = 0.0_f64;
+                    let mut fy = 0.0_f64;
+                    for j in 0..n {
+                        if j == i {
+                            continue;
+                        }
+                        let dx = xi - xs[j].to_f64();
+                        let dy = yi - ys[j].to_f64();
+                        let d2 = dx * dx + dy * dy;
+                        let k = two_b_ck / ((repulsive_eps + d2) * (1.0 + a * d2.powf(b)));
+                        fx += k * dx;
+                        fy += k * dy;
+                    }
+                    rx[i] = S::from_f64(fx).to_f64();
+                    ry[i] = S::from_f64(fy).to_f64();
                 }
-                let dx = xi - xs[j].to_f64();
-                let dy = yi - ys[j].to_f64();
-                let d2 = dx * dx + dy * dy;
-                let k = two_b_ck / ((repulsive_eps + d2) * (1.0 + a * d2.powf(b)));
-                fx += k * dx;
-                fy += k * dy;
             }
-            rep_forces[2 * i] = S::from_f64(fx).to_f64();
-            rep_forces[2 * i + 1] = S::from_f64(fy).to_f64();
+            ForceBufferMut::Interleaved { values, .. } => {
+                for i in 0..n {
+                    let xi = xs[i].to_f64();
+                    let yi = ys[i].to_f64();
+                    let mut fx = 0.0_f64;
+                    let mut fy = 0.0_f64;
+                    for j in 0..n {
+                        if j == i {
+                            continue;
+                        }
+                        let dx = xi - xs[j].to_f64();
+                        let dy = yi - ys[j].to_f64();
+                        let d2 = dx * dx + dy * dy;
+                        let k = two_b_ck / ((repulsive_eps + d2) * (1.0 + a * d2.powf(b)));
+                        fx += k * dx;
+                        fy += k * dy;
+                    }
+                    values[2 * i] = S::from_f64(fx).to_f64();
+                    values[2 * i + 1] = S::from_f64(fy).to_f64();
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "Exact::compute_repulsion(IbUmap 2d) requires Soa2d or Interleaved ForceBufferMut",
+                ));
+            }
         }
         Ok(())
     }
@@ -125,7 +184,7 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for Exact {
 impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for BarnesHut {
     type State = IbUmapBarnesHut2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -148,16 +207,16 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for BarnesHut {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         validate_repulsive_eps(
             repulsive_eps,
             "BarnesHut::compute_repulsion(IbUmap 2d)::repulsive_eps",
         )?;
         let n = layout.len();
-        check_rep_slice(n, 2, rep_forces, "BarnesHut::compute_repulsion(IbUmap 2d)")?;
+        rep_out.validate_shape(n, 2, "BarnesHut::compute_repulsion(IbUmap 2d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         if state.rep_x.len() != n {
@@ -175,18 +234,14 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for BarnesHut {
             &mut state.rep_x,
             &mut state.rep_y,
         )?;
-        for i in 0..n {
-            rep_forces[2 * i] = state.rep_x[i].to_f64();
-            rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-        }
-        Ok(())
+        write_2d_repulsion(&state.rep_x, &state.rep_y, rep_out)
     }
 }
 
 impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbFft {
     type State = IbUmapIbFft2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -209,16 +264,16 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbFft {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         validate_repulsive_eps(
             repulsive_eps,
             "IbFft::compute_repulsion(IbUmap 2d)::repulsive_eps",
         )?;
         let n = layout.len();
-        check_rep_slice(n, 2, rep_forces, "IbFft::compute_repulsion(IbUmap 2d)")?;
+        rep_out.validate_shape(n, 2, "IbFft::compute_repulsion(IbUmap 2d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         if state.phi_1.len() != n {
@@ -259,11 +314,7 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbFft {
             nx: spec.map_or(0, |s| s.nx),
             ny: spec.map_or(0, |s| s.ny),
         });
-        for i in 0..n {
-            rep_forces[2 * i] = state.rep_x[i].to_f64();
-            rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-        }
-        Ok(())
+        write_2d_repulsion(&state.rep_x, &state.rep_y, rep_out)
     }
 
     #[inline]
@@ -280,7 +331,7 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbFft {
 impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbUmapBackend2d {
     type State = IbUmapBackend2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -310,17 +361,17 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbUmapBackend2d {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
             (Self::IbFft(backend), IbUmapBackend2dStateInner::IbFft(st)) => {
-                backend.compute_repulsion(st, layout, a, b, c_k, repulsive_eps, rep_forces)
+                backend.compute_repulsion(st, layout, a, b, c_k, repulsive_eps, rep_out)
             }
             (Self::BarnesHut(backend), IbUmapBackend2dStateInner::BarnesHut(st)) => {
-                backend.compute_repulsion(st.as_mut(), layout, a, b, c_k, repulsive_eps, rep_forces)
+                backend.compute_repulsion(st.as_mut(), layout, a, b, c_k, repulsive_eps, rep_out)
             }
             (Self::Exact(backend), IbUmapBackend2dStateInner::Exact(st)) => {
-                backend.compute_repulsion(st, layout, a, b, c_k, repulsive_eps, rep_forces)
+                backend.compute_repulsion(st, layout, a, b, c_k, repulsive_eps, rep_out)
             }
             _ => Err(CoreError::numerical_breakdown(
                 "IbUmapBackend2d variant mismatch",

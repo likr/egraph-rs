@@ -1,6 +1,6 @@
 //! Force evaluation kernels and sparse active-entry index for [`UnifiedMetricAnchor`].
 
-use egraph_core::{CoreResult, RiemannianLayout, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, RiemannianLayout, Scalar};
 
 use super::metric_anchor::UnifiedMetricAnchor;
 
@@ -96,9 +96,45 @@ impl UnifiedMetricAnchor {
         if n == 0 || x.len() != n || y.len() != n || met.len() != n * 2 {
             return;
         }
-        met.fill(0.0);
+        let _ = self.accumulate_forces_2d_buffer(
+            x,
+            y,
+            ForceBufferMut::Interleaved {
+                values: met,
+                num_nodes: n,
+                dims: 2,
+            },
+        );
+    }
+
+    /// Accumulates zero-mean-centered scale-aligned Self-Softened BSM anchor forces into
+    /// a native 2D [`ForceBufferMut`] (`Soa2d` or `Interleaved`).
+    pub(super) fn accumulate_forces_2d_buffer<S: Scalar>(
+        &self,
+        x: &[S],
+        y: &[S],
+        mut met: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
+        let n = self.num_nodes;
+        met.validate_shape(n, 2, "UnifiedMetricAnchor::accumulate_forces_2d")?;
+        if n == 0 || x.len() != n || y.len() != n {
+            met.zero_fill();
+            return Ok(());
+        }
+        met.zero_fill();
         let h = self.pivots.len();
         let alpha = self.scale_alpha;
+        let add_force = |buf: &mut ForceBufferMut<'_>, idx: usize, fx: f64, fy: f64| match buf {
+            ForceBufferMut::Soa2d { x: mx, y: my } => {
+                mx[idx] += fx;
+                my[idx] += fy;
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                values[2 * idx] += fx;
+                values[2 * idx + 1] += fy;
+            }
+            _ => {}
+        };
         for (k, &p) in self.pivots.iter().enumerate() {
             let pi = p as usize;
             let px = x[pi].to_f64();
@@ -120,8 +156,7 @@ impl UnifiedMetricAnchor {
                 let fx = coeff * dx;
                 let fy = coeff * dy;
                 if fx.is_finite() && fy.is_finite() {
-                    met[2 * i] += fx;
-                    met[2 * i + 1] += fy;
+                    add_force(&mut met, i, fx, fy);
                 }
             }
         }
@@ -152,27 +187,48 @@ impl UnifiedMetricAnchor {
                     let fx = coeff * dx;
                     let fy = coeff * dy;
                     if fx.is_finite() && fy.is_finite() {
-                        met[2 * pa] += fx;
-                        met[2 * pa + 1] += fy;
-                        met[2 * pb] -= fx;
-                        met[2 * pb + 1] -= fy;
+                        add_force(&mut met, pa, fx, fy);
+                        add_force(&mut met, pb, -fx, -fy);
                     }
                 }
             }
         }
         let nf = n as f64;
-        let mut mx = 0.0_f64;
-        let mut my = 0.0_f64;
-        for i in 0..n {
-            mx += met[2 * i];
-            my += met[2 * i + 1];
+        match met {
+            ForceBufferMut::Soa2d {
+                x: mx_buf,
+                y: my_buf,
+            } => {
+                let mx = mx_buf.iter().sum::<f64>() / nf;
+                let my = my_buf.iter().sum::<f64>() / nf;
+                for v in mx_buf.iter_mut() {
+                    *v -= mx;
+                }
+                for v in my_buf.iter_mut() {
+                    *v -= my;
+                }
+            }
+            ForceBufferMut::Interleaved { values, .. } => {
+                let mut mx = 0.0_f64;
+                let mut my = 0.0_f64;
+                for i in 0..n {
+                    mx += values[2 * i];
+                    my += values[2 * i + 1];
+                }
+                mx /= nf;
+                my /= nf;
+                for i in 0..n {
+                    values[2 * i] -= mx;
+                    values[2 * i + 1] -= my;
+                }
+            }
+            _ => {
+                return Err(CoreError::invalid_input(
+                    "UnifiedMetricAnchor 2D requires Soa2d or Interleaved ForceBufferMut",
+                ));
+            }
         }
-        mx /= nf;
-        my /= nf;
-        for i in 0..n {
-            met[2 * i] -= mx;
-            met[2 * i + 1] -= my;
-        }
+        Ok(())
     }
 
     /// Updates optimal least-squares scale $\alpha^*$ from 3D SoA slices.

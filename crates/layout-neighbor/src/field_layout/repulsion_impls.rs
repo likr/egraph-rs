@@ -1,10 +1,8 @@
-use egraph_core::{
-    CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Layout3d, Scalar,
-};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
 use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d, IbFftGridPolicy};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
-use crate::backends::{BarnesHut, Exact, IbFft};
+use crate::backends::{BarnesHut, IbFft};
 
 use super::config::FieldFftStats;
 use super::repulsion::TFdpRepulsion;
@@ -47,134 +45,71 @@ pub struct TFdpIbFft2dState<S: Scalar> {
     last_fft_stats: Option<FieldFftStats>,
 }
 
-pub(super) fn check_rep_slice(
-    n: usize,
-    dims: usize,
-    rep_forces: &[f64],
-    ctx: &'static str,
+fn write_2d_rep_scaled<S: Scalar>(
+    src_x: &[S],
+    src_y: &[S],
+    scale: f64,
+    mut rep_out: ForceBufferMut<'_>,
 ) -> CoreResult<()> {
-    let expected = n
-        .checked_mul(dims)
-        .ok_or_else(|| CoreError::invalid_input("repulsion force buffer size overflow"))?;
-    if rep_forces.len() != expected {
-        return Err(CoreError::dimension_mismatch(
-            expected,
-            rep_forces.len(),
-            ctx,
-        ));
+    let n = src_x.len();
+    match rep_out.reborrow() {
+        ForceBufferMut::Soa2d { x, y } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64() * scale;
+                y[i] = src_y[i].to_f64() * scale;
+            }
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[2 * i] = src_x[i].to_f64() * scale;
+                values[2 * i + 1] = src_y[i].to_f64() * scale;
+            }
+        }
+        _ => {
+            return Err(CoreError::invalid_input(
+                "TFdpRepulsion 2D requires Soa2d or Interleaved ForceBufferMut",
+            ));
+        }
     }
     Ok(())
 }
 
-impl<L: EuclideanLayout> TFdpRepulsion<L> for Exact {
-    type State = ExactTFdpState;
-
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
-    }
-
-    fn init_state(&self, _num_nodes: usize) -> CoreResult<Self::State> {
-        Ok(ExactTFdpState)
-    }
-
-    fn compute_repulsion(
-        &self,
-        _state: &mut Self::State,
-        layout: &L,
-        gamma: f64,
-        rep_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        let n = layout.len();
-        let dims = layout.dims();
-        check_rep_slice(n, dims, rep_forces, "Exact::compute_repulsion(TFdp)")?;
-        if n < 2 || dims == 0 {
-            rep_forces.fill(0.0);
-            return Ok(());
-        }
-
-        match layout.as_euclidean_storage() {
-            EuclideanStorageRef::Soa2d { x, y } => {
-                for i in 0..n {
-                    let xi = x[i].to_f64();
-                    let yi = y[i].to_f64();
-                    let mut fx = 0.0_f64;
-                    let mut fy = 0.0_f64;
-                    for j in 0..n {
-                        if j == i {
-                            continue;
-                        }
-                        let dx = xi - x[j].to_f64();
-                        let dy = yi - y[j].to_f64();
-                        let d2 = dx * dx + dy * dy;
-                        let k = 1.0 / (1.0 + d2).powf(gamma);
-                        fx += k * dx;
-                        fy += k * dy;
-                    }
-                    rep_forces[2 * i] = fx;
-                    rep_forces[2 * i + 1] = fy;
-                }
-            }
-            EuclideanStorageRef::Soa3d { x, y, z } => {
-                for i in 0..n {
-                    let xi = x[i].to_f64();
-                    let yi = y[i].to_f64();
-                    let zi = z[i].to_f64();
-                    let mut fx = 0.0_f64;
-                    let mut fy = 0.0_f64;
-                    let mut fz = 0.0_f64;
-                    for j in 0..n {
-                        if j == i {
-                            continue;
-                        }
-                        let dx = xi - x[j].to_f64();
-                        let dy = yi - y[j].to_f64();
-                        let dz = zi - z[j].to_f64();
-                        let d2 = dx * dx + dy * dy + dz * dz;
-                        let k = 1.0 / (1.0 + d2).powf(gamma);
-                        fx += k * dx;
-                        fy += k * dy;
-                        fz += k * dz;
-                    }
-                    rep_forces[3 * i] = fx;
-                    rep_forces[3 * i + 1] = fy;
-                    rep_forces[3 * i + 2] = fz;
-                }
-            }
-            EuclideanStorageRef::FlatNd {
-                coords,
-                num_nodes,
-                dims: nd_dims,
-            } => {
-                for i in 0..num_nodes {
-                    let i_base = i * nd_dims;
-                    rep_forces[i_base..i_base + nd_dims].fill(0.0);
-                    for j in 0..num_nodes {
-                        if j == i {
-                            continue;
-                        }
-                        let j_base = j * nd_dims;
-                        let mut d2 = 0.0_f64;
-                        for d in 0..nd_dims {
-                            let diff = coords[i_base + d].to_f64() - coords[j_base + d].to_f64();
-                            d2 += diff * diff;
-                        }
-                        let k = 1.0 / (1.0 + d2).powf(gamma);
-                        for d in 0..nd_dims {
-                            let diff = coords[i_base + d].to_f64() - coords[j_base + d].to_f64();
-                            rep_forces[i_base + d] += k * diff;
-                        }
-                    }
-                }
+fn write_3d_rep_scaled<S: Scalar>(
+    src_x: &[S],
+    src_y: &[S],
+    src_z: &[S],
+    scale: f64,
+    mut rep_out: ForceBufferMut<'_>,
+) -> CoreResult<()> {
+    let n = src_x.len();
+    match rep_out.reborrow() {
+        ForceBufferMut::Soa3d { x, y, z } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64() * scale;
+                y[i] = src_y[i].to_f64() * scale;
+                z[i] = src_z[i].to_f64() * scale;
             }
         }
-        Ok(())
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[3 * i] = src_x[i].to_f64() * scale;
+                values[3 * i + 1] = src_y[i].to_f64() * scale;
+                values[3 * i + 2] = src_z[i].to_f64() * scale;
+            }
+        }
+        _ => {
+            return Err(CoreError::invalid_input(
+                "TFdpRepulsion 3D requires Soa3d or Interleaved ForceBufferMut",
+            ));
+        }
     }
+    Ok(())
 }
 
 impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for BarnesHut {
     type State = TFdpBarnesHut2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -194,12 +129,12 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for BarnesHut {
         state: &mut Self::State,
         layout: &Layout2d<S>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        check_rep_slice(n, 2, rep_forces, "BarnesHut::compute_repulsion(TFdp 2d)")?;
+        rep_out.validate_shape(n, 2, "BarnesHut::compute_repulsion(TFdp 2d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         if state.rep_x.len() != n {
@@ -208,27 +143,20 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for BarnesHut {
         }
         state.quadtree.build(layout)?;
         let theta_s = S::from_f64(self.theta);
-        if (gamma - 1.0).abs() <= 1e-12 {
+        let scale = if (gamma - 1.0).abs() <= 1e-12 {
             state.quadtree.compute_coulomb_repulsion(
                 theta_s,
                 S::ONE,
                 &mut state.rep_x,
                 &mut state.rep_y,
             )?;
-            for i in 0..n {
-                rep_forces[2 * i] = state.rep_x[i].to_f64();
-                rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-            }
+            1.0
         } else if (gamma - 2.0).abs() <= 1e-12 {
             let total_z =
                 state
                     .quadtree
                     .compute_kl_repulsion(theta_s, &mut state.rep_x, &mut state.rep_y)?;
-            let z_f64 = total_z.to_f64();
-            for i in 0..n {
-                rep_forces[2 * i] = state.rep_x[i].to_f64() * z_f64;
-                rep_forces[2 * i + 1] = state.rep_y[i].to_f64() * z_f64;
-            }
+            total_z.to_f64()
         } else {
             let q = 2.0 * gamma - 2.0;
             state.quadtree.compute_maxent_repulsion(
@@ -238,19 +166,16 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for BarnesHut {
                 &mut state.rep_x,
                 &mut state.rep_y,
             )?;
-            for i in 0..n {
-                rep_forces[2 * i] = state.rep_x[i].to_f64();
-                rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-            }
-        }
-        Ok(())
+            1.0
+        };
+        write_2d_rep_scaled(&state.rep_x, &state.rep_y, scale, rep_out)
     }
 }
 
 impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
     type State = TFdpBarnesHut3dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -271,12 +196,12 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
         state: &mut Self::State,
         layout: &Layout3d<S>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        check_rep_slice(n, 3, rep_forces, "BarnesHut::compute_repulsion(TFdp 3d)")?;
+        rep_out.validate_shape(n, 3, "BarnesHut::compute_repulsion(TFdp 3d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         if state.rep_x.len() != n {
@@ -286,7 +211,7 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
         }
         state.octree.build_3d(layout)?;
         let theta_s = S::from_f64(self.theta);
-        if (gamma - 1.0).abs() <= 1e-12 {
+        let scale = if (gamma - 1.0).abs() <= 1e-12 {
             state.octree.compute_coulomb_repulsion(
                 theta_s,
                 S::ONE,
@@ -294,11 +219,7 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
                 &mut state.rep_y,
                 &mut state.rep_z,
             )?;
-            for i in 0..n {
-                rep_forces[3 * i] = state.rep_x[i].to_f64();
-                rep_forces[3 * i + 1] = state.rep_y[i].to_f64();
-                rep_forces[3 * i + 2] = state.rep_z[i].to_f64();
-            }
+            1.0
         } else if (gamma - 2.0).abs() <= 1e-12 {
             let total_z = state.octree.compute_kl_repulsion(
                 theta_s,
@@ -306,12 +227,7 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
                 &mut state.rep_y,
                 &mut state.rep_z,
             )?;
-            let z_f64 = total_z.to_f64();
-            for i in 0..n {
-                rep_forces[3 * i] = state.rep_x[i].to_f64() * z_f64;
-                rep_forces[3 * i + 1] = state.rep_y[i].to_f64() * z_f64;
-                rep_forces[3 * i + 2] = state.rep_z[i].to_f64() * z_f64;
-            }
+            total_z.to_f64()
         } else {
             let q = 2.0 * gamma - 2.0;
             state.octree.compute_maxent_repulsion(
@@ -322,20 +238,16 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for BarnesHut {
                 &mut state.rep_y,
                 &mut state.rep_z,
             )?;
-            for i in 0..n {
-                rep_forces[3 * i] = state.rep_x[i].to_f64();
-                rep_forces[3 * i + 1] = state.rep_y[i].to_f64();
-                rep_forces[3 * i + 2] = state.rep_z[i].to_f64();
-            }
-        }
-        Ok(())
+            1.0
+        };
+        write_3d_rep_scaled(&state.rep_x, &state.rep_y, &state.rep_z, scale, rep_out)
     }
 }
 
 impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
     type State = TFdpIbFft2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -357,12 +269,12 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
         state: &mut Self::State,
         layout: &Layout2d<S>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         let n = layout.len();
-        check_rep_slice(n, 2, rep_forces, "IbFft::compute_repulsion(TFdp 2d)")?;
+        rep_out.validate_shape(n, 2, "IbFft::compute_repulsion(TFdp 2d)")?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             return Ok(());
         }
         let xs = layout.x();
@@ -388,7 +300,7 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
         let max_span = (max_x - min_x).max(max_y - min_y);
         let before_calls = state.fft_ws.fft_2d_call_count();
         let particle_fwd;
-        if max_span > span_cap && max_span.is_finite() && span_cap > 0.0 {
+        let out_scale = if max_span > span_cap && max_span.is_finite() && span_cap > 0.0 {
             let cx = 0.5 * (min_x + max_x);
             let cy = 0.5 * (min_y + max_y);
             let scale = span_cap / max_span;
@@ -413,10 +325,7 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
                 &mut state.rep_x,
                 &mut state.rep_y,
             )?;
-            for i in 0..n {
-                rep_forces[2 * i] = state.rep_x[i].to_f64() * inv_scale;
-                rep_forces[2 * i + 1] = state.rep_y[i].to_f64() * inv_scale;
-            }
+            inv_scale
         } else {
             particle_fwd = state.ibfft.prepare_xy(&mut state.fft_ws, xs, ys)?;
             let soft = state
@@ -430,11 +339,8 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
                 &mut state.rep_x,
                 &mut state.rep_y,
             )?;
-            for i in 0..n {
-                rep_forces[2 * i] = state.rep_x[i].to_f64();
-                rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-            }
-        }
+            1.0
+        };
         let total_calls = state
             .fft_ws
             .fft_2d_call_count()
@@ -448,7 +354,7 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
             nx: spec.map_or(0, |s| s.nx),
             ny: spec.map_or(0, |s| s.ny),
         });
-        Ok(())
+        write_2d_rep_scaled(&state.rep_x, &state.rep_y, out_scale, rep_out)
     }
 
     #[inline]

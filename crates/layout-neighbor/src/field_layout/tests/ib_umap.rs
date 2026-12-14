@@ -1,4 +1,6 @@
-use egraph_core::{CoreError, CoreResult, Graph, IterativeSolver, Layout2d, SolverStatus};
+use egraph_core::{
+    CoreError, CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, SolverStatus,
+};
 use egraph_neighborhood::{DogVaradhanConfig, SparseProbabilities, estimate_dog_varadhan_params};
 
 use crate::backends::{BarnesHut, Exact, IbFft, IbUmapBackend2d};
@@ -294,7 +296,7 @@ struct FailingRepulsionState {
 impl IbUmapRepulsion<Layout2d<f64>> for FailingRepulsionBackend {
     type State = FailingRepulsionState;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -310,7 +312,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for FailingRepulsionBackend {
         _b: f64,
         _c_k: f64,
         _repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         state.calls += 1;
         if state.calls == self.fail_on_call {
@@ -326,7 +328,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for FailingRepulsionBackend {
                 }
             });
         }
-        rep_forces.fill(0.0);
+        rep_out.zero_fill();
         Ok(())
     }
 }
@@ -447,11 +449,35 @@ fn test_ib_umap_repulsive_eps_propagates_and_matches_across_backends() {
     let mut ex_state =
         <Exact as IbUmapRepulsion<Layout2d<f64>>>::init_state(&Exact::new(), n).unwrap();
     assert!(matches!(
-        Exact::new().compute_repulsion(&mut ex_state, &init, 1.5, 0.9, 4.0, 0.0, &mut forces),
+        Exact::new().compute_repulsion(
+            &mut ex_state,
+            &init,
+            1.5,
+            0.9,
+            4.0,
+            0.0,
+            ForceBufferMut::Interleaved {
+                values: &mut forces,
+                num_nodes: n,
+                dims: 2,
+            },
+        ),
         Err(CoreError::InvalidInput(_))
     ));
     assert!(matches!(
-        Exact::new().compute_repulsion(&mut ex_state, &init, 1.5, 0.9, 4.0, f64::NAN, &mut forces),
+        Exact::new().compute_repulsion(
+            &mut ex_state,
+            &init,
+            1.5,
+            0.9,
+            4.0,
+            f64::NAN,
+            ForceBufferMut::Interleaved {
+                values: &mut forces,
+                num_nodes: n,
+                dims: 2,
+            },
+        ),
         Err(CoreError::NonFiniteValue { .. })
     ));
 }

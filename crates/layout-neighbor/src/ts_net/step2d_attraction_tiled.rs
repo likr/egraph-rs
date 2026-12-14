@@ -1,83 +1,29 @@
 use std::any::TypeId;
 
 use egraph_core::Scalar;
-use egraph_neighborhood::{Hop2Budget, RowNormalized12HopAffinities};
+use egraph_neighborhood::Hop2Budget;
 
-use super::space::TsNetCore;
-use super::step2d::TsNet2dWorkspace;
-pub(super) use super::step2d_attraction_perm::{enter_permuted_2d, exit_permuted_2d};
 use super::step2d_attraction_tiled_build::VTile;
 pub(super) use super::step2d_attraction_tiled_cache::Factorized2dCache;
 use super::step2d_attraction_tiled_cache::FactorizedScratch;
 use super::step2d_attraction_tiled_kernels::accumulate_vtiles_multi_f32;
 use super::step2d_attraction_tiled_kernels_f64::accumulate_vtiles_multi_f64;
 
-#[inline]
-#[allow(clippy::too_many_arguments)]
-fn run_2hop_tiles_f64(
-    cache_tiles_coarse: &[VTile],
-    cache_tiles_fine: &[VTile],
-    has_coarse: bool,
-    use_coarse: bool,
-    scale2: f64,
-    p_xyr: &[[f64; 3]],
-    p_attr: &mut [[f64; 2]],
-    t_attr: &mut [[f64; 2]],
-) {
-    if use_coarse {
-        accumulate_vtiles_multi_f64(&[(cache_tiles_coarse, scale2)], p_xyr, p_attr, t_attr);
-    } else if has_coarse {
-        accumulate_vtiles_multi_f64(
-            &[(cache_tiles_coarse, scale2), (cache_tiles_fine, scale2)],
-            p_xyr,
-            p_attr,
-            t_attr,
-        );
-    } else {
-        accumulate_vtiles_multi_f64(&[(cache_tiles_fine, scale2)], p_xyr, p_attr, t_attr);
-    }
-}
-
-#[inline]
-#[allow(clippy::too_many_arguments)]
-fn run_2hop_tiles_f32(
-    cache_tiles_coarse: &[VTile],
-    cache_tiles_fine: &[VTile],
-    has_coarse: bool,
-    use_coarse: bool,
-    scale2: f64,
-    p_xyr: &[[f32; 4]],
-    p_attr: &mut [[f32; 2]],
-    t_attr: &mut [[f32; 2]],
-) {
-    if use_coarse {
-        accumulate_vtiles_multi_f32(&[(cache_tiles_coarse, scale2)], p_xyr, p_attr, t_attr);
-    } else if has_coarse {
-        accumulate_vtiles_multi_f32(
-            &[(cache_tiles_coarse, scale2), (cache_tiles_fine, scale2)],
-            p_xyr,
-            p_attr,
-            t_attr,
-        );
-    } else {
-        accumulate_vtiles_multi_f32(&[(cache_tiles_fine, scale2)], p_xyr, p_attr, t_attr);
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn compute_tiled_f64<S: Scalar>(
-    ws: &mut TsNet2dWorkspace,
+    cache: &mut Factorized2dCache,
     n: usize,
     xs: &[S],
     ys: &[S],
     exaggeration: f64,
     attr_gamma: f64,
-    eff_w2: f64,
-    eff_budget: Hop2Budget,
-    use_coarse: bool,
+    w2: f64,
+    hop2_budget: Hop2Budget,
+    u2_len: usize,
+    attr_x: &mut [f64],
+    attr_y: &mut [f64],
 ) {
-    let cache = ws.factorized_cache.as_mut().expect("cache initialized");
-    let stage_key = (eff_w2.to_bits(), eff_budget.to_bits_key(), use_coarse);
+    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len);
     let FactorizedScratch::F64 {
         p_r1,
         p_r2,
@@ -97,11 +43,11 @@ fn compute_tiled_f64<S: Scalar>(
             && cache.perm.len() >= n
             && p_xyr.len() >= n
             && p_attr.len() >= n
-            && ws.attr_x.len() >= n
-            && ws.attr_y.len() >= n
+            && attr_x.len() >= n
+            && attr_y.len() >= n
     );
 
-    let two_pass = !matches!(eff_budget, Hop2Budget::Uncapped);
+    let two_pass = !matches!(hop2_budget, Hop2Budget::Uncapped);
     let reload_r1 = two_pass || cache.permuted_order || cache.cached_stage_key != Some(stage_key);
     // SAFETY: Slice lengths `>= n` and bijection bounds on `perm` / `inv_perm` verified above.
     unsafe {
@@ -153,58 +99,28 @@ fn compute_tiled_f64<S: Scalar>(
     p_attr.fill([0.0, 0.0]);
 
     let base_scale = exaggeration * attr_gamma;
+    let has_u2 = u2_len > 0 && !cache.tiles_2hop.is_empty();
     if two_pass {
         accumulate_vtiles_multi_f64(&[(&cache.tiles_1hop, base_scale)], p_xyr, p_attr, t_attr);
-        if eff_w2 > 0.0 && cache.has_nonzero_r2 {
+        if w2 > 0.0 && has_u2 && cache.has_nonzero_r2 {
             for (dst, &r) in p_xyr[..n].iter_mut().zip(p_r2[..n].iter()) {
                 dst[2] = r;
             }
-            run_2hop_tiles_f64(
-                &cache.tiles_2hop_coarse,
-                &cache.tiles_2hop_fine,
-                cache.has_coarse,
-                use_coarse,
-                base_scale,
+            let tiles2: &[VTile] = &cache.tiles_2hop;
+            accumulate_vtiles_multi_f64(&[(tiles2, base_scale)], p_xyr, p_attr, t_attr);
+        }
+    } else {
+        let w2_scale = w2 * base_scale;
+        if w2_scale > 0.0 && has_u2 {
+            accumulate_vtiles_multi_f64(
+                &[
+                    (&cache.tiles_1hop, base_scale),
+                    (&cache.tiles_2hop, w2_scale),
+                ],
                 p_xyr,
                 p_attr,
                 t_attr,
             );
-        }
-    } else {
-        let w2_scale = eff_w2 * base_scale;
-        if w2_scale > 0.0 {
-            if use_coarse {
-                accumulate_vtiles_multi_f64(
-                    &[
-                        (&cache.tiles_1hop, base_scale),
-                        (&cache.tiles_2hop_coarse, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            } else if cache.has_coarse {
-                accumulate_vtiles_multi_f64(
-                    &[
-                        (&cache.tiles_1hop, base_scale),
-                        (&cache.tiles_2hop_coarse, w2_scale),
-                        (&cache.tiles_2hop_fine, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            } else {
-                accumulate_vtiles_multi_f64(
-                    &[
-                        (&cache.tiles_1hop, base_scale),
-                        (&cache.tiles_2hop_fine, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            }
         } else {
             accumulate_vtiles_multi_f64(&[(&cache.tiles_1hop, base_scale)], p_xyr, p_attr, t_attr);
         }
@@ -213,27 +129,8 @@ fn compute_tiled_f64<S: Scalar>(
     // SAFETY: Bounds verified above.
     unsafe {
         if cache.permuted_order {
-            let ax_ptr = ws.attr_x.as_mut_ptr();
-            let ay_ptr = ws.attr_y.as_mut_ptr();
-            #[cfg(target_arch = "aarch64")]
-            {
-                use std::arch::aarch64::{vld2q_f64, vst1q_f64};
-                let pa_ptr = p_attr.as_ptr().cast::<f64>();
-                let n2 = n & !1usize;
-                let mut p = 0usize;
-                while p < n2 {
-                    let v = vld2q_f64(pa_ptr.add(p * 2));
-                    vst1q_f64(ax_ptr.add(p), v.0);
-                    vst1q_f64(ay_ptr.add(p), v.1);
-                    p += 2;
-                }
-                if p < n {
-                    let a = *p_attr.get_unchecked(p);
-                    *ax_ptr.add(p) = a[0];
-                    *ay_ptr.add(p) = a[1];
-                }
-            }
-            #[cfg(not(target_arch = "aarch64"))]
+            let ax_ptr = attr_x.as_mut_ptr();
+            let ay_ptr = attr_y.as_mut_ptr();
             for p in 0..n {
                 let a = *p_attr.get_unchecked(p);
                 *ax_ptr.add(p) = a[0];
@@ -244,8 +141,8 @@ fn compute_tiled_f64<S: Scalar>(
             for orig in 0..n {
                 let p = *perm_ptr.add(orig) as usize;
                 let a = *p_attr.get_unchecked(p);
-                *ws.attr_x.get_unchecked_mut(orig) = a[0];
-                *ws.attr_y.get_unchecked_mut(orig) = a[1];
+                *attr_x.get_unchecked_mut(orig) = a[0];
+                *attr_y.get_unchecked_mut(orig) = a[1];
             }
         }
     }
@@ -253,18 +150,19 @@ fn compute_tiled_f64<S: Scalar>(
 
 #[allow(clippy::too_many_arguments)]
 fn compute_tiled_f32<S: Scalar>(
-    ws: &mut TsNet2dWorkspace,
+    cache: &mut Factorized2dCache,
     n: usize,
     xs: &[S],
     ys: &[S],
     exaggeration: f64,
     attr_gamma: f64,
-    eff_w2: f64,
-    eff_budget: Hop2Budget,
-    use_coarse: bool,
+    w2: f64,
+    hop2_budget: Hop2Budget,
+    u2_len: usize,
+    attr_x: &mut [f64],
+    attr_y: &mut [f64],
 ) {
-    let cache = ws.factorized_cache.as_mut().expect("cache initialized");
-    let stage_key = (eff_w2.to_bits(), eff_budget.to_bits_key(), use_coarse);
+    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len);
     let FactorizedScratch::F32 {
         p_r1,
         r_norm1,
@@ -286,11 +184,11 @@ fn compute_tiled_f32<S: Scalar>(
             && cache.perm.len() >= n
             && p_xyr.len() >= n
             && p_attr.len() >= n
-            && ws.attr_x.len() >= n
-            && ws.attr_y.len() >= n
+            && attr_x.len() >= n
+            && attr_y.len() >= n
     );
 
-    let two_pass = !matches!(eff_budget, Hop2Budget::Uncapped);
+    let two_pass = !matches!(hop2_budget, Hop2Budget::Uncapped);
     let reload_r1 = two_pass || cache.permuted_order || cache.cached_stage_key != Some(stage_key);
     // SAFETY: Slice lengths `>= n` and bijection bounds verified above.
     unsafe {
@@ -325,59 +223,26 @@ fn compute_tiled_f32<S: Scalar>(
 
     let exag_gamma = exaggeration * attr_gamma;
     let scale1 = exag_gamma * *r_norm1;
+    let has_u2 = u2_len > 0 && !cache.tiles_2hop.is_empty();
     if two_pass {
         accumulate_vtiles_multi_f32(&[(&cache.tiles_1hop, scale1)], p_xyr, p_attr, t_attr);
-        if eff_w2 > 0.0 && cache.has_nonzero_r2 {
+        if w2 > 0.0 && has_u2 && cache.has_nonzero_r2 {
             for (dst, &r) in p_xyr[..n].iter_mut().zip(p_r2[..n].iter()) {
                 dst[2] = r;
             }
             let scale2 = exag_gamma * *r_norm2;
-            run_2hop_tiles_f32(
-                &cache.tiles_2hop_coarse,
-                &cache.tiles_2hop_fine,
-                cache.has_coarse,
-                use_coarse,
-                scale2,
+            let tiles2: &[VTile] = &cache.tiles_2hop;
+            accumulate_vtiles_multi_f32(&[(tiles2, scale2)], p_xyr, p_attr, t_attr);
+        }
+    } else {
+        let w2_scale = w2 * scale1;
+        if w2_scale > 0.0 && has_u2 {
+            accumulate_vtiles_multi_f32(
+                &[(&cache.tiles_1hop, scale1), (&cache.tiles_2hop, w2_scale)],
                 p_xyr,
                 p_attr,
                 t_attr,
             );
-        }
-    } else {
-        let w2_scale = eff_w2 * scale1;
-        if w2_scale > 0.0 {
-            if use_coarse {
-                accumulate_vtiles_multi_f32(
-                    &[
-                        (&cache.tiles_1hop, scale1),
-                        (&cache.tiles_2hop_coarse, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            } else if cache.has_coarse {
-                accumulate_vtiles_multi_f32(
-                    &[
-                        (&cache.tiles_1hop, scale1),
-                        (&cache.tiles_2hop_coarse, w2_scale),
-                        (&cache.tiles_2hop_fine, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            } else {
-                accumulate_vtiles_multi_f32(
-                    &[
-                        (&cache.tiles_1hop, scale1),
-                        (&cache.tiles_2hop_fine, w2_scale),
-                    ],
-                    p_xyr,
-                    p_attr,
-                    t_attr,
-                );
-            }
         } else {
             accumulate_vtiles_multi_f32(&[(&cache.tiles_1hop, scale1)], p_xyr, p_attr, t_attr);
         }
@@ -386,87 +251,95 @@ fn compute_tiled_f32<S: Scalar>(
     // SAFETY: Bounds verified above.
     unsafe {
         if cache.permuted_order {
-            ws.attr_from_p_attr = true;
+            for p in 0..n {
+                let a = *p_attr.get_unchecked(p);
+                *attr_x.get_unchecked_mut(p) = a[0] as f64;
+                *attr_y.get_unchecked_mut(p) = a[1] as f64;
+            }
         } else {
             for orig in 0..n {
                 let p = *cache.perm.get_unchecked(orig) as usize;
                 let a = *p_attr.get_unchecked(p);
-                *ws.attr_x.get_unchecked_mut(orig) = a[0] as f64;
-                *ws.attr_y.get_unchecked_mut(orig) = a[1] as f64;
+                *attr_x.get_unchecked_mut(orig) = a[0] as f64;
+                *attr_y.get_unchecked_mut(orig) = a[1] as f64;
             }
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn compute_factorized_tiled_2d_with_params<S: Scalar>(
-    ws: &mut TsNet2dWorkspace,
-    aff: &RowNormalized12HopAffinities,
-    active_r1: &[f64],
-    active_r2: &[f64],
-    eff_w2: f64,
-    eff_budget: Hop2Budget,
-    active_use_coarse: bool,
+pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
+    cache_slot: &mut Option<Factorized2dCache>,
+    num_nodes: usize,
+    u1: &[u32],
+    v1: &[u32],
+    u2: &[u32],
+    v2: &[u32],
+    w2: f64,
+    row_scale: &[f64],
+    row_scale_2hop: &[f64],
+    hop2_budget: Hop2Budget,
+    affinity_epoch: u64,
+    permuted_2d: bool,
     xs: &[S],
     ys: &[S],
     exaggeration: f64,
     attr_gamma: f64,
+    attr_x: &mut [f64],
+    attr_y: &mut [f64],
 ) {
     let is_f32 = TypeId::of::<S>() == TypeId::of::<f32>();
-    let n = aff.num_nodes();
-    let use_coarse = {
-        let cache = ws
-            .factorized_cache
-            .get_or_insert_with(|| Factorized2dCache::build(aff, active_r1, active_r2, is_f32));
-        active_use_coarse && cache.has_coarse
-    };
+    let cache = cache_slot.get_or_insert_with(|| {
+        Factorized2dCache::build(
+            num_nodes,
+            u1,
+            v1,
+            u2,
+            v2,
+            row_scale,
+            row_scale_2hop,
+            affinity_epoch,
+            None,
+            is_f32,
+        )
+    });
+    cache.sync_inputs(
+        num_nodes,
+        u2,
+        v2,
+        row_scale,
+        row_scale_2hop,
+        affinity_epoch,
+        permuted_2d,
+    );
+    let u2_len = u2.len();
     if is_f32 {
         compute_tiled_f32(
-            ws,
-            n,
+            cache,
+            num_nodes,
             xs,
             ys,
             exaggeration,
             attr_gamma,
-            eff_w2,
-            eff_budget,
-            use_coarse,
+            w2,
+            hop2_budget,
+            u2_len,
+            attr_x,
+            attr_y,
         );
     } else {
         compute_tiled_f64(
-            ws,
-            n,
+            cache,
+            num_nodes,
             xs,
             ys,
             exaggeration,
             attr_gamma,
-            eff_w2,
-            eff_budget,
-            use_coarse,
+            w2,
+            hop2_budget,
+            u2_len,
+            attr_x,
+            attr_y,
         );
     }
-}
-
-pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
-    ws: &mut TsNet2dWorkspace,
-    core: &TsNetCore,
-    aff: &RowNormalized12HopAffinities,
-    xs: &[S],
-    ys: &[S],
-    exaggeration: f64,
-    attr_gamma: f64,
-) {
-    compute_factorized_tiled_2d_with_params(
-        ws,
-        aff,
-        &core.active_row_scale_1hop,
-        &core.active_row_scale_2hop,
-        core.active_w2,
-        core.active_hop2_budget,
-        core.active_use_coarse,
-        xs,
-        ys,
-        exaggeration,
-        attr_gamma,
-    );
 }

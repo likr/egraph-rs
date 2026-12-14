@@ -10,17 +10,19 @@ use egraph_neighborhood::{DogVaradhanConfig, DogVaradhanLandmarks, KnnGraph, Spa
 use super::config::FieldFftStats;
 use super::ib_umap_config::IbUmapConfig;
 use super::ib_umap_repulsion::{
-    DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion, IbUmapWorkspace,
+    DefaultIbUmapBackend, IbUmapCore, IbUmapRepulsion, IbUmapStepKernels, IbUmapWorkspace,
 };
 
 /// Cooperative, zero-per-step-allocation `ibUMAP` (interpolation-based batch Graph UMAP,
 /// `Chen et al., 2026`, `arXiv:2610.01445v1`; cf. `McInnes, Healy, & Melville, 2018`) solver.
 ///
-/// The repulsion backend `B` is bound at the type level via [`IbUmapRepulsion<L>`], rejecting
-/// unsupported `(layout, backend)` combinations at compile time:
+/// The repulsion backend `R` and attraction/update step kernels `K` are bound at the type level
+/// via [`IbUmapRepulsion<L>`] and [`IbUmapStepKernels<L>`], rejecting unsupported `(L, R)`
+/// combinations at compile time:
 /// - [`Layout2d`](egraph_core::Layout2d): [`IbFft`](crate::IbFft) (default),
 ///   [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and
-///   [`IbUmapBackend2d`](crate::IbUmapBackend2d).
+///   [`IbUmapBackend2d`](crate::IbUmapBackend2d), paired with
+///   [`BasicIbUmapKernels`](crate::BasicIbUmapKernels) by default.
 ///
 /// # Compile-time Space/Backend Guards
 ///
@@ -57,20 +59,25 @@ use super::ib_umap_repulsion::{
 /// ```
 pub struct IbUmapSolver<
     L: EuclideanLayout + DefaultIbUmapBackend = Layout2d<f64>,
-    B: IbUmapRepulsion<L> = <L as DefaultIbUmapBackend>::Backend,
+    R: IbUmapRepulsion<L> = <L as DefaultIbUmapBackend>::Backend,
+    K: IbUmapStepKernels<L> = <L as DefaultIbUmapBackend>::StepKernels,
 > {
     pub(super) core: IbUmapCore,
     pub(super) space: IbUmapWorkspace,
-    pub(super) backend: B,
-    pub(super) backend_state: B::State,
+    pub(super) backend: R,
+    pub(super) backend_state: R::State,
+    pub(super) kernels: K,
+    pub(super) kernel_state: K::State,
     pub(super) _target: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for IbUmapSolver<L, B>
+impl<L, R, K> Clone for IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L> + Clone,
-    B::State: Clone,
+    R: IbUmapRepulsion<L> + Clone,
+    R::State: Clone,
+    K: IbUmapStepKernels<L> + Clone,
+    K::State: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -78,16 +85,20 @@ where
             space: self.space.clone(),
             backend: self.backend.clone(),
             backend_state: self.backend_state.clone(),
+            kernels: self.kernels.clone(),
+            kernel_state: self.kernel_state.clone(),
             _target: PhantomData,
         }
     }
 }
 
-impl<L, B> fmt::Debug for IbUmapSolver<L, B>
+impl<L, R, K> fmt::Debug for IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L> + fmt::Debug,
-    B::State: fmt::Debug,
+    R: IbUmapRepulsion<L> + fmt::Debug,
+    R::State: fmt::Debug,
+    K: IbUmapStepKernels<L> + fmt::Debug,
+    K::State: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IbUmapSolver")
@@ -95,24 +106,27 @@ where
             .field("space", &self.space)
             .field("backend", &self.backend)
             .field("backend_state", &self.backend_state)
+            .field("kernels", &self.kernels)
+            .field("kernel_state", &self.kernel_state)
             .finish()
     }
 }
 
-impl<L, B> IbUmapSolver<L, B>
+impl<L, R, K> IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L> + Default,
+    R: IbUmapRepulsion<L> + Default,
+    K: IbUmapStepKernels<L> + Default,
 {
     /// Constructs an [`IbUmapSolver`] from a [`Graph`] using default regularized DoG
-    /// Varadhan parameters, `config.max_2hop_per_node()`, and `B::default()`.
+    /// Varadhan parameters, `config.max_2hop_per_node()`, `R::default()`, and `K::default()`.
     #[inline]
     pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: IbUmapConfig) -> CoreResult<Self> {
-        Self::new_with_backend(graph, config, B::default())
+        Self::new_with_backend_and_kernels(graph, config, R::default(), K::default())
     }
 
     /// Constructs an [`IbUmapSolver`] from a [`Graph`] and precomputed
-    /// [`DogVaradhanLandmarks`] using `B::default()`.
+    /// [`DogVaradhanLandmarks`] using `R::default()` and `K::default()`.
     #[inline]
     pub fn from_landmarks<W>(
         graph: &Graph<W>,
@@ -120,11 +134,18 @@ where
         max_2hop_per_node: usize,
         config: IbUmapConfig,
     ) -> CoreResult<Self> {
-        Self::from_landmarks_with_backend(graph, landmarks, max_2hop_per_node, config, B::default())
+        Self::from_landmarks_with_backend_and_kernels(
+            graph,
+            landmarks,
+            max_2hop_per_node,
+            config,
+            R::default(),
+            K::default(),
+        )
     }
 
     /// Constructs an [`IbUmapSolver`] from a [`Graph`] using $O(|E|)$ 1+2-hop pair
-    /// sampling, regularized DoG Varadhan landmark ALT distances, and `B::default()`.
+    /// sampling, regularized DoG Varadhan landmark ALT distances, `R::default()`, and `K::default()`.
     #[inline]
     pub fn from_graph_dog<W: EdgeWeight>(
         graph: &Graph<W>,
@@ -132,12 +153,19 @@ where
         dog_cfg: &DogVaradhanConfig,
         config: IbUmapConfig,
     ) -> CoreResult<Self> {
-        Self::from_graph_dog_with_backend(graph, max_2hop_per_node, dog_cfg, config, B::default())
+        Self::from_graph_dog_with_backend_and_kernels(
+            graph,
+            max_2hop_per_node,
+            dog_cfg,
+            config,
+            R::default(),
+            K::default(),
+        )
     }
 
     /// Constructs an [`IbUmapSolver`] from a validated [`KnnGraph`] via
     /// [`compute_fuzzy_simplicial_set`](egraph_neighborhood::compute_fuzzy_simplicial_set)
-    /// using `B::default()`.
+    /// using `R::default()` and `K::default()`.
     #[inline]
     pub fn from_knn(
         knn: &KnnGraph,
@@ -145,36 +173,56 @@ where
         sigma_tolerance: f64,
         config: IbUmapConfig,
     ) -> CoreResult<Self> {
-        Self::from_knn_with_backend(knn, sigma_iters, sigma_tolerance, config, B::default())
+        Self::from_knn_with_backend_and_kernels(
+            knn,
+            sigma_iters,
+            sigma_tolerance,
+            config,
+            R::default(),
+            K::default(),
+        )
     }
 
     /// Constructs an [`IbUmapSolver`] directly from a precomputed fuzzy simplicial set
-    /// [`SparseProbabilities`] and optional per-node degrees using `B::default()`.
+    /// [`SparseProbabilities`] and optional per-node degrees using `R::default()` and `K::default()`.
     #[inline]
     pub fn from_fuzzy_set(
         probs: SparseProbabilities,
         degrees: Option<&[u32]>,
         config: IbUmapConfig,
     ) -> CoreResult<Self> {
-        Self::from_fuzzy_set_with_backend(probs, degrees, config, B::default())
+        Self::from_fuzzy_set_with_backend_and_kernels(
+            probs,
+            degrees,
+            config,
+            R::default(),
+            K::default(),
+        )
     }
 
     /// Constructs an [`IbUmapSolver`] from a borrowed [`SparseProbabilities`] without cloning
-    /// its `f64` values vector, using `B::default()`.
+    /// its `f64` values vector, using `R::default()` and `K::default()`.
     #[inline]
     pub fn from_fuzzy_set_ref(
         probs: &SparseProbabilities,
         degrees: Option<&[u32]>,
         config: IbUmapConfig,
     ) -> CoreResult<Self> {
-        Self::from_fuzzy_set_ref_with_backend(probs, degrees, config, B::default())
+        Self::from_fuzzy_set_ref_with_backend_and_kernels(
+            probs,
+            degrees,
+            config,
+            R::default(),
+            K::default(),
+        )
     }
 }
 
-impl<L, B> IbUmapSolver<L, B>
+impl<L, R, K> IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L>,
+    R: IbUmapRepulsion<L>,
+    K: IbUmapStepKernels<L>,
 {
     /// Returns the solver configuration.
     #[inline]
@@ -184,8 +232,14 @@ where
 
     /// Returns the repulsion backend configuration.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the step kernels configuration.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the number of vertices expected in the target layout.
@@ -277,15 +331,16 @@ where
     }
 
     #[cfg(test)]
-    pub(super) fn backend_state(&self) -> &B::State {
+    pub(super) fn backend_state(&self) -> &R::State {
         &self.backend_state
     }
 }
 
-impl<L, B> IterativeSolver for IbUmapSolver<L, B>
+impl<L, R, K> IterativeSolver for IbUmapSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultIbUmapBackend,
-    B: IbUmapRepulsion<L>,
+    R: IbUmapRepulsion<L>,
+    K: IbUmapStepKernels<L>,
 {
     type Target = L;
 
@@ -310,6 +365,8 @@ where
             &mut self.space,
             &self.backend,
             &mut self.backend_state,
+            &self.kernels,
+            &mut self.kernel_state,
         ) {
             if matches!(
                 err,

@@ -1,14 +1,14 @@
 use egraph_core::{
-    CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
-    ManifoldLayout2d, SolverStatus,
+    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
+    ManifoldKind, ManifoldLayout2d, SolverStatus,
 };
 use egraph_neighborhood::SparseProbabilities;
 use egraph_spatial_fft::EntropyKernel;
 
 use crate::backends::{BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d};
 
-use super::super::{TsNetAffinityIr, TsNetConfig, TsNetSolver, TsNetStage};
-use super::adaptive_gains_and_hooks::{CustomRiemannian2d, LegacyOnlyCustomBackend};
+use super::super::{TsNetAffinityIr, TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage};
+use super::adaptive_gains_and_hooks::CustomRiemannian2d;
 use super::{make_grid_graph, make_stages, seeded_layout};
 
 #[test]
@@ -201,12 +201,46 @@ fn test_entropy_kernel_across_all_backends_and_spaces_plus_fft_cache() {
         assert!(l_riem.validate_finite().is_ok());
     }
 
-    // Legacy custom backend rejects unsupported EntropyKernel::InverseSquaredSoftened upfront.
+    struct LinearEntropyOnlyBackend;
+
+    impl TsNetRepulsion<Layout2d<f64>> for LinearEntropyOnlyBackend {
+        type State = ();
+        fn validate(&self) -> CoreResult<()> {
+            Ok(())
+        }
+        fn init_state(
+            &self,
+            _: usize,
+            _: f64,
+            _: bool,
+            _: bool,
+            _: EntropyKernel,
+        ) -> CoreResult<()> {
+            Ok(())
+        }
+        fn evaluate_repulsion(
+            &self,
+            _: &mut (),
+            _: &Layout2d<f64>,
+            _: egraph_spatial_fft::FieldRepulsionKernel,
+            _: EntropyKernel,
+            _: f64,
+            _: bool,
+            mut rep_out: egraph_core::ForceBufferMut<'_>,
+            mut ent_out: egraph_core::ForceBufferMut<'_>,
+        ) -> CoreResult<()> {
+            rep_out.zero_fill();
+            ent_out.zero_fill();
+            Ok(())
+        }
+    }
+
+    // Custom backend that does not opt into InverseSquaredSoftened rejects it upfront.
     assert!(matches!(
-        TsNetSolver::<Layout2d<f64>, LegacyOnlyCustomBackend>::new_with_backend(
+        TsNetSolver::<Layout2d<f64>, LinearEntropyOnlyBackend>::new_with_backend(
             &grid,
             TsNetConfig::pure_2hop().with_entropy_kernel(EntropyKernel::InverseSquaredSoftened),
-            LegacyOnlyCustomBackend,
+            LinearEntropyOnlyBackend,
         ),
         Err(CoreError::UnsupportedOperation(_))
     ));
@@ -240,8 +274,7 @@ fn test_entropy_kernel_across_all_backends_and_spaces_plus_fft_cache() {
 
 #[test]
 fn test_tiled_f64_matches_reference_exact_and_permuted_run_steps() {
-    use super::super::step2d::TsNet2dWorkspace;
-    use super::super::step2d_attraction_tiled::compute_factorized_tiled_2d_with_params;
+    use super::super::step2d_attraction_tiled::{Factorized2dCache, compute_factorized_tiled_2d};
     use egraph_neighborhood::{
         Hop2Budget, RowNormalized12HopAffinities, TwoHopSamplingMode,
         extract_sparse_1hop_2hop_pairs_with_mode,
@@ -324,29 +357,43 @@ fn test_tiled_f64_matches_reference_exact_and_permuted_run_steps() {
             let stage = TsNetStage::new()
                 .with_exaggeration(if use_coarse { 4.0 } else { 1.0 })
                 .with_coarse_2hop(use_coarse);
-            let mut ws = TsNet2dWorkspace::new(n, false);
+            let mut cache: Option<Factorized2dCache> = None;
+            let mut attr_x = vec![0.0_f64; n];
+            let mut attr_y = vec![0.0_f64; n];
             let rs = if use_coarse && aff.coarse_2hop_len().is_some() {
                 aff.coarse_row_scale()
             } else {
                 aff.row_scale()
             };
-            compute_factorized_tiled_2d_with_params(
-                &mut ws,
-                &aff,
-                rs,
-                rs,
+            let (u2, v2) = if use_coarse && let Some(split) = aff.coarse_2hop_len() {
+                (&aff.u2()[..split], &aff.v2()[..split])
+            } else {
+                (aff.u2(), aff.v2())
+            };
+            compute_factorized_tiled_2d(
+                &mut cache,
+                n,
+                aff.u1(),
+                aff.v1(),
+                u2,
+                v2,
                 aff.w2(),
+                rs,
+                rs,
                 Hop2Budget::Uncapped,
-                use_coarse,
+                1,
+                false,
                 layout.x(),
                 layout.y(),
                 stage.exaggeration,
                 1.0,
+                &mut attr_x,
+                &mut attr_y,
             );
             let (rx, ry) = ref_attr_f64(n, &aff, layout.x(), layout.y(), &stage);
             for i in 0..n {
-                let err_x = (ws.attr_x[i] - rx[i]).abs();
-                let err_y = (ws.attr_y[i] - ry[i]).abs();
+                let err_x = (attr_x[i] - rx[i]).abs();
+                let err_y = (attr_y[i] - ry[i]).abs();
                 let tol_x = 1e-12 * rx[i].abs().max(1.0);
                 let tol_y = 1e-12 * ry[i].abs().max(1.0);
                 assert!(

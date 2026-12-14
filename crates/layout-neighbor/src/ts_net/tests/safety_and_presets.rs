@@ -120,6 +120,7 @@ impl RiemannianLayout for CustomRiemannian3d {
 
 impl DefaultTsNetBackend for CustomRiemannian3d {
     type Backend = Exact;
+    type StepKernels = super::super::RiemannianTsNetKernels;
 }
 
 #[test]
@@ -370,12 +371,14 @@ fn test_max_step_norm_clamping_across_all_five_targets_and_hook() {
     let cfg_h = TsNetConfig::rn_tsnet(n)
         .with_stages(make_stages(2, 0, 0, 0.0))
         .with_max_step_norm(Some(0.25));
-    let mut sh = TsNetSolver::<Layout2d<f64>, SpyLrAndNormHook>::rn_tsnet_with_backend(
-        &grid,
-        cfg_h,
-        SpyLrAndNormHook(None, Cell::new(0)),
-    )
-    .unwrap();
+    let mut sh =
+        TsNetSolver::<Layout2d<f64>, Exact, SpyLrAndNormHook>::rn_tsnet_with_backend_and_kernels(
+            &grid,
+            cfg_h,
+            Exact::new(),
+            SpyLrAndNormHook(None, Cell::new(0)),
+        )
+        .unwrap();
     sh.step(&mut seeded_layout::<f64>(n, 0.5, 1)).unwrap();
-    assert_eq!(sh.backend_state[1], 0.25);
+    assert_eq!(sh.kernel_state.1[1], 0.25);
 }

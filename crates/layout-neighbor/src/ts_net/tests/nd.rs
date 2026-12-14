@@ -435,13 +435,14 @@ fn test_tsnet_nd_dims_lock_and_open_custom_surface_backend() {
     }
     impl DefaultTsNetBackend for CustomSurfaceMock {
         type Backend = Exact;
+        type StepKernels = super::super::RiemannianTsNetKernels;
     }
 
     #[derive(Debug, Clone, Default)]
     struct MockGeodesicAccelerator;
     impl TsNetRepulsion<CustomSurfaceMock> for MockGeodesicAccelerator {
         type State = ();
-        fn validate_config(&self) -> CoreResult<()> {
+        fn validate(&self) -> CoreResult<()> {
             Ok(())
         }
         fn init_state(
@@ -450,25 +451,30 @@ fn test_tsnet_nd_dims_lock_and_open_custom_surface_backend() {
             _epsilon_r: f64,
             _any_entropy: bool,
             _init_entropy: bool,
+            _entropy_kernel: egraph_spatial_fft::EntropyKernel,
         ) -> CoreResult<Self::State> {
             Ok(())
         }
-        fn compute_repulsion(
+        fn evaluate_repulsion(
             &self,
             _state: &mut Self::State,
             layout: &CustomSurfaceMock,
+            kernel: egraph_spatial_fft::FieldRepulsionKernel,
+            entropy_kernel: egraph_spatial_fft::EntropyKernel,
             epsilon_r: f64,
             compute_entropy: bool,
-            rep_forces: &mut [f64],
-            ent_forces: &mut [f64],
+            rep_out: egraph_core::ForceBufferMut<'_>,
+            ent_out: egraph_core::ForceBufferMut<'_>,
         ) -> CoreResult<()> {
-            Exact::new().compute_repulsion(
+            Exact::new().evaluate_repulsion(
                 &mut Default::default(),
                 layout,
+                kernel,
+                entropy_kernel,
                 epsilon_r,
                 compute_entropy,
-                rep_forces,
-                ent_forces,
+                rep_out,
+                ent_out,
             )
         }
     }

@@ -1,14 +1,49 @@
-use egraph_core::{CoreError, CoreResult, Layout2d};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, ForceBufferRef, Layout2d};
 use egraph_layout_neighbor::{
-    Exact, FieldRepulsionKernel, TsNetAttractionParams, TsNetRepulsion, TsNetUpdateParams,
+    BasicTsNetKernels, Exact, TsNetAttractionParams, TsNetKernelInit, TsNetMetricAnchorParams,
+    TsNetRepulsion, TsNetStepKernels, TsNetUpdateParams,
 };
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::{HookState, HookedExactBackend};
+
+#[inline]
+fn read_2d_ref(buf: &ForceBufferRef<'_>, i: usize) -> (f64, f64) {
+    match buf {
+        ForceBufferRef::Soa2d { x, y } => (x[i], y[i]),
+        ForceBufferRef::Interleaved { values, .. } => (values[2 * i], values[2 * i + 1]),
+        _ => unreachable!(),
+    }
+}
+
+#[inline]
+fn read_2d_mut(buf: &ForceBufferMut<'_>, i: usize) -> (f64, f64) {
+    match buf {
+        ForceBufferMut::Soa2d { x, y } => (x[i], y[i]),
+        ForceBufferMut::Interleaved { values, .. } => (values[2 * i], values[2 * i + 1]),
+        _ => unreachable!(),
+    }
+}
+
+#[inline]
+fn write_2d_mut(buf: &mut ForceBufferMut<'_>, i: usize, vx: f64, vy: f64) {
+    match buf {
+        ForceBufferMut::Soa2d { x, y } => {
+            x[i] = vx;
+            y[i] = vy;
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            values[2 * i] = vx;
+            values[2 * i + 1] = vy;
+        }
+        _ => unreachable!(),
+    }
+}
 
 impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
     type State = HookState<<Exact as TsNetRepulsion<Layout2d<f64>>>::State>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -18,6 +53,7 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
         epsilon_r: f64,
         any_entropy: bool,
         init_entropy: bool,
+        entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         Ok(HookState {
             inner: <Exact as TsNetRepulsion<Layout2d<f64>>>::init_state(
@@ -26,6 +62,7 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
                 epsilon_r,
                 any_entropy,
                 init_entropy,
+                entropy_kernel,
             )?,
         })
     }
@@ -34,58 +71,63 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
         true
     }
 
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<f64>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        TsNetRepulsion::compute_repulsion(
-            &Exact::default(),
-            &mut state.inner,
-            layout,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
+    fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
+        true
     }
 
-    fn compute_repulsion_with_kernel(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &Layout2d<f64>,
         kernel: FieldRepulsionKernel,
+        entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
+        ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
-        TsNetRepulsion::compute_repulsion_with_kernel(
-            &Exact::default(),
+        Exact::default().evaluate_repulsion(
             &mut state.inner,
             layout,
             kernel,
+            entropy_kernel,
             epsilon_r,
             compute_entropy,
-            rep_forces,
-            ent_forces,
+            rep_out,
+            ent_out,
+        )
+    }
+}
+
+impl TsNetStepKernels<Layout2d<f64>> for HookedExactBackend {
+    type State = <BasicTsNetKernels as TsNetStepKernels<Layout2d<f64>>>::State;
+
+    fn validate(&self) -> CoreResult<()> {
+        Ok(())
+    }
+
+    fn init_state(
+        &self,
+        num_nodes: usize,
+        params: &TsNetKernelInit<'_>,
+    ) -> CoreResult<Self::State> {
+        <BasicTsNetKernels as TsNetStepKernels<Layout2d<f64>>>::init_state(
+            &BasicTsNetKernels::new(),
+            num_nodes,
+            params,
         )
     }
 
-    fn try_compute_attraction(
+    fn compute_attraction(
         &self,
         _state: &mut Self::State,
         layout: &Layout2d<f64>,
         params: &TsNetAttractionParams<'_>,
-        attr_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
+        mut attr_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
         self.attr_calls.set(self.attr_calls.get() + 1);
         if self.fail_on_attr {
-            return Some(Err(CoreError::numerical_breakdown("injected attr failure")));
+            return Err(CoreError::numerical_breakdown("injected attr failure"));
         }
         let (indptr, indices, p_vals) = params
             .probabilities_csr()
@@ -132,24 +174,32 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
                 ax += mult * dx;
                 ay += mult * dy;
             }
-            attr_forces[2 * i] = ax;
-            attr_forces[2 * i + 1] = ay;
+            write_2d_mut(&mut attr_out, i, ax, ay);
         }
-        Some(Ok(()))
+        Ok(())
     }
 
-    fn try_apply_update(
+    fn compute_metric_anchor(
+        &self,
+        state: &mut Self::State,
+        layout: &Layout2d<f64>,
+        params: &TsNetMetricAnchorParams<'_>,
+        met_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
+        BasicTsNetKernels::new().compute_metric_anchor(state, layout, params, met_out)
+    }
+
+    fn apply_update(
         &self,
         _state: &mut Self::State,
         layout: &mut Layout2d<f64>,
-        vel: &mut [f64],
+        mut vel: ForceBufferMut<'_>,
+        _gains: ForceBufferMut<'_>,
         params: &TsNetUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
+    ) -> CoreResult<()> {
         self.update_calls.set(self.update_calls.get() + 1);
         if self.fail_on_update {
-            return Some(Err(CoreError::numerical_breakdown(
-                "injected update failure",
-            )));
+            return Err(CoreError::numerical_breakdown("injected update failure"));
         }
         let n = layout.len();
         let nf = n as f64;
@@ -162,13 +212,13 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
         {
             let (xs, ys) = (layout.x(), layout.y());
             for i in 0..n {
-                let gkl_x = 4.0 * (params.attr_forces[2 * i] - params.rep_forces[2 * i]);
-                let gkl_y = 4.0 * (params.attr_forces[2 * i + 1] - params.rep_forces[2 * i + 1]);
+                let (ax, ay) = read_2d_ref(&params.attr_forces, i);
+                let (rx, ry) = read_2d_ref(&params.rep_forces, i);
+                let gkl_x = 4.0 * (ax - rx);
+                let gkl_y = 4.0 * (ay - ry);
                 let (gr_x, gr_y) = if params.compute_entropy {
-                    (
-                        -params.ent_forces[2 * i] / n2,
-                        -params.ent_forces[2 * i + 1] / n2,
-                    )
+                    let (ex, ey) = read_2d_ref(&params.ent_forces, i);
+                    (-ex / n2, -ey / n2)
                 } else {
                     (0.0, 0.0)
                 };
@@ -180,19 +230,20 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
                     + params.lambda_c * (ys[i] / nf)
                     + params.lambda_r * gr_y)
                     / lsum;
-                if let Some(met) = params.metric_forces {
-                    gx += params.lambda_metric * (4.0 * met[2 * i]);
-                    gy += params.lambda_metric * (4.0 * met[2 * i + 1]);
+                if let Some(ref met) = params.metric_forces {
+                    let (mx_i, my_i) = read_2d_ref(met, i);
+                    gx += params.lambda_metric * (4.0 * mx_i);
+                    gy += params.lambda_metric * (4.0 * my_i);
                 }
                 let lr_i = if params.jacobi_precondition {
                     params.effective_lr * params.inv_jacobi[i]
                 } else {
                     params.effective_lr
                 };
-                let vx = params.momentum * vel[2 * i] - lr_i * gx;
-                let vy = params.momentum * vel[2 * i + 1] - lr_i * gy;
-                vel[2 * i] = vx;
-                vel[2 * i + 1] = vy;
+                let (pvx, pvy) = read_2d_mut(&vel, i);
+                let vx = params.momentum * pvx - lr_i * gx;
+                let vy = params.momentum * pvy - lr_i * gy;
+                write_2d_mut(&mut vel, i, vx, vy);
                 nx[i] = xs[i] + vx;
                 ny[i] = ys[i] + vy;
                 mx += nx[i];
@@ -206,6 +257,6 @@ impl TsNetRepulsion<Layout2d<f64>> for HookedExactBackend {
             xs_mut[i] = nx[i] - mx;
             ys_mut[i] = ny[i] - my;
         }
-        Some(Ok(()))
+        Ok(())
     }
 }

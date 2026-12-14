@@ -77,10 +77,14 @@ pub(super) fn compute_factorized_inv_jacobi(
     let mut row_sum = vec![0.0_f64; n];
     let deg_scale = aff.deg_scale();
     let has_deg = !deg_scale.is_empty();
-    let (u2, v2) = if use_coarse && let Some(split) = aff.coarse_2hop_len() {
-        (&aff.u2()[..split], &aff.v2()[..split])
+    let (u2, v2, w2h) = if use_coarse && let Some(split) = aff.coarse_2hop_len() {
+        (
+            &aff.u2()[..split],
+            &aff.v2()[..split],
+            aff.weights_2hop().map(|w| &w[..split]),
+        )
     } else {
-        (aff.u2(), aff.v2())
+        (aff.u2(), aff.v2(), aff.weights_2hop())
     };
 
     if !has_deg {
@@ -94,20 +98,29 @@ pub(super) fn compute_factorized_inv_jacobi(
                 *row_sum.get_unchecked_mut(vi) += p;
             }
             if eff_w2 > 0.0 && !u2.is_empty() {
-                let (mut idx, u2_len) = (0usize, u2.len());
-                while idx < u2_len {
-                    let ui = *u2.get_unchecked(idx) as usize;
-                    let rsu = *r2.get_unchecked(ui);
-                    let (mut acc_u, mut cnt) = (0.0_f64, 0usize);
-                    while idx < u2_len && *u2.get_unchecked(idx) as usize == ui {
-                        let vi = *v2.get_unchecked(idx) as usize;
-                        let rsv = *r2.get_unchecked(vi);
-                        acc_u += rsv;
-                        *row_sum.get_unchecked_mut(vi) += rsu + rsv;
-                        cnt += 1;
-                        idx += 1;
+                if let Some(w2h) = w2h {
+                    for ((&u, &v), &w) in u2.iter().zip(v2.iter()).zip(w2h.iter()) {
+                        let (ui, vi) = (u as usize, v as usize);
+                        let p = (w as f64) * (*r2.get_unchecked(ui) + *r2.get_unchecked(vi));
+                        *row_sum.get_unchecked_mut(ui) += p;
+                        *row_sum.get_unchecked_mut(vi) += p;
                     }
-                    *row_sum.get_unchecked_mut(ui) += (cnt as f64) * rsu + acc_u;
+                } else {
+                    let (mut idx, u2_len) = (0usize, u2.len());
+                    while idx < u2_len {
+                        let ui = *u2.get_unchecked(idx) as usize;
+                        let rsu = *r2.get_unchecked(ui);
+                        let (mut acc_u, mut cnt) = (0.0_f64, 0usize);
+                        while idx < u2_len && *u2.get_unchecked(idx) as usize == ui {
+                            let vi = *v2.get_unchecked(idx) as usize;
+                            let rsv = *r2.get_unchecked(vi);
+                            acc_u += rsv;
+                            *row_sum.get_unchecked_mut(vi) += rsu + rsv;
+                            cnt += 1;
+                            idx += 1;
+                        }
+                        *row_sum.get_unchecked_mut(ui) += (cnt as f64) * rsu + acc_u;
+                    }
                 }
             }
         }
@@ -120,12 +133,22 @@ pub(super) fn compute_factorized_inv_jacobi(
             row_sum[vi] += p;
         }
         if eff_w2 > 0.0 && !u2.is_empty() {
-            for (&u, &v) in u2.iter().zip(v2.iter()) {
-                let ui = u as usize;
-                let vi = v as usize;
-                let p = (deg_scale[ui] * deg_scale[vi]) * (r2[ui] + r2[vi]);
-                row_sum[ui] += p;
-                row_sum[vi] += p;
+            if let Some(w2h) = w2h {
+                for ((&u, &v), &w) in u2.iter().zip(v2.iter()).zip(w2h.iter()) {
+                    let ui = u as usize;
+                    let vi = v as usize;
+                    let p = (w as f64) * (deg_scale[ui] * deg_scale[vi]) * (r2[ui] + r2[vi]);
+                    row_sum[ui] += p;
+                    row_sum[vi] += p;
+                }
+            } else {
+                for (&u, &v) in u2.iter().zip(v2.iter()) {
+                    let ui = u as usize;
+                    let vi = v as usize;
+                    let p = (deg_scale[ui] * deg_scale[vi]) * (r2[ui] + r2[vi]);
+                    row_sum[ui] += p;
+                    row_sum[vi] += p;
+                }
             }
         }
     }
@@ -197,6 +220,7 @@ pub(super) fn sync_stage_affinities(core: &mut TsNetCore, stage: &TsNetStage) ->
     core.active_w2 = eff_w2;
     core.active_hop2_budget = eff_budget;
     core.active_use_coarse = eff_coarse;
+    core.affinity_epoch = core.affinity_epoch.wrapping_add(1);
 
     if core.config.jacobi_precondition {
         core.inv_jacobi = compute_factorized_inv_jacobi(
@@ -210,8 +234,8 @@ pub(super) fn sync_stage_affinities(core: &mut TsNetCore, stage: &TsNetStage) ->
     Ok(true)
 }
 
-/// Synchronizes stage affinities in 2D, refreshing `Factorized2dCache` permuted row scales and
-/// re-permuting `core.inv_jacobi` when `permuted_order == true`.
+/// Synchronizes stage affinities in 2D, keeping active scales and `inv_jacobi` aligned with
+/// `core.permuted_2d`.
 pub(super) fn sync_stage_affinities_2d(
     core: &mut TsNetCore,
     ws: &mut TsNet2dWorkspace,
@@ -220,14 +244,20 @@ pub(super) fn sync_stage_affinities_2d(
     if !sync_stage_affinities(core, stage)? {
         return Ok(());
     }
-    if let Some(cache) = ws.factorized_cache.as_mut() {
-        cache.refresh_row_scales(&core.active_row_scale_1hop, &core.active_row_scale_2hop);
-        if cache.permuted_order && core.config.jacobi_precondition {
-            let n = core.num_nodes;
-            if ws.attr_x.len() < n {
-                ws.attr_x.resize(n, 0.0);
-            }
-            permute_slice_by_inv(&mut core.inv_jacobi, &mut ws.attr_x, &cache.inv_perm, n);
+    if core.permuted_2d
+        && let Some((_, inv_perm)) = ws.perm_cache.as_ref()
+    {
+        let n = core.num_nodes;
+        if ws.attr_x.len() < n {
+            ws.attr_x.resize(n, 0.0);
+        }
+        if ws.attr_y.len() < n {
+            ws.attr_y.resize(n, 0.0);
+        }
+        permute_slice_by_inv(&mut core.active_row_scale_1hop, &mut ws.attr_x, inv_perm, n);
+        permute_slice_by_inv(&mut core.active_row_scale_2hop, &mut ws.attr_y, inv_perm, n);
+        if core.config.jacobi_precondition {
+            permute_slice_by_inv(&mut core.inv_jacobi, &mut ws.attr_x, inv_perm, n);
         }
     }
     Ok(())

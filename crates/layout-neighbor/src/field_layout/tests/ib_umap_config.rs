@@ -170,7 +170,19 @@ fn test_field_quadtree_deep_depth_no_panic_and_matches_exact() {
     let mut ex_st =
         <Exact as IbUmapRepulsion<Layout2d<f64>>>::init_state(&Exact::new(), n).unwrap();
     Exact::new()
-        .compute_repulsion(&mut ex_st, &layout, a, b, c_k, eps, &mut exact_forces)
+        .compute_repulsion(
+            &mut ex_st,
+            &layout,
+            a,
+            b,
+            c_k,
+            eps,
+            egraph_core::ForceBufferMut::Interleaved {
+                values: &mut exact_forces,
+                num_nodes: n,
+                dims: 2,
+            },
+        )
         .unwrap();
 
     for i in 0..n {

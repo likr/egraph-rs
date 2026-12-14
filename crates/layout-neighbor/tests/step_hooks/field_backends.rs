@@ -1,15 +1,49 @@
-use egraph_core::{CoreError, CoreResult, Layout2d};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, ForceBufferRef, Layout2d};
 use egraph_layout_neighbor::{
-    Exact, IbUmapAttractionParams, IbUmapRepulsion, IbUmapUpdateParams, TFdpAttractionParams,
-    TFdpRepulsion, TFdpUpdateParams,
+    BasicIbUmapKernels, BasicTFdpKernels, Exact, IbUmapAttractionParams, IbUmapRepulsion,
+    IbUmapStepKernels, IbUmapUpdateParams, TFdpAttractionParams, TFdpRepulsion, TFdpStepKernels,
+    TFdpUpdateParams,
 };
 
 use super::{HookState, HookedExactBackend};
 
+#[inline]
+fn read_2d_ref(buf: &ForceBufferRef<'_>, i: usize) -> (f64, f64) {
+    match buf {
+        ForceBufferRef::Soa2d { x, y } => (x[i], y[i]),
+        ForceBufferRef::Interleaved { values, .. } => (values[2 * i], values[2 * i + 1]),
+        _ => unreachable!(),
+    }
+}
+
+#[inline]
+fn read_2d_mut(buf: &ForceBufferMut<'_>, i: usize) -> (f64, f64) {
+    match buf {
+        ForceBufferMut::Soa2d { x, y } => (x[i], y[i]),
+        ForceBufferMut::Interleaved { values, .. } => (values[2 * i], values[2 * i + 1]),
+        _ => unreachable!(),
+    }
+}
+
+#[inline]
+fn write_2d_mut(buf: &mut ForceBufferMut<'_>, i: usize, vx: f64, vy: f64) {
+    match buf {
+        ForceBufferMut::Soa2d { x, y } => {
+            x[i] = vx;
+            y[i] = vy;
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            values[2 * i] = vx;
+            values[2 * i + 1] = vy;
+        }
+        _ => unreachable!(),
+    }
+}
+
 impl TFdpRepulsion<Layout2d<f64>> for HookedExactBackend {
     type State = HookState<<Exact as TFdpRepulsion<Layout2d<f64>>>::State>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -27,27 +61,42 @@ impl TFdpRepulsion<Layout2d<f64>> for HookedExactBackend {
         state: &mut Self::State,
         layout: &Layout2d<f64>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         TFdpRepulsion::compute_repulsion(
             &Exact::default(),
             &mut state.inner,
             layout,
             gamma,
-            rep_forces,
+            rep_out,
+        )
+    }
+}
+
+impl TFdpStepKernels<Layout2d<f64>> for HookedExactBackend {
+    type State = <BasicTFdpKernels as TFdpStepKernels<Layout2d<f64>>>::State;
+
+    fn validate(&self) -> CoreResult<()> {
+        Ok(())
+    }
+
+    fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
+        <BasicTFdpKernels as TFdpStepKernels<Layout2d<f64>>>::init_state(
+            &BasicTFdpKernels::new(),
+            num_nodes,
         )
     }
 
-    fn try_compute_attraction(
+    fn compute_attraction(
         &self,
         _state: &mut Self::State,
         layout: &Layout2d<f64>,
         params: &TFdpAttractionParams<'_>,
-        attr_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
+        mut attr_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
         self.attr_calls.set(self.attr_calls.get() + 1);
         if self.fail_on_attr {
-            return Some(Err(CoreError::numerical_breakdown("injected attr failure")));
+            return Err(CoreError::numerical_breakdown("injected attr failure"));
         }
         let n = layout.len();
         let (xs, ys) = (layout.x(), layout.y());
@@ -67,24 +116,21 @@ impl TFdpRepulsion<Layout2d<f64>> for HookedExactBackend {
                 fx -= mult * dx;
                 fy -= mult * dy;
             }
-            attr_forces[2 * i] = fx;
-            attr_forces[2 * i + 1] = fy;
+            write_2d_mut(&mut attr_out, i, fx, fy);
         }
-        Some(Ok(()))
+        Ok(())
     }
 
-    fn try_apply_update(
+    fn apply_update(
         &self,
         _state: &mut Self::State,
         layout: &mut Layout2d<f64>,
-        vel: &mut [f64],
+        mut vel: ForceBufferMut<'_>,
         params: &TFdpUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
+    ) -> CoreResult<()> {
         self.update_calls.set(self.update_calls.get() + 1);
         if self.fail_on_update {
-            return Some(Err(CoreError::numerical_breakdown(
-                "injected update failure",
-            )));
+            return Err(CoreError::numerical_breakdown("injected update failure"));
         }
         let n = layout.len();
         let mut next_x = vec![0.0; n];
@@ -94,18 +140,20 @@ impl TFdpRepulsion<Layout2d<f64>> for HookedExactBackend {
         {
             let (xs, ys) = (layout.x(), layout.y());
             for i in 0..n {
-                let fx = params.attr_forces[2 * i] + params.rho * params.rep_forces[2 * i];
-                let fy = params.attr_forces[2 * i + 1] + params.rho * params.rep_forces[2 * i + 1];
-                let mut vx = params.momentum * vel[2 * i] + params.step_lr * fx;
-                let mut vy = params.momentum * vel[2 * i + 1] + params.step_lr * fy;
+                let (ax, ay) = read_2d_ref(&params.attr_forces, i);
+                let (rx, ry) = read_2d_ref(&params.rep_forces, i);
+                let fx = ax + params.rho * rx;
+                let fy = ay + params.rho * ry;
+                let (pvx, pvy) = read_2d_mut(&vel, i);
+                let mut vx = params.momentum * pvx + params.step_lr * fx;
+                let mut vy = params.momentum * pvy + params.step_lr * fy;
                 let v_norm = vx.hypot(vy);
                 if v_norm > params.max_step && v_norm > 0.0 {
                     let s = params.max_step / v_norm;
                     vx *= s;
                     vy *= s;
                 }
-                vel[2 * i] = vx;
-                vel[2 * i + 1] = vy;
+                write_2d_mut(&mut vel, i, vx, vy);
                 next_x[i] = xs[i] + vx;
                 next_y[i] = ys[i] + vy;
                 mx += next_x[i];
@@ -120,14 +168,14 @@ impl TFdpRepulsion<Layout2d<f64>> for HookedExactBackend {
             xs_mut[i] = next_x[i] - mx;
             ys_mut[i] = next_y[i] - my;
         }
-        Some(Ok(()))
+        Ok(())
     }
 }
 
 impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
     type State = HookState<<Exact as IbUmapRepulsion<Layout2d<f64>>>::State>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -148,7 +196,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         IbUmapRepulsion::compute_repulsion(
             &Exact::default(),
@@ -158,20 +206,35 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
             b,
             c_k,
             repulsive_eps,
-            rep_forces,
+            rep_out,
+        )
+    }
+}
+
+impl IbUmapStepKernels<Layout2d<f64>> for HookedExactBackend {
+    type State = <BasicIbUmapKernels as IbUmapStepKernels<Layout2d<f64>>>::State;
+
+    fn validate(&self) -> CoreResult<()> {
+        Ok(())
+    }
+
+    fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State> {
+        <BasicIbUmapKernels as IbUmapStepKernels<Layout2d<f64>>>::init_state(
+            &BasicIbUmapKernels::new(),
+            num_nodes,
         )
     }
 
-    fn try_compute_attraction(
+    fn compute_attraction(
         &self,
         _state: &mut Self::State,
         layout: &Layout2d<f64>,
         params: &IbUmapAttractionParams<'_>,
-        attr_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
+        mut attr_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()> {
         self.attr_calls.set(self.attr_calls.get() + 1);
         if self.fail_on_attr {
-            return Some(Err(CoreError::numerical_breakdown("injected attr failure")));
+            return Err(CoreError::numerical_breakdown("injected attr failure"));
         }
         let n = layout.len();
         let two_ab = 2.0 * params.a * params.b;
@@ -191,7 +254,7 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
                 }
                 let dx = xi - xs[j];
                 let dy = yi - ys[j];
-                let d2 = (dx * dx + dy * dy).max(1e-8);
+                let d2 = (dx * dx + dy * dy).max(params.min_dist_sq_clamp);
                 let d_2b = d2.powf(params.b);
                 let coeff = -two_ab * p_ij * (d_2b / d2) / (1.0 + params.a * d_2b);
                 if coeff.is_finite() {
@@ -203,23 +266,20 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
                 fx *= params.attr_scale;
                 fy *= params.attr_scale;
             }
-            attr_forces[2 * i] = fx;
-            attr_forces[2 * i + 1] = fy;
+            write_2d_mut(&mut attr_out, i, fx, fy);
         }
-        Some(Ok(()))
+        Ok(())
     }
 
-    fn try_apply_update(
+    fn apply_update(
         &self,
         _state: &mut Self::State,
         layout: &mut Layout2d<f64>,
         params: &IbUmapUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
+    ) -> CoreResult<()> {
         self.update_calls.set(self.update_calls.get() + 1);
         if self.fail_on_update {
-            return Some(Err(CoreError::numerical_breakdown(
-                "injected update failure",
-            )));
+            return Err(CoreError::numerical_breakdown("injected update failure"));
         }
         let n = layout.len();
         let mut nx = vec![0.0; n];
@@ -229,9 +289,10 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
         {
             let (xs, ys) = (layout.x(), layout.y());
             for i in 0..n {
-                let fx = params.attr_forces[2 * i] + params.rep_forces[2 * i] * params.inv_n;
-                let fy =
-                    params.attr_forces[2 * i + 1] + params.rep_forces[2 * i + 1] * params.inv_n;
+                let (ax, ay) = read_2d_ref(&params.attr_forces, i);
+                let (rx, ry) = read_2d_ref(&params.rep_forces, i);
+                let fx = ax + rx * params.inv_n;
+                let fy = ay + ry * params.inv_n;
                 let s = params.alpha_t * params.hub_eta[i];
                 let mut dx = s * fx;
                 let mut dy = s * fy;
@@ -254,6 +315,6 @@ impl IbUmapRepulsion<Layout2d<f64>> for HookedExactBackend {
             xs_mut[i] = nx[i] - mx;
             ys_mut[i] = ny[i] - my;
         }
-        Some(Ok(()))
+        Ok(())
     }
 }

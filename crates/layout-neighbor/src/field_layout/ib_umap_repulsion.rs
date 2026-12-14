@@ -1,5 +1,6 @@
 use egraph_core::{
-    CoreResult, DeterministicRng, EuclideanLayout, Layout2d, LayoutStorage, Scalar, SolverStatus,
+    CoreResult, DeterministicRng, EuclideanLayout, ForceBufferMut, ForceBufferRef, Layout2d,
+    LayoutStorage, Scalar, SolverStatus,
 };
 
 use crate::backends::IbFft;
@@ -8,7 +9,7 @@ use super::config::FieldFftStats;
 use super::ib_umap_config::IbUmapConfig;
 use super::ib_umap_step::{IbUmap2dWorkspace, step_2d, validate_2d};
 
-/// Borrowed CSR and curve parameters passed to [`IbUmapRepulsion::try_compute_attraction`].
+/// Borrowed CSR and curve parameters passed to [`IbUmapStepKernels::compute_attraction`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct IbUmapAttractionParams<'a> {
@@ -25,16 +26,18 @@ pub struct IbUmapAttractionParams<'a> {
     /// Multiplier applied to attractive forces (`1.0` by default, or `inv_median_row_sum` when
     /// `normalize_attraction_by_median_row_sum` is enabled).
     pub attr_scale: f64,
+    /// Minimum squared-distance clamp floor inside attraction force evaluation.
+    pub min_dist_sq_clamp: f64,
 }
 
-/// Borrowed force buffers and step parameters passed to [`IbUmapRepulsion::try_apply_update`].
+/// Borrowed force buffers and step parameters passed to [`IbUmapStepKernels::apply_update`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct IbUmapUpdateParams<'a> {
-    /// Row-major attractive forces (`len == num_nodes * dims`).
-    pub attr_forces: &'a [f64],
-    /// Row-major repulsive forces (`len == num_nodes * dims`).
-    pub rep_forces: &'a [f64],
+    /// Attractive force buffer view (`len == num_nodes`).
+    pub attr_forces: ForceBufferRef<'a>,
+    /// Repulsive force buffer view (`len == num_nodes`).
+    pub rep_forces: ForceBufferRef<'a>,
     /// Per-vertex hub damping factors $\eta_i$ (`len == num_nodes`).
     pub hub_eta: &'a [f64],
     /// Active iteration learning rate $\alpha_t$.
@@ -51,14 +54,14 @@ pub trait IbUmapRepulsion<L: LayoutStorage + ?Sized> {
     type State;
 
     /// Validates backend parameters before solver construction.
-    fn validate_config(&self) -> CoreResult<()>;
+    fn validate(&self) -> CoreResult<()>;
 
     /// Allocates backend-specific workspace state for `num_nodes` vertices.
     fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State>;
 
     /// Evaluates UMAP field repulsion forces
     /// $2 b c_K \sum_{j \neq i} (x_i - x_j) / ((\varepsilon + d_{ij}^2)(1 + a d_{ij}^{2b}))$
-    /// into `rep_forces` (row-major `layout.len() * dims`), where $\varepsilon$ is
+    /// into `rep_out` (native SoA or row-major interleaved view), where $\varepsilon$ is
     /// `repulsive_eps > 0`.
     #[allow(clippy::too_many_arguments)]
     fn compute_repulsion(
@@ -69,40 +72,8 @@ pub trait IbUmapRepulsion<L: LayoutStorage + ?Sized> {
         b: f64,
         c_k: f64,
         repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()>;
-
-    /// Optional hook overriding the built-in single-threaded CSR attraction kernel.
-    ///
-    /// Returning `None` delegates to the built-in single-threaded CSR attraction loop.
-    /// Returning `Some(Ok(()))` indicates `attr_forces` (row-major `layout.len() * dims`) has
-    /// been populated; returning `Some(Err(e))` fails the step immediately without fallback.
-    #[inline]
-    fn try_compute_attraction(
-        &self,
-        _state: &mut Self::State,
-        _layout: &L,
-        _params: &IbUmapAttractionParams<'_>,
-        _attr_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
-        None
-    }
-
-    /// Optional hook overriding the built-in single-threaded coordinate update and
-    /// mean-centering kernel.
-    ///
-    /// Returning `None` delegates to the built-in single-threaded update loop. Returning
-    /// `Some(Ok(()))` indicates `layout` has been updated and mean-centered in place; returning
-    /// `Some(Err(e))` fails the step immediately without fallback.
-    #[inline]
-    fn try_apply_update(
-        &self,
-        _state: &mut Self::State,
-        _layout: &mut L,
-        _params: &IbUmapUpdateParams<'_>,
-    ) -> Option<CoreResult<()>> {
-        None
-    }
 
     /// Returns telemetry counters from the most recent `IbFft` step, if applicable.
     #[inline]
@@ -114,6 +85,48 @@ pub trait IbUmapRepulsion<L: LayoutStorage + ?Sized> {
     #[inline]
     fn total_fft_2d_calls(&self, _state: &Self::State) -> u64 {
         0
+    }
+}
+
+/// Open attraction and coordinate-update kernel trait for [`IbUmapSolver`](super::IbUmapSolver).
+pub trait IbUmapStepKernels<L: LayoutStorage + ?Sized> {
+    /// Per-solver mutable scratch state owned by these step kernels.
+    type State;
+
+    /// Validates kernel configuration before solver construction.
+    fn validate(&self) -> CoreResult<()>;
+
+    /// Allocates kernel-specific workspace state for `num_nodes` vertices.
+    fn init_state(&self, num_nodes: usize) -> CoreResult<Self::State>;
+
+    /// Evaluates attractive forces from `params` into `attr_out`.
+    fn compute_attraction(
+        &self,
+        state: &mut Self::State,
+        layout: &L,
+        params: &IbUmapAttractionParams<'_>,
+        attr_out: ForceBufferMut<'_>,
+    ) -> CoreResult<()>;
+
+    /// Applies coordinate updates and mean centering to `layout` using `params`.
+    fn apply_update(
+        &self,
+        state: &mut Self::State,
+        layout: &mut L,
+        params: &IbUmapUpdateParams<'_>,
+    ) -> CoreResult<()>;
+}
+
+/// Default pure-Rust `ibUMAP` attraction and coordinate-update step kernels.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct BasicIbUmapKernels;
+
+impl BasicIbUmapKernels {
+    /// Creates a new [`BasicIbUmapKernels`].
+    #[inline]
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -148,10 +161,12 @@ pub(super) enum IbUmapSpaceKind {
 pub struct IbUmapWorkspace(pub(super) IbUmapSpaceKind);
 
 /// Associates each supported [`EuclideanLayout`] target with its default
-/// [`IbUmapRepulsion`] backend.
+/// [`IbUmapRepulsion`] backend and [`IbUmapStepKernels`].
 pub trait DefaultIbUmapBackend: EuclideanLayout {
-    /// Default repulsion backend used when `B` is omitted on [`IbUmapSolver`](super::IbUmapSolver).
+    /// Default repulsion backend used when `R` is omitted on [`IbUmapSolver`](super::IbUmapSolver).
     type Backend: IbUmapRepulsion<Self>;
+    /// Default step kernels used when `K` is omitted on [`IbUmapSolver`](super::IbUmapSolver).
+    type StepKernels: IbUmapStepKernels<Self>;
 
     #[doc(hidden)]
     fn init_ib_umap_workspace(num_nodes: usize) -> IbUmapWorkspace
@@ -162,17 +177,21 @@ pub trait DefaultIbUmapBackend: EuclideanLayout {
     fn validate_ib_umap_target(&self, core: &IbUmapCore, ws: &IbUmapWorkspace) -> CoreResult<()>;
 
     #[doc(hidden)]
-    fn step_ib_umap_target<B: IbUmapRepulsion<Self>>(
+    #[allow(clippy::too_many_arguments)]
+    fn step_ib_umap_target<R: IbUmapRepulsion<Self>, K: IbUmapStepKernels<Self>>(
         &mut self,
         core: &mut IbUmapCore,
         ws: &mut IbUmapWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()>;
 }
 
 impl<S: Scalar> DefaultIbUmapBackend for Layout2d<S> {
     type Backend = IbFft;
+    type StepKernels = BasicIbUmapKernels;
 
     #[inline]
     fn init_ib_umap_workspace(num_nodes: usize) -> IbUmapWorkspace {
@@ -187,13 +206,23 @@ impl<S: Scalar> DefaultIbUmapBackend for Layout2d<S> {
     }
 
     #[inline]
-    fn step_ib_umap_target<B: IbUmapRepulsion<Self>>(
+    fn step_ib_umap_target<R: IbUmapRepulsion<Self>, K: IbUmapStepKernels<Self>>(
         &mut self,
         core: &mut IbUmapCore,
         ws: &mut IbUmapWorkspace,
-        backend: &B,
-        backend_state: &mut B::State,
+        backend: &R,
+        backend_state: &mut R::State,
+        kernels: &K,
+        kernel_state: &mut K::State,
     ) -> CoreResult<()> {
-        step_2d(self, core, ws, backend, backend_state)
+        step_2d(
+            self,
+            core,
+            ws,
+            backend,
+            backend_state,
+            kernels,
+            kernel_state,
+        )
     }
 }

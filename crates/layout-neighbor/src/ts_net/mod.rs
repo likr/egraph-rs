@@ -9,12 +9,15 @@ mod config;
 mod config_accessors;
 mod config_setters;
 mod dim3;
+mod dim3_kernels;
 mod manifold;
 mod manifold_center;
+mod manifold_kernels;
 mod metric_anchor;
 mod metric_anchor_forces;
 mod metric_anchor_weighting;
 mod nd;
+mod nd_kernels;
 mod repulsion;
 mod repulsion_barnes_hut;
 mod repulsion_fft;
@@ -23,28 +26,28 @@ mod repulsion_params;
 mod repulsion_wrappers;
 mod repulsion_wrappers_3d;
 mod riemannian;
+mod riemannian_kernels;
 mod solver;
+mod solver_conformal;
 mod solver_constructors;
+mod solver_init;
+mod solver_kernel_constructors;
 mod solver_presets;
 mod solver_with_backend;
 mod space;
+mod space_backend;
 mod stage;
 mod stage_affinities;
 mod step2d;
 mod step2d_attraction;
+mod step2d_attraction_factorized;
 mod step2d_attraction_perm;
 mod step2d_attraction_tiled;
 mod step2d_attraction_tiled_build;
 mod step2d_attraction_tiled_cache;
 mod step2d_attraction_tiled_kernels;
 mod step2d_attraction_tiled_kernels_f64;
-#[cfg(not(target_arch = "aarch64"))]
-mod step2d_attraction_tiled_scalar;
-mod step2d_custom;
-#[cfg(target_arch = "aarch64")]
-mod step2d_update_neon;
-#[cfg(target_arch = "aarch64")]
-mod step2d_update_scalar;
+mod step2d_kernels;
 #[cfg(test)]
 mod tests;
 mod tether;
@@ -52,8 +55,9 @@ mod tether;
 pub use config::{TsNetConfig, TsNetStage, tsnet_linear_lr, tsnet_stability_capped_stage_lr};
 pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
 pub use repulsion::{
-    DefaultTsNetBackend, TsNetAttractionGraph, TsNetAttractionParams, TsNetForceLayout,
-    TsNetMetricAnchorParams, TsNetRepulsion, TsNetRepulsion2dView, TsNetUpdateParams,
+    BasicTsNetKernels, DefaultTsNetBackend, RiemannianTsNetKernels, TsNetAttractionGraph,
+    TsNetAttractionParams, TsNetKernelInit, TsNetMetricAnchorParams, TsNetRepulsion,
+    TsNetStepKernels, TsNetUpdateParams,
 };
 #[doc(hidden)]
 pub use repulsion::{TsNetCore, TsNetWorkspace};

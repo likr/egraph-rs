@@ -1,4 +1,4 @@
-use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
 
 use crate::backends::{BarnesHut, Exact, TFdpBackend2d, TFdpBackend3d};
 
@@ -34,7 +34,7 @@ pub struct TFdpBackend3dState<S: Scalar>(TFdpBackend3dStateInner<S>);
 impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for TFdpBackend2d {
     type State = TFdpBackend2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -61,17 +61,17 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for TFdpBackend2d {
         state: &mut Self::State,
         layout: &Layout2d<S>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
             (Self::IbFft(b), TFdpBackend2dStateInner::IbFft(st)) => {
-                b.compute_repulsion(st, layout, gamma, rep_forces)
+                b.compute_repulsion(st, layout, gamma, rep_out)
             }
             (Self::BarnesHut(b), TFdpBackend2dStateInner::BarnesHut(st)) => {
-                b.compute_repulsion(st.as_mut(), layout, gamma, rep_forces)
+                b.compute_repulsion(st.as_mut(), layout, gamma, rep_out)
             }
             (Self::Exact(b), TFdpBackend2dStateInner::Exact(st)) => {
-                b.compute_repulsion(st, layout, gamma, rep_forces)
+                b.compute_repulsion(st, layout, gamma, rep_out)
             }
             _ => Err(CoreError::numerical_breakdown(
                 "TFdpBackend2d variant mismatch",
@@ -99,7 +99,7 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for TFdpBackend2d {
 impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for TFdpBackend3d {
     type State = TFdpBackend3dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         self.validate()
     }
 
@@ -125,14 +125,14 @@ impl<S: Scalar> TFdpRepulsion<Layout3d<S>> for TFdpBackend3d {
         state: &mut Self::State,
         layout: &Layout3d<S>,
         gamma: f64,
-        rep_forces: &mut [f64],
+        rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         match (self, &mut state.0) {
             (Self::BarnesHut(b), TFdpBackend3dStateInner::BarnesHut(st)) => {
-                b.compute_repulsion(st.as_mut(), layout, gamma, rep_forces)
+                b.compute_repulsion(st.as_mut(), layout, gamma, rep_out)
             }
             (Self::Exact(b), TFdpBackend3dStateInner::Exact(st)) => {
-                b.compute_repulsion(st, layout, gamma, rep_forces)
+                b.compute_repulsion(st, layout, gamma, rep_out)
             }
             _ => Err(CoreError::numerical_breakdown(
                 "TFdpBackend3d variant mismatch",

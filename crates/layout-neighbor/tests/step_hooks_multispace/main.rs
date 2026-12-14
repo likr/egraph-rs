@@ -1,4 +1,5 @@
 mod backends;
+mod manifold_backends;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -7,7 +8,9 @@ use egraph_core::{
     CoreError, CoreResult, Graph, IterativeSolver, Layout3d, LayoutNd, LayoutStorage, ManifoldKind,
     ManifoldLayout2d, MetricSpace, RiemannianLayout,
 };
-use egraph_layout_neighbor::{DefaultTsNetBackend, Exact, TsNetConfig, TsNetSolver, TsNetStage};
+use egraph_layout_neighbor::{
+    DefaultTsNetBackend, Exact, RiemannianTsNetKernels, TsNetConfig, TsNetSolver, TsNetStage,
+};
 use egraph_neighborhood::graph_12hop_row_normalized_probabilities;
 
 fn make_grid(rows: usize, cols: usize) -> Graph<()> {
@@ -81,6 +84,7 @@ impl RiemannianLayout for CustomRiemannian2d {
 
 impl DefaultTsNetBackend for CustomRiemannian2d {
     type Backend = Exact;
+    type StepKernels = RiemannianTsNetKernels;
 }
 
 #[derive(Debug, Clone)]
@@ -124,9 +128,10 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
             Exact::default(),
         )?;
         let mut s_hook =
-            TsNetSolver::<Layout3d<f64>, ParityHookBackend>::from_probabilities_with_backend(
+            TsNetSolver::<Layout3d<f64>, ParityHookBackend, ParityHookBackend>::from_probabilities_with_backend_and_kernels(
                 probs.clone(),
                 cfg.clone(),
+                hook.clone(),
                 hook.clone(),
             )?;
         let mut l_ref = Layout3d::<f64>::init(n, 7, 1.5)?;
@@ -147,9 +152,10 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
             Exact::default(),
         )?;
         let mut s_hook =
-            TsNetSolver::<LayoutNd<f64>, ParityHookBackend>::from_probabilities_with_backend(
+            TsNetSolver::<LayoutNd<f64>, ParityHookBackend, ParityHookBackend>::from_probabilities_with_backend_and_kernels(
                 probs.clone(),
                 cfg.clone(),
+                hook.clone(),
                 hook.clone(),
             )?;
         let mut l_ref = LayoutNd::<f64>::init(n, 4, 7, 1.5)?;
@@ -175,9 +181,10 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
                 Exact::default(),
             )?;
         let mut s_hook =
-            TsNetSolver::<ManifoldLayout2d<f64>, ParityHookBackend>::from_probabilities_with_backend(
+            TsNetSolver::<ManifoldLayout2d<f64>, ParityHookBackend, ParityHookBackend>::from_probabilities_with_backend_and_kernels(
                 probs.clone(),
                 cfg.clone(),
+                hook.clone(),
                 hook.clone(),
             )?;
         let scale = if kind == ManifoldKind::HyperbolicPoincare {
@@ -189,11 +196,11 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
         let mut l_hook = l_ref.clone();
         s_ref.run(&mut l_ref)?;
         s_hook.run(&mut l_hook)?;
-        assert_eq!(hook.attr_calls.get(), 4, "{kind:?}: attr hook must fire");
+        assert_eq!(hook.attr_calls.get(), 4, "{kind:?}: attr kernel must fire");
         assert_eq!(
             hook.update_calls.get(),
             4,
-            "{kind:?}: update hook must fire"
+            "{kind:?}: update kernel must fire"
         );
         assert_eq!(l_ref.x(), l_hook.x(), "{kind:?}: x mismatch");
         assert_eq!(l_ref.y(), l_hook.y(), "{kind:?}: y mismatch");
@@ -208,9 +215,10 @@ fn tsnet_hooks_match_builtin_across_3d_nd_manifold_and_custom_riemannian() -> Co
             Exact::default(),
         )?;
         let mut s_hook =
-            TsNetSolver::<CustomRiemannian2d, ParityHookBackend>::from_probabilities_with_backend(
+            TsNetSolver::<CustomRiemannian2d, ParityHookBackend, ParityHookBackend>::from_probabilities_with_backend_and_kernels(
                 probs,
                 cfg,
+                hook.clone(),
                 hook.clone(),
             )?;
         let init_pts: Vec<[f64; 2]> = (0..n).map(|i| [(i % 3) as f64, (i / 3) as f64]).collect();

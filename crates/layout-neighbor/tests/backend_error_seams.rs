@@ -1,12 +1,13 @@
 use egraph_core::{
-    CoreError, CoreResult, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, LayoutStorage,
-    SolverStatus,
+    CoreError, CoreResult, ForceBufferMut, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd,
+    LayoutStorage, SolverStatus,
 };
 use egraph_layout_neighbor::{
     IbUmapConfig, IbUmapRepulsion, IbUmapSolver, TFdpConfig, TFdpRepulsion, TFdpSolver,
     TsNetConfig, TsNetRepulsion, TsNetSolver,
 };
 use egraph_neighborhood::SparseProbabilities;
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 #[derive(Debug, Clone, Copy)]
 enum FailureKind {
@@ -32,7 +33,7 @@ struct FailingNeighborBackend {
 impl<L: LayoutStorage + ?Sized> IbUmapRepulsion<L> for FailingNeighborBackend {
     type State = usize;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -48,13 +49,13 @@ impl<L: LayoutStorage + ?Sized> IbUmapRepulsion<L> for FailingNeighborBackend {
         _b: f64,
         _c_k: f64,
         _repulsive_eps: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         *state += 1;
         if *state >= self.fail_on_call {
             return Err(self.kind.to_error("simulated ib_umap failure"));
         }
-        rep_forces.fill(0.0);
+        rep_out.zero_fill();
         Ok(())
     }
 }
@@ -62,7 +63,7 @@ impl<L: LayoutStorage + ?Sized> IbUmapRepulsion<L> for FailingNeighborBackend {
 impl<L: LayoutStorage + ?Sized> TFdpRepulsion<L> for FailingNeighborBackend {
     type State = usize;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -75,13 +76,13 @@ impl<L: LayoutStorage + ?Sized> TFdpRepulsion<L> for FailingNeighborBackend {
         state: &mut Self::State,
         _layout: &L,
         _gamma: f64,
-        rep_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         *state += 1;
         if *state >= self.fail_on_call {
             return Err(self.kind.to_error("simulated t_fdp failure"));
         }
-        rep_forces.fill(0.0);
+        rep_out.zero_fill();
         Ok(())
     }
 }
@@ -89,7 +90,7 @@ impl<L: LayoutStorage + ?Sized> TFdpRepulsion<L> for FailingNeighborBackend {
 impl<L: LayoutStorage + ?Sized> TsNetRepulsion<L> for FailingNeighborBackend {
     type State = usize;
 
-    fn validate_config(&self) -> CoreResult<()> {
+    fn validate(&self) -> CoreResult<()> {
         Ok(())
     }
 
@@ -99,25 +100,30 @@ impl<L: LayoutStorage + ?Sized> TsNetRepulsion<L> for FailingNeighborBackend {
         _epsilon_r: f64,
         _any_entropy: bool,
         _init_entropy: bool,
+        _entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         Ok(0)
     }
 
-    fn compute_repulsion(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         _layout: &L,
+        _kernel: FieldRepulsionKernel,
+        _entropy_kernel: EntropyKernel,
         _epsilon_r: f64,
-        _compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        compute_entropy: bool,
+        mut rep_out: ForceBufferMut<'_>,
+        mut ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         *state += 1;
         if *state >= self.fail_on_call {
             return Err(self.kind.to_error("simulated ts_net failure"));
         }
-        rep_forces.fill(0.0);
-        ent_forces.fill(0.0);
+        rep_out.zero_fill();
+        if compute_entropy {
+            ent_out.zero_fill();
+        }
         Ok(())
     }
 }

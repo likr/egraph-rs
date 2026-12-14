@@ -80,7 +80,7 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
     let n = g.num_nodes();
     let probs = graph_12hop_row_normalized_probabilities(&g, 0.25, Some(16), 11)?;
 
-    // 1) TFdpSolver hook parity + call counts + zero-layout error non-mutation.
+    // 1) TFdpSolver kernel parity + call counts + zero-layout error non-mutation.
     {
         let cfg = TFdpConfig::new().with_iterations(5).with_seed(9);
         let hook_ok = HookedExactBackend::new(false, false);
@@ -89,11 +89,13 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
             cfg.clone(),
             Exact::default(),
         )?;
-        let mut s_hook = TFdpSolver::<Layout2d<f64>, HookedExactBackend>::new_with_backend(
-            &g,
-            cfg.clone(),
-            hook_ok.clone(),
-        )?;
+        let mut s_hook =
+            TFdpSolver::<Layout2d<f64>, HookedExactBackend, HookedExactBackend>::new_with_backend_and_kernels(
+                &g,
+                cfg.clone(),
+                hook_ok.clone(),
+                hook_ok.clone(),
+            )?;
         let mut l_ref = Layout2d::<f64>::zeros(n);
         let mut l_hook = Layout2d::<f64>::zeros(n);
         s_ref.run(&mut l_ref)?;
@@ -107,11 +109,11 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
             HookedExactBackend::new(true, false),
             HookedExactBackend::new(false, true),
         ] {
-            let mut s_bad = TFdpSolver::<Layout2d<f64>, HookedExactBackend>::new_with_backend(
-                &g,
-                cfg.clone(),
-                bad,
-            )?;
+            let mut s_bad = TFdpSolver::<
+                Layout2d<f64>,
+                HookedExactBackend,
+                HookedExactBackend,
+            >::new_with_backend_and_kernels(&g, cfg.clone(), bad.clone(), bad)?;
             let mut l_zero = Layout2d::<f64>::zeros(n);
             assert!(matches!(
                 s_bad.step(&mut l_zero),
@@ -123,7 +125,7 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
         }
     }
 
-    // 2) IbUmapSolver hook parity + call counts + zero-layout error non-mutation.
+    // 2) IbUmapSolver kernel parity + call counts + zero-layout error non-mutation.
     {
         let cfg = IbUmapConfig::new()
             .with_iterations(5)
@@ -137,13 +139,17 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
             cfg.clone(),
             Exact::default(),
         )?;
-        let mut s_hook =
-            IbUmapSolver::<Layout2d<f64>, HookedExactBackend>::from_fuzzy_set_ref_with_backend(
-                &probs,
-                None,
-                cfg.clone(),
-                hook_ok.clone(),
-            )?;
+        let mut s_hook = IbUmapSolver::<
+            Layout2d<f64>,
+            HookedExactBackend,
+            HookedExactBackend,
+        >::from_fuzzy_set_ref_with_backend_and_kernels(
+            &probs,
+            None,
+            cfg.clone(),
+            hook_ok.clone(),
+            hook_ok.clone(),
+        )?;
         let mut l_ref = Layout2d::<f64>::zeros(n);
         let mut l_hook = Layout2d::<f64>::zeros(n);
         s_ref.run(&mut l_ref)?;
@@ -153,13 +159,18 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
         assert_eq!(l_ref.x(), l_hook.x());
         assert_eq!(l_ref.y(), l_hook.y());
 
-        let mut s_bad =
-            IbUmapSolver::<Layout2d<f64>, HookedExactBackend>::from_fuzzy_set_ref_with_backend(
-                &probs,
-                None,
-                cfg,
-                HookedExactBackend::new(false, true),
-            )?;
+        let bad = HookedExactBackend::new(false, true);
+        let mut s_bad = IbUmapSolver::<
+            Layout2d<f64>,
+            HookedExactBackend,
+            HookedExactBackend,
+        >::from_fuzzy_set_ref_with_backend_and_kernels(
+            &probs,
+            None,
+            cfg,
+            bad.clone(),
+            bad,
+        )?;
         let mut l_zero = Layout2d::<f64>::zeros(n);
         assert!(matches!(
             s_bad.step(&mut l_zero),
@@ -170,7 +181,7 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
         assert!(l_zero.y().iter().all(|&v| v == 0.0));
     }
 
-    // 3) TsNetSolver conformal hook parity (including trailing 0-iteration stage) + call counts.
+    // 3) TsNetSolver conformal kernel parity (including trailing 0-iteration stage) + call counts.
     {
         let tether = extract_1hop_tether_weights(&g, &probs, 2.0)?;
         let pivots = [0u32, 3, 12, 15];
@@ -213,11 +224,16 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
                 cfg.clone(),
                 Exact::default(),
             )?;
-        let mut s_hook = TsNetSolver::<Layout2d<f64>, HookedExactBackend>::from_probabilities_with_conformal_and_backend(
+        let mut s_hook = TsNetSolver::<
+            Layout2d<f64>,
+            HookedExactBackend,
+            HookedExactBackend,
+        >::from_probabilities_with_conformal_and_backend_and_kernels(
             probs.clone(),
             Some(tether.clone()),
             Some(anchor.clone()),
             cfg.clone(),
+            hook_ok.clone(),
             hook_ok.clone(),
         )?;
         let mut l_ref = Layout2d::<f64>::init(n, 17, 2.0)?;
@@ -229,12 +245,18 @@ fn step_hooks_match_builtin_bit_exact_and_fail_fast_without_mutation() -> CoreRe
         assert_eq!(l_ref.x(), l_hook.x());
         assert_eq!(l_ref.y(), l_hook.y());
 
-        let mut s_bad = TsNetSolver::<Layout2d<f64>, HookedExactBackend>::from_probabilities_with_conformal_and_backend(
+        let bad = HookedExactBackend::new(true, false);
+        let mut s_bad = TsNetSolver::<
+            Layout2d<f64>,
+            HookedExactBackend,
+            HookedExactBackend,
+        >::from_probabilities_with_conformal_and_backend_and_kernels(
             probs,
             Some(tether),
             Some(anchor),
             cfg,
-            HookedExactBackend::new(true, false),
+            bad.clone(),
+            bad,
         )?;
         let mut l_bad = Layout2d::<f64>::init(n, 17, 2.0)?;
         let before_x = l_bad.x().to_vec();

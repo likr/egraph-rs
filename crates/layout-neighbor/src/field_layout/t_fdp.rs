@@ -8,20 +8,25 @@ use egraph_core::{
 use egraph_neighborhood::KnnGraph;
 
 use super::config::{FieldFftStats, TFdpConfig};
-use super::repulsion::{DefaultTFdpBackend, TFdpCore, TFdpRepulsion, TFdpWorkspace};
+use super::repulsion::{
+    DefaultTFdpBackend, TFdpCore, TFdpRepulsion, TFdpStepKernels, TFdpWorkspace,
+};
 use super::t_fdp_edges::{extract_symmetric_csr_edges, symmetrize_pair_list};
 
 /// Cooperative, zero-per-step-allocation `t-FDP` (bounded Student-$t$ force-directed
 /// placement, `Zhong et al., 2024`) solver.
 ///
-/// The repulsion backend `B` is bound at the type level via [`TFdpRepulsion<L>`], rejecting
-/// unsupported `(layout, backend)` combinations at compile time:
+/// The repulsion backend `R` and attraction/update step kernels `K` are bound at the type level
+/// via [`TFdpRepulsion<L>`] and [`TFdpStepKernels<L>`], rejecting unsupported `(L, R)`
+/// combinations at compile time:
 /// - [`Layout2d`](egraph_core::Layout2d): [`IbFft`](crate::IbFft) (default),
 ///   [`BarnesHut`](crate::BarnesHut), [`Exact`](crate::Exact), and
-///   [`TFdpBackend2d`](crate::TFdpBackend2d).
+///   [`TFdpBackend2d`](crate::TFdpBackend2d), paired with [`BasicTFdpKernels`](crate::BasicTFdpKernels).
 /// - [`Layout3d`](egraph_core::Layout3d): [`BarnesHut`](crate::BarnesHut) (default),
-///   [`Exact`](crate::Exact), and [`TFdpBackend3d`](crate::TFdpBackend3d).
-/// - [`LayoutNd`](egraph_core::LayoutNd): [`Exact`](crate::Exact) (default).
+///   [`Exact`](crate::Exact), and [`TFdpBackend3d`](crate::TFdpBackend3d), paired with
+///   [`BasicTFdpKernels`](crate::BasicTFdpKernels).
+/// - [`LayoutNd`](egraph_core::LayoutNd): [`Exact`](crate::Exact) (default), paired with
+///   [`BasicTFdpKernels`](crate::BasicTFdpKernels).
 ///
 /// # Compile-time Space/Backend Guards
 ///
@@ -50,20 +55,25 @@ use super::t_fdp_edges::{extract_symmetric_csr_edges, symmetrize_pair_list};
 /// ```
 pub struct TFdpSolver<
     L: EuclideanLayout + DefaultTFdpBackend = Layout2d<f64>,
-    B: TFdpRepulsion<L> = <L as DefaultTFdpBackend>::Backend,
+    R: TFdpRepulsion<L> = <L as DefaultTFdpBackend>::Backend,
+    K: TFdpStepKernels<L> = <L as DefaultTFdpBackend>::StepKernels,
 > {
     core: TFdpCore,
     space: TFdpWorkspace,
-    backend: B,
-    backend_state: B::State,
+    backend: R,
+    backend_state: R::State,
+    kernels: K,
+    kernel_state: K::State,
     _target: PhantomData<fn() -> L>,
 }
 
-impl<L, B> Clone for TFdpSolver<L, B>
+impl<L, R, K> Clone for TFdpSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultTFdpBackend,
-    B: TFdpRepulsion<L> + Clone,
-    B::State: Clone,
+    R: TFdpRepulsion<L> + Clone,
+    R::State: Clone,
+    K: TFdpStepKernels<L> + Clone,
+    K::State: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -71,16 +81,20 @@ where
             space: self.space.clone(),
             backend: self.backend.clone(),
             backend_state: self.backend_state.clone(),
+            kernels: self.kernels.clone(),
+            kernel_state: self.kernel_state.clone(),
             _target: PhantomData,
         }
     }
 }
 
-impl<L, B> fmt::Debug for TFdpSolver<L, B>
+impl<L, R, K> fmt::Debug for TFdpSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultTFdpBackend,
-    B: TFdpRepulsion<L> + fmt::Debug,
-    B::State: fmt::Debug,
+    R: TFdpRepulsion<L> + fmt::Debug,
+    R::State: fmt::Debug,
+    K: TFdpStepKernels<L> + fmt::Debug,
+    K::State: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TFdpSolver")
@@ -88,43 +102,109 @@ where
             .field("space", &self.space)
             .field("backend", &self.backend)
             .field("backend_state", &self.backend_state)
+            .field("kernels", &self.kernels)
+            .field("kernel_state", &self.kernel_state)
             .finish()
     }
 }
 
-impl<L, B> TFdpSolver<L, B>
+impl<L, R, K> TFdpSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultTFdpBackend,
-    B: TFdpRepulsion<L> + Default,
+    R: TFdpRepulsion<L> + Default,
+    K: TFdpStepKernels<L> + Default,
 {
-    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] using `B::default()`.
+    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] using `R::default()` and
+    /// `K::default()`.
     #[inline]
     pub fn new<W: EdgeWeight>(graph: &Graph<W>, config: TFdpConfig) -> CoreResult<Self> {
-        Self::new_with_backend(graph, config, B::default())
+        Self::new_with_backend_and_kernels(graph, config, R::default(), K::default())
     }
 
-    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] using `B::default()`,
-    /// converting neighbor distances $d_{ij} \ge 0$ to symmetric weights $1 / (1 + d_{ij})$.
+    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] using `R::default()`
+    /// and `K::default()`, converting neighbor distances $d_{ij} \ge 0$ to symmetric weights
+    /// $1 / (1 + d_{ij})$.
     #[inline]
     pub fn from_knn(knn: &KnnGraph, config: TFdpConfig) -> CoreResult<Self> {
-        Self::from_knn_with_backend(knn, config, B::default())
+        Self::from_knn_with_backend_and_kernels(knn, config, R::default(), K::default())
     }
 }
 
-impl<L, B> TFdpSolver<L, B>
+impl<L, R, K> TFdpSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultTFdpBackend,
-    B: TFdpRepulsion<L>,
+    R: TFdpRepulsion<L>,
+    K: TFdpStepKernels<L> + Default,
 {
     /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] with an explicit
-    /// repulsion `backend`.
+    /// repulsion `backend` and `K::default()`.
+    #[inline]
     pub fn new_with_backend<W: EdgeWeight>(
         graph: &Graph<W>,
         config: TFdpConfig,
-        backend: B,
+        backend: R,
+    ) -> CoreResult<Self> {
+        Self::new_with_backend_and_kernels(graph, config, backend, K::default())
+    }
+
+    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] with an explicit
+    /// repulsion `backend` and `K::default()`.
+    #[inline]
+    pub fn from_knn_with_backend(
+        knn: &KnnGraph,
+        config: TFdpConfig,
+        backend: R,
+    ) -> CoreResult<Self> {
+        Self::from_knn_with_backend_and_kernels(knn, config, backend, K::default())
+    }
+}
+
+impl<L, R, K> TFdpSolver<L, R, K>
+where
+    L: EuclideanLayout + DefaultTFdpBackend,
+    R: TFdpRepulsion<L> + Default,
+    K: TFdpStepKernels<L>,
+{
+    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] with `R::default()` and
+    /// explicit `kernels`.
+    #[inline]
+    pub fn new_with_kernels<W: EdgeWeight>(
+        graph: &Graph<W>,
+        config: TFdpConfig,
+        kernels: K,
+    ) -> CoreResult<Self> {
+        Self::new_with_backend_and_kernels(graph, config, R::default(), kernels)
+    }
+
+    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] with `R::default()` and
+    /// explicit `kernels`.
+    #[inline]
+    pub fn from_knn_with_kernels(
+        knn: &KnnGraph,
+        config: TFdpConfig,
+        kernels: K,
+    ) -> CoreResult<Self> {
+        Self::from_knn_with_backend_and_kernels(knn, config, R::default(), kernels)
+    }
+}
+
+impl<L, R, K> TFdpSolver<L, R, K>
+where
+    L: EuclideanLayout + DefaultTFdpBackend,
+    R: TFdpRepulsion<L>,
+    K: TFdpStepKernels<L>,
+{
+    /// Constructs a `t-FDP` [`TFdpSolver`] directly from a [`Graph`] with explicit `backend`
+    /// and `kernels`.
+    pub fn new_with_backend_and_kernels<W: EdgeWeight>(
+        graph: &Graph<W>,
+        config: TFdpConfig,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         let n = graph.num_nodes();
         if u32::try_from(n).is_err() {
             return Err(CoreError::invalid_csr("n_nodes exceeds u32::MAX"));
@@ -133,7 +213,7 @@ where
             for &w in ws {
                 if !w.weight_is_finite() {
                     return Err(CoreError::non_finite(
-                        "TFdpSolver::new_with_backend::weights",
+                        "TFdpSolver::new_with_backend_and_kernels::weights",
                     ));
                 }
                 let wf = w.weight_to_f64();
@@ -146,19 +226,21 @@ where
         }
 
         let (indptr, indices, edge_weights) = extract_symmetric_csr_edges(graph)?;
-        Self::build_inner(n, indptr, indices, edge_weights, config, backend)
+        Self::build_inner(n, indptr, indices, edge_weights, config, backend, kernels)
     }
 
-    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] with an explicit
-    /// repulsion `backend`, converting neighbor distances $d_{ij} \ge 0$ to symmetric weights
+    /// Constructs a `t-FDP` [`TFdpSolver`] from a validated [`KnnGraph`] with explicit `backend`
+    /// and `kernels`, converting neighbor distances $d_{ij} \ge 0$ to symmetric weights
     /// $1 / (1 + d_{ij})$.
-    pub fn from_knn_with_backend(
+    pub fn from_knn_with_backend_and_kernels(
         knn: &KnnGraph,
         config: TFdpConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         config.validate()?;
-        backend.validate_config()?;
+        backend.validate()?;
+        kernels.validate()?;
         let n = knn.num_nodes();
         if u32::try_from(n).is_err() {
             return Err(CoreError::invalid_csr("n_nodes exceeds u32::MAX"));
@@ -175,7 +257,7 @@ where
                 }
                 if !d.is_finite() {
                     return Err(CoreError::non_finite(
-                        "TFdpSolver::from_knn_with_backend::distances",
+                        "TFdpSolver::from_knn_with_backend_and_kernels::distances",
                     ));
                 }
                 if d < 0.0 {
@@ -190,7 +272,7 @@ where
         }
 
         let (indptr, indices, edge_weights) = symmetrize_pair_list(n, pairs)?;
-        Self::build_inner(n, indptr, indices, edge_weights, config, backend)
+        Self::build_inner(n, indptr, indices, edge_weights, config, backend, kernels)
     }
 
     fn build_inner(
@@ -199,9 +281,11 @@ where
         indices: Vec<u32>,
         edge_weights: Vec<f32>,
         config: TFdpConfig,
-        backend: B,
+        backend: R,
+        kernels: K,
     ) -> CoreResult<Self> {
         let backend_state = backend.init_state(n)?;
+        let kernel_state = kernels.init_state(n)?;
         let space = L::init_tfdp_workspace(n);
 
         let total_iterations = config.iterations;
@@ -242,6 +326,8 @@ where
             space,
             backend,
             backend_state,
+            kernels,
+            kernel_state,
             _target: PhantomData,
         })
     }
@@ -254,8 +340,14 @@ where
 
     /// Returns the repulsion backend configuration.
     #[inline]
-    pub fn backend(&self) -> &B {
+    pub fn backend(&self) -> &R {
         &self.backend
+    }
+
+    /// Returns the step kernels configuration.
+    #[inline]
+    pub fn kernels(&self) -> &K {
+        &self.kernels
     }
 
     /// Returns the number of vertices expected in the target layout.
@@ -328,10 +420,11 @@ where
     }
 }
 
-impl<L, B> IterativeSolver for TFdpSolver<L, B>
+impl<L, R, K> IterativeSolver for TFdpSolver<L, R, K>
 where
     L: EuclideanLayout + DefaultTFdpBackend,
-    B: TFdpRepulsion<L>,
+    R: TFdpRepulsion<L>,
+    K: TFdpStepKernels<L>,
 {
     type Target = L;
 
@@ -356,6 +449,8 @@ where
             &mut self.space,
             &self.backend,
             &mut self.backend_state,
+            &self.kernels,
+            &mut self.kernel_state,
         ) {
             if matches!(
                 err,

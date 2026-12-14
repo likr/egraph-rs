@@ -1,13 +1,11 @@
-use std::any::Any;
-
-use egraph_core::{CoreError, CoreResult, Layout2d, Layout3d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backends::BarnesHut;
 
-use super::repulsion::{TsNetRepulsion, TsNetRepulsion2dView};
-use super::repulsion_impls::check_force_slices;
+use super::repulsion::TsNetRepulsion;
+use super::repulsion_impls::check_force_buffers;
 
 /// Workspace state for 2D [`BarnesHut`] repulsion in [`TsNetSolver`](super::TsNetSolver).
 #[doc(hidden)]
@@ -18,10 +16,6 @@ pub struct BarnesHut2dState<S: Scalar> {
     rep_y: Vec<S>,
     ent_x: Vec<S>,
     ent_y: Vec<S>,
-    rep_x_f64: Vec<f64>,
-    rep_y_f64: Vec<f64>,
-    ent_x_f64: Vec<f64>,
-    ent_y_f64: Vec<f64>,
 }
 
 /// Workspace state for 3D [`BarnesHut`] repulsion in [`TsNetSolver`](super::TsNetSolver).
@@ -115,11 +109,60 @@ fn eval_bh_2d_core<S: Scalar>(
     Ok(())
 }
 
+fn write_2d_forces<S: Scalar>(src_x: &[S], src_y: &[S], out: ForceBufferMut<'_>) -> CoreResult<()> {
+    let n = src_x.len();
+    match out {
+        ForceBufferMut::Soa2d { x, y } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64();
+                y[i] = src_y[i].to_f64();
+            }
+            Ok(())
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[2 * i] = src_x[i].to_f64();
+                values[2 * i + 1] = src_y[i].to_f64();
+            }
+            Ok(())
+        }
+        _ => Err(CoreError::dimension_mismatch(2, 3, "write_2d_forces")),
+    }
+}
+
+fn write_3d_forces<S: Scalar>(
+    src_x: &[S],
+    src_y: &[S],
+    src_z: &[S],
+    out: ForceBufferMut<'_>,
+) -> CoreResult<()> {
+    let n = src_x.len();
+    match out {
+        ForceBufferMut::Soa3d { x, y, z } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64();
+                y[i] = src_y[i].to_f64();
+                z[i] = src_z[i].to_f64();
+            }
+            Ok(())
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[3 * i] = src_x[i].to_f64();
+                values[3 * i + 1] = src_y[i].to_f64();
+                values[3 * i + 2] = src_z[i].to_f64();
+            }
+            Ok(())
+        }
+        _ => Err(CoreError::dimension_mismatch(3, 2, "write_3d_forces")),
+    }
+}
+
 impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
     type State = BarnesHut2dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
+    fn validate(&self) -> CoreResult<()> {
+        BarnesHut::validate(self)
     }
 
     fn init_state(
@@ -128,6 +171,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
         _epsilon_r: f64,
         any_entropy: bool,
         _init_entropy: bool,
+        _entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         let ent_len = if any_entropy { num_nodes } else { 0 };
         let mut quadtree = ArenaQuadtree2d::new();
@@ -139,16 +183,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
             rep_y: vec![S::ZERO; num_nodes],
             ent_x: vec![S::ZERO; ent_len],
             ent_y: vec![S::ZERO; ent_len],
-            rep_x_f64: Vec::new(),
-            rep_y_f64: Vec::new(),
-            ent_x_f64: Vec::new(),
-            ent_y_f64: Vec::new(),
         })
-    }
-
-    #[inline]
-    fn has_builtin_step_kernels(&self) -> bool {
-        true
     }
 
     #[inline]
@@ -156,28 +191,7 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
         true
     }
 
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<S>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            FieldRepulsionKernel::Cauchy,
-            EntropyKernel::InverseDistanceLinear,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernels(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &Layout2d<S>,
@@ -185,23 +199,23 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
         entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
+        mut ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         validate_bh_kernels(kernel, entropy_kernel, compute_entropy)?;
         let n = layout.len();
-        check_force_slices(
+        check_force_buffers(
             n,
             2,
             compute_entropy,
-            rep_forces,
-            ent_forces,
-            "BarnesHut::compute_repulsion(2d)",
+            &rep_out,
+            &ent_out,
+            "BarnesHut::evaluate_repulsion(2d)",
         )?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             if compute_entropy {
-                ent_forces.fill(0.0);
+                ent_out.zero_fill();
             }
             return Ok(());
         }
@@ -214,123 +228,19 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for BarnesHut {
             epsilon_r,
             compute_entropy,
         )?;
-        for i in 0..n {
-            rep_forces[2 * i] = state.rep_x[i].to_f64();
-            rep_forces[2 * i + 1] = state.rep_y[i].to_f64();
-        }
+        write_2d_forces(&state.rep_x, &state.rep_y, rep_out)?;
         if compute_entropy {
-            for i in 0..n {
-                ent_forces[2 * i] = state.ent_x[i].to_f64();
-                ent_forces[2 * i + 1] = state.ent_y[i].to_f64();
-            }
+            write_2d_forces(&state.ent_x, &state.ent_y, ent_out)?;
         }
         Ok(())
-    }
-
-    fn try_compute_repulsion_2d_soa<'a>(
-        &self,
-        state: &'a mut Self::State,
-        layout: &Layout2d<S>,
-        kernel: FieldRepulsionKernel,
-        entropy_kernel: EntropyKernel,
-        epsilon_r: f64,
-        compute_entropy: bool,
-    ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
-        if let Err(err) = validate_bh_kernels(kernel, entropy_kernel, compute_entropy) {
-            return Some(Err(err));
-        }
-        let n = layout.len();
-        if n < 2 {
-            state.rep_x_f64.resize(n, 0.0);
-            state.rep_x_f64.fill(0.0);
-            state.rep_y_f64.resize(n, 0.0);
-            state.rep_y_f64.fill(0.0);
-            if compute_entropy {
-                state.ent_x_f64.resize(n, 0.0);
-                state.ent_x_f64.fill(0.0);
-                state.ent_y_f64.resize(n, 0.0);
-                state.ent_y_f64.fill(0.0);
-                return Some(Ok(TsNetRepulsion2dView::new(
-                    &state.rep_x_f64,
-                    &state.rep_y_f64,
-                    &state.ent_x_f64,
-                    &state.ent_y_f64,
-                )));
-            }
-            return Some(Ok(TsNetRepulsion2dView::new(
-                &state.rep_x_f64,
-                &state.rep_y_f64,
-                &[],
-                &[],
-            )));
-        }
-
-        if let Err(err) = eval_bh_2d_core(
-            self,
-            state,
-            layout,
-            entropy_kernel,
-            epsilon_r,
-            compute_entropy,
-        ) {
-            return Some(Err(err));
-        }
-
-        if let (Some(rx), Some(ry)) = (
-            (&state.rep_x as &dyn Any).downcast_ref::<Vec<f64>>(),
-            (&state.rep_y as &dyn Any).downcast_ref::<Vec<f64>>(),
-        ) {
-            let (ex, ey) = if compute_entropy {
-                let ex = (&state.ent_x as &dyn Any)
-                    .downcast_ref::<Vec<f64>>()
-                    .expect("S == f64")
-                    .as_slice();
-                let ey = (&state.ent_y as &dyn Any)
-                    .downcast_ref::<Vec<f64>>()
-                    .expect("S == f64")
-                    .as_slice();
-                (ex, ey)
-            } else {
-                (&[][..], &[][..])
-            };
-            return Some(Ok(TsNetRepulsion2dView::new(rx, ry, ex, ey)));
-        }
-
-        state.rep_x_f64.resize(n, 0.0);
-        state.rep_y_f64.resize(n, 0.0);
-        for i in 0..n {
-            state.rep_x_f64[i] = state.rep_x[i].to_f64();
-            state.rep_y_f64[i] = state.rep_y[i].to_f64();
-        }
-        if compute_entropy {
-            state.ent_x_f64.resize(n, 0.0);
-            state.ent_y_f64.resize(n, 0.0);
-            for i in 0..n {
-                state.ent_x_f64[i] = state.ent_x[i].to_f64();
-                state.ent_y_f64[i] = state.ent_y[i].to_f64();
-            }
-            Some(Ok(TsNetRepulsion2dView::new(
-                &state.rep_x_f64,
-                &state.rep_y_f64,
-                &state.ent_x_f64,
-                &state.ent_y_f64,
-            )))
-        } else {
-            Some(Ok(TsNetRepulsion2dView::new(
-                &state.rep_x_f64,
-                &state.rep_y_f64,
-                &[],
-                &[],
-            )))
-        }
     }
 }
 
 impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
     type State = BarnesHut3dState<S>;
 
-    fn validate_config(&self) -> CoreResult<()> {
-        self.validate()
+    fn validate(&self) -> CoreResult<()> {
+        BarnesHut::validate(self)
     }
 
     fn init_state(
@@ -339,6 +249,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
         _epsilon_r: f64,
         any_entropy: bool,
         _init_entropy: bool,
+        _entropy_kernel: EntropyKernel,
     ) -> CoreResult<Self::State> {
         let ent_len = if any_entropy { num_nodes } else { 0 };
         let mut octree = ArenaOctree3d::new();
@@ -356,37 +267,11 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
     }
 
     #[inline]
-    fn has_builtin_step_kernels(&self) -> bool {
-        true
-    }
-
-    #[inline]
     fn supports_entropy_kernel(&self, _kernel: EntropyKernel) -> bool {
         true
     }
 
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout3d<S>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        self.compute_repulsion_with_kernels(
-            state,
-            layout,
-            FieldRepulsionKernel::Cauchy,
-            EntropyKernel::InverseDistanceLinear,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernels(
+    fn evaluate_repulsion(
         &self,
         state: &mut Self::State,
         layout: &Layout3d<S>,
@@ -394,23 +279,23 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
         entropy_kernel: EntropyKernel,
         epsilon_r: f64,
         compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
+        mut rep_out: ForceBufferMut<'_>,
+        mut ent_out: ForceBufferMut<'_>,
     ) -> CoreResult<()> {
         validate_bh_kernels(kernel, entropy_kernel, compute_entropy)?;
         let n = layout.len();
-        check_force_slices(
+        check_force_buffers(
             n,
             3,
             compute_entropy,
-            rep_forces,
-            ent_forces,
-            "BarnesHut::compute_repulsion(3d)",
+            &rep_out,
+            &ent_out,
+            "BarnesHut::evaluate_repulsion(3d)",
         )?;
         if n < 2 {
-            rep_forces.fill(0.0);
+            rep_out.zero_fill();
             if compute_entropy {
-                ent_forces.fill(0.0);
+                ent_out.zero_fill();
             }
             return Ok(());
         }
@@ -433,11 +318,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
             &mut state.rep_y,
             &mut state.rep_z,
         )?;
-        for i in 0..n {
-            rep_forces[3 * i] = state.rep_x[i].to_f64();
-            rep_forces[3 * i + 1] = state.rep_y[i].to_f64();
-            rep_forces[3 * i + 2] = state.rep_z[i].to_f64();
-        }
+        write_3d_forces(&state.rep_x, &state.rep_y, &state.rep_z, rep_out)?;
         if compute_entropy {
             if !epsilon_r.is_finite() || epsilon_r <= 0.0 {
                 return Err(CoreError::invalid_input(
@@ -468,11 +349,7 @@ impl<S: Scalar> TsNetRepulsion<Layout3d<S>> for BarnesHut {
                     )));
                 }
             }
-            for i in 0..n {
-                ent_forces[3 * i] = state.ent_x[i].to_f64();
-                ent_forces[3 * i + 1] = state.ent_y[i].to_f64();
-                ent_forces[3 * i + 2] = state.ent_z[i].to_f64();
-            }
+            write_3d_forces(&state.ent_x, &state.ent_y, &state.ent_z, ent_out)?;
         }
         Ok(())
     }

@@ -1,6 +1,4 @@
-use std::any::Any;
-
-use egraph_core::{CoreResult, Layout2d, Scalar};
+use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
 use egraph_spatial_fft::{
     EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
     IbFftConfig,
@@ -8,8 +6,8 @@ use egraph_spatial_fft::{
 
 use crate::backends::{FitFft, LinearFft};
 
-use super::repulsion::{TsNetRepulsion, TsNetRepulsion2dView};
-use super::repulsion_impls::check_force_slices;
+use super::repulsion::TsNetRepulsion;
+use super::repulsion_impls::check_force_buffers;
 
 /// Workspace state for [`FitFft`] and [`LinearFft`] repulsion in [`TsNetSolver`](super::TsNetSolver).
 #[doc(hidden)]
@@ -17,10 +15,6 @@ use super::repulsion_impls::check_force_slices;
 pub struct FitFft2dState<S: Scalar> {
     pub(super) fit_field: FitField2d<S>,
     fit_out: FitFieldOutput<S>,
-    rep_x_f64: Vec<f64>,
-    rep_y_f64: Vec<f64>,
-    ent_x_f64: Vec<f64>,
-    ent_y_f64: Vec<f64>,
     last_fft_stats: Option<FitFieldStats>,
     total_fft_2d_calls: u64,
 }
@@ -52,10 +46,6 @@ fn init_fit_state<S: Scalar>(
     Ok(FitFft2dState {
         fit_field,
         fit_out,
-        rep_x_f64: Vec::new(),
-        rep_y_f64: Vec::new(),
-        ent_x_f64: Vec::new(),
-        ent_y_f64: Vec::new(),
         last_fft_stats: None,
         total_fft_2d_calls: 0,
     })
@@ -91,6 +81,31 @@ fn evaluate_fit_field_core<S: Scalar>(
     Ok(())
 }
 
+fn write_2d_forces<S: Scalar>(src_x: &[S], src_y: &[S], out: ForceBufferMut<'_>) -> CoreResult<()> {
+    let n = src_x.len();
+    match out {
+        ForceBufferMut::Soa2d { x, y } => {
+            for i in 0..n {
+                x[i] = src_x[i].to_f64();
+                y[i] = src_y[i].to_f64();
+            }
+            Ok(())
+        }
+        ForceBufferMut::Interleaved { values, .. } => {
+            for i in 0..n {
+                values[2 * i] = src_x[i].to_f64();
+                values[2 * i + 1] = src_y[i].to_f64();
+            }
+            Ok(())
+        }
+        _ => Err(CoreError::dimension_mismatch(
+            2,
+            3,
+            "FitFft::write_2d_forces",
+        )),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn evaluate_fit_state<S: Scalar>(
     state: &mut FitFft2dState<S>,
@@ -99,23 +114,23 @@ fn evaluate_fit_state<S: Scalar>(
     entropy_kernel: EntropyKernel,
     epsilon_r: f64,
     compute_entropy: bool,
-    rep_forces: &mut [f64],
-    ent_forces: &mut [f64],
+    mut rep_out: ForceBufferMut<'_>,
+    mut ent_out: ForceBufferMut<'_>,
 ) -> CoreResult<()> {
     kernel.validate()?;
     let n = layout.len();
-    check_force_slices(
+    check_force_buffers(
         n,
         2,
         compute_entropy,
-        rep_forces,
-        ent_forces,
-        "FitFft::compute_repulsion",
+        &rep_out,
+        &ent_out,
+        "FitFft::evaluate_repulsion",
     )?;
     if n < 2 {
-        rep_forces.fill(0.0);
+        rep_out.zero_fill();
         if compute_entropy {
-            ent_forces.fill(0.0);
+            ent_out.zero_fill();
         }
         return Ok(());
     }
@@ -128,110 +143,19 @@ fn evaluate_fit_state<S: Scalar>(
         compute_entropy,
     )?;
 
-    for i in 0..n {
-        rep_forces[2 * i] = state.fit_out.kl_repulsion_x[i].to_f64();
-        rep_forces[2 * i + 1] = state.fit_out.kl_repulsion_y[i].to_f64();
-    }
+    write_2d_forces(
+        &state.fit_out.kl_repulsion_x,
+        &state.fit_out.kl_repulsion_y,
+        rep_out,
+    )?;
     if compute_entropy {
-        for i in 0..n {
-            ent_forces[2 * i] = state.fit_out.entropy_repulsion_x[i].to_f64();
-            ent_forces[2 * i + 1] = state.fit_out.entropy_repulsion_y[i].to_f64();
-        }
+        write_2d_forces(
+            &state.fit_out.entropy_repulsion_x,
+            &state.fit_out.entropy_repulsion_y,
+            ent_out,
+        )?;
     }
     Ok(())
-}
-
-fn evaluate_fit_state_2d_soa<'a, S: Scalar>(
-    state: &'a mut FitFft2dState<S>,
-    layout: &Layout2d<S>,
-    kernel: FieldRepulsionKernel,
-    entropy_kernel: EntropyKernel,
-    epsilon_r: f64,
-    compute_entropy: bool,
-) -> CoreResult<TsNetRepulsion2dView<'a>> {
-    kernel.validate()?;
-    let n = layout.len();
-    if n < 2 {
-        state.rep_x_f64.resize(n, 0.0);
-        state.rep_x_f64.fill(0.0);
-        state.rep_y_f64.resize(n, 0.0);
-        state.rep_y_f64.fill(0.0);
-        if compute_entropy {
-            state.ent_x_f64.resize(n, 0.0);
-            state.ent_x_f64.fill(0.0);
-            state.ent_y_f64.resize(n, 0.0);
-            state.ent_y_f64.fill(0.0);
-            return Ok(TsNetRepulsion2dView::new(
-                &state.rep_x_f64,
-                &state.rep_y_f64,
-                &state.ent_x_f64,
-                &state.ent_y_f64,
-            ));
-        }
-        return Ok(TsNetRepulsion2dView::new(
-            &state.rep_x_f64,
-            &state.rep_y_f64,
-            &[],
-            &[],
-        ));
-    }
-
-    evaluate_fit_field_core(
-        state,
-        layout,
-        kernel,
-        entropy_kernel,
-        epsilon_r,
-        compute_entropy,
-    )?;
-
-    if let (Some(rx), Some(ry)) = (
-        (&state.fit_out.kl_repulsion_x as &dyn Any).downcast_ref::<Vec<f64>>(),
-        (&state.fit_out.kl_repulsion_y as &dyn Any).downcast_ref::<Vec<f64>>(),
-    ) {
-        let (ex, ey) = if compute_entropy {
-            let ex = (&state.fit_out.entropy_repulsion_x as &dyn Any)
-                .downcast_ref::<Vec<f64>>()
-                .expect("S == f64")
-                .as_slice();
-            let ey = (&state.fit_out.entropy_repulsion_y as &dyn Any)
-                .downcast_ref::<Vec<f64>>()
-                .expect("S == f64")
-                .as_slice();
-            (ex, ey)
-        } else {
-            (&[][..], &[][..])
-        };
-        return Ok(TsNetRepulsion2dView::new(rx, ry, ex, ey));
-    }
-
-    state.rep_x_f64.resize(n, 0.0);
-    state.rep_y_f64.resize(n, 0.0);
-    for i in 0..n {
-        state.rep_x_f64[i] = state.fit_out.kl_repulsion_x[i].to_f64();
-        state.rep_y_f64[i] = state.fit_out.kl_repulsion_y[i].to_f64();
-    }
-    if compute_entropy {
-        state.ent_x_f64.resize(n, 0.0);
-        state.ent_y_f64.resize(n, 0.0);
-        for i in 0..n {
-            state.ent_x_f64[i] = state.fit_out.entropy_repulsion_x[i].to_f64();
-            state.ent_y_f64[i] = state.fit_out.entropy_repulsion_y[i].to_f64();
-        }
-        Ok(TsNetRepulsion2dView::new(
-            &state.rep_x_f64,
-            &state.rep_y_f64,
-            &state.ent_x_f64,
-            &state.ent_y_f64,
-        ))
-    } else {
-        Ok(TsNetRepulsion2dView::new(
-            &state.rep_x_f64,
-            &state.rep_y_f64,
-            &[],
-            &[],
-        ))
-    }
 }
 
 macro_rules! impl_fft_repulsion {
@@ -239,29 +163,11 @@ macro_rules! impl_fft_repulsion {
         impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for $ty {
             type State = FitFft2dState<S>;
 
-            fn validate_config(&self) -> CoreResult<()> {
-                self.validate()
+            fn validate(&self) -> CoreResult<()> {
+                <$ty>::validate(self)
             }
 
             fn init_state(
-                &self,
-                num_nodes: usize,
-                epsilon_r: f64,
-                any_entropy: bool,
-                init_entropy: bool,
-            ) -> CoreResult<Self::State> {
-                init_fit_state(
-                    $ibfft_expr(self),
-                    num_nodes,
-                    epsilon_r,
-                    any_entropy,
-                    init_entropy,
-                    EntropyKernel::InverseSquaredSoftened,
-                    self.kernel_cache_tolerance,
-                )
-            }
-
-            fn init_state_with_config(
                 &self,
                 num_nodes: usize,
                 epsilon_r: f64,
@@ -285,24 +191,9 @@ macro_rules! impl_fft_repulsion {
                 state: &mut Self::State,
                 epsilon_r: f64,
                 compute_entropy: bool,
-            ) -> CoreResult<()> {
-                let entropy_kernel = state.fit_field.config().entropy_kernel;
-                stage_enter_fit_state(state, epsilon_r, compute_entropy, entropy_kernel)
-            }
-
-            fn on_stage_enter_with_kernels(
-                &self,
-                state: &mut Self::State,
-                epsilon_r: f64,
-                compute_entropy: bool,
                 entropy_kernel: EntropyKernel,
             ) -> CoreResult<()> {
                 stage_enter_fit_state(state, epsilon_r, compute_entropy, entropy_kernel)
-            }
-
-            #[inline]
-            fn has_builtin_step_kernels(&self) -> bool {
-                true
             }
 
             #[inline]
@@ -315,50 +206,7 @@ macro_rules! impl_fft_repulsion {
                 true
             }
 
-            fn compute_repulsion(
-                &self,
-                state: &mut Self::State,
-                layout: &Layout2d<S>,
-                epsilon_r: f64,
-                compute_entropy: bool,
-                rep_forces: &mut [f64],
-                ent_forces: &mut [f64],
-            ) -> CoreResult<()> {
-                evaluate_fit_state(
-                    state,
-                    layout,
-                    FieldRepulsionKernel::Cauchy,
-                    state.fit_field.config().entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                )
-            }
-
-            fn compute_repulsion_with_kernel(
-                &self,
-                state: &mut Self::State,
-                layout: &Layout2d<S>,
-                kernel: FieldRepulsionKernel,
-                epsilon_r: f64,
-                compute_entropy: bool,
-                rep_forces: &mut [f64],
-                ent_forces: &mut [f64],
-            ) -> CoreResult<()> {
-                evaluate_fit_state(
-                    state,
-                    layout,
-                    kernel,
-                    state.fit_field.config().entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                )
-            }
-
-            fn compute_repulsion_with_kernels(
+            fn evaluate_repulsion(
                 &self,
                 state: &mut Self::State,
                 layout: &Layout2d<S>,
@@ -366,8 +214,8 @@ macro_rules! impl_fft_repulsion {
                 entropy_kernel: EntropyKernel,
                 epsilon_r: f64,
                 compute_entropy: bool,
-                rep_forces: &mut [f64],
-                ent_forces: &mut [f64],
+                rep_out: ForceBufferMut<'_>,
+                ent_out: ForceBufferMut<'_>,
             ) -> CoreResult<()> {
                 evaluate_fit_state(
                     state,
@@ -376,28 +224,9 @@ macro_rules! impl_fft_repulsion {
                     entropy_kernel,
                     epsilon_r,
                     compute_entropy,
-                    rep_forces,
-                    ent_forces,
+                    rep_out,
+                    ent_out,
                 )
-            }
-
-            fn try_compute_repulsion_2d_soa<'a>(
-                &self,
-                state: &'a mut Self::State,
-                layout: &Layout2d<S>,
-                kernel: FieldRepulsionKernel,
-                entropy_kernel: EntropyKernel,
-                epsilon_r: f64,
-                compute_entropy: bool,
-            ) -> Option<CoreResult<TsNetRepulsion2dView<'a>>> {
-                Some(evaluate_fit_state_2d_soa(
-                    state,
-                    layout,
-                    kernel,
-                    entropy_kernel,
-                    epsilon_r,
-                    compute_entropy,
-                ))
             }
 
             #[inline]

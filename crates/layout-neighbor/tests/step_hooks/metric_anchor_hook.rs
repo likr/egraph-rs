@@ -2,12 +2,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use egraph_core::{
-    CoreError, CoreResult, IterativeSolver, Layout2d, Layout3d, ManifoldKind, ManifoldLayout2d,
-    SolverStatus,
+    CoreError, CoreResult, ForceBufferMut, IterativeSolver, Layout2d, Layout3d, ManifoldKind,
+    ManifoldLayout2d, SolverStatus,
 };
 use egraph_layout_neighbor::{
-    Exact, FieldRepulsionKernel, MetricAnchorWeighting, TsNetConfig, TsNetMetricAnchorParams,
-    TsNetRepulsion, TsNetSolver, TsNetStage, UnifiedMetricAnchor, extract_1hop_tether_weights,
+    BasicTsNetKernels, Exact, FieldRepulsionKernel, MetricAnchorWeighting, TsNetAttractionParams,
+    TsNetConfig, TsNetKernelInit, TsNetMetricAnchorParams, TsNetSolver, TsNetStage,
+    TsNetStepKernels, TsNetUpdateParams, UnifiedMetricAnchor, extract_1hop_tether_weights,
 };
 use egraph_neighborhood::graph_12hop_row_normalized_probabilities;
 
@@ -15,20 +16,20 @@ use super::{bfs_u32, make_grid};
 
 #[derive(Debug, Clone)]
 enum MetricAnchorMode {
-    DelegateNone,
+    DelegateBuiltin,
     ComputeExact,
     ReturnError,
     ReturnNonFinite,
 }
 
 #[derive(Debug, Clone)]
-struct MetricAnchorHookBackend {
+struct MetricAnchorHookKernels {
     mode: MetricAnchorMode,
     calls: Rc<Cell<usize>>,
     seen_zero_mean: Rc<Cell<Option<bool>>>,
 }
 
-impl MetricAnchorHookBackend {
+impl MetricAnchorHookKernels {
     fn new(mode: MetricAnchorMode) -> Self {
         Self {
             mode,
@@ -38,213 +39,120 @@ impl MetricAnchorHookBackend {
     }
 }
 
-impl TsNetRepulsion<Layout2d<f64>> for MetricAnchorHookBackend {
-    type State = <Exact as TsNetRepulsion<Layout2d<f64>>>::State;
-
-    fn validate_config(&self) -> CoreResult<()> {
-        Ok(())
-    }
-
-    fn init_state(
-        &self,
-        num_nodes: usize,
-        epsilon_r: f64,
-        any_entropy: bool,
-        init_entropy: bool,
-    ) -> CoreResult<Self::State> {
-        <Exact as TsNetRepulsion<Layout2d<f64>>>::init_state(
-            &Exact::default(),
-            num_nodes,
-            epsilon_r,
-            any_entropy,
-            init_entropy,
-        )
-    }
-
-    fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
-        true
-    }
-
-    fn compute_repulsion(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<f64>,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        <Exact as TsNetRepulsion<Layout2d<f64>>>::compute_repulsion(
-            &Exact::default(),
-            state,
-            layout,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn compute_repulsion_with_kernel(
-        &self,
-        state: &mut Self::State,
-        layout: &Layout2d<f64>,
-        kernel: FieldRepulsionKernel,
-        epsilon_r: f64,
-        compute_entropy: bool,
-        rep_forces: &mut [f64],
-        ent_forces: &mut [f64],
-    ) -> CoreResult<()> {
-        <Exact as TsNetRepulsion<Layout2d<f64>>>::compute_repulsion_with_kernel(
-            &Exact::default(),
-            state,
-            layout,
-            kernel,
-            epsilon_r,
-            compute_entropy,
-            rep_forces,
-            ent_forces,
-        )
-    }
-
-    fn try_compute_metric_anchor(
-        &self,
-        _state: &mut Self::State,
-        layout: &Layout2d<f64>,
-        params: &TsNetMetricAnchorParams<'_>,
-        met_forces: &mut [f64],
-    ) -> Option<CoreResult<()>> {
-        self.calls.set(self.calls.get() + 1);
-        self.seen_zero_mean.set(Some(params.zero_mean));
-        assert_eq!(params.num_nodes, layout.len());
-        assert_eq!(params.pivots, params.anchor.pivots());
-        assert_eq!(params.piv_dists_f32, params.anchor.pivot_distances());
-        assert_eq!(params.weights, params.anchor.weights());
-        assert_eq!(params.scale_alpha, params.anchor.scale_alpha());
-        assert_eq!(params.soft_eps, params.anchor.soft_eps());
-
-        match self.mode {
-            MetricAnchorMode::DelegateNone => None,
-            MetricAnchorMode::ComputeExact => {
-                params
-                    .anchor
-                    .accumulate_forces_2d(layout.x(), layout.y(), met_forces);
-                Some(Ok(()))
-            }
-            MetricAnchorMode::ReturnError => Some(Err(CoreError::numerical_breakdown(
-                "injected metric anchor error",
-            ))),
-            MetricAnchorMode::ReturnNonFinite => {
-                met_forces.fill(0.0);
-                met_forces[0] = f64::NAN;
-                Some(Ok(()))
-            }
-        }
-    }
-}
-
-macro_rules! impl_metric_anchor_hook_delegating {
+macro_rules! impl_metric_anchor_kernels {
     ($layout:ty) => {
-        impl TsNetRepulsion<$layout> for MetricAnchorHookBackend {
-            type State = <Exact as TsNetRepulsion<$layout>>::State;
+        impl TsNetStepKernels<$layout> for MetricAnchorHookKernels {
+            type State = <BasicTsNetKernels as TsNetStepKernels<$layout>>::State;
 
-            fn validate_config(&self) -> CoreResult<()> {
+            fn validate(&self) -> CoreResult<()> {
                 Ok(())
             }
 
             fn init_state(
                 &self,
                 num_nodes: usize,
-                epsilon_r: f64,
-                any_entropy: bool,
-                init_entropy: bool,
+                params: &TsNetKernelInit<'_>,
             ) -> CoreResult<Self::State> {
-                <Exact as TsNetRepulsion<$layout>>::init_state(
-                    &Exact::default(),
+                <BasicTsNetKernels as TsNetStepKernels<$layout>>::init_state(
+                    &BasicTsNetKernels::new(),
                     num_nodes,
-                    epsilon_r,
-                    any_entropy,
-                    init_entropy,
+                    params,
                 )
             }
 
-            fn supports_repulsion_kernel(&self, _kernel: FieldRepulsionKernel) -> bool {
-                true
-            }
-
-            fn compute_repulsion(
+            fn compute_attraction(
                 &self,
                 state: &mut Self::State,
                 layout: &$layout,
-                epsilon_r: f64,
-                compute_entropy: bool,
-                rep_forces: &mut [f64],
-                ent_forces: &mut [f64],
+                params: &TsNetAttractionParams<'_>,
+                attr_out: ForceBufferMut<'_>,
             ) -> CoreResult<()> {
-                <Exact as TsNetRepulsion<$layout>>::compute_repulsion(
-                    &Exact::default(),
+                <BasicTsNetKernels as TsNetStepKernels<$layout>>::compute_attraction(
+                    &BasicTsNetKernels::new(),
                     state,
                     layout,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
+                    params,
+                    attr_out,
                 )
             }
 
-            fn compute_repulsion_with_kernel(
+            fn compute_metric_anchor(
                 &self,
                 state: &mut Self::State,
                 layout: &$layout,
-                kernel: FieldRepulsionKernel,
-                epsilon_r: f64,
-                compute_entropy: bool,
-                rep_forces: &mut [f64],
-                ent_forces: &mut [f64],
-            ) -> CoreResult<()> {
-                <Exact as TsNetRepulsion<$layout>>::compute_repulsion_with_kernel(
-                    &Exact::default(),
-                    state,
-                    layout,
-                    kernel,
-                    epsilon_r,
-                    compute_entropy,
-                    rep_forces,
-                    ent_forces,
-                )
-            }
-
-            fn try_compute_metric_anchor(
-                &self,
-                _state: &mut Self::State,
-                _layout: &$layout,
                 params: &TsNetMetricAnchorParams<'_>,
-                met_forces: &mut [f64],
-            ) -> Option<CoreResult<()>> {
+                met_out: ForceBufferMut<'_>,
+            ) -> CoreResult<()> {
                 self.calls.set(self.calls.get() + 1);
                 self.seen_zero_mean.set(Some(params.zero_mean));
+                assert_eq!(params.num_nodes, layout.len());
+                assert_eq!(params.pivots, params.anchor.pivots());
+                assert_eq!(params.piv_dists_f32, params.anchor.pivot_distances());
+                assert_eq!(params.weights, params.anchor.weights());
+                assert_eq!(params.scale_alpha, params.anchor.scale_alpha());
+                assert_eq!(params.soft_eps, params.anchor.soft_eps());
+
                 match self.mode {
-                    MetricAnchorMode::DelegateNone => None,
-                    MetricAnchorMode::ComputeExact => {
-                        met_forces.fill(0.0);
-                        Some(Ok(()))
+                    MetricAnchorMode::DelegateBuiltin | MetricAnchorMode::ComputeExact => {
+                        <BasicTsNetKernels as TsNetStepKernels<$layout>>::compute_metric_anchor(
+                            &BasicTsNetKernels::new(),
+                            state,
+                            layout,
+                            params,
+                            met_out,
+                        )
                     }
-                    MetricAnchorMode::ReturnError => Some(Err(CoreError::numerical_breakdown(
+                    MetricAnchorMode::ReturnError => Err(CoreError::numerical_breakdown(
                         "injected metric anchor error",
-                    ))),
+                    )),
                     MetricAnchorMode::ReturnNonFinite => {
-                        met_forces.fill(0.0);
-                        met_forces[0] = f64::NAN;
-                        Some(Ok(()))
+                        match met_out {
+                            ForceBufferMut::Soa2d { x, y } => {
+                                x.fill(0.0);
+                                y.fill(0.0);
+                                x[0] = f64::NAN;
+                            }
+                            ForceBufferMut::Soa3d { x, y, z } => {
+                                x.fill(0.0);
+                                y.fill(0.0);
+                                z.fill(0.0);
+                                x[0] = f64::NAN;
+                            }
+                            ForceBufferMut::Interleaved { values, .. } => {
+                                values.fill(0.0);
+                                values[0] = f64::NAN;
+                            }
+                            _ => unreachable!(),
+                        }
+                        Ok(())
                     }
                 }
+            }
+
+            fn apply_update(
+                &self,
+                state: &mut Self::State,
+                layout: &mut $layout,
+                vel: ForceBufferMut<'_>,
+                gains: ForceBufferMut<'_>,
+                params: &TsNetUpdateParams<'_>,
+            ) -> CoreResult<()> {
+                <BasicTsNetKernels as TsNetStepKernels<$layout>>::apply_update(
+                    &BasicTsNetKernels::new(),
+                    state,
+                    layout,
+                    vel,
+                    gains,
+                    params,
+                )
             }
         }
     };
 }
 
-impl_metric_anchor_hook_delegating!(Layout3d<f64>);
-impl_metric_anchor_hook_delegating!(ManifoldLayout2d<f64>);
+impl_metric_anchor_kernels!(Layout2d<f64>);
+impl_metric_anchor_kernels!(Layout3d<f64>);
+impl_metric_anchor_kernels!(ManifoldLayout2d<f64>);
 
 #[test]
 fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
@@ -290,15 +198,20 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
     s_ref.run(&mut l_ref)?;
 
     for mode in [
-        MetricAnchorMode::DelegateNone,
+        MetricAnchorMode::DelegateBuiltin,
         MetricAnchorMode::ComputeExact,
     ] {
-        let hook = MetricAnchorHookBackend::new(mode);
-        let mut s_hook = TsNetSolver::<Layout2d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+        let hook = MetricAnchorHookKernels::new(mode);
+        let mut s_hook = TsNetSolver::<
+            Layout2d<f64>,
+            Exact,
+            MetricAnchorHookKernels,
+        >::from_probabilities_with_conformal_and_backend_and_kernels(
             probs.clone(),
             Some(tether.clone()),
             Some(anchor.clone()),
             cfg.clone(),
+            Exact::default(),
             hook.clone(),
         )?;
         let mut l_hook = Layout2d::<f64>::init(n, 17, 2.0)?;
@@ -313,12 +226,17 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
         (MetricAnchorMode::ReturnError, false),
         (MetricAnchorMode::ReturnNonFinite, true),
     ] {
-        let mut s_bad = TsNetSolver::<Layout2d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+        let mut s_bad = TsNetSolver::<
+            Layout2d<f64>,
+            Exact,
+            MetricAnchorHookKernels,
+        >::from_probabilities_with_conformal_and_backend_and_kernels(
             probs.clone(),
             Some(tether.clone()),
             Some(anchor.clone()),
             cfg.clone(),
-            MetricAnchorHookBackend::new(bad_mode),
+            Exact::default(),
+            MetricAnchorHookKernels::new(bad_mode),
         )?;
         let mut l_bad = Layout2d::<f64>::init(n, 17, 2.0)?;
         let before_x = l_bad.x().to_vec();
@@ -334,8 +252,6 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
         assert_eq!(l_bad.y(), before_y.as_slice());
     }
 
-    // Verify 3D (`zero_mean == true`) and manifold (`zero_mean == false`) callers propagate
-    // `Option<CoreResult<()>>` delegation, override, error, and non-finite fail-fast.
     let mut s3_ref =
         TsNetSolver::<Layout3d<f64>, Exact>::from_probabilities_with_conformal_and_backend(
             probs.clone(),
@@ -347,12 +263,17 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
     let mut l3_ref = Layout3d::<f64>::init(n, 17, 2.0)?;
     s3_ref.run(&mut l3_ref)?;
 
-    let hook3 = MetricAnchorHookBackend::new(MetricAnchorMode::DelegateNone);
-    let mut s3_hook = TsNetSolver::<Layout3d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+    let hook3 = MetricAnchorHookKernels::new(MetricAnchorMode::DelegateBuiltin);
+    let mut s3_hook = TsNetSolver::<
+        Layout3d<f64>,
+        Exact,
+        MetricAnchorHookKernels,
+    >::from_probabilities_with_conformal_and_backend_and_kernels(
         probs.clone(),
         Some(tether.clone()),
         Some(anchor.clone()),
         cfg.clone(),
+        Exact::default(),
         hook3.clone(),
     )?;
     let mut l3_hook = Layout3d::<f64>::init(n, 17, 2.0)?;
@@ -363,12 +284,17 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
     assert_eq!(l3_ref.y(), l3_hook.y());
     assert_eq!(l3_ref.z(), l3_hook.z());
 
-    let mut s3_bad = TsNetSolver::<Layout3d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+    let mut s3_bad = TsNetSolver::<
+        Layout3d<f64>,
+        Exact,
+        MetricAnchorHookKernels,
+    >::from_probabilities_with_conformal_and_backend_and_kernels(
         probs.clone(),
         Some(tether.clone()),
         Some(anchor.clone()),
         cfg.clone(),
-        MetricAnchorHookBackend::new(MetricAnchorMode::ReturnError),
+        Exact::default(),
+        MetricAnchorHookKernels::new(MetricAnchorMode::ReturnError),
     )?;
     let mut l3_bad = Layout3d::<f64>::init(n, 17, 2.0)?;
     let before_z = l3_bad.z().to_vec();
@@ -379,12 +305,17 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
     assert_eq!(s3_bad.status(), SolverStatus::Failed);
     assert_eq!(l3_bad.z(), before_z.as_slice());
 
-    let hook_m = MetricAnchorHookBackend::new(MetricAnchorMode::DelegateNone);
-    let mut sm_hook = TsNetSolver::<ManifoldLayout2d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+    let hook_m = MetricAnchorHookKernels::new(MetricAnchorMode::DelegateBuiltin);
+    let mut sm_hook = TsNetSolver::<
+        ManifoldLayout2d<f64>,
+        Exact,
+        MetricAnchorHookKernels,
+    >::from_probabilities_with_conformal_and_backend_and_kernels(
         probs.clone(),
         Some(tether.clone()),
         Some(anchor.clone()),
         cfg.clone(),
+        Exact::default(),
         hook_m.clone(),
     )?;
     let mut lm_hook = ManifoldLayout2d::<f64>::init(ManifoldKind::HyperbolicPoincare, n, 17, 0.25)?;
@@ -392,12 +323,17 @@ fn metric_anchor_hook_parity_delegation_and_fail_fast() -> CoreResult<()> {
     assert_eq!(hook_m.calls.get(), 4);
     assert_eq!(hook_m.seen_zero_mean.get(), Some(false));
 
-    let mut sm_bad = TsNetSolver::<ManifoldLayout2d<f64>, MetricAnchorHookBackend>::from_probabilities_with_conformal_and_backend(
+    let mut sm_bad = TsNetSolver::<
+        ManifoldLayout2d<f64>,
+        Exact,
+        MetricAnchorHookKernels,
+    >::from_probabilities_with_conformal_and_backend_and_kernels(
         probs,
         Some(tether),
         Some(anchor),
         cfg,
-        MetricAnchorHookBackend::new(MetricAnchorMode::ReturnNonFinite),
+        Exact::default(),
+        MetricAnchorHookKernels::new(MetricAnchorMode::ReturnNonFinite),
     )?;
     let mut lm_bad = ManifoldLayout2d::<f64>::init(ManifoldKind::HyperbolicPoincare, n, 17, 0.25)?;
     let before_mx = lm_bad.x().to_vec();
