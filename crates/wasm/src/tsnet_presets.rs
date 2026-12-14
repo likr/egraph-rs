@@ -147,7 +147,7 @@ fn build_rn_tsnet_inner(
     let mut max_2hop = Some(256_usize);
     let mut hop2_budget = default_budget;
     let mut one_hop_weighting = OneHopWeightingMode::Uniform;
-    let mut two_hop_scoring = TwoHopScoringMode::LegacyUnnorm;
+    let mut two_hop_scoring = TwoHopScoringMode::UnnormalizedLogDegree;
     let mut use_2hop_path_scores = false;
     let mut has_explicit_w2 = false;
     let mut has_explicit_hop2_budget = false;

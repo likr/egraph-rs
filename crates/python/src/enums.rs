@@ -379,7 +379,7 @@ py_enum_mapped! {
     /// Two-hop candidate pair scoring mode for row-normalized 1+2-hop affinities.
     pub enum PyTwoHopScoringMode (name = "TwoHopScoringMode") <-> TwoHopScoringMode {
         /// Legacy unnormalized uniform 2-hop score.
-        LegacyUnnorm = 0 => LegacyUnnorm,
+        LegacyUnnorm = 0 => UnnormalizedLogDegree,
         /// Adamic-Adar bridge-penalized 2-hop score.
         AdamicAdar = 1 => AdamicAdar,
         /// Jaccard common-neighbor overlap 2-hop score.

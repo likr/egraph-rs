@@ -107,7 +107,7 @@ fn build_rn_preset_common(
         .with_hop2_budget(hop2_budget.map_or(default_hop2_budget, |b| b.inner))
         .with_onehop_weighting(one_hop_weighting.map_or(OneHopWeightingMode::Uniform, |m| m.inner))
         .with_twohop_scoring(
-            two_hop_scoring.map_or(TwoHopScoringMode::LegacyUnnorm, |m| m.to_core()),
+            two_hop_scoring.map_or(TwoHopScoringMode::UnnormalizedLogDegree, |m| m.to_core()),
         )
         .with_use_2hop_path_scores(use_2hop_path_scores)
         .with_seed(cfg.seed);

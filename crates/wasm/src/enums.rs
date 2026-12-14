@@ -473,7 +473,7 @@ wasm_enum! {
 wasm_enum! {
     /// Two-hop affinity scoring strategy for row-normalized 1+2-hop affinities.
     pub enum TwoHopScoringMode => egraph::neighborhood::TwoHopScoringMode {
-        LegacyUnnorm = 0 => LegacyUnnorm,
+        LegacyUnnorm = 0 => UnnormalizedLogDegree,
         AdamicAdar = 1 => AdamicAdar,
         Jaccard = 2 => Jaccard,
     }

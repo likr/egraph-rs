@@ -283,7 +283,7 @@ impl JsTsNetSolver {
         let mut max_bridge_degree = None;
         let mut hop2_budget = egraph::neighborhood::Hop2Budget::Uncapped;
         let mut one_hop_weighting = egraph::neighborhood::OneHopWeightingMode::Uniform;
-        let mut two_hop_scoring = egraph::neighborhood::TwoHopScoringMode::LegacyUnnorm;
+        let mut two_hop_scoring = egraph::neighborhood::TwoHopScoringMode::UnnormalizedLogDegree;
         let mut use_2hop_path_scores = false;
         let ctx = "TsNetSolver.fromGraphRowNormalizedWithOptions";
         if check_options_arg(options, ctx)? {
