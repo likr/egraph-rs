@@ -303,24 +303,23 @@ const sgdSpecs = [
   ['sgd_stream', () => mod.SgdSolver.streamingNegatives(g16, { negativesPerNode: 3, targetDistance: 2.0, weight: 0.25, hingeOnly: true, iterations: 10, eps: 0.01, seed: 42 })],
   [
     'sgd_hinges',
-    () => mod.SgdSolver.fromPairsWithHinges(
-      16,
-      new Uint32Array(spec.hinge_src), new Uint32Array(spec.hinge_tgt),
-      new Float32Array(spec.hinge_ones),
-      new Uint32Array([0, 1]), new Uint32Array([15, 14]),
-      new Float32Array([3.0, 3.0]),
-      {
-        springDji: new Float32Array(spec.hinge_ones),
-        springWij: new Float32Array(spec.hinge_ones),
-        springWji: new Float32Array(spec.hinge_ones),
-        hingeDji: new Float32Array([3.0, 3.0]),
-        hingeWij: new Float32Array([1.0, 1.0]),
-        hingeWji: new Float32Array([1.0, 1.0]),
-        iterations: 10,
-        eps: 0.01,
-        seed: 42,
-      },
-    ),
+    () => mod.SgdSolver.fromPairsWithHinges(16, {
+      springSrc: new Uint32Array(spec.hinge_src),
+      springTgt: new Uint32Array(spec.hinge_tgt),
+      springDij: new Float32Array(spec.hinge_ones),
+      hingeSrc: new Uint32Array([0, 1]),
+      hingeTgt: new Uint32Array([15, 14]),
+      hingeDij: new Float32Array([3.0, 3.0]),
+      springDji: new Float32Array(spec.hinge_ones),
+      springWij: new Float32Array(spec.hinge_ones),
+      springWji: new Float32Array(spec.hinge_ones),
+      hingeDji: new Float32Array([3.0, 3.0]),
+      hingeWij: new Float32Array([1.0, 1.0]),
+      hingeWji: new Float32Array([1.0, 1.0]),
+      iterations: 10,
+      eps: 0.01,
+      seed: 42,
+    }),
   ],
 ];
 for (const [k, mk] of sgdSpecs) {
@@ -332,32 +331,34 @@ for (const [k, mk] of sgdSpecs) {
 }
 {
   const inv9 = new Float32Array([1.0 / 9.0, 1.0 / 9.0]);
-  const expH = mod.SgdSolver.fromPairsWithHinges(
-    16,
-    new Uint32Array(spec.hinge_src), new Uint32Array(spec.hinge_tgt),
-    new Float32Array(spec.hinge_ones),
-    new Uint32Array([0, 1]), new Uint32Array([15, 14]),
-    new Float32Array([3.0, 3.0]),
-    {
-      springDji: new Float32Array(spec.hinge_ones),
-      springWij: new Float32Array(spec.hinge_ones),
-      springWji: new Float32Array(spec.hinge_ones),
-      hingeDji: new Float32Array([3.0, 3.0]),
-      hingeWij: inv9,
-      hingeWji: inv9,
-      iterations: 10,
-      eps: 0.01,
-      seed: 42,
-    },
-  );
-  const optH = mod.SgdSolver.fromPairsWithHinges(
-    16,
-    new Uint32Array(spec.hinge_src), new Uint32Array(spec.hinge_tgt),
-    new Float32Array(spec.hinge_ones),
-    new Uint32Array([0, 1]), new Uint32Array([15, 14]),
-    new Float32Array([3.0, 3.0]),
-    { iterations: 10, eps: 0.01, seed: 42 },
-  );
+  const expH = mod.SgdSolver.fromPairsWithHinges(16, {
+    springSrc: new Uint32Array(spec.hinge_src),
+    springTgt: new Uint32Array(spec.hinge_tgt),
+    springDij: new Float32Array(spec.hinge_ones),
+    hingeSrc: new Uint32Array([0, 1]),
+    hingeTgt: new Uint32Array([15, 14]),
+    hingeDij: new Float32Array([3.0, 3.0]),
+    springDji: new Float32Array(spec.hinge_ones),
+    springWij: new Float32Array(spec.hinge_ones),
+    springWji: new Float32Array(spec.hinge_ones),
+    hingeDji: new Float32Array([3.0, 3.0]),
+    hingeWij: inv9,
+    hingeWji: inv9,
+    iterations: 10,
+    eps: 0.01,
+    seed: 42,
+  });
+  const optH = mod.SgdSolver.fromPairsWithHinges(16, {
+    springSrc: new Uint32Array(spec.hinge_src),
+    springTgt: new Uint32Array(spec.hinge_tgt),
+    springDij: new Float32Array(spec.hinge_ones),
+    hingeSrc: new Uint32Array([0, 1]),
+    hingeTgt: new Uint32Array([15, 14]),
+    hingeDij: new Float32Array([3.0, 3.0]),
+    iterations: 10,
+    eps: 0.01,
+    seed: 42,
+  });
   const lExpH = mod.Layout2d.fromCoords(init16);
   const lOptH = mod.Layout2d.fromCoords(init16);
   expH.run(lExpH);

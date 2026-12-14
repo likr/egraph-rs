@@ -83,6 +83,9 @@ from parity.xtarget_solvers_backbone_poisson import (
 from parity.xtarget_spatial_and_quality_metrics import (
     run_cross_target_spatial_quality_parity,
 )
+from parity.xtarget_spectral_coords_and_conformal_rn import (
+    run_cross_target_spectral_coords_and_conformal_rn_parity,
+)
 
 
 def run_csr_layout_python_suite(eg: Any) -> list[dict[str, Any]]:
@@ -153,5 +156,6 @@ def run_all_suites(
             results.extend(run_cross_target_neighborhood_umap_tsnet_options_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_solver_config_options_validation_parity(eg_mod, wasm_pkg))
             results.extend(run_cross_target_degree_shape_and_cose_parity(eg_mod, wasm_pkg))
+            results.extend(run_cross_target_spectral_coords_and_conformal_rn_parity(eg_mod, wasm_pkg))
 
     return results

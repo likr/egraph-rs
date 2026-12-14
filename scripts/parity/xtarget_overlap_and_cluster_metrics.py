@@ -236,8 +236,8 @@ const pa = mod.partitionAgreement(commLabels, predLabels);
 const cqKm = mod.cqKmeans(lSep, commLabels, { nInit: 5, maxIterations: 50, seed: 42 });
 const cqHac = mod.cqHac(lSep, commLabels);
 const cdmRes = mod.classDensityMeasure(lSep, commLabels, { gridSize: 32 });
-const norG = mod.norMetrics(gBb, lOv, lGtBox, hw10, hh10);
-const norNoG = mod.norMetricsWithoutGraph(lOv, lGtBox, hw10, hh10);
+const norG = mod.norMetrics(lOv, lGtBox, hw10, hh10, { graph: gBb });
+const norNoG = mod.norMetrics(lOv, lGtBox, hw10, hh10);
 const evRep = mod.evaluateMetrics(
   gBb,
   lSep,

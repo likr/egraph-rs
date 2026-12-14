@@ -208,7 +208,7 @@ const lPfRad = mod.Layout2d.fromCoords(col);
 pfRad.apply(lPfRad);
 const pfRadCoords = Array.from(lPfRad.coordsView());
 const pfRadOv = pfRad.lastOverlapCount;
-const norG = mod.norMetrics(gBb, lColOrig, lPfRad, radii10, radii10);
+const norG = mod.norMetrics(lColOrig, lPfRad, radii10, radii10, { graph: gBb });
 const pfOoNni = norG.ooNni;
 norG.free?.(); lColOrig.free?.(); lPfRad.free?.(); pfRad.free?.();
 lPf1.free?.(); lPf2.free?.(); pfBox1.free?.(); pfBox2.free?.();

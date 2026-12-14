@@ -148,7 +148,15 @@ assert.deepEqual(Array.from(rowProbs12.indices()), Array.from(rowProbs12Rw.indic
 assert.deepEqual(Array.from(rowProbs12.values()), Array.from(rowProbs12Rw.values()));
 const sampledSnsStrat = mod.sampledScaleNormalizedStress(g16, cmds, { numPivots: 4, seed: 42 });
 const symProbs = mod.symmetrizeRowNormalized(3, new Uint32Array([0, 1, 2, 3]), new Uint32Array([1, 2, 0]), new Float64Array([1, 1, 1]));
-const prio = mod.buildGumap12hopPriorityCsr(3, new Uint32Array([0]), new Uint32Array([1]), new Float64Array([1]), new Uint32Array([0, 1]), new Uint32Array([2, 2]), new Float64Array([2, 2]), { tier2Margin: 1.1 });
+const prio = mod.buildGumap12hopPriorityCsr(3, {
+  u1: new Uint32Array([0]),
+  v1: new Uint32Array([1]),
+  d1: new Float64Array([1]),
+  u2: new Uint32Array([0, 1]),
+  v2: new Uint32Array([2, 2]),
+  d2: new Float64Array([2, 2]),
+  tier2Margin: 1.1,
+});
 const d1 = new Float64Array([1e-6, 1.0]);
 const d2 = new Float64Array([2.0]);
 const d3 = new Float64Array([4.0]);
