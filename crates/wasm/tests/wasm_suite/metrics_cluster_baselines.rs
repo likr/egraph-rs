@@ -5,9 +5,9 @@ use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::metrics_cluster_baselines::{
     js_calinski_harabasz_score, js_class_density_measure, js_cq_hac, js_cq_kmeans,
     js_davies_bouldin_score, js_distance_consistency, js_distribution_consistency,
-    js_neighborhood_hit, js_nor_metrics, js_nor_metrics_without_graph,
-    js_pairwise_distance_overlap_error, js_partition_agreement, js_sepme_gab, js_sepme_gong,
-    js_sepme_knng, js_sepme_rng, js_silhouette_score, js_sprawlter_nn, js_sprawlter_nn_radii,
+    js_neighborhood_hit, js_nor_metrics, js_pairwise_distance_overlap_error,
+    js_partition_agreement, js_sepme_gab, js_sepme_gong, js_sepme_knng, js_sepme_rng,
+    js_silhouette_score, js_sprawlter_nn, js_sprawlter_nn_radii,
 };
 use egraph_wasm::metrics_eval_dispatch::js_evaluate_metrics_2d;
 use egraph_wasm::overlap_tree_forbid::JsGTreeOverlapRemoval;
@@ -130,9 +130,9 @@ fn cluster_baseline_metrics_and_evaluate_targets() {
     assert!((sp1 - sp2).abs() < 1e-12);
     assert!(sp1 > 0.0);
 
-    let nor = js_nor_metrics(&graph, &overlap, &sep, &hw, &hh).unwrap();
+    let nor = js_nor_metrics(&overlap, &sep, &hw, &hh, Some(&graph)).unwrap();
     assert!(nor.oo_nni().is_finite() && nor.el_rsd().is_finite());
-    let nor_no_g = js_nor_metrics_without_graph(&overlap, &sep, &hw, &hh).unwrap();
+    let nor_no_g = js_nor_metrics(&overlap, &sep, &hw, &hh, None).unwrap();
     assert_eq!(nor_no_g.el_rsd(), 0.0);
     let nor_rec = nor.to_record().unwrap();
     assert_eq!(

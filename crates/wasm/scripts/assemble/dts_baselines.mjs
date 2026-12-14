@@ -100,12 +100,12 @@ export const clusterBaselinesDtsReplacements = [
     "export function sprawlterNn(layout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[]): number;",
   ],
   [
-    /export function norMetrics\([^;]+\): NorMetricsResult;/,
-    "export function norMetrics(graph: Graph, origLayout: Layout2d, adjustedLayout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[]): NorMetricsResult;",
+    /\n?export function _norMetricsWithGraph\([^;]+\): NorMetricsResult;/,
+    "",
   ],
   [
-    /export function norMetricsWithoutGraph\([^;]+\): NorMetricsResult;/,
-    "export function norMetricsWithoutGraph(origLayout: Layout2d, adjustedLayout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[]): NorMetricsResult;",
+    /\n?export function _norMetricsNoGraph\([^;]+\): NorMetricsResult;/,
+    "",
   ],
 ];
 

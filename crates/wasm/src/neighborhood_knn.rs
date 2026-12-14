@@ -15,21 +15,24 @@ use crate::neighborhood_types::{
     JsHybridKnnResult, JsKnnGraph, JsSparse12HopPairs, JsSparseProbabilities, JsTwoHopCsr,
     JsTwoHopKnnResult,
 };
-use crate::tsnet_options::opt_override_usize_prop;
 use egraph::core::Graph;
 use egraph::layout::{GuMapConfig, IbUmapConfig};
 use egraph::neighborhood::{
     HybridKnnConfig, PerplexityConfig, SymmetrizationMode, TwoHopSamplingMode,
-    apply_relative_distance_floor, build_capped_12hop_knn, build_gumap_12hop_priority_csr,
-    build_hybrid_adaptive_knn, build_pure_2hop_knn, build_rerank_knn,
+    build_capped_12hop_knn, build_hybrid_adaptive_knn, build_pure_2hop_knn, build_rerank_knn,
     compute_2hop_neighborhood_sizes, compute_fuzzy_simplicial_set_with_config,
     compute_horvitz_thompson_gamma, compute_knn_probabilities, extract_1hop_2hop_csr,
     extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
-    find_ab_params_with_config, graph_12hop_row_normalized_probabilities_with_degree_decay,
-    graph_12hop_row_normalized_probabilities_with_options, graph_row_normalized_probabilities,
-    partial_bfs_knn, symmetrize_row_normalized,
+    find_ab_params_with_config, partial_bfs_knn,
 };
 use wasm_bindgen::prelude::*;
+
+pub use crate::neighborhood_probs::{
+    js_apply_relative_distance_floor, js_build_gumap_12hop_priority_csr,
+    js_graph_12hop_row_normalized_probabilities,
+    js_graph_12hop_row_normalized_probabilities_with_options,
+    js_graph_row_normalized_probabilities, js_symmetrize_row_normalized,
+};
 
 fn unweighted_f64_csr_to_f32(graph: &Graph<f64>) -> Result<Graph<f32>, JsValue> {
     Graph::<f32>::from_csr(
@@ -351,136 +354,4 @@ pub fn js_build_rerank_knn(
 pub fn js_default_hub_bridge_degree_cap(num_nodes: f64) -> Result<usize, JsValue> {
     let n = parse_non_negative_usize(num_nodes, "numNodes")?;
     Ok(egraph::neighborhood::default_hub_bridge_degree_cap(n))
-}
-
-/// Computes row-normalized symmetrized graph probabilities from a `Graph`.
-#[wasm_bindgen(js_name = graphRowNormalizedProbabilities)]
-pub fn js_graph_row_normalized_probabilities(
-    graph: &JsGraph,
-) -> Result<JsSparseProbabilities, JsValue> {
-    let inner = graph_row_normalized_probabilities(graph.inner()).map_err(core_err_to_js)?;
-    Ok(JsSparseProbabilities::from_inner(inner))
-}
-
-/// Computes row-normalized symmetrized 1+2-hop probabilities with optional capping and `(d_i d_j)^(-degreeBeta)` decay.
-#[wasm_bindgen(js_name = graph12hopRowNormalizedProbabilities)]
-pub fn js_graph_12hop_row_normalized_probabilities(
-    graph: &JsGraph,
-    options: &JsValue,
-) -> Result<JsSparseProbabilities, JsValue> {
-    let mut w2_val = 0.5;
-    let mut cap_opt = Some(256_usize);
-    let mut beta_val = 0.0;
-    let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
-    if check_options_arg(options, "graph12hopRowNormalizedProbabilities")? {
-        w2_val = opt_f64_prop(options, "w2", w2_val)?;
-        cap_opt = opt_override_usize_prop(options, "max2hopPerNode", cap_opt)?;
-        beta_val = opt_f64_prop(options, "degreeBeta", beta_val)?;
-        seed_u64 = opt_seed_prop(options)?;
-    }
-    let inner = graph_12hop_row_normalized_probabilities_with_degree_decay(
-        graph.inner(),
-        w2_val,
-        cap_opt,
-        beta_val,
-        seed_u64,
-    )
-    .map_err(core_err_to_js)?;
-    Ok(JsSparseProbabilities::from_inner(inner))
-}
-
-/// Computes row-normalized symmetrized 1+2-hop probabilities with explicit `TwoHopSamplingMode` and `maxBridgeDegree`.
-#[wasm_bindgen(js_name = graph12hopRowNormalizedProbabilitiesWithOptions)]
-pub fn js_graph_12hop_row_normalized_probabilities_with_options(
-    graph: &JsGraph,
-    options: &JsValue,
-) -> Result<JsSparseProbabilities, JsValue> {
-    let mut w2_val = 0.5;
-    let mut cap_opt = Some(256_usize);
-    let mut beta_val = 0.0;
-    let mut mode = TwoHopSamplingMode::TwoStepRandomWalk;
-    let mut bridge = None;
-    let mut seed_u64 = parse_seed_u64(&JsValue::UNDEFINED)?;
-    if check_options_arg(options, "graph12hopRowNormalizedProbabilitiesWithOptions")? {
-        w2_val = opt_f64_prop(options, "w2", w2_val)?;
-        cap_opt = opt_override_usize_prop(options, "max2hopPerNode", cap_opt)?;
-        beta_val = opt_f64_prop(options, "degreeBeta", beta_val)?;
-        if let Some(m) = opt_enum_prop::<JsTwoHopSamplingMode>(
-            options,
-            "mode",
-            "graph12hopRowNormalizedProbabilitiesWithOptions",
-        )? {
-            mode = m.into();
-        }
-        bridge = opt_maybe_usize_prop(options, "maxBridgeDegree")?;
-        seed_u64 = opt_seed_prop(options)?;
-    }
-    let inner = graph_12hop_row_normalized_probabilities_with_options(
-        graph.inner(),
-        w2_val,
-        cap_opt,
-        beta_val,
-        mode,
-        bridge,
-        seed_u64,
-    )
-    .map_err(core_err_to_js)?;
-    Ok(JsSparseProbabilities::from_inner(inner))
-}
-
-/// Computes row-normalized symmetrized joint probabilities from arbitrary CSR directed affinities.
-#[wasm_bindgen(js_name = symmetrizeRowNormalized)]
-pub fn js_symmetrize_row_normalized(
-    num_nodes: f64,
-    indptr: &[u32],
-    indices: &[u32],
-    weights: &[f64],
-) -> Result<JsSparseProbabilities, JsValue> {
-    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
-    let inner = symmetrize_row_normalized(n, indptr, indices, weights).map_err(core_err_to_js)?;
-    Ok(JsSparseProbabilities::from_inner(inner))
-}
-
-/// Builds a sorted symmetric CSR `KnnGraph` from 1-hop and 2-hop pair distances enforcing
-/// strict 1-hop priority ($d_1 < \mathrm{tier2Margin} \cdot d_2$ and $d_1 < d_2$).
-#[allow(clippy::too_many_arguments)]
-#[wasm_bindgen(js_name = buildGumap12hopPriorityCsr)]
-pub fn js_build_gumap_12hop_priority_csr(
-    num_nodes: f64,
-    u1: &[u32],
-    v1: &[u32],
-    d1: &[f64],
-    u2: &[u32],
-    v2: &[u32],
-    d2: &[f64],
-    options: &JsValue,
-) -> Result<JsKnnGraph, JsValue> {
-    let n = parse_non_negative_usize(num_nodes, "numNodes")?;
-    let def_margin = GuMapConfig::default().tier2_margin;
-    let margin = if check_options_arg(options, "buildGumap12hopPriorityCsr")? {
-        opt_f64_prop(options, "tier2Margin", def_margin)?
-    } else {
-        def_margin
-    };
-    let inner = build_gumap_12hop_priority_csr(n, u1, v1, d1, u2, v2, d2, margin)
-        .map_err(core_err_to_js)?;
-    Ok(JsKnnGraph::from_inner(inner))
-}
-
-/// Clamps pair distances `d1`, `d2`, and `d3` in place using `max(epsDist, minRatio * median_pos)`,
-/// returning the applied distance floor.
-#[wasm_bindgen(js_name = applyRelativeDistanceFloor)]
-pub fn js_apply_relative_distance_floor(
-    d1: &mut [f64],
-    d2: &mut [f64],
-    d3: &mut [f64],
-    options: &JsValue,
-) -> Result<f64, JsValue> {
-    let mut eps_dist = 1e-6;
-    let mut min_ratio = 0.5;
-    if check_options_arg(options, "applyRelativeDistanceFloor")? {
-        eps_dist = opt_f64_prop(options, "epsDist", eps_dist)?;
-        min_ratio = opt_f64_prop(options, "minRatio", min_ratio)?;
-    }
-    apply_relative_distance_floor(d1, d2, d3, eps_dist, min_ratio).map_err(core_err_to_js)
 }

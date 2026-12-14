@@ -1,5 +1,5 @@
 //! Explicit-pair & packed symmetric `SgdSolver` constructors and schedule-window stepping
-//! (`fromPairs`, `fromPairsWithHinges`, `fromPackedSymmetric`, `resetSchedule`, `runScheduleWindow`).
+//! (`fromPairs`, `fromPackedSymmetric`, `resetSchedule`, `runScheduleWindow`).
 
 use egraph::core::{CoreError, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d, RiemannianLayout};
 use egraph::layout::{SgdPairBuffer, SgdScheduleConfig, SgdSolver};
@@ -16,7 +16,7 @@ use crate::manifold::JsManifoldLayout2d;
 use crate::sgd::{JsSgdSolver, SgdInner, parse_sgd_schedule_options};
 use crate::solver_runner::check_and_lock_manifold;
 
-fn default_inv_sq_weights_f32(dists: &[f32]) -> Vec<f32> {
+pub(crate) fn default_inv_sq_weights_f32(dists: &[f32]) -> Vec<f32> {
     dists
         .iter()
         .map(|&d| {
@@ -235,109 +235,6 @@ impl JsSgdSolver {
                     n, src, tgt, dij, &dji_vec, &wij_vec, &wji_vec, sched, seed_u64,
                 )?)
             }
-        };
-        Ok(Self::from_schedule_and_inner(max_mu, inner))
-    }
-
-    /// Constructs an `SgdSolver` combining two-sided spring pairs and one-sided hinge pairs.
-    #[allow(clippy::too_many_arguments)]
-    #[wasm_bindgen(js_name = fromPairsWithHinges)]
-    pub fn from_pairs_with_hinges(
-        num_nodes: f64,
-        spring_src: &[u32],
-        spring_tgt: &[u32],
-        spring_dij: &[f32],
-        hinge_src: &[u32],
-        hinge_tgt: &[u32],
-        hinge_dij: &[f32],
-        options: &JsValue,
-    ) -> Result<JsSgdSolver, JsValue> {
-        let n = parse_non_negative_usize(num_nodes, "numNodes")?;
-        let (sched, seed_u64, target) =
-            parse_sgd_schedule_options(options, "SgdSolver.fromPairsWithHinges")?;
-        let max_mu = sched.max_mu;
-        let has_opts = check_options_arg(options, "SgdSolver.fromPairsWithHinges")?;
-        let spring_dji = if has_opts {
-            opt_f32_array_prop(options, "springDji")?
-        } else {
-            None
-        };
-        let spring_wij = if has_opts {
-            opt_f32_array_prop(options, "springWij")?
-        } else {
-            None
-        };
-        let spring_wji = if has_opts {
-            opt_f32_array_prop(options, "springWji")?
-        } else {
-            None
-        };
-        let hinge_dji = if has_opts {
-            opt_f32_array_prop(options, "hingeDji")?
-        } else {
-            None
-        };
-        let hinge_wij = if has_opts {
-            opt_f32_array_prop(options, "hingeWij")?
-        } else {
-            None
-        };
-        let hinge_wji = if has_opts {
-            opt_f32_array_prop(options, "hingeWji")?
-        } else {
-            None
-        };
-
-        let s_dji = spring_dji.unwrap_or_else(|| spring_dij.to_vec());
-        let s_wij_none = spring_wij.is_none();
-        let s_wij = spring_wij.unwrap_or_else(|| default_inv_sq_weights_f32(spring_dij));
-        let s_wji = spring_wji.unwrap_or_else(|| {
-            if s_wij_none {
-                default_inv_sq_weights_f32(&s_dji)
-            } else {
-                s_wij.clone()
-            }
-        });
-        let h_dji = hinge_dji.unwrap_or_else(|| hinge_dij.to_vec());
-        let h_wij_none = hinge_wij.is_none();
-        let h_wij = hinge_wij.unwrap_or_else(|| default_inv_sq_weights_f32(hinge_dij));
-        let h_wji = hinge_wji.unwrap_or_else(|| {
-            if h_wij_none {
-                default_inv_sq_weights_f32(&h_dji)
-            } else {
-                h_wij.clone()
-            }
-        });
-
-        let inner = match target {
-            TargetKind::Layout2d => SgdInner::Dim2(
-                SgdSolver::<Layout2d<f32>>::from_pairs_with_hinges(
-                    n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
-                    hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
-                )
-                .map_err(core_err_to_js)?,
-            ),
-            TargetKind::Layout3d => SgdInner::Dim3(
-                SgdSolver::<Layout3d<f32>>::from_pairs_with_hinges(
-                    n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
-                    hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
-                )
-                .map_err(core_err_to_js)?,
-            ),
-            TargetKind::LayoutNd => SgdInner::DimN(
-                SgdSolver::<LayoutNd<f32>>::from_pairs_with_hinges(
-                    n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
-                    hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
-                )
-                .map_err(core_err_to_js)?,
-            ),
-            TargetKind::Manifold2d => SgdInner::Manifold(
-                SgdSolver::<ManifoldLayout2d<f32>>::from_pairs_with_hinges(
-                    n, spring_src, spring_tgt, spring_dij, &s_dji, &s_wij, &s_wji, hinge_src,
-                    hinge_tgt, hinge_dij, &h_dji, &h_wij, &h_wji, sched, seed_u64,
-                )
-                .map_err(core_err_to_js)?,
-            ),
         };
         Ok(Self::from_schedule_and_inner(max_mu, inner))
     }

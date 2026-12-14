@@ -30,6 +30,7 @@ const WRAPPED_CLASSES = new Set([
   "MaxentStressSolver",
   "PivotMds",
   "RdMds",
+  "SpectralCoords",
   "ArenaOctree3d",
   "DynamicKdTree",
 ]);

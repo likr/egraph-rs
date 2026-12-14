@@ -13,7 +13,7 @@ use egraph_wasm::sgd_drgraph::JsDrGraphSolver;
 use egraph_wasm::sgd_largevis::JsLargeVisSolver;
 use util::fixtures::{
     assert_layouts_bit_exact, enum_js, f64_js, make_circle_layout, make_grid, make_opts,
-    make_two_cluster_graph, u32_array_js,
+    make_two_cluster_graph, u32_array_js, u32_typed_js,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -143,13 +143,13 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
 
     let mut s_hinges = JsSgdSolver::from_pairs_with_hinges(
         2.0,
-        &[],
-        &[],
-        &[],
-        &[0],
-        &[1],
-        &[2.0],
         &make_opts(&[
+            ("springSrc", u32_typed_js(&[])),
+            ("springTgt", u32_typed_js(&[])),
+            ("springDij", f64_js(&[])),
+            ("hingeSrc", u32_typed_js(&[0])),
+            ("hingeTgt", u32_typed_js(&[1])),
+            ("hingeDij", f64_js(&[2.0])),
             ("hingeDji", f64_js(&[2.0])),
             ("hingeWij", f64_js(&[1.0])),
             ("hingeWji", f64_js(&[1.0])),
@@ -159,6 +159,11 @@ fn sgd_solver_all_constructors_and_step_eq_run() {
         ]),
     )
     .unwrap();
+    assert!(JsSgdSolver::from_pairs_with_hinges(2.0, &JsValue::UNDEFINED).is_err());
+    assert!(
+        JsSgdSolver::from_pairs_with_hinges(2.0, &make_opts(&[("springSrc", u32_typed_js(&[]))]))
+            .is_err()
+    );
     let mut l_hinge = JsLayout2d::from_coords(&[0.0, 0.0, 0.5, 0.0]).unwrap();
     s_hinges.step_2d(&mut l_hinge).unwrap();
     assert!((l_hinge.x(1.0).unwrap() - l_hinge.x(0.0).unwrap()) > 0.5);

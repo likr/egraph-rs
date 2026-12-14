@@ -102,6 +102,7 @@ export interface TsNetRnOptions extends TsNetOptions {
   hop2Budget?: Hop2Budget | { kind: string; alpha?: number } | null;
   oneHopWeighting?: OneHopWeightingMode | { kind: string; exp?: number } | null;
   twoHopScoring?: TwoHopScoringMode | null;
+  twoHopWeighting?: TwoHopWeightingMode | null;
   use2hopPathScores?: boolean | null;
   stageW2?: readonly (number | null)[] | null;
   stageHop2Budgets?: readonly (Hop2Budget | { kind: string; alpha?: number } | null)[] | null;
@@ -112,6 +113,7 @@ export interface TsNetRowNormalizedOptions extends TsNetRnOptions {
   degDecay?: number | null;
   mode?: TwoHopSamplingMode | null;
   maxBridgeDegree?: number | null;
+  metricAnchor?: UnifiedMetricAnchor | null;
 }
 
 export interface TsNetKnnOptions extends TsNetOptions {
@@ -158,6 +160,12 @@ export interface SgdPairsOptions extends SgdScheduleOptions {
 }
 
 export interface SgdPairsWithHingesOptions extends SgdScheduleOptions {
+  springSrc: Uint32Array | number[];
+  springTgt: Uint32Array | number[];
+  springDij: Float32Array | number[];
+  hingeSrc: Uint32Array | number[];
+  hingeTgt: Uint32Array | number[];
+  hingeDij: Float32Array | number[];
   springDji?: Float32Array | number[] | null;
   springWij?: Float32Array | number[] | null;
   springWji?: Float32Array | number[] | null;

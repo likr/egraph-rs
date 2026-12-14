@@ -104,7 +104,7 @@ impl JsClassDensityResult {
     }
 }
 
-/// Chen et al. (2020) Node Overlap Removal (NOR) 5-metric summary returned by `norMetrics` / `norMetricsWithoutGraph`.
+/// Chen et al. (2020) Node Overlap Removal (NOR) 5-metric summary returned by `norMetrics`.
 #[wasm_bindgen(js_name = NorMetricsResult)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsNorMetricsResult {
@@ -385,33 +385,54 @@ pub fn js_sprawlter_nn_radii(layout: &JsLayout2d, radii: &[f32]) -> Result<f64, 
     sprawlter_nn_radii(&soa, radii).map_err(core_err_to_js)
 }
 
-/// Computes all 5 Chen et al. (2020) NOR metrics including graph edge-length distortion (`elRsd`).
-#[wasm_bindgen(js_name = norMetrics)]
+/// Computes Chen et al. (2020) NOR metrics with optional `graph` (`elRsd = 0.0` when `None`).
 pub fn js_nor_metrics(
+    orig_layout: &JsLayout2d,
+    adjusted_layout: &JsLayout2d,
+    half_widths: &[f32],
+    half_heights: &[f32],
+    graph: Option<&JsGraph>,
+) -> Result<JsNorMetricsResult, JsValue> {
+    let extents = NodeExtents2d::new(half_widths, half_heights).map_err(core_err_to_js)?;
+    let orig_soa = orig_layout.inner().to_layout2d();
+    let adj_soa = adjusted_layout.inner().to_layout2d();
+    let inner = match graph {
+        Some(g) => nor_metrics(g.inner(), &orig_soa, &adj_soa, extents),
+        None => nor_metrics_without_graph(&orig_soa, &adj_soa, extents),
+    }
+    .map_err(core_err_to_js)?;
+    Ok(JsNorMetricsResult { inner })
+}
+
+#[wasm_bindgen(js_name = _norMetricsWithGraph)]
+pub fn js_nor_metrics_with_graph(
     graph: &JsGraph,
     orig_layout: &JsLayout2d,
     adjusted_layout: &JsLayout2d,
     half_widths: &[f32],
     half_heights: &[f32],
 ) -> Result<JsNorMetricsResult, JsValue> {
-    let extents = NodeExtents2d::new(half_widths, half_heights).map_err(core_err_to_js)?;
-    let orig_soa = orig_layout.inner().to_layout2d();
-    let adj_soa = adjusted_layout.inner().to_layout2d();
-    let inner = nor_metrics(graph.inner(), &orig_soa, &adj_soa, extents).map_err(core_err_to_js)?;
-    Ok(JsNorMetricsResult { inner })
+    js_nor_metrics(
+        orig_layout,
+        adjusted_layout,
+        half_widths,
+        half_heights,
+        Some(graph),
+    )
 }
 
-/// Computes Chen et al. (2020) NOR metrics without a graph (`elRsd = 0.0`).
-#[wasm_bindgen(js_name = norMetricsWithoutGraph)]
-pub fn js_nor_metrics_without_graph(
+#[wasm_bindgen(js_name = _norMetricsNoGraph)]
+pub fn js_nor_metrics_no_graph(
     orig_layout: &JsLayout2d,
     adjusted_layout: &JsLayout2d,
     half_widths: &[f32],
     half_heights: &[f32],
 ) -> Result<JsNorMetricsResult, JsValue> {
-    let extents = NodeExtents2d::new(half_widths, half_heights).map_err(core_err_to_js)?;
-    let orig_soa = orig_layout.inner().to_layout2d();
-    let adj_soa = adjusted_layout.inner().to_layout2d();
-    let inner = nor_metrics_without_graph(&orig_soa, &adj_soa, extents).map_err(core_err_to_js)?;
-    Ok(JsNorMetricsResult { inner })
+    js_nor_metrics(
+        orig_layout,
+        adjusted_layout,
+        half_widths,
+        half_heights,
+        None,
+    )
 }

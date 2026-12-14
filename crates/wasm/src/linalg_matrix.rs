@@ -193,6 +193,7 @@ impl JsAnisotropicLaplacianResult {
 #[wasm_bindgen(js_name = EigenResult)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsEigenResult {
+    inner: Option<EigenResult>,
     lambdas: Vec<f64>,
     vectors: Vec<f64>,
     inv_sqrt_deg: Vec<f64>,
@@ -204,12 +205,13 @@ pub struct JsEigenResult {
 impl JsEigenResult {
     pub(crate) fn from_inner(inner: EigenResult) -> Self {
         Self {
-            lambdas: inner.lambdas,
-            vectors: inner.vectors,
-            inv_sqrt_deg: inner.inv_sqrt_deg,
+            lambdas: inner.lambdas.clone(),
+            vectors: inner.vectors.clone(),
+            inv_sqrt_deg: inner.inv_sqrt_deg.clone(),
             num_nodes: inner.num_nodes,
             num_modes: inner.num_modes,
             used_dense_fallback: inner.used_dense_fallback,
+            inner: Some(inner),
         }
     }
 
@@ -220,6 +222,7 @@ impl JsEigenResult {
         num_modes: usize,
     ) -> Self {
         Self {
+            inner: None,
             lambdas,
             vectors,
             inv_sqrt_deg: Vec::new(),
@@ -227,6 +230,16 @@ impl JsEigenResult {
             num_modes,
             used_dense_fallback: true,
         }
+    }
+
+    pub(crate) fn core_eigen_result(&self) -> Result<&EigenResult, JsValue> {
+        self.inner.as_ref().ok_or_else(|| {
+            core_err_to_js(egraph::core::CoreError::dimension_mismatch(
+                self.num_nodes,
+                self.inv_sqrt_deg.len(),
+                "SpectralCoords::inv_sqrt_deg",
+            ))
+        })
     }
 }
 

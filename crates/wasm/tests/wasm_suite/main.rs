@@ -28,6 +28,7 @@ mod sgd_snap_pacmap_and_sgd2;
 mod solver_stats_and_dog_getters;
 mod spatial_intruder_refiner;
 mod spatial_trees_datasets_and_linalg;
+mod spectral_coords_and_conformal_rn;
 mod stress_and_maxent_solvers;
 mod tfdp_and_ibumap_solvers;
 mod tsnet_backends_and_row_normalized;

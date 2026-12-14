@@ -45,4 +45,5 @@ export function silhouetteScore(layout: AnyLayout, labels: Uint32Array | number[
 export function calinskiHarabaszScore(layout: AnyLayout, labels: Uint32Array | number[]): number;
 export function daviesBouldinScore(layout: AnyLayout, labels: Uint32Array | number[]): number;
 export function pairwiseDistanceOverlapError(layout: AnyLayout, labels: Uint32Array | number[], options?: { numBins?: number | null } | null): number;
+export function norMetrics(origLayout: Layout2d, adjustedLayout: Layout2d, halfWidths: Float32Array | number[], halfHeights: Float32Array | number[], options?: { graph?: Graph | null } | null): NorMetricsResult;
 `;

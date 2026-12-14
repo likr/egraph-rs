@@ -181,7 +181,7 @@ export const linalgNeighborhoodDtsReplacements = [
   ],
   [
     /export function buildGumap12hopPriorityCsr\([^;]+\): KnnGraph;/,
-    "export function buildGumap12hopPriorityCsr(numNodes: number, u1: Uint32Array | number[], v1: Uint32Array | number[], d1: Float64Array | number[], u2: Uint32Array | number[], v2: Uint32Array | number[], d2: Float64Array | number[], options?: { tier2Margin?: number | null } | null): KnnGraph;",
+    "export function buildGumap12hopPriorityCsr(numNodes: number, options: Gumap12hopPriorityCsrOptions): KnnGraph;",
   ],
   [
     /export function applyRelativeDistanceFloor\([^;]+\): number;/,
@@ -320,7 +320,7 @@ export const clusteringSolversDtsReplacements = [
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)static fromPairsWithHinges\([^;]+\): SgdSolver;/,
-    "$1static fromPairsWithHinges(numNodes: number, springSrc: Uint32Array | number[], springTgt: Uint32Array | number[], springDij: Float32Array | number[], hingeSrc: Uint32Array | number[], hingeTgt: Uint32Array | number[], hingeDij: Float32Array | number[], options?: SgdPairsWithHingesOptions | null): SgdSolver;",
+    "$1static fromPairsWithHinges(numNodes: number, options: SgdPairsWithHingesOptions): SgdSolver;",
   ],
   [
     /(export class SgdSolver \{[\s\S]*?)constructor\(graph: Graph, options: any\);/,
@@ -383,10 +383,6 @@ export const clusteringSolversDtsReplacements = [
     "$1step(layout: AnyLayout): SolverStatus;\n    runSteps(layout: AnyLayout, steps: number): SolverStatus;\n    run(layout: AnyLayout): SolverStatus;\n    _step2d(layout: Layout2d): SolverStatus;",
   ],
   [
-    /(export class TsNetSolver \{[\s\S]*?)static fromGraphRowNormalizedWithOptions\([^;]+\): TsNetSolver;/,
-    "$1static fromGraphRowNormalizedWithOptions(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
-  ],
-  [
     /(export class TsNetSolver \{[\s\S]*?)static fromProbabilitiesWithStages\([^;]+\): TsNetSolver;/,
     "$1static fromProbabilitiesWithStages(probs: SparseProbabilities, stages: readonly (TsNetStage | TsNetStageOptions)[], options?: TsNetOptions | null): TsNetSolver;",
   ],
@@ -397,10 +393,6 @@ export const clusteringSolversDtsReplacements = [
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromGraphPartialBfs\([^;]+\): TsNetSolver;/,
     "$1static fromGraphPartialBfs(graph: Graph, options?: TsNetPartialBfsOptions | null): TsNetSolver;",
-  ],
-  [
-    /(export class TsNetSolver \{[\s\S]*?)static fromGraphRowNormalized\([^;]+\): TsNetSolver;/,
-    "$1static fromGraphRowNormalized(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
   ],
   [
     /(export class TsNetSolver \{[\s\S]*?)static fromKnn\([^;]+\): TsNetSolver;/,

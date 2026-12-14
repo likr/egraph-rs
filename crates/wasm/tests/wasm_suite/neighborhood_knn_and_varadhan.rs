@@ -18,7 +18,7 @@ use egraph_wasm::neighborhood_knn::{
     js_partial_bfs_knn, js_symmetrize_row_normalized,
 };
 use egraph_wasm::neighborhood_types::JsKnnGraph;
-use util::fixtures::{make_grid, make_hub_chain_graph, make_opts};
+use util::fixtures::{f64_js, make_grid, make_hub_chain_graph, make_opts, u32_typed_js};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 
@@ -317,17 +317,23 @@ fn mds_embeddings_rerank_and_priority_knn() {
 
     let prio = js_build_gumap_12hop_priority_csr(
         3.0,
-        &[0],
-        &[1],
-        &[1.0],
-        &[0, 1],
-        &[2, 2],
-        &[2.0, 2.0],
-        &make_opts(&[("tier2Margin", JsValue::from_f64(1.1))]),
+        &make_opts(&[
+            ("u1", u32_typed_js(&[0])),
+            ("v1", u32_typed_js(&[1])),
+            ("d1", f64_js(&[1.0])),
+            ("u2", u32_typed_js(&[0, 1])),
+            ("v2", u32_typed_js(&[2, 2])),
+            ("d2", f64_js(&[2.0, 2.0])),
+            ("tier2Margin", JsValue::from_f64(1.1)),
+        ]),
     )
     .unwrap();
     assert_eq!(prio.num_nodes(), 3);
     assert!(prio.nnz() > 0);
+    assert!(js_build_gumap_12hop_priority_csr(3.0, &JsValue::UNDEFINED).is_err());
+    assert!(
+        js_build_gumap_12hop_priority_csr(3.0, &make_opts(&[("u1", u32_typed_js(&[0]))])).is_err()
+    );
 
     let mut d1 = [1e-6_f64, 1.0];
     let mut d2 = [2.0_f64];

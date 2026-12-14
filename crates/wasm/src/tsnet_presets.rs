@@ -10,12 +10,14 @@ use egraph::layout::{
 };
 use egraph::neighborhood::{
     Hop2Budget, OneHopWeightingMode, RowNormalized12HopConfig, TwoHopSamplingMode,
-    TwoHopScoringMode,
+    TwoHopScoringMode, TwoHopWeightingMode,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
-use crate::enums::TwoHopScoringMode as JsTwoHopScoringMode;
+use crate::enums::{
+    TwoHopScoringMode as JsTwoHopScoringMode, TwoHopWeightingMode as JsTwoHopWeightingMode,
+};
 use crate::js_convert::{core_err_to_js, invalid_input_err, parse_non_negative_usize};
 use crate::js_options::{
     check_options_arg, get_prop, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_usize_prop,
@@ -148,6 +150,7 @@ fn build_rn_tsnet_inner(
     let mut hop2_budget = default_budget;
     let mut one_hop_weighting = OneHopWeightingMode::Uniform;
     let mut two_hop_scoring = TwoHopScoringMode::UnnormalizedLogDegree;
+    let mut two_hop_weighting = TwoHopWeightingMode::Uniform;
     let mut use_2hop_path_scores = false;
     let mut has_explicit_w2 = false;
     let mut has_explicit_hop2_budget = false;
@@ -171,6 +174,9 @@ fn build_rn_tsnet_inner(
         }
         if let Some(sc) = opt_enum_prop::<JsTwoHopScoringMode>(options, "twoHopScoring", ctx)? {
             two_hop_scoring = sc.into();
+        }
+        if let Some(tw) = opt_enum_prop::<JsTwoHopWeightingMode>(options, "twoHopWeighting", ctx)? {
+            two_hop_weighting = tw.into();
         }
         use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
         let sw2_val = get_prop(options, "stageW2")?;
@@ -198,6 +204,7 @@ fn build_rn_tsnet_inner(
         .with_hop2_budget(hop2_budget)
         .with_onehop_weighting(one_hop_weighting)
         .with_twohop_scoring(two_hop_scoring)
+        .with_twohop_weighting(two_hop_weighting)
         .with_use_2hop_path_scores(use_2hop_path_scores)
         .with_seed(cfg.seed);
     let inner = JsTsNetSolver::build_row_normalized_config(graph, &rn_cfg, cfg, backend)?;

@@ -101,6 +101,27 @@ export interface TetherWeightsOptions {
   degreeExponent?: number | null;
 }
 
+export type SpectralFilterLike =
+  | { kind: "koren" }
+  | { kind: "resistance" }
+  | { kind: "biharmonicFractional"; alpha: number; cTau: number }
+  | { kind: "diffusionMap"; time: number };
+
+export interface SpectralCoordsConfigOptions {
+  numModes?: number | null;
+  filter?: SpectralFilter | SpectralFilterLike | null;
+  zeroTol?: number | null;
+  eps?: number | null;
+  applyDegInvSqrt?: boolean | null;
+  includeTrivialMode?: boolean | null;
+  scaleOneHopMedian?: boolean | null;
+}
+
+export interface SpectralCoordsFromEigenpairsOptions {
+  graph?: Graph | null;
+  config?: SpectralCoordsConfig | SpectralCoordsConfigOptions | null;
+}
+
 `;
 
 export const conformalAndSpectralDtsReplacements = [
@@ -139,5 +160,17 @@ export const conformalAndSpectralDtsReplacements = [
   [
     /(export class TsNetSolver \{[\s\S]*?)static _fromProbabilitiesWithConformalNoAnchor\([^;]+\): TsNetSolver;\n\s*static _fromProbabilitiesWithConformalWithAnchor\([^;]+\): TsNetSolver;/,
     "$1static fromProbabilitiesWithConformal(probs: SparseProbabilities, stages: readonly (TsNetStage | TsNetStageOptions)[], edgeTether?: Float32Array | Float64Array | number[] | null, metricAnchor?: UnifiedMetricAnchor | null, options?: TsNetOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class TsNetSolver \{[\s\S]*?)static _fromGraphRowNormalizedNoAnchor\([^;]+\): TsNetSolver;\n\s*static _fromGraphRowNormalizedWithAnchor\([^;]+\): TsNetSolver;/,
+    "$1static fromGraphRowNormalized(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;\n    static fromGraphRowNormalizedWithOptions(graph: Graph, options?: TsNetRowNormalizedOptions | null): TsNetSolver;\n    static fromGraphRowNormalizedWithConformal(graph: Graph, metricAnchor?: UnifiedMetricAnchor | null, options?: TsNetRowNormalizedOptions | null): TsNetSolver;",
+  ],
+  [
+    /(export class SpectralCoordsConfig \{[\s\S]*?)constructor\([^;]+\);/,
+    "$1constructor(options?: SpectralCoordsConfigOptions | null);",
+  ],
+  [
+    /(export class SpectralCoords \{[\s\S]*?)static _fromEigenpairsNoGraph\([^;]+\): SpectralCoords;\n\s*static _fromEigenpairsWithGraph\([^;]+\): SpectralCoords;/,
+    "$1static fromEigenpairs(eigen: EigenResult, options?: SpectralCoordsFromEigenpairsOptions | null): SpectralCoords;",
   ],
 ];

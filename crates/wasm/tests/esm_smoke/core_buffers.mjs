@@ -327,6 +327,7 @@ export function runLegacyAbsenceSmoke({ eg }) {
     "OverwrapRemoval",
     "Rng",
     "stress",
+    "norMetricsWithoutGraph",
   ]) {
     assert.equal(typeof eg[removed], "undefined", `expected legacy symbol ${removed} to be absent`);
   }

@@ -156,6 +156,32 @@ impl JsTsNetSolver {
         }
         .map_err(core_err_to_js)
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn build_row_normalized_config_conformal(
+        graph: &JsGraph,
+        rn_cfg: &egraph::neighborhood::RowNormalized12HopConfig,
+        metric_anchor: UnifiedMetricAnchor,
+        cfg: TsNetConfig,
+        backend: TsNetBackendChoice,
+    ) -> Result<TsNetInner, JsValue> {
+        let g = graph.inner();
+        match backend {
+            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_graph_row_normalized_with_config_conformal_and_backend(
+                g, rn_cfg, cfg, metric_anchor, b,
+            ).map(TsNetInner::Dim2),
+            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_graph_row_normalized_with_config_conformal_and_backend(
+                g, rn_cfg, cfg, metric_anchor, b,
+            ).map(TsNetInner::Dim3),
+            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_graph_row_normalized_with_config_conformal_and_backend(
+                g, rn_cfg, cfg, metric_anchor, b,
+            ).map(TsNetInner::DimN),
+            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_row_normalized_with_config_conformal_and_backend(
+                g, rn_cfg, cfg, metric_anchor, b,
+            ).map(TsNetInner::Manifold),
+        }
+        .map_err(core_err_to_js)
+    }
 }
 
 #[wasm_bindgen(js_class = TsNetSolver)]
@@ -287,14 +313,6 @@ impl JsTsNetSolver {
             TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_partial_bfs_with_backend(g, k_val, uni, cfg, b).map(TsNetInner::Manifold),
         }.map_err(core_err_to_js)?;
         Ok(Self::from_parts(inner, None))
-    }
-
-    #[wasm_bindgen(js_name = fromGraphRowNormalized)]
-    pub fn from_graph_row_normalized(
-        graph: &JsGraph,
-        options: &JsValue,
-    ) -> Result<JsTsNetSolver, JsValue> {
-        Self::from_graph_row_normalized_with_options(graph, options)
     }
 
     #[wasm_bindgen(getter, js_name = samplingMode)]

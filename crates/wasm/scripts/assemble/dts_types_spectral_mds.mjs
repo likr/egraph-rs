@@ -200,6 +200,16 @@ export interface FindAbParamsOptions {
   abFitNumSamples?: number | null;
 }
 
+export interface Gumap12hopPriorityCsrOptions {
+  u1: Uint32Array | number[];
+  v1: Uint32Array | number[];
+  d1: Float64Array | number[];
+  u2: Uint32Array | number[];
+  v2: Uint32Array | number[];
+  d2: Float64Array | number[];
+  tier2Margin?: number | null;
+}
+
 export interface RobustNormalizeOptions {
   targetStd?: number | null;
   quantile?: number | null;

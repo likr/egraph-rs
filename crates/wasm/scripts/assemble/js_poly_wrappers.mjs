@@ -186,6 +186,115 @@ TsNetSolver.fromProbabilitiesWithConformal = function fromProbabilitiesWithConfo
   return _TsNetSolver._fromProbabilitiesWithConformalNoAnchor(probs, stages, edgeTether, options);
 };
 
+function hasPlainOptionAnchor(options) {
+  return (
+    options != null &&
+    typeof options === "object" &&
+    !Array.isArray(options) &&
+    !ArrayBuffer.isView(options) &&
+    !(options instanceof Set) &&
+    !(options instanceof Map) &&
+    options.metricAnchor != null
+  );
+}
+
+TsNetSolver.fromGraphRowNormalizedWithOptions = function fromGraphRowNormalizedWithOptions(
+  graph,
+  options = undefined,
+) {
+  if (hasPlainOptionAnchor(options)) {
+    if (!(options.metricAnchor instanceof UnifiedMetricAnchor)) {
+      throw makeDispatchError("InvalidInput", "metricAnchor must be a UnifiedMetricAnchor instance or null");
+    }
+    return _TsNetSolver._fromGraphRowNormalizedWithAnchor(graph, options.metricAnchor, options);
+  }
+  return _TsNetSolver._fromGraphRowNormalizedNoAnchor(graph, options);
+};
+
+TsNetSolver.fromGraphRowNormalized = function fromGraphRowNormalized(graph, options = undefined) {
+  return TsNetSolver.fromGraphRowNormalizedWithOptions(graph, options);
+};
+
+TsNetSolver.fromGraphRowNormalizedWithConformal = function fromGraphRowNormalizedWithConformal(
+  graph,
+  metricAnchor = null,
+  options = undefined,
+) {
+  if (metricAnchor != null) {
+    if (!(metricAnchor instanceof UnifiedMetricAnchor)) {
+      throw makeDispatchError("InvalidInput", "metricAnchor must be a UnifiedMetricAnchor instance or null");
+    }
+    if (hasPlainOptionAnchor(options) && options.metricAnchor !== metricAnchor) {
+      throw makeDispatchError("InvalidInput", "metricAnchor argument conflicts with options.metricAnchor");
+    }
+    return _TsNetSolver._fromGraphRowNormalizedWithAnchor(graph, metricAnchor, options);
+  }
+  if (hasPlainOptionAnchor(options)) {
+    if (!(options.metricAnchor instanceof UnifiedMetricAnchor)) {
+      throw makeDispatchError("InvalidInput", "metricAnchor must be a UnifiedMetricAnchor instance or null");
+    }
+    return _TsNetSolver._fromGraphRowNormalizedWithAnchor(graph, options.metricAnchor, options);
+  }
+  return _TsNetSolver._fromGraphRowNormalizedNoAnchor(graph, options);
+};
+
+export const SpectralCoords = _SpectralCoords;
+SpectralCoords.fromEigenpairs = function fromEigenpairs(eigen, options = undefined) {
+  let configVal = undefined;
+  if (options !== undefined && options !== null) {
+    if (
+      typeof options !== "object" ||
+      Array.isArray(options) ||
+      ArrayBuffer.isView(options) ||
+      options instanceof Set ||
+      options instanceof Map
+    ) {
+      throw makeDispatchError(
+        "InvalidInput",
+        "SpectralCoords.fromEigenpairs: options must be a plain object, null, or undefined",
+      );
+    }
+    configVal = options.config;
+    if (options.graph !== undefined && options.graph !== null) {
+      if (!(options.graph instanceof Graph)) {
+        throw makeDispatchError(
+          "InvalidInput",
+          "SpectralCoords.fromEigenpairs: options.graph must be a Graph instance or null",
+        );
+      }
+      return _SpectralCoords._fromEigenpairsWithGraph(eigen, options.graph, configVal);
+    }
+  }
+  return _SpectralCoords._fromEigenpairsNoGraph(eigen, configVal);
+};
+
+export function norMetrics(origLayout, adjustedLayout, halfWidths, halfHeights, options = undefined) {
+  if (options !== undefined && options !== null) {
+    if (
+      typeof options !== "object" ||
+      Array.isArray(options) ||
+      ArrayBuffer.isView(options) ||
+      options instanceof Set ||
+      options instanceof Map
+    ) {
+      throw makeDispatchError(
+        "InvalidInput",
+        "norMetrics: options must be a plain object, null, or undefined",
+      );
+    }
+    if (options.graph !== undefined && options.graph !== null) {
+      if (!(options.graph instanceof Graph)) {
+        throw makeDispatchError(
+          "InvalidInput",
+          "norMetrics: options.graph must be a Graph instance or null",
+        );
+      }
+      return _norMetricsWithGraph(options.graph, origLayout, adjustedLayout, halfWidths, halfHeights);
+    }
+  }
+  return _norMetricsNoGraph(origLayout, adjustedLayout, halfWidths, halfHeights);
+}
+
 export const PivotMds = _PivotMds;
 PivotMds.prototype.generate = function generate(graph) {
   if (graph != null) {

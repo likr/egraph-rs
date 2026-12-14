@@ -184,14 +184,27 @@ export async function runCommunityOverlapAndClusterMetricsSmoke({ eg, webPkg }) 
   assert(webPkg.sprawlterNn(lOverlap, hw, hh) > 0.0);
   assert(webPkg.sprawlterNnRadii(lOverlap, hw) > 0.0);
 
-  const norG = webPkg.norMetrics(g8, lOverlap, lGt, hw, hh);
+  const norG = webPkg.norMetrics(lOverlap, lGt, hw, hh, { graph: g8 });
   assert(norG instanceof webPkg.NorMetricsResult);
   assert(Number.isFinite(norG.toRecord().elRsd));
   norG.free();
 
-  const norNoG = webPkg.norMetricsWithoutGraph(lOverlap, lGt, hw, hh);
+  const norNoG = webPkg.norMetrics(lOverlap, lGt, hw, hh);
   assert.equal(norNoG.elRsd, 0.0);
   norNoG.free();
+
+  const norNullG = webPkg.norMetrics(lOverlap, lGt, hw, hh, { graph: null });
+  assert.equal(norNullG.elRsd, 0.0);
+  norNullG.free();
+
+  assert.throws(
+    () => webPkg.norMetrics(lOverlap, lGt, hw, hh, { graph: "invalid" }),
+    (err) => err?.code === "InvalidInput",
+  );
+  assert.throws(
+    () => webPkg.norMetrics(lOverlap, lGt, hw, hh, []),
+    (err) => err?.code === "InvalidInput",
+  );
 
   const clusterMetricsReport = evaluateMetrics(
     g8,

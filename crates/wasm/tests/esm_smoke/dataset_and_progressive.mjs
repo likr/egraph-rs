@@ -211,9 +211,19 @@ export async function runDatasetAndProgressiveSmoke({ eg, webPkg }) {
   assert.equal(symProbs.numNodes, 3);
   symProbs.free();
 
-  const prio = buildGumap12hopPriorityCsr(3, new Uint32Array([0]), new Uint32Array([1]), new Float64Array([1]), new Uint32Array([0, 1]), new Uint32Array([2, 2]), new Float64Array([2, 2]), { tier2Margin: 1.1 });
+  const prio = buildGumap12hopPriorityCsr(3, {
+    u1: new Uint32Array([0]),
+    v1: new Uint32Array([1]),
+    d1: new Float64Array([1]),
+    u2: new Uint32Array([0, 1]),
+    v2: new Uint32Array([2, 2]),
+    d2: new Float64Array([2, 2]),
+    tier2Margin: 1.1,
+  });
   assert.equal(prio.numNodes, 3);
   prio.free();
+  assertJsError(() => buildGumap12hopPriorityCsr(3), "buildGumap12hopPriorityCsr missing options", "InvalidInput");
+  assertJsError(() => buildGumap12hopPriorityCsr(3, { u1: [0] }), "buildGumap12hopPriorityCsr missing v1..d2", "InvalidInput");
 
   const d1 = new Float64Array([1e-6, 1.0]);
   const d2 = new Float64Array([2.0]);
