@@ -15,6 +15,7 @@ pub use cluster_refine::{
 };
 pub use density_field::{ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig};
 pub use refiner::{
-    SpatialIntruderRefiner, SpatialRefinerConfig, SpatialRefinerRoundStats, SpatialRefinerStats,
+    BasicSpatialIntruderBackend, SpatialIntruderBackend, SpatialIntruderRefiner,
+    SpatialRefinerConfig, SpatialRefinerRoundParams, SpatialRefinerRoundStats, SpatialRefinerStats,
     TwoHopRefinerStrategy, default_non_hub_degree_threshold, estimate_two_hop_work,
 };

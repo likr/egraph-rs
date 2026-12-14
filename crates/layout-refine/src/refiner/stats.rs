@@ -20,6 +20,41 @@ pub struct SpatialRefinerRoundStats {
     pub skipped: bool,
 }
 
+impl SpatialRefinerRoundStats {
+    /// Constructs a [`SpatialRefinerRoundStats`] record for an executed or skipped round.
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    pub fn new(
+        round: usize,
+        n_anchors: usize,
+        n_fn: usize,
+        n_fp: usize,
+        n_sep: usize,
+        n_pairs_total: usize,
+        skipped: bool,
+    ) -> Self {
+        Self {
+            round,
+            n_anchors,
+            n_fn,
+            n_fp,
+            n_sep,
+            n_pairs_total,
+            skipped,
+        }
+    }
+
+    /// Constructs a [`SpatialRefinerRoundStats`] record for an early-stopped skipped round.
+    #[inline]
+    pub fn skipped(round: usize) -> Self {
+        Self {
+            round,
+            skipped: true,
+            ..Self::default()
+        }
+    }
+}
+
 /// Cumulative diagnostic summary across rounds of [`SpatialIntruderRefiner`](super::SpatialIntruderRefiner).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Default)]

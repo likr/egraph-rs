@@ -6,6 +6,8 @@
 //! and executes bounded-scale `SgdSolver` passes via [`SgdPairBuffer`] without distorting
 //! already clean layouts.
 
+mod backend;
+mod basic_backend;
 mod config;
 mod config_accessors;
 mod helpers;
@@ -20,17 +22,17 @@ mod tests_hubs;
 #[cfg(test)]
 mod tests_options;
 
+pub use backend::{BasicSpatialIntruderBackend, SpatialIntruderBackend, SpatialRefinerRoundParams};
 pub use config::{SpatialRefinerConfig, TwoHopRefinerStrategy};
 pub use helpers::{default_non_hub_degree_threshold, estimate_two_hop_work};
 pub use stats::{SpatialRefinerRoundStats, SpatialRefinerStats};
 
 #[cfg(doc)]
 use egraph_core::IterativeSolver;
-use egraph_core::{CoreError, CoreResult, Graph, Layout2d, Scalar, SolverStatus, VisitStamp};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, Scalar, SolverStatus};
 #[cfg(doc)]
 use egraph_layout_sgd::SgdPairBuffer;
 use egraph_neighborhood::extract_sparse_1hop_2hop_pairs;
-use egraph_spatial_trees::{KdQueryScratch, StaticKdTree};
 use helpers::{
     build_canonical_undirected_1hop, build_nonhub_2hop_csr_and_k_arr, compute_capped_2hop_sizes,
     compute_coords_std, compute_layout_scale,
@@ -39,9 +41,12 @@ use helpers::{
 /// Cooperative $O(N \log N)$ `StaticKdTree` active-set spatial intruder refiner implementing
 /// [`IterativeSolver`].
 ///
-/// Each call to [`IterativeSolver::step`] executes one refinement round.
+/// Each call to [`IterativeSolver::step`] executes one refinement round via backend `B`.
 #[derive(Debug, Clone)]
-pub struct SpatialIntruderRefiner<S: Scalar = f64> {
+pub struct SpatialIntruderRefiner<
+    S: Scalar = f64,
+    B: SpatialIntruderBackend<S> = BasicSpatialIntruderBackend,
+> {
     config: SpatialRefinerConfig,
     num_nodes: usize,
     u1: Vec<u32>,
@@ -63,26 +68,34 @@ pub struct SpatialIntruderRefiner<S: Scalar = f64> {
     round: usize,
     status: SolverStatus,
     stats: SpatialRefinerStats,
-    // Reusable scratch buffers to keep per-round overhead minimal.
     coords_f64: Vec<[f64; 2]>,
-    kd_scratch: KdQueryScratch,
-    knn_scratch: Vec<(usize, f64)>,
-    r_knn: Vec<f64>,
-    s_indptr: Vec<usize>,
-    s_indices: Vec<u32>,
-    coincident: Vec<bool>,
-    stamp: VisitStamp,
+    backend: B,
+    backend_state: B::State,
     _marker: std::marker::PhantomData<S>,
 }
 
-impl<S: Scalar> SpatialIntruderRefiner<S> {
+impl<S: Scalar> SpatialIntruderRefiner<S, BasicSpatialIntruderBackend> {
     /// Precomputes canonical undirected 1-hop topology and hub-safe 2-hop structures from `graph`.
     pub fn new<W>(graph: &Graph<W>, config: SpatialRefinerConfig) -> CoreResult<Self> {
+        Self::new_with_backend(graph, config, BasicSpatialIntruderBackend)
+    }
+}
+
+impl<S: Scalar, B: SpatialIntruderBackend<S>> SpatialIntruderRefiner<S, B> {
+    /// Precomputes canonical undirected 1-hop topology and hub-safe 2-hop structures from `graph`
+    /// with an explicit spatial intruder `backend`.
+    pub fn new_with_backend<W>(
+        graph: &Graph<W>,
+        config: SpatialRefinerConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
         config.validate()?;
+        backend.validate()?;
         let n = graph.num_nodes();
         if u32::try_from(n).is_err() {
             return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));
         }
+        let backend_state = backend.init_state(n)?;
 
         let (adj1, u1, v1) = build_canonical_undirected_1hop(graph)?;
         let deg: Vec<usize> = (0..n).map(|u| adj1.degree(u)).collect();
@@ -130,14 +143,6 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
                 }
             }
         };
-
-        let mut s_indptr = Vec::with_capacity(n + 1);
-        s_indptr.push(0usize);
-        let mut s_acc = 0usize;
-        for &ku in &k_arr {
-            s_acc += ku;
-            s_indptr.push(s_acc);
-        }
 
         let status = if config.iterations == 0 {
             SolverStatus::Completed
@@ -187,13 +192,8 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
             status,
             stats,
             coords_f64: vec![[0.0, 0.0]; n],
-            kd_scratch: KdQueryScratch::with_capacity(k_eff),
-            knn_scratch: Vec::with_capacity(k_eff),
-            r_knn: vec![0.0_f64; n],
-            s_indptr,
-            s_indices: vec![0u32; s_acc],
-            coincident: vec![false; n],
-            stamp: VisitStamp::new(n),
+            backend,
+            backend_state,
             _marker: std::marker::PhantomData,
         })
     }
@@ -202,6 +202,18 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
     #[inline]
     pub fn config(&self) -> &SpatialRefinerConfig {
         &self.config
+    }
+
+    /// Returns a reference to the configured spatial intruder backend.
+    #[inline]
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    /// Returns a mutable reference to the configured spatial intruder backend.
+    #[inline]
+    pub fn backend_mut(&mut self) -> &mut B {
+        &mut self.backend
     }
 
     /// Returns the expected number of vertices in [`Layout2d`].
@@ -246,41 +258,11 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
                     compute_capped_2hop_sizes(&self.adj1, &self.deg, new_k_eff)
                 }
             };
-            self.s_indptr.clear();
-            self.s_indptr.push(0usize);
-            let mut s_acc = 0usize;
-            for &ku in &self.k_arr {
-                s_acc += ku;
-                self.s_indptr.push(s_acc);
-            }
-            self.s_indices.resize(s_acc, 0u32);
-            self.kd_scratch = KdQueryScratch::with_capacity(new_k_eff);
-            self.knn_scratch
-                .reserve(new_k_eff.saturating_sub(self.knn_scratch.capacity()));
             self.k_cap_capacity = k_cap;
         }
         self.current_k_cap = k_cap;
         self.k_eff_round = new_k_eff;
         Ok(())
-    }
-
-    #[inline]
-    fn row_k(&self, u: usize) -> usize {
-        self.k_arr[u].min(self.k_eff_round)
-    }
-
-    #[inline]
-    fn in_s_both(&self, u: usize, v: usize) -> bool {
-        let u32_u = u as u32;
-        let v32_v = v as u32;
-        let ku = self.row_k(u);
-        let row_u = &self.s_indices[self.s_indptr[u]..self.s_indptr[u] + ku];
-        if row_u.binary_search(&v32_v).is_err() {
-            return false;
-        }
-        let kv = self.row_k(v);
-        let row_v = &self.s_indices[self.s_indptr[v]..self.s_indptr[v] + kv];
-        row_v.binary_search(&u32_u).is_ok()
     }
 
     fn sync_coords_from_layout(&mut self, layout: &Layout2d<S>) {
@@ -289,67 +271,6 @@ impl<S: Scalar> SpatialIntruderRefiner<S> {
         for i in 0..self.num_nodes {
             self.coords_f64[i] = [xs[i].to_f64(), ys[i].to_f64()];
         }
-    }
-
-    fn populate_spatial_knn(
-        &mut self,
-        tree: &StaticKdTree<2, f64>,
-        tol_coinc_sq: f64,
-        detect_coincident: bool,
-    ) -> CoreResult<bool> {
-        let n = self.num_nodes;
-        let mut any_coincident = false;
-        for u in 0..n {
-            let ku = self.row_k(u);
-            let k_q = if detect_coincident { ku.max(1) } else { ku };
-            if k_q == 0 {
-                self.r_knn[u] = self.d_floor;
-                continue;
-            }
-            tree.k_nearest_excluding_self_with_scratch(
-                u,
-                k_q,
-                &mut self.kd_scratch,
-                &mut self.knn_scratch,
-            )?;
-            if detect_coincident
-                && let Some(&(_, d2)) = self.knn_scratch.first()
-                && d2 <= tol_coinc_sq
-            {
-                self.coincident[u] = true;
-                any_coincident = true;
-            }
-            if ku == 0 {
-                self.r_knn[u] = self.d_floor;
-            } else {
-                let mut last_d = self.d_floor;
-                if let Some(&(_, d2)) = self
-                    .knn_scratch
-                    .get(ku - 1)
-                    .or_else(|| self.knn_scratch.last())
-                {
-                    last_d = if d2 > 0.0 && d2.is_finite() {
-                        d2.sqrt()
-                    } else {
-                        0.0
-                    };
-                }
-                self.r_knn[u] = last_d.max(self.d_floor);
-
-                let s_start = self.s_indptr[u];
-                let s_end = s_start + ku;
-                let s_row = &mut self.s_indices[s_start..s_end];
-                let mut fallback_v = ((u + 1) % n) as u32;
-                for (idx_k, slot) in s_row.iter_mut().enumerate() {
-                    if let Some(&(nbr, _)) = self.knn_scratch.get(idx_k) {
-                        fallback_v = nbr as u32;
-                    }
-                    *slot = fallback_v;
-                }
-                s_row.sort_unstable();
-            }
-        }
-        Ok(any_coincident)
     }
 
     fn update_final_scale_stats(&mut self) {

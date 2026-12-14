@@ -16,16 +16,20 @@ use egraph_core::{
     CoreError, CoreResult, DeterministicRng, Graph, IterativeSolver, Layout2d, Scalar, SolverStatus,
 };
 use egraph_spatial_fft::{
-    DensityFieldKernel, ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats,
+    DensityFieldKernel, ScreenedPoissonEvaluator, ScreenedPoissonField2d, ScreenedPoissonOutput,
+    ScreenedPoissonStats,
 };
 
 /// Cooperative Screened Poisson unilateral upper-bound density field refiner implementing
 /// [`IterativeSolver`].
 #[derive(Debug, Clone)]
-pub struct ScreenedPoissonRefiner<S: Scalar = f64> {
+pub struct ScreenedPoissonRefiner<
+    S: Scalar = f64,
+    B: ScreenedPoissonEvaluator<S> = ScreenedPoissonField2d<S>,
+> {
     config: ScreenedPoissonRefinerConfig,
     num_nodes: usize,
-    field: ScreenedPoissonField2d<S>,
+    field: B,
     field_out: ScreenedPoissonOutput<S>,
     edges_u: Vec<u32>,
     edges_v: Vec<u32>,
@@ -41,11 +45,36 @@ pub struct ScreenedPoissonRefiner<S: Scalar = f64> {
     status: SolverStatus,
 }
 
-impl<S: Scalar> ScreenedPoissonRefiner<S> {
+impl<S: Scalar> ScreenedPoissonRefiner<S, ScreenedPoissonField2d<S>> {
     /// Creates a standalone [`ScreenedPoissonRefiner`] for `num_nodes` vertices without graph anchors.
     pub fn new(num_nodes: usize, config: ScreenedPoissonRefinerConfig) -> CoreResult<Self> {
         config.validate()?;
         let field = ScreenedPoissonField2d::<S>::new(config.field.clone())?;
+        Self::with_backend(num_nodes, config, field)
+    }
+
+    /// Creates a [`ScreenedPoissonRefiner`] storing canonical undirected 1-hop edges from `graph`
+    /// for optional anchor-spring preservation (`anchor_weight > 0`).
+    pub fn with_graph<W>(
+        graph: &Graph<W>,
+        config: ScreenedPoissonRefinerConfig,
+    ) -> CoreResult<Self> {
+        config.validate()?;
+        let field = ScreenedPoissonField2d::<S>::new(config.field.clone())?;
+        Self::with_graph_and_backend(graph, config, field)
+    }
+}
+
+impl<S: Scalar, B: ScreenedPoissonEvaluator<S>> ScreenedPoissonRefiner<S, B> {
+    /// Creates a standalone [`ScreenedPoissonRefiner`] for `num_nodes` vertices using an explicit
+    /// density-field evaluator `backend`.
+    pub fn with_backend(
+        num_nodes: usize,
+        config: ScreenedPoissonRefinerConfig,
+        backend: B,
+    ) -> CoreResult<Self> {
+        config.validate()?;
+        backend.config().validate()?;
         let status = if config.iterations == 0 {
             SolverStatus::Completed
         } else {
@@ -54,7 +83,7 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
         Ok(Self {
             config,
             num_nodes,
-            field,
+            field: backend,
             field_out: ScreenedPoissonOutput::new(),
             edges_u: Vec::new(),
             edges_v: Vec::new(),
@@ -72,12 +101,13 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
     }
 
     /// Creates a [`ScreenedPoissonRefiner`] storing canonical undirected 1-hop edges from `graph`
-    /// for optional anchor-spring preservation (`anchor_weight > 0`).
-    pub fn with_graph<W>(
+    /// using an explicit density-field evaluator `backend`.
+    pub fn with_graph_and_backend<W>(
         graph: &Graph<W>,
         config: ScreenedPoissonRefinerConfig,
+        backend: B,
     ) -> CoreResult<Self> {
-        let mut refiner = Self::new(graph.num_nodes(), config)?;
+        let mut refiner = Self::with_backend(graph.num_nodes(), config, backend)?;
         let n = graph.num_nodes();
         let mut pairs: Vec<(u32, u32)> = Vec::new();
         for u in 0..n {
@@ -219,7 +249,7 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
 
         if !stats.early_exit_no_excess {
             let base_scale = self.config.step_size * (n as f64) * w_span * w_span;
-            let disp_scale = match self.config.field.kernel {
+            let disp_scale = match self.field.config().kernel {
                 DensityFieldKernel::ScreenedPoisson => base_scale,
                 DensityFieldKernel::SingleGaussian => {
                     let k2 = stats.kappa_used * stats.kappa_used;
@@ -345,6 +375,18 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
         &self.config
     }
 
+    /// Returns a reference to the configured density-field evaluator backend.
+    #[inline]
+    pub fn backend(&self) -> &B {
+        &self.field
+    }
+
+    /// Returns a mutable reference to the configured density-field evaluator backend.
+    #[inline]
+    pub fn backend_mut(&mut self) -> &mut B {
+        &mut self.field
+    }
+
     /// Returns approximate heap memory in bytes held by the underlying density field workspace.
     #[inline]
     pub fn workspace_memory_bytes(&self) -> usize {
@@ -352,7 +394,7 @@ impl<S: Scalar> ScreenedPoissonRefiner<S> {
     }
 }
 
-impl<S: Scalar> IterativeSolver for ScreenedPoissonRefiner<S> {
+impl<S: Scalar, B: ScreenedPoissonEvaluator<S>> IterativeSolver for ScreenedPoissonRefiner<S, B> {
     type Target = Layout2d<S>;
 
     fn validate_target(&self, target: &Self::Target) -> CoreResult<()> {
