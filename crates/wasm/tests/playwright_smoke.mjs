@@ -72,11 +72,14 @@ async function launchBrowser(chromium) {
   const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   try {
     return await chromium.launch({ headless: true });
-  } catch {
-    return await chromium.launch({
-      headless: true,
-      executablePath: chromePath,
-    });
+  } catch (err) {
+    if (process.platform === "darwin" && existsSync(chromePath)) {
+      return await chromium.launch({
+        headless: true,
+        executablePath: chromePath,
+      });
+    }
+    throw err;
   }
 }
 
