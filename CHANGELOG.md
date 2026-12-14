@@ -5,6 +5,35 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0-rc.5] - 2026-12-14
+
+### Added
+
+- **Conformal Factorized Row-Normalized tsNET (`egraph-layout-neighbor`, `egraph-python`, `egraph-wasm`)**:
+  - Added `TsNetSolver::from_graph_row_normalized_with_conformal` (plus `*_and_backend`, `*_and_kernels`, and `*_and_backend_and_kernels` variants in Rust, and Python/WASM bindings) combining factorized 1+2-hop row-normalized attraction with `UnifiedMetricAnchor`.
+- **Empirical 2-Hop Random-Walk Weighting & Spectral Coordinate Transforms (`egraph-neighborhood`, `egraph-linalg`, `egraph-linalg-mds`, `egraph-python`, `egraph-wasm`)**:
+  - Added opt-in `TwoHopWeightingMode` (`Uniform`, `EmpiricalRandomWalk`) and updated `capped_2hop_rw` to perform exact 2-hop probing before falling back to random-walk sampling when budgets exceed local degree limits.
+  - Added `SpectralCoords`, `SpectralCoordsConfig`, `SpectralCoordsReport`, and `SpectralFilter` (plus preconditioned eigen solver hooks across `egraph-linalg` / `egraph-linalg-mds`) and exposed them across Rust, Python, and WASM/TypeScript.
+- **Portable Engine Traits & Native 2D SoA Force Views (`egraph-core`, `egraph-spatial-fft`, `egraph-layout-force`, `egraph-layout-neighbor`, `egraph-layout-refine`)**:
+  - Added `ForceBufferRef<'a>` and `ForceBufferMut<'a>` (`Soa2d`, `Soa3d`, `Interleaved`) in `egraph-core`, open engine traits (`Fft2dEngine<C>`, `R2cFft2dEngine`, `FitFieldEvaluator<S>`, `ScreenedPoissonEvaluator<S>`, `SpatialIntruderBackend<S>`), and parameterized `ScreenedPoissonRefiner<S, B>` and `SpatialIntruderRefiner<S, B>`.
+
+### Changed
+
+- **Pre-GM SemVer & Community Detector Bounds (`egraph-linalg`, `egraph-clustering`, `egraph-neighborhood`, `egraph-wasm`)**:
+  - Marked `CompactPivotDistances` `#[non_exhaustive]` in `egraph-linalg` / `egraph-linalg-mds`.
+  - Relaxed `CommunityDetector<W: EdgeWeight = f64>` and `Louvain`, `Leiden`, `LabelPropagation`, and `SpectralClustering` to `EdgeWeight` so unweighted `Graph<()>` graphs are supported through the trait interface.
+  - Renamed `TwoHopScoringMode::LegacyUnnorm` to `TwoHopScoringMode::UnnormalizedLogDegree` across Rust, Python, and WASM/TypeScript.
+  - Replaced legacy WASM multi-argument wrappers with options-object APIs on `buildGumap12hopPriorityCsr(numNodes, options)` and `SgdSolver.fromPairsWithHinges(numNodes, options)`, and unified `norMetrics(origLayout, adjustedLayout, halfWidths, halfHeights, options?)` (removing `norMetricsWithoutGraph`).
+- **Strictly Portable Pure-Rust Core & Hookless `<L, R, K>` Dispatch (`egraph-spatial-fft`, `egraph-layout-force`, `egraph-layout-neighbor`, `scripts/check_invariants.sh`)**:
+  - Removed all `aarch64` NEON intrinsics from `crates/` and enforced a static ban on `std::arch`, `target_arch`, and `target_feature` inside `crates/` via `scripts/check_invariants.sh`; platform-specific SIMD/parallel accelerators attach externally via open pluggable traits.
+  - Unified all seven iterative field and force solvers (`TsNetSolver`, `IbUmapSolver`, `TFdpSolver`, `ForceAtlas2Solver`, `FruchtermanReingoldSolver`, `YifanHuSolver`, `LinLogSolver`) onto orthogonal hookless `<L, R, K>` static dispatch (`*Repulsion` + `*StepKernels`) with native 2D SoA force buffers, removing `Option<CoreResult<()>>` hook callbacks and `has_builtin_step_kernels()`.
+
+### Fixed
+
+- **Documentation & WASM Browser CI (`egraph-layout-neighbor`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `crates/wasm/tests/playwright_smoke.mjs`)**:
+  - Aligned the `TsNetConfig::entropy_kernel` doc comment with its default (`EntropyKernel::InverseDistanceLinear`).
+  - Keyed the Playwright browser cache by the resolved installed Playwright version, ensured `playwright install --with-deps chromium` runs idempotently, and limited the macOS Chrome fallback in `playwright_smoke.mjs` to `darwin` so Linux launch failures surface directly.
+
 ## [6.0.0-rc.4] - 2026-12-07
 
 ### Added

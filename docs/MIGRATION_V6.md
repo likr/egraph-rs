@@ -22,6 +22,20 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
+## Upgrading from `v6.0.0-rc.4` to `v6.0.0-rc.5`
+
+1. **`TwoHopScoringMode::LegacyUnnorm` Renamed to `UnnormalizedLogDegree` (All Targets)**:
+   - Replace `TwoHopScoringMode::LegacyUnnorm` (Rust) / `TwoHopScoringMode.LegacyUnnorm` (Python & WASM/TS) with `TwoHopScoringMode::UnnormalizedLogDegree` / `TwoHopScoringMode.UnnormalizedLogDegree`.
+2. **Pre-GM SemVer Hardening & Hookless `<L, R, K>` Kernel Cleanup (Rust)**:
+   - `CompactPivotDistances` is now `#[non_exhaustive]`; add a wildcard `_` branch to external exhaustive `match` expressions.
+   - `CommunityDetector<W: EdgeWeight = f64>` now bounds `W` by `EdgeWeight` instead of `Scalar` (supporting `Graph<()>` through the trait).
+   - `TsNetRepulsion` / `FieldRepulsion` / force-solver traits and `ScreenedPoissonRefiner<S, B>` / `SpatialIntruderRefiner<S, B>` use hookless `<L, R, K>` static dispatch with native 2D SoA `ForceBufferRef` / `ForceBufferMut` views (`has_builtin_step_kernels()` and `Option<CoreResult<()>>` hook callbacks were removed).
+3. **WASM Options-Object Cleanup for Multi-Array Helpers (WASM/TS)**:
+   - Replace positional array arguments in `buildGumap12hopPriorityCsr(numNodes, options)` (`{ u1, v1, d1, u2, v2, d2, tier2Margin? }`) and `SgdSolver.fromPairsWithHinges(numNodes, options)` (`{ springSrc, springTgt, springDij, hingeSrc, hingeTgt, hingeDij, ... }`).
+   - Replace `norMetrics(graph, orig, adj, hw, hh)` and `norMetricsWithoutGraph(orig, adj, hw, hh)` with the unified `norMetrics(orig, adj, hw, hh, { graph? })`.
+
+---
+
 ## Upgrading from `v6.0.0-rc.3` to `v6.0.0-rc.4`
 
 1. **Explicit `TsNetBackend` Variants Only (`Auto` / `Auto2d` / `Auto3d` Removed Across All Targets)**:
