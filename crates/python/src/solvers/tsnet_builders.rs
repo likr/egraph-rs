@@ -1,5 +1,7 @@
 //! Constructor builders for `TsNetSolver` enforcing explicit target, backend, and pluggable affinity policies.
 
+use std::sync::Arc;
+
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{TsNetConfig, TsNetSolver};
 use pyo3::prelude::*;
@@ -261,7 +263,7 @@ pub(super) fn build_from_probabilities_with_stages(
         Some(obj) if !obj.is_none() => Some(extract_f32_1d(obj, "edge_tether")?),
         _ => None,
     };
-    let anchor_opt = metric_anchor.map(|a| a.inner.clone());
+    let anchor_opt = metric_anchor.map(|a| Arc::clone(&a.inner));
     let opts = TsNetStageOpts {
         stage_iterations: None,
         allow_variable_stages: false,
@@ -316,7 +318,7 @@ pub(super) fn build_from_probabilities_with_stages(
     cfg.validate().map_err(core_error_to_py)?;
     let probs_owned = probs.inner().clone();
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
-        S::from_probabilities_with_conformal_and_backend(
+        S::from_probabilities_with_shared_conformal_and_backend(
             probs_owned,
             tether_vec,
             anchor_opt,

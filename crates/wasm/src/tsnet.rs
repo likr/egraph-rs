@@ -1,6 +1,8 @@
 //! Cooperative unified `TsNetSolver` (`f32`) WebAssembly bindings supporting
 //! Policy 1A + Option 1 `(target, backend)` dispatch across 2D, 3D, N-D, and Manifolds.
 
+use std::sync::Arc;
+
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
 use egraph::layout::{
     TsNetConfig, TsNetSolver, TsNetStage, UnifiedMetricAnchor,
@@ -106,25 +108,25 @@ impl JsTsNetSolver {
     pub(crate) fn build_probabilities_with_conformal(
         probs: &JsSparseProbabilities,
         edge_tether: Option<Vec<f32>>,
-        metric_anchor: Option<UnifiedMetricAnchor>,
+        metric_anchor: Option<Arc<UnifiedMetricAnchor>>,
         cfg: TsNetConfig,
         backend: TsNetBackendChoice,
     ) -> Result<TsNetInner, JsValue> {
         let p = probs.inner().clone();
         match backend {
-            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_probabilities_with_conformal_and_backend(
+            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_probabilities_with_shared_conformal_and_backend(
                 p, edge_tether, metric_anchor, cfg, b,
             )
             .map(TsNetInner::Dim2),
-            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_probabilities_with_conformal_and_backend(
+            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_probabilities_with_shared_conformal_and_backend(
                 p, edge_tether, metric_anchor, cfg, b,
             )
             .map(TsNetInner::Dim3),
-            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_probabilities_with_conformal_and_backend(
+            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_probabilities_with_shared_conformal_and_backend(
                 p, edge_tether, metric_anchor, cfg, b,
             )
             .map(TsNetInner::DimN),
-            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_probabilities_with_conformal_and_backend(
+            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_probabilities_with_shared_conformal_and_backend(
                 p, edge_tether, metric_anchor, cfg, b,
             )
             .map(TsNetInner::Manifold),
@@ -161,22 +163,22 @@ impl JsTsNetSolver {
     pub(crate) fn build_row_normalized_config_conformal(
         graph: &JsGraph,
         rn_cfg: &egraph::neighborhood::RowNormalized12HopConfig,
-        metric_anchor: UnifiedMetricAnchor,
+        metric_anchor: Arc<UnifiedMetricAnchor>,
         cfg: TsNetConfig,
         backend: TsNetBackendChoice,
     ) -> Result<TsNetInner, JsValue> {
         let g = graph.inner();
         match backend {
-            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_graph_row_normalized_with_config_conformal_and_backend(
+            TsNetBackendChoice::Dim2(b) => TsNetSolver::<Layout2d<f32>, TsNetBackend2d>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
                 g, rn_cfg, cfg, metric_anchor, b,
             ).map(TsNetInner::Dim2),
-            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_graph_row_normalized_with_config_conformal_and_backend(
+            TsNetBackendChoice::Dim3(b) => TsNetSolver::<Layout3d<f32>, TsNetBackend3d>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
                 g, rn_cfg, cfg, metric_anchor, b,
             ).map(TsNetInner::Dim3),
-            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_graph_row_normalized_with_config_conformal_and_backend(
+            TsNetBackendChoice::DimN(b) => TsNetSolver::<LayoutNd<f32>, NeighborExact>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
                 g, rn_cfg, cfg, metric_anchor, b,
             ).map(TsNetInner::DimN),
-            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_row_normalized_with_config_conformal_and_backend(
+            TsNetBackendChoice::Manifold(b) => TsNetSolver::<ManifoldLayout2d<f32>, NeighborExact>::from_graph_row_normalized_with_config_shared_conformal_and_backend(
                 g, rn_cfg, cfg, metric_anchor, b,
             ).map(TsNetInner::Manifold),
         }

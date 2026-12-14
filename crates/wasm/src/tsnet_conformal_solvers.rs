@@ -78,7 +78,7 @@ impl JsTsNetSolver {
         } else {
             Some(parse_f32_sequence(edge_tether, "edgeTether")?)
         };
-        let anchor_opt = metric_anchor.map(|a| a.inner().clone());
+        let anchor_opt = metric_anchor.map(|a| a.inner_arc());
         let (mut cfg, _, backend) =
             parse_tsnet_options(options, "TsNetSolver.fromProbabilitiesWithConformal")?;
         cfg = cfg.with_stages(parsed_stages);
@@ -169,7 +169,7 @@ impl JsTsNetSolver {
             Some(anchor) => Self::build_row_normalized_config_conformal(
                 graph,
                 &rn_cfg,
-                anchor.inner().clone(),
+                anchor.inner_arc(),
                 cfg,
                 backend,
             )?,

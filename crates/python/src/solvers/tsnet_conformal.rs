@@ -1,6 +1,8 @@
 //! Conformal `TsNetSolver` helpers: `FieldRepulsionKernel`, `MetricAnchorWeighting`,
 //! `UnifiedMetricAnchor`, and `extract_1hop_tether_weights`.
 
+use std::sync::Arc;
+
 use egraph::layout::{
     FieldRepulsionKernel, MetricAnchorWeighting, UnifiedMetricAnchor,
     extract_1hop_tether_weights as core_extract_1hop_tether_weights,
@@ -245,7 +247,7 @@ impl PyMetricAnchorWeighting {
 )]
 #[derive(Debug, Clone)]
 pub struct PyUnifiedMetricAnchor {
-    pub(super) inner: UnifiedMetricAnchor,
+    pub(super) inner: Arc<UnifiedMetricAnchor>,
 }
 
 #[pymethods]
@@ -285,7 +287,9 @@ impl PyUnifiedMetricAnchor {
                 PivotDistanceMatrix::F64(_) => unreachable!(),
             })
             .map_err(core_error_to_py)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     /// Build a `UnifiedMetricAnchor` from floating-point shortest-path pivot distances (`+inf` unreachable).
@@ -323,7 +327,9 @@ impl PyUnifiedMetricAnchor {
         let inner = py
             .detach(|| UnifiedMetricAnchor::from_f64_pivots(n, &piv_vec, &dist_f64, h, w, eps))
             .map_err(core_error_to_py)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     /// Build a `UnifiedMetricAnchor` from a 2D `(num_nodes, dim)` continuous embedding array.
@@ -351,7 +357,9 @@ impl PyUnifiedMetricAnchor {
                 )
             })
             .map_err(core_error_to_py)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     #[getter]

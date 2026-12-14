@@ -1,6 +1,8 @@
 //! Conformal `TsNetSolver` WebAssembly bindings: `FieldRepulsionKernel`,
 //! `MetricAnchorWeighting`, `UnifiedMetricAnchor`, and `extract1hopTetherWeights`.
 
+use std::sync::Arc;
+
 use egraph::layout::{
     FieldRepulsionKernel, MetricAnchorWeighting, UnifiedMetricAnchor, extract_1hop_tether_weights,
 };
@@ -306,12 +308,17 @@ fn parse_anchor_pivot_opts(
 #[wasm_bindgen(js_name = UnifiedMetricAnchor)]
 #[derive(Debug, Clone)]
 pub struct JsUnifiedMetricAnchor {
-    inner: UnifiedMetricAnchor,
+    inner: Arc<UnifiedMetricAnchor>,
 }
 
 impl JsUnifiedMetricAnchor {
+    #[allow(dead_code)]
     pub(crate) fn inner(&self) -> &UnifiedMetricAnchor {
         &self.inner
+    }
+
+    pub(crate) fn inner_arc(&self) -> Arc<UnifiedMetricAnchor> {
+        Arc::clone(&self.inner)
     }
 }
 
@@ -343,7 +350,9 @@ impl JsUnifiedMetricAnchor {
             JsPivotDistBuf::F64(_) => unreachable!(),
         }
         .map_err(core_err_to_js)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     /// Builds a `UnifiedMetricAnchor` from floating-point shortest-path pivot distances (`Infinity` unreachable).
@@ -370,7 +379,9 @@ impl JsUnifiedMetricAnchor {
         let inner =
             UnifiedMetricAnchor::from_f64_pivots(n, &piv_vec, &dist_f64, h, weighting, soft_eps)
                 .map_err(core_err_to_js)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     /// Builds a `UnifiedMetricAnchor` from a flat row-major `(numNodes, dim)` continuous embedding.
@@ -402,7 +413,9 @@ impl JsUnifiedMetricAnchor {
             n, d, &emb, &piv_vec, h, min_dist, power, soft_eps,
         )
         .map_err(core_err_to_js)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     #[wasm_bindgen(getter, js_name = numNodes)]

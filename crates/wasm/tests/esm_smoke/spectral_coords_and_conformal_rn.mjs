@@ -243,6 +243,61 @@ export function runSpectralCoordsAndConformalRnSmoke({ eg }) {
     "InvalidInput",
   );
 
+  // 4. UnifiedMetricAnchor.fromHopPivots with Uint8Array (0xff unreachable) and numAnchorPivots <= 16.
+  const u8PivDists = new Uint8Array(pivots.length * n);
+  u8PivDists.fill(0xff);
+  for (let k = 0; k < pivots.length; k += 1) {
+    const row = bfsSingleSource(grid, pivots[k]);
+    for (let v = 0; v < n; v += 1) {
+      if (Number.isFinite(row[v]) && row[v] < 0xff) {
+        u8PivDists[k * n + v] = row[v];
+      }
+    }
+  }
+  const u8Anchor16 = UnifiedMetricAnchor.fromHopPivots(n, pivots, u8PivDists, {
+    numAnchorPivots: 4,
+    weighting: { kind: "relativeLongRangeGated", medianFrac: 0.35, power: 1.0 },
+  });
+  assert.equal(u8Anchor16.numNodes, n);
+  assert.equal(u8Anchor16.pivots().length, 4);
+  assert.equal(u8Anchor16.pivotDistances().length, 4 * n);
+  assert.equal(u8Anchor16.weights().length, 4 * n);
+  // Mark one pair unreachable (0xff) and verify distance/weight are 0.
+  const u8WithUnreach = new Uint8Array([0, 1, 0xff, 2, 2, 0xff, 1, 0]);
+  const aUnreach = UnifiedMetricAnchor.fromHopPivots(4, [0, 3], u8WithUnreach, {
+    numAnchorPivots: 2,
+  });
+  assert.equal(aUnreach.pivotDistances()[2], 0);
+  assert.equal(aUnreach.weights()[2], 0);
+  assert.equal(aUnreach.pivotDistances()[5], 0);
+  assert.equal(aUnreach.weights()[5], 0);
+  // Share u8Anchor16 across two conformal solvers without cloning backing data.
+  const sSharedA = TsNetSolver.fromGraphRowNormalizedWithConformal(grid, u8Anchor16, {
+    w2: 0.5,
+    max2hopPerNode: 8,
+    stages,
+    backend: TsNetBackend.Exact,
+    seed: 42,
+  });
+  const sSharedB = TsNetSolver.fromGraphRowNormalizedWithConformal(grid, u8Anchor16, {
+    w2: 0.5,
+    max2hopPerNode: 8,
+    stages,
+    backend: TsNetBackend.Exact,
+    seed: 42,
+  });
+  const lSharedA = Layout2d.fromCoords(initCoords);
+  const lSharedB = Layout2d.fromCoords(initCoords);
+  assert.equal(sSharedA.run(lSharedA), SolverStatus.Completed);
+  assert.equal(sSharedB.run(lSharedB), SolverStatus.Completed);
+  assert.deepEqual(Array.from(lSharedA.coordsView()), Array.from(lSharedB.coordsView()));
+  lSharedB.free();
+  lSharedA.free();
+  sSharedB.free();
+  sSharedA.free();
+  aUnreach.free();
+  u8Anchor16.free();
+
   // Verify index.d.ts cleanliness: norMetricsWithoutGraph & LegacyUnnorm absent; new exports present
   const dtsText = readFileSync(new URL("../../pkg/index.d.ts", import.meta.url), "utf8");
   assert(!dtsText.includes("norMetricsWithoutGraph"));

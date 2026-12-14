@@ -1,5 +1,7 @@
 //! Row-normalized and conformal `TsNetSolver` constructor builders.
 
+use std::sync::Arc;
+
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldLayout2d};
 use egraph::layout::{TsNetConfig, TsNetSolver, TsNetStage};
 use egraph::neighborhood::{
@@ -139,10 +141,10 @@ pub(super) fn build_from_graph_row_normalized(
         cfg.seed,
     );
     let g = graph.inner();
-    let anchor_opt = metric_anchor.map(|a| a.inner.clone());
+    let anchor_opt = metric_anchor.map(|a| Arc::clone(&a.inner));
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
         if let Some(anchor) = anchor_opt {
-            S::from_graph_row_normalized_with_config_conformal_and_backend(
+            S::from_graph_row_normalized_with_config_shared_conformal_and_backend(
                 &*g, &rn_cfg, cfg, anchor, b,
             )
         } else {
@@ -242,9 +244,11 @@ pub(super) fn build_from_graph_row_normalized_conformal(
         cfg.seed,
     );
     let g = graph.inner();
-    let anchor = metric_anchor.inner.clone();
+    let anchor = Arc::clone(&metric_anchor.inner);
     let inner = dispatch_tsnet_ctor!(py, resolved, dtype, |b, S| {
-        S::from_graph_row_normalized_with_config_conformal_and_backend(&*g, &rn_cfg, cfg, anchor, b)
+        S::from_graph_row_normalized_with_config_shared_conformal_and_backend(
+            &*g, &rn_cfg, cfg, anchor, b,
+        )
     })?;
     Ok(PyTsNetSolver::from_inner(inner))
 }
