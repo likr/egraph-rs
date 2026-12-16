@@ -22,6 +22,18 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 
 ---
 
+## Non-Breaking Optimizations in `v6.0.0-rc.6`
+
+`v6.0.0-rc.6` introduces internal memory and runtime optimizations with **zero public API or SemVer breaking changes** while preserving strictly single-threaded portable pure Rust:
+
+1. **Two-Pass `UnifiedMetricAnchor` Normalization**: `from_hop_pivots_generic`, `from_f64_pivots`, and `from_embedding_pivots` now normalize in two passes over `dists_f32` without allocating a temporary `Vec<f64>` (`raw_weights`), saving ~167 MiB on 64-pivot `web-NotreDame`.
+2. **Immutable `Arc<UnifiedMetricAnchor>` Sharing**: `TsNetCore` holds `Option<Arc<UnifiedMetricAnchor>>` + `active_scale_alpha: f64` (`compute_scale_alpha_*`), so Rust/Python/WASM conformal solvers share anchor buffers via `Arc::clone` with zero deep-clone duplication (`TsNetSolver::metric_anchor(&self)` and `UnifiedMetricAnchor::update_scale_alpha_*` remain unchanged).
+3. **Capped 2-Hop Random Walk Fast Paths (`capped_2hop_rw`)**: Adds an $O(1)$ pigeonhole lower-bound skip (`max_deg_w.saturating_sub(deg_u) > max_2hop_per_node`), eliminates `pos_in_row` / `row_weights` / `row_hits` allocations on unweighted builds and `exact_buf` when `max_2hop_per_node == 0`, and cuts `WEIGHTED` exact-first probe overhead while keeping `|H_2(u)| <= max_2hop_per_node` outputs identical.
+4. **4-Batch `VTile` CSR Permutation**: Large-graph attraction tile building (`> 1M` edges and `> 4` tiles) builds `VTile`s in 4 batches (`build_vtiles_batched`), reducing peak `wasm32` linear memory on `Large-8` (`web-Stanford` peak `664.5 MiB <= 690 MiB`).
+5. **WASM `Uint8Array` & `<= 16`-Pivot Verification**: `UnifiedMetricAnchor.fromHopPivots` is verified under ESM smoke tests with `Uint8Array` (`0xff` unreachable markers), `numAnchorPivots <= 16`, and shared `Arc` multi-solver reuse.
+
+---
+
 ## Upgrading from `v6.0.0-rc.4` to `v6.0.0-rc.5`
 
 1. **`TwoHopScoringMode::LegacyUnnorm` Renamed to `UnnormalizedLogDegree` (All Targets)**:
@@ -639,6 +651,17 @@ let graph: Graph<f64> = builder.build(true)?;
 | **Python results** | Raw `tuple` / `dict[str, Any]` | Frozen Result classes (`KnnBuildResult`, `RhghLandmarksResult`, `AmgSolveResult`, `AmgBatchSolveResult`, `SpectralFilterProjection`, `MetricReport`, `PartitionAgreement`, `NorMetrics`, `ClusterAreaReport`, `LayoutDegeneracy`, `SpectralMomentStats`, `ScreenedPoissonOutput`, `SpatialRefinerStats`) |
 | **WASM options & enums** | Positional args; string modes | Trailing `{ ...options }` across 34+ functions; 36 native `#[wasm_bindgen]` enums (`TargetKind`, `WeightDtype`, `ManifoldKind`, `TsNetBackend`, `MetricTarget`, etc.) |
 | **WASM errors, seeds & CSR** | `JsError`; `number` seeds; silent `f64` coerce | `Result<T, JsValue>` with `.code: EgraphErrorCode`; `seed?: number \| bigint` (`BigInt` 64-bit parity); strict `WeightDtype.Float32` validation |
+
+---
+
+## Forward Roadmap (`v6.1.0` Deferred Additions)
+
+The following validated capabilities are intentionally deferred to `v6.1.0+` as additive, non-breaking extensions (see [`V6_API_FREEZE_SPEC.md`](V6_API_FREEZE_SPEC.md#72-post-freeze-non-breaking-optimizations-v600-rc6--v610-forward-roadmap)):
+
+- **`Plan 2B` Planar / FEM Mesh Preset**: Explicit planar/FEM mesh preset (`SpatialRefinerConfig::planar_fem_mesh()` with `3x3` proportional-sampling Hinge-FP barrier, `w_2hop = 0.0`, `gamma = 1.5` / `2.0`, and fail-fast topology-skew guard).
+- **`TwinClusterScopePolicy` Calibration**: Expose `SameDegreeAndBucket { max_cluster_size }` multi-layer safety guards on `TwinDeclutterer` across Rust, Python, and WASM.
+- **Conformal Metric Embedding (CME) & `SurfaceLayout`**: Upstream single-threaded CME core solvers (`CmeField2d`, `ConformalFieldSolver`, `RmsDomainFrame`, $C^3$ conformal lens, cartogram unfolding, Eikonal `Conformal SNS`) and `egraph-surface` (`SurfaceLayout`), keeping parallel/GPU backends in opt-in downstream crates.
+- **`CME-DR` (`vector_dr.rs`) & Browser LOD (`tools/cme_lab.html`)**: High-dimensional point-cloud dimensionality reduction (`RandomFourierStudentT` + Signed CME) and WASM + WebGPU Semantic LOD integration.
 
 ---
 
