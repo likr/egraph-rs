@@ -25,7 +25,7 @@ Follow these conventions alongside [`.agents/AGENTS.md`](../../AGENTS.md), [`egr
    - Keep release version bumps, release tags (`v6.*`), registry publishing, and destructive operations behind explicit user confirmation.
 3. **Pre-Push Verification**:
    - Run [`scripts/verify.sh`](../../../scripts/verify.sh) (`--fast`, `--rust`, `--python`, `--wasm`, `--invariants`, `--docs`, or `--all --build-wasm`) matching the scope of changes before pushing `origin/master`.
-   - Confirm `git rev-parse HEAD origin/master` alignment after pushing and verify both `/Users/likr/egraph-rs` and any paired repos remain clean.
+   - Confirm `git rev-parse HEAD origin/master` alignment after pushing and verify both `~/egraph-rs` and any paired repos remain clean.
 4. **History & Tag Immutability**:
    - **Never** run `git push --force` / `--force-with-lease` on `master`.
    - **Never** move or delete pushed release tags (`v6.*`). Recover from a failed release workflow by fixing `master` and tagging the next version (`egraph-rs-release`).
