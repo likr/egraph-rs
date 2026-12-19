@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, Scalar};
 
-pub use super::pivot_config::PivotMdsConfig;
+pub use super::pivot_config::{Evr2FormulaPolicy, PivotMdsConfig, PivotMdsSpectralPolicy};
 use super::pivot_kernel::PivotMdsReport;
 use super::storage::{EuclideanLayoutAlloc, impl_euclidean_layout_generator, resolve_target_dims};
 
@@ -99,6 +99,7 @@ impl<W> Clone for PivotMdsSource<'_, W> {
 pub struct PivotMds<'a, L: EuclideanLayout = Layout2d<f64>, W = f64> {
     pub(super) source: PivotMdsSource<'a, W>,
     pub(super) pivots: Option<&'a [u32]>,
+    pub(super) pivot_rows: Option<&'a [usize]>,
     pub(super) config: PivotMdsConfig,
     _layout: PhantomData<fn() -> L>,
 }
@@ -108,6 +109,7 @@ impl<L: EuclideanLayout, W> Clone for PivotMds<'_, L, W> {
         Self {
             source: self.source.clone(),
             pivots: self.pivots,
+            pivot_rows: self.pivot_rows,
             config: self.config.clone(),
             _layout: PhantomData,
         }
@@ -120,6 +122,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> PivotMds<'a, L, W> {
         Self {
             source: PivotMdsSource::Graph(graph),
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -130,6 +133,7 @@ impl<'a, L: EuclideanLayout, W: EdgeWeight> PivotMds<'a, L, W> {
         Self {
             source: PivotMdsSource::Graph(graph),
             pivots: None,
+            pivot_rows: None,
             config,
             _layout: PhantomData,
         }
@@ -147,6 +151,7 @@ impl<'a, L: EuclideanLayout> PivotMds<'a, L, f64> {
                 num_pivots,
             },
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -167,6 +172,7 @@ impl<'a, L: EuclideanLayout> PivotMds<'a, L, f64> {
                 num_pivots,
             },
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -187,6 +193,7 @@ impl<'a, L: EuclideanLayout> PivotMds<'a, L, f64> {
                 num_pivots,
             },
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -206,6 +213,7 @@ impl<'a, L: EuclideanLayout> PivotMds<'a, L, f64> {
                 num_pivots,
             },
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -225,6 +233,7 @@ impl<'a, L: EuclideanLayout> PivotMds<'a, L, f64> {
                 num_pivots,
             },
             pivots: None,
+            pivot_rows: None,
             config: PivotMdsConfig::default(),
             _layout: PhantomData,
         }
@@ -241,6 +250,14 @@ impl<'a, L: EuclideanLayout, W> PivotMds<'a, L, W> {
     /// Uses an explicitly supplied slice of pivot vertex indices instead of MaxMin selection.
     pub fn with_pivots(mut self, pivots: &'a [u32]) -> Self {
         self.pivots = Some(pivots);
+        self
+    }
+
+    /// Supplies the node row index (in `0..num_nodes`) corresponding to each pivot column for
+    /// precomputed distance-matrix sources (`from_distances`, `from_pivot_distances*`), enabling
+    /// spectral and EVR2 policies that require the pivot-pivot Gram matrix $B_{PP}$.
+    pub fn with_pivot_rows(mut self, pivot_rows: &'a [usize]) -> Self {
+        self.pivot_rows = Some(pivot_rows);
         self
     }
 
@@ -277,6 +294,18 @@ impl<'a, L: EuclideanLayout, W> PivotMds<'a, L, W> {
     /// Sets the L1-streaming vertex tile size `tile_nodes` (`>= 1`).
     pub fn with_tile_nodes(mut self, tile_nodes: usize) -> Self {
         self.config.tile_nodes = tile_nodes;
+        self
+    }
+
+    /// Sets the [`PivotMdsSpectralPolicy`].
+    pub fn with_spectral_policy(mut self, spectral_policy: PivotMdsSpectralPolicy) -> Self {
+        self.config.spectral_policy = spectral_policy;
+        self
+    }
+
+    /// Sets the [`Evr2FormulaPolicy`].
+    pub fn with_evr2_policy(mut self, evr2_policy: Evr2FormulaPolicy) -> Self {
+        self.config.evr2_policy = evr2_policy;
         self
     }
 

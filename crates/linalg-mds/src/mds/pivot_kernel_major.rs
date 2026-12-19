@@ -1,16 +1,21 @@
 use egraph_core::{CoreError, CoreResult};
-use egraph_linalg::symmetric_eigen_tridiagonal_qr;
 
+use super::pivot_config::{Evr2FormulaPolicy, PivotMdsSpectralPolicy};
 use super::pivot_kernel::PivotMdsReport;
+use super::pivot_spectral::{SpectralProjection, build_spectral_projection, finite_sq_or_fallback};
 
 /// L1-tiled streaming MDS for pivot-major `(num_reps, num_nodes)` distance slices
 /// (`distances_kn[k * num_nodes + i]`), reading source rows sequentially in `tile_nodes`-vertex
 /// tiles without allocating a full transposed `(num_nodes, num_reps)` `f64` buffer.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mds_from_pivot_major_distances<D, C, W>(
     num_nodes: usize,
     num_reps: usize,
     dims: usize,
     tile_nodes: usize,
+    pivot_rows: Option<&[usize]>,
+    spectral_policy: PivotMdsSpectralPolicy,
+    evr2_policy: Evr2FormulaPolicy,
     distances_kn: &[D],
     to_f64: C,
     mut write_row: W,
@@ -249,24 +254,35 @@ where
         }
     }
 
-    let (evals, evecs) = symmetric_eigen_tridiagonal_qr(&ct_c, num_reps)?;
-    let report = PivotMdsReport::from_ascending_eigenvalues(&evals);
-    let used_dims = dims.min(num_reps);
-    let scale = ((num_nodes as f64) / (num_reps as f64)).powf(0.25);
-
-    let mut proj = vec![0.0_f64; num_reps * used_dims];
-    for m in 0..used_dims {
-        let eig_idx = num_reps - 1 - m;
-        let eig_val = evals[eig_idx];
-        let weight = if eig_val > 1e-10 {
-            scale / eig_val.sqrt().sqrt()
-        } else {
-            0.0
-        };
-        for j in 0..num_reps {
-            proj[j * used_dims + m] = weight * evecs[j * num_reps + eig_idx];
+    let needs_b_pp = spectral_policy.requires_b_pp() || evr2_policy.requires_b_pp();
+    let d_pp_sq = if needs_b_pp {
+        let p_rows = pivot_rows.ok_or_else(|| {
+            CoreError::invalid_input(
+                "PivotMds spectral/evr2 policy requires pivot row indices (pass PivotMds::with_pivot_rows)",
+            )
+        })?;
+        let mut block = vec![0.0_f64; num_reps * num_reps];
+        for (a, &row_idx) in p_rows.iter().enumerate() {
+            for b in 0..num_reps {
+                let d = to_f64(distances_kn[b * num_nodes + row_idx]);
+                block[a * num_reps + b] = finite_sq_or_fallback(d, fallback_sq);
+            }
         }
-    }
+        Some(block)
+    } else {
+        None
+    };
+
+    let used_dims = dims.min(num_reps);
+    let SpectralProjection { proj, report } = build_spectral_projection(
+        num_nodes,
+        num_reps,
+        used_dims,
+        &ct_c,
+        d_pp_sq.as_deref(),
+        spectral_policy,
+        evr2_policy,
+    )?;
 
     // Pass 3: L1-blocked streaming projection directly from pivot-major distances (no transpose).
     if used_dims == 2 {

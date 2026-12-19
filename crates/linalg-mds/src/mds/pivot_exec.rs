@@ -45,6 +45,39 @@ fn validate_pivot_major_dims(
     Ok(())
 }
 
+fn validate_distance_pivot_rows(
+    pivot_rows: Option<&[usize]>,
+    num_nodes: usize,
+    num_pivots: usize,
+    needs_b_pp: bool,
+) -> CoreResult<()> {
+    match pivot_rows {
+        Some(rows) => {
+            if rows.len() != num_pivots {
+                return Err(CoreError::dimension_mismatch(
+                    num_pivots,
+                    rows.len(),
+                    "PivotMds::pivot_rows",
+                ));
+            }
+            for &r in rows {
+                if r >= num_nodes {
+                    return Err(CoreError::index_out_of_bounds(
+                        r,
+                        num_nodes,
+                        "PivotMds::pivot_rows",
+                    ));
+                }
+            }
+            Ok(())
+        }
+        None if needs_b_pp => Err(CoreError::invalid_input(
+            "PivotMds spectral/evr2 policy requires pivot row indices; pass PivotMds::with_pivot_rows(...) for distance-matrix sources",
+        )),
+        None => Ok(()),
+    }
+}
+
 impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
     /// Writes the projected coordinates into an existing preallocated `layout` and returns the
     /// accompanying [`PivotMdsReport`].
@@ -78,6 +111,43 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn run_pivot_major_source<D, C>(
+        &self,
+        layout: &mut L,
+        dims: usize,
+        distances_kn: &[D],
+        num_nodes: usize,
+        num_pivots: usize,
+        to_f64: C,
+    ) -> CoreResult<PivotMdsReport>
+    where
+        D: Copy,
+        C: Fn(D) -> f64,
+    {
+        let needs_b_pp =
+            self.config.spectral_policy.requires_b_pp() || self.config.evr2_policy.requires_b_pp();
+        validate_distance_pivot_rows(self.pivot_rows, num_nodes, num_pivots, needs_b_pp)?;
+        if num_nodes > 1 {
+            let mut storage = layout.as_euclidean_storage_mut();
+            mds_from_pivot_major_distances(
+                num_nodes,
+                num_pivots,
+                dims,
+                self.config.tile_nodes,
+                self.pivot_rows,
+                self.config.spectral_policy,
+                self.config.evr2_policy,
+                distances_kn,
+                to_f64,
+                |i, vals| set_storage_row(&mut storage, i, vals),
+            )
+        } else {
+            zero_euclidean_layout(layout);
+            Ok(PivotMdsReport::trivial())
+        }
+    }
+
     pub(super) fn generate_into_layout_with_report(
         &self,
         layout: &mut L,
@@ -85,6 +155,8 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
     ) -> CoreResult<PivotMdsReport> {
         self.config.validate()?;
         self.validate_target_std()?;
+        let needs_b_pp =
+            self.config.spectral_policy.requires_b_pp() || self.config.evr2_policy.requires_b_pp();
         let report = match self.source {
             PivotMdsSource::Distances {
                 distances_nk,
@@ -110,12 +182,16 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                     ));
                 }
                 validate_distance_slice(distances_nk, "PivotMds::from_distances::distances_nk")?;
+                validate_distance_pivot_rows(self.pivot_rows, num_nodes, num_pivots, needs_b_pp)?;
                 if num_nodes > 1 {
                     let mut storage = layout.as_euclidean_storage_mut();
                     mds_from_row_major_distances(
                         num_nodes,
                         num_pivots,
                         dims,
+                        self.pivot_rows,
+                        self.config.spectral_policy,
+                        self.config.evr2_policy,
                         |i, row_buf| {
                             row_buf.copy_from_slice(
                                 &distances_nk[i * num_pivots..(i + 1) * num_pivots],
@@ -133,136 +209,114 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 num_nodes,
                 num_pivots,
             } => {
+                let ctx = "PivotMds::from_pivot_distances::pivot_distances_kn";
                 validate_pivot_major_dims(
                     self.pivots.is_some(),
                     distances_kn.len(),
                     num_nodes,
                     num_pivots,
-                    "PivotMds::from_pivot_distances::pivot_distances_kn",
+                    ctx,
                 )?;
-                validate_distance_slice(
+                validate_distance_slice(distances_kn, ctx)?;
+                self.run_pivot_major_source(
+                    layout,
+                    dims,
                     distances_kn,
-                    "PivotMds::from_pivot_distances::pivot_distances_kn",
-                )?;
-                if num_nodes > 1 {
-                    let mut storage = layout.as_euclidean_storage_mut();
-                    mds_from_pivot_major_distances(
-                        num_nodes,
-                        num_pivots,
-                        dims,
-                        self.config.tile_nodes,
-                        distances_kn,
-                        |d| d,
-                        |i, vals| set_storage_row(&mut storage, i, vals),
-                    )?
-                } else {
-                    zero_euclidean_layout(layout);
-                    PivotMdsReport::trivial()
-                }
+                    num_nodes,
+                    num_pivots,
+                    |d| d,
+                )?
             }
             PivotMdsSource::PivotDistancesU32 {
                 distances_kn,
                 num_nodes,
                 num_pivots,
             } => {
+                let ctx = "PivotMds::from_pivot_distances_u32::pivot_distances_kn";
                 validate_pivot_major_dims(
                     self.pivots.is_some(),
                     distances_kn.len(),
                     num_nodes,
                     num_pivots,
-                    "PivotMds::from_pivot_distances_u32::pivot_distances_kn",
+                    ctx,
                 )?;
-                if num_nodes > 1 {
-                    let mut storage = layout.as_euclidean_storage_mut();
-                    mds_from_pivot_major_distances(
-                        num_nodes,
-                        num_pivots,
-                        dims,
-                        self.config.tile_nodes,
-                        distances_kn,
-                        |d| {
-                            if d == u32::MAX {
-                                f64::INFINITY
-                            } else {
-                                f64::from(d)
-                            }
-                        },
-                        |i, vals| set_storage_row(&mut storage, i, vals),
-                    )?
-                } else {
-                    zero_euclidean_layout(layout);
-                    PivotMdsReport::trivial()
-                }
+                self.run_pivot_major_source(
+                    layout,
+                    dims,
+                    distances_kn,
+                    num_nodes,
+                    num_pivots,
+                    |d| {
+                        if d == u32::MAX {
+                            f64::INFINITY
+                        } else {
+                            f64::from(d)
+                        }
+                    },
+                )?
             }
             PivotMdsSource::PivotDistancesU16 {
                 distances_kn,
                 num_nodes,
                 num_pivots,
             } => {
+                let ctx = "PivotMds::from_pivot_distances_u16::pivot_distances_kn";
                 validate_pivot_major_dims(
                     self.pivots.is_some(),
                     distances_kn.len(),
                     num_nodes,
                     num_pivots,
-                    "PivotMds::from_pivot_distances_u16::pivot_distances_kn",
+                    ctx,
                 )?;
-                if num_nodes > 1 {
-                    let mut storage = layout.as_euclidean_storage_mut();
-                    mds_from_pivot_major_distances(
-                        num_nodes,
-                        num_pivots,
-                        dims,
-                        self.config.tile_nodes,
-                        distances_kn,
-                        |d| {
-                            if d == u16::MAX {
-                                f64::INFINITY
-                            } else {
-                                f64::from(d)
-                            }
-                        },
-                        |i, vals| set_storage_row(&mut storage, i, vals),
-                    )?
-                } else {
-                    zero_euclidean_layout(layout);
-                    PivotMdsReport::trivial()
-                }
+                self.run_pivot_major_source(
+                    layout,
+                    dims,
+                    distances_kn,
+                    num_nodes,
+                    num_pivots,
+                    |d| {
+                        if d == u16::MAX {
+                            f64::INFINITY
+                        } else {
+                            f64::from(d)
+                        }
+                    },
+                )?
             }
             PivotMdsSource::PivotDistancesU8 {
                 distances_kn,
                 num_nodes,
                 num_pivots,
             } => {
+                let ctx = "PivotMds::from_pivot_distances_u8::pivot_distances_kn";
                 validate_pivot_major_dims(
                     self.pivots.is_some(),
                     distances_kn.len(),
                     num_nodes,
                     num_pivots,
-                    "PivotMds::from_pivot_distances_u8::pivot_distances_kn",
+                    ctx,
                 )?;
-                if num_nodes > 1 {
-                    let mut storage = layout.as_euclidean_storage_mut();
-                    mds_from_pivot_major_distances(
-                        num_nodes,
-                        num_pivots,
-                        dims,
-                        self.config.tile_nodes,
-                        distances_kn,
-                        |d| {
-                            if d == u8::MAX {
-                                f64::INFINITY
-                            } else {
-                                f64::from(d)
-                            }
-                        },
-                        |i, vals| set_storage_row(&mut storage, i, vals),
-                    )?
-                } else {
-                    zero_euclidean_layout(layout);
-                    PivotMdsReport::trivial()
-                }
+                self.run_pivot_major_source(
+                    layout,
+                    dims,
+                    distances_kn,
+                    num_nodes,
+                    num_pivots,
+                    |d| {
+                        if d == u8::MAX {
+                            f64::INFINITY
+                        } else {
+                            f64::from(d)
+                        }
+                    },
+                )?
             }
             PivotMdsSource::Graph(graph) => {
+                if self.pivot_rows.is_some() {
+                    return Err(CoreError::invalid_input(
+                        "PivotMds::with_pivot_rows is only valid for distance-matrix sources; use PivotMds::with_pivots for Graph inputs",
+                    ));
+                }
                 let n = graph.num_nodes();
                 let owned_pivots;
                 let mut precomputed_distances_kn: Option<CompactPivotDistances> = None;
@@ -314,6 +368,8 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                     zero_euclidean_layout(layout);
                     PivotMdsReport::trivial()
                 } else if let Some(distances_kn) = precomputed_distances_kn {
+                    let pivot_rows_vec: Option<Vec<usize>> =
+                        needs_b_pp.then(|| pivots.iter().map(|&p| p as usize).collect());
                     let mut storage = layout.as_euclidean_storage_mut();
                     match distances_kn {
                         CompactPivotDistances::U8(d8) => mds_from_pivot_major_distances(
@@ -321,6 +377,9 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                             pivots.len(),
                             dims,
                             self.config.tile_nodes,
+                            pivot_rows_vec.as_deref(),
+                            self.config.spectral_policy,
+                            self.config.evr2_policy,
                             &d8,
                             |d| U8_TO_F64[d as usize],
                             |i, vals| set_storage_row(&mut storage, i, vals),
@@ -330,6 +389,9 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                             pivots.len(),
                             dims,
                             self.config.tile_nodes,
+                            pivot_rows_vec.as_deref(),
+                            self.config.spectral_policy,
+                            self.config.evr2_policy,
                             &d32,
                             |d| {
                                 if d == u32::MAX {
@@ -347,7 +409,7 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                         }
                     }
                 } else {
-                    self.compute_graph_with_pivots(graph, pivots, layout, dims)?
+                    self.compute_graph_with_pivots(graph, pivots, layout, dims, needs_b_pp)?
                 }
             }
         };
@@ -369,12 +431,15 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
         pivots: &[u32],
         layout: &mut L,
         dims: usize,
+        needs_b_pp: bool,
     ) -> CoreResult<PivotMdsReport> {
         let n = graph.num_nodes();
         let k = pivots.len();
         let total = n
             .checked_mul(k)
             .ok_or_else(|| CoreError::invalid_input("pivot_mds distance matrix size overflow"))?;
+        let pivot_rows_vec: Option<Vec<usize>> =
+            needs_b_pp.then(|| pivots.iter().map(|&p| p as usize).collect());
 
         if graph.is_weighted() {
             let mut distances_kn = vec![f64::INFINITY; total];
@@ -388,6 +453,9 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 k,
                 dims,
                 self.config.tile_nodes,
+                pivot_rows_vec.as_deref(),
+                self.config.spectral_policy,
+                self.config.evr2_policy,
                 &distances_kn,
                 |d| d,
                 |i, vals| set_storage_row(&mut storage, i, vals),
@@ -412,6 +480,9 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 k,
                 dims,
                 self.config.tile_nodes,
+                pivot_rows_vec.as_deref(),
+                self.config.spectral_policy,
+                self.config.evr2_policy,
                 &distances_kn,
                 |d| {
                     if d == u16::MAX {
@@ -433,6 +504,9 @@ impl<L: EuclideanLayout, W: EdgeWeight> PivotMds<'_, L, W> {
                 k,
                 dims,
                 self.config.tile_nodes,
+                pivot_rows_vec.as_deref(),
+                self.config.spectral_policy,
+                self.config.evr2_policy,
                 &distances_kn,
                 |d| {
                     if d == u32::MAX {

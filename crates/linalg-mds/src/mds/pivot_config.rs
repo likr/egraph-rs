@@ -1,5 +1,90 @@
 use egraph_core::{CoreError, CoreResult};
 
+/// Spectral projection policy for [`PivotMds`](super::PivotMds).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum PivotMdsSpectralPolicy {
+    /// Legacy Brandes-Pich projection: $(n / h)^{1/4} C V \mathrm{diag}(\lambda^{-1/4})$.
+    #[default]
+    LegacyBrandesPich,
+    /// Brandes-Pich weights restricted to non-ghost modes satisfying
+    /// $q_k = v_k^T B_{PP} v_k > 0$.
+    GhostFreeBrandesPich,
+    /// Classical de Silva-Tenenbaum Landmark MDS ($W = U_+ \mathrm{diag}(\mu_+^{-1/2})$)
+    /// applied to the double-centered matrix $X = C W$.
+    LandmarkMds,
+    /// Schur-complement positive-definite Euclidean whitening (`Schur-EU_D`).
+    ///
+    /// Greedily selects eigenvectors $V_r$ of $C^T C$ whose Schur complement on $B_{PP}$
+    /// exceeds `eps_rel * (v_k^T |B_{PP}| v_k)`, forms $A_r = V_r^T |B_{PP}| V_r$,
+    /// $S_r = V_r^T B_{PP} V_r$, and dimensionless purity $P_r = A_r^{-1/2} S_r A_r^{-1/2}$,
+    /// and projects with $W = V_r A_r^{-1/2} P_r^{+1/2}$.
+    SchurEuclideanWhitened {
+        /// Relative Schur-complement threshold (`0.0 < eps_rel < 1.0`, recommended `1e-6`).
+        eps_rel: f64,
+    },
+}
+
+impl PivotMdsSpectralPolicy {
+    /// Recommended default relative Schur threshold (`1e-6`) for [`Self::SchurEuclideanWhitened`].
+    pub const DEFAULT_SCHUR_EPS_REL: f64 = 1e-6;
+
+    /// Returns [`Self::SchurEuclideanWhitened`] with [`Self::DEFAULT_SCHUR_EPS_REL`].
+    #[inline]
+    pub const fn schur_euclidean_whitened() -> Self {
+        Self::SchurEuclideanWhitened {
+            eps_rel: Self::DEFAULT_SCHUR_EPS_REL,
+        }
+    }
+
+    /// Returns `true` if this policy requires the $h \times h$ pivot-pivot Gram matrix $B_{PP}$.
+    #[inline]
+    pub const fn requires_b_pp(&self) -> bool {
+        !matches!(self, Self::LegacyBrandesPich)
+    }
+
+    /// Validates policy parameters, failing fast on non-finite or out-of-range values.
+    pub fn validate(&self) -> CoreResult<()> {
+        if let Self::SchurEuclideanWhitened { eps_rel } = *self {
+            if !eps_rel.is_finite() {
+                return Err(CoreError::non_finite(
+                    "PivotMdsSpectralPolicy::SchurEuclideanWhitened::eps_rel",
+                ));
+            }
+            if !(eps_rel > 0.0 && eps_rel < 1.0) {
+                return Err(CoreError::invalid_input(
+                    "PivotMdsSpectralPolicy::SchurEuclideanWhitened::eps_rel must satisfy 0.0 < eps_rel < 1.0",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Formula policy for the 2D explained variance ratio (`evr2`) reported in
+/// [`PivotMdsReport`](super::PivotMdsReport).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Evr2FormulaPolicy {
+    /// Legacy squared-eigenvalue ratio matching `PivotMdsReport::embeddability_2d`:
+    /// $(\max(\lambda_1, 0) + \max(\lambda_2, 0)) / \sum_j \max(\lambda_j, 0)$.
+    #[default]
+    LegacySquared,
+    /// Ghost-free square-root ratio over active modes with $q_k = v_k^T B_{PP} v_k > 0$:
+    /// $(\sqrt{\lambda_{k_1}} + \sqrt{\lambda_{k_2}}) / \sum_{q_k > 0} \sqrt{\lambda_k}$.
+    GhostFreeSqrt,
+}
+
+impl Evr2FormulaPolicy {
+    /// Returns `true` if this policy requires the $h \times h$ pivot-pivot Gram matrix $B_{PP}$.
+    #[inline]
+    pub const fn requires_b_pp(&self) -> bool {
+        matches!(self, Self::GhostFreeSqrt)
+    }
+}
+
 /// Configuration for [`PivotMds`](super::PivotMds).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -16,6 +101,10 @@ pub struct PivotMdsConfig {
     pub target_std: Option<f64>,
     /// Vertex tile size used for L1-tiled streaming of pivot-major distance matrices (`>= 1`, default `256`).
     pub tile_nodes: usize,
+    /// Spectral projection policy (`default: PivotMdsSpectralPolicy::LegacyBrandesPich`).
+    pub spectral_policy: PivotMdsSpectralPolicy,
+    /// 2D explained variance ratio formula policy (`default: Evr2FormulaPolicy::LegacySquared`).
+    pub evr2_policy: Evr2FormulaPolicy,
 }
 
 impl Default for PivotMdsConfig {
@@ -27,6 +116,8 @@ impl Default for PivotMdsConfig {
             seed: 42,
             target_std: Some(1.0),
             tile_nodes: 256,
+            spectral_policy: PivotMdsSpectralPolicy::default(),
+            evr2_policy: Evr2FormulaPolicy::default(),
         }
     }
 }
@@ -73,6 +164,18 @@ impl PivotMdsConfig {
         self.tile_nodes
     }
 
+    /// Returns the configured [`PivotMdsSpectralPolicy`].
+    #[inline]
+    pub fn spectral_policy(&self) -> PivotMdsSpectralPolicy {
+        self.spectral_policy
+    }
+
+    /// Returns the configured [`Evr2FormulaPolicy`].
+    #[inline]
+    pub fn evr2_policy(&self) -> Evr2FormulaPolicy {
+        self.evr2_policy
+    }
+
     /// Sets the optional target dimensionality `dims`.
     pub fn with_dims(mut self, dims: Option<usize>) -> Self {
         self.dims = dims;
@@ -106,6 +209,18 @@ impl PivotMdsConfig {
     /// Sets the vertex tile size `tile_nodes` (`>= 1`).
     pub fn with_tile_nodes(mut self, tile_nodes: usize) -> Self {
         self.tile_nodes = tile_nodes;
+        self
+    }
+
+    /// Sets the [`PivotMdsSpectralPolicy`].
+    pub fn with_spectral_policy(mut self, spectral_policy: PivotMdsSpectralPolicy) -> Self {
+        self.spectral_policy = spectral_policy;
+        self
+    }
+
+    /// Sets the [`Evr2FormulaPolicy`].
+    pub fn with_evr2_policy(mut self, evr2_policy: Evr2FormulaPolicy) -> Self {
+        self.evr2_policy = evr2_policy;
         self
     }
 
@@ -175,6 +290,31 @@ impl PivotMdsConfig {
         Ok(self)
     }
 
+    /// Validates and sets `spectral_policy`, rolling back on error.
+    pub fn set_spectral_policy(
+        &mut self,
+        spectral_policy: PivotMdsSpectralPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.spectral_policy;
+        self.spectral_policy = spectral_policy;
+        if let Err(err) = self.validate() {
+            self.spectral_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `evr2_policy`, rolling back on error.
+    pub fn set_evr2_policy(&mut self, evr2_policy: Evr2FormulaPolicy) -> CoreResult<&mut Self> {
+        let prev = self.evr2_policy;
+        self.evr2_policy = evr2_policy;
+        if let Err(err) = self.validate() {
+            self.evr2_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates all PivotMDS configuration parameters.
     pub fn validate(&self) -> CoreResult<()> {
         if let Some(d) = self.dims
@@ -198,6 +338,7 @@ impl PivotMdsConfig {
         if self.tile_nodes == 0 {
             return Err(CoreError::invalid_input("tile_nodes must be >= 1"));
         }
+        self.spectral_policy.validate()?;
         Ok(())
     }
 }

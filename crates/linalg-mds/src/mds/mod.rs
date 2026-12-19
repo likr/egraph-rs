@@ -13,6 +13,7 @@ mod pivot_config;
 mod pivot_exec;
 mod pivot_kernel;
 mod pivot_kernel_major;
+mod pivot_spectral;
 mod pluggable_norm;
 mod rd_mds;
 mod spectral;
@@ -26,7 +27,7 @@ pub use normalize_per_axis::{
     per_axis_robust_normalize_euclidean_layout, per_axis_robust_normalize_layout_2d,
 };
 pub use normalize_robust::{robust_normalize_euclidean_layout, robust_normalize_layout_2d};
-pub use pivot::{PivotMds, PivotMdsConfig};
+pub use pivot::{Evr2FormulaPolicy, PivotMds, PivotMdsConfig, PivotMdsSpectralPolicy};
 pub use pivot_kernel::PivotMdsReport;
 pub use pluggable_norm::{LayoutNormalization, LayoutNormalizer, reweight_edges_degree_penalty};
 pub use rd_mds::{RdMds, RdMdsConfig};
@@ -51,3 +52,7 @@ mod tests_per_axis_normalize;
 mod tests_pivot_config;
 #[cfg(test)]
 mod tests_pivot_embeddability;
+#[cfg(test)]
+mod tests_pivot_spectral;
+#[cfg(test)]
+mod tests_pivot_spectral_euclidean;

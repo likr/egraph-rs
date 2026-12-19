@@ -1,5 +1,7 @@
 use egraph_core::{CoreError, CoreResult};
-use egraph_linalg::symmetric_eigen_tridiagonal_qr;
+
+use super::pivot_config::{Evr2FormulaPolicy, PivotMdsSpectralPolicy};
+use super::pivot_spectral::{SpectralProjection, build_spectral_projection, finite_sq_or_fallback};
 
 /// Spectral summary produced alongside a [`PivotMds`](super::PivotMds) projection.
 ///
@@ -16,6 +18,22 @@ pub struct PivotMdsReport {
     /// 2D spectral metric embeddability ratio
     /// $\rho_{2\mathrm{D}} = (\max(\lambda_1, 0) + \max(\lambda_2, 0)) / \sum_j \max(\lambda_j, 0) \in [0, 1]$.
     pub embeddability_2d: f64,
+    /// 2D explained variance ratio computed according to [`Evr2FormulaPolicy`].
+    ///
+    /// Equals [`Self::embeddability_2d`] under [`Evr2FormulaPolicy::LegacySquared`], and
+    /// $(\sqrt{\lambda_{k_1}} + \sqrt{\lambda_{k_2}}) / \sum_{q_k > 0} \sqrt{\lambda_k}$
+    /// over ghost-free positive modes ($q_k = v_k^T B_{PP} v_k > 0$) under
+    /// [`Evr2FormulaPolicy::GhostFreeSqrt`].
+    pub evr2: f64,
+    /// Number of non-degenerate spectral dimensions actually projected (`<= dims`).
+    ///
+    /// When `selected_rank < dims` (for example when $n_+(B_{PP}) < \text{dims}$), trailing
+    /// output coordinate columns `selected_rank..dims` remain `0.0` without silent patching.
+    pub selected_rank: usize,
+    /// Number of active ghost modes ($q_k = v_k^T B_{PP} v_k \le 0$ with $\lambda_k > 0$)
+    /// detected when $B_{PP}$ spectral analysis is active (`0` under default
+    /// `LegacyBrandesPich` + `LegacySquared`).
+    pub ghost_mode_count: usize,
 }
 
 impl PivotMdsReport {
@@ -24,10 +42,13 @@ impl PivotMdsReport {
         Self {
             eigenvalues: Vec::new(),
             embeddability_2d: 1.0,
+            evr2: 1.0,
+            selected_rank: 0,
+            ghost_mode_count: 0,
         }
     }
 
-    pub(super) fn from_ascending_eigenvalues(evals_asc: &[f64]) -> Self {
+    pub(super) fn from_ascending_eigenvalues(evals_asc: &[f64], selected_rank: usize) -> Self {
         let mut eigenvalues: Vec<f64> = evals_asc.iter().rev().copied().collect();
         let pos_sum: f64 = eigenvalues.iter().map(|&v| v.max(0.0)).sum();
         let top2: f64 = eigenvalues.iter().take(2).map(|&v| v.max(0.0)).sum();
@@ -46,6 +67,9 @@ impl PivotMdsReport {
         Self {
             eigenvalues,
             embeddability_2d,
+            evr2: embeddability_2d,
+            selected_rank,
+            ghost_mode_count: 0,
         }
     }
 
@@ -70,12 +94,16 @@ impl PivotMdsReport {
 }
 
 /// Streams a `(num_nodes, num_reps)` row-major distance table in 3 passes with zero `(N, k)`
-/// temporary `f64` buffers, computing $(n / k)^{1/4} C V \mathrm{diag}(e^{-1/4})$ and returning
-/// [`PivotMdsReport`] with descending eigenvalues and $\rho_{2\mathrm{D}}$.
+/// temporary `f64` buffers, computing $X = C W$ under the selected [`PivotMdsSpectralPolicy`]
+/// and returning [`PivotMdsReport`].
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mds_from_row_major_distances<F, W>(
     num_nodes: usize,
     num_reps: usize,
     dims: usize,
+    pivot_rows: Option<&[usize]>,
+    spectral_policy: PivotMdsSpectralPolicy,
+    evr2_policy: Evr2FormulaPolicy,
     fill_row: F,
     mut write_row: W,
 ) -> CoreResult<PivotMdsReport>
@@ -184,24 +212,35 @@ where
         }
     }
 
-    let (evals, evecs) = symmetric_eigen_tridiagonal_qr(&ct_c, num_reps)?;
-    let report = PivotMdsReport::from_ascending_eigenvalues(&evals);
-    let used_dims = dims.min(num_reps);
-    let scale = ((num_nodes as f64) / (num_reps as f64)).powf(0.25);
-
-    let mut proj = vec![0.0_f64; num_reps * used_dims];
-    for m in 0..used_dims {
-        let eig_idx = num_reps - 1 - m;
-        let eig_val = evals[eig_idx];
-        let weight = if eig_val > 1e-10 {
-            scale / eig_val.sqrt().sqrt()
-        } else {
-            0.0
-        };
-        for j in 0..num_reps {
-            proj[j * used_dims + m] = weight * evecs[j * num_reps + eig_idx];
+    let needs_b_pp = spectral_policy.requires_b_pp() || evr2_policy.requires_b_pp();
+    let d_pp_sq = if needs_b_pp {
+        let p_rows = pivot_rows.ok_or_else(|| {
+            CoreError::invalid_input(
+                "PivotMds spectral/evr2 policy requires pivot row indices (pass PivotMds::with_pivot_rows)",
+            )
+        })?;
+        let mut block = vec![0.0_f64; num_reps * num_reps];
+        for (a, &row_idx) in p_rows.iter().enumerate() {
+            fill_row(row_idx, &mut row_buf);
+            for (b, &d) in row_buf.iter().enumerate() {
+                block[a * num_reps + b] = finite_sq_or_fallback(d, fallback_sq);
+            }
         }
-    }
+        Some(block)
+    } else {
+        None
+    };
+
+    let used_dims = dims.min(num_reps);
+    let SpectralProjection { proj, report } = build_spectral_projection(
+        num_nodes,
+        num_reps,
+        used_dims,
+        &ct_c,
+        d_pp_sq.as_deref(),
+        spectral_policy,
+        evr2_policy,
+    )?;
 
     let mut out_acc = vec![0.0_f64; used_dims];
     for (i, &rm) in row_means.iter().enumerate() {
