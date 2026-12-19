@@ -31,6 +31,7 @@ For background on the v6 architecture, see [the API freeze specification](V6_API
 3. **Capped 2-Hop Random Walk Fast Paths (`capped_2hop_rw`)**: Adds an $O(1)$ pigeonhole lower-bound skip (`max_deg_w.saturating_sub(deg_u) > max_2hop_per_node`), eliminates `pos_in_row` / `row_weights` / `row_hits` allocations on unweighted builds and `exact_buf` when `max_2hop_per_node == 0`, and cuts `WEIGHTED` exact-first probe overhead while keeping `|H_2(u)| <= max_2hop_per_node` outputs identical.
 4. **4-Batch `VTile` CSR Permutation**: Large-graph attraction tile building (`> 1M` edges and `> 4` tiles) builds `VTile`s in 4 batches (`build_vtiles_batched`), reducing peak `wasm32` linear memory on `Large-8` (`web-Stanford` peak `664.5 MiB <= 690 MiB`).
 5. **WASM `Uint8Array` & `<= 16`-Pivot Verification**: `UnifiedMetricAnchor.fromHopPivots` is verified under ESM smoke tests with `Uint8Array` (`0xff` unreachable markers), `numAnchorPivots <= 16`, and shared `Arc` multi-solver reuse.
+6. **Strict Coprime `deterministic_stride` (`0c007902`)**: `scored_12hop_builder.rs` now enforces `gcd(step, len) == 1`, eliminating periodic duplicates (`33.38% -> 0.00%`) on hub graphs with zero breaking API changes.
 
 ---
 
@@ -662,6 +663,7 @@ The following validated capabilities are intentionally deferred to `v6.1.0+` as 
 - **`TwinClusterScopePolicy` Calibration**: Expose `SameDegreeAndBucket { max_cluster_size }` multi-layer safety guards on `TwinDeclutterer` across Rust, Python, and WASM.
 - **Conformal Metric Embedding (CME) & `SurfaceLayout`**: Upstream single-threaded CME core solvers (`CmeField2d`, `ConformalFieldSolver`, `RmsDomainFrame`, $C^3$ conformal lens, cartogram unfolding, Eikonal `Conformal SNS`) and `egraph-surface` (`SurfaceLayout`), keeping parallel/GPU backends in opt-in downstream crates.
 - **`CME-DR` (`vector_dr.rs`) & Browser LOD (`tools/cme_lab.html`)**: High-dimensional point-cloud dimensionality reduction (`RandomFourierStudentT` + Signed CME) and WASM + WebGPU Semantic LOD integration.
+- **2026-12-19 Promotion Candidates**: `TwoHopScoringMode::PowerDegreePenalty { alpha, seamless_ht }`, `IbUmap` anti-collapse presets (`b > 1`) + saddle-node diagnostics, `ConformalPreconditionerPolicy::PQNormalized`, `bridge_reattach`, `StressMajorizationConfig::min_norm` twin-jitter escape, PivotMDS `Schur-EU_D` + `EVR2` fix, and `sns_bounds`/`np_bounds`/`stress_duality` diagnostics.
 
 ---
 

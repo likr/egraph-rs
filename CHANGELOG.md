@@ -5,6 +5,16 @@ All notable changes to `egraph-rs` (`egraph` on PyPI and npm) will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Strict Coprime `deterministic_stride` (`egraph-neighborhood`, `0c007902`)**: Enforced `gcd(step, len) == 1` in `scored_12hop_builder.rs`, eliminating periodic duplicate collisions on hub graphs (`33.38% -> 0.00%` duplicates across 18 hub graphs).
+
+### Changed
+
+- **Non-Breaking Memory & Speed Optimizations (`78d3d7dd..8cfb5f93`)**: Two-pass `UnifiedMetricAnchor` normalization (`~167 MiB` saved on 64-pivot `web-NotreDame`), immutable `Arc<UnifiedMetricAnchor>` sharing across Rust/Python/WASM conformal solvers, `capped_2hop_rw` pigeonhole fast paths, and 4-batch `VTile` CSR permutation (`web-Stanford` WASM peak `664.5 MiB <= 690 MiB`).
+
 ## [6.0.0-rc.5] - 2026-12-14
 
 ### Added

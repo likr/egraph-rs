@@ -29,13 +29,11 @@ This reference document outlines the technical environment, folder architecture,
    - Fallible boundary validation (`Result` / `PyValueError` / `JsError` — never panicking or poisoning WASM instances).
    - System dependency guard: `RUST_FONTCONFIG_DLOPEN=1` required when building/testing crates that transitively reference `fontconfig`.
 
-## Open Engineering Backlog (as of `b644d9a4`)
+## Open Engineering Backlog (as of `0c007902`)
 
-1. **Symmetric Cross-Architecture SIMD Parity (`x86_64` AVX2+FMA & `wasm32` `simd128`)**:
-   - Hand-written SIMD kernels for cache-tiled attraction, 2D coordinate update, and R2C/Smooth FFT binning currently exist only for `aarch64` NEON (`x86_64` and `wasm32` SIMD paths are 0). Mirroring these kernels across `x86_64` AVX2+FMA and `wasm32` `simd128` offers ~2x speedup headroom on `x86_64` hosts (`ostrich`) and browser/Node.js WASM (`web-Stanford`).
-2. **CPU 1T Evaluation of `CsrGraph::permute_nodes` (Morton Z-Order)**:
-   - While pre-layout Morton reindexing degraded GPU CUDA SELL-32 runtime by `-17%`, its cache-locality impact on strictly single-threaded CPU solvers remains unmeasured and requires isolated paired benchmarks before adoption.
-3. **Core Bridge Bottlenecks (from `#9285` §5 Audit)**:
-   - Optimize `OrtmannSparseProblem::from_pivots` with L1 tiling and `u64` bitmasking (currently `18–21x` slower 1T vs. external extensions), finalize `apply_block` eigensolver interfaces, and expose `PivotMds` 2D scaling factor $\rho_{2\mathrm{D}}$ cleanly for downstream parallel adapters.
-4. **Pre-GA API Polish & Downstream CME Upstreaming**:
-   - Sync `docs/V6_API_FREEZE_SPEC.md`, `docs/MIGRATION_V6.md`, and the IEEE PacificVis 2027 VisNotes manuscript (`RN-tsNET`) with the `b644d9a4` pluggable preset/policy removals and additions before locking `v6.0.0` GA; defer `egraph-next-core` CME integration (`CmeField2d`, Cartogram Unfolding, opt-in backend crates) to `v6.1+` / `v7`.
+1. **Portable Pure-Rust Core Invariant (`std::arch = 0`)**:
+   - All SIMD, multithreading, and GPU acceleration remain strictly outside `egraph-rs` (in `egraph-next`) behind open core extension traits (`Fft2dEngine`, `R2cFft2dEngine`, `FitFieldEvaluator`, `ScreenedPoissonEvaluator`, `*Repulsion`, `*StepKernels`, `SpatialIntruderBackend`).
+2. **Pre-`v6.0.0-rc.6` Readiness (`78d3d7dd..0c007902`)**:
+   - Memory/speed optimizations (`8cfb5f93`) and strict coprime `deterministic_stride` (`0c007902`, `33.38% -> 0.00%` hub-graph duplicate elimination) are landed on `master`; the 11-file version bump and PyPI/npm/crates.io release remain gated on explicit user approval.
+3. **`v6.1.0` Non-Breaking Promotion Candidates (from `egraph-next` / 2026-12-19 Studies)**:
+   - `TwoHopScoringMode::PowerDegreePenalty { alpha, seamless_ht }`, `IbUmap` anti-collapse presets (`b > 1`) + saddle-node diagnostics, `ConformalPreconditionerPolicy::PQNormalized`, `TwinClusterScopePolicy` + Hessian-guided decluttering (after equal-squared-displacement normalization), `bridge_reattach`, `StressMajorizationConfig::min_norm` twin-jitter escape, PivotMDS `Schur-EU_D` + `EVR2` fix, theoretical bound diagnostics (`sns_bounds`/`np_bounds`/`stress_duality`), and opt-in CME core integration.

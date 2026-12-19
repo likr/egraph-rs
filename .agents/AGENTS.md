@@ -19,6 +19,7 @@
    - Enforced statically via [`clippy.toml`](../clippy.toml) and [`scripts/check_invariants.sh`](../scripts/check_invariants.sh).
 2. **Deterministic Explicit RNG**:
    - Never call `rand::thread_rng()` or `StdRng::from_entropy()` in core libraries; accept explicit `u64` seeds only and encapsulate PRNG internals strictly behind `DeterministicRng` (never expose `rand_core::RngCore` or `rand_chacha::ChaCha8Rng` in public signatures).
+   - Every deterministic subsampling stride (`deterministic_stride`, e.g., `scored_12hop_builder.rs`, `0c007902`) over length `len` MUST satisfy `gcd(step, len) == 1` to avoid periodic collision (`33.38% -> 0.00%` hub-graph duplicates).
 3. **Flat Zero-Copy CSR / SoA, Hookless `<L, R, K>` Dispatch & Cooperative Stepping**:
    - Prefer `u32`-indexed `Graph` and contiguous SoA `Layout2d` buffers over `petgraph` + `HashMap` inside inner loops, passing native 2D SoA / interleaved force views via `ForceBufferRef` and `ForceBufferMut`.
    - Unify all 7 iterative field and force solvers (`TsNetSolver`, `IbUmapSolver`, `TFdpSolver`, `ForceAtlas2Solver`, `FruchtermanReingoldSolver`, `YifanHuSolver`, `LinLogSolver`) on orthogonal hookless `<L, R, K>` static dispatch (`*Repulsion` + `*StepKernels`, with zero `Option<CoreResult<()>>` hook callbacks).
@@ -83,7 +84,7 @@ Derive every API, trait, crate-layout, and binding decision from these five mini
 ## 5. Skills Index
 
 - [egraph-rs-architecture-principles](skills/egraph-rs-architecture-principles/SKILL.md): Minimal design axioms, trade-off decision matrix, SemVer hardening, zero-fallback discipline, crate DAG partitioning, and cross-target binding principles for `egraph-rs`.
-- [egraph-rs-parallel-dev](skills/egraph-rs-parallel-dev/SKILL.md): Multi-agent + git worktree parallel execution playbook, 12-core/24-GiB resource budgeting, and Rust-core-first two-stage disjoint crate/binding ownership rules.
+- [egraph-rs-parallel-dev](skills/egraph-rs-parallel-dev/SKILL.md): Multi-agent + git worktree parallel execution playbook, 12-core/96-GiB WSL2 (128 GiB physical) resource budgeting, and Rust-core-first two-stage disjoint crate/binding ownership rules.
 - [egraph-rs-verification](skills/egraph-rs-verification/SKILL.md): Tiered Rust, Python, WASM, invariant, and parity verification commands.
 - [egraph-rs-system-patterns](skills/egraph-rs-system-patterns/SKILL.md): Core algorithmic and architectural patterns across layouts, kernels, clustering, and bindings.
 - [egraph-rs-dev-process](skills/egraph-rs-dev-process/SKILL.md): General engineering workflow, comment standards, autonomous verified commit/push completion gate, and skill maintenance rules.

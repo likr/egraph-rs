@@ -1,6 +1,6 @@
 ---
 name: egraph-rs-parallel-dev
-description: Playbook for parallel multi-agent and git worktree development in egraph-rs, covering worktree isolation, 12-core/24-GiB resource budgets, Rust-core-first two-stage parallel waves, domain-scoped disjoint crate ownership, and author-verifier handoffs.
+description: Playbook for parallel multi-agent and git worktree development in egraph-rs, covering worktree isolation, 12-core/96-GiB WSL2 (128 GiB physical) resource budgets, Rust-core-first two-stage parallel waves, domain-scoped disjoint crate ownership, and author-verifier handoffs.
 ---
 
 # Parallel Multi-Agent & Git Worktree Development Playbook
@@ -34,7 +34,7 @@ Use this skill whenever coordinating or executing concurrent work across multipl
      ```
    - **Dirty-Root Direct Worktree Push & Cleanup**: When the main checkout must remain untouched due to pre-existing external dirty work, push verified commits directly from the clean worktree without touching root `HEAD` or running `merge --ff-only` in root: confirm `git rev-parse origin/master` is an ancestor of `wt/<slug>`, run `git push origin wt/<slug>:master` inside `.worktrees/<slug>`, verify `git ls-remote origin refs/heads/master`, and immediately clean `.worktrees/<slug>` (`./scripts/worktree.sh clean <slug> --delete-branch --force` once confirmed clean and pushed; note that the local root branch ref remains behind until the external worktree clears).
 
-## 2. Host Resource & Build Cache Discipline (12 Cores / 24 GiB RAM)
+## 2. Host Resource & Build Cache Discipline (12 Cores / 96 GiB WSL2 RAM, 128 GiB Physical)
 
 - **Shared `sccache`**: `scripts/verify.sh` automatically sets `RUSTC_WRAPPER=sccache` when installed. Never override `RUSTC_WRAPPER` to empty during parallel runs; `sccache` shares compiled crate artifacts across all worktrees while each worktree keeps its own `target/` lock-free.
 - **Worktree-Local `.venv`**: Every worktree uses `$REPO_ROOT/.venv` (created via `scripts/setup_venv.sh` using `uv` hardlinks). **NEVER** install development wheels into `~/graph-drawing-experiments/.venv` while working inside parallel `egraph-rs` worktrees; only install into `graph-drawing-experiments/.venv` from the integrated checkout when running paired benchmark switches.
@@ -46,7 +46,7 @@ Use this skill whenever coordinating or executing concurrent work across multipl
 | `1` (default) | `8` | `8` | Single agent / final `--all` verification |
 | `2` | `5` | `10` | Two concurrent crate/binding authors |
 | `3` | `4` | `12` | Three concurrent crate authors (standard multi-crate parallel fan-out) |
-| `4+` | `2` | `8–10` | Four authors (stay well below 24 GiB RAM during LTO/PyO3 builds) |
+| `4+` | `2` | `8–10` | Four authors (stay well below 96 GiB WSL2 RAM during LTO/PyO3 builds) |
 
 - **Single-Thread Runtime Enforcement**: `verify.sh` exports `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `RAYON_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, and `RUST_FONTCONFIG_DLOPEN=1`.
 - **Disk-Space Hygiene (`ENOSPC` Guard)**: Multi-worktree `--release` and WASM builds can consume 20–40+ GiB per active tree. Check `df -h .` (`>= 25 GiB` free recommended) before creating new parallel worktrees, clean merged `.worktrees/<slug>` immediately via `scripts/worktree.sh clean`, and never duplicate full workspace `target/` trees into temporary `CARGO_TARGET_DIR` paths during audits.
