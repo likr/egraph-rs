@@ -24,12 +24,31 @@ fn hash32(mut x: u32) -> u32 {
 }
 
 #[inline]
+fn gcd_usize(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+#[inline]
 fn deterministic_stride(seed: u64, node_a: u32, node_b: u32, len: usize) -> (usize, usize) {
+    if len <= 1 {
+        return (0, 1);
+    }
     let mixed = node_a.wrapping_add(seed as u32) ^ hash32(node_b.wrapping_add((seed >> 32) as u32));
     let h = hash32(mixed);
     let start = (h as usize) % len;
-    let step =
-        ((hash32(h.wrapping_add(node_a).wrapping_add(0x9e37_79b9)) as usize) % len.max(1)).max(1);
+    let mut step =
+        ((hash32(h.wrapping_add(node_a).wrapping_add(0x9e37_79b9)) as usize) % (len - 1)) + 1;
+    while gcd_usize(step, len) != 1 {
+        step += 1;
+        if step >= len {
+            step = 1;
+        }
+    }
     (start, step)
 }
 
@@ -417,4 +436,39 @@ pub fn build_row_normalized_12hop_probabilities<W>(
     }
 
     symmetrize_directed_rows_to_probs(n, &directed_rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deterministic_stride_is_strictly_coprime_with_zero_duplicates() {
+        assert_eq!(deterministic_stride(42, 0, 0, 0), (0, 1));
+        assert_eq!(deterministic_stride(42, 7, 3, 1), (0, 1));
+        for len in 2..=512usize {
+            for &(seed, a, b) in &[(42u64, 0u32, 1u32), (12345, 17, 299), (99991, 300, 64)] {
+                let (start, step) = deterministic_stride(seed, a, b, len);
+                assert!(start < len, "start {start} out of bounds for len={len}");
+                assert!(
+                    step >= 1 && step < len,
+                    "step {step} out of bounds for len={len}"
+                );
+                assert_eq!(
+                    gcd_usize(step, len),
+                    1,
+                    "step {step} not coprime to len={len}"
+                );
+                let mut seen = vec![false; len];
+                for k in 0..len {
+                    let idx = (start + k * step) % len;
+                    assert!(
+                        !seen[idx],
+                        "duplicate index {idx} at len={len}, step={step}"
+                    );
+                    seen[idx] = true;
+                }
+            }
+        }
+    }
 }
