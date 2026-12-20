@@ -190,8 +190,19 @@ pub(super) fn compute_cluster_targets_with_graph<W>(
     }
 
     let inv_m = 1.0 / (m as f64);
-    match policy {
-        ClusterPlacementPolicy::VogelVertexOrder => unreachable!(),
+    let effective_policy = match policy {
+        ClusterPlacementPolicy::HybridRingVogelExternalAngle { ring_max_size } => {
+            if m <= ring_max_size {
+                ClusterPlacementPolicy::RingExternalAngleSorted
+            } else {
+                ClusterPlacementPolicy::VogelExternalAngleSorted
+            }
+        }
+        other => other,
+    };
+    match effective_policy {
+        ClusterPlacementPolicy::VogelVertexOrder
+        | ClusterPlacementPolicy::HybridRingVogelExternalAngle { .. } => unreachable!(),
         ClusterPlacementPolicy::VogelExternalAngleSorted => {
             if !has_distinct {
                 scratch.order.clear();

@@ -30,7 +30,24 @@ pub enum ClearanceMarginPolicy {
         /// Safety margin strictly in `(0.0, 0.5)` (typical value `1e-3`).
         safety_eps: f64,
     },
+    /// Asymmetric full-cluster $k$-NN-preserving polytope solved via monotone coordinate ascent
+    /// (`kappa_A * rho_A + beta_B * rho_B <= (1 - safety_eps) * d_AB` for all multi-node pairs).
+    /// Seeded from the heterogeneous symmetric safe floor so `kNN_intrusion == 0` is guaranteed
+    /// without silently overriding radii with `r_need`; conflicts are reported via
+    /// [`super::TwinDeclutterer::last_min_pair_conflict_count`].
+    AsymmetricPolytope {
+        /// Safety margin strictly in `(0.0, 0.5)` (typical value `1e-3`).
+        safety_eps: f64,
+        /// When `true`, uses exact rotation-invariant `(beta, kappa)` constants for the active
+        /// [`ClusterPlacementPolicy`] (`Ring`, finite `Vogel`, or hybrid); when `false`, uses
+        /// general unit-disk constants `(beta = 1.0, kappa = 3.0)`.
+        geometry_tight: bool,
+    },
 }
+
+/// Default cluster-size threshold at or below which
+/// [`ClusterPlacementPolicy::HybridRingVogelExternalAngle`] selects the uniform ring layout.
+pub const DEFAULT_HYBRID_RING_MAX_SIZE: usize = 13;
 
 /// Explicit member placement and angular ordering policy within each twin cluster.
 #[non_exhaustive]
@@ -52,6 +69,13 @@ pub enum ClusterPlacementPolicy {
     /// `rho` iff `2 * rho * sin(min_gap / 2) >= min_pair_rel * diag`, failing fast with
     /// `CoreError::NumericalBreakdown` otherwise (requires `apply_with_graph`).
     RingDirectExternalAngle,
+    /// Uses [`Self::RingExternalAngleSorted`] for clusters with `|A| <= ring_max_size` and
+    /// [`Self::VogelExternalAngleSorted`] for larger clusters (recommended
+    /// `ring_max_size = DEFAULT_HYBRID_RING_MAX_SIZE = 13`; requires `apply_with_graph`).
+    HybridRingVogelExternalAngle {
+        /// Maximum cluster size (`>= 2`) placed on the uniform ring before switching to Vogel.
+        ring_max_size: usize,
+    },
 }
 
 /// Hyperparameters for [`super::TwinDeclutterer`] and [`super::declutter_twins_2d`].
@@ -338,17 +362,40 @@ impl TwinDeclutterConfig {
                 )));
             }
         }
-        if let ClearanceMarginPolicy::AdaptiveKnnPreserving { safety_eps } = self.margin_policy {
-            if !safety_eps.is_finite() {
-                return Err(CoreError::non_finite(
-                    "ClearanceMarginPolicy::AdaptiveKnnPreserving::safety_eps",
-                ));
+        match self.margin_policy {
+            ClearanceMarginPolicy::UniformFraction => {}
+            ClearanceMarginPolicy::AdaptiveKnnPreserving { safety_eps } => {
+                if !safety_eps.is_finite() {
+                    return Err(CoreError::non_finite(
+                        "ClearanceMarginPolicy::AdaptiveKnnPreserving::safety_eps",
+                    ));
+                }
+                if !(safety_eps > 0.0 && safety_eps < 0.5) {
+                    return Err(CoreError::invalid_input(format!(
+                        "ClearanceMarginPolicy::AdaptiveKnnPreserving safety_eps must be in (0.0, 0.5), got {safety_eps}"
+                    )));
+                }
             }
-            if !(safety_eps > 0.0 && safety_eps < 0.5) {
-                return Err(CoreError::invalid_input(format!(
-                    "ClearanceMarginPolicy::AdaptiveKnnPreserving safety_eps must be in (0.0, 0.5), got {safety_eps}"
-                )));
+            ClearanceMarginPolicy::AsymmetricPolytope { safety_eps, .. } => {
+                if !safety_eps.is_finite() {
+                    return Err(CoreError::non_finite(
+                        "ClearanceMarginPolicy::AsymmetricPolytope::safety_eps",
+                    ));
+                }
+                if !(safety_eps > 0.0 && safety_eps < 0.5) {
+                    return Err(CoreError::invalid_input(format!(
+                        "ClearanceMarginPolicy::AsymmetricPolytope safety_eps must be in (0.0, 0.5), got {safety_eps}"
+                    )));
+                }
             }
+        }
+        if let ClusterPlacementPolicy::HybridRingVogelExternalAngle { ring_max_size } =
+            self.placement_policy
+            && ring_max_size < 2
+        {
+            return Err(CoreError::invalid_input(format!(
+                "ClusterPlacementPolicy::HybridRingVogelExternalAngle ring_max_size must be >= 2, got {ring_max_size}"
+            )));
         }
         Ok(())
     }

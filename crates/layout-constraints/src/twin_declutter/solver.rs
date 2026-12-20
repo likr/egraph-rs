@@ -7,6 +7,7 @@ use super::adaptive::{
 };
 use super::clearance::{ClearanceIndex, build_cell_runs, dedup_sorted_points};
 use super::config::{ClearanceMarginPolicy, ClusterPlacementPolicy, TwinDeclutterConfig};
+use super::polytope::compute_asymmetric_polytope_radii;
 
 /// In-place 2D layout transform that resolves exact duplicate and near-twin node overlaps using a
 /// 3x3 spatial hash, cluster-centroid `StaticKdTree` clearance queries, and golden-angle
@@ -441,6 +442,24 @@ impl<S: Scalar> TwinDeclutterer<S> {
                     self.config.r_cap_rel,
                     self.config.min_pair_rel,
                     safety_eps,
+                )?;
+                self.last_min_pair_conflict_count = conflicts;
+                Some(radii)
+            }
+            ClearanceMarginPolicy::AsymmetricPolytope {
+                safety_eps,
+                geometry_tight,
+            } => {
+                let (radii, conflicts) = compute_asymmetric_polytope_radii(
+                    n_clusters,
+                    &offsets,
+                    &mut clearance,
+                    diag,
+                    self.config.r_cap_rel,
+                    self.config.min_pair_rel,
+                    safety_eps,
+                    geometry_tight,
+                    self.config.placement_policy,
                 )?;
                 self.last_min_pair_conflict_count = conflicts;
                 Some(radii)
