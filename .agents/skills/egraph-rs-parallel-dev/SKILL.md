@@ -103,11 +103,34 @@ Before launching parallel Python + WASM binding waves (or any paired cross-targe
    - If workspace crates or dependencies changed, refresh root `Cargo.lock` via `cargo metadata --format-version 1 >/dev/null` before opening the next wave's worktrees.
    - Run integrated `./scripts/verify.sh --all --build-wasm` before opening the next integration wave.
    - Clean merged worktrees with `./scripts/worktree.sh clean <slug> --delete-branch` (or pass `--force` only after confirming clean worktree status and verifying cherry-picked commits landed on the integration branch).
-4. **Long-running command heartbeat (Swarm Rule)**:
-   - Workers MUST post a brief `@coordinator [interim] <phase>` update on the swarm message board before starting any command expected to take `>60s` (e.g., `--rust`, `--python`, `--wasm`, `--all`, full DKE benchmark runs, or long builds) so `monitor` does not emit false `[stall]` alerts.
+4. **Long-running command heartbeat & decoupled execution (Swarm Rule)**:
+   - Workers MUST post a brief **unmentioned** `[active] <worker>: <stage> (ETA ~Xm)` status update on the swarm message board before starting any command expected to take `> 3 min` (e.g., `--rust`, `--python`, `--wasm`, `--all`, full benchmark sweeps, or long builds). **NEVER** tag `@coordinator` on interim heartbeats (`@name` is a wakeup doorbell, never a CC); an explicit ETA lets `monitor` suppress false `[stall]` alerts without waking the coordinator.
+   - **Never chain multi-minute build/benchmark commands with downstream evaluation scripts in a single `run_command`**: one-shot `NotificationTimeoutSeconds` can fire during the first stage, leaving a hang in the second stage unmonitored.
+   - Pair every background command expected to take `> 10 min` with a re-armed `schedule{DurationSeconds: 600, TimerCondition: "<task_id>"}` timer so the worker self-checks hung subtasks promptly.
+   - **Mandatory Stall-Ping Reply**: If `@<worker> [stall]` arrives while a background command is running, immediately post a 1-line unmentioned `[active] <worker>: <stage> (ETA ~Xm)` reply before parking again so `monitor` does not escalate to `@coordinator [stall]`.
 5. **Diff-Keyed Deduplication & Cold-Rebuild Prohibition**:
    - When an integration step is a pure fast-forward OR a clean rebase whose diff (`diff -u <(git diff <old_base>..<verified_sha>) <(git diff <new_base>..HEAD)`) is byte-identical to an already-verified commit, do NOT repeat `./scripts/verify.sh --all --build-wasm --docs` or full E2E runs; execute only warm incremental root smoke checks and diff equivalence checks.
    - Within a milestone or final acceptance wave, run `./scripts/verify.sh --all --build-wasm --docs --json-summary <path>` **at most once** per unique code diff. Reviewers, Challengers, and Auditors consume that `--json-summary` plus targeted delta/forensic/adversarial checks—**never** spin up an empty `CARGO_TARGET_DIR` to recompile all 28 crates in `--release` from scratch.
 6. **Adversarial Convergence Cap, Severity Triage & Scratch Timebox**:
    - **Deliverable Adversarial Convergence Cap**: Cap adversarial Challenger/Auditor remediation loops at **`<= 3` rounds** per milestone/tier, and **`<= 2` consecutive rounds** for synthetic extreme IEEE-754 precision issues. Block acceptance on panics, `NaN`/`Inf` on finite inputs, API contract failures, or practical-scale regressions; classify finite, non-panicking precision drift occurring solely at extreme synthetic scales (`|coord| > 1e100`, `< 1e-300`, or `1e50+` ratios) as **non-blocking documented follow-ups**. When a numerical edge defect recurs in Round 2, audit all sibling functions in the module in a single pass rather than fixing one helper at a time.
    - **Scratch Harness Timebox**: Apply full adversarial bypass hunting only to committed deliverables, never unboundedly to disposable scratch scripts; cap scratch harness fixes at `<= 2` iterations (advance once `>= 2` consecutive iterations leave target repository files unchanged).
+
+## 5. Swarm Context, Lifecycle & Verification Efficiency Rules
+
+1. **Phase-Scoped Worker Lifecycles & Cache Preservation**:
+   - Kill finished phase authors immediately once their commits/handoffs land rather than leaving bloated contexts idle.
+   - Never reuse a `300K–500K`-context worker across unrelated phases: kill the Gate 1–2 `verifier` after Rust integration passes and spawn a fresh `report-verifier` for post-benchmark/report Gate 3 checks (preventing `512K` compaction events and cold prompt-cache TTL misses).
+   - Spawn late-stage workers (e.g., `report-publisher`) just-in-time once `>= 80%` of upstream outputs exist.
+2. **Lean Coordinator & No Mid-Swarm `enter_plan_mode`**:
+   - Delegate upfront deep codebase reading to Phase 1 workers instead of pulling `150K+` context into the coordinator before spawning the swarm.
+   - Avoid calling `enter_plan_mode` mid-swarm: alternating `flash <-> pro` wipes 100% of the coordinator's prompt cache twice and burns extra planning tokens. Lock phase contracts cleanly before launch or let a fresh specialist summarize concise gate files.
+3. **Incremental Pipelining & Parallel Verification**:
+   - Do not stall disjoint-crate authors behind a global Gate 1 barrier: let each theorist advance into an isolated Phase 2A worktree as soon as its individual Gate 1 passes.
+   - Spawn **2 parallel verifiers** when `>= 3` theorists or authors execute concurrently.
+   - Favor `< 30s` independent counterexample and spot-check scripts over redundantly re-running multi-minute author sweeps.
+4. **File-Backed Briefs (`<= 2 KB` Board Posts), Channels & Footgun Broadcasts**:
+   - Cap board posts at `<= 2 KB`: store multi-suite specs and full audit tables in `scratch/*.md` and post only the path plus a 5-line summary (eliminating `read_board` pagination storms).
+   - Use swarm channels when `>= 6–8` workers span distinct work areas (e.g., theory vs. benchmarks vs. reporting).
+   - Broadcast non-obvious environment, API, or performance cliffs immediately via a 2-line unmentioned `[note] <footgun> -> <workaround>`.
+5. **Phase 1 -> Phase 2 Rust Micro-Probe ROI Gate**:
+   - Before committing multi-crate Rust implementations for claimed speedups, verify actual wall-clock ROI with a fast Rust micro-probe on **both** sparse web and dense FEM topologies (`troll` / `ship_003`). Drop or demote neutral or regressing candidates early.
