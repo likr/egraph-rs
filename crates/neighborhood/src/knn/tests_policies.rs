@@ -321,3 +321,236 @@ fn consecutive_repeat_miss_is_deterministic_and_triangle_invariant() {
     let pairs: BTreeSet<(u32, u32)> = a.u2().iter().copied().zip(a.v2().iter().copied()).collect();
     assert!(pairs.contains(&(0, 7)) && pairs.contains(&(0, 8)));
 }
+
+#[test]
+fn cache_line_cost_is_exact_and_overflow_underflow_safe() {
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(0, 16), 0);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(1, 16), 1);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(2, 16), 2);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(16, 16), 2);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(17, 16), 2);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(18, 16), 3);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(2, 1), 2);
+    assert_eq!(ExactFirstProbePolicy::bridge_cache_line_cost(17, 1), 17);
+    assert_eq!(
+        ExactFirstProbePolicy::bridge_cache_line_cost(usize::MAX, 1),
+        usize::MAX
+    );
+    assert_eq!(
+        ExactFirstProbePolicy::bridge_cache_line_cost(2, usize::MAX),
+        2
+    );
+    assert_eq!(
+        ExactFirstProbePolicy::bridge_cache_line_cost(usize::MAX, usize::MAX),
+        2
+    );
+}
+
+#[test]
+fn cache_line_gated_and_block_stratified_validation_and_semantics() {
+    assert!(matches!(
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 0,
+            line_words: 16
+        }
+        .validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 0
+        }
+        .validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 16
+        }
+        .validate()
+        .is_ok()
+    );
+    assert!(matches!(
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 0 }.validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
+
+    let g = build_clique_probe_counterexample(16, 8);
+    assert!(matches!(
+        extract_sparse_1hop_2hop_pairs_with_mode(
+            &g,
+            8,
+            TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 0 },
+            None,
+            42,
+        ),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        extract_sparse_1hop_2hop_pairs_with_policies(
+            &g,
+            8,
+            TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 4 },
+            None,
+            ExactFirstProbePolicy::CacheLineGated {
+                kappa_cl: 2,
+                line_words: 16
+            },
+            TwoHopEarlyStopPolicy::ConsecutiveRepeatMiss {
+                epsilon: 0.1,
+                delta: 0.05
+            },
+            42,
+        ),
+        Err(CoreError::InvalidInput(_))
+    ));
+
+    // Seed invariance: BlockStratifiedScan never reads the PRNG.
+    let p1 = extract_sparse_1hop_2hop_pairs_with_policies(
+        &g,
+        8,
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 4 },
+        None,
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 16,
+        },
+        TwoHopEarlyStopPolicy::None,
+        1,
+    )
+    .unwrap();
+    let p2 = extract_sparse_1hop_2hop_pairs_with_policies(
+        &g,
+        8,
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 4 },
+        None,
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 16,
+        },
+        TwoHopEarlyStopPolicy::None,
+        999_999,
+    )
+    .unwrap();
+    assert_eq!(p1, p2);
+    let s1: BTreeSet<(u32, u32)> = p1
+        .u1()
+        .iter()
+        .copied()
+        .zip(p1.v1().iter().copied())
+        .collect();
+    let s2: BTreeSet<(u32, u32)> = p1
+        .u2()
+        .iter()
+        .copied()
+        .zip(p1.v2().iter().copied())
+        .collect();
+    assert!(s1.is_disjoint(&s2));
+
+    // CacheLineGated keeps a dense 17-degree bridge exact (cost = 2 CL <= 2 * 8) while
+    // PotentialGated{kappa: 1} truncates it (pot + |U| > 1 * 8).
+    let mut dense_edges = Vec::new();
+    for w in 1..=8u32 {
+        dense_edges.push((0, w));
+        dense_edges.push((w, 9));
+        dense_edges.push((w, 10));
+    }
+    for i in 1..=8u32 {
+        for j in (i + 1)..=8u32 {
+            dense_edges.push((i, j));
+        }
+    }
+    let g_dense = Graph::<()>::from_unweighted_edges(11, &dense_edges, false, false).unwrap();
+    let (_, trunc_pot) = extract_sparse_1hop_2hop_pairs_random_walk_with_policies(
+        &g_dense,
+        8,
+        None,
+        ExactFirstProbePolicy::PotentialGated { kappa: 1 },
+        TwoHopEarlyStopPolicy::None,
+        7,
+    )
+    .unwrap();
+    // Nodes 0, 9, 10 each have 8 bridges of deg=10 (cl_cost=16 <= 2*8, pot=72 > 8),
+    // while clique nodes 1..=8 each have 10 bridges (cl_cost=20 > 2*8, <= 3*8).
+    let (p_cl, trunc_cl) = extract_sparse_1hop_2hop_pairs_random_walk_with_policies(
+        &g_dense,
+        8,
+        None,
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 16,
+        },
+        TwoHopEarlyStopPolicy::None,
+        7,
+    )
+    .unwrap();
+    let (_, trunc_cl3) = extract_sparse_1hop_2hop_pairs_random_walk_with_policies(
+        &g_dense,
+        8,
+        None,
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 3,
+            line_words: 16,
+        },
+        TwoHopEarlyStopPolicy::None,
+        7,
+    )
+    .unwrap();
+    assert_eq!(trunc_pot, 11);
+    assert_eq!(trunc_cl, 8);
+    assert_eq!(trunc_cl3, 0);
+    assert!(
+        p_cl.u2()
+            .iter()
+            .zip(p_cl.v2())
+            .any(|(&u, &v)| (u, v) == (0, 9))
+    );
+
+    // Redundant clique + disjoint sparse bridges: BlockStratifiedScan covers 100% of sparse bridges.
+    // Root 0 connects to r=30 clique bridges (1..=30, shared target 31) and b_i=10 disjoint bridges
+    // (32..=41, each connected to a unique 2-hop leaf 42..=51), with cap = 40.
+    let mut br_edges = Vec::new();
+    for w in 1..=30u32 {
+        br_edges.push((0, w));
+        br_edges.push((w, 31));
+    }
+    for i in 1..=30u32 {
+        for j in (i + 1)..=30u32 {
+            br_edges.push((i, j));
+        }
+    }
+    for k in 0..10u32 {
+        let w = 32 + k;
+        let leaf = 42 + k;
+        br_edges.push((0, w));
+        br_edges.push((w, leaf));
+    }
+    let g_br = Graph::<()>::from_unweighted_edges(52, &br_edges, false, false).unwrap();
+    let p_bsbs = extract_sparse_1hop_2hop_pairs_with_policies(
+        &g_br,
+        40,
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa: 4 },
+        None,
+        ExactFirstProbePolicy::CacheLineGated {
+            kappa_cl: 2,
+            line_words: 16,
+        },
+        TwoHopEarlyStopPolicy::None,
+        0,
+    )
+    .unwrap();
+    let root_2hop: BTreeSet<u32> = p_bsbs
+        .u2()
+        .iter()
+        .zip(p_bsbs.v2().iter())
+        .filter_map(|(&u, &v)| (u == 0).then_some(v))
+        .collect();
+    for leaf in 42..=51u32 {
+        assert!(
+            root_2hop.contains(&leaf),
+            "BlockStratifiedScan missed sparse bridge target {leaf}"
+        );
+    }
+}

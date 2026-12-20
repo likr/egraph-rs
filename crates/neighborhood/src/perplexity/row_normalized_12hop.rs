@@ -91,6 +91,7 @@ pub fn graph_12hop_row_normalized_probabilities_with_options<W>(
             "degree_beta must be >= 0.0, got {degree_beta}"
         )));
     }
+    sampling_mode.validate()?;
     let n = graph.num_nodes();
     if u32::try_from(n).is_err() {
         return Err(CoreError::invalid_csr("num_nodes exceeds u32::MAX"));

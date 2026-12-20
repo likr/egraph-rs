@@ -2,6 +2,7 @@ use egraph_core::{CoreResult, DeterministicRng, Graph};
 
 use super::super::graph::Sparse12HopPairs;
 use super::super::two_hop::canonical_unweighted_1hop;
+use super::capped_2hop_bsbs::{gate_allows_exact, sample_block_stratified_unweighted};
 use super::capped_2hop_bucket::{
     finish_fwd_back_2hop_pairs, finish_fwd_back_2hop_pairs_weighted, sort_lockstep_vw,
 };
@@ -57,6 +58,7 @@ pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_random_walk_with_policies<W
             max_bridge_degree,
             probe_policy,
             early_stop_policy,
+            None,
             seed,
         )?
     } else {
@@ -67,7 +69,41 @@ pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_random_walk_with_policies<W
             max_bridge_degree,
             probe_policy,
             early_stop_policy,
+            None,
             seed,
+        )?
+    };
+    Ok((pairs, n_trunc))
+}
+
+pub(in crate::knn) fn extract_sparse_1hop_2hop_pairs_block_stratified_with_policies<W>(
+    graph: &Graph<W>,
+    max_2hop_per_node: usize,
+    max_bridge_degree: Option<usize>,
+    probe_policy: ExactFirstProbePolicy,
+    probe_kappa: usize,
+) -> CoreResult<(Sparse12HopPairs, usize)> {
+    probe_policy.validate()?;
+    let (pairs, _w, n_trunc) = if is_canonical_undirected_csr(graph) {
+        extract_rw_on_canonical_csr::<W, false>(
+            graph,
+            max_2hop_per_node,
+            max_bridge_degree,
+            probe_policy,
+            TwoHopEarlyStopPolicy::None,
+            Some(probe_kappa),
+            0,
+        )?
+    } else {
+        let adj1 = canonical_unweighted_1hop(graph)?;
+        extract_rw_on_canonical_csr::<f64, false>(
+            &adj1,
+            max_2hop_per_node,
+            max_bridge_degree,
+            probe_policy,
+            TwoHopEarlyStopPolicy::None,
+            Some(probe_kappa),
+            0,
         )?
     };
     Ok((pairs, n_trunc))
@@ -107,6 +143,7 @@ pub(crate) fn extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies<
             max_bridge_degree,
             probe_policy,
             early_stop_policy,
+            None,
             seed,
         )?
     } else {
@@ -117,6 +154,7 @@ pub(crate) fn extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies<
             max_bridge_degree,
             probe_policy,
             early_stop_policy,
+            None,
             seed,
         )?
     };
@@ -130,8 +168,10 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
     max_bridge_degree: Option<usize>,
     probe_policy: ExactFirstProbePolicy,
     early_stop_policy: TwoHopEarlyStopPolicy,
+    bsbs_probe_kappa: Option<usize>,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, Option<Vec<f32>>, usize)> {
+    debug_assert!(!(WEIGHTED && bsbs_probe_kappa.is_some()));
     let n = adj1.num_nodes();
     if n <= 1 || adj1.nnz() == 0 {
         return Ok((
@@ -198,6 +238,11 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
     } else {
         Vec::new()
     };
+    let mut bsbs_cursors: Vec<u32> = Vec::new();
+    let line_words_opt = match probe_policy {
+        ExactFirstProbePolicy::CacheLineGated { line_words, .. } => Some(line_words),
+        _ => None,
+    };
     let max_draws = max_2hop_per_node.saturating_mul(4);
 
     for u in 0..n {
@@ -218,6 +263,7 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
         non_leaf.clear();
         let mut skipped_bridge = false;
         let mut pot = 0usize;
+        let mut cl_cost = 0usize;
         let mut max_deg_w = 0usize;
         for &w in n1_u {
             let wi = w as usize;
@@ -233,6 +279,10 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
             }
             non_leaf.push((ws, deg_w as u32));
             pot = pot.saturating_add(deg_w - 1);
+            if let Some(lw) = line_words_opt {
+                cl_cost = cl_cost
+                    .saturating_add(ExactFirstProbePolicy::bridge_cache_line_cost(deg_w, lw));
+            }
             if deg_w > max_deg_w {
                 max_deg_w = deg_w;
             }
@@ -262,15 +312,15 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
             }
         }
 
-        let gate_allows_exact = match probe_policy {
-            ExactFirstProbePolicy::Unbounded => true,
-            ExactFirstProbePolicy::PotentialOnly => pot <= max_2hop_per_node,
-            ExactFirstProbePolicy::PotentialGated { kappa } => {
-                pot.saturating_add(non_leaf.len()) <= kappa.saturating_mul(max_2hop_per_node)
-            }
-        };
+        let allow_exact = gate_allows_exact(
+            probe_policy,
+            pot,
+            non_leaf.len(),
+            cl_cost,
+            max_2hop_per_node,
+        );
 
-        if pot <= max_2hop_per_node && gate_allows_exact {
+        if pot <= max_2hop_per_node && allow_exact {
             if skipped_bridge {
                 mark_truncated(
                     &mut truncated_bits,
@@ -299,8 +349,7 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
             continue;
         }
 
-        let mut exceeded =
-            !gate_allows_exact || max_deg_w.saturating_sub(deg_u) > max_2hop_per_node;
+        let mut exceeded = !allow_exact || max_deg_w.saturating_sub(deg_u) > max_2hop_per_node;
         if !exceeded {
             // Single-pass exact-first probe for both unweighted and weighted modes
             // (eliminates the redundant double CSR scan previously triggered above 24 * cap).
@@ -358,7 +407,22 @@ fn extract_rw_on_canonical_csr<W, const WEIGHTED: bool>(
             marks[w as usize] = epoch;
         }
 
-        if !WEIGHTED {
+        if let Some(probe_kappa) = bsbs_probe_kappa {
+            sample_block_stratified_unweighted(
+                u_u32,
+                &non_leaf,
+                adj_indices,
+                &mut marks,
+                epoch,
+                max_2hop_per_node,
+                probe_kappa,
+                &truncated_bits,
+                &mut bsbs_cursors,
+                &mut fwd_v,
+                &mut back_2hop,
+                &mut back_deg,
+            );
+        } else if !WEIGHTED {
             sample_rw_unweighted(
                 u_u32,
                 &non_leaf,

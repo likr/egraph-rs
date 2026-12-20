@@ -22,10 +22,21 @@ pub enum ExactFirstProbePolicy {
         /// Multiplier `kappa >= 1` applied to `max_2hop_per_node`.
         kappa: usize,
     },
+    /// Alignment- and permutation-invariant cache-line work-equivalence gate:
+    /// runs exact enumeration iff
+    /// `sum_{w in U_i} (((deg_w - 1).saturating_add(line_words - 1) / line_words).saturating_add(1)) <= kappa_cl * cap`
+    /// and `max_deg_w - deg_u <= cap`, switching immediately to bounded sampling otherwise.
+    /// Worst-case exact probes are bounded by `line_words * kappa_cl * cap`.
+    CacheLineGated {
+        /// Multiplier `kappa_cl >= 1` applied to `max_2hop_per_node`.
+        kappa_cl: usize,
+        /// Number of `u32` CSR entries per cache line (`>= 1`; `16` for 64-byte lines).
+        line_words: usize,
+    },
 }
 
 impl ExactFirstProbePolicy {
-    /// Validates policy parameters fail-fast (`kappa >= 1`).
+    /// Validates policy parameters fail-fast (`kappa >= 1`, `kappa_cl >= 1`, `line_words >= 1`).
     pub fn validate(self) -> CoreResult<()> {
         match self {
             Self::Unbounded | Self::PotentialOnly => Ok(()),
@@ -37,7 +48,33 @@ impl ExactFirstProbePolicy {
                 }
                 Ok(())
             }
+            Self::CacheLineGated {
+                kappa_cl,
+                line_words,
+            } => {
+                if kappa_cl == 0 {
+                    return Err(CoreError::invalid_input(
+                        "ExactFirstProbePolicy::CacheLineGated kappa_cl must be >= 1",
+                    ));
+                }
+                if line_words == 0 {
+                    return Err(CoreError::invalid_input(
+                        "ExactFirstProbePolicy::CacheLineGated line_words must be >= 1",
+                    ));
+                }
+                Ok(())
+            }
         }
+    }
+
+    /// Overflow- and underflow-safe worst-case cache-line span for a contiguous bridge slice of
+    /// length `deg_w` assuming `line_words >= 1` entries per cache line.
+    #[inline]
+    pub(super) const fn bridge_cache_line_cost(deg_w: usize, line_words: usize) -> usize {
+        if deg_w == 0 {
+            return 0;
+        }
+        ((deg_w - 1).saturating_add(line_words - 1) / line_words).saturating_add(1)
     }
 }
 

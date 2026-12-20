@@ -9,7 +9,7 @@ use crate::knn::canonical_unweighted_1hop;
 
 use super::factorized_12hop::RowNormalized12HopAffinities;
 use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
-use super::hop_budget::{Hop2Budget, TwoHopWeightingMode};
+use super::hop_budget::{Hop2Budget, TwoHopWeightingMode, kl_barycenter_masses};
 use super::pair_csr::symmetrize_directed_rows_to_probs;
 use super::probabilities::SparseProbabilities;
 use super::scored_12hop::{OneHopWeightingMode, RowNormalized12HopConfig, TwoHopScoringMode};
@@ -230,6 +230,31 @@ fn build_normalized_row(
                     *w *= inv1;
                 }
             } else if s2_sum > 0.0 {
+                let inv2 = 1.0 / s2_sum;
+                for (_, w) in &mut row[hop1_len..] {
+                    *w *= inv2;
+                }
+            }
+        }
+        Hop2Budget::KlBarycenter { alpha_max } => {
+            if config.w2 == 0.0 || s2_sum <= 0.0 {
+                if s1_sum > 0.0 {
+                    let inv1 = 1.0 / s1_sum;
+                    for (_, w) in &mut row[..hop1_len] {
+                        *w *= inv1;
+                    }
+                }
+            } else if s1_sum > 0.0 {
+                let (one_minus_alpha, alpha_u) = kl_barycenter_masses(s1_sum, s2_sum, alpha_max);
+                let inv1 = one_minus_alpha / s1_sum;
+                let inv2 = alpha_u / s2_sum;
+                for (_, w) in &mut row[..hop1_len] {
+                    *w *= inv1;
+                }
+                for (_, w) in &mut row[hop1_len..] {
+                    *w *= inv2;
+                }
+            } else {
                 let inv2 = 1.0 / s2_sum;
                 for (_, w) in &mut row[hop1_len..] {
                     *w *= inv2;

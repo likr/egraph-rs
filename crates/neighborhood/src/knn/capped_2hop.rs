@@ -6,6 +6,8 @@ use egraph_core::{CoreError, CoreResult, Graph};
 use super::graph::{KnnGraph, KnnStats, Sparse12HopPairs};
 use super::two_hop::Canonical1Hop;
 
+#[path = "capped_2hop_bsbs.rs"]
+mod capped_2hop_bsbs;
 #[path = "capped_2hop_bucket.rs"]
 mod capped_2hop_bucket;
 #[path = "capped_2hop_extract.rs"]
@@ -38,7 +40,10 @@ pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
 #[cfg(test)]
 pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted;
 pub(crate) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies;
-use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_with_policies;
+use capped_2hop_rw::{
+    extract_sparse_1hop_2hop_pairs_block_stratified_with_policies,
+    extract_sparse_1hop_2hop_pairs_random_walk_with_policies,
+};
 
 #[inline]
 pub(super) fn collect_1hop_pairs(adj1: &Canonical1Hop<'_>) -> (Vec<u32>, Vec<u32>) {
@@ -87,6 +92,31 @@ pub enum TwoHopSamplingMode {
     /// zero-bounce draws otherwise.
     #[default]
     TwoStepRandomWalk,
+    /// Deterministic zero-RNG block-stratified bridge scan with strict probe cap
+    /// `probe_kappa * max_2hop_per_node` and uniform binary output weights (`weights_2hop: None`).
+    /// Orders bridges via coprime stride, reads contiguous slices per bridge with residual
+    /// water-filling, and never calls the PRNG.
+    BlockStratifiedScan {
+        /// Probe budget multiplier `probe_kappa >= 1` applied to `max_2hop_per_node`.
+        probe_kappa: usize,
+    },
+}
+
+impl TwoHopSamplingMode {
+    /// Validates sampling-mode parameters fail-fast (`probe_kappa >= 1`).
+    pub fn validate(self) -> CoreResult<()> {
+        match self {
+            Self::DegreeOrderedHubSuppressed | Self::TwoStepRandomWalk => Ok(()),
+            Self::BlockStratifiedScan { probe_kappa } => {
+                if probe_kappa == 0 {
+                    return Err(CoreError::invalid_input(
+                        "TwoHopSamplingMode::BlockStratifiedScan probe_kappa must be >= 1",
+                    ));
+                }
+                Ok(())
+            }
+        }
+    }
 }
 
 /// Extracts canonical undirected 1-hop (`u < v`) and hub-safe capped 2-hop (`u < v`) node pairs
@@ -118,6 +148,7 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
     max_bridge_degree: Option<usize>,
     seed: u64,
 ) -> CoreResult<Sparse12HopPairs> {
+    mode.validate()?;
     let (pairs, _) = match mode {
         TwoHopSamplingMode::DegreeOrderedHubSuppressed => {
             extract_sparse_1hop_2hop_pairs_degree_ordered(
@@ -133,6 +164,15 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
             max_bridge_degree,
             seed,
         )?,
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa } => {
+            extract_sparse_1hop_2hop_pairs_block_stratified_with_policies(
+                graph,
+                max_2hop_per_node,
+                max_bridge_degree,
+                ExactFirstProbePolicy::default(),
+                probe_kappa,
+            )?
+        }
     };
     Ok(pairs)
 }
@@ -142,7 +182,8 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
 /// and [`TwoHopEarlyStopPolicy`].
 ///
 /// Fails fast if non-default probe/early-stop policies are requested with
-/// [`TwoHopSamplingMode::DegreeOrderedHubSuppressed`].
+/// [`TwoHopSamplingMode::DegreeOrderedHubSuppressed`], or if a non-default early-stop policy is
+/// requested with [`TwoHopSamplingMode::BlockStratifiedScan`].
 pub fn extract_sparse_1hop_2hop_pairs_with_policies<W>(
     graph: &Graph<W>,
     max_2hop_per_node: usize,
@@ -152,13 +193,14 @@ pub fn extract_sparse_1hop_2hop_pairs_with_policies<W>(
     early_stop_policy: TwoHopEarlyStopPolicy,
     seed: u64,
 ) -> CoreResult<Sparse12HopPairs> {
+    mode.validate()?;
     probe_policy.validate()?;
     early_stop_policy.validate()?;
     let (pairs, _) = match mode {
         TwoHopSamplingMode::DegreeOrderedHubSuppressed => {
             if probe_policy != ExactFirstProbePolicy::Unbounded {
                 return Err(CoreError::invalid_input(
-                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk",
+                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk or BlockStratifiedScan",
                 ));
             }
             if early_stop_policy != TwoHopEarlyStopPolicy::None {
@@ -183,6 +225,20 @@ pub fn extract_sparse_1hop_2hop_pairs_with_policies<W>(
                 seed,
             )?
         }
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa } => {
+            if early_stop_policy != TwoHopEarlyStopPolicy::None {
+                return Err(CoreError::invalid_input(
+                    "TwoHopEarlyStopPolicy requires TwoHopSamplingMode::TwoStepRandomWalk",
+                ));
+            }
+            extract_sparse_1hop_2hop_pairs_block_stratified_with_policies(
+                graph,
+                max_2hop_per_node,
+                max_bridge_degree,
+                probe_policy,
+                probe_kappa,
+            )?
+        }
     };
     Ok(pairs)
 }
@@ -198,6 +254,15 @@ pub(crate) fn extract_sparse_1hop_2hop_pairs_inner<W>(
         }
         TwoHopSamplingMode::TwoStepRandomWalk => {
             extract_sparse_1hop_2hop_pairs_random_walk(graph, max_2hop_per_node, None, seed)
+        }
+        TwoHopSamplingMode::BlockStratifiedScan { probe_kappa } => {
+            extract_sparse_1hop_2hop_pairs_block_stratified_with_policies(
+                graph,
+                max_2hop_per_node,
+                None,
+                ExactFirstProbePolicy::default(),
+                probe_kappa,
+            )
         }
     }
 }

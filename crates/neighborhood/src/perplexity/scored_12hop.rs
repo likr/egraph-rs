@@ -315,22 +315,25 @@ impl RowNormalized12HopConfig {
         if self.mid_hub_sample == 0 {
             return Err(CoreError::invalid_input("mid_hub_sample must be >= 1"));
         }
+        self.sampling_mode.validate()?;
         if self.twohop_weighting == TwoHopWeightingMode::EmpiricalRandomWalk
-            && self.sampling_mode == TwoHopSamplingMode::DegreeOrderedHubSuppressed
+            && self.sampling_mode != TwoHopSamplingMode::TwoStepRandomWalk
             && self.max_2hop_per_node.is_some()
         {
             return Err(CoreError::invalid_input(
-                "TwoHopWeightingMode::EmpiricalRandomWalk cannot be paired with TwoHopSamplingMode::DegreeOrderedHubSuppressed when max_2hop_per_node is Some(...)",
+                "TwoHopWeightingMode::EmpiricalRandomWalk requires TwoHopSamplingMode::TwoStepRandomWalk when max_2hop_per_node is Some(...)",
             ));
         }
         self.exact_first_probe_policy.validate()?;
         self.two_hop_early_stop_policy.validate()?;
-        if self.sampling_mode == TwoHopSamplingMode::DegreeOrderedHubSuppressed
+        if self.sampling_mode != TwoHopSamplingMode::TwoStepRandomWalk
             && self.max_2hop_per_node.is_some()
         {
-            if self.exact_first_probe_policy != ExactFirstProbePolicy::Unbounded {
+            if self.sampling_mode == TwoHopSamplingMode::DegreeOrderedHubSuppressed
+                && self.exact_first_probe_policy != ExactFirstProbePolicy::Unbounded
+            {
                 return Err(CoreError::invalid_input(
-                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk when max_2hop_per_node is Some(...)",
+                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk or BlockStratifiedScan when max_2hop_per_node is Some(...)",
                 ));
             }
             if self.two_hop_early_stop_policy != TwoHopEarlyStopPolicy::None {

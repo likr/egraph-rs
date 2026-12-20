@@ -27,10 +27,37 @@ pub enum Hop2Budget {
         /// Exact per-vertex 2-hop conditional probability mass fraction in `[0.0, 1.0)`.
         alpha: f64,
     },
+    /// Smooth generalized forward-KL barycenter (harmonic-odds composition):
+    /// `w2_eff(u) = 1 / (1 / w2 + ((1 - alpha_max) / alpha_max) * S2(u) / S1(u))`,
+    /// equivalently `alpha(u) = w2 * S2(u) / (S1(u) + (w2 / alpha_max) * S2(u))`.
+    /// Uses caller's `w2` as the hub asymptote and `alpha_max` in `(0.0, 1.0)` as the leaf cap,
+    /// avoiding the kink of [`Self::Capped`] and hub inversion of [`Self::Pure`].
+    KlBarycenter {
+        /// Strict open-interval upper bound on leaf 2-hop conditional mass in `(0.0, 1.0)`.
+        alpha_max: f64,
+    },
 }
 
 impl Hop2Budget {
-    /// Validates budget parameters fail-fast (`alpha` must be finite and in `[0.0, 1.0)`).
+    /// Constructs [`Self::KlBarycenter`] targeting symmetric star-limit 2-hop mass `alpha_sym`
+    /// in `(0.0, 1.0)` via `alpha_max = alpha_sym / (2.0 - alpha_sym)`.
+    pub fn kl_barycenter_for_symmetric_target(alpha_sym: f64) -> CoreResult<Self> {
+        if !alpha_sym.is_finite() {
+            return Err(CoreError::non_finite(
+                "Hop2Budget::kl_barycenter_for_symmetric_target::alpha_sym",
+            ));
+        }
+        if !(alpha_sym > 0.0 && alpha_sym < 1.0) {
+            return Err(CoreError::invalid_input(format!(
+                "Hop2Budget symmetric target alpha_sym must be in (0.0, 1.0), got {alpha_sym}"
+            )));
+        }
+        Ok(Self::KlBarycenter {
+            alpha_max: alpha_sym / (2.0 - alpha_sym),
+        })
+    }
+
+    /// Validates budget parameters fail-fast (`alpha` in `[0.0, 1.0)`, `alpha_max` in `(0.0, 1.0)`).
     pub fn validate(self) -> CoreResult<()> {
         match self {
             Self::Uncapped => Ok(()),
@@ -45,6 +72,17 @@ impl Hop2Budget {
                 }
                 Ok(())
             }
+            Self::KlBarycenter { alpha_max } => {
+                if !alpha_max.is_finite() {
+                    return Err(CoreError::non_finite("Hop2Budget::KlBarycenter::alpha_max"));
+                }
+                if !(alpha_max > 0.0 && alpha_max < 1.0) {
+                    return Err(CoreError::invalid_input(format!(
+                        "Hop2Budget::KlBarycenter alpha_max must be finite and in (0.0, 1.0), got {alpha_max}"
+                    )));
+                }
+                Ok(())
+            }
         }
     }
 
@@ -53,7 +91,9 @@ impl Hop2Budget {
     pub const fn alpha(self) -> Option<f64> {
         match self {
             Self::Uncapped => None,
-            Self::Capped { alpha } | Self::Pure { alpha } => Some(alpha),
+            Self::Capped { alpha }
+            | Self::Pure { alpha }
+            | Self::KlBarycenter { alpha_max: alpha } => Some(alpha),
         }
     }
 
@@ -62,7 +102,9 @@ impl Hop2Budget {
     pub fn requests_positive_2hop(self) -> bool {
         match self {
             Self::Uncapped => false,
-            Self::Capped { alpha } | Self::Pure { alpha } => alpha > 0.0,
+            Self::Capped { alpha }
+            | Self::Pure { alpha }
+            | Self::KlBarycenter { alpha_max: alpha } => alpha > 0.0,
         }
     }
 
@@ -73,6 +115,40 @@ impl Hop2Budget {
             Self::Uncapped => (0, 0),
             Self::Capped { alpha } => (1, alpha.to_bits()),
             Self::Pure { alpha } => (2, alpha.to_bits()),
+            Self::KlBarycenter { alpha_max } => (3, alpha_max.to_bits()),
+        }
+    }
+}
+
+/// Computes `(1 - alpha_u, alpha_u)` for [`Hop2Budget::KlBarycenter`] given strictly positive
+/// 1-hop row sum `s1`, weighted 2-hop row sum `w2_s2 = w2 * s2`, and `alpha_max` in `(0.0, 1.0)`.
+#[inline]
+pub(super) fn kl_barycenter_masses(s1: f64, w2_s2: f64, alpha_max: f64) -> (f64, f64) {
+    let odds = (1.0 - alpha_max) / alpha_max;
+    if !odds.is_finite() {
+        let alpha_u = if s1 >= w2_s2 {
+            (w2_s2 / s1).min(alpha_max)
+        } else {
+            alpha_max
+        };
+        return (1.0 - alpha_u, alpha_u);
+    }
+    let inv_alpha = 1.0 + odds;
+    if s1 >= w2_s2 {
+        let q = w2_s2 / s1;
+        let denom = 1.0 + inv_alpha * q;
+        if denom.is_finite() {
+            ((1.0 + odds * q) / denom, q / denom)
+        } else {
+            (1.0 - alpha_max, alpha_max)
+        }
+    } else {
+        let q = s1 / w2_s2;
+        let denom = q + inv_alpha;
+        if denom.is_finite() {
+            ((q + odds) / denom, 1.0 / denom)
+        } else {
+            (1.0 - alpha_max, alpha_max)
         }
     }
 }
@@ -271,6 +347,23 @@ pub(super) fn compute_row_scales_into(
                         out_r1[u] = 0.0;
                         out_r2[u] = 0.0;
                     }
+                }
+            }
+        }
+        Hop2Budget::KlBarycenter { alpha_max } => {
+            for u in 0..num_nodes {
+                let s1u = s1[u];
+                let s2u = s2[u];
+                if w2 == 0.0 || s2u <= 0.0 {
+                    out_r1[u] = safe_inv_2n(s1u, n_f64, 1.0);
+                    out_r2[u] = 0.0;
+                } else if s1u <= 0.0 {
+                    out_r1[u] = 0.0;
+                    out_r2[u] = safe_inv_2n(s2u, n_f64, 1.0);
+                } else {
+                    let (one_minus_alpha, alpha_u) = kl_barycenter_masses(s1u, w2 * s2u, alpha_max);
+                    out_r1[u] = safe_inv_2n(s1u, n_f64, one_minus_alpha);
+                    out_r2[u] = safe_inv_2n(s2u, n_f64, alpha_u);
                 }
             }
         }

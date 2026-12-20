@@ -68,6 +68,7 @@ pub(super) fn extract_factorized_pairs_with_weighting_and_policies<W>(
     early_stop_policy: TwoHopEarlyStopPolicy,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, Option<Vec<f32>>)> {
+    sampling_mode.validate()?;
     probe_policy.validate()?;
     early_stop_policy.validate()?;
     if w2 == 0.0 || max_2hop_per_node == Some(0) {
