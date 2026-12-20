@@ -1,6 +1,7 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::Hop2Budget;
 
+pub use super::continuation::StageContinuationPolicy;
 pub use super::virial_jump::VirialScaleJumpPolicy;
 
 /// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
@@ -44,6 +45,9 @@ pub struct TsNetStage {
     /// Optional 0-FFT analytical virial scale-jump policy applied upon entering this stage
     /// (`VirialScaleJumpPolicy::None` by default; requires `lambda_c > 0.0`).
     pub virial_scale_jump: VirialScaleJumpPolicy,
+    /// Optional per-stage learning-rate and momentum continuation schedule
+    /// ([`StageContinuationPolicy::Constant`] by default).
+    pub continuation: StageContinuationPolicy,
 }
 
 impl Default for TsNetStage {
@@ -64,6 +68,7 @@ impl Default for TsNetStage {
             w2: None,
             hop2_budget: None,
             virial_scale_jump: VirialScaleJumpPolicy::None,
+            continuation: StageContinuationPolicy::Constant,
         }
     }
 }
@@ -200,6 +205,18 @@ impl TsNetStage {
         self.virial_scale_jump
     }
 
+    /// Sets the per-stage learning-rate and momentum continuation schedule.
+    pub fn with_continuation(mut self, continuation: StageContinuationPolicy) -> Self {
+        self.continuation = continuation;
+        self
+    }
+
+    /// Returns the per-stage learning-rate and momentum continuation schedule.
+    #[inline]
+    pub fn continuation(&self) -> StageContinuationPolicy {
+        self.continuation
+    }
+
     /// Validates stage weights, exaggeration multiplier, and optional per-stage overrides.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.exaggeration.is_finite() || self.exaggeration < 0.0 {
@@ -256,6 +273,7 @@ impl TsNetStage {
                 "TsNetStage virial_scale_jump requires lambda_c > 0.0",
             ));
         }
+        self.continuation.validate(self.iterations)?;
         Ok(())
     }
 }

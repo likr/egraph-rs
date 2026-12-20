@@ -12,7 +12,10 @@ use super::repulsion::{DefaultTsNetBackend, TsNetRepulsion, TsNetStepKernels};
 use super::solver::TsNetSolver;
 use super::solver_init::validate_backend_and_kernels;
 use super::space::TsNetAffinityBacking;
-use super::stage_affinities::{init_factorized_stage_state, validate_skipped_2hop_stage_overrides};
+use super::stage_affinities::{
+    init_factorized_stage_state, validate_factorized_sharding,
+    validate_skipped_2hop_stage_overrides,
+};
 
 impl<L, R, K> TsNetSolver<L, R, K>
 where
@@ -297,6 +300,7 @@ where
                 ));
             }
             let affinities = RowNormalized12HopAffinities::from_graph_with_config(graph, &eff_rn)?;
+            validate_factorized_sharding(&eff_cfg, &affinities)?;
             let first_active = eff_cfg.stages.iter().position(|s| s.iterations > 0);
             let init = init_factorized_stage_state(&affinities, &eff_cfg, first_active)?;
             return Self::finish_init(

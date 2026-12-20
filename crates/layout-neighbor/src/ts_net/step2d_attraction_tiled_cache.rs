@@ -1,3 +1,4 @@
+use super::edge_shard::{TwoHopShardOrdering, build_sharded_vtiles};
 use super::step2d_attraction_tiled_build::{
     TILE_B, VTile, bfs_locality_perm, build_vtiles, normalize_row_scale_into,
     permute_row_scale_f64_into,
@@ -23,6 +24,9 @@ pub(super) enum FactorizedScratch {
     },
 }
 
+type ShardKey = (usize, TwoHopShardOrdering);
+type StageCacheKey = (u64, (u8, u64), usize, Option<ShardKey>);
+
 /// Cache-blocked, BFS-permuted, `v`-tiled exact 1+2-hop attraction cache.
 #[derive(Debug, Clone)]
 pub(super) struct Factorized2dCache {
@@ -31,9 +35,12 @@ pub(super) struct Factorized2dCache {
     pub(super) permuted_order: bool,
     pub(super) tiles_1hop: Vec<VTile>,
     pub(super) tiles_2hop: Vec<VTile>,
+    pub(super) tiles_2hop_shards: Vec<Vec<VTile>>,
     pub(super) cached_u2_len: usize,
+    pub(super) cached_shard_key: Option<ShardKey>,
+    pub(super) cached_shard_u2_len: usize,
     pub(super) has_nonzero_r2: bool,
-    pub(super) cached_stage_key: Option<(u64, (u8, u64), usize)>,
+    pub(super) cached_stage_key: Option<StageCacheKey>,
     pub(super) last_epoch: u64,
     pub(super) last_r1: Vec<f64>,
     pub(super) last_r2: Vec<f64>,
@@ -52,6 +59,7 @@ impl Factorized2dCache {
         active_r2: &[f64],
         epoch: u64,
         perm_override: Option<(&[u32], &[u32])>,
+        shard_spec: Option<(usize, TwoHopShardOrdering)>,
         is_f32: bool,
     ) -> Self {
         let (perm, inv_perm) = match perm_override {
@@ -59,12 +67,21 @@ impl Factorized2dCache {
             _ => bfs_locality_perm(n, u1, v1),
         };
         let tiles_1hop = build_vtiles(n, u1, v1, &perm);
-        let tiles_2hop = if u2.is_empty() {
-            Vec::new()
-        } else {
-            build_vtiles(n, u2, v2, &perm)
-        };
-        let cached_u2_len = u2.len();
+        let (tiles_2hop, cached_u2_len, tiles_2hop_shards, cached_shard_key, cached_shard_u2_len) =
+            match shard_spec {
+                Some((k, ordering)) => {
+                    let shards = build_sharded_vtiles(n, u2, v2, &perm, k, ordering);
+                    (Vec::new(), 0, shards, Some((k, ordering)), u2.len())
+                }
+                None => {
+                    let tiles = if u2.is_empty() {
+                        Vec::new()
+                    } else {
+                        build_vtiles(n, u2, v2, &perm)
+                    };
+                    (tiles, u2.len(), Vec::new(), None, 0)
+                }
+            };
 
         let scratch = if is_f32 {
             let t_attr = vec![[0.0_f32; 2]; TILE_B.min(n)];
@@ -97,7 +114,10 @@ impl Factorized2dCache {
             permuted_order: false,
             tiles_1hop,
             tiles_2hop,
+            tiles_2hop_shards,
             cached_u2_len,
+            cached_shard_key,
+            cached_shard_u2_len,
             has_nonzero_r2: false,
             cached_stage_key: None,
             last_epoch: 0,
@@ -119,12 +139,42 @@ impl Factorized2dCache {
         r2: &[f64],
         epoch: u64,
         permuted_order: bool,
+        shard_spec: Option<(usize, TwoHopShardOrdering)>,
     ) {
         self.permuted_order = permuted_order;
-        if !u2.is_empty() && self.cached_u2_len != u2.len() {
-            self.tiles_2hop = build_vtiles(n, u2, v2, &self.perm);
-            self.cached_u2_len = u2.len();
-            self.cached_stage_key = None;
+        match shard_spec {
+            Some((k, ordering)) => {
+                if self.cached_shard_key != Some((k, ordering))
+                    || self.cached_shard_u2_len != u2.len()
+                    || self.tiles_2hop_shards.len() != k
+                {
+                    self.tiles_2hop_shards =
+                        build_sharded_vtiles(n, u2, v2, &self.perm, k, ordering);
+                    self.cached_shard_key = Some((k, ordering));
+                    self.cached_shard_u2_len = u2.len();
+                    self.tiles_2hop = Vec::new();
+                    self.cached_u2_len = 0;
+                    self.cached_stage_key = None;
+                }
+            }
+            None => {
+                if !u2.is_empty() && (self.cached_u2_len != u2.len() || self.tiles_2hop.is_empty())
+                {
+                    self.tiles_2hop = build_vtiles(n, u2, v2, &self.perm);
+                    self.cached_u2_len = u2.len();
+                    self.cached_stage_key = None;
+                } else if u2.is_empty() && !self.tiles_2hop.is_empty() {
+                    self.tiles_2hop = Vec::new();
+                    self.cached_u2_len = 0;
+                    self.cached_stage_key = None;
+                }
+                if self.cached_shard_key.is_some() {
+                    self.tiles_2hop_shards = Vec::new();
+                    self.cached_shard_key = None;
+                    self.cached_shard_u2_len = 0;
+                    self.cached_stage_key = None;
+                }
+            }
         }
         let need_refresh = if epoch != 0 {
             self.last_epoch != epoch

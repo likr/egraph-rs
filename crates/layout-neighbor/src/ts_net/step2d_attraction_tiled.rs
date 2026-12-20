@@ -3,6 +3,7 @@ use std::any::TypeId;
 use egraph_core::Scalar;
 use egraph_neighborhood::Hop2Budget;
 
+use super::edge_shard::TwoHopShardOrdering;
 use super::step2d_attraction_tiled_build::VTile;
 pub(super) use super::step2d_attraction_tiled_cache::Factorized2dCache;
 use super::step2d_attraction_tiled_cache::FactorizedScratch;
@@ -20,10 +21,12 @@ fn compute_tiled_f64<S: Scalar>(
     w2: f64,
     hop2_budget: Hop2Budget,
     u2_len: usize,
+    twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     attr_x: &mut [f64],
     attr_y: &mut [f64],
 ) {
-    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len);
+    let shard_key = twohop_shard.map(|(k, ordering, _)| (k, ordering));
+    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len, shard_key);
     let FactorizedScratch::F64 {
         p_r1,
         p_r2,
@@ -99,24 +102,29 @@ fn compute_tiled_f64<S: Scalar>(
     p_attr.fill([0.0, 0.0]);
 
     let base_scale = exaggeration * attr_gamma;
-    let has_u2 = u2_len > 0 && !cache.tiles_2hop.is_empty();
+    let (tiles2, shard_scale): (&[VTile], f64) = match twohop_shard {
+        Some((k, _, s)) => (&cache.tiles_2hop_shards[s], k as f64),
+        None => (&cache.tiles_2hop, 1.0),
+    };
+    let has_u2 = u2_len > 0 && !tiles2.is_empty();
     if two_pass {
         accumulate_vtiles_multi_f64(&[(&cache.tiles_1hop, base_scale)], p_xyr, p_attr, t_attr);
         if w2 > 0.0 && has_u2 && cache.has_nonzero_r2 {
             for (dst, &r) in p_xyr[..n].iter_mut().zip(p_r2[..n].iter()) {
                 dst[2] = r;
             }
-            let tiles2: &[VTile] = &cache.tiles_2hop;
-            accumulate_vtiles_multi_f64(&[(tiles2, base_scale)], p_xyr, p_attr, t_attr);
+            accumulate_vtiles_multi_f64(
+                &[(tiles2, base_scale * shard_scale)],
+                p_xyr,
+                p_attr,
+                t_attr,
+            );
         }
     } else {
-        let w2_scale = w2 * base_scale;
+        let w2_scale = w2 * base_scale * shard_scale;
         if w2_scale > 0.0 && has_u2 {
             accumulate_vtiles_multi_f64(
-                &[
-                    (&cache.tiles_1hop, base_scale),
-                    (&cache.tiles_2hop, w2_scale),
-                ],
+                &[(&cache.tiles_1hop, base_scale), (tiles2, w2_scale)],
                 p_xyr,
                 p_attr,
                 t_attr,
@@ -159,10 +167,12 @@ fn compute_tiled_f32<S: Scalar>(
     w2: f64,
     hop2_budget: Hop2Budget,
     u2_len: usize,
+    twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     attr_x: &mut [f64],
     attr_y: &mut [f64],
 ) {
-    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len);
+    let shard_key = twohop_shard.map(|(k, ordering, _)| (k, ordering));
+    let stage_key = (w2.to_bits(), hop2_budget.to_bits_key(), u2_len, shard_key);
     let FactorizedScratch::F32 {
         p_r1,
         r_norm1,
@@ -223,22 +233,25 @@ fn compute_tiled_f32<S: Scalar>(
 
     let exag_gamma = exaggeration * attr_gamma;
     let scale1 = exag_gamma * *r_norm1;
-    let has_u2 = u2_len > 0 && !cache.tiles_2hop.is_empty();
+    let (tiles2, shard_scale): (&[VTile], f64) = match twohop_shard {
+        Some((k, _, s)) => (&cache.tiles_2hop_shards[s], k as f64),
+        None => (&cache.tiles_2hop, 1.0),
+    };
+    let has_u2 = u2_len > 0 && !tiles2.is_empty();
     if two_pass {
         accumulate_vtiles_multi_f32(&[(&cache.tiles_1hop, scale1)], p_xyr, p_attr, t_attr);
         if w2 > 0.0 && has_u2 && cache.has_nonzero_r2 {
             for (dst, &r) in p_xyr[..n].iter_mut().zip(p_r2[..n].iter()) {
                 dst[2] = r;
             }
-            let scale2 = exag_gamma * *r_norm2;
-            let tiles2: &[VTile] = &cache.tiles_2hop;
+            let scale2 = exag_gamma * *r_norm2 * shard_scale;
             accumulate_vtiles_multi_f32(&[(tiles2, scale2)], p_xyr, p_attr, t_attr);
         }
     } else {
-        let w2_scale = w2 * scale1;
+        let w2_scale = w2 * scale1 * shard_scale;
         if w2_scale > 0.0 && has_u2 {
             accumulate_vtiles_multi_f32(
-                &[(&cache.tiles_1hop, scale1), (&cache.tiles_2hop, w2_scale)],
+                &[(&cache.tiles_1hop, scale1), (tiles2, w2_scale)],
                 p_xyr,
                 p_attr,
                 t_attr,
@@ -281,6 +294,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
     hop2_budget: Hop2Budget,
     affinity_epoch: u64,
     permuted_2d: bool,
+    twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     xs: &[S],
     ys: &[S],
     exaggeration: f64,
@@ -289,6 +303,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
     attr_y: &mut [f64],
 ) {
     let is_f32 = TypeId::of::<S>() == TypeId::of::<f32>();
+    let shard_spec = twohop_shard.map(|(k, ordering, _)| (k, ordering));
     let cache = cache_slot.get_or_insert_with(|| {
         Factorized2dCache::build(
             num_nodes,
@@ -300,6 +315,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
             row_scale_2hop,
             affinity_epoch,
             None,
+            shard_spec,
             is_f32,
         )
     });
@@ -311,6 +327,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
         row_scale_2hop,
         affinity_epoch,
         permuted_2d,
+        shard_spec,
     );
     let u2_len = u2.len();
     if is_f32 {
@@ -324,6 +341,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
             w2,
             hop2_budget,
             u2_len,
+            twohop_shard,
             attr_x,
             attr_y,
         );
@@ -338,6 +356,7 @@ pub(super) fn compute_factorized_tiled_2d<S: Scalar>(
             w2,
             hop2_budget,
             u2_len,
+            twohop_shard,
             attr_x,
             attr_y,
         );

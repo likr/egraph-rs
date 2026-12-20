@@ -9,8 +9,10 @@ mod config;
 mod config_accessors;
 mod config_presets;
 mod config_setters;
+mod continuation;
 mod dim3;
 mod dim3_kernels;
+mod edge_shard;
 mod manifold;
 mod manifold_center;
 mod manifold_kernels;
@@ -59,6 +61,8 @@ pub use config::{
     TsNetConfig, TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr,
     tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
 };
+pub use continuation::{PlateauHyperbolicSchedule, StageContinuationPolicy};
+pub use edge_shard::{TwoHopShardOrdering, TwoHopShardPolicy, TwoHopShardStageScope};
 pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
 pub use repulsion::{
     BasicTsNetKernels, DefaultTsNetBackend, RiemannianTsNetKernels, TsNetAttractionGraph,

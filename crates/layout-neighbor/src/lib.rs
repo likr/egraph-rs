@@ -42,10 +42,11 @@ pub use ts_net::{
     FitFft2dState, TsNetCore, TsNetWorkspace,
 };
 pub use ts_net::{
-    BasicTsNetKernels, DefaultTsNetBackend, MetricAnchorWeighting, RiemannianTsNetKernels,
-    TsNetAffinityIr, TsNetAttractionGraph, TsNetAttractionParams, TsNetConfig, TsNetKernelInit,
-    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetStepKernels,
-    TsNetUpdateParams, UnifiedMetricAnchor, VirialScaleJumpPolicy, extract_1hop_tether_weights,
-    l_tsnet_knn_params, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
-    tsnet_stability_capped_stage_lr_with_exaggeration,
+    BasicTsNetKernels, DefaultTsNetBackend, MetricAnchorWeighting, PlateauHyperbolicSchedule,
+    RiemannianTsNetKernels, StageContinuationPolicy, TsNetAffinityIr, TsNetAttractionGraph,
+    TsNetAttractionParams, TsNetConfig, TsNetKernelInit, TsNetMetricAnchorParams, TsNetRepulsion,
+    TsNetSolver, TsNetStage, TsNetStepKernels, TsNetUpdateParams, TwoHopShardOrdering,
+    TwoHopShardPolicy, TwoHopShardStageScope, UnifiedMetricAnchor, VirialScaleJumpPolicy,
+    extract_1hop_tether_weights, l_tsnet_knn_params, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
 };

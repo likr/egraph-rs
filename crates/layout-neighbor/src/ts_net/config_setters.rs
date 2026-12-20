@@ -3,6 +3,7 @@ use egraph_neighborhood::SymmetrizationMode;
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
+use super::edge_shard::TwoHopShardPolicy;
 
 impl TsNetConfig {
     /// Validates and updates `perplexity_c`, rolling back on error.
@@ -270,6 +271,20 @@ impl TsNetConfig {
         self.coarse_max_2hop_per_node = coarse_max_2hop_per_node;
         if let Err(err) = self.validate() {
             self.coarse_max_2hop_per_node = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `twohop_shard_policy`, rolling back on error.
+    pub fn set_twohop_shard_policy(
+        &mut self,
+        twohop_shard_policy: TwoHopShardPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.twohop_shard_policy;
+        self.twohop_shard_policy = twohop_shard_policy;
+        if let Err(err) = self.validate() {
+            self.twohop_shard_policy = prev;
             return Err(err);
         }
         Ok(self)

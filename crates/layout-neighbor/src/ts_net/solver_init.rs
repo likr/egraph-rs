@@ -7,9 +7,12 @@ use egraph_neighborhood::{Hop2Budget, SparseProbabilities};
 use crate::validation::validate_sparse_probabilities;
 
 use super::config::TsNetConfig;
+use super::continuation::validate_solver_continuations;
+use super::edge_shard::TwoHopShardPolicy;
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{
-    DefaultTsNetBackend, TsNetCore, TsNetKernelInit, TsNetRepulsion, TsNetStepKernels,
+    DefaultTsNetBackend, TsNetCore, TsNetKernelInit, TsNetRepulsion, TsNetSpaceKind,
+    TsNetStepKernels,
 };
 use super::solver::TsNetSolver;
 use super::space::TsNetAffinityBacking;
@@ -246,6 +249,25 @@ where
         let kernel_init = TsNetKernelInit::for_layout::<L>(n, L::tsnet_init_dims());
         let kernel_state = kernels.init_state(n, &kernel_init)?;
         let space = L::init_tsnet_workspace(n, any_entropy);
+        if !matches!(config.twohop_shard_policy, TwoHopShardPolicy::AllEdges) {
+            if !matches!(space.0, TsNetSpaceKind::Euclidean2d(_)) {
+                return Err(CoreError::invalid_input(
+                    "TwoHopShardPolicy::UnbiasedCyclic is only supported on 2D Euclidean Layout2d targets",
+                ));
+            }
+            if !matches!(affinity, TsNetAffinityBacking::Factorized12Hop(_)) {
+                return Err(CoreError::invalid_input(
+                    "TwoHopShardPolicy::UnbiasedCyclic is only supported on factorized row-normalized 1+2-hop solvers",
+                ));
+            }
+        }
+        validate_solver_continuations(
+            n,
+            config.learning_rate,
+            config.momentum,
+            config.min_lambda_sum,
+            &config.stages,
+        )?;
 
         let base_lr = config.learning_rate;
         let initial_stage_lr = first_active
@@ -270,6 +292,7 @@ where
             stage_entered: false,
             prev_stage_lr: initial_stage_lr,
             active_stage_lr: initial_stage_lr,
+            active_continuation: None,
             active_w2,
             active_hop2_budget,
             active_use_coarse,

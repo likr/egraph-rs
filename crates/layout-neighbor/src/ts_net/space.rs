@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use egraph_core::SolverStatus;
+use egraph_core::{CoreResult, SolverStatus};
 use egraph_neighborhood::{Hop2Budget, RowNormalized12HopAffinities};
 
 use super::config::{TsNetConfig, TsNetStage};
+use super::continuation::{PlateauHyperbolicSchedule, resolve_stage_continuation};
 use super::metric_anchor::UnifiedMetricAnchor;
 use super::repulsion::{TsNetAttractionGraph, TsNetAttractionParams, TsNetMetricAnchorParams};
 
@@ -57,6 +58,7 @@ pub struct TsNetCore {
     pub(super) stage_entered: bool,
     pub(super) prev_stage_lr: f64,
     pub(super) active_stage_lr: f64,
+    pub(super) active_continuation: Option<PlateauHyperbolicSchedule>,
     pub(super) active_w2: f64,
     pub(super) active_hop2_budget: Hop2Budget,
     pub(super) active_use_coarse: bool,
@@ -77,8 +79,45 @@ impl TsNetCore {
         if has_zero { gain } else { next }
     }
 
+    pub(super) fn enter_stage_continuation(
+        &mut self,
+        stage: &TsNetStage,
+        stage_lr: f64,
+    ) -> CoreResult<()> {
+        self.active_continuation = resolve_stage_continuation(
+            stage,
+            self.num_nodes,
+            stage_lr,
+            self.config.momentum,
+            self.config.min_lambda_sum,
+        )?;
+        Ok(())
+    }
+
     #[inline]
-    pub(super) fn effective_step_lr_with_base(&self, stage: &TsNetStage, stage_lr: f64) -> f64 {
+    pub(super) fn effective_step_lr_and_momentum(
+        &self,
+        stage: &TsNetStage,
+        stage_lr: f64,
+    ) -> (f64, f64) {
+        let sched = if self.stage_entered {
+            self.active_continuation.as_ref().cloned()
+        } else {
+            resolve_stage_continuation(
+                stage,
+                self.num_nodes,
+                stage_lr,
+                self.config.momentum,
+                self.config.min_lambda_sum,
+            )
+            .ok()
+            .flatten()
+        };
+        if let Some(sched) = sched {
+            let lambda_sum =
+                (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(self.config.min_lambda_sum);
+            return sched.effective_lr_and_momentum(self.stage_iter, self.num_nodes, lambda_sum);
+        }
         let mut lr = stage_lr;
         if self.stage_idx == 0 && self.config.lr_warmup_steps > 0 {
             let step_num = (self.stage_iter + 1).min(self.config.lr_warmup_steps);
@@ -93,12 +132,23 @@ impl TsNetCore {
             let mult = floor + 0.5 * (1.0 - floor) * (1.0 + (std::f64::consts::PI * t).cos());
             lr *= mult;
         }
-        lr
+        (lr, stage.momentum.unwrap_or(self.config.momentum))
+    }
+
+    #[inline]
+    pub(super) fn effective_step_lr_with_base(&self, stage: &TsNetStage, stage_lr: f64) -> f64 {
+        self.effective_step_lr_and_momentum(stage, stage_lr).0
     }
 
     #[inline]
     pub(super) fn effective_step_lr(&self, stage: &TsNetStage) -> f64 {
         self.effective_step_lr_with_base(stage, self.active_stage_lr)
+    }
+
+    #[inline]
+    pub(super) fn effective_momentum(&self, stage: &TsNetStage) -> f64 {
+        self.effective_step_lr_and_momentum(stage, self.active_stage_lr)
+            .1
     }
 
     #[inline]
@@ -227,6 +277,10 @@ impl TsNetCore {
             hop2_budget: self.active_hop2_budget,
             affinity_epoch: self.affinity_epoch,
             permuted_2d: self.permuted_2d,
+            twohop_shard: self
+                .config
+                .twohop_shard_policy
+                .active_shard(self.stage_idx, self.stage_iter),
             edge_tether: self.edge_tether.as_deref(),
             exaggeration: self.effective_exaggeration(stage),
             attr_gamma: self.config.repulsion_kernel.attr_gamma(),

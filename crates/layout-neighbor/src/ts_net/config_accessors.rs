@@ -2,6 +2,7 @@ use egraph_neighborhood::SymmetrizationMode;
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
+use super::edge_shard::TwoHopShardPolicy;
 
 impl TsNetConfig {
     /// Returns the node-wise 2-hop adaptive perplexity multiplier `perplexity_c`.
@@ -140,6 +141,12 @@ impl TsNetConfig {
     #[inline]
     pub fn coarse_max_2hop_per_node(&self) -> Option<usize> {
         self.coarse_max_2hop_per_node
+    }
+
+    /// Returns the stratified cyclic 2-hop edge sharding policy.
+    #[inline]
+    pub fn twohop_shard_policy(&self) -> TwoHopShardPolicy {
+        self.twohop_shard_policy
     }
 
     /// Returns the deterministic RNG seed.
@@ -286,6 +293,12 @@ impl TsNetConfig {
         coarse_max_2hop_per_node: Option<usize>,
     ) -> Self {
         self.coarse_max_2hop_per_node = coarse_max_2hop_per_node;
+        self
+    }
+
+    /// Sets the stratified cyclic 2-hop edge sharding policy.
+    pub fn with_twohop_shard_policy(mut self, twohop_shard_policy: TwoHopShardPolicy) -> Self {
+        self.twohop_shard_policy = twohop_shard_policy;
         self
     }
 

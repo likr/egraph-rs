@@ -1,5 +1,6 @@
 use egraph_core::{CoreError, CoreResult, Scalar};
 
+use super::edge_shard::validate_shard_descriptor;
 use super::repulsion_params::{TsNetAttractionGraph, TsNetAttractionParams};
 use super::space::TsNetCore;
 use super::step2d_attraction_factorized::{
@@ -201,10 +202,24 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                 ));
             }
 
+            if let Some(desc) = params.twohop_shard {
+                validate_shard_descriptor(desc)?;
+                if !deg_scale.is_empty() {
+                    return Err(CoreError::invalid_input(
+                        "TwoHopShardPolicy::UnbiasedCyclic requires empty deg_scale",
+                    ));
+                }
+                if !weights_2hop.is_empty() {
+                    return Err(CoreError::invalid_input(
+                        "TwoHopShardPolicy::UnbiasedCyclic requires empty weights_2hop",
+                    ));
+                }
+            }
+
             if deg_scale.is_empty()
                 && weights_2hop.is_empty()
-                && num_nodes >= 128
-                && (u1.len() + u2.len() >= 4096 || params.permuted_2d)
+                && ((num_nodes >= 128 && (u1.len() + u2.len() >= 4096 || params.permuted_2d))
+                    || params.twohop_shard.is_some())
             {
                 compute_factorized_tiled_2d(
                     &mut state.factorized_cache,
@@ -219,6 +234,7 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                     params.hop2_budget,
                     params.affinity_epoch,
                     params.permuted_2d,
+                    params.twohop_shard,
                     xs,
                     ys,
                     params.exaggeration,

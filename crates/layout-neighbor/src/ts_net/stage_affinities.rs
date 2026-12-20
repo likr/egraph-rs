@@ -5,6 +5,7 @@ use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::{Hop2Budget, RowNormalized12HopAffinities, SparseProbabilities};
 
 use super::config::TsNetConfig;
+use super::edge_shard::TwoHopShardPolicy;
 use super::space::{TsNetAffinityBacking, TsNetCore};
 use super::stage::TsNetStage;
 use super::step2d::TsNet2dWorkspace;
@@ -31,7 +32,7 @@ pub(super) fn resolve_stage_affinity_params(
     (eff_w2, eff_budget, eff_coarse)
 }
 
-/// Rejects per-stage `w2` or `hop2_budget` overrides on non-factorized solvers.
+/// Rejects per-stage `w2`, `hop2_budget`, or `twohop_shard_policy` overrides on non-factorized solvers.
 pub(super) fn validate_no_factorized_stage_overrides(config: &TsNetConfig) -> CoreResult<()> {
     if config
         .stages
@@ -40,6 +41,33 @@ pub(super) fn validate_no_factorized_stage_overrides(config: &TsNetConfig) -> Co
     {
         return Err(CoreError::invalid_input(
             "stage w2 and hop2_budget overrides are only supported on factorized row-normalized 1+2-hop solvers",
+        ));
+    }
+    if !matches!(config.twohop_shard_policy, TwoHopShardPolicy::AllEdges) {
+        return Err(CoreError::invalid_input(
+            "twohop_shard_policy != AllEdges is only supported on factorized row-normalized 1+2-hop 2D solvers",
+        ));
+    }
+    Ok(())
+}
+
+/// Rejects `twohop_shard_policy != AllEdges` when factorized affinities carry degree decay or
+/// per-edge 2-hop weights.
+pub(super) fn validate_factorized_sharding(
+    config: &TsNetConfig,
+    aff: &RowNormalized12HopAffinities,
+) -> CoreResult<()> {
+    if matches!(config.twohop_shard_policy, TwoHopShardPolicy::AllEdges) {
+        return Ok(());
+    }
+    if !aff.deg_scale().is_empty() {
+        return Err(CoreError::invalid_input(
+            "TwoHopShardPolicy::UnbiasedCyclic requires unweighted degree_beta == 0.0 (deg_scale must be empty)",
+        ));
+    }
+    if aff.weights_2hop().is_some_and(|w| !w.is_empty()) {
+        return Err(CoreError::invalid_input(
+            "TwoHopShardPolicy::UnbiasedCyclic requires uniform 2-hop pairs (weights_2hop must be empty)",
         ));
     }
     Ok(())

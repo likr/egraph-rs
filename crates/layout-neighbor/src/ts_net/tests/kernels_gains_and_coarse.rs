@@ -383,6 +383,7 @@ fn test_tiled_f64_matches_reference_exact_and_permuted_run_steps() {
                 Hop2Budget::Uncapped,
                 1,
                 false,
+                None,
                 layout.x(),
                 layout.y(),
                 stage.exaggeration,

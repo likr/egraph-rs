@@ -3,6 +3,8 @@ use std::marker::PhantomData;
 use egraph_core::{CoreError, CoreResult, ForceBufferRef, LayoutStorage};
 use egraph_neighborhood::Hop2Budget;
 
+use super::edge_shard::TwoHopShardOrdering;
+
 /// Borrowed high-dimensional attraction affinity graph passed inside [`TsNetAttractionParams`].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +53,7 @@ pub struct TsNetAttractionParams<'a> {
     pub(super) hop2_budget: Hop2Budget,
     pub(super) affinity_epoch: u64,
     pub(super) permuted_2d: bool,
+    pub(super) twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     /// Optional per-edge 1-hop slack-tether weights (`len == nnz` when present on CSR graphs).
     pub edge_tether: Option<&'a [f32]>,
     /// Active stage early exaggeration multiplier.
@@ -83,6 +86,7 @@ impl<'a> TsNetAttractionParams<'a> {
             hop2_budget: Hop2Budget::Uncapped,
             affinity_epoch: 0,
             permuted_2d: false,
+            twohop_shard: None,
             edge_tether,
             exaggeration,
             attr_gamma,

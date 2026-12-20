@@ -1,6 +1,7 @@
 mod adaptive_gains_and_hooks;
 mod config_accessors;
 mod config_and_constructors;
+mod continuation_schedule;
 mod convergence_and_backends;
 mod dynamics_and_refresh;
 mod hop_budget_and_annealing;
@@ -10,6 +11,7 @@ mod lr_lifecycle_and_presets;
 mod manifold;
 mod nd;
 mod safety_and_presets;
+mod twohop_edge_sharding;
 
 use egraph_core::{DeterministicRng, Graph, Layout2d, Scalar};
 

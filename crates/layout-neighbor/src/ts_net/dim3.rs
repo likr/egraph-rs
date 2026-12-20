@@ -89,6 +89,7 @@ pub(super) fn step_3d<
         }
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
+        core.enter_stage_continuation(&stage, stage_lr)?;
         backend.on_stage_enter(
             backend_state,
             core.config.epsilon_r,
@@ -204,7 +205,7 @@ pub(super) fn step_3d<
         min_lambda_sum: core.config.min_lambda_sum,
         lambda_metric: stage.lambda_metric,
         effective_lr,
-        momentum: stage.momentum.unwrap_or(core.config.momentum),
+        momentum: core.effective_momentum(&stage),
         adaptive_gains: core.config.adaptive_gains,
         max_step_norm: core.config.max_step_norm,
     };

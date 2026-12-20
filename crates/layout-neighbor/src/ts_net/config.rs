@@ -2,6 +2,8 @@ use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::{Hop2Budget, PerplexityConfig, SymmetrizationMode};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
+use super::continuation::validate_continuation_config;
+use super::edge_shard::TwoHopShardPolicy;
 pub use super::stage::{
     TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
     tsnet_stability_capped_stage_lr_with_exaggeration,
@@ -78,6 +80,8 @@ pub struct TsNetConfig {
     /// Optional coarse-stage 2-hop cap per vertex for coarse-to-fine row-normalized schedules
     /// (`None` disables coarse-stage partitioning).
     pub coarse_max_2hop_per_node: Option<usize>,
+    /// Optional stratified cyclic 2-hop edge sharding policy (`AllEdges` by default).
+    pub twohop_shard_policy: TwoHopShardPolicy,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -164,6 +168,7 @@ impl TsNetConfig {
             max_step_norm: None,
             adaptive_gains: false,
             coarse_max_2hop_per_node: None,
+            twohop_shard_policy: TwoHopShardPolicy::AllEdges,
             seed: 42,
         }
     }
@@ -479,6 +484,8 @@ impl TsNetConfig {
                 "max_step_norm must be finite and > 0.0, got {cap}"
             )));
         }
+        validate_continuation_config(self.final_lr_floor, self.lr_warmup_steps, &self.stages)?;
+        self.twohop_shard_policy.validate()?;
         Ok(())
     }
 
