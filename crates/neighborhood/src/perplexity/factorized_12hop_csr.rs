@@ -4,9 +4,11 @@
 use egraph_core::{CoreError, CoreResult, Graph};
 
 use crate::knn::{
-    Sparse12HopPairs, TwoHopSamplingMode, canonical_unweighted_1hop, extract_1hop_2hop_csr,
-    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_random_walk_weighted,
-    extract_sparse_1hop_2hop_pairs_with_mode, extract_uncapped_1hop_2hop_pairs_ra,
+    ExactFirstProbePolicy, Sparse12HopPairs, TwoHopEarlyStopPolicy, TwoHopSamplingMode,
+    canonical_unweighted_1hop, extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs,
+    extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies,
+    extract_sparse_1hop_2hop_pairs_with_mode, extract_sparse_1hop_2hop_pairs_with_policies,
+    extract_uncapped_1hop_2hop_pairs_ra,
 };
 
 use super::factorized_12hop::RowNormalized12HopAffinities;
@@ -30,6 +32,8 @@ fn collect_upper_pairs(adj: &Graph<f64>) -> (Vec<u32>, Vec<u32>) {
     (u_out, v_out)
 }
 
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn extract_factorized_pairs_with_weighting<W>(
     graph: &Graph<W>,
     w2: f64,
@@ -39,6 +43,33 @@ pub(super) fn extract_factorized_pairs_with_weighting<W>(
     twohop_weighting: TwoHopWeightingMode,
     seed: u64,
 ) -> CoreResult<(Sparse12HopPairs, Option<Vec<f32>>)> {
+    extract_factorized_pairs_with_weighting_and_policies(
+        graph,
+        w2,
+        max_2hop_per_node,
+        sampling_mode,
+        max_bridge_degree,
+        twohop_weighting,
+        ExactFirstProbePolicy::default(),
+        TwoHopEarlyStopPolicy::default(),
+        seed,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn extract_factorized_pairs_with_weighting_and_policies<W>(
+    graph: &Graph<W>,
+    w2: f64,
+    max_2hop_per_node: Option<usize>,
+    sampling_mode: TwoHopSamplingMode,
+    max_bridge_degree: Option<usize>,
+    twohop_weighting: TwoHopWeightingMode,
+    probe_policy: ExactFirstProbePolicy,
+    early_stop_policy: TwoHopEarlyStopPolicy,
+    seed: u64,
+) -> CoreResult<(Sparse12HopPairs, Option<Vec<f32>>)> {
+    probe_policy.validate()?;
+    early_stop_policy.validate()?;
     if w2 == 0.0 || max_2hop_per_node == Some(0) {
         let adj1 = canonical_unweighted_1hop(graph)?;
         let (u1, v1) = collect_upper_pairs(&adj1);
@@ -49,6 +80,8 @@ pub(super) fn extract_factorized_pairs_with_weighting<W>(
         };
         return Ok((sp, w));
     }
+    let has_custom_policy = probe_policy != ExactFirstProbePolicy::Unbounded
+        || early_stop_policy != TwoHopEarlyStopPolicy::None;
     match (twohop_weighting, max_2hop_per_node) {
         (TwoHopWeightingMode::Uniform, None) => {
             let (adj1, adj2) = extract_1hop_2hop_csr(graph)?;
@@ -57,18 +90,28 @@ pub(super) fn extract_factorized_pairs_with_weighting<W>(
             Ok((Sparse12HopPairs::from_pairs(u1, v1, u2, v2)?, None))
         }
         (TwoHopWeightingMode::Uniform, Some(cap)) => {
-            let sp =
-                if sampling_mode == TwoHopSamplingMode::default() && max_bridge_degree.is_none() {
-                    extract_sparse_1hop_2hop_pairs(graph, cap, seed)?
-                } else {
-                    extract_sparse_1hop_2hop_pairs_with_mode(
-                        graph,
-                        cap,
-                        sampling_mode,
-                        max_bridge_degree,
-                        seed,
-                    )?
-                };
+            let sp = if has_custom_policy {
+                extract_sparse_1hop_2hop_pairs_with_policies(
+                    graph,
+                    cap,
+                    sampling_mode,
+                    max_bridge_degree,
+                    probe_policy,
+                    early_stop_policy,
+                    seed,
+                )?
+            } else if sampling_mode == TwoHopSamplingMode::default() && max_bridge_degree.is_none()
+            {
+                extract_sparse_1hop_2hop_pairs(graph, cap, seed)?
+            } else {
+                extract_sparse_1hop_2hop_pairs_with_mode(
+                    graph,
+                    cap,
+                    sampling_mode,
+                    max_bridge_degree,
+                    seed,
+                )?
+            };
             Ok((sp, None))
         }
         (TwoHopWeightingMode::EmpiricalRandomWalk, None) => {
@@ -81,10 +124,12 @@ pub(super) fn extract_factorized_pairs_with_weighting<W>(
                     "TwoHopWeightingMode::EmpiricalRandomWalk requires TwoHopSamplingMode::TwoStepRandomWalk when max_2hop_per_node is Some(...)",
                 ));
             }
-            let (sp, w2h, _) = extract_sparse_1hop_2hop_pairs_random_walk_weighted(
+            let (sp, w2h, _) = extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies(
                 graph,
                 cap,
                 max_bridge_degree,
+                probe_policy,
+                early_stop_policy,
                 seed,
             )?;
             Ok((sp, Some(w2h)))

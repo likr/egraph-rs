@@ -3,7 +3,7 @@
 
 use egraph_core::{CoreError, CoreResult};
 
-use crate::knn::TwoHopSamplingMode;
+use crate::knn::{ExactFirstProbePolicy, TwoHopEarlyStopPolicy, TwoHopSamplingMode};
 
 use super::hop_budget::{Hop2Budget, TwoHopWeightingMode};
 
@@ -74,6 +74,10 @@ pub struct RowNormalized12HopConfig {
     pub coarse_max_2hop_per_node: Option<usize>,
     /// 2-hop pair sampling strategy for factorized extraction (`TwoStepRandomWalk`).
     pub sampling_mode: TwoHopSamplingMode,
+    /// Exact-first probe budget policy for `TwoStepRandomWalk` (`Unbounded`).
+    pub exact_first_probe_policy: ExactFirstProbePolicy,
+    /// Optional distribution-free early-stopping policy for `TwoStepRandomWalk` (`None`).
+    pub two_hop_early_stop_policy: TwoHopEarlyStopPolicy,
     /// 2-hop pair weighting rule (`Uniform` = zero-allocation uniform weights; default).
     pub twohop_weighting: TwoHopWeightingMode,
     /// Optional explicit upper bound on intermediate bridge vertex degree (`None` = unbounded).
@@ -108,6 +112,8 @@ impl Default for RowNormalized12HopConfig {
             max_2hop_per_node: Some(256),
             coarse_max_2hop_per_node: None,
             sampling_mode: TwoHopSamplingMode::TwoStepRandomWalk,
+            exact_first_probe_policy: ExactFirstProbePolicy::Unbounded,
+            two_hop_early_stop_policy: TwoHopEarlyStopPolicy::None,
             twohop_weighting: TwoHopWeightingMode::Uniform,
             max_bridge_degree: None,
             degree_beta: 0.0,
@@ -163,6 +169,30 @@ impl RowNormalized12HopConfig {
     /// Sets `sampling_mode`.
     pub fn with_sampling_mode(mut self, mode: TwoHopSamplingMode) -> Self {
         self.sampling_mode = mode;
+        self
+    }
+
+    /// Returns `exact_first_probe_policy`.
+    #[inline]
+    pub fn exact_first_probe_policy(&self) -> ExactFirstProbePolicy {
+        self.exact_first_probe_policy
+    }
+
+    /// Sets [`ExactFirstProbePolicy`].
+    pub fn with_exact_first_probe_policy(mut self, policy: ExactFirstProbePolicy) -> Self {
+        self.exact_first_probe_policy = policy;
+        self
+    }
+
+    /// Returns `two_hop_early_stop_policy`.
+    #[inline]
+    pub fn two_hop_early_stop_policy(&self) -> TwoHopEarlyStopPolicy {
+        self.two_hop_early_stop_policy
+    }
+
+    /// Sets [`TwoHopEarlyStopPolicy`].
+    pub fn with_two_hop_early_stop_policy(mut self, policy: TwoHopEarlyStopPolicy) -> Self {
+        self.two_hop_early_stop_policy = policy;
         self
     }
 
@@ -292,6 +322,22 @@ impl RowNormalized12HopConfig {
             return Err(CoreError::invalid_input(
                 "TwoHopWeightingMode::EmpiricalRandomWalk cannot be paired with TwoHopSamplingMode::DegreeOrderedHubSuppressed when max_2hop_per_node is Some(...)",
             ));
+        }
+        self.exact_first_probe_policy.validate()?;
+        self.two_hop_early_stop_policy.validate()?;
+        if self.sampling_mode == TwoHopSamplingMode::DegreeOrderedHubSuppressed
+            && self.max_2hop_per_node.is_some()
+        {
+            if self.exact_first_probe_policy != ExactFirstProbePolicy::Unbounded {
+                return Err(CoreError::invalid_input(
+                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk when max_2hop_per_node is Some(...)",
+                ));
+            }
+            if self.two_hop_early_stop_policy != TwoHopEarlyStopPolicy::None {
+                return Err(CoreError::invalid_input(
+                    "TwoHopEarlyStopPolicy requires TwoHopSamplingMode::TwoStepRandomWalk when max_2hop_per_node is Some(...)",
+                ));
+            }
         }
         self.hop2_budget.validate()?;
         self.onehop_weighting.validate()?;

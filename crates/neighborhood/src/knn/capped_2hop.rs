@@ -10,22 +10,35 @@ use super::two_hop::Canonical1Hop;
 mod capped_2hop_bucket;
 #[path = "capped_2hop_extract.rs"]
 mod capped_2hop_extract;
+#[path = "capped_2hop_policies.rs"]
+mod capped_2hop_policies;
 #[path = "capped_2hop_ra.rs"]
 mod capped_2hop_ra;
 #[path = "capped_2hop_rw.rs"]
 mod capped_2hop_rw;
+#[path = "capped_2hop_rw_exact.rs"]
+mod capped_2hop_rw_exact;
+#[path = "capped_2hop_rw_sample.rs"]
+mod capped_2hop_rw_sample;
 #[cfg(test)]
 #[path = "tests_permutation.rs"]
 mod tests_permutation;
+#[cfg(test)]
+#[path = "tests_policies.rs"]
+mod tests_policies;
 
 pub use capped_2hop_extract::default_hub_bridge_degree_cap;
 use capped_2hop_extract::extract_sparse_1hop_2hop_pairs_degree_ordered;
+pub use capped_2hop_policies::{ExactFirstProbePolicy, TwoHopEarlyStopPolicy};
 pub(crate) use capped_2hop_ra::extract_uncapped_1hop_2hop_pairs_ra;
 #[cfg(not(test))]
 use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
 #[cfg(test)]
 pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk;
-pub(crate) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted;
+#[cfg(test)]
+pub(super) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted;
+pub(crate) use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_weighted_with_policies;
+use capped_2hop_rw::extract_sparse_1hop_2hop_pairs_random_walk_with_policies;
 
 #[inline]
 pub(super) fn collect_1hop_pairs(adj1: &Canonical1Hop<'_>) -> (Vec<u32>, Vec<u32>) {
@@ -120,6 +133,56 @@ pub fn extract_sparse_1hop_2hop_pairs_with_mode<W>(
             max_bridge_degree,
             seed,
         )?,
+    };
+    Ok(pairs)
+}
+
+/// Extracts canonical undirected 1-hop (`u < v`) and hub-safe capped 2-hop (`u < v`) node pairs
+/// using explicit [`TwoHopSamplingMode`], optional `max_bridge_degree`, [`ExactFirstProbePolicy`],
+/// and [`TwoHopEarlyStopPolicy`].
+///
+/// Fails fast if non-default probe/early-stop policies are requested with
+/// [`TwoHopSamplingMode::DegreeOrderedHubSuppressed`].
+pub fn extract_sparse_1hop_2hop_pairs_with_policies<W>(
+    graph: &Graph<W>,
+    max_2hop_per_node: usize,
+    mode: TwoHopSamplingMode,
+    max_bridge_degree: Option<usize>,
+    probe_policy: ExactFirstProbePolicy,
+    early_stop_policy: TwoHopEarlyStopPolicy,
+    seed: u64,
+) -> CoreResult<Sparse12HopPairs> {
+    probe_policy.validate()?;
+    early_stop_policy.validate()?;
+    let (pairs, _) = match mode {
+        TwoHopSamplingMode::DegreeOrderedHubSuppressed => {
+            if probe_policy != ExactFirstProbePolicy::Unbounded {
+                return Err(CoreError::invalid_input(
+                    "ExactFirstProbePolicy requires TwoHopSamplingMode::TwoStepRandomWalk",
+                ));
+            }
+            if early_stop_policy != TwoHopEarlyStopPolicy::None {
+                return Err(CoreError::invalid_input(
+                    "TwoHopEarlyStopPolicy requires TwoHopSamplingMode::TwoStepRandomWalk",
+                ));
+            }
+            extract_sparse_1hop_2hop_pairs_degree_ordered(
+                graph,
+                max_2hop_per_node,
+                max_bridge_degree,
+                seed,
+            )?
+        }
+        TwoHopSamplingMode::TwoStepRandomWalk => {
+            extract_sparse_1hop_2hop_pairs_random_walk_with_policies(
+                graph,
+                max_2hop_per_node,
+                max_bridge_degree,
+                probe_policy,
+                early_stop_policy,
+                seed,
+            )?
+        }
     };
     Ok(pairs)
 }

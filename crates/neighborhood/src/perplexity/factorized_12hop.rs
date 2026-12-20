@@ -4,10 +4,12 @@
 
 use egraph_core::{CoreError, CoreResult, Graph};
 
-use crate::knn::{Sparse12HopPairs, TwoHopSamplingMode};
+use crate::knn::{
+    ExactFirstProbePolicy, Sparse12HopPairs, TwoHopEarlyStopPolicy, TwoHopSamplingMode,
+};
 
 use super::coarse_partition::partition_coarse_2hop;
-use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting;
+use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
 use super::hop_budget::{
     Hop2Budget, TwoHopWeightingMode, build_factorized_scales, compute_row_scales_into,
     validate_factorized_params,
@@ -111,6 +113,8 @@ impl RowNormalized12HopAffinities {
             config.coarse_max_2hop_per_node,
             config.hop2_budget,
             config.twohop_weighting,
+            config.exact_first_probe_policy,
+            config.two_hop_early_stop_policy,
             config.seed,
         )
     }
@@ -166,6 +170,8 @@ impl RowNormalized12HopAffinities {
             coarse_max_2hop_per_node,
             hop2_budget,
             TwoHopWeightingMode::Uniform,
+            ExactFirstProbePolicy::default(),
+            TwoHopEarlyStopPolicy::default(),
             seed,
         )
     }
@@ -181,9 +187,13 @@ impl RowNormalized12HopAffinities {
         coarse_max_2hop_per_node: Option<usize>,
         hop2_budget: Hop2Budget,
         twohop_weighting: TwoHopWeightingMode,
+        probe_policy: ExactFirstProbePolicy,
+        early_stop_policy: TwoHopEarlyStopPolicy,
         seed: u64,
     ) -> CoreResult<Self> {
         validate_factorized_params(w2, degree_beta, graph.num_nodes(), hop2_budget)?;
+        probe_policy.validate()?;
+        early_stop_policy.validate()?;
         let n = graph.num_nodes();
         if n < 2 {
             let empty_weights = match twohop_weighting {
@@ -202,13 +212,15 @@ impl RowNormalized12HopAffinities {
             );
         }
 
-        let (sp, weights_2hop) = extract_factorized_pairs_with_weighting(
+        let (sp, weights_2hop) = extract_factorized_pairs_with_weighting_and_policies(
             graph,
             w2,
             max_2hop_per_node,
             sampling_mode,
             max_bridge_degree,
             twohop_weighting,
+            probe_policy,
+            early_stop_policy,
             seed,
         )?;
 

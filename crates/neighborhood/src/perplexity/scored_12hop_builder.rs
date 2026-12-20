@@ -8,7 +8,7 @@ use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 use crate::knn::canonical_unweighted_1hop;
 
 use super::factorized_12hop::RowNormalized12HopAffinities;
-use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting;
+use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
 use super::hop_budget::{Hop2Budget, TwoHopWeightingMode};
 use super::pair_csr::symmetrize_directed_rows_to_probs;
 use super::probabilities::SparseProbabilities;
@@ -272,13 +272,15 @@ pub fn build_row_normalized_12hop_probabilities<W>(
     let mut directed_rows: Vec<Vec<(u32, f64)>> = Vec::with_capacity(n);
 
     if config.twohop_weighting == TwoHopWeightingMode::EmpiricalRandomWalk {
-        let (sp, w_opt) = extract_factorized_pairs_with_weighting(
+        let (sp, w_opt) = extract_factorized_pairs_with_weighting_and_policies(
             graph,
             config.w2,
             config.max_2hop_per_node,
             config.sampling_mode,
             config.max_bridge_degree,
             config.twohop_weighting,
+            config.exact_first_probe_policy,
+            config.two_hop_early_stop_policy,
             config.seed,
         )?;
         let w2h = w_opt.unwrap_or_default();

@@ -24,10 +24,11 @@ pub use fuzzy::{
     find_ab_params_with_config,
 };
 pub use knn::{
-    KnnGraph, KnnStats, Sparse12HopPairs, TwoHopSamplingMode, build_capped_12hop_knn,
-    build_gumap_12hop_priority_csr, build_pure_2hop_knn, default_hub_bridge_degree_cap,
-    extract_1hop_2hop_csr, extract_sparse_1hop_2hop_pairs,
-    extract_sparse_1hop_2hop_pairs_with_mode,
+    ExactFirstProbePolicy, KnnGraph, KnnStats, Sparse12HopPairs, TwoHopEarlyStopPolicy,
+    TwoHopSamplingMode, build_capped_12hop_knn, build_gumap_12hop_priority_csr,
+    build_pure_2hop_knn, default_hub_bridge_degree_cap, extract_1hop_2hop_csr,
+    extract_sparse_1hop_2hop_pairs, extract_sparse_1hop_2hop_pairs_with_mode,
+    extract_sparse_1hop_2hop_pairs_with_policies,
 };
 pub use perplexity::{
     ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, PerplexityConfig,
