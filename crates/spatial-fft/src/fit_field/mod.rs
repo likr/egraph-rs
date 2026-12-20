@@ -12,6 +12,7 @@ use crate::fft::Complex64;
 use crate::ibfft::{IbFft2d, IbFftGridSpec};
 use crate::smooth_fft::SmoothFft2dWorkspace;
 
+mod compensation;
 mod kernels;
 mod r2c_f32;
 mod r2c_f32_kernels;
@@ -20,9 +21,12 @@ mod tests;
 #[cfg(test)]
 mod tests_cache_and_entropy;
 #[cfg(test)]
+mod tests_compensation;
+#[cfg(test)]
 mod tests_f32;
 mod types;
 
+pub use compensation::KernelCompensationPolicy;
 use r2c_f32::F32FieldState;
 use types::{EntropyCacheKey, KlCacheKey};
 pub use types::{
@@ -38,6 +42,8 @@ pub struct FitField2d<S: Scalar = f64> {
     ibfft: IbFft2d<S>,
     kl_kernel_cache: Vec<Complex64>,
     kl_cache_key: Option<KlCacheKey>,
+    kl_g1_nonneg: [[f64; 4]; 4],
+    kl_g2_nonneg: [[f64; 4]; 4],
     entropy_kernel_cache: Vec<Complex64>,
     entropy_cache_key: Option<EntropyCacheKey>,
     // Per-particle intermediate potentials in `f64`, indexed sequentially by binned position.
@@ -66,6 +72,8 @@ impl<S: Scalar> FitField2d<S> {
             ibfft,
             kl_kernel_cache: Vec::new(),
             kl_cache_key: None,
+            kl_g1_nonneg: [[0.0; 4]; 4],
+            kl_g2_nonneg: [[0.0; 4]; 4],
             entropy_kernel_cache: Vec::new(),
             entropy_cache_key: None,
             phi_1_k2: Vec::new(),
@@ -102,7 +110,25 @@ impl<S: Scalar> FitField2d<S> {
     /// Updates the radial KL repulsion kernel without reallocating workspaces.
     pub fn set_repulsion_kernel(&mut self, kernel: FieldRepulsionKernel) -> CoreResult<()> {
         kernel.validate()?;
+        self.config
+            .kernel_compensation
+            .validate_compatibility(self.config.ibfft.order, kernel)?;
+        if self.config.repulsion_kernel != kernel {
+            self.kl_cache_key = None;
+            self.f32_state.kl_cache_key = None;
+        }
         self.config.repulsion_kernel = kernel;
+        Ok(())
+    }
+
+    /// Updates the bilinear kernel compensation policy without reallocating workspaces.
+    pub fn set_kernel_compensation(&mut self, policy: KernelCompensationPolicy) -> CoreResult<()> {
+        policy.validate_compatibility(self.config.ibfft.order, self.config.repulsion_kernel)?;
+        if self.config.kernel_compensation != policy {
+            self.kl_cache_key = None;
+            self.f32_state.kl_cache_key = None;
+        }
+        self.config.kernel_compensation = policy;
         Ok(())
     }
 
@@ -160,6 +186,11 @@ impl<S: Scalar> FitField2d<S> {
             self.invalidate_kernel_caches();
         } else if config.kernel_cache_tolerance == 0.0 {
             self.invalidate_kernel_caches();
+        } else if self.config.kernel_compensation != config.kernel_compensation
+            || self.config.repulsion_kernel != config.repulsion_kernel
+        {
+            self.kl_cache_key = None;
+            self.f32_state.kl_cache_key = None;
         }
         self.config = config;
         Ok(())
@@ -256,6 +287,9 @@ impl<S: Scalar> FitField2d<S> {
                 "FitField2d::evaluate_xy",
             ));
         }
+        self.config
+            .kernel_compensation
+            .validate_compatibility(self.config.ibfft.order, self.config.repulsion_kernel)?;
         let n = xs.len();
         out.resize_no_zero(n, self.config.compute_entropy);
         self.last_stats = FitFieldStats::default();
@@ -282,8 +316,8 @@ impl<S: Scalar> FitField2d<S> {
 
         // --- C1: Student-t KL repulsion (0 or 1 kernel FFT + 2 inverse FFTs) ---
         let kl_hit = self.build_kl_kernel_fft(&spec)?;
-        let total_z = self.convolve_c1(&spec)?;
-        self.gather_and_assemble_kl(n, &spec, total_z, out);
+        let (total_z, total_z2) = self.convolve_c1(&spec)?;
+        self.gather_and_assemble_kl(n, &spec, total_z, total_z2, out);
 
         let mut kernel_fwds = u64::from(!kl_hit);
         let mut cache_hits = u64::from(kl_hit);

@@ -13,12 +13,16 @@ impl<S: Scalar> IbFft2d<S> {
         spec: &IbFftGridSpec,
         grid: &[Complex32],
         k1_nonneg: &[[f64; 4]; 4],
+        k2_nonneg: &[[f64; 4]; 4],
         phi_1_k2: &mut [f32],
-    ) -> f64 {
+    ) -> (f64, f64) {
         let pad_nx = spec.pad_nx;
         let k1_f32: [[f32; 4]; 4] =
             std::array::from_fn(|r| std::array::from_fn(|c| k1_nonneg[r][c] as f32));
+        let k2_f32: [[f32; 4]; 4] =
+            std::array::from_fn(|r| std::array::from_fn(|c| k2_nonneg[r][c] as f32));
         let mut total_z = 0.0_f64;
+        let mut total_z2 = 0.0_f64;
         for cell in &self.active_cells {
             let u_start = cell.u0 - 1;
             let v_start = cell.v0 - 1;
@@ -48,11 +52,13 @@ impl<S: Scalar> IbFft2d<S> {
                     ak2 += wv[k] * rk2;
                 }
                 let sz = self_z_cubic_f32(&wu, &wv, &k1_f32);
+                let sz2 = self_z_cubic_f32(&wu, &wv, &k2_f32);
                 total_z += (f64::from(az) - sz).max(0.0);
+                total_z2 += (f64::from(ak2) - sz2).max(0.0);
                 *out = ak2;
             }
         }
-        total_z
+        (total_z, total_z2)
     }
 
     #[allow(clippy::too_many_arguments)]

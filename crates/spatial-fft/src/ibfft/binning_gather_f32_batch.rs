@@ -41,23 +41,31 @@ fn store_kl_force<S: Scalar>(
 }
 
 impl<S: Scalar> IbFft2d<S> {
-    /// Vectorizable batch C1 gather for bilinear `f32` bins, returning `total_z` and filling
-    /// `phi_1_k2[..n]`.
+    /// Vectorizable batch C1 gather for bilinear `f32` bins, returning `(total_z, total_z2)` and
+    /// filling `phi_1_k2[..n]`.
     pub(crate) fn gather_c1_bilinear_f32(
         &self,
         spec: &IbFftGridSpec,
         grid: &[Complex32],
         k1_nonneg: &[[f64; 4]; 4],
+        k2_nonneg: &[[f64; 4]; 4],
         phi_1_k2: &mut [f32],
-    ) -> f64 {
+    ) -> (f64, f64) {
         let pad_nx = spec.pad_nx;
-        let k_self = BilinearCoeffsF32::new(
+        let k1_self = BilinearCoeffsF32::new(
             k1_nonneg[1][1] as f32,
             k1_nonneg[0][1] as f32,
             k1_nonneg[1][0] as f32,
             k1_nonneg[0][0] as f32,
         );
+        let k2_self = BilinearCoeffsF32::new(
+            k2_nonneg[1][1] as f32,
+            k2_nonneg[0][1] as f32,
+            k2_nonneg[1][0] as f32,
+            k2_nonneg[0][0] as f32,
+        );
         let mut total_z = 0.0_f64;
+        let mut total_z2 = 0.0_f64;
         for cell in &self.active_cells {
             let (coeff_re, coeff_im) =
                 BilinearCoeffsF32::from_complex_grid(grid, cell.u0, cell.v0, pad_nx);
@@ -67,12 +75,15 @@ impl<S: Scalar> IbFft2d<S> {
                 let wu0 = p.wu0;
                 let wv0 = p.wv0;
                 let acc_z = coeff_re.eval(wu0, wv0);
-                let self_z = eval_self_z_bilinear_hoisted_f32(wu0, wv0, k_self);
+                let acc_k2 = coeff_im.eval(wu0, wv0);
+                let self_z = eval_self_z_bilinear_hoisted_f32(wu0, wv0, k1_self);
+                let self_z2 = eval_self_z_bilinear_hoisted_f32(wu0, wv0, k2_self);
                 total_z += (acc_z - self_z).max(0.0);
-                *out_k2 = coeff_im.eval(wu0, wv0) as f32;
+                total_z2 += (acc_k2 - self_z2).max(0.0);
+                *out_k2 = acc_k2 as f32;
             }
         }
-        total_z
+        (total_z, total_z2)
     }
 
     /// Direct bilinear `f32` KL force assembly avoiding closure dispatch.

@@ -123,8 +123,8 @@ impl<S: Scalar> FitField2d<S> {
 
         // --- C1: Student-t KL repulsion (0 or 1 kernel FFT + 2 inverse FFTs) ---
         let kl_hit = self.build_kl_kernel_fft_f32(&spec)?;
-        let total_z = self.convolve_c1_f32(&spec)?;
-        self.gather_and_assemble_kl_f32(&spec, total_z, out);
+        let (total_z, total_z2) = self.convolve_c1_f32(&spec)?;
+        self.gather_and_assemble_kl_f32(&spec, total_z, total_z2, out);
 
         let mut kernel_fwds = u64::from(!kl_hit);
         let mut cache_hits = u64::from(kl_hit);
@@ -153,28 +153,13 @@ impl<S: Scalar> FitField2d<S> {
         Ok(())
     }
 
-    fn convolve_c1_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<f64> {
+    fn convolve_c1_f32(&mut self, spec: &IbFftGridSpec) -> CoreResult<(f64, f64)> {
         let pad_nx = spec.pad_nx;
         let pad_ny = spec.pad_ny;
         let nx = spec.nx;
         let ny = spec.ny;
         let half_nx = pad_nx / 2;
         let r2c_stride = half_nx + 1;
-        let stencil_len = spec.order.stencil_len();
-
-        let kernel = self.config.repulsion_kernel;
-        let screen_inv_sq = kernel.screen_inv_sq(spec);
-        let mut k1_nonneg = [[0.0_f64; 4]; 4];
-        for (du, row) in k1_nonneg[..stencil_len].iter_mut().enumerate() {
-            let dx = du as f64 * spec.hx;
-            let dx_sq = dx * dx;
-            for (dv, cell) in row[..stencil_len].iter_mut().enumerate() {
-                let dy = dv as f64 * spec.hy;
-                *cell = kernel
-                    .eval_k1_k2(dx_sq + dy * dy, spec.softening_sq, screen_inv_sq)
-                    .0;
-            }
-        }
 
         let kf_buf = if self.f32_state.kl_cache_key.is_some() {
             &self.f32_state.kl_kernel_cache
@@ -212,11 +197,12 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        let total_z = if matches!(spec.order, InterpolationOrder::Bilinear) {
+        let (total_z, total_z2) = if matches!(spec.order, InterpolationOrder::Bilinear) {
             self.ibfft.gather_c1_bilinear_f32(
                 spec,
                 &self.f32_state.conv_buf,
-                &k1_nonneg,
+                &self.kl_g1_nonneg,
+                &self.kl_g2_nonneg,
                 &mut self.f32_state.phi_1_k2_f32,
             )
         } else if matches!(spec.order, InterpolationOrder::Cubic)
@@ -225,22 +211,26 @@ impl<S: Scalar> FitField2d<S> {
             self.ibfft.gather_c1_cubic_f32(
                 spec,
                 &self.f32_state.conv_buf,
-                &k1_nonneg,
+                &self.kl_g1_nonneg,
+                &self.kl_g2_nonneg,
                 &mut self.f32_state.phi_1_k2_f32,
             )
         } else {
             let mut total_z = 0.0_f64;
+            let mut total_z2 = 0.0_f64;
             let phi_1_k2 = &mut self.phi_1_k2;
             self.ibfft.gather_g_dual_c1_f32(
                 spec,
                 &self.f32_state.conv_buf,
-                &k1_nonneg,
-                |pos, acc_z, acc_k2, self_z| {
+                &self.kl_g1_nonneg,
+                &self.kl_g2_nonneg,
+                |pos, acc_z, acc_k2, self_z, self_z2| {
                     total_z += (acc_z - self_z).max(0.0);
+                    total_z2 += (acc_k2 - self_z2).max(0.0);
                     phi_1_k2[pos] = acc_k2;
                 },
             );
-            total_z
+            (total_z, total_z2)
         };
 
         // 2) (grid_x + i grid_y) * FFT(K_2) -> IFFT yields phi_x_k2 + i * phi_y_k2.
@@ -257,17 +247,19 @@ impl<S: Scalar> FitField2d<S> {
             ny,
         )?;
 
-        Ok(total_z)
+        Ok((total_z, total_z2))
     }
 
     fn gather_and_assemble_kl_f32(
         &self,
         spec: &IbFftGridSpec,
         total_z: f64,
+        total_z2: f64,
         out: &mut FitFieldOutput<S>,
     ) {
         let denom = total_z.max(1e-12);
         out.total_z = S::from_f64(denom);
+        out.total_z2 = S::from_f64(total_z2.max(0.0));
 
         let kernel = self.config.repulsion_kernel;
         let screen_inv_sq = kernel.screen_inv_sq(spec);

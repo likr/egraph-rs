@@ -4,6 +4,10 @@ use crate::Complex32;
 use crate::ibfft::IbFftGridSpec;
 
 use super::FitField2d;
+use super::compensation::{
+    KernelCompensationPolicy, apply_he_separable_f32, build_compensated_k1_k2_nonneg,
+    build_raw_k1_k2_nonneg, compensated_axis_weights, eval_curvature_compensated,
+};
 use super::types::{EntropyCacheKey, EntropyKernel, KlCacheKey};
 
 impl<S: Scalar> FitField2d<S> {
@@ -13,8 +17,9 @@ impl<S: Scalar> FitField2d<S> {
         let half_nx = pad_nx / 2;
         let half_ny = pad_ny / 2;
         let kernel = self.config.repulsion_kernel;
+        let comp = self.config.kernel_compensation;
         let tol = self.config.kernel_cache_tolerance;
-        let key = KlCacheKey::from_spec(spec, kernel);
+        let key = KlCacheKey::from_spec(spec, kernel, comp);
 
         if tol > 0.0
             && self
@@ -41,25 +46,76 @@ impl<S: Scalar> FitField2d<S> {
 
         // Pack even real kernels K_1 + i * K_2 into one Complex32 FFT:
         // because both kernels are circularly even, Re(FFT) = FFT(K_1) and Im(FFT) = FFT(K_2).
-        for v in 0..pad_ny {
-            let dy = if v <= half_ny {
-                v as f64 * spec.hy
-            } else {
-                (v as f64 - pad_ny as f64) * spec.hy
-            };
-            let dy_sq = dy * dy;
-            let row = v * pad_nx;
-            for u in 0..pad_nx {
-                let dx = if u <= half_nx {
-                    u as f64 * spec.hx
-                } else {
-                    (u as f64 - pad_nx as f64) * spec.hx
-                };
-                let (k1, k2) = kernel.eval_k1_k2(dx * dx + dy_sq, spec.softening_sq, screen_inv_sq);
-                dst_buf[row + u] = Complex32::new(k1 as f32, k2 as f32);
+        match comp {
+            KernelCompensationPolicy::CurvatureCompensated { scale } => {
+                let a = 1.0 + spec.softening_sq;
+                let (hx2_1, hy2_1) =
+                    compensated_axis_weights(1.0, spec.hx, spec.hy, spec.softening_sq, scale);
+                let (hx2_2, hy2_2) =
+                    compensated_axis_weights(2.0, spec.hx, spec.hy, spec.softening_sq, scale);
+                for v in 0..pad_ny {
+                    let dy = if v <= half_ny {
+                        v as f64 * spec.hy
+                    } else {
+                        (v as f64 - pad_ny as f64) * spec.hy
+                    };
+                    let dy_sq = dy * dy;
+                    let row = v * pad_nx;
+                    for u in 0..pad_nx {
+                        let dx = if u <= half_nx {
+                            u as f64 * spec.hx
+                        } else {
+                            (u as f64 - pad_nx as f64) * spec.hx
+                        };
+                        let dx_sq = dx * dx;
+                        let r2 = dx_sq + dy_sq;
+                        let g1 = eval_curvature_compensated(r2, dx_sq, dy_sq, 1.0, a, hx2_1, hy2_1);
+                        let g2 = eval_curvature_compensated(r2, dx_sq, dy_sq, 2.0, a, hx2_2, hy2_2);
+                        dst_buf[row + u] = Complex32::new(g1 as f32, g2 as f32);
+                    }
+                }
+            }
+            KernelCompensationPolicy::None
+            | KernelCompensationPolicy::HockneyEastwoodSeparable { .. } => {
+                for v in 0..pad_ny {
+                    let dy = if v <= half_ny {
+                        v as f64 * spec.hy
+                    } else {
+                        (v as f64 - pad_ny as f64) * spec.hy
+                    };
+                    let dy_sq = dy * dy;
+                    let row = v * pad_nx;
+                    for u in 0..pad_nx {
+                        let dx = if u <= half_nx {
+                            u as f64 * spec.hx
+                        } else {
+                            (u as f64 - pad_nx as f64) * spec.hx
+                        };
+                        let (k1, k2) =
+                            kernel.eval_k1_k2(dx * dx + dy_sq, spec.softening_sq, screen_inv_sq);
+                        dst_buf[row + u] = Complex32::new(k1 as f32, k2 as f32);
+                    }
+                }
             }
         }
         self.f32_state.ws.fft_2d(dst_buf, pad_nx, pad_ny, false)?;
+
+        let (g1_nonneg, g2_nonneg) = match comp {
+            KernelCompensationPolicy::None => build_raw_k1_k2_nonneg(spec, kernel, screen_inv_sq),
+            KernelCompensationPolicy::CurvatureCompensated { scale } => {
+                build_compensated_k1_k2_nonneg(spec, scale)
+            }
+            KernelCompensationPolicy::HockneyEastwoodSeparable { blend } => {
+                if blend == 0.0 {
+                    build_raw_k1_k2_nonneg(spec, kernel, screen_inv_sq)
+                } else {
+                    apply_he_separable_f32(dst_buf, pad_nx, pad_ny, blend)
+                }
+            }
+        };
+        self.kl_g1_nonneg = g1_nonneg;
+        self.kl_g2_nonneg = g2_nonneg;
+
         if tol > 0.0 {
             self.f32_state.kl_cache_key = Some(key);
         }

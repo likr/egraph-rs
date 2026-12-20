@@ -2,6 +2,8 @@ use egraph_core::{CoreError, CoreResult, Scalar};
 
 use crate::ibfft::{IbFftConfig, IbFftGridSpec, InterpolationOrder};
 
+use super::compensation::KernelCompensationPolicy;
+
 /// Entropy repulsion kernel family evaluated by [`super::FitField2d`] when
 /// `compute_entropy == true`.
 #[non_exhaustive]
@@ -195,6 +197,8 @@ pub struct FitFieldConfig {
     /// Relative tolerance on `(hx, hy, softening_sq)` for reusing cached kernel forward FFTs
     /// across iterations (`0.005` by default; `0.0` disables kernel FFT caching).
     pub kernel_cache_tolerance: f64,
+    /// Explicit bilinear influence-function compensation policy (`None` by default).
+    pub kernel_compensation: KernelCompensationPolicy,
 }
 
 impl Default for FitFieldConfig {
@@ -206,6 +210,7 @@ impl Default for FitFieldConfig {
             repulsion_kernel: FieldRepulsionKernel::Cauchy,
             entropy_kernel: EntropyKernel::InverseSquaredSoftened,
             kernel_cache_tolerance: 0.005,
+            kernel_compensation: KernelCompensationPolicy::None,
         }
     }
 }
@@ -225,6 +230,8 @@ impl FitFieldConfig {
             ));
         }
         self.repulsion_kernel.validate()?;
+        self.kernel_compensation
+            .validate_compatibility(self.ibfft.order, self.repulsion_kernel)?;
         Ok(())
     }
 
@@ -270,6 +277,15 @@ impl FitFieldConfig {
         self.kernel_cache_tolerance = tol;
         self
     }
+
+    /// Sets the explicit bilinear influence-function compensation policy.
+    pub fn with_kernel_compensation(
+        mut self,
+        kernel_compensation: KernelCompensationPolicy,
+    ) -> Self {
+        self.kernel_compensation = kernel_compensation;
+        self
+    }
 }
 
 /// Telemetry counters recorded for each [`super::FitField2d::evaluate`] invocation.
@@ -308,17 +324,23 @@ pub(super) struct KlCacheKey {
     pub(super) pad_nx: usize,
     pub(super) pad_ny: usize,
     pub(super) repulsion_kernel: FieldRepulsionKernel,
+    pub(super) kernel_compensation: KernelCompensationPolicy,
     pub(super) hx: f64,
     pub(super) hy: f64,
     pub(super) softening_sq: f64,
 }
 
 impl KlCacheKey {
-    pub(super) fn from_spec(spec: &IbFftGridSpec, repulsion_kernel: FieldRepulsionKernel) -> Self {
+    pub(super) fn from_spec(
+        spec: &IbFftGridSpec,
+        repulsion_kernel: FieldRepulsionKernel,
+        kernel_compensation: KernelCompensationPolicy,
+    ) -> Self {
         Self {
             pad_nx: spec.pad_nx,
             pad_ny: spec.pad_ny,
             repulsion_kernel,
+            kernel_compensation,
             hx: spec.hx,
             hy: spec.hy,
             softening_sq: spec.softening_sq,
@@ -330,6 +352,7 @@ impl KlCacheKey {
             && self.pad_nx == other.pad_nx
             && self.pad_ny == other.pad_ny
             && self.repulsion_kernel == other.repulsion_kernel
+            && self.kernel_compensation == other.kernel_compensation
             && rel_within_tol(self.hx, other.hx, tol)
             && rel_within_tol(self.hy, other.hy, tol)
             && rel_within_tol(self.softening_sq, other.softening_sq, tol)
@@ -386,6 +409,9 @@ pub struct FitFieldOutput<S: Scalar = f64> {
     pub kl_repulsion_y: Vec<S>,
     /// Estimated global Student-$t$ partition sum $Z = \sum_{i \neq j} (1 + d_{ij}^2)^{-1}$.
     pub total_z: S,
+    /// Estimated global squared-Cauchy sum $Z_2 = \sum_{i \neq j} K_2(d_{ij}^2)$ evaluated during
+    /// C1 gather at zero extra FFT cost (`0` when `n < 2`).
+    pub total_z2: S,
     /// Unnormalized C2 entropy repulsive force $x$-components: $\sum_{j \neq i} (y_{i,x} - y_{j,x})/(\varepsilon_r + d_{ij}^2)$.
     pub entropy_repulsion_x: Vec<S>,
     /// Unnormalized C2 entropy repulsive force $y$-components.
@@ -407,6 +433,7 @@ impl<S: Scalar> FitFieldOutput<S> {
             kl_repulsion_x: Vec::new(),
             kl_repulsion_y: Vec::new(),
             total_z: S::ONE,
+            total_z2: S::ZERO,
             entropy_repulsion_x: Vec::new(),
             entropy_repulsion_y: Vec::new(),
             stats: FitFieldStats::default(),
@@ -424,6 +451,7 @@ impl<S: Scalar> FitFieldOutput<S> {
             self.entropy_repulsion_y.clear();
         }
         self.total_z = S::ONE;
+        self.total_z2 = S::ZERO;
         self.stats = FitFieldStats::default();
     }
 

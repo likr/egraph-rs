@@ -12,6 +12,7 @@ pub use fft::{Complex64, Fft2dWorkspace, Fft2dWorkspaceF32};
 pub use fft_r2c::{Complex32, R2cFft2dWorkspaceF32};
 pub use fit_field::{
     EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
+    KernelCompensationPolicy,
 };
 pub use ibfft::{
     IbFft2d, IbFftConfig, IbFftGridPolicy, IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy,

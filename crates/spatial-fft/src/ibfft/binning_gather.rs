@@ -237,9 +237,10 @@ impl<S: Scalar> IbFft2d<S> {
         spec: &IbFftGridSpec,
         grid: &[Complex64],
         k1_nonneg: &[[f64; 4]; 4],
+        k2_nonneg: &[[f64; 4]; 4],
         mut on_particle: F,
     ) where
-        F: FnMut(usize, f64, f64, f64),
+        F: FnMut(usize, f64, f64, f64, f64),
     {
         let order = spec.order;
         let pad_nx = spec.pad_nx;
@@ -259,7 +260,8 @@ impl<S: Scalar> IbFft2d<S> {
                         let acc_z = interp_2x2(wu0, wv0, c00.re, c01.re, c10.re, c11.re);
                         let acc_k2 = interp_2x2(wu0, wv0, c00.im, c01.im, c10.im, c11.im);
                         let self_z = eval_self_z_bilinear(wu0, wv0, k1_nonneg);
-                        on_particle(cell.start + off, acc_z, acc_k2, self_z);
+                        let self_z2 = eval_self_z_bilinear(wu0, wv0, k2_nonneg);
+                        on_particle(cell.start + off, acc_z, acc_k2, self_z, self_z2);
                     }
                 }
             }
@@ -275,7 +277,8 @@ impl<S: Scalar> IbFft2d<S> {
                         let acc_z = interp_2x2(p.wu0, p.wv0, c00.re, c01.re, c10.re, c11.re);
                         let acc_k2 = interp_2x2(p.wu0, p.wv0, c00.im, c01.im, c10.im, c11.im);
                         let self_z = eval_self_z_bilinear(p.wu0, p.wv0, k1_nonneg);
-                        on_particle(cell.start + off, acc_z, acc_k2, self_z);
+                        let self_z2 = eval_self_z_bilinear(p.wu0, p.wv0, k2_nonneg);
+                        on_particle(cell.start + off, acc_z, acc_k2, self_z, self_z2);
                     }
                 }
             }
@@ -307,7 +310,8 @@ impl<S: Scalar> IbFft2d<S> {
                             acc_k2 += p.wv[k] * rk2;
                         }
                         let self_z = eval_self_z_separable(&p.wu, &p.wv, k1_nonneg, len);
-                        on_particle(cell.start + off, acc_z, acc_k2, self_z);
+                        let self_z2 = eval_self_z_separable(&p.wu, &p.wv, k2_nonneg, len);
+                        on_particle(cell.start + off, acc_z, acc_k2, self_z, self_z2);
                     }
                 }
             }
