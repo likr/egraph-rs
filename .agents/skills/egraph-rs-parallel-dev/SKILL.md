@@ -117,20 +117,21 @@ Before launching parallel Python + WASM binding waves (or any paired cross-targe
 
 ## 5. Swarm Context, Lifecycle & Verification Efficiency Rules
 
-1. **Phase-Scoped Worker Lifecycles & Cache Preservation**:
-   - Kill finished phase authors immediately once their commits/handoffs land rather than leaving bloated contexts idle.
+1. **Strict Role Separation & Phase-Scoped Worker Lifecycles**:
+   - **Never conflate theory, experimentation, and implementation in one worker**: keep **`theory-*`** workers (proofs, `< 30s` symbolic/counterexample checks, API specs — zero multi-minute real-graph runs), **`exp-*` / `bench-*`** workers (ROI micro-probes, Track I/II sweeps, evaluation, visualization), and **`impl-*`** Rust worktree authors strictly independent with fresh contexts.
+   - Kill each `theory-*` or `impl-*` worker immediately once its gate closes rather than leaving bloated contexts idle.
    - Never reuse a `300K–500K`-context worker across unrelated phases: kill the Gate 1–2 `verifier` after Rust integration passes and spawn a fresh `report-verifier` for post-benchmark/report Gate 3 checks (preventing `512K` compaction events and cold prompt-cache TTL misses).
    - Spawn late-stage workers (e.g., `report-publisher`) just-in-time once `>= 80%` of upstream outputs exist.
 2. **Lean Coordinator & No Mid-Swarm `enter_plan_mode`**:
    - Delegate upfront deep codebase reading to Phase 1 workers instead of pulling `150K+` context into the coordinator before spawning the swarm.
    - Avoid calling `enter_plan_mode` mid-swarm: alternating `flash <-> pro` wipes 100% of the coordinator's prompt cache twice and burns extra planning tokens. Lock phase contracts cleanly before launch or let a fresh specialist summarize concise gate files.
-3. **Incremental Pipelining & Parallel Verification**:
-   - Do not stall disjoint-crate authors behind a global Gate 1 barrier: let each theorist advance into an isolated Phase 2A worktree as soon as its individual Gate 1 passes.
-   - Spawn **2 parallel verifiers** when `>= 3` theorists or authors execute concurrently.
-   - Favor `< 30s` independent counterexample and spot-check scripts over redundantly re-running multi-minute author sweeps.
+3. **High-Parallelism Theory Fan-Out, Async Pipelining & Parallel Verification**:
+   - Shard theoretical exploration finely: spawn **`5–8` orthogonal `theory-*` workers in parallel** (1 focused theorem family per worker, disjoint `proofs/<topic>.md` + `< 30s` symbolic check) instead of bundling multiple families into 2–3 broad theorists.
+   - Pair them with **`ceil(N_theorists / 3)` (typically `2–3`) parallel `theory-verifier-*` workers**, each auditing a disjoint subset of 2–3 theorists via `< 30s` independent counterexample and spot-check scripts (never redundantly re-running multi-minute author sweeps).
+   - Do not stall behind a global Gate 1 barrier: hand off each individually approved theorem asynchronously to an independent `exp-*` micro-probe worker or disjoint `impl-*` Phase 2A worktree author while the remaining `theory-*` workers finish.
 4. **File-Backed Briefs (`<= 2 KB` Board Posts), Channels & Footgun Broadcasts**:
    - Cap board posts at `<= 2 KB`: store multi-suite specs and full audit tables in `scratch/*.md` and post only the path plus a 5-line summary (eliminating `read_board` pagination storms).
-   - Use swarm channels when `>= 6–8` workers span distinct work areas (e.g., theory vs. benchmarks vs. reporting).
+   - Use swarm channels (`#theory`, `#impl`, `#bench`, `#report`) when `> 8` active workers span distinct work areas so theory chatter and experiment chatter stay isolated.
    - Broadcast non-obvious environment, API, or performance cliffs immediately via a 2-line unmentioned `[note] <footgun> -> <workaround>`.
 5. **Phase 1 -> Phase 2 Rust Micro-Probe ROI Gate**:
-   - Before committing multi-crate Rust implementations for claimed speedups, verify actual wall-clock ROI with a fast Rust micro-probe on **both** sparse web and dense FEM topologies (`troll` / `ship_003`). Drop or demote neutral or regressing candidates early.
+   - Before committing multi-crate Rust implementations for claimed speedups, assign an independent `exp-*` worker (never a `theory-*` worker) to verify actual wall-clock ROI with a fast Rust micro-probe on **both** sparse web and dense FEM topologies (`troll` / `ship_003`). Drop or demote neutral or regressing candidates early.
