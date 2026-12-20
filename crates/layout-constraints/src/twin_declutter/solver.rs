@@ -1,12 +1,12 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreResult, Layout2d, LayoutTransform, Scalar};
+use egraph_core::{CoreError, CoreResult, Graph, Layout2d, LayoutTransform, Scalar};
 
+use super::adaptive::{
+    ExternalAngleScratch, GOLDEN_ANGLE, compute_adaptive_radii, compute_cluster_targets_with_graph,
+};
 use super::clearance::{ClearanceIndex, build_cell_runs, dedup_sorted_points};
-use super::config::TwinDeclutterConfig;
-
-/// Golden angle in radians: $\pi (3 - \sqrt{5})$.
-const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653_3;
+use super::config::{ClearanceMarginPolicy, ClusterPlacementPolicy, TwinDeclutterConfig};
 
 /// In-place 2D layout transform that resolves exact duplicate and near-twin node overlaps using a
 /// 3x3 spatial hash, cluster-centroid `StaticKdTree` clearance queries, and golden-angle
@@ -17,6 +17,7 @@ pub struct TwinDeclutterer<S: Scalar = f64> {
     last_pass_count: usize,
     last_cluster_count: usize,
     last_moved_count: usize,
+    last_min_pair_conflict_count: usize,
     _marker: PhantomData<S>,
 }
 
@@ -29,6 +30,7 @@ impl<S: Scalar> TwinDeclutterer<S> {
             last_pass_count: 0,
             last_cluster_count: 0,
             last_moved_count: 0,
+            last_min_pair_conflict_count: 0,
             _marker: PhantomData,
         })
     }
@@ -56,6 +58,31 @@ impl<S: Scalar> TwinDeclutterer<S> {
     pub fn last_moved_count(&self) -> usize {
         self.last_moved_count
     }
+
+    /// Returns the count of clusters in the most recent pass where
+    /// `AdaptiveKnnPreserving` radius `rho_A^*` was strictly smaller than `r_need`.
+    #[inline]
+    pub fn last_min_pair_conflict_count(&self) -> usize {
+        self.last_min_pair_conflict_count
+    }
+
+    /// Runs twin/near-twin decluttering in-place on `layout` using `graph` topology for
+    /// external-neighbor centroid angular placement policies.
+    pub fn apply_with_graph<W>(
+        &mut self,
+        layout: &mut Layout2d<S>,
+        graph: &Graph<W>,
+    ) -> CoreResult<()> {
+        layout.validate_finite()?;
+        if graph.num_nodes() != layout.len() {
+            return Err(CoreError::dimension_mismatch(
+                layout.len(),
+                graph.num_nodes(),
+                "TwinDeclutterer::apply_with_graph",
+            ));
+        }
+        self.apply_inner(layout, Some(graph))
+    }
 }
 
 /// Runs twin/near-twin decluttering in-place on `layout`, returning the number of passes executed.
@@ -65,6 +92,18 @@ pub fn declutter_twins_2d<S: Scalar>(
 ) -> CoreResult<usize> {
     let mut declutterer = TwinDeclutterer::new(config.clone())?;
     declutterer.apply(layout)?;
+    Ok(declutterer.last_pass_count())
+}
+
+/// Runs twin/near-twin decluttering in-place on `layout` with explicit graph topology,
+/// returning the number of passes executed.
+pub fn declutter_twins_2d_with_graph<S: Scalar, W>(
+    layout: &mut Layout2d<S>,
+    graph: &Graph<W>,
+    config: &TwinDeclutterConfig,
+) -> CoreResult<usize> {
+    let mut declutterer = TwinDeclutterer::new(config.clone())?;
+    declutterer.apply_with_graph(layout, graph)?;
     Ok(declutterer.last_pass_count())
 }
 
@@ -121,7 +160,49 @@ fn clamp_finite_scalar<S: Scalar>(val: f64) -> S {
 }
 
 impl<S: Scalar> TwinDeclutterer<S> {
-    fn run_single_pass(&mut self, layout: &mut Layout2d<S>) -> CoreResult<(bool, usize)> {
+    fn apply_inner<W>(
+        &mut self,
+        target: &mut Layout2d<S>,
+        graph: Option<&Graph<W>>,
+    ) -> CoreResult<()> {
+        self.last_pass_count = 0;
+        self.last_cluster_count = 0;
+        self.last_moved_count = 0;
+        self.last_min_pair_conflict_count = 0;
+
+        let n = target.len();
+        if n <= 1 {
+            self.last_cluster_count = n;
+            return Ok(());
+        }
+
+        let mut ext_scratch =
+            if self.config.placement_policy != ClusterPlacementPolicy::VogelVertexOrder {
+                ExternalAngleScratch::with_nodes(n)
+            } else {
+                ExternalAngleScratch::default()
+            };
+        let mut target_buf = Vec::new();
+        let mut total_moved = 0usize;
+        for _ in 0..self.config.iterations {
+            let (done, moved) =
+                self.run_single_pass(target, graph, &mut ext_scratch, &mut target_buf)?;
+            total_moved += moved;
+            if done {
+                break;
+            }
+        }
+        self.last_moved_count = total_moved;
+        Ok(())
+    }
+
+    fn run_single_pass<W>(
+        &mut self,
+        layout: &mut Layout2d<S>,
+        graph: Option<&Graph<W>>,
+        ext_scratch: &mut ExternalAngleScratch,
+        target_buf: &mut Vec<(usize, f64, f64)>,
+    ) -> CoreResult<(bool, usize)> {
         let n = layout.len();
 
         // Canonicalize `-0.0 -> +0.0` in f64 workspace and detect bounding box.
@@ -349,6 +430,22 @@ impl<S: Scalar> TwinDeclutterer<S> {
         }
 
         let mut clearance = ClearanceIndex::new(cent_x, cent_y, diag, self.config.clearance_index);
+        let adaptive_radii = match self.config.margin_policy {
+            ClearanceMarginPolicy::UniformFraction => None,
+            ClearanceMarginPolicy::AdaptiveKnnPreserving { safety_eps } => {
+                let (radii, conflicts) = compute_adaptive_radii(
+                    n_clusters,
+                    &offsets,
+                    &mut clearance,
+                    diag,
+                    self.config.r_cap_rel,
+                    self.config.min_pair_rel,
+                    safety_eps,
+                )?;
+                self.last_min_pair_conflict_count = conflicts;
+                Some(radii)
+            }
+        };
 
         let mut moved = 0usize;
         let mut sort_keys: Vec<(f64, f64, usize)> = Vec::new();
@@ -362,34 +459,62 @@ impl<S: Scalar> TwinDeclutterer<S> {
             }
             let cx = clearance.cent_x_at(c);
             let cy = clearance.cent_y_at(c);
-            let d_clear = clearance.nearest_clearance(c)?;
+            let r_max = if let Some(ref radii) = adaptive_radii {
+                radii[c]
+            } else {
+                let d_clear = clearance.nearest_clearance(c)?;
+                let r_need = self.config.min_pair_rel * diag * (m as f64).sqrt() / 1.5;
+                (self.config.r_cap_rel * diag).min((self.config.r_frac * d_clear).max(r_need))
+            };
 
-            sort_keys.clear();
-            sort_keys.reserve(m);
-            for &vid in &members[start..end] {
-                let dx = fx[vid] - cx;
-                let dy = fy[vid] - cy;
-                sort_keys.push((dy.atan2(dx), dx * dx + dy * dy, vid));
-            }
-            sort_keys.sort_unstable_by(|a, b| {
-                a.0.total_cmp(&b.0)
-                    .then_with(|| a.1.total_cmp(&b.1))
-                    .then_with(|| a.2.cmp(&b.2))
-            });
-            for (dst, &(_, _, vid)) in members[start..end].iter_mut().zip(sort_keys.iter()) {
-                *dst = vid;
-            }
+            if self.config.placement_policy == ClusterPlacementPolicy::VogelVertexOrder {
+                sort_keys.clear();
+                sort_keys.reserve(m);
+                for &vid in &members[start..end] {
+                    let dx = fx[vid] - cx;
+                    let dy = fy[vid] - cy;
+                    sort_keys.push((dy.atan2(dx), dx * dx + dy * dy, vid));
+                }
+                sort_keys.sort_unstable_by(|a, b| {
+                    a.0.total_cmp(&b.0)
+                        .then_with(|| a.1.total_cmp(&b.1))
+                        .then_with(|| a.2.cmp(&b.2))
+                });
+                for (dst, &(_, _, vid)) in members[start..end].iter_mut().zip(sort_keys.iter()) {
+                    *dst = vid;
+                }
 
-            let r_need = self.config.min_pair_rel * diag * (m as f64).sqrt() / 1.5;
-            let r_max =
-                (self.config.r_cap_rel * diag).min((self.config.r_frac * d_clear).max(r_need));
-            let inv_m = 1.0 / (m as f64);
-
-            for (k, &vid) in members[start..end].iter().enumerate() {
-                let theta = (k as f64) * GOLDEN_ANGLE;
-                let r = r_max * (((k as f64) + 0.5) * inv_m).sqrt();
-                xs_mut[vid] = clamp_finite_scalar((cx + r * theta.cos()) * coord_scale);
-                ys_mut[vid] = clamp_finite_scalar((cy + r * theta.sin()) * coord_scale);
+                let inv_m = 1.0 / (m as f64);
+                for (k, &vid) in members[start..end].iter().enumerate() {
+                    let theta = (k as f64) * GOLDEN_ANGLE;
+                    let r = r_max * (((k as f64) + 0.5) * inv_m).sqrt();
+                    xs_mut[vid] = clamp_finite_scalar((cx + r * theta.cos()) * coord_scale);
+                    ys_mut[vid] = clamp_finite_scalar((cy + r * theta.sin()) * coord_scale);
+                }
+            } else {
+                let g = graph.ok_or_else(|| {
+                    CoreError::invalid_input(
+                        "non-default ClusterPlacementPolicy requires TwinDeclutterer::apply_with_graph",
+                    )
+                })?;
+                compute_cluster_targets_with_graph(
+                    self.config.placement_policy,
+                    g,
+                    &members[start..end],
+                    &fx,
+                    &fy,
+                    cx,
+                    cy,
+                    r_max,
+                    self.config.min_pair_rel,
+                    diag,
+                    ext_scratch,
+                    target_buf,
+                )?;
+                for &(vid, tx, ty) in target_buf.iter() {
+                    xs_mut[vid] = clamp_finite_scalar(tx * coord_scale);
+                    ys_mut[vid] = clamp_finite_scalar(ty * coord_scale);
+                }
             }
             moved += m;
         }
@@ -404,25 +529,11 @@ impl<S: Scalar> LayoutTransform for TwinDeclutterer<S> {
 
     fn apply(&mut self, target: &mut Self::Target) -> CoreResult<()> {
         target.validate_finite()?;
-        self.last_pass_count = 0;
-        self.last_cluster_count = 0;
-        self.last_moved_count = 0;
-
-        let n = target.len();
-        if n <= 1 {
-            self.last_cluster_count = n;
-            return Ok(());
+        if self.config.placement_policy != ClusterPlacementPolicy::VogelVertexOrder {
+            return Err(CoreError::invalid_input(
+                "ClusterPlacementPolicy requiring external neighbor angles cannot run via LayoutTransform::apply; call TwinDeclutterer::apply_with_graph",
+            ));
         }
-
-        let mut total_moved = 0usize;
-        for _ in 0..self.config.iterations {
-            let (done, moved) = self.run_single_pass(target)?;
-            total_moved += moved;
-            if done {
-                break;
-            }
-        }
-        self.last_moved_count = total_moved;
-        Ok(())
+        self.apply_inner::<()>(target, None)
     }
 }

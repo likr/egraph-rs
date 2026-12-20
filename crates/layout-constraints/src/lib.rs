@@ -32,5 +32,6 @@ pub use layering::{
 pub use pfs_prime::{PfsPrimeConfig, PfsPrimeOverlapRemoval};
 pub use prism::{PrismConfig, PrismOverlapRemoval, SparsePcgWorkspace};
 pub use twin_declutter::{
-    ClearanceIndexKind, TwinDeclutterConfig, TwinDeclutterer, declutter_twins_2d,
+    ClearanceIndexKind, ClearanceMarginPolicy, ClusterPlacementPolicy, TwinDeclutterConfig,
+    TwinDeclutterer, declutter_twins_2d, declutter_twins_2d_with_graph,
 };

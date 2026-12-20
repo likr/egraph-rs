@@ -14,6 +14,46 @@ pub enum ClearanceIndexKind {
     SortedX,
 }
 
+/// Explicit clearance-margin radius policy used by [`super::TwinDeclutterer`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum ClearanceMarginPolicy {
+    /// Legacy radius rule: `min(r_cap_rel * diag, max(r_frac * d_clear, r_need))`.
+    #[default]
+    UniformFraction,
+    /// Globally $k$-NN-preserving sharp radius bound:
+    /// `rho_A^* = (1.0 - safety_eps) * min(d_1(A) / 3.0, d_cl(A) / 4.0, r_cap_rel * diag)`.
+    /// Uses a second KD-tree over multi-node cluster centroids (`|A| >= 2`) and NEVER silently
+    /// overrides `rho_A^*` with `r_need`; conflicts are exposed via
+    /// [`super::TwinDeclutterer::last_min_pair_conflict_count`].
+    AdaptiveKnnPreserving {
+        /// Safety margin strictly in `(0.0, 0.5)` (typical value `1e-3`).
+        safety_eps: f64,
+    },
+}
+
+/// Explicit member placement and angular ordering policy within each twin cluster.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClusterPlacementPolicy {
+    /// Legacy rule: sort members by pre-declutter offset from centroid and place at raw
+    /// `k * GOLDEN_ANGLE` Vogel spiral positions (requires no graph).
+    #[default]
+    VogelVertexOrder,
+    /// Sort members by external-neighbor centroid angle `theta_m` (vertex-ID order for exact
+    /// twins), match to angle-sorted Vogel slots, and apply exact `O(k)` optimal rigid rotation
+    /// `phi_0^* = -atan2(B, A)` (requires `apply_with_graph`).
+    VogelExternalAngleSorted,
+    /// Sort members by external-neighbor centroid angle `theta_m` (vertex-ID order for exact
+    /// twins), place on a uniform `k`-gon ring, and apply exact `O(k)` optimal rigid rotation
+    /// `phi_0^* = -atan2(B, A)` (requires `apply_with_graph`).
+    RingExternalAngleSorted,
+    /// Place members directly at their external-neighbor centroid angles `theta_m` on radius
+    /// `rho` iff `2 * rho * sin(min_gap / 2) >= min_pair_rel * diag`, failing fast with
+    /// `CoreError::NumericalBreakdown` otherwise (requires `apply_with_graph`).
+    RingDirectExternalAngle,
+}
+
 /// Hyperparameters for [`super::TwinDeclutterer`] and [`super::declutter_twins_2d`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +72,10 @@ pub struct TwinDeclutterConfig {
     pub degenerate_diag_eps: f64,
     /// Explicit clearance query index strategy (`default: ClearanceIndexKind::KdTree`).
     pub clearance_index: ClearanceIndexKind,
+    /// Explicit clearance-margin radius policy (`default: ClearanceMarginPolicy::UniformFraction`).
+    pub margin_policy: ClearanceMarginPolicy,
+    /// Explicit cluster member placement policy (`default: ClusterPlacementPolicy::VogelVertexOrder`).
+    pub placement_policy: ClusterPlacementPolicy,
 }
 
 impl Default for TwinDeclutterConfig {
@@ -44,6 +88,8 @@ impl Default for TwinDeclutterConfig {
             iterations: 4,
             degenerate_diag_eps: 1e-12,
             clearance_index: ClearanceIndexKind::KdTree,
+            margin_policy: ClearanceMarginPolicy::UniformFraction,
+            placement_policy: ClusterPlacementPolicy::VogelVertexOrder,
         }
     }
 }
@@ -96,6 +142,18 @@ impl TwinDeclutterConfig {
         self.clearance_index
     }
 
+    /// Returns the explicit clearance-margin policy `margin_policy`.
+    #[inline]
+    pub fn margin_policy(&self) -> ClearanceMarginPolicy {
+        self.margin_policy
+    }
+
+    /// Returns the explicit cluster member placement policy `placement_policy`.
+    #[inline]
+    pub fn placement_policy(&self) -> ClusterPlacementPolicy {
+        self.placement_policy
+    }
+
     /// Sets the relative spatial-hash merge tolerance `eps_rel`.
     pub fn with_eps_rel(mut self, eps_rel: f64) -> Self {
         self.eps_rel = eps_rel;
@@ -135,6 +193,18 @@ impl TwinDeclutterConfig {
     /// Sets the explicit clearance query index strategy `clearance_index`.
     pub fn with_clearance_index(mut self, clearance_index: ClearanceIndexKind) -> Self {
         self.clearance_index = clearance_index;
+        self
+    }
+
+    /// Sets the explicit clearance-margin policy `margin_policy`.
+    pub fn with_margin_policy(mut self, margin_policy: ClearanceMarginPolicy) -> Self {
+        self.margin_policy = margin_policy;
+        self
+    }
+
+    /// Sets the explicit cluster member placement policy `placement_policy`.
+    pub fn with_placement_policy(mut self, placement_policy: ClusterPlacementPolicy) -> Self {
+        self.placement_policy = placement_policy;
         self
     }
 
@@ -218,6 +288,34 @@ impl TwinDeclutterConfig {
         Ok(self)
     }
 
+    /// Validates and sets `margin_policy`, rolling back on error.
+    pub fn set_margin_policy(
+        &mut self,
+        margin_policy: ClearanceMarginPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.margin_policy;
+        self.margin_policy = margin_policy;
+        if let Err(err) = self.validate() {
+            self.margin_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `placement_policy`, rolling back on error.
+    pub fn set_placement_policy(
+        &mut self,
+        placement_policy: ClusterPlacementPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.placement_policy;
+        self.placement_policy = placement_policy;
+        if let Err(err) = self.validate() {
+            self.placement_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates all twin decluttering configuration parameters.
     pub fn validate(&self) -> CoreResult<()> {
         let checks = [
@@ -237,6 +335,18 @@ impl TwinDeclutterConfig {
             if val < 0.0 {
                 return Err(CoreError::invalid_input(format!(
                     "{name} must be >= 0.0, got {val}"
+                )));
+            }
+        }
+        if let ClearanceMarginPolicy::AdaptiveKnnPreserving { safety_eps } = self.margin_policy {
+            if !safety_eps.is_finite() {
+                return Err(CoreError::non_finite(
+                    "ClearanceMarginPolicy::AdaptiveKnnPreserving::safety_eps",
+                ));
+            }
+            if !(safety_eps > 0.0 && safety_eps < 0.5) {
+                return Err(CoreError::invalid_input(format!(
+                    "ClearanceMarginPolicy::AdaptiveKnnPreserving safety_eps must be in (0.0, 0.5), got {safety_eps}"
                 )));
             }
         }
