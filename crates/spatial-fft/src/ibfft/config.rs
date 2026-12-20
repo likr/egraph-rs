@@ -50,7 +50,7 @@ impl InterpolationOrder {
 pub enum IbFftGridPolicy {
     /// Fixed interior grid dimensions `(nx, ny)` chosen explicitly by the caller.
     ///
-    /// Both `nx` and `ny` must be `>= 16` (`>= 32` for [`InterpolationOrder::Cubic`]) and
+    /// Both `nx` and `ny` must be `>= 8` (`>= 32` for [`InterpolationOrder::Cubic`]) and
     /// 2-3-5 smooth (powers of two are required when using radix-2 [`crate::Fft2dWorkspace`]).
     Fixed {
         /// Fixed interior grid width along the X axis.
@@ -62,7 +62,7 @@ pub enum IbFftGridPolicy {
     SpanScaled {
         /// Nominal interval count used to determine base grid resolution.
         intervals: usize,
-        /// Minimum interior grid resolution per axis (power of two `>= 16`, or `>= 32` for `Cubic`).
+        /// Minimum interior grid resolution per axis (power of two `>= 8`, or `>= 32` for `Cubic`).
         min_grid_dim: usize,
         /// Maximum interior grid resolution per axis (power of two `>= min_grid_dim`).
         max_grid_dim: usize,
@@ -202,7 +202,7 @@ impl IbFftConfig {
     /// Validates grid, softening, and interpolation-order configuration parameters fail-fast.
     pub fn validate(&self) -> CoreResult<()> {
         let min_allowed = match self.order {
-            InterpolationOrder::Bilinear => 16,
+            InterpolationOrder::Bilinear => 8,
             // Ensure cubic 4-point stencils stay strictly inside interior grid indices [1..dim-3].
             InterpolationOrder::Cubic => 32,
         };

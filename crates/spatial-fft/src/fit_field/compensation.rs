@@ -84,6 +84,79 @@ impl KernelCompensationPolicy {
         }
         Ok(())
     }
+
+    /// Opt-in check verifying that `CurvatureCompensated` keeps `G_1(0) >= G_2(0)` (so the
+    /// virial ratio `V_Q(1) = 1 - Z_2 / Z` stays nonnegative) at grid spacing `h_max` and
+    /// squared softening `softening_sq`.
+    pub fn validate_positive_virial(&self, h_max: f64, softening_sq: f64) -> CoreResult<()> {
+        if matches!(self, Self::CurvatureCompensated { .. }) {
+            return validate_curvature_compensation_for_virial(h_max, softening_sq);
+        }
+        Ok(())
+    }
+}
+
+/// Computes the exact piecewise minimum squared softening `s_min^2 = a_min(h) - 1.0` required for
+/// isotropic [`KernelCompensationPolicy::CurvatureCompensated`] to preserve `G_1(r) >= G_2(r)`
+/// globally (so `V_Q(1) = 1 - Z_2 / Z >= 0` for `EulerPade` virial scaling).
+///
+/// Branches at `h_clip = 3 * sqrt(2 / 5)` (where `alpha_2` clips below `1`) and
+/// `h_zero = 3 / sqrt(2)` (where `2 * alpha_2 <= alpha_1` at `a = 1`).
+/// Returns `f64::NAN` if `h` is non-finite or negative.
+#[inline]
+pub fn min_softening_sq_for_curvature_compensation(h: f64) -> f64 {
+    if !h.is_finite() || h < 0.0 {
+        return f64::NAN;
+    }
+    if h == 0.0 {
+        return 0.0;
+    }
+    let h2 = h * h;
+    // Exact breakpoints: (3 * sqrt(2 / 5))^2 = 18 / 5 = 3.6, (3 / sqrt(2))^2 = 9 / 2 = 4.5.
+    let a_min = if h2 <= 3.6 {
+        let h4 = h2 * h2;
+        0.5 - h2 / 3.0 + (4.0 * h4 + 36.0 * h2 + 9.0).sqrt() / 6.0
+    } else if h2 < 4.5 {
+        4.0 - (2.0 / 3.0) * h2
+    } else {
+        1.0
+    };
+    (a_min - 1.0).max(0.0)
+}
+
+/// Opt-in fail-fast validator ensuring `softening_sq >= min_softening_sq_for_curvature_compensation(h_max)`
+/// when combining [`KernelCompensationPolicy::CurvatureCompensated`] with virial estimators that
+/// require `V_Q(1) > 0` (such as `EulerPade`).
+pub fn validate_curvature_compensation_for_virial(h_max: f64, softening_sq: f64) -> CoreResult<()> {
+    if !h_max.is_finite() {
+        return Err(CoreError::non_finite(
+            "validate_curvature_compensation_for_virial::h_max",
+        ));
+    }
+    if h_max < 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "h_max must be >= 0.0, got {h_max}"
+        )));
+    }
+    if !softening_sq.is_finite() {
+        return Err(CoreError::non_finite(
+            "validate_curvature_compensation_for_virial::softening_sq",
+        ));
+    }
+    if softening_sq < 0.0 {
+        return Err(CoreError::invalid_input(format!(
+            "softening_sq must be >= 0.0, got {softening_sq}"
+        )));
+    }
+    let min_s2 = min_softening_sq_for_curvature_compensation(h_max);
+    if softening_sq + 1e-15 < min_s2 {
+        return Err(CoreError::invalid_input(format!(
+            "CurvatureCompensated softening_sq={softening_sq:.6} (a={:.6}) < required min_softening_sq={min_s2:.6} (a_min={:.6}) at h_max={h_max:.6} to preserve G_1 >= G_2 and V_Q(1) >= 0",
+            1.0 + softening_sq,
+            1.0 + min_s2,
+        )));
+    }
+    Ok(())
 }
 
 /// Computes the sharp anisotropic positivity threshold `alpha_crit` for

@@ -24,9 +24,14 @@ mod tests_cache_and_entropy;
 mod tests_compensation;
 #[cfg(test)]
 mod tests_f32;
+#[cfg(test)]
+mod tests_grid_and_virial;
 mod types;
 
-pub use compensation::KernelCompensationPolicy;
+pub use compensation::{
+    KernelCompensationPolicy, min_softening_sq_for_curvature_compensation,
+    validate_curvature_compensation_for_virial,
+};
 use r2c_f32::F32FieldState;
 use types::{EntropyCacheKey, KlCacheKey};
 pub use types::{
