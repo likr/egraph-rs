@@ -8,15 +8,17 @@ mod ts_net;
 mod validation;
 
 pub use backends::{
-    BarnesHut, Exact, FitFft, IbFft, IbUmapBackend2d, LinearFft, TFdpBackend2d, TFdpBackend3d,
-    TsNetBackend2d, TsNetBackend3d,
+    BarnesHut, Exact, FitFft, IbFft, IbUmapBackend2d, LinearFft, RepulsionRefreshPolicy,
+    TFdpBackend2d, TFdpBackend3d, TsNetBackend2d, TsNetBackend3d,
 };
 pub use egraph_neighborhood::{
-    ChebyshevDogReweightConfig, Hop2Budget, OneHopWeightingMode, RowNormalized12HopAffinities,
-    RowNormalized12HopConfig, RowNormalized123HopConfig, TwoHopScoringMode,
+    ChebyshevDogReweightConfig, ExactFirstProbePolicy, Hop2Budget, OneHopWeightingMode,
+    RowNormalized12HopAffinities, RowNormalized12HopConfig, RowNormalized123HopConfig,
+    TwoHopEarlyStopPolicy, TwoHopScoringMode,
 };
 pub use egraph_spatial_fft::{
-    EntropyKernel, FieldRepulsionKernel, IbFftGridPolicy, KernelSofteningPolicy,
+    EntropyKernel, FieldRepulsionKernel, IbFftGridPolicy, KernelCompensationPolicy,
+    KernelSofteningPolicy,
 };
 pub use field_layout::{
     BasicIbUmapKernels, BasicTFdpKernels, DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats,
@@ -43,6 +45,7 @@ pub use ts_net::{
     BasicTsNetKernels, DefaultTsNetBackend, MetricAnchorWeighting, RiemannianTsNetKernels,
     TsNetAffinityIr, TsNetAttractionGraph, TsNetAttractionParams, TsNetConfig, TsNetKernelInit,
     TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetStepKernels,
-    TsNetUpdateParams, UnifiedMetricAnchor, extract_1hop_tether_weights, l_tsnet_knn_params,
-    tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    TsNetUpdateParams, UnifiedMetricAnchor, VirialScaleJumpPolicy, extract_1hop_tether_weights,
+    l_tsnet_knn_params, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr_with_exaggeration,
 };

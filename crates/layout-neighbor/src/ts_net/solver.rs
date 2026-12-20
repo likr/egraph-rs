@@ -142,6 +142,12 @@ where
         self.backend.total_fft_2d_calls(&self.backend_state)
     }
 
+    /// Returns the cumulative number of full repulsion field evaluations executed across all steps.
+    #[inline]
+    pub fn total_repulsion_refreshes(&self) -> u64 {
+        self.backend.total_repulsion_refreshes(&self.backend_state)
+    }
+
     /// Returns the index of the active (or final completed) stage.
     #[inline]
     pub fn stage_index(&self) -> usize {

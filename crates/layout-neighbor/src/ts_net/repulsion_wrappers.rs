@@ -206,4 +206,30 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
             _ => 0,
         }
     }
+
+    #[inline]
+    fn total_repulsion_refreshes(&self, state: &Self::State) -> u64 {
+        match (self, &state.0) {
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::total_repulsion_refreshes(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::total_repulsion_refreshes(b, st)
+            }
+            _ => 0,
+        }
+    }
+
+    #[inline]
+    fn last_virial_q(&self, state: &Self::State) -> Option<f64> {
+        match (self, &state.0) {
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::last_virial_q(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::last_virial_q(b, st)
+            }
+            _ => None,
+        }
+    }
 }

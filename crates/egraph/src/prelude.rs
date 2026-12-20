@@ -11,8 +11,8 @@ pub use egraph_core::{
 #[cfg_attr(docsrs, doc(cfg(feature = "spatial")))]
 pub use crate::spatial::{
     ArenaOctree3d, ArenaQuadtree2d, Fft2dEngine, FitFieldEvaluator, IbFftGridPolicy,
-    KernelSofteningPolicy, NearestNeighborIndex, R2cFft2dEngine, ScreenedPoissonEvaluator,
-    SpatialIndex, TorusView,
+    KernelCompensationPolicy, KernelSofteningPolicy, NearestNeighborIndex, R2cFft2dEngine,
+    ScreenedPoissonEvaluator, SpatialIndex, TorusView,
 };
 
 #[cfg(feature = "edge-routing")]
@@ -34,10 +34,10 @@ pub use crate::linalg::{
 #[cfg(feature = "neighborhood")]
 #[cfg_attr(docsrs, doc(cfg(feature = "neighborhood")))]
 pub use egraph_neighborhood::{
-    ChebyshevDogReweightConfig, Hop2Budget, KnnGraph, OneHopWeightingMode, PerplexityConfig,
-    RerankSearchMode, RowNormalized12HopAffinities, RowNormalized12HopConfig,
-    RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities, TwoHopScoringMode,
-    TwoHopWeightingMode,
+    ChebyshevDogReweightConfig, ExactFirstProbePolicy, Hop2Budget, KnnGraph, OneHopWeightingMode,
+    PerplexityConfig, RerankSearchMode, RowNormalized12HopAffinities, RowNormalized12HopConfig,
+    RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities, TwoHopEarlyStopPolicy,
+    TwoHopScoringMode, TwoHopWeightingMode,
 };
 
 #[cfg(feature = "clustering")]
@@ -50,23 +50,25 @@ pub use egraph_clustering::{
 #[cfg(feature = "layout")]
 #[cfg_attr(docsrs, doc(cfg(feature = "layout")))]
 pub use crate::layout::{
-    ClearanceIndexKind, CoarseBackbone, CoarseBackboneConfig, ConstraintProjector,
-    DefaultForceBackend, DefaultIbUmapBackend, DefaultStressStrategy, DefaultTFdpBackend,
-    DefaultTsNetBackend, DrGraphConfig, DrGraphSolver, EntropyKernel, EuclideanPcg,
-    FieldRepulsionKernel, FitFft, ForceAtlas2Config, ForceAtlas2Solver, ForceBackend,
-    ForceRepulsion, GeodesicGradient, GraphCneConfig, GraphCneSolver, GuMapConfig, GuMapSolver,
-    IbFft, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver,
-    KamadaKawaiConfig, KamadaKawaiSolver, LargeVisConfig, LargeVisSolver, LinearFft,
-    MetricAnchorWeighting, PacmapGraphConfig, PacmapGraphSolver, PrismConfig, PrismOverlapRemoval,
+    ClearanceIndexKind, ClearanceMarginPolicy, ClusterPlacementPolicy, CoarseBackbone,
+    CoarseBackboneConfig, ConstraintProjector, DefaultForceBackend, DefaultIbUmapBackend,
+    DefaultStressStrategy, DefaultTFdpBackend, DefaultTsNetBackend, DrGraphConfig, DrGraphSolver,
+    EntropyKernel, EuclideanPcg, FieldRepulsionKernel, FitFft, ForceAtlas2Config,
+    ForceAtlas2Solver, ForceBackend, ForceRepulsion, GeodesicGradient, GraphCneConfig,
+    GraphCneSolver, GuMapConfig, GuMapSolver, IbFft, IbUmapBackend2d, IbUmapConfig,
+    IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver,
+    LargeVisConfig, LargeVisSolver, LinearFft, MetricAnchorWeighting, PacmapGraphConfig,
+    PacmapGraphSolver, PrismConfig, PrismOverlapRemoval, RepulsionRefreshPolicy,
     ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig, SeparationConstraint, Sgd2Config,
     Sgd2Solver, SgdPairBuffer, SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver,
     SparseBarrierConfig, SpatialIntruderRefiner, SpatialRefinerConfig, StressMajorizationConfig,
     StressMajorizationSolver, StressMajorizationStrategy, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
     TFdpRepulsion, TFdpSolver, TsNetAffinityIr, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
     TsNetRepulsion, TsNetSolver, TsNetStage, TwinDeclutterConfig, TwinDeclutterer,
-    TwoHopRefinerStrategy, UnifiedMetricAnchor, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
-    l_tsnet_knn_params, pacmap_graph_with_backbone, tsnet_linear_lr,
-    tsnet_stability_capped_stage_lr,
+    TwoHopRefinerStrategy, UnifiedMetricAnchor, VirialScaleJumpPolicy, YifanHuConfig,
+    YifanHuRepulsion, YifanHuSolver, declutter_twins_2d_with_graph, l_tsnet_knn_params,
+    pacmap_graph_with_backbone, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr_with_exaggeration,
 };
 
 #[cfg(feature = "layout")]

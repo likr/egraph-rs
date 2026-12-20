@@ -89,6 +89,19 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     fn total_fft_2d_calls(&self, _state: &Self::State) -> u64 {
         0
     }
+
+    /// Returns the cumulative number of full repulsion field evaluations executed across all steps.
+    #[inline]
+    fn total_repulsion_refreshes(&self, _state: &Self::State) -> u64 {
+        0
+    }
+
+    /// Returns the most recently evaluated repulsion virial $V_Q(1) = 1 - Z_2 / Z$, if supported
+    /// and available from a prior evaluation.
+    #[inline]
+    fn last_virial_q(&self, _state: &Self::State) -> Option<f64> {
+        None
+    }
 }
 
 /// Open attraction, metric-anchor, and momentum-update step-kernel trait for

@@ -42,6 +42,21 @@ where
         Self::rn_tsnet_fast_with_backend_and_kernels(graph, config, R::default(), K::default())
     }
 
+    /// Constructs a [`TsNetSolver`] using the entropy-free fast coarse-to-fine `RN-tsNET` preset,
+    /// `R::default()`, and `K::default()`.
+    #[inline]
+    pub fn rn_tsnet_fast_entropy_free<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+    ) -> CoreResult<Self> {
+        Self::rn_tsnet_fast_entropy_free_with_backend_and_kernels(
+            graph,
+            config,
+            R::default(),
+            K::default(),
+        )
+    }
+
     /// Constructs a [`TsNetSolver`] using the balanced `RN-tsNET` preset (`alpha = 0.75`),
     /// `R::default()`, and `K::default()`.
     #[inline]
@@ -127,6 +142,22 @@ where
         backend: R,
     ) -> CoreResult<Self> {
         Self::rn_tsnet_fast_with_backend_and_kernels(graph, config, backend, K::default())
+    }
+
+    /// Constructs an entropy-free fast coarse-to-fine `RN-tsNET` [`TsNetSolver`] with explicit
+    /// `backend` and `K::default()`.
+    #[inline]
+    pub fn rn_tsnet_fast_entropy_free_with_backend<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+        backend: R,
+    ) -> CoreResult<Self> {
+        Self::rn_tsnet_fast_entropy_free_with_backend_and_kernels(
+            graph,
+            config,
+            backend,
+            K::default(),
+        )
     }
 
     /// Constructs a balanced `RN-tsNET` [`TsNetSolver`] with explicit `backend` and `K::default()`.
@@ -273,6 +304,24 @@ where
     /// Constructs a fast coarse-to-fine `RN-tsNET` [`TsNetSolver`] with explicit `backend` and
     /// `kernels`.
     pub fn rn_tsnet_fast_with_backend_and_kernels<W>(
+        graph: &Graph<W>,
+        config: TsNetConfig,
+        backend: R,
+        kernels: K,
+    ) -> CoreResult<Self> {
+        Self::rn_tsnet_with_options_and_backend_and_kernels(
+            graph,
+            0.5,
+            Some(256),
+            config,
+            backend,
+            kernels,
+        )
+    }
+
+    /// Constructs an entropy-free fast coarse-to-fine `RN-tsNET` [`TsNetSolver`] with explicit
+    /// `backend` and `kernels`.
+    pub fn rn_tsnet_fast_entropy_free_with_backend_and_kernels<W>(
         graph: &Graph<W>,
         config: TsNetConfig,
         backend: R,

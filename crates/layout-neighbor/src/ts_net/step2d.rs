@@ -6,6 +6,7 @@ use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetStepKernels, TsNetUpdateParams, TsNetWorkspace,
 };
 use super::stage_affinities::sync_stage_affinities_2d;
+use super::virial_jump::apply_virial_scale_jump_2d;
 
 #[derive(Debug, Clone)]
 pub(super) struct TsNet2dWorkspace {
@@ -92,13 +93,23 @@ pub(super) fn step_2d<
     if !core.stage_entered {
         sync_stage_affinities_2d(core, ws, &stage)?;
         let stage_lr = core.config.stage_lr(&stage);
-        if stage_lr < core.prev_stage_lr {
-            let vel_scale = stage_lr / core.prev_stage_lr;
+        let lr_vel_scale = if stage_lr < core.prev_stage_lr {
+            stage_lr / core.prev_stage_lr
+        } else {
+            1.0
+        };
+        let jumped = if core.stage_idx > 0 {
+            let last_vq1 = backend.last_virial_q(backend_state);
+            apply_virial_scale_jump_2d(layout, core, ws, &stage, last_vq1, lr_vel_scale)?
+        } else {
+            None
+        };
+        if jumped.is_none() && lr_vel_scale < 1.0 {
             for v in &mut ws.vel_x {
-                *v *= vel_scale;
+                *v *= lr_vel_scale;
             }
             for v in &mut ws.vel_y {
-                *v *= vel_scale;
+                *v *= lr_vel_scale;
             }
         }
         core.prev_stage_lr = stage_lr;

@@ -1,10 +1,15 @@
 mod exact_bh;
+mod refresh;
 mod wrappers;
 
 use egraph_core::{CoreError, CoreResult};
-use egraph_spatial_fft::{IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy};
+use egraph_spatial_fft::{
+    IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelCompensationPolicy,
+    KernelSofteningPolicy,
+};
 
 pub use exact_bh::{BarnesHut, Exact};
+pub use refresh::RepulsionRefreshPolicy;
 pub use wrappers::{IbUmapBackend2d, TFdpBackend2d, TFdpBackend3d, TsNetBackend2d, TsNetBackend3d};
 
 /// Fused 2D FFT interpolation backend (`FitField2d`) for [`TsNetSolver`](crate::TsNetSolver)
@@ -17,6 +22,10 @@ pub struct FitFft {
     /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
     /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
     pub kernel_cache_tolerance: f64,
+    /// Explicit bilinear influence-function compensation policy (`None` by default).
+    pub kernel_compensation: KernelCompensationPolicy,
+    /// Full-field repulsion refresh policy (`EveryStep` by default).
+    pub repulsion_refresh_policy: RepulsionRefreshPolicy,
 }
 
 impl Default for FitFft {
@@ -24,6 +33,8 @@ impl Default for FitFft {
         Self {
             ibfft: IbFftConfig::default().with_order(InterpolationOrder::Cubic),
             kernel_cache_tolerance: 0.005,
+            kernel_compensation: KernelCompensationPolicy::None,
+            repulsion_refresh_policy: RepulsionRefreshPolicy::EveryStep,
         }
     }
 }
@@ -92,6 +103,18 @@ impl FitFft {
         self
     }
 
+    /// Sets the explicit bilinear influence-function compensation policy.
+    pub fn with_kernel_compensation(mut self, policy: KernelCompensationPolicy) -> Self {
+        self.kernel_compensation = policy;
+        self
+    }
+
+    /// Sets the full-field repulsion refresh policy.
+    pub fn with_repulsion_refresh_policy(mut self, policy: RepulsionRefreshPolicy) -> Self {
+        self.repulsion_refresh_policy = policy;
+        self
+    }
+
     /// Returns the configured [`IbFftConfig`].
     #[inline]
     pub fn ibfft(&self) -> &IbFftConfig {
@@ -122,6 +145,18 @@ impl FitFft {
         self.kernel_cache_tolerance
     }
 
+    /// Returns the configured bilinear influence-function compensation policy.
+    #[inline]
+    pub fn kernel_compensation(&self) -> KernelCompensationPolicy {
+        self.kernel_compensation
+    }
+
+    /// Returns the configured full-field repulsion refresh policy.
+    #[inline]
+    pub fn repulsion_refresh_policy(&self) -> RepulsionRefreshPolicy {
+        self.repulsion_refresh_policy
+    }
+
     /// Validates the FFT grid configuration and kernel cache tolerance.
     pub fn validate(&self) -> CoreResult<()> {
         self.ibfft.validate()?;
@@ -131,6 +166,16 @@ impl FitFft {
                 self.kernel_cache_tolerance
             )));
         }
+        self.kernel_compensation.validate()?;
+        if !matches!(self.kernel_compensation, KernelCompensationPolicy::None)
+            && self.ibfft.order != InterpolationOrder::Bilinear
+        {
+            return Err(CoreError::invalid_input(format!(
+                "FitFft kernel_compensation requires InterpolationOrder::Bilinear, got {:?}",
+                self.ibfft.order
+            )));
+        }
+        self.repulsion_refresh_policy.validate()?;
         Ok(())
     }
 }
@@ -146,6 +191,10 @@ pub struct LinearFft {
     /// Relative tolerance on FFT grid geometry `(hx, hy, softening_sq)` for reusing cached kernel
     /// forward FFTs across steps (`0.005` by default; `0.0` disables caching).
     pub kernel_cache_tolerance: f64,
+    /// Explicit bilinear influence-function compensation policy (`None` by default).
+    pub kernel_compensation: KernelCompensationPolicy,
+    /// Full-field repulsion refresh policy (`EveryStep` by default).
+    pub repulsion_refresh_policy: RepulsionRefreshPolicy,
 }
 
 impl Default for LinearFft {
@@ -153,6 +202,8 @@ impl Default for LinearFft {
         Self {
             ibfft: IbFftConfig::default().with_order(InterpolationOrder::Bilinear),
             kernel_cache_tolerance: 0.005,
+            kernel_compensation: KernelCompensationPolicy::None,
+            repulsion_refresh_policy: RepulsionRefreshPolicy::EveryStep,
         }
     }
 }
@@ -217,6 +268,18 @@ impl LinearFft {
         self
     }
 
+    /// Sets the explicit bilinear influence-function compensation policy.
+    pub fn with_kernel_compensation(mut self, policy: KernelCompensationPolicy) -> Self {
+        self.kernel_compensation = policy;
+        self
+    }
+
+    /// Sets the full-field repulsion refresh policy.
+    pub fn with_repulsion_refresh_policy(mut self, policy: RepulsionRefreshPolicy) -> Self {
+        self.repulsion_refresh_policy = policy;
+        self
+    }
+
     /// Returns the configured [`IbFftConfig`].
     #[inline]
     pub fn ibfft(&self) -> &IbFftConfig {
@@ -241,6 +304,18 @@ impl LinearFft {
         self.kernel_cache_tolerance
     }
 
+    /// Returns the configured bilinear influence-function compensation policy.
+    #[inline]
+    pub fn kernel_compensation(&self) -> KernelCompensationPolicy {
+        self.kernel_compensation
+    }
+
+    /// Returns the configured full-field repulsion refresh policy.
+    #[inline]
+    pub fn repulsion_refresh_policy(&self) -> RepulsionRefreshPolicy {
+        self.repulsion_refresh_policy
+    }
+
     /// Validates the FFT grid configuration (strictly requiring `Bilinear` order) and kernel cache
     /// tolerance.
     pub fn validate(&self) -> CoreResult<()> {
@@ -257,6 +332,8 @@ impl LinearFft {
                 self.kernel_cache_tolerance
             )));
         }
+        self.kernel_compensation.validate()?;
+        self.repulsion_refresh_policy.validate()?;
         Ok(())
     }
 }

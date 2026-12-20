@@ -2,7 +2,10 @@ use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::{Hop2Budget, PerplexityConfig, SymmetrizationMode};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
-pub use super::stage::{TsNetStage, tsnet_linear_lr, tsnet_stability_capped_stage_lr};
+pub use super::stage::{
+    TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr_with_exaggeration,
+};
 
 /// Space-independent hyperparameters for [`TsNetSolver`](super::TsNetSolver), defaulting to
 /// the Pure 1+2-Hop adaptive preset with explicit learning rate and entropy kernel.

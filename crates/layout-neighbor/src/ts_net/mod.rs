@@ -7,6 +7,7 @@
 
 mod config;
 mod config_accessors;
+mod config_presets;
 mod config_setters;
 mod dim3;
 mod dim3_kernels;
@@ -21,6 +22,7 @@ mod nd_kernels;
 mod repulsion;
 mod repulsion_barnes_hut;
 mod repulsion_fft;
+mod repulsion_fft_refresh;
 mod repulsion_impls;
 mod repulsion_params;
 mod repulsion_wrappers;
@@ -51,8 +53,12 @@ mod step2d_kernels;
 #[cfg(test)]
 mod tests;
 mod tether;
+mod virial_jump;
 
-pub use config::{TsNetConfig, TsNetStage, tsnet_linear_lr, tsnet_stability_capped_stage_lr};
+pub use config::{
+    TsNetConfig, TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
+};
 pub use metric_anchor::{MetricAnchorWeighting, UnifiedMetricAnchor};
 pub use repulsion::{
     BasicTsNetKernels, DefaultTsNetBackend, RiemannianTsNetKernels, TsNetAttractionGraph,

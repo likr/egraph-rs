@@ -1,12 +1,13 @@
 use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
 use egraph_spatial_fft::{
     EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
-    IbFftConfig,
+    IbFftConfig, KernelCompensationPolicy,
 };
 
-use crate::backends::{FitFft, LinearFft};
+use crate::backends::{FitFft, LinearFft, RepulsionRefreshPolicy};
 
 use super::repulsion::TsNetRepulsion;
+use super::repulsion_fft_refresh::evaluate_adaptive_refresh;
 use super::repulsion_impls::check_force_buffers;
 
 /// Workspace state for [`FitFft`] and [`LinearFft`] repulsion in [`TsNetSolver`](super::TsNetSolver).
@@ -14,11 +15,29 @@ use super::repulsion_impls::check_force_buffers;
 #[derive(Debug, Clone)]
 pub struct FitFft2dState<S: Scalar> {
     pub(super) fit_field: FitField2d<S>,
-    fit_out: FitFieldOutput<S>,
+    pub(super) fit_out: FitFieldOutput<S>,
     last_fft_stats: Option<FitFieldStats>,
     total_fft_2d_calls: u64,
+    total_repulsion_refreshes: u64,
+    has_eval: bool,
+    last_total_z: f64,
+    last_total_z2: f64,
+    pub(super) prev_kl_x: Vec<f64>,
+    pub(super) prev_kl_y: Vec<f64>,
+    pub(super) prev2_kl_x: Vec<f64>,
+    pub(super) prev2_kl_y: Vec<f64>,
+    pub(super) has_prev: bool,
+    pub(super) has_prev2: bool,
+    pub(super) skip_stride: usize,
+    pub(super) skips_since_refresh: usize,
+    pub(super) last_kernel: Option<FieldRepulsionKernel>,
+    pub(super) last_entropy_kernel: Option<EntropyKernel>,
+    pub(super) last_epsilon_r: f64,
+    pub(super) last_compute_entropy: bool,
+    pub(super) last_screen_inv_sq: f64,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn init_fit_state<S: Scalar>(
     ibfft: IbFftConfig,
     num_nodes: usize,
@@ -27,6 +46,8 @@ fn init_fit_state<S: Scalar>(
     init_entropy: bool,
     entropy_kernel: EntropyKernel,
     kernel_cache_tolerance: f64,
+    kernel_compensation: KernelCompensationPolicy,
+    refresh_policy: RepulsionRefreshPolicy,
 ) -> CoreResult<FitFft2dState<S>> {
     let fit_field = FitField2d::new(
         FitFieldConfig::default()
@@ -34,7 +55,8 @@ fn init_fit_state<S: Scalar>(
             .with_epsilon_r(epsilon_r)
             .with_compute_entropy(init_entropy)
             .with_entropy_kernel(entropy_kernel)
-            .with_kernel_cache_tolerance(kernel_cache_tolerance),
+            .with_kernel_cache_tolerance(kernel_cache_tolerance)
+            .with_kernel_compensation(kernel_compensation),
     )?;
     let mut fit_out = FitFieldOutput::new();
     fit_out.kl_repulsion_x.reserve(num_nodes);
@@ -43,11 +65,32 @@ fn init_fit_state<S: Scalar>(
         fit_out.entropy_repulsion_x.reserve(num_nodes);
         fit_out.entropy_repulsion_y.reserve(num_nodes);
     }
+    let cache_len = match refresh_policy {
+        RepulsionRefreshPolicy::EveryStep => 0,
+        RepulsionRefreshPolicy::AdaptiveForceDrift { .. } => num_nodes,
+    };
     Ok(FitFft2dState {
         fit_field,
         fit_out,
         last_fft_stats: None,
         total_fft_2d_calls: 0,
+        total_repulsion_refreshes: 0,
+        has_eval: false,
+        last_total_z: 0.0,
+        last_total_z2: 0.0,
+        prev_kl_x: vec![0.0; cache_len],
+        prev_kl_y: vec![0.0; cache_len],
+        prev2_kl_x: vec![0.0; cache_len],
+        prev2_kl_y: vec![0.0; cache_len],
+        has_prev: false,
+        has_prev2: false,
+        skip_stride: 0,
+        skips_since_refresh: 0,
+        last_kernel: None,
+        last_entropy_kernel: None,
+        last_epsilon_r: epsilon_r,
+        last_compute_entropy: init_entropy,
+        last_screen_inv_sq: 0.0,
     })
 }
 
@@ -57,12 +100,16 @@ fn stage_enter_fit_state<S: Scalar>(
     compute_entropy: bool,
     entropy_kernel: EntropyKernel,
 ) -> CoreResult<()> {
+    state.has_prev = false;
+    state.has_prev2 = false;
+    state.skip_stride = 0;
+    state.skips_since_refresh = 0;
     state
         .fit_field
         .update_stage_config(epsilon_r, compute_entropy, entropy_kernel)
 }
 
-fn evaluate_fit_field_core<S: Scalar>(
+pub(super) fn evaluate_fit_field_core<S: Scalar>(
     state: &mut FitFft2dState<S>,
     layout: &Layout2d<S>,
     kernel: FieldRepulsionKernel,
@@ -71,17 +118,27 @@ fn evaluate_fit_field_core<S: Scalar>(
     compute_entropy: bool,
 ) -> CoreResult<()> {
     kernel.validate()?;
-    stage_enter_fit_state(state, epsilon_r, compute_entropy, entropy_kernel)?;
+    state
+        .fit_field
+        .update_stage_config(epsilon_r, compute_entropy, entropy_kernel)?;
     if state.fit_field.config().repulsion_kernel != kernel {
         state.fit_field.set_repulsion_kernel(kernel)?;
     }
     state.fit_field.evaluate(layout, &mut state.fit_out)?;
     state.last_fft_stats = Some(state.fit_out.stats.clone());
     state.total_fft_2d_calls += state.fit_out.stats.total_fft_2d_calls;
+    state.total_repulsion_refreshes += 1;
+    state.has_eval = true;
+    state.last_total_z = state.fit_out.total_z.to_f64();
+    state.last_total_z2 = state.fit_out.total_z2.to_f64();
     Ok(())
 }
 
-fn write_2d_forces<S: Scalar>(src_x: &[S], src_y: &[S], out: ForceBufferMut<'_>) -> CoreResult<()> {
+pub(super) fn write_2d_forces<S: Scalar>(
+    src_x: &[S],
+    src_y: &[S],
+    out: ForceBufferMut<'_>,
+) -> CoreResult<()> {
     let n = src_x.len();
     match out {
         ForceBufferMut::Soa2d { x, y } => {
@@ -114,10 +171,12 @@ fn evaluate_fit_state<S: Scalar>(
     entropy_kernel: EntropyKernel,
     epsilon_r: f64,
     compute_entropy: bool,
+    refresh_policy: RepulsionRefreshPolicy,
     mut rep_out: ForceBufferMut<'_>,
     mut ent_out: ForceBufferMut<'_>,
 ) -> CoreResult<()> {
     kernel.validate()?;
+    refresh_policy.validate()?;
     let n = layout.len();
     check_force_buffers(
         n,
@@ -134,6 +193,22 @@ fn evaluate_fit_state<S: Scalar>(
         }
         return Ok(());
     }
+    if matches!(
+        refresh_policy,
+        RepulsionRefreshPolicy::AdaptiveForceDrift { .. }
+    ) {
+        return evaluate_adaptive_refresh(
+            state,
+            layout,
+            kernel,
+            entropy_kernel,
+            epsilon_r,
+            compute_entropy,
+            refresh_policy,
+            rep_out,
+            ent_out,
+        );
+    }
     evaluate_fit_field_core(
         state,
         layout,
@@ -142,7 +217,6 @@ fn evaluate_fit_state<S: Scalar>(
         epsilon_r,
         compute_entropy,
     )?;
-
     write_2d_forces(
         &state.fit_out.kl_repulsion_x,
         &state.fit_out.kl_repulsion_y,
@@ -183,6 +257,8 @@ macro_rules! impl_fft_repulsion {
                     init_entropy,
                     entropy_kernel,
                     self.kernel_cache_tolerance,
+                    self.kernel_compensation,
+                    self.repulsion_refresh_policy,
                 )
             }
 
@@ -224,6 +300,7 @@ macro_rules! impl_fft_repulsion {
                     entropy_kernel,
                     epsilon_r,
                     compute_entropy,
+                    self.repulsion_refresh_policy,
                     rep_out,
                     ent_out,
                 )
@@ -237,6 +314,20 @@ macro_rules! impl_fft_repulsion {
             #[inline]
             fn total_fft_2d_calls(&self, state: &Self::State) -> u64 {
                 state.total_fft_2d_calls
+            }
+
+            #[inline]
+            fn total_repulsion_refreshes(&self, state: &Self::State) -> u64 {
+                state.total_repulsion_refreshes
+            }
+
+            #[inline]
+            fn last_virial_q(&self, state: &Self::State) -> Option<f64> {
+                if !state.has_eval || !state.last_total_z.is_finite() || state.last_total_z <= 0.0 {
+                    return None;
+                }
+                let vq = 1.0 - state.last_total_z2 / state.last_total_z;
+                vq.is_finite().then_some(vq)
             }
         }
     };

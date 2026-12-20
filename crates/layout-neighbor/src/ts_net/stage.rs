@@ -1,6 +1,8 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_neighborhood::Hop2Budget;
 
+pub use super::virial_jump::VirialScaleJumpPolicy;
+
 /// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
 ///
 /// Every parameter is strictly explicit: when `learning_rate` is `None`, the stage uses
@@ -39,6 +41,9 @@ pub struct TsNetStage {
     /// Optional per-stage [`Hop2Budget`] override for factorized row-normalized 1+2-hop solvers
     /// (`None` inherits the base affinity `hop2_budget`).
     pub hop2_budget: Option<Hop2Budget>,
+    /// Optional 0-FFT analytical virial scale-jump policy applied upon entering this stage
+    /// (`VirialScaleJumpPolicy::None` by default; requires `lambda_c > 0.0`).
+    pub virial_scale_jump: VirialScaleJumpPolicy,
 }
 
 impl Default for TsNetStage {
@@ -58,6 +63,7 @@ impl Default for TsNetStage {
             use_coarse_2hop: false,
             w2: None,
             hop2_budget: None,
+            virial_scale_jump: VirialScaleJumpPolicy::None,
         }
     }
 }
@@ -182,6 +188,18 @@ impl TsNetStage {
         self.hop2_budget
     }
 
+    /// Sets the optional 0-FFT analytical virial scale-jump policy executed on stage entry.
+    pub fn with_virial_scale_jump(mut self, policy: VirialScaleJumpPolicy) -> Self {
+        self.virial_scale_jump = policy;
+        self
+    }
+
+    /// Returns the stage-entry virial scale-jump policy.
+    #[inline]
+    pub fn virial_scale_jump(&self) -> VirialScaleJumpPolicy {
+        self.virial_scale_jump
+    }
+
     /// Validates stage weights, exaggeration multiplier, and optional per-stage overrides.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.exaggeration.is_finite() || self.exaggeration < 0.0 {
@@ -232,6 +250,12 @@ impl TsNetStage {
         if let Some(budget) = self.hop2_budget {
             budget.validate()?;
         }
+        self.virial_scale_jump.validate()?;
+        if !matches!(self.virial_scale_jump, VirialScaleJumpPolicy::None) && self.lambda_c == 0.0 {
+            return Err(CoreError::invalid_input(
+                "TsNetStage virial_scale_jump requires lambda_c > 0.0",
+            ));
+        }
         Ok(())
     }
 }
@@ -272,6 +296,40 @@ pub fn tsnet_stability_capped_stage_lr(
     };
     if stage.lambda_c == 0.0 || num_nodes < 100 || stage.lambda_r > 0.0 {
         stage_lr = stage_lr.min(2.0 * n_f64);
+    }
+    stage_lr
+}
+
+/// Pure application-side helper intersecting [`tsnet_stability_capped_stage_lr`] with the
+/// pairwise-Gershgorin Jury stability ceiling accounting for `stage.exaggeration` and
+/// `stage.lambda_kl`:
+/// $0.85 (1 + \mu) \Lambda N / (4 \alpha \lambda_{\mathrm{KL}} + 0.5 \lambda_c)$.
+///
+/// Never invoked automatically by [`TsNetSolver`](super::TsNetSolver); call explicitly via
+/// [`TsNetConfig::with_exaggeration_capped_lrs`](super::TsNetConfig::with_exaggeration_capped_lrs)
+/// or directly when constructing stage schedules.
+#[inline]
+pub fn tsnet_stability_capped_stage_lr_with_exaggeration(
+    stage: &TsNetStage,
+    num_nodes: usize,
+    base_lr: f64,
+    default_momentum: f64,
+    min_lambda_sum: f64,
+) -> f64 {
+    let mut stage_lr = tsnet_stability_capped_stage_lr(
+        stage,
+        num_nodes,
+        base_lr,
+        default_momentum,
+        min_lambda_sum,
+    );
+    let denom = 4.0 * stage.exaggeration * stage.lambda_kl + 0.5 * stage.lambda_c;
+    if denom > 0.0 && denom.is_finite() {
+        let eff_mom = stage.momentum.unwrap_or(default_momentum);
+        let n_f64 = (num_nodes.max(1)) as f64;
+        let lambda_sum = (stage.lambda_kl + stage.lambda_c + stage.lambda_r).max(min_lambda_sum);
+        let max_kl_lr = (1.0 + eff_mom) * 0.85 * lambda_sum * n_f64 / denom;
+        stage_lr = stage_lr.min(max_kl_lr);
     }
     stage_lr
 }

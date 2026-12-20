@@ -84,9 +84,10 @@ pub use egraph_layout_composite::{
     extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted, squarified_treemap,
 };
 pub use egraph_layout_constraints::{
-    ClearanceIndexKind, ConstraintProjector, LayeringMethod, PrismConfig, PrismOverlapRemoval,
-    SeparationConstraint, SparsePcgWorkspace, TwinDeclutterConfig, TwinDeclutterer, assign_layers,
-    cycle_edges, declutter_twins_2d, generate_layered_constraints,
+    ClearanceIndexKind, ClearanceMarginPolicy, ClusterPlacementPolicy, ConstraintProjector,
+    LayeringMethod, PrismConfig, PrismOverlapRemoval, SeparationConstraint, SparsePcgWorkspace,
+    TwinDeclutterConfig, TwinDeclutterer, assign_layers, cycle_edges, declutter_twins_2d,
+    declutter_twins_2d_with_graph, generate_layered_constraints,
     project_clustered_rectangle_no_overlap_2d, project_rectangle_no_overlap_2d, remove_cycles,
     transitive_reduction, transitive_reduction_weighted,
 };
@@ -128,14 +129,15 @@ pub use egraph_layout_neighbor::{
     DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, FieldFftStats, FieldRepulsionKernel,
     FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft, IbUmapAttractionParams, IbUmapBackend2d,
     IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, IbUmapStepKernels,
-    IbUmapUpdateParams, LinearFft, MetricAnchorWeighting, RhoSchedule, RiemannianTsNetKernels,
-    RowNormalized12HopAffinities, TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
-    TFdpRepulsion, TFdpSolver, TFdpStepKernels, TFdpUpdateParams, TsNetAffinityIr,
-    TsNetAttractionGraph, TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
-    TsNetKernelInit, TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage,
-    TsNetStepKernels, TsNetUpdateParams, UnifiedMetricAnchor, compute_median_row_sum_hub_eta,
+    IbUmapUpdateParams, KernelCompensationPolicy, LinearFft, MetricAnchorWeighting,
+    RepulsionRefreshPolicy, RhoSchedule, RiemannianTsNetKernels, RowNormalized12HopAffinities,
+    TFdpAttractionParams, TFdpBackend2d, TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver,
+    TFdpStepKernels, TFdpUpdateParams, TsNetAffinityIr, TsNetAttractionGraph,
+    TsNetAttractionParams, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetKernelInit,
+    TsNetMetricAnchorParams, TsNetRepulsion, TsNetSolver, TsNetStage, TsNetStepKernels,
+    TsNetUpdateParams, UnifiedMetricAnchor, VirialScaleJumpPolicy, compute_median_row_sum_hub_eta,
     extract_1hop_tether_weights, l_tsnet_knn_params, median_positive_row_sum, tsnet_linear_lr,
-    tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
 };
 pub use egraph_layout_refine::{
     BasicSpatialIntruderBackend, ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig,
