@@ -10,9 +10,9 @@ pub use egraph_core::{
 #[cfg(feature = "spatial")]
 #[cfg_attr(docsrs, doc(cfg(feature = "spatial")))]
 pub use crate::spatial::{
-    ArenaOctree3d, ArenaQuadtree2d, Fft2dEngine, FitFieldEvaluator, IbFftGridPolicy,
-    KernelCompensationPolicy, KernelSofteningPolicy, NearestNeighborIndex, R2cFft2dEngine,
-    ScreenedPoissonEvaluator, SpatialIndex, TorusView,
+    ArenaOctree3d, ArenaQuadtree2d, Fft2dEngine, FitFieldEvaluator, GridOriginPhasePolicy,
+    IbFftGridPolicy, KernelCompensationPolicy, KernelSofteningPolicy, NearestNeighborIndex,
+    R2cFft2dEngine, ScreenedPoissonEvaluator, SpatialIndex, TorusView,
 };
 
 #[cfg(feature = "edge-routing")]

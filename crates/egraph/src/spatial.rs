@@ -10,11 +10,11 @@ pub use egraph_spatial_crossings::{
 pub use egraph_spatial_fft::{
     Complex32, Complex64, DensityFieldKernel, EntropyKernel, Fft2dEngine, Fft2dWorkspace,
     Fft2dWorkspaceF32, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldEvaluator,
-    FitFieldOutput, FitFieldStats, IbFft2d, IbFftConfig, IbFftGridPolicy, IbFftGridSpec,
-    InterpolationOrder, KernelCompensationPolicy, KernelSofteningPolicy, R2cFft2dEngine,
-    R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonEvaluator, ScreenedPoissonField2d,
-    ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace, SmoothFft2dWorkspaceF32,
-    SmoothR2cFft2dWorkspaceF32,
+    FitFieldOutput, FitFieldStats, GridOriginPhasePolicy, IbFft2d, IbFftConfig, IbFftGridPolicy,
+    IbFftGridSpec, InterpolationOrder, KernelCompensationPolicy, KernelSofteningPolicy,
+    R2cFft2dEngine, R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonEvaluator,
+    ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace,
+    SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32,
 };
 pub use egraph_spatial_trees::{
     ArenaOctree3d, ArenaQuadtree2d, Delaunay2d, DynamicKdTree, KdQueryScratch,
