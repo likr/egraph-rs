@@ -4,6 +4,7 @@ mod config_and_constructors;
 mod continuation_schedule;
 mod convergence_and_backends;
 mod dynamics_and_refresh;
+mod grid_origin_phase;
 mod hop_budget_and_annealing;
 mod jacobi_and_lr;
 mod kernels_gains_and_coarse;

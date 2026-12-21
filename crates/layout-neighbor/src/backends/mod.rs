@@ -4,8 +4,8 @@ mod wrappers;
 
 use egraph_core::{CoreError, CoreResult};
 use egraph_spatial_fft::{
-    IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelCompensationPolicy,
-    KernelSofteningPolicy,
+    GridOriginPhasePolicy, IbFftConfig, IbFftGridPolicy, InterpolationOrder,
+    KernelCompensationPolicy, KernelSofteningPolicy,
 };
 
 pub use exact_bh::{BarnesHut, Exact};
@@ -31,7 +31,9 @@ pub struct FitFft {
 impl Default for FitFft {
     fn default() -> Self {
         Self {
-            ibfft: IbFftConfig::default().with_order(InterpolationOrder::Cubic),
+            ibfft: IbFftConfig::default()
+                .with_order(InterpolationOrder::Cubic)
+                .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
             kernel_cache_tolerance: 0.005,
             kernel_compensation: KernelCompensationPolicy::None,
             repulsion_refresh_policy: RepulsionRefreshPolicy::EveryStep,
@@ -96,6 +98,12 @@ impl FitFft {
         self
     }
 
+    /// Sets the deterministic sub-cell grid origin phase policy.
+    pub fn with_grid_origin_phase_policy(mut self, policy: GridOriginPhasePolicy) -> Self {
+        self.ibfft.grid_origin_phase_policy = policy;
+        self
+    }
+
     /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
     /// (`0.0` disables kernel FFT caching).
     pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
@@ -137,6 +145,12 @@ impl FitFft {
     #[inline]
     pub fn softening_policy(&self) -> KernelSofteningPolicy {
         self.ibfft.softening_policy
+    }
+
+    /// Returns the configured sub-cell grid origin phase policy.
+    #[inline]
+    pub fn grid_origin_phase_policy(&self) -> GridOriginPhasePolicy {
+        self.ibfft.grid_origin_phase_policy
     }
 
     /// Returns the configured relative tolerance for kernel forward-FFT caching.
@@ -200,7 +214,9 @@ pub struct LinearFft {
 impl Default for LinearFft {
     fn default() -> Self {
         Self {
-            ibfft: IbFftConfig::default().with_order(InterpolationOrder::Bilinear),
+            ibfft: IbFftConfig::default()
+                .with_order(InterpolationOrder::Bilinear)
+                .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
             kernel_cache_tolerance: 0.005,
             kernel_compensation: KernelCompensationPolicy::None,
             repulsion_refresh_policy: RepulsionRefreshPolicy::EveryStep,
@@ -261,6 +277,12 @@ impl LinearFft {
         self
     }
 
+    /// Sets the deterministic sub-cell grid origin phase policy.
+    pub fn with_grid_origin_phase_policy(mut self, policy: GridOriginPhasePolicy) -> Self {
+        self.ibfft.grid_origin_phase_policy = policy;
+        self
+    }
+
     /// Sets the relative tolerance on `(hx, hy, softening_sq)` for kernel forward-FFT caching
     /// (`0.0` disables kernel FFT caching).
     pub fn with_kernel_cache_tolerance(mut self, tol: f64) -> Self {
@@ -296,6 +318,12 @@ impl LinearFft {
     #[inline]
     pub fn softening_policy(&self) -> KernelSofteningPolicy {
         self.ibfft.softening_policy
+    }
+
+    /// Returns the configured sub-cell grid origin phase policy.
+    #[inline]
+    pub fn grid_origin_phase_policy(&self) -> GridOriginPhasePolicy {
+        self.ibfft.grid_origin_phase_policy
     }
 
     /// Returns the configured relative tolerance for kernel forward-FFT caching.
@@ -341,10 +369,19 @@ impl LinearFft {
 /// Interpolation-based 2D FFT repulsion backend (`IbFft2d`) for [`TFdpSolver`](crate::TFdpSolver)
 /// and [`IbUmapSolver`](crate::IbUmapSolver) (`Layout2d` only).
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IbFft {
-    /// Interpolation-based 2D FFT grid configuration (`Bilinear` $p=1$ by default).
+    /// Interpolation-based 2D FFT grid configuration (`Bilinear` $p=1$ and `KroneckerR2` phase by default).
     pub ibfft: IbFftConfig,
+}
+
+impl Default for IbFft {
+    fn default() -> Self {
+        Self {
+            ibfft: IbFftConfig::default()
+                .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
+        }
+    }
 }
 
 impl IbFft {
@@ -404,6 +441,12 @@ impl IbFft {
         self
     }
 
+    /// Sets the deterministic sub-cell grid origin phase policy.
+    pub fn with_grid_origin_phase_policy(mut self, policy: GridOriginPhasePolicy) -> Self {
+        self.ibfft.grid_origin_phase_policy = policy;
+        self
+    }
+
     /// Returns the configured [`IbFftConfig`].
     #[inline]
     pub fn ibfft(&self) -> &IbFftConfig {
@@ -426,6 +469,12 @@ impl IbFft {
     #[inline]
     pub fn softening_policy(&self) -> KernelSofteningPolicy {
         self.ibfft.softening_policy
+    }
+
+    /// Returns the configured sub-cell grid origin phase policy.
+    #[inline]
+    pub fn grid_origin_phase_policy(&self) -> GridOriginPhasePolicy {
+        self.ibfft.grid_origin_phase_policy
     }
 
     /// Validates the FFT grid configuration.

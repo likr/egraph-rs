@@ -17,8 +17,8 @@ pub use egraph_neighborhood::{
     TwoHopEarlyStopPolicy, TwoHopScoringMode,
 };
 pub use egraph_spatial_fft::{
-    EntropyKernel, FieldRepulsionKernel, IbFftGridPolicy, KernelCompensationPolicy,
-    KernelSofteningPolicy,
+    EntropyKernel, FieldRepulsionKernel, GridOriginPhasePolicy, IbFftGridPolicy,
+    KernelCompensationPolicy, KernelSofteningPolicy,
 };
 pub use field_layout::{
     BasicIbUmapKernels, BasicTFdpKernels, DefaultIbUmapBackend, DefaultTFdpBackend, FieldFftStats,
