@@ -5,6 +5,7 @@ use egraph_core::{CoreError, CoreResult};
 
 use crate::knn::{ExactFirstProbePolicy, TwoHopEarlyStopPolicy, TwoHopSamplingMode};
 
+use super::bridge_comp::BridgeCompConfig;
 use super::hop_budget::{Hop2Budget, TwoHopWeightingMode};
 
 /// Weighting rule applied to 1-hop edges prior to joint 1+2-hop row normalization.
@@ -101,6 +102,8 @@ pub struct RowNormalized12HopConfig {
     pub max_mid_degree: usize,
     /// Deterministic strided sample count for intermediate hubs in scored extraction (`64`).
     pub mid_hub_sample: usize,
+    /// Optional escape-number-gated Tarjan bridge affinity compensation (`None` by default).
+    pub bridge_comp: Option<BridgeCompConfig>,
     /// Deterministic explicit PRNG seed (`42`).
     pub seed: u64,
 }
@@ -125,6 +128,7 @@ impl Default for RowNormalized12HopConfig {
             max_1hop_walk: 128,
             max_mid_degree: 256,
             mid_hub_sample: 64,
+            bridge_comp: None,
             seed: 42,
         }
     }
@@ -262,6 +266,18 @@ impl RowNormalized12HopConfig {
         self
     }
 
+    /// Returns `bridge_comp`.
+    #[inline]
+    pub fn bridge_comp(&self) -> Option<BridgeCompConfig> {
+        self.bridge_comp
+    }
+
+    /// Sets optional [`BridgeCompConfig`].
+    pub fn with_bridge_comp(mut self, bridge_comp: Option<BridgeCompConfig>) -> Self {
+        self.bridge_comp = bridge_comp;
+        self
+    }
+
     /// Sets deterministic `seed`.
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.seed = seed;
@@ -344,6 +360,9 @@ impl RowNormalized12HopConfig {
         }
         self.hop2_budget.validate()?;
         self.onehop_weighting.validate()?;
+        if let Some(ref bc) = self.bridge_comp {
+            bc.validate()?;
+        }
         Ok(())
     }
 }

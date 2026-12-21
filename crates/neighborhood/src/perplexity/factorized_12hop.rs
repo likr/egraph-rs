@@ -8,6 +8,9 @@ use crate::knn::{
     ExactFirstProbePolicy, Sparse12HopPairs, TwoHopEarlyStopPolicy, TwoHopSamplingMode,
 };
 
+use super::bridge_comp_factorized::{
+    apply_escape_gated_bridge_compensation_factorized, factorized_bridge_renorm_scale,
+};
 use super::coarse_partition::partition_coarse_2hop;
 use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
 use super::hop_budget::{
@@ -44,6 +47,8 @@ pub struct RowNormalized12HopAffinities {
     pub(super) coarse_row_scale: Vec<f64>,
     pub(super) coarse_row_scale_2hop: Vec<f64>,
     pub(super) hop2_budget: Hop2Budget,
+    pub(super) bridge_boosts: Vec<(u32, f64)>,
+    pub(super) bridge_renorm_scale: f64,
 }
 
 impl RowNormalized12HopAffinities {
@@ -103,7 +108,7 @@ impl RowNormalized12HopAffinities {
                 "RowNormalized12HopAffinities requires uniform 1-hop weighting, deg_decay == 0.0, UnnormalizedLogDegree scoring, and use_2hop_path_scores == false; use build_row_normalized_12hop_probabilities for scored CSR affinities",
             ));
         }
-        Self::from_graph_inner(
+        let mut aff = Self::from_graph_inner(
             graph,
             config.w2,
             config.max_2hop_per_node,
@@ -116,7 +121,11 @@ impl RowNormalized12HopAffinities {
             config.exact_first_probe_policy,
             config.two_hop_early_stop_policy,
             config.seed,
-        )
+        )?;
+        if let Some(bc) = config.bridge_comp {
+            apply_escape_gated_bridge_compensation_factorized(&mut aff, bc.b_target, bc.max_mult)?;
+        }
+        Ok(aff)
     }
 
     /// Extracts 1+2-hop pairs from `graph` with optional 2-hop cap, sampling mode, bridge degree
@@ -315,6 +324,8 @@ impl RowNormalized12HopAffinities {
             coarse_row_scale: scales.coarse_row_scale,
             coarse_row_scale_2hop: scales.coarse_row_scale_2hop,
             hop2_budget,
+            bridge_boosts: Vec::new(),
+            bridge_renorm_scale: 1.0,
         })
     }
 
@@ -341,6 +352,45 @@ impl RowNormalized12HopAffinities {
                 &mut self.coarse_row_scale,
                 &mut self.coarse_row_scale_2hop,
             );
+        }
+        if !self.bridge_boosts.is_empty() {
+            let renorm = factorized_bridge_renorm_scale(
+                self.num_nodes,
+                &self.u1,
+                &self.v1,
+                &self.deg_scale,
+                &self.s1,
+                &self.s2_fine,
+                &self.bridge_boosts,
+                &self.row_scale,
+                &self.row_scale_2hop,
+            );
+            for v in &mut self.row_scale {
+                *v *= renorm;
+            }
+            for v in &mut self.row_scale_2hop {
+                *v *= renorm;
+            }
+            if self.coarse_2hop_len.is_some() {
+                let coarse_renorm = factorized_bridge_renorm_scale(
+                    self.num_nodes,
+                    &self.u1,
+                    &self.v1,
+                    &self.deg_scale,
+                    &self.s1,
+                    &self.s2_coarse,
+                    &self.bridge_boosts,
+                    &self.coarse_row_scale,
+                    &self.coarse_row_scale_2hop,
+                );
+                for v in &mut self.coarse_row_scale {
+                    *v *= coarse_renorm;
+                }
+                for v in &mut self.coarse_row_scale_2hop {
+                    *v *= coarse_renorm;
+                }
+            }
+            self.bridge_renorm_scale = renorm;
         }
         Ok(self)
     }
@@ -448,5 +498,17 @@ impl RowNormalized12HopAffinities {
     #[inline]
     pub fn deg_scale(&self) -> &[f64] {
         &self.deg_scale
+    }
+
+    /// Returns sparse escape-gated Tarjan bridge overrides `(edge_idx_in_u1, mult)` (`&[]` when none).
+    #[inline]
+    pub fn bridge_boosts(&self) -> &[(u32, f64)] {
+        &self.bridge_boosts
+    }
+
+    /// Returns the global bridge renormalization factor (`1.0` when `bridge_boosts()` is empty).
+    #[inline]
+    pub fn bridge_renorm_scale(&self) -> f64 {
+        self.bridge_renorm_scale
     }
 }

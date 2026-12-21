@@ -7,6 +7,7 @@ use egraph_core::{CoreError, CoreResult, Graph, VisitStamp};
 
 use crate::knn::canonical_unweighted_1hop;
 
+use super::bridge_comp::apply_escape_gated_bridge_compensation;
 use super::factorized_12hop::RowNormalized12HopAffinities;
 use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
 use super::hop_budget::{Hop2Budget, TwoHopWeightingMode, kl_barycenter_masses};
@@ -329,7 +330,11 @@ pub fn build_row_normalized_12hop_probabilities<W>(
             row_cands.sort_unstable_by_key(|&(v, _, _)| v);
             directed_rows.push(build_normalized_row(&adj1, i, row_cands, config));
         }
-        return symmetrize_directed_rows_to_probs(n, &directed_rows);
+        let mut probs = symmetrize_directed_rows_to_probs(n, &directed_rows)?;
+        if let Some(bc) = config.bridge_comp {
+            apply_escape_gated_bridge_compensation(&mut probs, graph, bc.b_target, bc.max_mult)?;
+        }
+        return Ok(probs);
     }
 
     let max_2hop = config.max_2hop_per_node.unwrap_or(usize::MAX);
@@ -462,7 +467,11 @@ pub fn build_row_normalized_12hop_probabilities<W>(
         directed_rows.push(build_normalized_row(&adj1, i, &row_cands, config));
     }
 
-    symmetrize_directed_rows_to_probs(n, &directed_rows)
+    let mut probs = symmetrize_directed_rows_to_probs(n, &directed_rows)?;
+    if let Some(bc) = config.bridge_comp {
+        apply_escape_gated_bridge_compensation(&mut probs, graph, bc.b_target, bc.max_mult)?;
+    }
+    Ok(probs)
 }
 
 #[cfg(test)]

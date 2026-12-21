@@ -36,7 +36,66 @@ impl TarjanBridge {
     }
 }
 
-/// Summary report emitted by [`apply_escape_gated_bridge_compensation`].
+/// Configuration for escape-number-gated Tarjan bridge affinity compensation.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BridgeCompConfig {
+    /// Target escape-number ratio threshold $\mathcal{B}_{\mathrm{target}} > 0$ (`0.5` default).
+    pub b_target: f64,
+    /// Maximum multiplicative affinity boost $\ge 1.0$ (`12.0` default).
+    pub max_mult: f64,
+}
+
+impl Default for BridgeCompConfig {
+    fn default() -> Self {
+        Self {
+            b_target: 0.5,
+            max_mult: 12.0,
+        }
+    }
+}
+
+impl BridgeCompConfig {
+    /// Creates a new [`BridgeCompConfig`] with default `(b_target = 0.5, max_mult = 12.0)`.
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the target escape-number ratio threshold (`b_target > 0.0`).
+    #[inline]
+    pub fn with_b_target(mut self, b_target: f64) -> Self {
+        self.b_target = b_target;
+        self
+    }
+
+    /// Sets the maximum multiplicative affinity boost (`max_mult >= 1.0`).
+    #[inline]
+    pub fn with_max_mult(mut self, max_mult: f64) -> Self {
+        self.max_mult = max_mult;
+        self
+    }
+
+    /// Validates all bridge-compensation hyperparameters fail-fast.
+    pub fn validate(&self) -> CoreResult<()> {
+        if !self.b_target.is_finite() || self.b_target <= 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "BridgeCompConfig::b_target must be finite and > 0.0, got {}",
+                self.b_target
+            )));
+        }
+        if !self.max_mult.is_finite() || self.max_mult < 1.0 {
+            return Err(CoreError::invalid_input(format!(
+                "BridgeCompConfig::max_mult must be finite and >= 1.0, got {}",
+                self.max_mult
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Summary report emitted by [`apply_escape_gated_bridge_compensation`] and
+/// [`apply_escape_gated_bridge_compensation_factorized`](super::apply_escape_gated_bridge_compensation_factorized).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct BridgeCompReport {
@@ -48,9 +107,11 @@ pub struct BridgeCompReport {
     pub max_applied_mult: f64,
 }
 
-fn find_tarjan_bridges_undirected<W>(graph: &Graph<W>) -> Vec<TarjanBridge> {
-    let n = graph.num_nodes();
-    if n < 2 || graph.nnz() == 0 {
+pub(super) fn find_tarjan_bridges_with_adj<'a, F>(n: usize, neighbors: F) -> Vec<TarjanBridge>
+where
+    F: Fn(usize) -> &'a [u32],
+{
+    if n < 2 {
         return Vec::new();
     }
     let mut disc = vec![0u32; n];
@@ -78,7 +139,7 @@ fn find_tarjan_bridges_undirected<W>(graph: &Graph<W>) -> Vec<TarjanBridge> {
         stack.push(start);
 
         while let Some(&u) = stack.last() {
-            let nbrs = graph.neighbors(u);
+            let nbrs = neighbors(u);
             if next_idx[u] < nbrs.len() {
                 let v = nbrs[next_idx[u]] as usize;
                 next_idx[u] += 1;
@@ -126,6 +187,14 @@ fn find_tarjan_bridges_undirected<W>(graph: &Graph<W>) -> Vec<TarjanBridge> {
         .collect();
     bridges.sort_unstable_by_key(|b| (b.u, b.v));
     bridges
+}
+
+fn find_tarjan_bridges_undirected<W>(graph: &Graph<W>) -> Vec<TarjanBridge> {
+    let n = graph.num_nodes();
+    if n < 2 || graph.nnz() == 0 {
+        return Vec::new();
+    }
+    find_tarjan_bridges_with_adj(n, |u| graph.neighbors(u))
 }
 
 /// Finds all exact Tarjan cut-edges (bridges) in `graph` in iterative $O(V + E)$ time.

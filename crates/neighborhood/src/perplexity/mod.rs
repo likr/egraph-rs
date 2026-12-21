@@ -2,6 +2,7 @@
 //! probabilities, row-normalized symmetrization, and `VisitStamp`-backed Partial BFS.
 
 mod bridge_comp;
+mod bridge_comp_factorized;
 mod chebyshev_reweight;
 mod coarse_partition;
 mod config;
@@ -23,9 +24,10 @@ mod two_hop;
 mod tests;
 
 pub use bridge_comp::{
-    BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
+    BridgeCompConfig, BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
     build_escape_tether_weights, find_tarjan_bridges,
 };
+pub use bridge_comp_factorized::apply_escape_gated_bridge_compensation_factorized;
 pub use chebyshev_reweight::{ChebyshevDogReweightConfig, apply_chebyshev_dog_reweighting};
 pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use factorized_12hop::RowNormalized12HopAffinities;

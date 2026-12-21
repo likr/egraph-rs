@@ -11,6 +11,7 @@ use crate::knn::{
     extract_uncapped_1hop_2hop_pairs_ra,
 };
 
+use super::bridge_comp_factorized::factorized_bridge_renorm_scale;
 use super::factorized_12hop::RowNormalized12HopAffinities;
 use super::hop_budget::{Hop2Budget, TwoHopWeightingMode, compute_row_scales_into};
 use super::pair_csr::expand_three_way_to_csr;
@@ -188,6 +189,25 @@ impl RowNormalized12HopAffinities {
             out_r1,
             out_r2,
         );
+        if !self.bridge_boosts.is_empty() {
+            let renorm = factorized_bridge_renorm_scale(
+                self.num_nodes,
+                &self.u1,
+                &self.v1,
+                &self.deg_scale,
+                &self.s1,
+                s2,
+                &self.bridge_boosts,
+                out_r1,
+                out_r2,
+            );
+            for v in out_r1.iter_mut() {
+                *v *= renorm;
+            }
+            for v in out_r2.iter_mut() {
+                *v *= renorm;
+            }
+        }
         Ok(())
     }
 
@@ -238,7 +258,7 @@ impl RowNormalized12HopAffinities {
             let bw = w_all.unwrap_or(&[][..]);
             (&self.u2[..], &self.v2[..], bw, &[][..], &[][..], &[][..])
         };
-        expand_three_way_to_csr(
+        let mut probs = expand_three_way_to_csr(
             self.num_nodes,
             &self.u1,
             &self.v1,
@@ -251,7 +271,28 @@ impl RowNormalized12HopAffinities {
             row_scale_1hop,
             row_scale_2hop,
             &self.deg_scale,
-        )
+        )?;
+        if !self.bridge_boosts.is_empty() {
+            let n = probs.num_nodes();
+            let (_, indptr, indices, mut values) = probs.into_parts();
+            for &(e_idx, mult) in &self.bridge_boosts {
+                let e = e_idx as usize;
+                let u = self.u1[e];
+                let v = self.v1[e];
+                let us = indptr[u as usize] as usize;
+                let ue = indptr[u as usize + 1] as usize;
+                if let Ok(rel) = indices[us..ue].binary_search(&v) {
+                    values[us + rel] *= mult;
+                }
+                let vs = indptr[v as usize] as usize;
+                let ve = indptr[v as usize + 1] as usize;
+                if let Ok(rel) = indices[vs..ve].binary_search(&u) {
+                    values[vs + rel] *= mult;
+                }
+            }
+            probs = SparseProbabilities::from_validated_parts(n, indptr, indices, values);
+        }
+        Ok(probs)
     }
 
     /// Expands the full factorized 1+2-hop affinities into a symmetric CSR [`SparseProbabilities`].
