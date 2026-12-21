@@ -197,6 +197,48 @@ class TestSecantPrecondAndPolish(unittest.TestCase):
                 accel_policy=eg.FieldAccelPolicy.csafe_bcheb5_arn(),
             )
 
+    def test_factorized_bridge_comp_config_and_tsnet_integration(self) -> None:
+        bc_default = eg.BridgeCompConfig()
+        self.assertAlmostEqual(bc_default.b_target, 0.5)
+        self.assertAlmostEqual(bc_default.max_mult, 12.0)
+        bc_custom = eg.BridgeCompConfig(b_target=0.3, max_mult=8.0)
+        self.assertAlmostEqual(bc_custom.b_target, 0.3)
+        self.assertAlmostEqual(bc_custom.max_mult, 8.0)
+        with self.assertRaises(eg.InvalidInputError):
+            eg.BridgeCompConfig(b_target=0.0)
+        with self.assertRaises(eg.InvalidInputError):
+            eg.BridgeCompConfig(max_mult=0.5)
+
+        mesh = _grid_graph(6, 6)
+        l_none = eg.Layout2d.init(mesh.num_nodes, seed=11)
+        l_bc = eg.Layout2d.init(mesh.num_nodes, seed=11)
+        s_none = eg.TsNetSolver.rn_tsnet(
+            mesh, backend=eg.TsNetBackend.LinearFft, stage_iterations=(6, 6, 6), seed=11
+        )
+        s_bc = eg.TsNetSolver.rn_tsnet(
+            mesh,
+            backend=eg.TsNetBackend.LinearFft,
+            stage_iterations=(6, 6, 6),
+            bridge_comp=bc_default,
+            seed=11,
+        )
+        self.assertEqual(s_none.run(l_none), eg.SolverStatus.Completed)
+        self.assertEqual(s_bc.run(l_bc), eg.SolverStatus.Completed)
+        np.testing.assert_array_equal(l_none.copy_coords(), l_bc.copy_coords())
+
+        barb = _barbell_graph(10, 10)
+        l_barb = eg.Layout2d.init(barb.num_nodes, seed=11)
+        s_barb = eg.TsNetSolver.rn_tsnet_fast(
+            barb,
+            backend=eg.TsNetBackend.FitFft,
+            stage_iterations=(6, 6, 6),
+            accel_policy=eg.FieldAccelPolicy.csafe_bcheb5_arn(),
+            bridge_comp=bc_default,
+            seed=11,
+        )
+        self.assertEqual(s_barb.run(l_barb), eg.SolverStatus.Completed)
+        self.assertTrue(bool(np.all(np.isfinite(l_barb.copy_coords()))))
+
 
 if __name__ == "__main__":
     unittest.main()

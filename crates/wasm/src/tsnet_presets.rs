@@ -152,6 +152,7 @@ fn build_rn_tsnet_inner(
     let mut two_hop_scoring = TwoHopScoringMode::UnnormalizedLogDegree;
     let mut two_hop_weighting = TwoHopWeightingMode::Uniform;
     let mut use_2hop_path_scores = false;
+    let mut bridge_comp = None;
     let mut has_explicit_w2 = false;
     let mut has_explicit_hop2_budget = false;
     let mut has_explicit_stage_w2 = false;
@@ -179,6 +180,7 @@ fn build_rn_tsnet_inner(
             two_hop_weighting = tw.into();
         }
         use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
+        bridge_comp = crate::neighborhood_bridge_comp::parse_opt_bridge_comp_config(options)?;
         let sw2_val = get_prop(options, "stageW2")?;
         has_explicit_stage_w2 = !sw2_val.is_undefined() && !sw2_val.is_null();
         let shb_val = get_prop(options, "stageHop2Budgets")?;
@@ -206,6 +208,7 @@ fn build_rn_tsnet_inner(
         .with_twohop_scoring(two_hop_scoring)
         .with_twohop_weighting(two_hop_weighting)
         .with_use_2hop_path_scores(use_2hop_path_scores)
+        .with_bridge_comp(bridge_comp)
         .with_seed(cfg.seed);
     let inner = JsTsNetSolver::build_row_normalized_config(graph, &rn_cfg, cfg, backend)?;
     Ok(JsTsNetSolver::from_parts(

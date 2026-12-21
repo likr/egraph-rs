@@ -1,14 +1,14 @@
 //! Tarjan bridge detection and escape-gated bridge affinity/tether WebAssembly bindings.
 
 use egraph::neighborhood::{
-    BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
+    BridgeCompConfig, BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
     build_escape_tether_weights, find_tarjan_bridges,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
-use crate::js_convert::core_err_to_js;
-use crate::js_options::{check_options_arg, opt_f64_prop};
+use crate::js_convert::{core_err_to_js, invalid_input_err};
+use crate::js_options::{check_options_arg, get_prop, is_plain_js_object, opt_f64_prop};
 use crate::neighborhood_types::JsSparseProbabilities;
 
 /// Canonical undirected Tarjan cut-edge (bridge) with its smaller separated component size.
@@ -59,6 +59,62 @@ impl JsBridgeCompReport {
     pub fn max_applied_mult(&self) -> f64 {
         self.inner.max_applied_mult
     }
+}
+
+/// Configuration for escape-number-gated Tarjan bridge compensation.
+#[wasm_bindgen(js_name = BridgeCompConfig)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JsBridgeCompConfig {
+    inner: BridgeCompConfig,
+}
+
+#[wasm_bindgen(js_class = BridgeCompConfig)]
+impl JsBridgeCompConfig {
+    #[wasm_bindgen(constructor)]
+    pub fn new(options: &JsValue) -> Result<JsBridgeCompConfig, JsValue> {
+        let def = BridgeCompConfig::default();
+        let mut inner = def;
+        if check_options_arg(options, "BridgeCompConfig")? {
+            inner.b_target = opt_f64_prop(options, "bTarget", def.b_target)?;
+            inner.max_mult = opt_f64_prop(options, "maxMult", def.max_mult)?;
+        }
+        inner.validate().map_err(core_err_to_js)?;
+        Ok(Self { inner })
+    }
+
+    #[wasm_bindgen(getter, js_name = bTarget)]
+    pub fn b_target(&self) -> f64 {
+        self.inner.b_target
+    }
+
+    #[wasm_bindgen(getter, js_name = maxMult)]
+    pub fn max_mult(&self) -> f64 {
+        self.inner.max_mult
+    }
+}
+
+pub(crate) fn parse_bridge_comp_config(val: &JsValue) -> Result<BridgeCompConfig, JsValue> {
+    if !is_plain_js_object(val) {
+        return Err(invalid_input_err(
+            "bridgeComp must be a BridgeCompConfig instance or plain object",
+        ));
+    }
+    let def = BridgeCompConfig::default();
+    let cfg = BridgeCompConfig::new()
+        .with_b_target(opt_f64_prop(val, "bTarget", def.b_target)?)
+        .with_max_mult(opt_f64_prop(val, "maxMult", def.max_mult)?);
+    cfg.validate().map_err(core_err_to_js)?;
+    Ok(cfg)
+}
+
+pub(crate) fn parse_opt_bridge_comp_config(
+    options: &JsValue,
+) -> Result<Option<BridgeCompConfig>, JsValue> {
+    let bc_val = get_prop(options, "bridgeComp")?;
+    if bc_val.is_undefined() || bc_val.is_null() {
+        return Ok(None);
+    }
+    parse_bridge_comp_config(&bc_val).map(Some)
 }
 
 /// Finds all undirected Tarjan cut-edges (bridges) in `graph` via an iterative DFS.

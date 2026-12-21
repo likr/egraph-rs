@@ -37,12 +37,13 @@ pub use crate::linalg::{
 #[cfg(feature = "neighborhood")]
 #[cfg_attr(docsrs, doc(cfg(feature = "neighborhood")))]
 pub use egraph_neighborhood::{
-    BridgeCompReport, ChebyshevDogReweightConfig, ExactFirstProbePolicy, Hop2Budget, KnnGraph,
-    OneHopWeightingMode, PerplexityConfig, RerankSearchMode, RowNormalized12HopAffinities,
-    RowNormalized12HopConfig, RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities,
-    SymmetrizationMode, TarjanBridge, TwoHopEarlyStopPolicy, TwoHopSamplingMode, TwoHopScoringMode,
-    TwoHopWeightingMode, apply_escape_gated_bridge_compensation, build_escape_tether_weights,
-    find_tarjan_bridges,
+    BridgeCompConfig, BridgeCompReport, ChebyshevDogReweightConfig, ExactFirstProbePolicy,
+    Hop2Budget, KnnGraph, OneHopWeightingMode, PerplexityConfig, RerankSearchMode,
+    RowNormalized12HopAffinities, RowNormalized12HopConfig, RowNormalized123HopConfig,
+    Sparse12HopPairs, SparseProbabilities, SymmetrizationMode, TarjanBridge, TwoHopEarlyStopPolicy,
+    TwoHopSamplingMode, TwoHopScoringMode, TwoHopWeightingMode,
+    apply_escape_gated_bridge_compensation, apply_escape_gated_bridge_compensation_factorized,
+    build_escape_tether_weights, find_tarjan_bridges,
 };
 
 #[cfg(feature = "clustering")]

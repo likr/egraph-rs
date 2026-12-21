@@ -108,6 +108,7 @@ export interface TsNetRnOptions extends TsNetOptions {
   use2hopPathScores?: boolean | null;
   stageW2?: readonly (number | null)[] | null;
   stageHop2Budgets?: readonly (Hop2Budget | { kind: string; alpha?: number } | null)[] | null;
+  bridgeComp?: BridgeCompConfig | BridgeCompensationOptions | null;
 }
 
 export interface TsNetRowNormalizedOptions extends TsNetRnOptions {

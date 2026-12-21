@@ -3,7 +3,7 @@ use crate::util;
 use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{SolverStatus, TargetKind, TsNetBackend};
 use egraph_wasm::neighborhood_bridge_comp::{
-    js_apply_escape_gated_bridge_compensation, js_build_escape_tether_weights,
+    JsBridgeCompConfig, js_apply_escape_gated_bridge_compensation, js_build_escape_tether_weights,
     js_find_tarjan_bridges,
 };
 use egraph_wasm::neighborhood_knn::js_graph_12hop_row_normalized_probabilities;
@@ -164,4 +164,56 @@ fn wasm_tsnet_secant_arn_polish_and_evr2() {
         ("accelPolicy", ap_plain.into()),
     ]);
     assert!(JsTsNetSolver::pure_2hop(&barb, &bad_opts).is_err());
+}
+
+#[wasm_bindgen_test]
+fn wasm_factorized_bridge_comp_config_and_tsnet_integration() {
+    let bc_def = JsBridgeCompConfig::new(&JsValue::UNDEFINED).expect("default BridgeCompConfig");
+    assert!((bc_def.b_target() - 0.5).abs() < 1e-12);
+    assert!((bc_def.max_mult() - 12.0).abs() < 1e-12);
+    let bc_bad = make_opts(&[("bTarget", JsValue::from_f64(0.0))]);
+    assert!(JsBridgeCompConfig::new(&bc_bad).is_err());
+
+    let mesh = make_grid(6, 6);
+    let init_mesh = make_circle_layout(36, 1.0);
+    let stage_iters: JsValue = js_sys::Array::of3(
+        &JsValue::from_f64(6.0),
+        &JsValue::from_f64(6.0),
+        &JsValue::from_f64(6.0),
+    )
+    .into();
+    let bc_plain = make_opts(&[
+        ("bTarget", JsValue::from_f64(0.5)),
+        ("maxMult", JsValue::from_f64(12.0)),
+    ]);
+    let opts_no_bc = make_opts(&[
+        ("backend", enum_js(TsNetBackend::LinearFft as u32)),
+        ("stageIterations", stage_iters.clone()),
+        ("seed", JsValue::from_f64(11.0)),
+    ]);
+    let opts_with_bc = make_opts(&[
+        ("backend", enum_js(TsNetBackend::LinearFft as u32)),
+        ("stageIterations", stage_iters.clone()),
+        ("bridgeComp", bc_plain.clone().into()),
+        ("seed", JsValue::from_f64(11.0)),
+    ]);
+    let mut s_no = JsTsNetSolver::rn_tsnet(&mesh, &opts_no_bc).expect("rnTsnet no bc");
+    let mut s_bc = JsTsNetSolver::rn_tsnet(&mesh, &opts_with_bc).expect("rnTsnet with bc");
+    let mut l_no = init_mesh.clone();
+    let mut l_bc = init_mesh;
+    assert_eq!(s_no.run_2d(&mut l_no).unwrap(), SolverStatus::Completed);
+    assert_eq!(s_bc.run_2d(&mut l_bc).unwrap(), SolverStatus::Completed);
+    assert_eq!(l_no.copy_coords(), l_bc.copy_coords());
+
+    let barb = make_barbell(10, 10);
+    let mut l_barb = make_circle_layout(20, 1.0);
+    let opts_barb = make_opts(&[
+        ("backend", enum_js(TsNetBackend::FitFft as u32)),
+        ("stageIterations", stage_iters),
+        ("bridgeComp", bc_plain.into()),
+        ("seed", JsValue::from_f64(11.0)),
+    ]);
+    let mut s_barb = JsTsNetSolver::rn_tsnet_fast(&barb, &opts_barb).expect("rnTsnetFast barb");
+    assert_eq!(s_barb.run_2d(&mut l_barb).unwrap(), SolverStatus::Completed);
+    assert!(l_barb.is_all_finite());
 }

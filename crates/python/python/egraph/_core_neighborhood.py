@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from egraph._core import (
+    BridgeCompConfig as BridgeCompConfig,
     BridgeCompReport as BridgeCompReport,
     DogVaradhanLandmarks as DogVaradhanLandmarks,
     DogVaradhanParamEstimate as DogVaradhanParamEstimate,
@@ -54,6 +55,7 @@ from egraph._core import (
 )
 
 __all__ = [
+    "BridgeCompConfig",
     "BridgeCompReport",
     "DogVaradhanLandmarks",
     "DogVaradhanParamEstimate",

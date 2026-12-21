@@ -7,7 +7,7 @@ import numpy.typing as npt
 
 from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
-from ._core_neighborhood import KnnGraph, SparseProbabilities
+from ._core_neighborhood import BridgeCompConfig, KnnGraph, SparseProbabilities
 from ._core_policies import (
     Hop2Budget,
     IbFftGridPolicy,
@@ -241,6 +241,7 @@ class TsNetSolver:
         two_hop_scoring: TwoHopScoringMode | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
         use_2hop_path_scores: bool = False,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         metric_anchor: UnifiedMetricAnchor | None = None,
@@ -275,6 +276,7 @@ class TsNetSolver:
         two_hop_scoring: TwoHopScoringMode | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
         use_2hop_path_scores: bool = False,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         repulsion_kernel: FieldRepulsionKernel | None = None,
@@ -309,6 +311,7 @@ class TsNetSolver:
         two_hop_scoring: TwoHopScoringMode | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
         use_2hop_path_scores: bool = False,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
@@ -339,6 +342,7 @@ class TsNetSolver:
         stage_two_hop_caps: Sequence[int | None] | None = None,
         hop2_budget: Hop2Budget | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, exaggeration: float | None = None,
@@ -369,6 +373,7 @@ class TsNetSolver:
         stage_two_hop_caps: Sequence[int | None] | None = None,
         hop2_budget: Hop2Budget | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, learning_rate: float | None = None,
@@ -394,6 +399,7 @@ class TsNetSolver:
         stage_two_hop_caps: Sequence[int | None] | None = None,
         hop2_budget: Hop2Budget | None = None,
         two_hop_weighting: TwoHopWeightingMode | None = None,
+        bridge_comp: BridgeCompConfig | None = None,
         stage_w2: Sequence[float | None] | None = None,
         stage_hop2_budgets: Sequence[Hop2Budget | None] | None = None,
         stage_iterations: Sequence[int] | None = None, learning_rate: float | None = None,

@@ -17,6 +17,7 @@ use crate::enums::{
 };
 use crate::errors::{core_error_to_py, invalid_input_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize, is_non_sequence_container};
+use crate::neighborhood::PyBridgeCompConfig;
 use crate::pluggable_policies::{PyHop2Budget, PyOneHopWeightingMode};
 
 use super::fit_field_stats::PyTsNetStage;
@@ -62,6 +63,7 @@ fn build_rn_12hop_config(
     two_hop_scoring: Option<PyTwoHopScoringMode>,
     two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
+    bridge_comp: Option<PyBridgeCompConfig>,
     seed: u64,
 ) -> RowNormalized12HopConfig {
     RowNormalized12HopConfig::new()
@@ -81,6 +83,7 @@ fn build_rn_12hop_config(
             two_hop_weighting.map_or(TwoHopWeightingMode::Uniform, |m| m.to_core()),
         )
         .with_use_2hop_path_scores(use_2hop_path_scores)
+        .with_bridge_comp(bridge_comp.map(|b| b.inner))
         .with_seed(seed)
 }
 
@@ -100,6 +103,7 @@ pub(super) fn build_from_graph_row_normalized(
     two_hop_scoring: Option<PyTwoHopScoringMode>,
     two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
+    bridge_comp: Option<PyBridgeCompConfig>,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
     metric_anchor: Option<&PyUnifiedMetricAnchor>,
@@ -138,6 +142,7 @@ pub(super) fn build_from_graph_row_normalized(
         two_hop_scoring,
         two_hop_weighting,
         use_2hop_path_scores,
+        bridge_comp,
         cfg.seed,
     );
     let g = graph.inner();
@@ -172,6 +177,7 @@ pub(super) fn build_from_graph_row_normalized_conformal(
     two_hop_scoring: Option<PyTwoHopScoringMode>,
     two_hop_weighting: Option<PyTwoHopWeightingMode>,
     use_2hop_path_scores: bool,
+    bridge_comp: Option<PyBridgeCompConfig>,
     stage_w2: Option<&Bound<'_, PyAny>>,
     stage_hop2_budgets: Option<&Bound<'_, PyAny>>,
     repulsion_kernel: Option<&PyFieldRepulsionKernel>,
@@ -241,6 +247,7 @@ pub(super) fn build_from_graph_row_normalized_conformal(
         two_hop_scoring,
         two_hop_weighting,
         use_2hop_path_scores,
+        bridge_comp,
         cfg.seed,
     );
     let g = graph.inner();

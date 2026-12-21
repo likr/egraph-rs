@@ -111,6 +111,7 @@ impl JsTsNetSolver {
         let mut two_hop_scoring = egraph::neighborhood::TwoHopScoringMode::UnnormalizedLogDegree;
         let mut two_hop_weighting = egraph::neighborhood::TwoHopWeightingMode::Uniform;
         let mut use_2hop_path_scores = false;
+        let mut bridge_comp = None;
         if check_options_arg(options, ctx)? {
             w2 = opt_f64_prop(options, "w2", w2)?;
             max_2hop = opt_override_usize_prop(options, "max2hopPerNode", max_2hop)?;
@@ -142,6 +143,7 @@ impl JsTsNetSolver {
                 two_hop_weighting = tw.into();
             }
             use_2hop_path_scores = opt_bool_prop(options, "use2hopPathScores", false)?;
+            bridge_comp = crate::neighborhood_bridge_comp::parse_opt_bridge_comp_config(options)?;
         }
         let (mut cfg, _, backend) = crate::tsnet_options::parse_tsnet_options_with_base(
             options,
@@ -164,6 +166,7 @@ impl JsTsNetSolver {
             .with_twohop_scoring(two_hop_scoring)
             .with_twohop_weighting(two_hop_weighting)
             .with_use_2hop_path_scores(use_2hop_path_scores)
+            .with_bridge_comp(bridge_comp)
             .with_seed(cfg.seed);
         let inner = match metric_anchor {
             Some(anchor) => Self::build_row_normalized_config_conformal(

@@ -10,6 +10,7 @@ mod types;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use bridge_comp::PyBridgeCompConfig;
 pub(crate) use dog_varadhan::PyDogVaradhanLandmarks;
 pub(crate) use types::{PyKnnGraph, PySparseProbabilities};
 

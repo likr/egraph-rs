@@ -196,6 +196,10 @@ export const conformalAndSpectralDtsReplacements = [
     "$1constructor(options?: ScaleNormalizedPolishOptions | null);",
   ],
   [
+    /(export class BridgeCompConfig \{[\s\S]*?)constructor\([^;]+\);/,
+    "$1constructor(options?: BridgeCompensationOptions | null);",
+  ],
+  [
     /(export class PivotMdsReportResult \{[\s\S]*?)layout\(\): any;/,
     "$1layout(): Layout2d | Layout3d | LayoutNd;",
   ],

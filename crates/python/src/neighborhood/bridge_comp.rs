@@ -1,6 +1,6 @@
 //! Tarjan bridge detection and escape-gated bridge affinity/tether compensation bindings.
 
-use egraph::neighborhood::{self as nb, BridgeCompReport, TarjanBridge};
+use egraph::neighborhood::{self as nb, BridgeCompConfig, BridgeCompReport, TarjanBridge};
 use numpy::PyArray1;
 use pyo3::prelude::*;
 
@@ -40,6 +40,59 @@ impl PyTarjanBridge {
         format!(
             "TarjanBridge(u={}, v={}, small_side={})",
             self.inner.u, self.inner.v, self.inner.small_side
+        )
+    }
+}
+
+/// Configuration for escape-number-gated Tarjan bridge affinity compensation.
+#[pyclass(
+    name = "BridgeCompConfig",
+    module = "egraph._core",
+    frozen,
+    from_py_object
+)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyBridgeCompConfig {
+    pub(crate) inner: BridgeCompConfig,
+}
+
+#[pymethods]
+impl PyBridgeCompConfig {
+    #[new]
+    #[pyo3(
+        signature = (
+            *,
+            b_target = StrictF64(BridgeCompConfig::default().b_target),
+            max_mult = StrictF64(BridgeCompConfig::default().max_mult),
+        ),
+        text_signature = "(*, b_target=0.5, max_mult=12.0)"
+    )]
+    fn new(b_target: StrictF64, max_mult: StrictF64) -> PyResult<Self> {
+        let inner = BridgeCompConfig::new()
+            .with_b_target(b_target.0)
+            .with_max_mult(max_mult.0);
+        inner.validate().map_err(core_error_to_py)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn b_target(&self) -> f64 {
+        self.inner.b_target
+    }
+
+    #[getter]
+    fn max_mult(&self) -> f64 {
+        self.inner.max_mult
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "BridgeCompConfig(b_target={}, max_mult={})",
+            self.inner.b_target, self.inner.max_mult
         )
     }
 }
@@ -141,6 +194,7 @@ fn build_escape_tether_weights<'py>(
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTarjanBridge>()?;
+    m.add_class::<PyBridgeCompConfig>()?;
     m.add_class::<PyBridgeCompReport>()?;
     m.add_function(wrap_pyfunction!(find_tarjan_bridges, m)?)?;
     m.add_function(wrap_pyfunction!(apply_escape_gated_bridge_compensation, m)?)?;

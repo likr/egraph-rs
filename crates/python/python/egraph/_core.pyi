@@ -87,6 +87,7 @@ __all__ = [
     "BackboneSolver",
     "BackendUnavailableError",
     "BarrierSymmetry",
+    "BridgeCompConfig",
     "BridgeCompReport",
     "ChebyshevDogKernel",
     "ClassicalMds",

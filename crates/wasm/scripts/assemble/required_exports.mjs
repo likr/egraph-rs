@@ -40,6 +40,7 @@ export const requiredClusteringSolversExports = [
   "UnifiedMetricAnchor",
   "extract1hopTetherWeights",
   "TarjanBridge",
+  "BridgeCompConfig",
   "BridgeCompReport",
   "findTarjanBridges",
   "applyEscapeGatedBridgeCompensation",
