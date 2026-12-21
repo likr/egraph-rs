@@ -221,7 +221,9 @@ impl TsNetCore {
         let TsNetAffinityBacking::Factorized12Hop(aff) = &self.affinity else {
             return false;
         };
-        self.num_nodes >= 4096
+        !self.config.accel_policy.is_preconditioned_arn()
+            && self.config.polish_config.is_none()
+            && self.num_nodes >= 4096
             && self.edge_tether.is_none()
             && self.metric_anchor.is_none()
             && aff.deg_scale().is_empty()

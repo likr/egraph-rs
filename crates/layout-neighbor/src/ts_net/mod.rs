@@ -5,6 +5,7 @@
 //! [`IterativeSolver`](egraph_core::IterativeSolver) with a validated Pure 1+2-Hop adaptive
 //! perplexity preset ([`TsNetConfig::pure_2hop`]) and compile-time typed repulsion backends.
 
+mod arn_state;
 mod config;
 mod config_accessors;
 mod config_presets;
@@ -31,6 +32,10 @@ mod repulsion_wrappers;
 mod repulsion_wrappers_3d;
 mod riemannian;
 mod riemannian_kernels;
+mod scale_polish;
+mod secant_precond;
+mod secant_precond_assemble;
+mod secant_precond_ops;
 mod solver;
 mod solver_conformal;
 mod solver_constructors;
@@ -52,11 +57,16 @@ mod step2d_attraction_tiled_cache;
 mod step2d_attraction_tiled_kernels;
 mod step2d_attraction_tiled_kernels_f64;
 mod step2d_kernels;
+mod step2d_polish;
+mod step2d_precond;
 #[cfg(test)]
 mod tests;
 mod tether;
 mod virial_jump;
+mod virial_scale;
+mod virial_scale_eval;
 
+pub use arn_state::{ArnLookaheadState, LaplacianMajorizerScratch};
 pub use config::{
     TsNetConfig, TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr,
     tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
@@ -81,7 +91,22 @@ pub use repulsion_impls::ExactTsNetState;
 pub use repulsion_wrappers::Backend2dState;
 #[doc(hidden)]
 pub use repulsion_wrappers_3d::Backend3dState;
+pub use scale_polish::{
+    Evr2GatedBsmSchedule, ScaleNormalizedPolishConfig, evr2_gamma_target, evr2_gated_bsm_schedule,
+    evr2_gated_bsm_schedule_with_params, run_scale_normalized_polish_2d,
+    scale_normalized_attr_factor,
+};
+pub use secant_precond::{
+    DEFAULT_ARN_BETA_MAX, DEFAULT_ARN_STEP_SCALE, DEFAULT_ARN_TRUST_MIN,
+    DEFAULT_ARN_TRUST_RMS_FRAC, DEFAULT_CSAFE_C_CLUST, DEFAULT_CSAFE_C_MESH, FieldAccelPolicy,
+    apply_arn_trust_region_step_2d, assemble_secant_laplacian_2d, bounded_chebyshev_norm_factor,
+    compute_bochner_diagonal_majorizer, compute_cluster_safe_damping,
+};
+pub use secant_precond_ops::{
+    apply_bounded_chebyshev_2rhs, solve_lap_pcg_2rhs, spmv_secant_laplacian_2rhs,
+};
 pub use solver::TsNetSolver;
 pub use solver_presets::l_tsnet_knn_params;
 pub use space::TsNetAffinityIr;
 pub use tether::extract_1hop_tether_weights;
+pub use virial_scale::{VirialScaleInitConfig, VirialScaleInitReport, virial_scale_init_2d};

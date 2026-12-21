@@ -1,7 +1,7 @@
 use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
 use egraph_spatial_fft::{
     EntropyKernel, FieldRepulsionKernel, FitField2d, FitFieldConfig, FitFieldOutput, FitFieldStats,
-    IbFftConfig, KernelCompensationPolicy,
+    IbFftConfig, IbFftGridPolicy, KernelCompensationPolicy,
 };
 
 use crate::backends::{FitFft, LinearFft, RepulsionRefreshPolicy};
@@ -9,6 +9,7 @@ use crate::backends::{FitFft, LinearFft, RepulsionRefreshPolicy};
 use super::repulsion::TsNetRepulsion;
 use super::repulsion_fft_refresh::evaluate_adaptive_refresh;
 use super::repulsion_impls::check_force_buffers;
+use super::scale_polish::ScaleNormalizedPolishConfig;
 
 /// Workspace state for [`FitFft`] and [`LinearFft`] repulsion in [`TsNetSolver`](super::TsNetSolver).
 #[doc(hidden)]
@@ -233,7 +234,7 @@ fn evaluate_fit_state<S: Scalar>(
 }
 
 macro_rules! impl_fft_repulsion {
-    ($ty:ty, $ibfft_expr:expr) => {
+    ($ty:ty, $ibfft_expr:expr, $allow_cubic:expr) => {
         impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for $ty {
             type State = FitFft2dState<S>;
 
@@ -329,9 +330,67 @@ macro_rules! impl_fft_repulsion {
                 let vq = 1.0 - state.last_total_z2 / state.last_total_z;
                 vq.is_finite().then_some(vq)
             }
+
+            #[inline]
+            fn last_total_z(&self, state: &Self::State) -> Option<f64> {
+                state.has_eval.then_some(state.last_total_z)
+            }
+
+            #[inline]
+            fn last_grid_h_max(&self, state: &Self::State) -> Option<f64> {
+                state.fit_field.grid_spec().map(|spec| spec.hx.max(spec.hy))
+            }
+
+            #[inline]
+            fn virial_ibfft_config(&self) -> Option<IbFftConfig> {
+                Some(self.ibfft.clone())
+            }
+
+            fn validate_polish_config(
+                &self,
+                polish: &ScaleNormalizedPolishConfig,
+            ) -> CoreResult<()> {
+                if $allow_cubic {
+                    polish.resolve_ibfft_config(&self.ibfft).validate()?;
+                }
+                Ok(())
+            }
+
+            fn on_polish_enter(&self, state: &mut Self::State, gamma_end: f64) -> CoreResult<()> {
+                let mut cfg = state.fit_field.config().clone();
+                if $allow_cubic {
+                    let polish_ib = ScaleNormalizedPolishConfig::default()
+                        .with_gamma_end(gamma_end)
+                        .resolve_ibfft_config(&self.ibfft);
+                    cfg.ibfft = polish_ib;
+                    cfg.kernel_compensation = KernelCompensationPolicy::None;
+                } else if gamma_end > 1.0 {
+                    cfg.kernel_compensation = KernelCompensationPolicy::None;
+                    if let IbFftGridPolicy::SpanScaled {
+                        intervals,
+                        min_grid_dim,
+                        max_grid_dim,
+                    } = cfg.ibfft.grid_policy
+                    {
+                        let scaled =
+                            ((intervals as f64) * gamma_end.sqrt()).round().max(1.0) as usize;
+                        cfg.ibfft.grid_policy = IbFftGridPolicy::SpanScaled {
+                            intervals: scaled,
+                            min_grid_dim,
+                            max_grid_dim,
+                        };
+                    }
+                }
+                cfg.compute_entropy = false;
+                state.has_prev = false;
+                state.has_prev2 = false;
+                state.skip_stride = 0;
+                state.skips_since_refresh = 0;
+                state.fit_field.set_config(cfg)
+            }
         }
     };
 }
 
-impl_fft_repulsion!(FitFft, |b: &FitFft| b.ibfft.clone());
-impl_fft_repulsion!(LinearFft, |b: &LinearFft| b.ibfft.clone());
+impl_fft_repulsion!(FitFft, |b: &FitFft| b.ibfft.clone(), true);
+impl_fft_repulsion!(LinearFft, |b: &LinearFft| b.ibfft.clone(), false);

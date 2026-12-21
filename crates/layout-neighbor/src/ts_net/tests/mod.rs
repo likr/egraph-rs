@@ -12,6 +12,9 @@ mod lr_lifecycle_and_presets;
 mod manifold;
 mod nd;
 mod safety_and_presets;
+mod secant_precond_and_polish;
+mod secant_precond_regressions;
+mod twin_shard_and_vtile_compact;
 mod twohop_edge_sharding;
 
 use egraph_core::{DeterministicRng, Graph, Layout2d, Scalar};

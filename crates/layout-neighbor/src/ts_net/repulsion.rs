@@ -1,5 +1,5 @@
 use egraph_core::{CoreResult, ForceBufferMut, LayoutStorage};
-use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats, IbFftConfig};
 
 use super::metric_anchor::UnifiedMetricAnchor;
 pub use super::repulsion_params::{
@@ -101,6 +101,46 @@ pub trait TsNetRepulsion<L: LayoutStorage + ?Sized> {
     #[inline]
     fn last_virial_q(&self, _state: &Self::State) -> Option<f64> {
         None
+    }
+
+    /// Returns the most recently evaluated per-vertex repulsive potential $\phi_{1,i}$, if available.
+    #[inline]
+    fn last_phi_1<'a>(&self, _state: &'a Self::State) -> Option<&'a [f64]> {
+        None
+    }
+
+    /// Returns the most recently evaluated global repulsive partition sum $Z$, if available.
+    #[inline]
+    fn last_total_z(&self, _state: &Self::State) -> Option<f64> {
+        None
+    }
+
+    /// Returns the grid cell spacing $h_{\max} = \max(h_x, h_y)$ from the most recent FFT
+    /// evaluation, if applicable.
+    #[inline]
+    fn last_grid_h_max(&self, _state: &Self::State) -> Option<f64> {
+        None
+    }
+
+    /// Returns the backend's [`IbFftConfig`] for 1D Parseval virial scale initialization, if any.
+    #[inline]
+    fn virial_ibfft_config(&self) -> Option<IbFftConfig> {
+        None
+    }
+
+    /// Validates optional late-stage polish compatibility upfront before solver construction.
+    #[inline]
+    fn validate_polish_config(
+        &self,
+        _polish: &super::scale_polish::ScaleNormalizedPolishConfig,
+    ) -> CoreResult<()> {
+        Ok(())
+    }
+
+    /// Notifies the backend when entering late-stage scale-normalized $(b, \gamma)$ polish.
+    #[inline]
+    fn on_polish_enter(&self, _state: &mut Self::State, _gamma_end: f64) -> CoreResult<()> {
+        Ok(())
     }
 }
 

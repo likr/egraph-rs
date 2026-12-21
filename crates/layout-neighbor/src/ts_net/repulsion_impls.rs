@@ -13,6 +13,8 @@ pub struct ExactTsNetState {
     log_buf: Vec<f64>,
     rf_buf: Vec<f64>,
     ef_buf: Vec<f64>,
+    last_phi_1: Vec<f64>,
+    last_total_z: f64,
 }
 
 pub(super) fn check_force_buffers(
@@ -220,6 +222,7 @@ impl<L: RiemannianLayout + LayoutStorage + ?Sized> TsNetRepulsion<L> for Exact {
         }
 
         let screen_inv_sq = eval_screen_inv_sq(layout, kernel, n, dims, &mut state.log_buf)?;
+        state.last_phi_1.resize(n, 0.0);
 
         let mut total_z = 0.0_f64;
         for i in 0..n {
@@ -257,14 +260,30 @@ impl<L: RiemannianLayout + LayoutStorage + ?Sized> TsNetRepulsion<L> for Exact {
                     }
                 }
             }
+            state.last_phi_1[i] = z_i;
             total_z += z_i;
             write_force_row(&mut rep_out, i, dims, &state.rf_buf);
             if compute_entropy {
                 write_force_row(&mut ent_out, i, dims, &state.ef_buf);
             }
         }
-        let inv_denom = 1.0 / total_z.max(self.min_total_z);
+        state.last_total_z = total_z.max(self.min_total_z);
+        let inv_denom = 1.0 / state.last_total_z;
         scale_force_buffer(&mut rep_out, inv_denom);
         Ok(())
+    }
+
+    #[inline]
+    fn last_phi_1<'a>(&self, state: &'a Self::State) -> Option<&'a [f64]> {
+        if state.last_phi_1.is_empty() {
+            None
+        } else {
+            Some(&state.last_phi_1)
+        }
+    }
+
+    #[inline]
+    fn last_total_z(&self, state: &Self::State) -> Option<f64> {
+        (state.last_total_z > 0.0).then_some(state.last_total_z)
     }
 }

@@ -7,6 +7,7 @@
 use egraph_core::{CoreError, CoreResult};
 
 use super::step2d_attraction_tiled_build::{VTile, build_vtiles};
+use super::step2d_attraction_tiled_cache::compact_vtiles;
 
 /// Deterministic half-edge ordering used to partition undirected 2-hop edges across shards.
 #[non_exhaustive]
@@ -18,6 +19,13 @@ pub enum TwoHopShardOrdering {
     /// resonance across grid and torus topologies.
     #[default]
     PerSourceHashedCyclic,
+    /// Structural twin-invariant cyclic assignment over undirected 2-hop neighborhoods.
+    ///
+    /// Classifies vertices by exact 2-hop open/closed neighborhood fingerprints so false twins
+    /// ($N_2(a) = N_2(b)$) and true twins ($N_2[a] = N_2[b]$) receive identical external shard
+    /// assignments on every iteration while internal edges of true-twin cliques rotate cleanly
+    /// across shards by cyclic class distance.
+    TwinInvariantHashedCyclic,
 }
 
 /// Optimization-stage scope controlling where cyclic 2-hop edge sharding is active.
@@ -83,6 +91,19 @@ impl TwoHopShardPolicy {
             phase_offset: 0,
             stage_scope: TwoHopShardStageScope::AfterFirstStage,
             ordering: TwoHopShardOrdering::PerSourceHashedCyclic,
+        }
+    }
+
+    /// Constructs an [`UnbiasedCyclic`](Self::UnbiasedCyclic) policy with unit stride, zero phase,
+    /// [`TwoHopShardStageScope::AfterFirstStage`], and [`TwoHopShardOrdering::TwinInvariantHashedCyclic`].
+    #[inline]
+    pub fn twin_invariant_cyclic(num_shards: usize) -> Self {
+        Self::UnbiasedCyclic {
+            num_shards,
+            step_stride: 1,
+            phase_offset: 0,
+            stage_scope: TwoHopShardStageScope::AfterFirstStage,
+            ordering: TwoHopShardOrdering::TwinInvariantHashedCyclic,
         }
     }
 
@@ -227,9 +248,222 @@ pub(super) fn build_sharded_vtiles(
 
             let mut out = Vec::with_capacity(num_shards);
             for s in 0..num_shards {
-                out.push(build_vtiles(n, &us[s], &vs[s], perm));
+                let u_s = std::mem::take(&mut us[s]);
+                let v_s = std::mem::take(&mut vs[s]);
+                let mut vt = build_vtiles(n, &u_s, &v_s, perm);
+                drop(u_s);
+                drop(v_s);
+                compact_vtiles(&mut vt);
+                out.push(vt);
             }
             out
         }
+        TwoHopShardOrdering::TwinInvariantHashedCyclic => {
+            build_twin_invariant_sharded_vtiles(n, u2, v2, perm, num_shards)
+        }
     }
+}
+
+#[inline(always)]
+fn twin_open_h1(v: u32) -> u64 {
+    splitmix64((v as u64) ^ 0x517c_c1b7_2722_0a95)
+}
+
+#[inline(always)]
+fn twin_open_h2(v: u32) -> u64 {
+    splitmix64((v as u64) ^ 0x9e37_79b9_7f4a_7c15)
+}
+
+#[inline(always)]
+fn hash_twin_key(deg: u32, xor_v: u64, sum_v: u64, tag: u64) -> u64 {
+    let mixed =
+        splitmix64(deg as u64) ^ xor_v.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ splitmix64(sum_v);
+    (splitmix64(mixed) & !0b11) | (tag & 0b11)
+}
+
+#[inline(always)]
+fn twin_shard_for_edge(
+    u: u32,
+    v: u32,
+    num_shards: usize,
+    twin_sig: &[u64],
+    true_twin_rank: &[u32],
+    true_twin_size: &[u32],
+) -> usize {
+    let su = twin_sig[u as usize];
+    let sv = twin_sig[v as usize];
+    if su == sv {
+        let m_c = true_twin_size[u as usize];
+        if m_c > 1 {
+            let ru = true_twin_rank[u as usize];
+            let rv = true_twin_rank[v as usize];
+            let diff = ru.abs_diff(rv);
+            let cyc_dist = diff.min(m_c - diff);
+            let base_phase = (splitmix64(su) as usize) % num_shards;
+            return (base_phase + (cyc_dist.saturating_sub(1) as usize)) % num_shards;
+        }
+    }
+    let (lo, hi) = if su <= sv { (su, sv) } else { (sv, su) };
+    let h = splitmix64(lo ^ splitmix64(hi).rotate_left(17));
+    (h as usize) % num_shards
+}
+
+fn build_twin_invariant_sharded_vtiles(
+    n: usize,
+    u2: &[u32],
+    v2: &[u32],
+    perm: &[u32],
+    num_shards: usize,
+) -> Vec<Vec<VTile>> {
+    if num_shards == 1 {
+        let mut vt = build_vtiles(n, u2, v2, perm);
+        compact_vtiles(&mut vt);
+        return vec![vt];
+    }
+
+    let m = u2.len();
+    let mut deg = vec![0u32; n];
+    let mut xor_open = vec![0u64; n];
+    let mut sum_open = vec![0u64; n];
+    for (&u, &v) in u2.iter().zip(v2.iter()) {
+        if u == v {
+            continue;
+        }
+        let ui = u as usize;
+        let vi = v as usize;
+        deg[ui] += 1;
+        deg[vi] += 1;
+        xor_open[ui] ^= twin_open_h1(v);
+        xor_open[vi] ^= twin_open_h1(u);
+        sum_open[ui] = sum_open[ui].wrapping_add(twin_open_h2(v));
+        sum_open[vi] = sum_open[vi].wrapping_add(twin_open_h2(u));
+    }
+
+    let mut open_keys = Vec::new();
+    for u in 0..n {
+        if deg[u] > 0 {
+            open_keys.push((deg[u], xor_open[u], sum_open[u], u as u32));
+        }
+    }
+    open_keys.sort_unstable();
+
+    let mut twin_sig = vec![0u64; n];
+    let mut is_false_twin = vec![false; n];
+    let mut i = 0usize;
+    while i < open_keys.len() {
+        let (d, x, s, _) = open_keys[i];
+        let mut j = i + 1;
+        while j < open_keys.len()
+            && open_keys[j].0 == d
+            && open_keys[j].1 == x
+            && open_keys[j].2 == s
+        {
+            j += 1;
+        }
+        if j - i >= 2 {
+            let sig = hash_twin_key(d, x, s, 0b01);
+            for &(_, _, _, u) in &open_keys[i..j] {
+                let ui = u as usize;
+                twin_sig[ui] = sig;
+                is_false_twin[ui] = true;
+            }
+        }
+        i = j;
+    }
+    drop(open_keys);
+
+    let mut closed_keys = Vec::new();
+    for u in 0..n {
+        if deg[u] > 0 && !is_false_twin[u] {
+            let u32_id = u as u32;
+            closed_keys.push((
+                deg[u] + 1,
+                xor_open[u] ^ twin_open_h1(u32_id),
+                sum_open[u].wrapping_add(twin_open_h2(u32_id)),
+                u32_id,
+            ));
+        }
+    }
+    drop(deg);
+    drop(xor_open);
+    drop(sum_open);
+    drop(is_false_twin);
+    closed_keys.sort_unstable();
+
+    let mut true_twin_rank = vec![0u32; n];
+    let mut true_twin_size = vec![1u32; n];
+    let mut ci = 0usize;
+    while ci < closed_keys.len() {
+        let (d, x, s, _) = closed_keys[ci];
+        let mut cj = ci + 1;
+        while cj < closed_keys.len()
+            && closed_keys[cj].0 == d
+            && closed_keys[cj].1 == x
+            && closed_keys[cj].2 == s
+        {
+            cj += 1;
+        }
+        let run_len = cj - ci;
+        if run_len >= 2 {
+            let sig = hash_twin_key(d, x, s, 0b10);
+            let m_c = run_len as u32;
+            for (rank, &(_, _, _, u)) in closed_keys[ci..cj].iter().enumerate() {
+                let ui = u as usize;
+                twin_sig[ui] = sig;
+                true_twin_rank[ui] = rank as u32;
+                true_twin_size[ui] = m_c;
+            }
+        } else {
+            let u = closed_keys[ci].3;
+            let ui = u as usize;
+            twin_sig[ui] = (splitmix64((u as u64) ^ 0xa076_1d64_78bd_642f) & !0b11) | 0b11;
+            true_twin_size[ui] = 1;
+        }
+        ci = cj;
+    }
+    drop(closed_keys);
+
+    let mut counts = vec![0usize; num_shards];
+    for idx in 0..m {
+        let s = twin_shard_for_edge(
+            u2[idx],
+            v2[idx],
+            num_shards,
+            &twin_sig,
+            &true_twin_rank,
+            &true_twin_size,
+        );
+        counts[s] += 1;
+    }
+    let mut us: Vec<Vec<u32>> = counts.iter().map(|&c| Vec::with_capacity(c)).collect();
+    let mut vs: Vec<Vec<u32>> = counts.iter().map(|&c| Vec::with_capacity(c)).collect();
+    for idx in 0..m {
+        let u = u2[idx];
+        let v = v2[idx];
+        let s = twin_shard_for_edge(
+            u,
+            v,
+            num_shards,
+            &twin_sig,
+            &true_twin_rank,
+            &true_twin_size,
+        );
+        us[s].push(u);
+        vs[s].push(v);
+    }
+    drop(twin_sig);
+    drop(true_twin_rank);
+    drop(true_twin_size);
+
+    let mut out = Vec::with_capacity(num_shards);
+    for s in 0..num_shards {
+        let u_s = std::mem::take(&mut us[s]);
+        let v_s = std::mem::take(&mut vs[s]);
+        let mut vt = build_vtiles(n, &u_s, &v_s, perm);
+        drop(u_s);
+        drop(v_s);
+        compact_vtiles(&mut vt);
+        out.push(vt);
+    }
+    out
 }

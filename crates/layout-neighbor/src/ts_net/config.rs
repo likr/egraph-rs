@@ -4,6 +4,8 @@ use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::continuation::validate_continuation_config;
 use super::edge_shard::TwoHopShardPolicy;
+use super::scale_polish::ScaleNormalizedPolishConfig;
+use super::secant_precond::FieldAccelPolicy;
 pub use super::stage::{
     TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
     tsnet_stability_capped_stage_lr_with_exaggeration,
@@ -82,6 +84,10 @@ pub struct TsNetConfig {
     pub coarse_max_2hop_per_node: Option<usize>,
     /// Optional stratified cyclic 2-hop edge sharding policy (`AllEdges` by default).
     pub twohop_shard_policy: TwoHopShardPolicy,
+    /// Opt-in preconditioned acceleration policy (`LegacyJacobs` by default).
+    pub accel_policy: FieldAccelPolicy,
+    /// Opt-in late-stage scale-normalized $(b, \gamma)$ variational polish (`None` by default).
+    pub polish_config: Option<ScaleNormalizedPolishConfig>,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -169,6 +175,8 @@ impl TsNetConfig {
             adaptive_gains: false,
             coarse_max_2hop_per_node: None,
             twohop_shard_policy: TwoHopShardPolicy::AllEdges,
+            accel_policy: FieldAccelPolicy::LegacyJacobs,
+            polish_config: None,
             seed: 42,
         }
     }
@@ -486,6 +494,10 @@ impl TsNetConfig {
         }
         validate_continuation_config(self.final_lr_floor, self.lr_warmup_steps, &self.stages)?;
         self.twohop_shard_policy.validate()?;
+        self.accel_policy.validate()?;
+        if let Some(ref polish) = self.polish_config {
+            polish.validate()?;
+        }
         Ok(())
     }
 

@@ -4,6 +4,8 @@ use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
 use super::edge_shard::TwoHopShardPolicy;
+use super::scale_polish::ScaleNormalizedPolishConfig;
+use super::secant_precond::FieldAccelPolicy;
 
 impl TsNetConfig {
     /// Validates and updates `perplexity_c`, rolling back on error.
@@ -285,6 +287,31 @@ impl TsNetConfig {
         self.twohop_shard_policy = twohop_shard_policy;
         if let Err(err) = self.validate() {
             self.twohop_shard_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `accel_policy`, rolling back on error.
+    pub fn set_accel_policy(&mut self, accel_policy: FieldAccelPolicy) -> CoreResult<&mut Self> {
+        let prev = self.accel_policy;
+        self.accel_policy = accel_policy;
+        if let Err(err) = self.validate() {
+            self.accel_policy = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `polish_config`, rolling back on error.
+    pub fn set_scale_normalized_polish(
+        &mut self,
+        polish_config: Option<ScaleNormalizedPolishConfig>,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.polish_config;
+        self.polish_config = polish_config;
+        if let Err(err) = self.validate() {
+            self.polish_config = prev;
             return Err(err);
         }
         Ok(self)

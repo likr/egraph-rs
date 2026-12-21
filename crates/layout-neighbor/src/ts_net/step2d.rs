@@ -2,10 +2,13 @@ use egraph_core::{
     CoreError, CoreResult, ForceBufferMut, ForceBufferRef, Layout2d, LayoutStorage, Scalar,
 };
 
+use super::arn_state::{ArnLookaheadState, LaplacianMajorizerScratch};
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetStepKernels, TsNetUpdateParams, TsNetWorkspace,
 };
 use super::stage_affinities::sync_stage_affinities_2d;
+use super::step2d_polish::step_2d_polish;
+use super::step2d_precond::step_2d_preconditioned_arn;
 use super::virial_jump::apply_virial_scale_jump_2d;
 
 #[derive(Debug, Clone)]
@@ -23,6 +26,15 @@ pub(super) struct TsNet2dWorkspace {
     pub(super) met_x: Vec<f64>,
     pub(super) met_y: Vec<f64>,
     pub(super) perm_cache: Option<(Vec<u32>, Vec<u32>)>,
+    pub(super) lap_scratch: Option<LaplacianMajorizerScratch>,
+    pub(super) arn_state: Option<ArnLookaheadState>,
+    pub(super) polish_started: bool,
+    pub(super) polish_row_sums: Vec<f64>,
+    pub(super) prev_stage_exag: f64,
+    pub(super) precond_x: Vec<f64>,
+    pub(super) precond_y: Vec<f64>,
+    pub(super) next_x: Vec<f64>,
+    pub(super) next_y: Vec<f64>,
 }
 
 impl TsNet2dWorkspace {
@@ -42,6 +54,15 @@ impl TsNet2dWorkspace {
             met_x: Vec::new(),
             met_y: Vec::new(),
             perm_cache: None,
+            lap_scratch: None,
+            arn_state: None,
+            polish_started: false,
+            polish_row_sums: Vec::new(),
+            prev_stage_exag: f64::NAN,
+            precond_x: Vec::new(),
+            precond_y: Vec::new(),
+            next_x: Vec::new(),
+            next_y: Vec::new(),
         }
     }
 }
@@ -112,6 +133,15 @@ pub(super) fn step_2d<
                 *v *= lr_vel_scale;
             }
         }
+        if ws.prev_stage_exag.is_finite()
+            && stage.exaggeration < ws.prev_stage_exag
+            && ws.prev_stage_exag > 0.0
+            && let Some(ref mut arn) = ws.arn_state
+            && arn.initialized
+        {
+            arn.reset_momentum();
+        }
+        ws.prev_stage_exag = stage.exaggeration;
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
         core.enter_stage_continuation(&stage, stage_lr)?;
@@ -139,6 +169,36 @@ pub(super) fn step_2d<
     }
 
     let eff_ek = core.config.entropy_kernel;
+
+    if let Some(polish_cfg) = core.config.polish_config {
+        let polish_steps = polish_cfg.resolve_polish_steps(core.total_iterations);
+        let polish_start = core.total_iterations.saturating_sub(polish_steps);
+        if polish_steps > 0 && core.iteration >= polish_start {
+            return step_2d_polish(
+                layout,
+                core,
+                ws,
+                backend,
+                backend_state,
+                polish_cfg,
+                polish_start,
+                polish_steps,
+            );
+        }
+    }
+
+    if core.config.accel_policy.is_preconditioned_arn() {
+        return step_2d_preconditioned_arn(
+            layout,
+            core,
+            ws,
+            backend,
+            backend_state,
+            kernels,
+            kernel_state,
+            &stage,
+        );
+    }
 
     if ws.attr_x.len() != n {
         ws.attr_x.resize(n, 0.0);

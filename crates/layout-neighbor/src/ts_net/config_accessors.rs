@@ -3,6 +3,8 @@ use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
 use super::config::{TsNetConfig, TsNetStage};
 use super::edge_shard::TwoHopShardPolicy;
+use super::scale_polish::ScaleNormalizedPolishConfig;
+use super::secant_precond::FieldAccelPolicy;
 
 impl TsNetConfig {
     /// Returns the node-wise 2-hop adaptive perplexity multiplier `perplexity_c`.
@@ -147,6 +149,18 @@ impl TsNetConfig {
     #[inline]
     pub fn twohop_shard_policy(&self) -> TwoHopShardPolicy {
         self.twohop_shard_policy
+    }
+
+    /// Returns the optimization acceleration policy.
+    #[inline]
+    pub fn accel_policy(&self) -> FieldAccelPolicy {
+        self.accel_policy
+    }
+
+    /// Returns the optional late-stage scale-normalized $(b, \gamma)$ polish configuration.
+    #[inline]
+    pub fn scale_normalized_polish(&self) -> Option<ScaleNormalizedPolishConfig> {
+        self.polish_config
     }
 
     /// Returns the deterministic RNG seed.
@@ -299,6 +313,21 @@ impl TsNetConfig {
     /// Sets the stratified cyclic 2-hop edge sharding policy.
     pub fn with_twohop_shard_policy(mut self, twohop_shard_policy: TwoHopShardPolicy) -> Self {
         self.twohop_shard_policy = twohop_shard_policy;
+        self
+    }
+
+    /// Sets the optimization acceleration policy.
+    pub fn with_accel_policy(mut self, accel_policy: FieldAccelPolicy) -> Self {
+        self.accel_policy = accel_policy;
+        self
+    }
+
+    /// Sets the optional late-stage scale-normalized $(b, \gamma)$ polish configuration.
+    pub fn with_scale_normalized_polish(
+        mut self,
+        polish_config: Option<ScaleNormalizedPolishConfig>,
+    ) -> Self {
+        self.polish_config = polish_config;
         self
     }
 

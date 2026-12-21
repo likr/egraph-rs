@@ -1,5 +1,5 @@
 use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
-use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, FitFieldStats, IbFftConfig};
 
 use crate::backends::{BarnesHut, Exact, FitFft, LinearFft, TsNetBackend2d};
 
@@ -230,6 +230,84 @@ impl<S: Scalar> TsNetRepulsion<Layout2d<S>> for TsNetBackend2d {
                 <LinearFft as TsNetRepulsion<Layout2d<S>>>::last_virial_q(b, st)
             }
             _ => None,
+        }
+    }
+
+    #[inline]
+    fn last_phi_1<'a>(&self, state: &'a Self::State) -> Option<&'a [f64]> {
+        match (self, &state.0) {
+            (Self::Exact(b), Backend2dStateInner::Exact(st)) => {
+                <Exact as TsNetRepulsion<Layout2d<S>>>::last_phi_1(b, st)
+            }
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn last_total_z(&self, state: &Self::State) -> Option<f64> {
+        match (self, &state.0) {
+            (Self::Exact(b), Backend2dStateInner::Exact(st)) => {
+                <Exact as TsNetRepulsion<Layout2d<S>>>::last_total_z(b, st)
+            }
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::last_total_z(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::last_total_z(b, st)
+            }
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn last_grid_h_max(&self, state: &Self::State) -> Option<f64> {
+        match (self, &state.0) {
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::last_grid_h_max(b, st)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::last_grid_h_max(b, st)
+            }
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn virial_ibfft_config(&self) -> Option<IbFftConfig> {
+        match self {
+            Self::FitFft(b) => <FitFft as TsNetRepulsion<Layout2d<S>>>::virial_ibfft_config(b),
+            Self::LinearFft(b) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::virial_ibfft_config(b)
+            }
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn validate_polish_config(
+        &self,
+        polish: &super::scale_polish::ScaleNormalizedPolishConfig,
+    ) -> CoreResult<()> {
+        match self {
+            Self::FitFft(b) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::validate_polish_config(b, polish)
+            }
+            Self::LinearFft(b) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::validate_polish_config(b, polish)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn on_polish_enter(&self, state: &mut Self::State, gamma_end: f64) -> CoreResult<()> {
+        match (self, &mut state.0) {
+            (Self::FitFft(b), Backend2dStateInner::FitFft(st)) => {
+                <FitFft as TsNetRepulsion<Layout2d<S>>>::on_polish_enter(b, st, gamma_end)
+            }
+            (Self::LinearFft(b), Backend2dStateInner::LinearFft(st)) => {
+                <LinearFft as TsNetRepulsion<Layout2d<S>>>::on_polish_enter(b, st, gamma_end)
+            }
+            _ => Ok(()),
         }
     }
 }

@@ -27,6 +27,54 @@ pub(super) enum FactorizedScratch {
 type ShardKey = (usize, TwoHopShardOrdering);
 type StageCacheKey = (u64, (u8, u64), usize, Option<ShardKey>);
 
+#[inline]
+fn shrink_vec_exact<T>(v: &mut Vec<T>) {
+    if v.is_empty() {
+        *v = Vec::new();
+    } else if v.capacity() > v.len() {
+        v.shrink_to_fit();
+    }
+}
+
+/// Trims trailing empty tiles and eliminates slack heap capacity across all `VTile` vectors.
+pub(super) fn compact_vtiles(tiles: &mut Vec<VTile>) {
+    while tiles.last().is_some_and(VTile::is_empty) {
+        tiles.pop();
+    }
+    for tile in tiles.iter_mut() {
+        shrink_vec_exact(&mut tile.single_u);
+        shrink_vec_exact(&mut tile.single_v);
+        shrink_vec_exact(&mut tile.pair_u);
+        shrink_vec_exact(&mut tile.pair_v);
+        shrink_vec_exact(&mut tile.u_runs);
+        shrink_vec_exact(&mut tile.v_local);
+    }
+    shrink_vec_exact(tiles);
+}
+
+#[cfg(test)]
+pub(super) fn vtile_slice_bytes(tiles: &[VTile], outer_cap: usize) -> (usize, usize) {
+    let struct_live = std::mem::size_of_val(tiles);
+    let struct_cap = outer_cap * std::mem::size_of::<VTile>();
+    let mut live = 0usize;
+    let mut cap = 0usize;
+    for t in tiles {
+        live += t.single_u.len() * std::mem::size_of::<u32>()
+            + t.single_v.len() * std::mem::size_of::<u16>()
+            + t.pair_u.len() * std::mem::size_of::<u32>()
+            + t.pair_v.len() * std::mem::size_of::<[u16; 2]>()
+            + t.u_runs.len() * std::mem::size_of::<(u32, u32)>()
+            + t.v_local.len() * std::mem::size_of::<u16>();
+        cap += t.single_u.capacity() * std::mem::size_of::<u32>()
+            + t.single_v.capacity() * std::mem::size_of::<u16>()
+            + t.pair_u.capacity() * std::mem::size_of::<u32>()
+            + t.pair_v.capacity() * std::mem::size_of::<[u16; 2]>()
+            + t.u_runs.capacity() * std::mem::size_of::<(u32, u32)>()
+            + t.v_local.capacity() * std::mem::size_of::<u16>();
+    }
+    (struct_live + live, struct_cap + cap)
+}
+
 /// Cache-blocked, BFS-permuted, `v`-tiled exact 1+2-hop attraction cache.
 #[derive(Debug, Clone)]
 pub(super) struct Factorized2dCache {
@@ -66,19 +114,22 @@ impl Factorized2dCache {
             Some((p, ip)) if p.len() == n && ip.len() == n => (p.to_vec(), ip.to_vec()),
             _ => bfs_locality_perm(n, u1, v1),
         };
-        let tiles_1hop = build_vtiles(n, u1, v1, &perm);
+        let mut tiles_1hop = build_vtiles(n, u1, v1, &perm);
+        compact_vtiles(&mut tiles_1hop);
         let (tiles_2hop, cached_u2_len, tiles_2hop_shards, cached_shard_key, cached_shard_u2_len) =
             match shard_spec {
                 Some((k, ordering)) => {
-                    let shards = build_sharded_vtiles(n, u2, v2, &perm, k, ordering);
+                    let mut shards = build_sharded_vtiles(n, u2, v2, &perm, k, ordering);
+                    shards.shrink_to_fit();
                     (Vec::new(), 0, shards, Some((k, ordering)), u2.len())
                 }
                 None => {
-                    let tiles = if u2.is_empty() {
+                    let mut tiles = if u2.is_empty() {
                         Vec::new()
                     } else {
                         build_vtiles(n, u2, v2, &perm)
                     };
+                    compact_vtiles(&mut tiles);
                     (tiles, u2.len(), Vec::new(), None, 0)
                 }
             };
@@ -150,6 +201,7 @@ impl Factorized2dCache {
                 {
                     self.tiles_2hop_shards =
                         build_sharded_vtiles(n, u2, v2, &self.perm, k, ordering);
+                    self.tiles_2hop_shards.shrink_to_fit();
                     self.cached_shard_key = Some((k, ordering));
                     self.cached_shard_u2_len = u2.len();
                     self.tiles_2hop = Vec::new();
@@ -161,6 +213,7 @@ impl Factorized2dCache {
                 if !u2.is_empty() && (self.cached_u2_len != u2.len() || self.tiles_2hop.is_empty())
                 {
                     self.tiles_2hop = build_vtiles(n, u2, v2, &self.perm);
+                    compact_vtiles(&mut self.tiles_2hop);
                     self.cached_u2_len = u2.len();
                     self.cached_stage_key = None;
                 } else if u2.is_empty() && !self.tiles_2hop.is_empty() {
@@ -195,6 +248,9 @@ impl Factorized2dCache {
             self.last_r1.extend_from_slice(r1);
             self.last_r2.clear();
             self.last_r2.extend_from_slice(r2);
+        } else if !self.last_r1.is_empty() || !self.last_r2.is_empty() {
+            self.last_r1 = Vec::new();
+            self.last_r2 = Vec::new();
         }
         match &mut self.scratch {
             FactorizedScratch::F64 { p_r1, p_r2, .. } => {

@@ -13,6 +13,7 @@ use super::repulsion::{
     DefaultTsNetBackend, TsNetCore, TsNetRepulsion, TsNetStepKernels, TsNetWorkspace,
 };
 use super::space::{TsNetAffinityBacking, TsNetAffinityIr};
+use super::space_backend::TsNetSpaceKind;
 use super::stage_affinities::stage_sparse_probabilities;
 
 /// Cooperative, zero-allocation-per-step unified tsNET solver (`Kruiger et al., 2017`) with
@@ -328,6 +329,28 @@ where
     #[inline]
     pub fn total_iterations(&self) -> Option<usize> {
         Some(self.core.total_iterations)
+    }
+
+    /// Returns the cumulative number of velocity-gradient adaptive restarts triggered under
+    /// [`FieldAccelPolicy`](super::FieldAccelPolicy).
+    #[inline]
+    pub fn arn_restarts(&self) -> usize {
+        match &self.space.0 {
+            TsNetSpaceKind::Euclidean2d(ws) => ws.arn_state.as_ref().map_or(0, |s| s.restarts),
+            _ => 0,
+        }
+    }
+
+    /// Returns the optimal isotropic scale factor applied by virial scale initialization
+    /// (`1.0` when disabled or rejected).
+    #[inline]
+    pub fn last_virial_scale(&self) -> f64 {
+        match &self.space.0 {
+            TsNetSpaceKind::Euclidean2d(ws) => {
+                ws.arn_state.as_ref().map_or(1.0, |s| s.last_virial_scale)
+            }
+            _ => 1.0,
+        }
     }
 }
 

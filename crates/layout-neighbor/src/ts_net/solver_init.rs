@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use egraph_core::{CoreError, CoreResult, RiemannianLayout, SolverStatus};
 use egraph_neighborhood::{Hop2Budget, SparseProbabilities};
+use egraph_spatial_fft::FieldRepulsionKernel;
 
 use crate::validation::validate_sparse_probabilities;
 
@@ -249,6 +250,31 @@ where
         let kernel_init = TsNetKernelInit::for_layout::<L>(n, L::tsnet_init_dims());
         let kernel_state = kernels.init_state(n, &kernel_init)?;
         let space = L::init_tsnet_workspace(n, any_entropy);
+        if config.accel_policy.is_preconditioned_arn()
+            && !matches!(space.0, TsNetSpaceKind::Euclidean2d(_))
+        {
+            return Err(CoreError::invalid_input(
+                "FieldAccelPolicy preconditioned ARN is only supported on 2D Euclidean Layout2d targets",
+            ));
+        }
+        if let Some(ref polish) = config.polish_config {
+            if !matches!(space.0, TsNetSpaceKind::Euclidean2d(_)) {
+                return Err(CoreError::invalid_input(
+                    "ScaleNormalizedPolishConfig is only supported on 2D Euclidean Layout2d targets",
+                ));
+            }
+            if polish.gamma_end > 1.0
+                && !backend.supports_repulsion_kernel(FieldRepulsionKernel::GeneralizedCauchy {
+                    gamma: polish.gamma_end,
+                })
+            {
+                return Err(CoreError::unsupported(format!(
+                    "TsNet repulsion backend does not support GeneralizedCauchy(gamma={}) required by ScaleNormalizedPolishConfig",
+                    polish.gamma_end
+                )));
+            }
+            backend.validate_polish_config(polish)?;
+        }
         if !matches!(config.twohop_shard_policy, TwoHopShardPolicy::AllEdges) {
             if !matches!(space.0, TsNetSpaceKind::Euclidean2d(_)) {
                 return Err(CoreError::invalid_input(
