@@ -2,9 +2,13 @@ use egraph_core::{
     CoreError, CoreResult, EuclideanLayout, EuclideanStorageMut, EuclideanStorageRef, Scalar,
 };
 
+use super::coincident::{
+    coincident_pair_dir_2d, coincident_pair_dir_3d, coincident_pair_dir_nd_into,
+};
 use super::config::StressMajorizationConfig;
 use super::pcg::PcgWorkspace;
 use super::strategy::{EuclideanPcg, StressMajorizationStrategy};
+use super::stress_helpers::{compute_stress_euclidean, euclid_norm_diff_axis_major, norm3_f64};
 
 /// Internal workspace state for [`EuclideanPcg`].
 #[doc(hidden)]
@@ -17,184 +21,9 @@ pub struct EuclideanPcgState {
     sol_y: Vec<f64>,
     nd_rhs: Vec<f64>,
     nd_sol: Vec<f64>,
+    escape_dir: Vec<f64>,
     pcg: PcgWorkspace,
     locked_dim: Option<usize>,
-}
-
-#[inline]
-fn norm3_f64(dx: f64, dy: f64, dz: f64) -> f64 {
-    let m = dx.abs().max(dy.abs()).max(dz.abs());
-    if m == 0.0 || !m.is_finite() {
-        return m;
-    }
-    let sx = dx / m;
-    let sy = dy / m;
-    let sz = dz / m;
-    m * (sx * sx + sy * sy + sz * sz).sqrt()
-}
-
-#[inline]
-fn euclid_norm_diff_flat<S: Scalar>(coords: &[S], d: usize, i: usize, j: usize) -> f64 {
-    let base_i = i * d;
-    let base_j = j * d;
-    let mut sum_sq = 0.0_f64;
-    for a in 0..d {
-        let diff = coords[base_i + a].to_f64() - coords[base_j + a].to_f64();
-        sum_sq += diff * diff;
-    }
-    if sum_sq.is_finite() {
-        return sum_sq.sqrt();
-    }
-    let mut max_abs = 0.0_f64;
-    for a in 0..d {
-        let abs_d = (coords[base_i + a].to_f64() - coords[base_j + a].to_f64()).abs();
-        if abs_d > max_abs {
-            max_abs = abs_d;
-        }
-    }
-    if !max_abs.is_finite() || max_abs == 0.0 {
-        return max_abs;
-    }
-    let mut scaled_sq = 0.0_f64;
-    for a in 0..d {
-        let r = (coords[base_i + a].to_f64() - coords[base_j + a].to_f64()) / max_abs;
-        scaled_sq += r * r;
-    }
-    max_abs * scaled_sq.sqrt()
-}
-
-#[inline]
-fn euclid_norm_diff_axis_major(sol: &[f64], n: usize, d: usize, i: usize, j: usize) -> f64 {
-    let mut sum_sq = 0.0_f64;
-    for a in 0..d {
-        let off = a * n;
-        let diff = sol[off + i] - sol[off + j];
-        sum_sq += diff * diff;
-    }
-    if sum_sq.is_finite() {
-        return sum_sq.sqrt();
-    }
-    let mut max_abs = 0.0_f64;
-    for a in 0..d {
-        let off = a * n;
-        let abs_d = (sol[off + i] - sol[off + j]).abs();
-        if abs_d > max_abs {
-            max_abs = abs_d;
-        }
-    }
-    if !max_abs.is_finite() || max_abs == 0.0 {
-        return max_abs;
-    }
-    let mut scaled_sq = 0.0_f64;
-    for a in 0..d {
-        let off = a * n;
-        let r = (sol[off + i] - sol[off + j]) / max_abs;
-        scaled_sq += r * r;
-    }
-    max_abs * scaled_sq.sqrt()
-}
-
-fn compute_stress_2d<S: Scalar>(
-    n: usize,
-    dists: &[f64],
-    weights: &[f64],
-    xs: &[S],
-    ys: &[S],
-) -> f64 {
-    let mut total = 0.0_f64;
-    for i in 0..n {
-        let xi = xs[i].to_f64();
-        let yi = ys[i].to_f64();
-        let row_off = i * n;
-        for j in (i + 1)..n {
-            let w = weights[row_off + j];
-            if w <= 0.0 {
-                continue;
-            }
-            let d_target = dists[row_off + j];
-            let norm = (xi - xs[j].to_f64()).hypot(yi - ys[j].to_f64());
-            let diff = norm - d_target;
-            total += w * diff * diff;
-        }
-    }
-    total
-}
-
-fn compute_stress_3d<S: Scalar>(
-    n: usize,
-    dists: &[f64],
-    weights: &[f64],
-    xs: &[S],
-    ys: &[S],
-    zs: &[S],
-) -> f64 {
-    let mut total = 0.0_f64;
-    for i in 0..n {
-        let xi = xs[i].to_f64();
-        let yi = ys[i].to_f64();
-        let zi = zs[i].to_f64();
-        let row_off = i * n;
-        for j in (i + 1)..n {
-            let w = weights[row_off + j];
-            if w <= 0.0 {
-                continue;
-            }
-            let d_target = dists[row_off + j];
-            let norm = norm3_f64(
-                xi - xs[j].to_f64(),
-                yi - ys[j].to_f64(),
-                zi - zs[j].to_f64(),
-            );
-            let diff = norm - d_target;
-            total += w * diff * diff;
-        }
-    }
-    total
-}
-
-fn compute_stress_nd_slice<S: Scalar>(
-    n: usize,
-    dists: &[f64],
-    weights: &[f64],
-    coords: &[S],
-    d: usize,
-) -> f64 {
-    let mut total = 0.0_f64;
-    for i in 0..n {
-        let row_off = i * n;
-        for j in (i + 1)..n {
-            let w = weights[row_off + j];
-            if w <= 0.0 {
-                continue;
-            }
-            let d_target = dists[row_off + j];
-            let norm = euclid_norm_diff_flat(coords, d, i, j);
-            let diff = norm - d_target;
-            total += w * diff * diff;
-        }
-    }
-    total
-}
-
-fn compute_stress_euclidean<L: EuclideanLayout>(
-    n: usize,
-    dists: &[f64],
-    weights: &[f64],
-    layout: &L,
-) -> CoreResult<f64> {
-    let total = match layout.as_euclidean_storage() {
-        EuclideanStorageRef::Soa2d { x, y } => compute_stress_2d(n, dists, weights, x, y),
-        EuclideanStorageRef::Soa3d { x, y, z } => compute_stress_3d(n, dists, weights, x, y, z),
-        EuclideanStorageRef::FlatNd { coords, dims, .. } => {
-            compute_stress_nd_slice(n, dists, weights, coords, dims)
-        }
-    };
-    if !total.is_finite() {
-        return Err(CoreError::non_finite(
-            "StressMajorizationSolver::compute_stress",
-        ));
-    }
-    Ok(total)
 }
 
 impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
@@ -232,6 +61,7 @@ impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
             sol_y: Vec::new(),
             nd_rhs: Vec::new(),
             nd_sol: Vec::new(),
+            escape_dir: Vec::new(),
             pcg: PcgWorkspace::new(num_nodes),
             locked_dim: None,
         })
@@ -329,6 +159,15 @@ impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
                             state.rhs_x[j] -= fx;
                             state.rhs_y[i] += fy;
                             state.rhs_y[j] -= fy;
+                        } else if config.coincident_escape && norm.is_finite() && d_target > 0.0 {
+                            let (ux, uy) = coincident_pair_dir_2d(i, j);
+                            let f = w * d_target;
+                            let fx = f * ux;
+                            let fy = f * uy;
+                            state.rhs_x[i] += fx;
+                            state.rhs_x[j] -= fx;
+                            state.rhs_y[i] += fy;
+                            state.rhs_y[j] -= fy;
                         }
                     }
                 }
@@ -398,6 +237,18 @@ impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
                             state.nd_rhs[n + j] -= fy;
                             state.nd_rhs[2 * n + i] += fz;
                             state.nd_rhs[2 * n + j] -= fz;
+                        } else if config.coincident_escape && norm.is_finite() && d_target > 0.0 {
+                            let (ux, uy, uz) = coincident_pair_dir_3d(i, j);
+                            let f = w * d_target;
+                            let fx = f * ux;
+                            let fy = f * uy;
+                            let fz = f * uz;
+                            state.nd_rhs[i] += fx;
+                            state.nd_rhs[j] -= fx;
+                            state.nd_rhs[n + i] += fy;
+                            state.nd_rhs[n + j] -= fy;
+                            state.nd_rhs[2 * n + i] += fz;
+                            state.nd_rhs[2 * n + j] -= fz;
                         }
                     }
                 }
@@ -441,6 +292,9 @@ impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
                     state.nd_rhs.resize(needed, 0.0);
                     state.nd_sol.resize(needed, 0.0);
                 }
+                if config.coincident_escape && state.escape_dir.len() != dims {
+                    state.escape_dir.resize(dims, 0.0);
+                }
                 state.nd_rhs.fill(0.0);
                 for i in 0..n {
                     let base = i * dims;
@@ -462,6 +316,15 @@ impl<L: EuclideanLayout> StressMajorizationStrategy<L> for EuclideanPcg {
                             for a in 0..dims {
                                 let off = a * n;
                                 let fa = f * (state.nd_sol[off + i] - state.nd_sol[off + j]);
+                                state.nd_rhs[off + i] += fa;
+                                state.nd_rhs[off + j] -= fa;
+                            }
+                        } else if config.coincident_escape && norm.is_finite() && d_target > 0.0 {
+                            coincident_pair_dir_nd_into(i, j, &mut state.escape_dir[..dims]);
+                            let f = w * d_target;
+                            for a in 0..dims {
+                                let off = a * n;
+                                let fa = f * state.escape_dir[a];
                                 state.nd_rhs[off + i] += fa;
                                 state.nd_rhs[off + j] -= fa;
                             }

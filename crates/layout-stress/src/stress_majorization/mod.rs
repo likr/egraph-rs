@@ -3,6 +3,7 @@
 //! [`PcgWorkspace`]) on [`EuclideanLayout`](egraph_core::EuclideanLayout) targets and damped
 //! geodesic SMACOF ([`GeodesicGradient`]) over any [`RiemannianLayout`] target.
 
+mod coincident;
 mod config;
 mod euclidean;
 mod graph_prep;
@@ -10,6 +11,7 @@ mod pcg;
 mod riemannian;
 mod solver_ops;
 mod strategy;
+mod stress_helpers;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

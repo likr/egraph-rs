@@ -13,9 +13,19 @@ pub struct StressMajorizationConfig {
     /// Optional explicit inner PCG iteration cap (`None` uses `(2 * n).max(16)`).
     pub pcg_max_iterations: Option<usize>,
     /// Minimum pair separation below which majorizing forces are skipped (`default: 1e-4`).
+    ///
+    /// Preserving `1e-4` guards against `1 / norm` blowup when nodes nearly coincide. For graphs
+    /// with structural twins or closely initialized nodes (`1e-12 <= norm < 1e-4`), lowering this
+    /// threshold via [`Self::with_min_norm`] lets majorization push them apart; for exact
+    /// coincident pairs (`norm == 0.0`), enable [`Self::with_coincident_escape`].
     pub min_norm: f64,
     /// Backtracking step factors for Riemannian geodesic SMACOF (`default: [0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125]`).
     pub backtrack_alphas: Vec<f64>,
+    /// Opt-in deterministic unit escape direction when `norm < min_norm` and `d_target > 0.0` (`default: false`).
+    ///
+    /// Disabled by default to preserve `v6.0.0` behavior; enable via
+    /// [`Self::with_coincident_escape`] to deterministically separate coincident structural twins.
+    pub coincident_escape: bool,
 }
 
 impl Default for StressMajorizationConfig {
@@ -27,6 +37,7 @@ impl Default for StressMajorizationConfig {
             pcg_max_iterations: None,
             min_norm: 1e-4,
             backtrack_alphas: vec![0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125],
+            coincident_escape: false,
         }
     }
 }
@@ -73,6 +84,12 @@ impl StressMajorizationConfig {
         &self.backtrack_alphas
     }
 
+    /// Returns whether deterministic coincident-pair escape is enabled (`default: false`).
+    #[inline]
+    pub fn coincident_escape(&self) -> bool {
+        self.coincident_escape
+    }
+
     /// Sets the relative stress convergence tolerance `epsilon`.
     pub fn with_epsilon(mut self, epsilon: f64) -> Self {
         self.epsilon = epsilon;
@@ -97,7 +114,11 @@ impl StressMajorizationConfig {
         self
     }
 
-    /// Sets the minimum pair separation `min_norm`.
+    /// Sets the minimum pair separation `min_norm` (`default: 1e-4`).
+    ///
+    /// Lowering `min_norm` (e.g., `1e-10`) allows near-coincident structural twins to separate
+    /// when `norm >= min_norm`; combine with [`Self::with_coincident_escape`] if nodes may start
+    /// at identical coordinates (`norm == 0.0`).
     pub fn with_min_norm(mut self, min_norm: f64) -> Self {
         self.min_norm = min_norm;
         self
@@ -106,6 +127,12 @@ impl StressMajorizationConfig {
     /// Sets the backtracking step factors for Riemannian geodesic SMACOF.
     pub fn with_backtrack_alphas(mut self, backtrack_alphas: Vec<f64>) -> Self {
         self.backtrack_alphas = backtrack_alphas;
+        self
+    }
+
+    /// Enables or disables deterministic coincident-pair escape (`default: false`).
+    pub fn with_coincident_escape(mut self, enabled: bool) -> Self {
+        self.coincident_escape = enabled;
         self
     }
 
@@ -175,6 +202,13 @@ impl StressMajorizationConfig {
             return Err(err);
         }
         Ok(self)
+    }
+
+    /// Sets whether deterministic coincident-pair escape is enabled.
+    #[inline]
+    pub fn set_coincident_escape(&mut self, enabled: bool) -> &mut Self {
+        self.coincident_escape = enabled;
+        self
     }
 
     /// Validates stress majorization parameters.

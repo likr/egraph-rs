@@ -1,5 +1,6 @@
 use egraph_core::{CoreError, CoreResult, RiemannianLayout};
 
+use super::coincident::coincident_pair_dir_nd_into;
 use super::config::StressMajorizationConfig;
 use super::strategy::{GeodesicGradient, StressMajorizationStrategy};
 
@@ -174,6 +175,16 @@ impl<L: RiemannianLayout + Clone> StressMajorizationStrategy<L> for GeodesicGrad
                     if coeff.is_finite() {
                         for a in 0..d {
                             state.nd_rhs[grad_off + a] += coeff * state.log_buf[a];
+                        }
+                    }
+                } else if config.coincident_escape && norm.is_finite() {
+                    let d_target = dists[row_off + j];
+                    if d_target > 0.0 {
+                        coincident_pair_dir_nd_into(i, j, &mut state.step_buf[..d]);
+                        let sign = if i < j { 1.0 } else { -1.0 };
+                        for a in 0..d {
+                            state.nd_rhs[grad_off + a] +=
+                                w * (state.log_buf[a] - sign * d_target * state.step_buf[a]);
                         }
                     }
                 }
