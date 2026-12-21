@@ -1,6 +1,7 @@
 //! 2-hop adaptive perplexity sizing, `f64` $\lambda$-rescaling binary search for sparse joint
 //! probabilities, row-normalized symmetrization, and `VisitStamp`-backed Partial BFS.
 
+mod bridge_comp;
 mod chebyshev_reweight;
 mod coarse_partition;
 mod config;
@@ -21,6 +22,10 @@ mod two_hop;
 #[cfg(test)]
 mod tests;
 
+pub use bridge_comp::{
+    BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
+    build_escape_tether_weights, find_tarjan_bridges,
+};
 pub use chebyshev_reweight::{ChebyshevDogReweightConfig, apply_chebyshev_dog_reweighting};
 pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use factorized_12hop::RowNormalized12HopAffinities;
