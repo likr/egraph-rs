@@ -116,8 +116,9 @@ fn hybrid_ring_vogel_switches_exactly_at_threshold_13_vs_14() {
 
 #[test]
 fn asymmetric_polytope_expands_past_d_over_4_with_zero_knn_intrusions() {
-    // Cluster A (m=16) at x=0 and small cluster B (m=2) at x=1.0, far anchor at x=20.0.
-    // B needs only tiny radius r_B = 0.05, so A expands strictly beyond d/4 = 0.25.
+    // Cluster A (m=16) at x=0 and small cluster B (m=2) at x=1.0, with an anchor at x=1.15
+    // pinning B's `ub_1 = factor * 0.15 / kappa_B` strictly below d/4 = 0.25, while A's anchor
+    // is far away at x=-20.0. Under full-radius `rho_bar = min(r_cap, ub_1)`, A expands past d/4.
     let mut xs = Vec::new();
     let mut ys = Vec::new();
     xs.extend(std::iter::repeat_n(0.0_f64, 16));
@@ -126,13 +127,16 @@ fn asymmetric_polytope_expands_past_d_over_4_with_zero_knn_intrusions() {
     xs.extend(std::iter::repeat_n(1.0_f64, 2));
     ys.extend(std::iter::repeat_n(0.0_f64, 2));
     let cl_b = 16..18;
-    xs.push(20.0);
+    xs.push(1.15);
+    ys.push(0.0);
+    xs.push(-20.0);
     ys.push(0.0);
 
-    // First verify the unconstrained case (`edges.is_empty()`): A expands straight to `rho_bar`.
+    // First verify the unconstrained case (`edges.is_empty()`): tiny `r_cap_rel` ensures no pair
+    // can violate the polytope on `[0, rho_bar]`, so A attains `r_cap` directly.
     let cfg_uncon = TwinDeclutterConfig::new()
-        .with_r_cap_rel(1.0)
-        .with_min_pair_rel(0.005)
+        .with_r_cap_rel(0.01)
+        .with_min_pair_rel(5e-7)
         .with_margin_policy(ClearanceMarginPolicy::AsymmetricPolytope {
             safety_eps: 1e-3,
             geometry_tight: false,
@@ -148,16 +152,17 @@ fn asymmetric_polytope_expands_past_d_over_4_with_zero_knn_intrusions() {
         .clone()
         .map(|i| l_uncon.x()[i].hypot(l_uncon.y()[i]))
         .fold(0.0_f64, f64::max);
+    let expected_uncon = 0.01 * 21.15 * 0.98;
     assert!(
-        max_ra_uncon > 0.25,
-        "expected unconstrained A to hit rho_bar > 0.25, got {max_ra_uncon}"
+        max_ra_uncon > expected_uncon,
+        "expected unconstrained A to hit rho_bar > {expected_uncon}, got {max_ra_uncon}"
     );
 
-    // Active constrained case: `tau = 0.12` forces `(A, B)` active while B stays small (< d/4),
-    // so A expands strictly past d/4 = 0.25 toward `(d_tilde - beta_B * r_B) / kappa_A`.
+    // Active constrained case: B is pinned by its near anchor (`ub_1 < d/4`), so symmetric R6-A
+    // limits A to `d_cl / 4`, whereas AsymmetricPolytope expands A strictly past d/4 = 0.25.
     let cfg_r6a = TwinDeclutterConfig::new()
         .with_r_cap_rel(1.0)
-        .with_min_pair_rel(0.006)
+        .with_min_pair_rel(5e-7)
         .with_margin_policy(ClearanceMarginPolicy::AdaptiveKnnPreserving { safety_eps: 1e-3 })
         .with_iterations(1);
     let mut l_r6a = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
@@ -297,7 +302,7 @@ fn asymmetric_polytope_mixed_sizes_and_large_vogel_guarantee_zero_intrusions() {
     }
     let dg = Graph::<()>::from_unweighted_edges(dx.len(), &dedges, false, false).unwrap();
     let cfg_dir = TwinDeclutterConfig::new()
-        .with_r_cap_rel(0.1)
+        .with_r_cap_rel(0.002)
         .with_min_pair_rel(0.002)
         .with_margin_policy(ClearanceMarginPolicy::AsymmetricPolytope {
             safety_eps: 1e-3,
@@ -310,4 +315,38 @@ fn asymmetric_polytope_mixed_sizes_and_large_vogel_guarantee_zero_intrusions() {
         declutter_twins_2d_with_graph(&mut ld, &dg, &cfg_dir),
         Err(CoreError::NumericalBreakdown { .. })
     ));
+}
+
+#[test]
+fn asymmetric_polytope_expands_to_r_cap_beyond_tiny_min_pair_rel() {
+    // Regression test: `rho_bar` must be capped by `min(r_cap, ub_1)`, not `r_need`.
+    // At production defaults (`min_pair_rel = 5e-7`, `r_cap_rel = 3e-3`), a well-separated
+    // twin cluster must expand to `~r_cap`, far past `r_need`, while keeping `kNN_intr = 0`.
+    let xs = vec![0.0_f64, 0.0, 100.0, 0.0, 50.0];
+    let ys = vec![0.0_f64, 0.0, 0.0, 100.0, 50.0];
+    let g = Graph::<()>::from_unweighted_edges(5, &[(0, 2), (1, 3)], false, false).unwrap();
+    let diag = (100.0_f64).hypot(100.0);
+    let cfg = TwinDeclutterConfig::new()
+        .with_r_cap_rel(3e-3)
+        .with_min_pair_rel(5e-7)
+        .with_margin_policy(ClearanceMarginPolicy::AsymmetricPolytope {
+            safety_eps: 1e-3,
+            geometry_tight: true,
+        })
+        .with_placement_policy(ClusterPlacementPolicy::HybridRingVogelExternalAngle {
+            ring_max_size: DEFAULT_HYBRID_RING_MAX_SIZE,
+        })
+        .with_iterations(1);
+    let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+    declutter_twins_2d_with_graph(&mut layout, &g, &cfg).unwrap();
+    assert_eq!(
+        count_knn_intrusions(&layout, std::slice::from_ref(&(0..2))),
+        0
+    );
+    let dist = (layout.x()[0] - layout.x()[1]).hypot(layout.y()[0] - layout.y()[1]);
+    let expected_min = 0.9 * (3e-3 * diag) * 2.0;
+    assert!(
+        dist > expected_min,
+        "expected full-radius expansion > {expected_min}, got {dist} (diag={diag})"
+    );
 }

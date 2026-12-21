@@ -193,7 +193,7 @@ pub(super) fn compute_asymmetric_polytope_radii(
     for i in 0..mc {
         let d_1 = clearance.nearest_clearance(multi_ids[i])?;
         let ub_1 = factor * d_1 / kappas[i];
-        let rb = r_need[i].min(r_cap).min(ub_1).max(0.0);
+        let rb = r_cap.min(ub_1).max(0.0);
         rho_bar[i] = rb;
         bk[i] = betas[i] * rb;
         kp[i] = kappas[i] * rb;
