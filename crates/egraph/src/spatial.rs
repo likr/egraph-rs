@@ -14,7 +14,9 @@ pub use egraph_spatial_fft::{
     IbFftGridSpec, InterpolationOrder, KernelCompensationPolicy, KernelSofteningPolicy,
     R2cFft2dEngine, R2cFft2dWorkspaceF32, ScreenedPoissonConfig, ScreenedPoissonEvaluator,
     ScreenedPoissonField2d, ScreenedPoissonOutput, ScreenedPoissonStats, SmoothFft2dWorkspace,
-    SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32,
+    SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32, is_smooth_235,
+    min_softening_sq_for_curvature_compensation, next_smooth_235,
+    validate_curvature_compensation_for_virial,
 };
 pub use egraph_spatial_trees::{
     ArenaOctree3d, ArenaQuadtree2d, Delaunay2d, DynamicKdTree, KdQueryScratch,

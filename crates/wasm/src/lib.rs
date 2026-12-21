@@ -67,6 +67,7 @@ pub mod metrics_report;
 mod metrics_report_record;
 pub mod metrics_rta;
 pub mod metrics_summaries;
+pub mod neighborhood_bridge_comp;
 pub mod neighborhood_knn;
 pub mod neighborhood_probs;
 pub mod neighborhood_types;
@@ -107,6 +108,7 @@ pub mod tsnet_conformal;
 pub mod tsnet_conformal_solvers;
 pub mod tsnet_ir;
 mod tsnet_options;
+pub mod tsnet_precond;
 pub mod tsnet_presets;
 pub mod tsnet_stages;
 

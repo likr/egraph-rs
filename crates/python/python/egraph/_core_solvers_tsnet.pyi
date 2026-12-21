@@ -15,7 +15,9 @@ from ._core_policies import (
     OneHopWeightingMode,
 )
 from ._core_solvers_conformal import (
+    FieldAccelPolicy as FieldAccelPolicy,
     FieldRepulsionKernel as FieldRepulsionKernel,
+    ScaleNormalizedPolishConfig as ScaleNormalizedPolishConfig,
     TsNetStage as TsNetStage,
     UnifiedMetricAnchor as UnifiedMetricAnchor,
 )
@@ -89,7 +91,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -110,7 +115,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -131,7 +139,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -149,7 +160,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -168,6 +182,8 @@ class TsNetSolver:
         max_step_norm: float | None = None, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -188,6 +204,8 @@ class TsNetSolver:
         max_step_norm: float | None = None, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -207,7 +225,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -236,7 +257,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -269,7 +293,10 @@ class TsNetSolver:
         lr_warmup_steps: int | None = None, max_step_norm: float | None = None,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
-        stage3_decay_tether_to_zero: bool = False, seed: int = 42,
+        stage3_decay_tether_to_zero: bool = False,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -299,7 +326,10 @@ class TsNetSolver:
         max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool | None = None,
-        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        stage3_decay_tether_to_zero: bool | None = None,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -326,7 +356,10 @@ class TsNetSolver:
         max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool | None = None,
-        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        stage3_decay_tether_to_zero: bool | None = None,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -346,7 +379,10 @@ class TsNetSolver:
         entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, max_step_norm: float | None = 2.0,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42,
+        kernel_cache_tolerance: float = 0.005,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver:
         """Balanced RN-tsNET preset (4 stages (250, 250, 425, 75), w2=0.50, Hop2Budget.capped(0.75) -> capped(0.60))."""
@@ -368,7 +404,10 @@ class TsNetSolver:
         entropy_min_dist: float = 1e-12, quadtree_max_depth: int = 32,
         coincident_dist_sq: float = 1e-12, max_step_norm: float | None = 2.0,
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
-        kernel_cache_tolerance: float = 0.005, seed: int = 42,
+        kernel_cache_tolerance: float = 0.005,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver:
         """dRNG-oriented RN-tsNET preset (3 stages (250, 250, 500), w2=0.50, Hop2Budget.capped(0.50))."""
@@ -391,7 +430,10 @@ class TsNetSolver:
         max_step_norm: float | None = 2.0, adaptive_gains: bool = False,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool | None = None,
-        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        stage3_decay_tether_to_zero: bool | None = None,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -412,7 +454,10 @@ class TsNetSolver:
         max_step_norm: float | None = 5.0, adaptive_gains: bool = True,
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool | None = None,
-        stage3_decay_tether_to_zero: bool | None = None, seed: int = 42,
+        stage3_decay_tether_to_zero: bool | None = None,
+        accel_policy: FieldAccelPolicy | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     def validate_target(self, layout: _AnyLayout) -> None: ...
@@ -458,6 +503,10 @@ class TsNetSolver:
     def stage3_decay_tether_to_zero(self) -> bool: ...
     @property
     def coarse_max_2hop_per_node(self) -> int | None: ...
+    @property
+    def arn_restarts(self) -> int: ...
+    @property
+    def last_virial_scale(self) -> float: ...
     def probabilities_csr(
         self,
     ) -> tuple[npt.NDArray[np.uint32], npt.NDArray[np.uint32], npt.NDArray[np.float64]] | None: ...

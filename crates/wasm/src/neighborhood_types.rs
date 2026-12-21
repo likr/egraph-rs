@@ -82,6 +82,11 @@ impl JsSparseProbabilities {
         &self.inner
     }
 
+    /// Returns a mutable reference to the underlying `egraph_neighborhood::SparseProbabilities`.
+    pub fn inner_mut(&mut self) -> &mut SparseProbabilities {
+        &mut self.inner
+    }
+
     pub(crate) fn from_inner(inner: SparseProbabilities) -> Self {
         Self { inner }
     }

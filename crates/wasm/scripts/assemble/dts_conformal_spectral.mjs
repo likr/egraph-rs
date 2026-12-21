@@ -101,6 +101,44 @@ export interface TetherWeightsOptions {
   degreeExponent?: number | null;
 }
 
+export type FieldAccelPolicyLike =
+  | { kind: "legacyJacobs" }
+  | {
+      kind: "csafeBchebArn" | "csafeBcheb5Arn";
+      kCheb?: number | null;
+      lambda0?: number | null;
+      virialInit?: boolean | null;
+    }
+  | {
+      kind: "csafePcgArn";
+      kCg?: number | null;
+      virialInit?: boolean | null;
+    };
+
+export interface ScaleNormalizedPolishOptions {
+  attrB?: number | null;
+  gammaEnd?: number | null;
+  polishFrac?: number | null;
+}
+
+export interface Evr2GatedBsmScheduleOptions {
+  lowEvr2?: number | null;
+  spanEvr2?: number | null;
+  maxLambdas?: readonly [number, number, number] | Float64Array | number[] | null;
+  medianFrac?: number | null;
+  power?: number | null;
+}
+
+export interface BridgeCompensationOptions {
+  bTarget?: number | null;
+  maxMult?: number | null;
+}
+
+export interface EscapeTetherWeightsOptions {
+  bThresh?: number | null;
+  maxW?: number | null;
+}
+
 export type SpectralFilterLike =
   | { kind: "koren" }
   | { kind: "resistance" }
@@ -132,6 +170,30 @@ export const conformalAndSpectralDtsReplacements = [
   [
     /export function extract1hopTetherWeights\([^;]+\): Float32Array;/,
     "export function extract1hopTetherWeights(graph: Graph, probs: SparseProbabilities, options?: TetherWeightsOptions | null): Float32Array;",
+  ],
+  [
+    /export function applyEscapeGatedBridgeCompensation\([^;]+\): BridgeCompReport;/,
+    "export function applyEscapeGatedBridgeCompensation(probs: SparseProbabilities, graph: Graph, options?: BridgeCompensationOptions | null): BridgeCompReport;",
+  ],
+  [
+    /export function buildEscapeTetherWeights\([^;]+\): Float32Array;/,
+    "export function buildEscapeTetherWeights(probs: SparseProbabilities, graph: Graph, options?: EscapeTetherWeightsOptions | null): Float32Array;",
+  ],
+  [
+    /export function evr2GatedBsmSchedule\([^;]+\): Evr2GatedBsmSchedule;/,
+    "export function evr2GatedBsmSchedule(evr2GhostFree: number, options?: Evr2GatedBsmScheduleOptions | null): Evr2GatedBsmSchedule;",
+  ],
+  [
+    /(export class FieldAccelPolicy \{[\s\S]*?)static csafeBcheb5Arn\([^;]+\): FieldAccelPolicy;/,
+    "$1static csafeBcheb5Arn(options?: { kCheb?: number | null; lambda0?: number | null; virialInit?: boolean | null } | null): FieldAccelPolicy;",
+  ],
+  [
+    /(export class FieldAccelPolicy \{[\s\S]*?)static csafePcgArn\([^;]+\): FieldAccelPolicy;/,
+    "$1static csafePcgArn(options?: { kCg?: number | null; virialInit?: boolean | null } | null): FieldAccelPolicy;",
+  ],
+  [
+    /(export class ScaleNormalizedPolishConfig \{[\s\S]*?)constructor\([^;]+\);/,
+    "$1constructor(options?: ScaleNormalizedPolishOptions | null);",
   ],
   [
     /(export class PivotMdsReportResult \{[\s\S]*?)layout\(\): any;/,

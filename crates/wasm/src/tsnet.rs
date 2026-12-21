@@ -448,6 +448,26 @@ impl JsTsNetSolver {
             TsNetInner::Manifold(s) => s.current_effective_lr(),
         }
     }
+
+    #[wasm_bindgen(getter, js_name = arnRestarts)]
+    pub fn arn_restarts(&self) -> usize {
+        match &self.inner {
+            TsNetInner::Dim2(s) => s.arn_restarts(),
+            TsNetInner::Dim3(s) => s.arn_restarts(),
+            TsNetInner::DimN(s) => s.arn_restarts(),
+            TsNetInner::Manifold(s) => s.arn_restarts(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = lastVirialScale)]
+    pub fn last_virial_scale(&self) -> f64 {
+        match &self.inner {
+            TsNetInner::Dim2(s) => s.last_virial_scale(),
+            TsNetInner::Dim3(s) => s.last_virial_scale(),
+            TsNetInner::DimN(s) => s.last_virial_scale(),
+            TsNetInner::Manifold(s) => s.last_virial_scale(),
+        }
+    }
 }
 
 pub(crate) fn _keep_stage_import(_: TsNetStage) {}

@@ -92,6 +92,8 @@ export interface TsNetOptions {
   continuousExagCosine?: boolean | null;
   stage3DecayTetherToZero?: boolean | null;
   coarseMax2hopPerNode?: number | null;
+  accelPolicy?: FieldAccelPolicy | FieldAccelPolicyLike | null;
+  scaleNormalizedPolish?: ScaleNormalizedPolishConfig | ScaleNormalizedPolishOptions | null;
   seed?: number | bigint | null;
 }
 

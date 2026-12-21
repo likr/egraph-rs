@@ -139,6 +139,10 @@ impl PySparseProbabilities {
         &self.inner
     }
 
+    pub(crate) fn inner_mut(&mut self) -> &mut SparseProbabilities {
+        &mut self.inner
+    }
+
     pub(crate) fn from_inner(inner: SparseProbabilities) -> Self {
         Self { inner }
     }

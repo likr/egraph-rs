@@ -499,12 +499,13 @@ console.log(JSON.stringify(out));
 
     sp_ws = ws["screened_poisson"]
     assert sp_eval_py["fft_2d_calls"] == sp_ws["fftCalls"]
-    check_close("ScreenedPoissonField2d.energy", [sp_eval_py["energy"]], [sp_ws["energy"]], 1e-10, is_f32=False)
+    # ScreenedPoissonField2d runs its FFT and grid computations in Float32.
+    check_close("ScreenedPoissonField2d.energy", [sp_eval_py["energy"]], [sp_ws["energy"]], 1e-6, is_f32=True)
     check_close("ScreenedPoissonField2d.force_x", sp_eval_py["force_x"], sp_ws["fx"], 1e-5)
     check_close("ScreenedPoissonField2d.force_y", sp_eval_py["force_y"], sp_ws["fy"], 1e-5)
     check_close("ScreenedPoissonField2d.density_grid", sp_dens_py.ravel(), sp_ws["dens"], 1e-5)
     check_close("ScreenedPoissonRefiner.run", l_sp_ref_py.coords(copy=True), sp_ws["refCoords"], 1e-4)
-    check_close("ScreenedPoissonRefiner.last_energy", [sp_ref_py.last_energy], [sp_ws["refLastEnergy"]], 1e-10, is_f32=False)
+    check_close("ScreenedPoissonRefiner.last_energy", [sp_ref_py.last_energy], [sp_ws["refLastEnergy"]], 1e-6, is_f32=True)
 
     return [{
         "case": "cross_target_solvers_backbone_poisson_py_vs_wasm",

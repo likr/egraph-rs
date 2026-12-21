@@ -238,4 +238,10 @@ impl TsNetInner {
             _ => None,
         }
     }
+    pub(super) fn arn_restarts(&self) -> usize {
+        tsnet_dispatch_ref!(self, s => s.arn_restarts())
+    }
+    pub(super) fn last_virial_scale(&self) -> f64 {
+        tsnet_dispatch_ref!(self, s => s.last_virial_scale())
+    }
 }

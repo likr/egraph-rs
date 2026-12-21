@@ -1,7 +1,10 @@
 //! Backend resolution, stage/cap/annealing validation, and `TsNetConfig` builders for `TsNetSolver`.
 
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
-use egraph::layout::{FitFft, LinearFft, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetStage};
+use egraph::layout::{
+    FieldAccelPolicy, FitFft, LinearFft, ScaleNormalizedPolishConfig, TsNetBackend2d,
+    TsNetBackend3d, TsNetConfig, TsNetStage,
+};
 use egraph::neighborhood::{Hop2Budget, SymmetrizationMode};
 use egraph::spatial::{
     EntropyKernel, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy,
@@ -390,6 +393,8 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) kernel_cache_tolerance: f64,
     pub(super) continuous_exag_cosine: Option<bool>,
     pub(super) stage3_decay_tether_to_zero: Option<bool>,
+    pub(super) accel_policy: Option<FieldAccelPolicy>,
+    pub(super) polish_config: Option<ScaleNormalizedPolishConfig>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
@@ -500,7 +505,7 @@ pub(super) fn build_tsnet_config_and_backend(
         Some(false) => SymmetrizationMode::StandardTsne,
         None => base_cfg.symmetrization,
     };
-    let cfg = base_cfg
+    let mut cfg = base_cfg
         .clone()
         .with_perplexity_c(perplexity_c.unwrap_or(base_cfg.perplexity_c))
         .with_min_perplexity(min_perplexity.unwrap_or(base_cfg.min_perplexity))
@@ -535,6 +540,12 @@ pub(super) fn build_tsnet_config_and_backend(
                 .unwrap_or(base_cfg.stage3_decay_tether_to_zero),
         )
         .with_seed(opts.seed);
+    if let Some(accel) = opts.accel_policy {
+        cfg = cfg.with_accel_policy(accel);
+    }
+    if let Some(polish) = opts.polish_config {
+        cfg = cfg.with_scale_normalized_polish(Some(polish));
+    }
     cfg.validate().map_err(core_error_to_py)?;
     Ok((cfg, resolved))
 }

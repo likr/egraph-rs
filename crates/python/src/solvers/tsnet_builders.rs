@@ -21,6 +21,7 @@ use super::tsnet_config::{
 };
 use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
 use super::tsnet_inner::TsNetInner;
+use super::tsnet_precond::{PyFieldAccelPolicy, PyScaleNormalizedPolishConfig};
 use super::tsnet_row_normalized::parse_tsnet_stages;
 
 macro_rules! tsnet_backend_opts {
@@ -35,7 +36,7 @@ macro_rules! tsnet_backend_opts {
 }
 
 macro_rules! tsnet_stage_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -65,6 +66,8 @@ macro_rules! tsnet_stage_opts {
             kernel_cache_tolerance: $kct.0,
             continuous_exag_cosine: Some($cec),
             stage3_decay_tether_to_zero: Some($s3d),
+            accel_policy: $ap.map(|p| p.inner),
+            polish_config: $pol.map(|p| p.inner),
             backend_opts: $bo,
             seed: $seed.0,
         }
@@ -254,6 +257,8 @@ pub(super) fn build_from_probabilities_with_stages(
     kernel_cache_tolerance: StrictF64,
     continuous_exag_cosine: bool,
     stage3_decay_tether_to_zero: bool,
+    accel_policy: Option<PyFieldAccelPolicy>,
+    polish_config: Option<PyScaleNormalizedPolishConfig>,
     backend_opts: TsNetBackendOpts,
     seed: StrictU64,
     dtype: ScalarDtype,
@@ -293,6 +298,8 @@ pub(super) fn build_from_probabilities_with_stages(
         kernel_cache_tolerance: kernel_cache_tolerance.0,
         continuous_exag_cosine: Some(continuous_exag_cosine),
         stage3_decay_tether_to_zero: Some(stage3_decay_tether_to_zero),
+        accel_policy: accel_policy.map(|p| p.inner),
+        polish_config: polish_config.map(|p| p.inner),
         backend_opts,
         seed: seed.0,
     };

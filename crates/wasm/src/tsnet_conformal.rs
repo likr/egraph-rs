@@ -146,6 +146,12 @@ pub struct JsMetricAnchorWeighting {
     inner: MetricAnchorWeighting,
 }
 
+impl JsMetricAnchorWeighting {
+    pub(crate) fn from_inner(inner: MetricAnchorWeighting) -> Self {
+        Self { inner }
+    }
+}
+
 #[wasm_bindgen(js_class = MetricAnchorWeighting)]
 impl JsMetricAnchorWeighting {
     /// Symmetric inverse-square distance weighting `w(d) = 1 / d^2`.

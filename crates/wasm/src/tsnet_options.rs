@@ -24,6 +24,7 @@ use crate::js_options::{
 use crate::pluggable_policies::parse_hop2_budget;
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
+use crate::tsnet_precond::{parse_field_accel_policy, parse_scale_normalized_polish_config};
 
 pub(crate) enum TsNetBackendChoice {
     Dim2(TsNetBackend2d),
@@ -448,6 +449,14 @@ pub(crate) fn parse_tsnet_options_with_base(
             "coarseMax2hopPerNode",
             cfg.coarse_max_2hop_per_node,
         )?;
+        let ap_val = get_prop(options, "accelPolicy")?;
+        if !ap_val.is_undefined() && !ap_val.is_null() {
+            cfg.accel_policy = parse_field_accel_policy(&ap_val)?;
+        }
+        let pol_val = get_prop(options, "scaleNormalizedPolish")?;
+        if !pol_val.is_undefined() && !pol_val.is_null() {
+            cfg.polish_config = Some(parse_scale_normalized_polish_config(&pol_val)?);
+        }
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;

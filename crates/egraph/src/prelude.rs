@@ -12,7 +12,9 @@ pub use egraph_core::{
 pub use crate::spatial::{
     ArenaOctree3d, ArenaQuadtree2d, Fft2dEngine, FitFieldEvaluator, GridOriginPhasePolicy,
     IbFftGridPolicy, KernelCompensationPolicy, KernelSofteningPolicy, NearestNeighborIndex,
-    R2cFft2dEngine, ScreenedPoissonEvaluator, SpatialIndex, TorusView,
+    R2cFft2dEngine, ScreenedPoissonEvaluator, SpatialIndex, TorusView, is_smooth_235,
+    min_softening_sq_for_curvature_compensation, next_smooth_235,
+    validate_curvature_compensation_for_virial,
 };
 
 #[cfg(feature = "edge-routing")]
@@ -23,21 +25,24 @@ pub use egraph_edge_routing::{FdebConfig, FdebSolver};
 #[cfg_attr(docsrs, doc(cfg(feature = "linalg")))]
 pub use crate::linalg::{
     AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig,
-    GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral, KorenSpectralConfig,
-    LayoutNormalization, LayoutNormalizer, LinearOperator, PivotMds, PivotMdsConfig,
-    PivotMdsReport, RdMds, RdMdsConfig, SpectralCoords, SpectralCoordsConfig, SpectralCoordsReport,
-    SpectralFilter, SpectrumEstimateConfig, canonicalize_eigenpair_signs,
-    per_axis_robust_normalize_euclidean_layout, per_axis_robust_normalize_layout_2d,
-    reweight_edges_degree_penalty, smallest_sym_laplacian_eigenpairs_with_ops,
+    Evr2FormulaPolicy, GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral,
+    KorenSpectralConfig, LayoutNormalization, LayoutNormalizer, LinearOperator, PivotMds,
+    PivotMdsConfig, PivotMdsReport, PivotMdsSpectralPolicy, RdMds, RdMdsConfig, SpectralCoords,
+    SpectralCoordsConfig, SpectralCoordsReport, SpectralFilter, SpectrumEstimateConfig,
+    canonicalize_eigenpair_signs, per_axis_robust_normalize_euclidean_layout,
+    per_axis_robust_normalize_layout_2d, reweight_edges_degree_penalty,
+    smallest_sym_laplacian_eigenpairs_with_ops,
 };
 
 #[cfg(feature = "neighborhood")]
 #[cfg_attr(docsrs, doc(cfg(feature = "neighborhood")))]
 pub use egraph_neighborhood::{
-    ChebyshevDogReweightConfig, ExactFirstProbePolicy, Hop2Budget, KnnGraph, OneHopWeightingMode,
-    PerplexityConfig, RerankSearchMode, RowNormalized12HopAffinities, RowNormalized12HopConfig,
-    RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities, TwoHopEarlyStopPolicy,
-    TwoHopScoringMode, TwoHopWeightingMode,
+    BridgeCompReport, ChebyshevDogReweightConfig, ExactFirstProbePolicy, Hop2Budget, KnnGraph,
+    OneHopWeightingMode, PerplexityConfig, RerankSearchMode, RowNormalized12HopAffinities,
+    RowNormalized12HopConfig, RowNormalized123HopConfig, Sparse12HopPairs, SparseProbabilities,
+    SymmetrizationMode, TarjanBridge, TwoHopEarlyStopPolicy, TwoHopSamplingMode, TwoHopScoringMode,
+    TwoHopWeightingMode, apply_escape_gated_bridge_compensation, build_escape_tether_weights,
+    find_tarjan_bridges,
 };
 
 #[cfg(feature = "clustering")]
@@ -53,22 +58,27 @@ pub use crate::layout::{
     ClearanceIndexKind, ClearanceMarginPolicy, ClusterPlacementPolicy, CoarseBackbone,
     CoarseBackboneConfig, ConstraintProjector, DefaultForceBackend, DefaultIbUmapBackend,
     DefaultStressStrategy, DefaultTFdpBackend, DefaultTsNetBackend, DrGraphConfig, DrGraphSolver,
-    EntropyKernel, EuclideanPcg, FieldRepulsionKernel, FitFft, ForceAtlas2Config,
-    ForceAtlas2Solver, ForceBackend, ForceRepulsion, GeodesicGradient, GraphCneConfig,
-    GraphCneSolver, GuMapConfig, GuMapSolver, IbFft, IbUmapBackend2d, IbUmapConfig,
+    EntropyKernel, EuclideanPcg, Evr2GatedBsmSchedule, FieldAccelPolicy, FieldRepulsionKernel,
+    FitFft, ForceAtlas2Config, ForceAtlas2Solver, ForceBackend, ForceRepulsion, GeodesicGradient,
+    GraphCneConfig, GraphCneSolver, GuMapConfig, GuMapSolver, IbFft, IbUmapBackend2d, IbUmapConfig,
     IbUmapHubDamping, IbUmapRepulsion, IbUmapSolver, KamadaKawaiConfig, KamadaKawaiSolver,
     LargeVisConfig, LargeVisSolver, LinearFft, MetricAnchorWeighting, PacmapGraphConfig,
-    PacmapGraphSolver, PrismConfig, PrismOverlapRemoval, RepulsionRefreshPolicy,
-    ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig, SeparationConstraint, Sgd2Config,
-    Sgd2Solver, SgdPairBuffer, SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver,
-    SparseBarrierConfig, SpatialIntruderRefiner, SpatialRefinerConfig, StressMajorizationConfig,
-    StressMajorizationSolver, StressMajorizationStrategy, TFdpBackend2d, TFdpBackend3d, TFdpConfig,
-    TFdpRepulsion, TFdpSolver, TsNetAffinityIr, TsNetBackend2d, TsNetBackend3d, TsNetConfig,
-    TsNetRepulsion, TsNetSolver, TsNetStage, TwinDeclutterConfig, TwinDeclutterer,
-    TwoHopRefinerStrategy, UnifiedMetricAnchor, VirialScaleJumpPolicy, YifanHuConfig,
-    YifanHuRepulsion, YifanHuSolver, declutter_twins_2d_with_graph, l_tsnet_knn_params,
-    pacmap_graph_with_backbone, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
-    tsnet_stability_capped_stage_lr_with_exaggeration,
+    PacmapGraphSolver, PlateauHyperbolicSchedule, PrismConfig, PrismOverlapRemoval,
+    RepulsionRefreshPolicy, ScaleNormalizedPolishConfig, ScreenedPoissonRefiner,
+    ScreenedPoissonRefinerConfig, SeparationConstraint, Sgd2Config, Sgd2Solver, SgdPairBuffer,
+    SgdScheduleConfig, SgdSolver, SnapTFdpConfig, SnapTFdpSolver, SparseBarrierConfig,
+    SpatialIntruderRefiner, SpatialRefinerConfig, StageContinuationPolicy,
+    StressMajorizationConfig, StressMajorizationSolver, StressMajorizationStrategy, TFdpBackend2d,
+    TFdpBackend3d, TFdpConfig, TFdpRepulsion, TFdpSolver, TsNetAffinityIr, TsNetBackend2d,
+    TsNetBackend3d, TsNetConfig, TsNetRepulsion, TsNetSolver, TsNetStage, TwinDeclutterConfig,
+    TwinDeclutterer, TwoHopRefinerStrategy, TwoHopShardOrdering, TwoHopShardPolicy,
+    TwoHopShardStageScope, UnifiedMetricAnchor, VirialScaleInitConfig, VirialScaleInitReport,
+    VirialScaleJumpPolicy, YifanHuConfig, YifanHuRepulsion, YifanHuSolver,
+    declutter_twins_2d_with_graph, evr2_gamma_target, evr2_gated_bsm_schedule,
+    evr2_gated_bsm_schedule_with_params, l_tsnet_knn_params, pacmap_graph_with_backbone,
+    run_scale_normalized_polish_2d, scale_normalized_attr_factor, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
+    virial_scale_init_2d,
 };
 
 #[cfg(feature = "layout")]

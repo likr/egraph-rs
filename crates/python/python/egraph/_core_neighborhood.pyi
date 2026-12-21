@@ -23,6 +23,7 @@ from ._core_types import (
 )
 
 __all__ = [
+    "BridgeCompReport",
     "DogVaradhanLandmarks",
     "DogVaradhanParamEstimate",
     "Hop2Budget",
@@ -37,12 +38,15 @@ __all__ = [
     "RhghTopologyEstimate",
     "Sparse12HopPairs",
     "SparseProbabilities",
+    "TarjanBridge",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
     "TwoHopWeightingMode",
     "apply_chebyshev_dog_reweighting",
+    "apply_escape_gated_bridge_compensation",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
+    "build_escape_tether_weights",
     "build_gumap_12hop_priority_csr",
     "build_hybrid_adaptive_knn",
     "build_pure_2hop_knn",
@@ -63,6 +67,7 @@ __all__ = [
     "extract_1hop_2hop_csr",
     "extract_sparse_1hop_2hop_pairs",
     "find_ab_params",
+    "find_tarjan_bridges",
     "graph_123hop_row_normalized_probabilities",
     "graph_12hop_row_normalized_probabilities",
     "graph_row_normalized_probabilities",
@@ -491,6 +496,46 @@ def find_ab_params(
     *,
     ab_fit_num_samples: int = 300,
 ) -> tuple[float, float]: ...
+
+@final
+class TarjanBridge:
+    @property
+    def u(self) -> int: ...
+    @property
+    def v(self) -> int: ...
+    @property
+    def small_side(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
+class BridgeCompReport:
+    @property
+    def total_bridges(self) -> int: ...
+    @property
+    def boosted_bridges(self) -> int: ...
+    @property
+    def max_applied_mult(self) -> float: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+def find_tarjan_bridges(graph: Graph) -> list[TarjanBridge]: ...
+
+def apply_escape_gated_bridge_compensation(
+    probs: SparseProbabilities,
+    graph: Graph,
+    *,
+    b_target: float = 0.5,
+    max_mult: float = 12.0,
+) -> BridgeCompReport: ...
+
+def build_escape_tether_weights(
+    probs: SparseProbabilities,
+    graph: Graph,
+    *,
+    b_thresh: float = 1.0,
+    max_w: float = 1.0,
+) -> npt.NDArray[np.float32]: ...
 
 def graph_123hop_row_normalized_probabilities(
     graph: Graph,

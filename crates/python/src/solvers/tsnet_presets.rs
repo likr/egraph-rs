@@ -26,7 +26,7 @@ use super::tsnet_config::{
 use super::tsnet_inner::TsNetInner;
 
 macro_rules! tsnet_preset_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -56,6 +56,8 @@ macro_rules! tsnet_preset_opts {
             kernel_cache_tolerance: $kct.0,
             continuous_exag_cosine: $cec,
             stage3_decay_tether_to_zero: $s3d,
+            accel_policy: $ap.map(|p| p.inner),
+            polish_config: $pol.map(|p| p.inner),
             backend_opts: $bo,
             seed: $seed.0,
         }

@@ -23,6 +23,7 @@ mod nd_and_manifold_solvers;
 mod neighborhood_knn_and_varadhan;
 mod overlap_and_layering_constraints;
 mod screened_poisson_field_and_refiner;
+mod secant_precond_and_polish;
 mod sgd_barrier_and_pair_solvers;
 mod sgd_snap_pacmap_and_sgd2;
 mod solver_stats_and_dog_getters;

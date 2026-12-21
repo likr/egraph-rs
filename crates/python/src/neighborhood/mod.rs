@@ -1,5 +1,6 @@
 //! Neighborhood graph construction, adaptive perplexity, probability, and DoG Varadhan bindings.
 
+mod bridge_comp;
 mod dog_varadhan;
 mod knn;
 mod probabilities;
@@ -19,6 +20,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     types::register(m)?;
     knn::register(m)?;
     probabilities::register(m)?;
+    bridge_comp::register(m)?;
     dog_varadhan::register(m)?;
     rhgh::register(m)?;
     Ok(())

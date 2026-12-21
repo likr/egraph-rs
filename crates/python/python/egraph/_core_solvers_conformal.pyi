@@ -21,10 +21,15 @@ _FloatPivotDistancesLike = (
 )
 
 __all__ = [
+    "Evr2GatedBsmSchedule",
+    "FieldAccelPolicy",
     "FieldRepulsionKernel",
     "MetricAnchorWeighting",
+    "ScaleNormalizedPolishConfig",
     "TsNetStage",
     "UnifiedMetricAnchor",
+    "evr2_gamma_target",
+    "evr2_gated_bsm_schedule",
     "extract_1hop_tether_weights",
 ]
 
@@ -178,3 +183,78 @@ def extract_1hop_tether_weights(
     *,
     degree_exponent: float = 0.0,
 ) -> npt.NDArray[np.float32]: ...
+
+@final
+class FieldAccelPolicy:
+    @staticmethod
+    def legacy_jacobs() -> FieldAccelPolicy: ...
+    @staticmethod
+    def csafe_bcheb5_arn(
+        *,
+        k_cheb: int = 5,
+        lambda0: float = 0.04,
+        virial_init: bool = True,
+    ) -> FieldAccelPolicy: ...
+    @staticmethod
+    def csafe_pcg_arn(
+        *,
+        k_cg: int = 5,
+        virial_init: bool = True,
+    ) -> FieldAccelPolicy: ...
+    @property
+    def kind(self) -> str: ...
+    @property
+    def k_cheb(self) -> int | None: ...
+    @property
+    def k_cg(self) -> int | None: ...
+    @property
+    def lambda0(self) -> float | None: ...
+    @property
+    def virial_init(self) -> bool: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
+class ScaleNormalizedPolishConfig:
+    def __new__(
+        cls,
+        *,
+        attr_b: float = 1.5,
+        gamma_end: float = 1.5,
+        polish_frac: float = 0.15,
+    ) -> ScaleNormalizedPolishConfig: ...
+    @property
+    def attr_b(self) -> float: ...
+    @property
+    def gamma_end(self) -> float: ...
+    @property
+    def polish_frac(self) -> float: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
+class Evr2GatedBsmSchedule:
+    @property
+    def gate(self) -> float: ...
+    @property
+    def lambda_s1(self) -> float: ...
+    @property
+    def lambda_s2(self) -> float: ...
+    @property
+    def lambda_s3(self) -> float: ...
+    @property
+    def weighting(self) -> MetricAnchorWeighting: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+def evr2_gated_bsm_schedule(
+    evr2_ghost_free: float,
+    *,
+    low_evr2: float = 0.30,
+    span_evr2: float = 0.45,
+    max_lambdas: tuple[float, float, float] = (0.25, 0.12, 0.06),
+    median_frac: float = 0.4,
+    power: float = 1.0,
+) -> Evr2GatedBsmSchedule: ...
+
+def evr2_gamma_target(evr2_ghost_free: float) -> float: ...

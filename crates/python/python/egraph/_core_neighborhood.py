@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from egraph._core import (
+    BridgeCompReport as BridgeCompReport,
     DogVaradhanLandmarks as DogVaradhanLandmarks,
     DogVaradhanParamEstimate as DogVaradhanParamEstimate,
     Hop2Budget as Hop2Budget,
@@ -15,12 +16,15 @@ from egraph._core import (
     RhghTopologyEstimate as RhghTopologyEstimate,
     Sparse12HopPairs as Sparse12HopPairs,
     SparseProbabilities as SparseProbabilities,
+    TarjanBridge as TarjanBridge,
     TwoHopSamplingMode as TwoHopSamplingMode,
     TwoHopScoringMode as TwoHopScoringMode,
     TwoHopWeightingMode as TwoHopWeightingMode,
     apply_chebyshev_dog_reweighting as apply_chebyshev_dog_reweighting,
+    apply_escape_gated_bridge_compensation as apply_escape_gated_bridge_compensation,
     apply_relative_distance_floor as apply_relative_distance_floor,
     build_capped_12hop_knn as build_capped_12hop_knn,
+    build_escape_tether_weights as build_escape_tether_weights,
     build_gumap_12hop_priority_csr as build_gumap_12hop_priority_csr,
     build_hybrid_adaptive_knn as build_hybrid_adaptive_knn,
     build_pure_2hop_knn as build_pure_2hop_knn,
@@ -41,6 +45,7 @@ from egraph._core import (
     extract_1hop_2hop_csr as extract_1hop_2hop_csr,
     extract_sparse_1hop_2hop_pairs as extract_sparse_1hop_2hop_pairs,
     find_ab_params as find_ab_params,
+    find_tarjan_bridges as find_tarjan_bridges,
     graph_123hop_row_normalized_probabilities as graph_123hop_row_normalized_probabilities,
     graph_12hop_row_normalized_probabilities as graph_12hop_row_normalized_probabilities,
     graph_row_normalized_probabilities as graph_row_normalized_probabilities,
@@ -49,6 +54,7 @@ from egraph._core import (
 )
 
 __all__ = [
+    "BridgeCompReport",
     "DogVaradhanLandmarks",
     "DogVaradhanParamEstimate",
     "Hop2Budget",
@@ -63,12 +69,15 @@ __all__ = [
     "RhghTopologyEstimate",
     "Sparse12HopPairs",
     "SparseProbabilities",
+    "TarjanBridge",
     "TwoHopSamplingMode",
     "TwoHopScoringMode",
     "TwoHopWeightingMode",
     "apply_chebyshev_dog_reweighting",
+    "apply_escape_gated_bridge_compensation",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
+    "build_escape_tether_weights",
     "build_gumap_12hop_priority_csr",
     "build_hybrid_adaptive_knn",
     "build_pure_2hop_knn",
@@ -89,6 +98,7 @@ __all__ = [
     "extract_1hop_2hop_csr",
     "extract_sparse_1hop_2hop_pairs",
     "find_ab_params",
+    "find_tarjan_bridges",
     "graph_123hop_row_normalized_probabilities",
     "graph_12hop_row_normalized_probabilities",
     "graph_row_normalized_probabilities",

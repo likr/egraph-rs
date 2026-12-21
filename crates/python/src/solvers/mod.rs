@@ -64,6 +64,7 @@ mod tsnet_config;
 mod tsnet_conformal;
 mod tsnet_inner;
 mod tsnet_methods;
+mod tsnet_precond;
 mod tsnet_row_normalized;
 mod yifan_hu;
 
@@ -106,6 +107,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     tsnet_presets::register(m)?;
     fit_field_stats::register(m)?;
     tsnet_conformal::register(m)?;
+    tsnet_precond::register(m)?;
     m.add_class::<PySgdSolver>()?;
     m.add_class::<PySgd2Solver>()?;
     m.add_class::<PyPacmapGraphSolver>()?;
