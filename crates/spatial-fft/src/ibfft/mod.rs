@@ -15,9 +15,11 @@ mod binning_cubic_f32;
 mod binning_cubic_f32_entropy;
 mod binning_cubic_f32_gather;
 mod binning_cubic_f32_helpers;
+mod binning_cubic_f64;
 mod binning_gather;
 mod binning_gather_f32;
 mod binning_gather_f32_batch;
+mod binning_gather_f64;
 mod config;
 mod grid_spec;
 mod smooth_ops;
@@ -32,7 +34,7 @@ pub use config::{
 pub use grid_spec::IbFftGridSpec;
 pub(crate) use grid_spec::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
-    DualCell,
+    CompactCubicParticleF64, DualCell,
 };
 #[cfg(test)]
 pub(crate) use grid_spec::{cell_grid_indices, stencil_axis};
@@ -41,6 +43,7 @@ pub(crate) use grid_spec::{cell_grid_indices, stencil_axis};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BinStorageMode {
     StandardF64,
+    CompactAllF64,
     CompactBilinearF32,
     CompactAllF32,
 }
@@ -70,10 +73,16 @@ pub struct IbFft2d<S: Scalar = f64> {
     pub(crate) binned: Vec<BinnedParticle>,
     pub(crate) binned_bilinear_f64: Vec<CompactBinnedParticleF64>,
     pub(crate) binned_bilinear_f32: Vec<CompactBinnedParticleF32>,
+    pub(crate) binned_cubic_f64: Vec<CompactCubicParticleF64>,
     pub(crate) binned_cubic_f32: Vec<CompactCubicParticleF32>,
     pub(crate) scratch_bins: Vec<u32>,
+    pub(crate) scratch_bilinear_f64: Vec<CompactBinnedParticleF64>,
     pub(crate) scratch_bilinear_f32: Vec<CompactBinnedParticleF32>,
+    pub(crate) scratch_cubic_f64: Vec<CompactCubicParticleF64>,
     pub(crate) scratch_cubic_f32: Vec<CompactCubicParticleF32>,
+    pub(crate) tile_counts: Vec<u32>,
+    pub(crate) tile_offsets: Vec<u32>,
+    pub(crate) scratch_cells: Vec<DualCell>,
     scratch_x: Vec<S>,
     scratch_y: Vec<S>,
     phase_step: u64,
@@ -105,10 +114,16 @@ impl<S: Scalar> IbFft2d<S> {
             binned: Vec::new(),
             binned_bilinear_f64: Vec::new(),
             binned_bilinear_f32: Vec::new(),
+            binned_cubic_f64: Vec::new(),
             binned_cubic_f32: Vec::new(),
             scratch_bins: Vec::new(),
+            scratch_bilinear_f64: Vec::new(),
             scratch_bilinear_f32: Vec::new(),
+            scratch_cubic_f64: Vec::new(),
             scratch_cubic_f32: Vec::new(),
+            tile_counts: Vec::new(),
+            tile_offsets: Vec::new(),
+            scratch_cells: Vec::new(),
             scratch_x: Vec::new(),
             scratch_y: Vec::new(),
             phase_step: 0,
@@ -241,7 +256,7 @@ impl<S: Scalar> IbFft2d<S> {
                 self.active_cells.clear();
                 return Ok(None);
             }
-            match binning::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
+            match binning_gather::bounds_scalar(&xs[1..n], &ys[1..n], x0, y0) {
                 Some(bounds) => bounds,
                 None => return Err(CoreError::non_finite(context)),
             }

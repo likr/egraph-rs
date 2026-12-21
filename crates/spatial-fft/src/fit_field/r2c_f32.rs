@@ -15,8 +15,8 @@ use crate::smooth_fft::{SmoothFft2dWorkspaceF32, SmoothR2cFft2dWorkspaceF32};
 
 use super::FitField2d;
 use super::r2c_f32_kernels::{
-    convolve_c1_conj_row_f32, mul_complex_slice_f32, scale_im_slice_f32, scale_re_rev_row_f32,
-    scale_re_slice_f32,
+    convolve_c1_conj_quarter_f32, mul_complex_slice_f32, scale_im_quarter_row_f32,
+    scale_real_quarter_row_f32, scale_real_slice_f32,
 };
 use super::types::{EntropyCacheKey, FitFieldOutput, FitFieldStats, KlCacheKey};
 
@@ -29,13 +29,13 @@ pub(super) struct F32FieldState {
     grid_1_r2c: Vec<Complex32>,
     grid_xy_fft: Vec<Complex32>,
     pub(super) kernel_buf: Vec<Complex32>,
-    pub(super) entropy_buf_r2c: Vec<Complex32>,
+    pub(super) entropy_buf_quarter: Vec<f32>,
     conv_buf: Vec<Complex32>,
     phi_1_k2_f32: Vec<f32>,
     h1_f32: Vec<f32>,
     pub(super) kl_kernel_cache: Vec<Complex32>,
     pub(super) kl_cache_key: Option<KlCacheKey>,
-    pub(super) entropy_kernel_cache_r2c: Vec<Complex32>,
+    pub(super) entropy_kernel_cache_quarter: Vec<f32>,
     pub(super) entropy_cache_key: Option<EntropyCacheKey>,
 }
 
@@ -159,32 +159,31 @@ impl<S: Scalar> FitField2d<S> {
         let nx = spec.nx;
         let ny = spec.ny;
         let half_nx = pad_nx / 2;
+        let half_ny = pad_ny / 2;
+        let q_stride = half_nx + 1;
         let r2c_stride = half_nx + 1;
 
-        let kf_buf = if self.f32_state.kl_cache_key.is_some() {
+        let kf_quarter = if self.f32_state.kl_cache_key.is_some() {
             &self.f32_state.kl_kernel_cache
         } else {
             &self.f32_state.kernel_buf
         };
 
-        // 1) grid_1 (expanded via Hermitian symmetry) * (FFT(K_1) + i FFT(K_2)) -> IFFT yields phi_1_z + i * phi_1_k2.
+        // 1) grid_1 (expanded via Hermitian symmetry) * D2-even quarter kernel -> IFFT yields phi_1_z + i * phi_1_k2.
         let g1_r2c = &self.f32_state.grid_1_r2c;
         for ky in 0..pad_ny {
             let ky_conj = if ky == 0 { 0 } else { pad_ny - ky };
+            let qy = if ky <= half_ny { ky } else { pad_ny - ky };
+            let kf_q = &kf_quarter[qy * q_stride..(qy + 1) * q_stride];
             let r2c_row = &g1_r2c[ky * r2c_stride..(ky + 1) * r2c_stride];
             let r2c_conj = &g1_r2c[ky_conj * r2c_stride..(ky_conj + 1) * r2c_stride];
             let row_off = ky * pad_nx;
             let dst_row = &mut self.f32_state.conv_buf[row_off..row_off + pad_nx];
-            let kf_row = &kf_buf[row_off..row_off + pad_nx];
-            mul_complex_slice_f32(
-                &mut dst_row[..=half_nx],
-                &r2c_row[..=half_nx],
-                &kf_row[..=half_nx],
-            );
-            convolve_c1_conj_row_f32(
+            mul_complex_slice_f32(&mut dst_row[..=half_nx], &r2c_row[..=half_nx], kf_q);
+            convolve_c1_conj_quarter_f32(
                 &mut dst_row[half_nx + 1..],
                 r2c_conj,
-                &kf_row[half_nx + 1..],
+                kf_q,
                 pad_nx,
                 half_nx + 1,
             );
@@ -234,11 +233,18 @@ impl<S: Scalar> FitField2d<S> {
         };
 
         // 2) (grid_x + i grid_y) * FFT(K_2) -> IFFT yields phi_x_k2 + i * phi_y_k2.
-        scale_im_slice_f32(
-            &mut self.f32_state.conv_buf,
-            &self.f32_state.grid_xy_fft,
-            kf_buf,
-        );
+        for ky in 0..pad_ny {
+            let qy = if ky <= half_ny { ky } else { pad_ny - ky };
+            let kf_q = &kf_quarter[qy * q_stride..(qy + 1) * q_stride];
+            let row_off = ky * pad_nx;
+            scale_im_quarter_row_f32(
+                &mut self.f32_state.conv_buf[row_off..row_off + pad_nx],
+                &self.f32_state.grid_xy_fft[row_off..row_off + pad_nx],
+                kf_q,
+                pad_nx,
+                half_nx,
+            );
+        }
         self.f32_state.ws.fft_2d_pruned_inverse(
             &mut self.f32_state.conv_buf,
             pad_nx,
@@ -323,21 +329,28 @@ impl<S: Scalar> FitField2d<S> {
         let nx = spec.nx;
         let ny = spec.ny;
         let half_nx = pad_nx / 2;
+        let half_ny = pad_ny / 2;
+        let q_stride = half_nx + 1;
         let r2c_stride = half_nx + 1;
         let r2c_len = pad_ny * r2c_stride;
 
-        let ke_r2c = if self.f32_state.entropy_cache_key.is_some() {
-            &self.f32_state.entropy_kernel_cache_r2c
+        let ke_quarter = if self.f32_state.entropy_cache_key.is_some() {
+            &self.f32_state.entropy_kernel_cache_quarter
         } else {
-            &self.f32_state.entropy_buf_r2c
+            &self.f32_state.entropy_buf_quarter
         };
 
         // 1) grid_1_r2c * R2C(K_e) -> C2R yields h_1 in packed spatial layout.
-        scale_re_slice_f32(
-            &mut self.f32_state.conv_buf[..r2c_len],
-            &self.f32_state.grid_1_r2c,
-            ke_r2c,
-        );
+        for ky in 0..pad_ny {
+            let qy = if ky <= half_ny { ky } else { pad_ny - ky };
+            let ke_q = &ke_quarter[qy * q_stride..(qy + 1) * q_stride];
+            let r_off = ky * r2c_stride;
+            scale_real_slice_f32(
+                &mut self.f32_state.conv_buf[r_off..r_off + r2c_stride],
+                &self.f32_state.grid_1_r2c[r_off..r_off + r2c_stride],
+                ke_q,
+            );
+        }
         self.f32_state.r2c_ws.c2r_2d_pruned_inverse(
             &mut self.f32_state.conv_buf[..r2c_len],
             pad_nx,
@@ -370,23 +383,17 @@ impl<S: Scalar> FitField2d<S> {
             );
         }
 
-        // 2) (grid_x + i grid_y) * FFT(K_e) (even in kx) -> IFFT yields h_2 + i * h_3.
+        // 2) (grid_x + i grid_y) * FFT(K_e) (even in kx, ky) -> IFFT yields h_2 + i * h_3.
         for ky in 0..pad_ny {
-            let ke_row = &ke_r2c[ky * r2c_stride..(ky + 1) * r2c_stride];
+            let qy = if ky <= half_ny { ky } else { pad_ny - ky };
+            let ke_q = &ke_quarter[qy * q_stride..(qy + 1) * q_stride];
             let row_off = ky * pad_nx;
-            let dst_row = &mut self.f32_state.conv_buf[row_off..row_off + pad_nx];
-            let gxy_row = &self.f32_state.grid_xy_fft[row_off..row_off + pad_nx];
-            scale_re_slice_f32(
-                &mut dst_row[..=half_nx],
-                &gxy_row[..=half_nx],
-                &ke_row[..=half_nx],
-            );
-            scale_re_rev_row_f32(
-                &mut dst_row[half_nx + 1..],
-                &gxy_row[half_nx + 1..],
-                ke_row,
+            scale_real_quarter_row_f32(
+                &mut self.f32_state.conv_buf[row_off..row_off + pad_nx],
+                &self.f32_state.grid_xy_fft[row_off..row_off + pad_nx],
+                ke_q,
                 pad_nx,
-                half_nx + 1,
+                half_nx,
             );
         }
         self.f32_state.ws.fft_2d_pruned_inverse(

@@ -8,6 +8,7 @@ use super::IbFft2d;
 use super::config::InterpolationOrder;
 use super::grid_spec::{IbFftGridSpec, cell_grid_indices};
 
+#[cfg(test)]
 #[inline]
 pub(super) fn eval_self_z_bilinear(wu0: f64, wv0: f64, k1_nonneg: &[[f64; 4]; 4]) -> f64 {
     let wu1 = 1.0 - wu0;
@@ -232,6 +233,7 @@ impl<S: Scalar> IbFft2d<S> {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn gather_g_dual_c1_f64<F>(
         &self,
         spec: &IbFftGridSpec,
@@ -317,4 +319,54 @@ impl<S: Scalar> IbFft2d<S> {
             }
         }
     }
+}
+
+pub(super) fn bounds_scalar<S: Scalar>(
+    xs_rem: &[S],
+    ys_rem: &[S],
+    mut min_x: f64,
+    mut min_y: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    let (mut min_x0, mut max_x0, mut min_y0, mut max_y0) = (min_x, min_x, min_y, min_y);
+    let (mut min_x1, mut max_x1, mut min_y1, mut max_y1) = (min_x, min_x, min_y, min_y);
+    let mut all_finite = true;
+    let mut idx = 0usize;
+    let chunks_end = xs_rem.len() & !3usize;
+    while idx < chunks_end {
+        let (x0, y0) = (xs_rem[idx].to_f64(), ys_rem[idx].to_f64());
+        let (x1, y1) = (xs_rem[idx + 1].to_f64(), ys_rem[idx + 1].to_f64());
+        let (x2, y2) = (xs_rem[idx + 2].to_f64(), ys_rem[idx + 2].to_f64());
+        let (x3, y3) = (xs_rem[idx + 3].to_f64(), ys_rem[idx + 3].to_f64());
+        all_finite &= x0.is_finite()
+            & y0.is_finite()
+            & x1.is_finite()
+            & y1.is_finite()
+            & x2.is_finite()
+            & y2.is_finite()
+            & x3.is_finite()
+            & y3.is_finite();
+        min_x0 = min_x0.min(x0).min(x2);
+        max_x0 = max_x0.max(x0).max(x2);
+        min_y0 = min_y0.min(y0).min(y2);
+        max_y0 = max_y0.max(y0).max(y2);
+        min_x1 = min_x1.min(x1).min(x3);
+        max_x1 = max_x1.max(x1).max(x3);
+        min_y1 = min_y1.min(y1).min(y3);
+        max_y1 = max_y1.max(y1).max(y3);
+        idx += 4;
+    }
+    min_x = min_x0.min(min_x1);
+    let mut max_x = max_x0.max(max_x1);
+    min_y = min_y0.min(min_y1);
+    let mut max_y = max_y0.max(max_y1);
+    while idx < xs_rem.len() {
+        let (x, y) = (xs_rem[idx].to_f64(), ys_rem[idx].to_f64());
+        all_finite &= x.is_finite() & y.is_finite();
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+        idx += 1;
+    }
+    all_finite.then_some((min_x, max_x, min_y, max_y))
 }

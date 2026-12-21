@@ -7,9 +7,13 @@ use crate::Complex32;
 use super::config::InterpolationOrder;
 use super::grid_spec::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
-    DualCell, IbFftGridSpec, bilinear_axis, cell_grid_indices, cell_origin_axis, stencil_axis,
+    CompactCubicParticleF64, DualCell, IbFftGridSpec, bilinear_axis, cell_grid_indices,
+    cell_origin_axis, stencil_axis,
 };
 use super::{BinStorageMode, IbFft2d};
+
+const CACHE_TILE_U: usize = 32;
+const CACHE_TILE_V: usize = 16;
 
 impl<S: Scalar> IbFft2d<S> {
     #[allow(dead_code)]
@@ -20,6 +24,37 @@ impl<S: Scalar> IbFft2d<S> {
             BinStorageMode::StandardF64
         };
         self.bin_particles_g_dual_with_mode(xs, ys, spec, mode);
+    }
+
+    fn order_active_cells_cache_blocked(&mut self, nx: usize, ny: usize) {
+        let m = self.active_cells.len();
+        if m <= 1 || (nx <= CACHE_TILE_U && ny <= CACHE_TILE_V) {
+            return;
+        }
+        let tile_cols = nx.div_ceil(CACHE_TILE_U);
+        let tile_rows = ny.div_ceil(CACHE_TILE_V);
+        let num_tiles = tile_cols * tile_rows;
+        self.tile_counts.resize(num_tiles, 0);
+        self.tile_counts.fill(0);
+        self.tile_offsets.resize(num_tiles, 0);
+
+        for cell in &self.active_cells {
+            let tid = (cell.v0 / CACHE_TILE_V) * tile_cols + (cell.u0 / CACHE_TILE_U);
+            self.tile_counts[tid] += 1;
+        }
+        let mut acc = 0u32;
+        for tid in 0..num_tiles {
+            self.tile_offsets[tid] = acc;
+            acc += self.tile_counts[tid];
+        }
+        self.scratch_cells.resize(m, DualCell::default());
+        for &cell in &self.active_cells {
+            let tid = (cell.v0 / CACHE_TILE_V) * tile_cols + (cell.u0 / CACHE_TILE_U);
+            let dst = self.tile_offsets[tid] as usize;
+            self.tile_offsets[tid] = (dst + 1) as u32;
+            self.scratch_cells[dst] = cell;
+        }
+        std::mem::swap(&mut self.active_cells, &mut self.scratch_cells);
     }
 
     pub(crate) fn bin_particles_g_dual_with_mode(
@@ -43,17 +78,28 @@ impl<S: Scalar> IbFft2d<S> {
         let inv_hx = 1.0 / spec.hx;
         let inv_hy = 1.0 / spec.hy;
         let order = spec.order;
-        let use_bilinear_f32 = !matches!(mode, BinStorageMode::StandardF64);
+        let use_bilinear_f32 = matches!(
+            mode,
+            BinStorageMode::CompactBilinearF32 | BinStorageMode::CompactAllF32
+        );
         let use_cubic_f32 = matches!(mode, BinStorageMode::CompactAllF32);
+        let use_compact_f64 = matches!(mode, BinStorageMode::CompactAllF64);
         let single_pass_bilinear_f32 =
             matches!(order, InterpolationOrder::Bilinear) && use_bilinear_f32;
         let single_pass_cubic_f32 = matches!(order, InterpolationOrder::Cubic) && use_cubic_f32;
+        let single_pass_bilinear_f64 =
+            matches!(order, InterpolationOrder::Bilinear) && use_compact_f64;
+        let single_pass_cubic_f64 = matches!(order, InterpolationOrder::Cubic) && use_compact_f64;
 
-        // Pass 1: count active cells; for compact f32 bins, compute weights once too.
+        // Pass 1: count active cells; for compact bins, compute weights/coords in the same pass.
         if single_pass_bilinear_f32 {
             self.bin_particles_bilinear_f32_pass1(xs, ys, spec, inv_hx, inv_hy);
         } else if single_pass_cubic_f32 {
             self.bin_particles_cubic_f32_pass1(xs, ys, spec, inv_hx, inv_hy);
+        } else if single_pass_bilinear_f64 {
+            self.bin_particles_bilinear_f64_pass1(xs, ys, spec, inv_hx, inv_hy);
+        } else if single_pass_cubic_f64 {
+            self.bin_particles_cubic_f64_pass1(xs, ys, spec, inv_hx, inv_hy);
         } else {
             let ab_ptr = self.active_bits.as_mut_ptr();
             for i in 0..n {
@@ -72,15 +118,13 @@ impl<S: Scalar> IbFft2d<S> {
             }
         }
 
-        // Deterministic row-major order over active G_dual cells via L1-resident bitset scan.
+        // Deterministic bitset scan, then 2D cache-blocked (32x16) cell ordering for L1 locality.
         self.active_cells.clear();
-        let mut offset = 0usize;
         let nx = spec.nx;
         // SAFETY: `bit_words <= active_bits.len()` and every set bit corresponds to `bin < grid_cells`.
         unsafe {
             let ab_ptr = self.active_bits.as_mut_ptr();
             let bc_ptr = self.bin_counts.as_mut_ptr();
-            let bd_ptr = self.bin_dense.as_mut_ptr();
             if nx.is_power_of_two() {
                 let shift = nx.trailing_zeros();
                 let mask = nx - 1;
@@ -97,14 +141,12 @@ impl<S: Scalar> IbFft2d<S> {
                         let bin = base + bit;
                         let count = *bc_ptr.add(bin) as usize;
                         *bc_ptr.add(bin) = 0;
-                        *bd_ptr.add(bin) = offset as u32;
                         self.active_cells.push(DualCell {
                             u0: bin & mask,
                             v0: bin >> shift,
-                            start: offset,
-                            end: offset + count,
+                            start: bin,
+                            end: count,
                         });
-                        offset += count;
                     }
                 }
             } else {
@@ -121,25 +163,34 @@ impl<S: Scalar> IbFft2d<S> {
                         let bin = base + bit;
                         let count = *bc_ptr.add(bin) as usize;
                         *bc_ptr.add(bin) = 0;
-                        *bd_ptr.add(bin) = offset as u32;
                         let v0 = bin / nx;
                         self.active_cells.push(DualCell {
                             u0: bin - v0 * nx,
                             v0,
-                            start: offset,
-                            end: offset + count,
+                            start: bin,
+                            end: count,
                         });
-                        offset += count;
                     }
                 }
             }
         }
+        self.order_active_cells_cache_blocked(nx, spec.ny);
+        let mut offset = 0usize;
+        for cell in &mut self.active_cells {
+            let bin = cell.start;
+            let count = cell.end;
+            self.bin_dense[bin] = offset as u32;
+            cell.start = offset;
+            cell.end = offset + count;
+            offset += count;
+        }
 
-        // Pass 2: scatter precomputed particles or compute 1D stencil weights for f64/cubic.
+        // Pass 2: scatter precomputed particles or compute 1D stencil weights for StandardF64.
         match order {
             InterpolationOrder::Bilinear if use_bilinear_f32 => {
                 self.binned.clear();
                 self.binned_bilinear_f64.clear();
+                self.binned_cubic_f64.clear();
                 self.binned_cubic_f32.clear();
                 if self.binned_bilinear_f32.len() != n {
                     self.binned_bilinear_f32
@@ -166,9 +217,40 @@ impl<S: Scalar> IbFft2d<S> {
                     }
                 }
             }
+            InterpolationOrder::Bilinear if use_compact_f64 => {
+                self.binned.clear();
+                self.binned_bilinear_f32.clear();
+                self.binned_cubic_f64.clear();
+                self.binned_cubic_f32.clear();
+                if self.binned_bilinear_f64.len() != n {
+                    self.binned_bilinear_f64
+                        .resize(n, CompactBinnedParticleF64::default());
+                }
+                assert!(
+                    self.scratch_bins.len() >= n
+                        && self.scratch_bilinear_f64.len() >= n
+                        && self.bin_dense.len() >= grid_cells
+                        && self.binned_bilinear_f64.len() >= n
+                );
+                // SAFETY: Every `scratch_bins[i] < grid_cells`, and prefix sums over `bin_counts`
+                // keep `pos < offset == n <= binned_bilinear_f64.len()`.
+                unsafe {
+                    let scratch_bins = self.scratch_bins.as_ptr();
+                    let scratch_parts = self.scratch_bilinear_f64.as_ptr();
+                    let bin_dense = self.bin_dense.as_mut_ptr();
+                    let binned = self.binned_bilinear_f64.as_mut_ptr();
+                    for i in 0..n {
+                        let bin = *scratch_bins.add(i) as usize;
+                        let pos = *bin_dense.add(bin) as usize;
+                        *bin_dense.add(bin) = (pos + 1) as u32;
+                        *binned.add(pos) = *scratch_parts.add(i);
+                    }
+                }
+            }
             InterpolationOrder::Bilinear => {
                 self.binned.clear();
                 self.binned_bilinear_f32.clear();
+                self.binned_cubic_f64.clear();
                 self.binned_cubic_f32.clear();
                 self.binned_bilinear_f64
                     .resize(n, CompactBinnedParticleF64::default());
@@ -195,6 +277,7 @@ impl<S: Scalar> IbFft2d<S> {
                 self.binned.clear();
                 self.binned_bilinear_f64.clear();
                 self.binned_bilinear_f32.clear();
+                self.binned_cubic_f64.clear();
                 if self.binned_cubic_f32.len() != n {
                     self.binned_cubic_f32
                         .resize(n, CompactCubicParticleF32::default());
@@ -220,9 +303,40 @@ impl<S: Scalar> IbFft2d<S> {
                     }
                 }
             }
+            InterpolationOrder::Cubic if use_compact_f64 => {
+                self.binned.clear();
+                self.binned_bilinear_f64.clear();
+                self.binned_bilinear_f32.clear();
+                self.binned_cubic_f32.clear();
+                if self.binned_cubic_f64.len() != n {
+                    self.binned_cubic_f64
+                        .resize(n, CompactCubicParticleF64::default());
+                }
+                assert!(
+                    self.scratch_bins.len() >= n
+                        && self.scratch_cubic_f64.len() >= n
+                        && self.bin_dense.len() >= grid_cells
+                        && self.binned_cubic_f64.len() >= n
+                );
+                // SAFETY: Every `scratch_bins[i] < grid_cells`, and prefix sums over `bin_counts`
+                // keep `pos < offset == n <= binned_cubic_f64.len()`.
+                unsafe {
+                    let scratch_bins = self.scratch_bins.as_ptr();
+                    let scratch_parts = self.scratch_cubic_f64.as_ptr();
+                    let bin_dense = self.bin_dense.as_mut_ptr();
+                    let binned = self.binned_cubic_f64.as_mut_ptr();
+                    for i in 0..n {
+                        let bin = *scratch_bins.add(i) as usize;
+                        let pos = *bin_dense.add(bin) as usize;
+                        *bin_dense.add(bin) = (pos + 1) as u32;
+                        *binned.add(pos) = *scratch_parts.add(i);
+                    }
+                }
+            }
             InterpolationOrder::Cubic => {
                 self.binned_bilinear_f64.clear();
                 self.binned_bilinear_f32.clear();
+                self.binned_cubic_f64.clear();
                 self.binned_cubic_f32.clear();
                 self.binned.resize(n, BinnedParticle::default());
                 for i in 0..n {
@@ -348,6 +462,12 @@ impl<S: Scalar> IbFft2d<S> {
             self.scatter_g_dual_cubic_f32_direct(spec, grid_1_r2c, grid_xy);
             return;
         }
+        if matches!(spec.order, InterpolationOrder::Bilinear)
+            && !self.binned_bilinear_f32.is_empty()
+        {
+            self.scatter_g_dual_bilinear_f32_direct(spec, grid_1_r2c, grid_xy);
+            return;
+        }
         let pad_nx = spec.pad_nx;
         let r2c_stride = pad_nx / 2 + 1;
         self.scatter_g_dual_cells_slice(spec, |u, v, w1, wx, wy| {
@@ -362,54 +482,4 @@ impl<S: Scalar> IbFft2d<S> {
             grid_xy[idx].im += wy as f32;
         });
     }
-}
-
-pub(super) fn bounds_scalar<S: Scalar>(
-    xs_rem: &[S],
-    ys_rem: &[S],
-    mut min_x: f64,
-    mut min_y: f64,
-) -> Option<(f64, f64, f64, f64)> {
-    let (mut min_x0, mut max_x0, mut min_y0, mut max_y0) = (min_x, min_x, min_y, min_y);
-    let (mut min_x1, mut max_x1, mut min_y1, mut max_y1) = (min_x, min_x, min_y, min_y);
-    let mut all_finite = true;
-    let mut idx = 0usize;
-    let chunks_end = xs_rem.len() & !3usize;
-    while idx < chunks_end {
-        let (x0, y0) = (xs_rem[idx].to_f64(), ys_rem[idx].to_f64());
-        let (x1, y1) = (xs_rem[idx + 1].to_f64(), ys_rem[idx + 1].to_f64());
-        let (x2, y2) = (xs_rem[idx + 2].to_f64(), ys_rem[idx + 2].to_f64());
-        let (x3, y3) = (xs_rem[idx + 3].to_f64(), ys_rem[idx + 3].to_f64());
-        all_finite &= x0.is_finite()
-            & y0.is_finite()
-            & x1.is_finite()
-            & y1.is_finite()
-            & x2.is_finite()
-            & y2.is_finite()
-            & x3.is_finite()
-            & y3.is_finite();
-        min_x0 = min_x0.min(x0).min(x2);
-        max_x0 = max_x0.max(x0).max(x2);
-        min_y0 = min_y0.min(y0).min(y2);
-        max_y0 = max_y0.max(y0).max(y2);
-        min_x1 = min_x1.min(x1).min(x3);
-        max_x1 = max_x1.max(x1).max(x3);
-        min_y1 = min_y1.min(y1).min(y3);
-        max_y1 = max_y1.max(y1).max(y3);
-        idx += 4;
-    }
-    min_x = min_x0.min(min_x1);
-    let mut max_x = max_x0.max(max_x1);
-    min_y = min_y0.min(min_y1);
-    let mut max_y = max_y0.max(max_y1);
-    while idx < xs_rem.len() {
-        let (x, y) = (xs_rem[idx].to_f64(), ys_rem[idx].to_f64());
-        all_finite &= x.is_finite() & y.is_finite();
-        min_x = min_x.min(x);
-        max_x = max_x.max(x);
-        min_y = min_y.min(y);
-        max_y = max_y.max(y);
-        idx += 1;
-    }
-    all_finite.then_some((min_x, max_x, min_y, max_y))
 }

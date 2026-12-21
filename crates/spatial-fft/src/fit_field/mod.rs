@@ -8,14 +8,19 @@ use std::any::TypeId;
 
 use egraph_core::{CoreError, CoreResult, EuclideanLayout, EuclideanStorageRef, Layout2d, Scalar};
 
+#[cfg(test)]
 use crate::fft::Complex64;
 use crate::ibfft::{IbFft2d, IbFftGridSpec};
 use crate::smooth_fft::SmoothFft2dWorkspace;
 
 mod compensation;
+mod compensation_he;
+#[cfg(test)]
 mod kernels;
 mod r2c_f32;
 mod r2c_f32_kernels;
+mod r2c_f64;
+mod r2c_f64_kernels;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -25,6 +30,8 @@ mod tests_compensation;
 #[cfg(test)]
 mod tests_f32;
 #[cfg(test)]
+mod tests_f64_r2c;
+#[cfg(test)]
 mod tests_grid_and_virial;
 mod types;
 
@@ -33,6 +40,8 @@ pub use compensation::{
     validate_curvature_compensation_for_virial,
 };
 use r2c_f32::F32FieldState;
+use r2c_f64::F64FieldState;
+#[cfg(test)]
 use types::{EntropyCacheKey, KlCacheKey};
 pub use types::{
     EntropyKernel, FieldRepulsionKernel, FitFieldConfig, FitFieldOutput, FitFieldStats,
@@ -44,12 +53,17 @@ pub struct FitField2d<S: Scalar = f64> {
     config: FitFieldConfig,
     ws: SmoothFft2dWorkspace,
     f32_state: F32FieldState,
+    f64_state: F64FieldState,
     ibfft: IbFft2d<S>,
+    #[cfg(test)]
     kl_kernel_cache: Vec<Complex64>,
+    #[cfg(test)]
     kl_cache_key: Option<KlCacheKey>,
     kl_g1_nonneg: [[f64; 4]; 4],
     kl_g2_nonneg: [[f64; 4]; 4],
+    #[cfg(test)]
     entropy_kernel_cache: Vec<Complex64>,
+    #[cfg(test)]
     entropy_cache_key: Option<EntropyCacheKey>,
     // Per-particle intermediate potentials in `f64`, indexed sequentially by binned position.
     phi_1_k2: Vec<f64>,
@@ -74,12 +88,17 @@ impl<S: Scalar> FitField2d<S> {
             config,
             ws: SmoothFft2dWorkspace::new(),
             f32_state: F32FieldState::default(),
+            f64_state: F64FieldState::default(),
             ibfft,
+            #[cfg(test)]
             kl_kernel_cache: Vec::new(),
+            #[cfg(test)]
             kl_cache_key: None,
             kl_g1_nonneg: [[0.0; 4]; 4],
             kl_g2_nonneg: [[0.0; 4]; 4],
+            #[cfg(test)]
             entropy_kernel_cache: Vec::new(),
+            #[cfg(test)]
             entropy_cache_key: None,
             phi_1_k2: Vec::new(),
             h1: Vec::new(),
@@ -119,7 +138,11 @@ impl<S: Scalar> FitField2d<S> {
             .kernel_compensation
             .validate_compatibility(self.config.ibfft.order, kernel)?;
         if self.config.repulsion_kernel != kernel {
-            self.kl_cache_key = None;
+            #[cfg(test)]
+            {
+                self.kl_cache_key = None;
+            }
+            self.f64_state.kl_cache_key = None;
             self.f32_state.kl_cache_key = None;
         }
         self.config.repulsion_kernel = kernel;
@@ -130,7 +153,11 @@ impl<S: Scalar> FitField2d<S> {
     pub fn set_kernel_compensation(&mut self, policy: KernelCompensationPolicy) -> CoreResult<()> {
         policy.validate_compatibility(self.config.ibfft.order, self.config.repulsion_kernel)?;
         if self.config.kernel_compensation != policy {
-            self.kl_cache_key = None;
+            #[cfg(test)]
+            {
+                self.kl_cache_key = None;
+            }
+            self.f64_state.kl_cache_key = None;
             self.f32_state.kl_cache_key = None;
         }
         self.config.kernel_compensation = policy;
@@ -195,7 +222,11 @@ impl<S: Scalar> FitField2d<S> {
         } else if self.config.kernel_compensation != config.kernel_compensation
             || self.config.repulsion_kernel != config.repulsion_kernel
         {
-            self.kl_cache_key = None;
+            #[cfg(test)]
+            {
+                self.kl_cache_key = None;
+            }
+            self.f64_state.kl_cache_key = None;
             self.f32_state.kl_cache_key = None;
         }
         self.config = config;
@@ -203,8 +234,12 @@ impl<S: Scalar> FitField2d<S> {
     }
 
     fn invalidate_kernel_caches(&mut self) {
-        self.kl_cache_key = None;
-        self.entropy_cache_key = None;
+        #[cfg(test)]
+        {
+            self.kl_cache_key = None;
+            self.entropy_cache_key = None;
+        }
+        self.f64_state.invalidate_kernel_caches();
         self.f32_state.invalidate_kernel_caches();
     }
 
@@ -217,13 +252,16 @@ impl<S: Scalar> FitField2d<S> {
     /// Returns cumulative 2D FFT calls executed by the owned FFT workspace.
     #[inline]
     pub fn fft_2d_call_count(&self) -> u64 {
-        self.f32_state.fft_2d_call_count() + self.ws.fft_2d_call_count()
+        self.f32_state.fft_2d_call_count()
+            + self.f64_state.r2c_ws.fft_2d_call_count()
+            + self.ws.fft_2d_call_count()
     }
 
     /// Resets the owned FFT workspace call counter.
     #[inline]
     pub fn reset_fft_2d_call_count(&mut self) {
         self.f32_state.reset_fft_2d_call_count();
+        self.f64_state.r2c_ws.reset_fft_2d_call_count();
         self.ws.reset_fft_2d_call_count();
     }
 
@@ -310,12 +348,36 @@ impl<S: Scalar> FitField2d<S> {
             return self.evaluate_xy_f32(xs, ys, out);
         }
 
+        self.evaluate_xy_f64(xs, ys, out)
+    }
+
+    /// Reference unpruned-R2C `Complex64` C2C evaluation path used to verify R2C + quarter-kernel
+    /// parity in unit tests.
+    #[cfg(test)]
+    pub(super) fn evaluate_xy_c2c_reference(
+        &mut self,
+        xs: &[S],
+        ys: &[S],
+        out: &mut FitFieldOutput<S>,
+    ) -> CoreResult<()> {
+        if xs.len() != ys.len() {
+            return Err(CoreError::dimension_mismatch(
+                xs.len(),
+                ys.len(),
+                "FitField2d::evaluate_xy_c2c_reference",
+            ));
+        }
+        self.config
+            .kernel_compensation
+            .validate_compatibility(self.config.ibfft.order, self.config.repulsion_kernel)?;
+        let n = xs.len();
+        out.resize_no_zero(n, self.config.compute_entropy);
+        self.last_stats = FitFieldStats::default();
         out.zero_outputs(self.config.compute_entropy);
 
         let count_before = self.ws.fft_2d_call_count();
         let particle_fwds = self.ibfft.prepare_xy_smooth(&mut self.ws, xs, ys)?;
         if n < 2 {
-            // Validate finiteness already occurred in `prepare_xy_smooth`.
             return Ok(());
         }
 
@@ -326,7 +388,6 @@ impl<S: Scalar> FitField2d<S> {
             .expect("spec must exist when n >= 2");
         self.resize_potentials(n);
 
-        // --- C1: Student-t KL repulsion (0 or 1 kernel FFT + 2 inverse FFTs) ---
         let kl_hit = self.build_kl_kernel_fft(&spec)?;
         let (total_z, total_z2) = self.convolve_c1(&spec)?;
         self.gather_and_assemble_kl(n, &spec, total_z, total_z2, out);
@@ -335,7 +396,6 @@ impl<S: Scalar> FitField2d<S> {
         let mut cache_hits = u64::from(kl_hit);
         let mut inv_ffts = 2u64;
 
-        // --- C2: Entropy repulsion reusing the exact same particle forward FFTs ---
         if self.config.compute_entropy {
             let ent_hit = self.build_entropy_kernel_fft(&spec)?;
             self.convolve_c2(&spec)?;

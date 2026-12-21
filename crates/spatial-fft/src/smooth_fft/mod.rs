@@ -12,14 +12,18 @@ mod kernels;
 mod kernels_batch8;
 mod kernels_batch8_scalar;
 mod plan;
+mod quarter;
 mod r2c_f32;
+mod r2c_f64;
 #[cfg(test)]
 mod tests;
 
-use kernels::{smooth_fft_1d_dispatched, smooth_fft_2d_pruned_inner};
-use kernels_batch8::{Batch8Bufs, smooth_fft_2d_pruned_f32_batch8};
-use plan::{SmoothPlan1d, ensure_smooth_plan, validate_smooth_2d_dims};
+use kernels::smooth_fft_1d_dispatched;
+use kernels_batch8::{Batch8Bufs, smooth_fft_2d_pruned_batch8};
+use plan::{SmoothPlan1d, ensure_smooth_plan, ensure_smooth_plan_pair, validate_smooth_2d_dims};
+use quarter::{fft_2d_d2_even_quarter_complex_batch8, validate_quarter_dims};
 pub use r2c_f32::SmoothR2cFft2dWorkspaceF32;
+pub(crate) use r2c_f64::SmoothR2cFft2dWorkspace;
 
 /// Returns `true` iff `n >= 1` factors exclusively into primes `2`, `3`, and `5`.
 #[inline]
@@ -80,6 +84,7 @@ pub fn next_smooth_235(n: usize) -> usize {
 pub struct SmoothFft2dWorkspace {
     scratch: Vec<Complex64>,
     col_buf: Vec<Complex64>,
+    batch8: Batch8Bufs<f64>,
     plans: [SmoothPlan1d<Complex64>; 2],
     next_plan_slot: usize,
     fft_2d_calls: u64,
@@ -129,11 +134,12 @@ impl SmoothFft2dWorkspace {
     ) -> CoreResult<()> {
         validate_smooth_2d_dims(data, width, height, "SmoothFft2dWorkspace::fft_2d")?;
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,
@@ -165,11 +171,12 @@ impl SmoothFft2dWorkspace {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,
@@ -207,11 +214,12 @@ impl SmoothFft2dWorkspace {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_inner(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
             &mut self.col_buf,
+            &mut self.batch8,
             data,
             width,
             height,
@@ -219,6 +227,37 @@ impl SmoothFft2dWorkspace {
             height,
             active_rows,
             true,
+        );
+        Ok(())
+    }
+
+    /// Forward 2D DFT of a D2-even complex kernel stored on `[0..=pad_ny/2] x [0..=pad_nx/2]`.
+    pub(crate) fn fft_2d_d2_even_quarter(
+        &mut self,
+        quarter: &mut [Complex64],
+        pad_nx: usize,
+        pad_ny: usize,
+    ) -> CoreResult<()> {
+        validate_quarter_dims(
+            quarter.len(),
+            pad_nx,
+            pad_ny,
+            "SmoothFft2dWorkspace::fft_2d_d2_even_quarter",
+        )?;
+        self.fft_2d_calls += 1;
+        let (row_slot, col_slot) =
+            ensure_smooth_plan_pair(&mut self.plans, &mut self.next_plan_slot, pad_nx, pad_ny);
+        let row_plan = &self.plans[row_slot];
+        let col_plan = &self.plans[col_slot];
+        fft_2d_d2_even_quarter_complex_batch8(
+            quarter,
+            pad_nx,
+            pad_ny,
+            &mut self.batch8,
+            &mut self.col_buf,
+            &mut self.scratch,
+            row_plan,
+            col_plan,
         );
         Ok(())
     }
@@ -254,7 +293,7 @@ impl SmoothFft2dWorkspace {
 pub struct SmoothFft2dWorkspaceF32 {
     scratch: Vec<Complex32>,
     col_buf: Vec<Complex32>,
-    batch8: Batch8Bufs,
+    batch8: Batch8Bufs<f32>,
     plans: [SmoothPlan1d<Complex32>; 2],
     next_plan_slot: usize,
     fft_2d_calls: u64,
@@ -304,7 +343,7 @@ impl SmoothFft2dWorkspaceF32 {
     ) -> CoreResult<()> {
         validate_smooth_2d_dims(data, width, height, "SmoothFft2dWorkspaceF32::fft_2d")?;
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_f32_batch8(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
@@ -341,7 +380,7 @@ impl SmoothFft2dWorkspaceF32 {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_f32_batch8(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
@@ -384,7 +423,7 @@ impl SmoothFft2dWorkspaceF32 {
             )));
         }
         self.fft_2d_calls += 1;
-        smooth_fft_2d_pruned_f32_batch8(
+        smooth_fft_2d_pruned_batch8(
             &mut self.plans,
             &mut self.next_plan_slot,
             &mut self.scratch,
@@ -397,6 +436,37 @@ impl SmoothFft2dWorkspaceF32 {
             height,
             active_rows,
             true,
+        );
+        Ok(())
+    }
+
+    /// Forward 2D DFT of a D2-even complex kernel stored on `[0..=pad_ny/2] x [0..=pad_nx/2]`.
+    pub(crate) fn fft_2d_d2_even_quarter(
+        &mut self,
+        quarter: &mut [Complex32],
+        pad_nx: usize,
+        pad_ny: usize,
+    ) -> CoreResult<()> {
+        validate_quarter_dims(
+            quarter.len(),
+            pad_nx,
+            pad_ny,
+            "SmoothFft2dWorkspaceF32::fft_2d_d2_even_quarter",
+        )?;
+        self.fft_2d_calls += 1;
+        let (row_slot, col_slot) =
+            ensure_smooth_plan_pair(&mut self.plans, &mut self.next_plan_slot, pad_nx, pad_ny);
+        let row_plan = &self.plans[row_slot];
+        let col_plan = &self.plans[col_slot];
+        fft_2d_d2_even_quarter_complex_batch8(
+            quarter,
+            pad_nx,
+            pad_ny,
+            &mut self.batch8,
+            &mut self.col_buf,
+            &mut self.scratch,
+            row_plan,
+            col_plan,
         );
         Ok(())
     }

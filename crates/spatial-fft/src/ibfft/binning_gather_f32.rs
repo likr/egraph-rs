@@ -302,6 +302,65 @@ pub(super) fn scatter_g_dual_cell_sums(
 }
 
 impl<S: Scalar> IbFft2d<S> {
+    pub(super) fn scatter_g_dual_bilinear_f32_direct(
+        &self,
+        spec: &IbFftGridSpec,
+        grid_1_r2c: &mut [Complex32],
+        grid_xy: &mut [Complex32],
+    ) {
+        let pad_nx = spec.pad_nx;
+        let r2c_stride = pad_nx / 2 + 1;
+        for cell in &self.active_cells {
+            let u0 = cell.u0;
+            let v0 = cell.v0;
+            let slice = &self.binned_bilinear_f32[cell.start..cell.end];
+            let s_1 = slice.len() as f64;
+            let (s_wu, s_wv, s_wuv, s_x, s_x_wu, s_x_wv, s_x_wuv, s_y, s_y_wu, s_y_wv, s_y_wuv) =
+                scatter_g_dual_cell_sums(slice);
+            let (l00, l01, l10, l11) = (
+                s_wuv as f32,
+                (s_wv - s_wuv) as f32,
+                (s_wu - s_wuv) as f32,
+                (s_1 - s_wu - s_wv + s_wuv) as f32,
+            );
+            let (lx00, lx01, lx10, lx11) = (
+                s_x_wuv as f32,
+                (s_x_wv - s_x_wuv) as f32,
+                (s_x_wu - s_x_wuv) as f32,
+                (s_x - s_x_wu - s_x_wv + s_x_wuv) as f32,
+            );
+            let (ly00, ly01, ly10, ly11) = (
+                s_y_wuv as f32,
+                (s_y_wv - s_y_wuv) as f32,
+                (s_y_wu - s_y_wuv) as f32,
+                (s_y - s_y_wu - s_y_wv + s_y_wuv) as f32,
+            );
+            let r0 = v0 * r2c_stride + (u0 >> 1);
+            let r1 = r0 + r2c_stride;
+            if (u0 & 1) == 0 {
+                grid_1_r2c[r0].re += l00;
+                grid_1_r2c[r0].im += l01;
+                grid_1_r2c[r1].re += l10;
+                grid_1_r2c[r1].im += l11;
+            } else {
+                grid_1_r2c[r0].im += l00;
+                grid_1_r2c[r0 + 1].re += l01;
+                grid_1_r2c[r1].im += l10;
+                grid_1_r2c[r1 + 1].re += l11;
+            }
+            let c0 = v0 * pad_nx + u0;
+            let c1 = c0 + pad_nx;
+            grid_xy[c0].re += lx00;
+            grid_xy[c0].im += ly00;
+            grid_xy[c0 + 1].re += lx01;
+            grid_xy[c0 + 1].im += ly01;
+            grid_xy[c1].re += lx10;
+            grid_xy[c1].im += ly10;
+            grid_xy[c1 + 1].re += lx11;
+            grid_xy[c1 + 1].im += ly11;
+        }
+    }
+
     pub(super) fn scatter_g_dual_bilinear_f32_cells<F>(&self, mut add_entry: F)
     where
         F: FnMut(usize, usize, f64, f64, f64),

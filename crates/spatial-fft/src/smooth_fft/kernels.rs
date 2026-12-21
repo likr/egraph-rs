@@ -1,6 +1,5 @@
-use super::plan::{SmoothComplex, SmoothPlan1d, StagePlan, ensure_smooth_plan_pair};
+use super::plan::{SmoothComplex, SmoothPlan1d, StagePlan};
 
-const TILE_W: usize = 8;
 const SQRT_3_OVER_2: f64 = 0.866_025_403_784_438_6;
 const COS_2PI_5: f64 = 0.309_016_994_374_947_45;
 const COS_4PI_5: f64 = -0.809_016_994_374_947_5;
@@ -201,96 +200,5 @@ pub(super) fn smooth_fft_1d_dispatched<C: SmoothComplex + 'static>(
         for val in data.iter_mut() {
             *val = val.scale_inv_n(n);
         }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn transform_columns<C: SmoothComplex + 'static>(
-    data: &mut [C],
-    width: usize,
-    height: usize,
-    active_cols: usize,
-    active_read_rows: usize,
-    active_write_rows: usize,
-    col_buf: &mut Vec<C>,
-    scratch: &mut [C],
-    col_plan: &SmoothPlan1d<C>,
-    inverse: bool,
-) {
-    let needed = TILE_W * height;
-    if col_buf.len() < needed {
-        col_buf.resize(needed, C::ZERO);
-    }
-
-    let mut col = 0usize;
-    while col < active_cols {
-        let tile = (active_cols - col).min(TILE_W);
-        for row in 0..active_read_rows {
-            let src_row = row * width + col;
-            for t in 0..tile {
-                col_buf[t * height + row] = data[src_row + t];
-            }
-        }
-        if active_read_rows < height {
-            for t in 0..tile {
-                col_buf[t * height + active_read_rows..(t + 1) * height].fill(C::ZERO);
-            }
-        }
-        for t in 0..tile {
-            let col_slice = &mut col_buf[t * height..(t + 1) * height];
-            smooth_fft_1d_dispatched(col_slice, scratch, col_plan, inverse);
-        }
-        for row in 0..active_write_rows {
-            let dst_row = row * width + col;
-            for t in 0..tile {
-                data[dst_row + t] = col_buf[t * height + row];
-            }
-        }
-        col += tile;
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn smooth_fft_2d_pruned_inner<C: SmoothComplex + 'static>(
-    plans: &mut [SmoothPlan1d<C>; 2],
-    next_plan_slot: &mut usize,
-    scratch: &mut Vec<C>,
-    col_buf: &mut Vec<C>,
-    data: &mut [C],
-    width: usize,
-    height: usize,
-    active_cols: usize,
-    active_read_rows: usize,
-    active_write_rows: usize,
-    inverse: bool,
-) {
-    let (row_slot, col_slot) = ensure_smooth_plan_pair(plans, next_plan_slot, width, height);
-    let max_dim = width.max(height);
-    if scratch.len() < max_dim {
-        scratch.resize(max_dim, C::ZERO);
-    }
-
-    if width > 1 {
-        let row_plan = &plans[row_slot];
-        for row in 0..active_read_rows {
-            let start = row * width;
-            smooth_fft_1d_dispatched(&mut data[start..start + width], scratch, row_plan, inverse);
-        }
-    }
-
-    if height > 1 {
-        let col_plan = &plans[col_slot];
-        transform_columns(
-            data,
-            width,
-            height,
-            active_cols,
-            active_read_rows,
-            active_write_rows,
-            col_buf,
-            scratch,
-            col_plan,
-            inverse,
-        );
     }
 }

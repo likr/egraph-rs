@@ -8,8 +8,9 @@ use egraph_core::{CoreError, CoreResult};
 use crate::Complex32;
 
 use super::is_smooth_235;
-use super::kernels_batch8::{Batch8Bufs, transform_columns_batch8_f32, transform_rows_batch8_f32};
+use super::kernels_batch8::{Batch8Bufs, transform_columns_batch8, transform_rows_batch8};
 use super::plan::SmoothPlan1d;
+use super::quarter::{fft_2d_d2_even_quarter_real_batch8, validate_quarter_dims};
 
 #[derive(Debug, Clone, Default)]
 struct SmoothR2cRowPlanF32 {
@@ -52,9 +53,10 @@ impl SmoothR2cRowPlanF32 {
 pub struct SmoothR2cFft2dWorkspaceF32 {
     row_plan: SmoothR2cRowPlanF32,
     col_plan: SmoothPlan1d<Complex32>,
+    full_row_plan: SmoothPlan1d<Complex32>,
     scratch_1d: Vec<Complex32>,
     col_buf: Vec<Complex32>,
-    batch8: Batch8Bufs,
+    batch8: Batch8Bufs<f32>,
     fft_2d_calls: u64,
 }
 
@@ -142,7 +144,7 @@ impl SmoothR2cFft2dWorkspaceF32 {
         let pair_count = (m.saturating_sub(1)) / 2;
 
         // 1. Transform active real rows of length 2*M via M-point complex FFT + Hermitian unpack.
-        transform_rows_batch8_f32(
+        transform_rows_batch8(
             buf,
             stride,
             m,
@@ -180,7 +182,7 @@ impl SmoothR2cFft2dWorkspaceF32 {
 
         // 2. Transform all k_x in 0..=M columns (reading only 0..active_rows).
         if height > 1 {
-            transform_columns_batch8_f32(
+            transform_columns_batch8(
                 buf,
                 stride,
                 height,
@@ -252,7 +254,7 @@ impl SmoothR2cFft2dWorkspaceF32 {
 
         // 1. Inverse-transform all k_x in 0..=M columns (writing only 0..active_rows).
         if height > 1 {
-            transform_columns_batch8_f32(
+            transform_columns_batch8(
                 buf,
                 stride,
                 height,
@@ -297,7 +299,7 @@ impl SmoothR2cFft2dWorkspaceF32 {
                 row[mid] = row[mid].conj();
             }
         }
-        transform_rows_batch8_f32(
+        transform_rows_batch8(
             buf,
             stride,
             m,
@@ -308,6 +310,35 @@ impl SmoothR2cFft2dWorkspaceF32 {
             true,
         );
 
+        Ok(())
+    }
+
+    /// Computes the forward 2D DFT of a real D2-even kernel stored on `[0..=pad_ny/2] x [0..=pad_nx/2]`.
+    pub(crate) fn fft_2d_d2_even_quarter_real(
+        &mut self,
+        quarter: &mut [f32],
+        pad_nx: usize,
+        pad_ny: usize,
+    ) -> CoreResult<()> {
+        validate_quarter_dims(
+            quarter.len(),
+            pad_nx,
+            pad_ny,
+            "SmoothR2cFft2dWorkspaceF32::fft_2d_d2_even_quarter_real",
+        )?;
+        self.fft_2d_calls += 1;
+        self.full_row_plan.configure(pad_nx);
+        self.col_plan.configure(pad_ny);
+        fft_2d_d2_even_quarter_real_batch8(
+            quarter,
+            pad_nx,
+            pad_ny,
+            &mut self.batch8,
+            &mut self.col_buf,
+            &mut self.scratch_1d,
+            &self.full_row_plan,
+            &self.col_plan,
+        );
         Ok(())
     }
 }

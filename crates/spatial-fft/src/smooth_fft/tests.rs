@@ -290,3 +290,117 @@ fn test_smooth_pruned_and_r2c_f32_parity_and_validation() {
             .is_err()
     );
 }
+
+#[test]
+fn test_smooth_r2c_f64_and_d2_even_quarter_parity() {
+    let mut rng = DeterministicRng::from_seed_u64(31415);
+    let mut ws64 = SmoothFft2dWorkspace::new();
+    let mut ws32 = SmoothFft2dWorkspaceF32::new();
+    let mut r2c64 = SmoothR2cFft2dWorkspace::default();
+    let mut r2c32 = SmoothR2cFft2dWorkspaceF32::new();
+
+    // 1. f64 SmoothR2cFft2dWorkspace roundtrip + pruned parity across odd-M and even-M smooth sizes.
+    for &(rw, rh) in &[(30usize, 15usize), (60, 45), (150, 75), (240, 180)] {
+        let stride = rw / 2 + 1;
+        let mut real = vec![0.0_f64; rw * rh];
+        for v in &mut real {
+            *v = rng.next_f64() * 2.0 - 1.0;
+        }
+        let mut buf = vec![Complex64::ZERO; rh * stride];
+        for y in 0..rh {
+            for x in 0..rw {
+                let slot = &mut buf[y * stride + (x >> 1)];
+                if (x & 1) == 0 {
+                    slot.re = real[y * rw + x];
+                } else {
+                    slot.im = real[y * rw + x];
+                }
+            }
+        }
+        r2c64.r2c_2d(&mut buf, rw, rh).unwrap();
+        r2c64.c2r_2d(&mut buf, rw, rh).unwrap();
+        let mut max_err = 0.0_f64;
+        for y in 0..rh {
+            for x in 0..rw {
+                let slot = buf[y * stride + (x >> 1)];
+                let got = if (x & 1) == 0 { slot.re } else { slot.im };
+                max_err = max_err.max((got - real[y * rw + x]).abs());
+            }
+        }
+        assert!(max_err < 1e-12, "f64 R2C rt {rw}x{rh}: max_err={max_err}");
+    }
+
+    // 2. D2-even quarter-kernel FFT parity vs full 2D FFT for both complex and real in f64 and f32.
+    for &(pad_nx, pad_ny) in &[(16usize, 16usize), (30, 18), (60, 48), (120, 90)] {
+        let half_nx = pad_nx / 2;
+        let half_ny = pad_ny / 2;
+        let q_stride = half_nx + 1;
+        let q_rows = half_ny + 1;
+
+        let mut q_c64 = vec![Complex64::ZERO; q_rows * q_stride];
+        let mut q_c32 = vec![Complex32::ZERO; q_rows * q_stride];
+        let mut q_r64 = vec![0.0_f64; q_rows * q_stride];
+        let mut q_r32 = vec![0.0_f32; q_rows * q_stride];
+        for v in 0..=half_ny {
+            for u in 0..=half_nx {
+                let a = rng.next_f64() * 2.0 - 1.0;
+                let b = rng.next_f64() * 2.0 - 1.0;
+                q_c64[v * q_stride + u] = Complex64::new(a, b);
+                q_c32[v * q_stride + u] = Complex32::new(a as f32, b as f32);
+                q_r64[v * q_stride + u] = a;
+                q_r32[v * q_stride + u] = a as f32;
+            }
+        }
+
+        let mut full_c64 = vec![Complex64::ZERO; pad_ny * pad_nx];
+        let mut full_r64 = vec![Complex64::ZERO; pad_ny * pad_nx];
+        for v in 0..pad_ny {
+            let qv = if v <= half_ny { v } else { pad_ny - v };
+            for u in 0..pad_nx {
+                let qu = if u <= half_nx { u } else { pad_nx - u };
+                full_c64[v * pad_nx + u] = q_c64[qv * q_stride + qu];
+                full_r64[v * pad_nx + u] = Complex64::new(q_r64[qv * q_stride + qu], 0.0);
+            }
+        }
+
+        ws64.fft_2d(&mut full_c64, pad_nx, pad_ny, false).unwrap();
+        ws64.fft_2d(&mut full_r64, pad_nx, pad_ny, false).unwrap();
+        ws64.fft_2d_d2_even_quarter(&mut q_c64, pad_nx, pad_ny)
+            .unwrap();
+        ws32.fft_2d_d2_even_quarter(&mut q_c32, pad_nx, pad_ny)
+            .unwrap();
+        r2c64
+            .fft_2d_d2_even_quarter_real(&mut q_r64, pad_nx, pad_ny)
+            .unwrap();
+        r2c32
+            .fft_2d_d2_even_quarter_real(&mut q_r32, pad_nx, pad_ny)
+            .unwrap();
+
+        for ky in 0..=half_ny {
+            for kx in 0..=half_nx {
+                let ref_c = full_c64[ky * pad_nx + kx];
+                let got_c64 = q_c64[ky * q_stride + kx];
+                let got_c32 = q_c32[ky * q_stride + kx];
+                assert!(
+                    (got_c64 - ref_c).norm_sq().sqrt() < 1e-12,
+                    "quarter complex f64 {pad_nx}x{pad_ny} ({kx},{ky})"
+                );
+                let err32 = ((got_c32.re as f64) - ref_c.re).hypot((got_c32.im as f64) - ref_c.im);
+                assert!(
+                    err32 < 1e-4,
+                    "quarter complex f32 {pad_nx}x{pad_ny} ({kx},{ky}): err={err32}"
+                );
+
+                let ref_r = full_r64[ky * pad_nx + kx].re;
+                assert!(
+                    (q_r64[ky * q_stride + kx] - ref_r).abs() < 1e-12,
+                    "quarter real f64 {pad_nx}x{pad_ny} ({kx},{ky})"
+                );
+                assert!(
+                    ((q_r32[ky * q_stride + kx] as f64) - ref_r).abs() < 1e-4,
+                    "quarter real f32 {pad_nx}x{pad_ny} ({kx},{ky})"
+                );
+            }
+        }
+    }
+}
