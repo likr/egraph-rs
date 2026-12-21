@@ -144,6 +144,19 @@ fn compute_attraction_virial_scaled<S: Scalar>(
                     }
                 }
             }
+            for &(e_idx, mult) in aff.bridge_boosts() {
+                let e = e_idx as usize;
+                let ui = aff.u1()[e] as usize;
+                let vi = aff.v1()[e] as usize;
+                let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                let sr2 = scale_sq * (dx * dx + dy * dy);
+                let mut p_uv = r1[ui] + r1[vi];
+                if has_deg {
+                    p_uv *= deg_scale[ui] * deg_scale[vi];
+                }
+                vp += 2.0 * (mult - 1.0) * p_uv * (sr2 / (1.0 + sr2));
+            }
         }
     }
     let _ = stage;

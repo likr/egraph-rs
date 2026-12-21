@@ -283,6 +283,10 @@ impl TsNetCore {
                 .config
                 .twohop_shard_policy
                 .active_shard(self.stage_idx, self.stage_iter),
+            bridge_boosts: match &self.affinity {
+                TsNetAffinityBacking::WeightedCsr { .. } => &[],
+                TsNetAffinityBacking::Factorized12Hop(aff) => aff.bridge_boosts(),
+            },
             edge_tether: self.edge_tether.as_deref(),
             exaggeration: self.effective_exaggeration(stage),
             attr_gamma: self.config.repulsion_kernel.attr_gamma(),

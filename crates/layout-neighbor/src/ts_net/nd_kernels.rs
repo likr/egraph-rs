@@ -162,6 +162,31 @@ impl<S: Scalar> TsNetStepKernels<LayoutNd<S>> for BasicTsNetKernels {
                 if w2 > 0.0 && !u2.is_empty() {
                     accum(u2, v2, row_scale_2hop, weights_2hop);
                 }
+                for &(e_idx, mult) in params.bridge_boosts {
+                    let e = e_idx as usize;
+                    let ui = u1[e] as usize;
+                    let vi = v1[e] as usize;
+                    let u_base = ui * dims;
+                    let v_base = vi * dims;
+                    let mut dist_sq = 0.0_f64;
+                    for d in 0..dims {
+                        let dx = coords[u_base + d].to_f64() - coords[v_base + d].to_f64();
+                        state.log_buf[d] = dx;
+                        dist_sq += dx * dx;
+                    }
+                    let s = if has_deg {
+                        deg_scale[ui] * deg_scale[vi]
+                    } else {
+                        1.0
+                    };
+                    let p = (mult - 1.0) * s * (row_scale[ui] + row_scale[vi]);
+                    let delta = (p * exag_gamma) / (1.0 + dist_sq);
+                    for d in 0..dims {
+                        let f = delta * state.log_buf[d];
+                        attr[u_base + d] += f;
+                        attr[v_base + d] -= f;
+                    }
+                }
             }
         }
         Ok(())

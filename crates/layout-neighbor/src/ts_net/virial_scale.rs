@@ -269,6 +269,19 @@ pub(super) fn virial_scale_init_backing_2d<S: Scalar>(
                     w_e.push(2.0 * p_uv);
                 }
             }
+            for &(e_idx, mult) in aff.bridge_boosts() {
+                let e = e_idx as usize;
+                let ui = aff.u1()[e] as usize;
+                let vi = aff.v1()[e] as usize;
+                let dx = xs_f64[ui] - xs_f64[vi];
+                let dy = ys_f64[ui] - ys_f64[vi];
+                let mut p_uv = r1[ui] + r1[vi];
+                if has_deg {
+                    p_uv *= deg_scale[ui] * deg_scale[vi];
+                }
+                r2_e.push(dx * dx + dy * dy);
+                w_e.push(2.0 * (mult - 1.0) * p_uv);
+            }
             (r2_e, w_e)
         }
     };

@@ -4,12 +4,14 @@
 use egraph_core::{CoreResult, ForceBufferMut, Layout2d, LayoutStorage, Scalar};
 use egraph_spatial_fft::FieldRepulsionKernel;
 
+use super::arn_state::LaplacianMajorizerScratch;
 use super::repulsion::TsNetRepulsion;
 use super::scale_polish::{
     RECOMMENDED_GRID_COMP_COEFF, ScaleNormalizedPolishConfig, c_rep_curvature_bound,
     scale_normalized_attr_factor,
 };
 use super::secant_precond::det_sum_slice_f64_seq;
+use super::secant_vtile::{SecantVTileCache, should_use_secant_vtile};
 use super::space::{TsNetAffinityBacking, TsNetCore};
 use super::step2d::{TsNet2dWorkspace, validate_finite_slice};
 
@@ -75,16 +77,29 @@ pub(super) fn compute_active_row_sums(core: &TsNetCore) -> Vec<f64> {
                     row_sums[vi] += p_uv;
                 }
             }
+            for &(e_idx, mult) in aff.bridge_boosts() {
+                let e = e_idx as usize;
+                let ui = aff.u1()[e] as usize;
+                let vi = aff.v1()[e] as usize;
+                let mut p_uv = r1[ui] + r1[vi];
+                if has_deg {
+                    p_uv *= deg_scale[ui] * deg_scale[vi];
+                }
+                let delta = (mult - 1.0) * p_uv;
+                row_sums[ui] += delta;
+                row_sums[vi] += delta;
+            }
         }
     }
     row_sums
 }
 
-fn assemble_polish_attraction<S: Scalar>(
+pub(super) fn assemble_polish_attraction<S: Scalar>(
     core: &TsNetCore,
     xs: &[S],
     ys: &[S],
     attr_b: f64,
+    vtile_cache: &mut Option<SecantVTileCache>,
     attr_x: &mut [f64],
     attr_y: &mut [f64],
 ) {
@@ -120,56 +135,63 @@ fn assemble_polish_attraction<S: Scalar>(
             }
         }
         TsNetAffinityBacking::Factorized12Hop(aff) => {
-            attr_x[..n].fill(0.0);
-            attr_y[..n].fill(0.0);
             let deg_scale = aff.deg_scale();
             let has_deg = !deg_scale.is_empty();
             let r1 = &core.active_row_scale_1hop;
-            for (&u, &v) in aff.u1().iter().zip(aff.v1().iter()) {
-                let ui = u as usize;
-                let vi = v as usize;
-                let dx = xs[ui].to_f64() - xs[vi].to_f64();
-                let dy = ys[ui].to_f64() - ys[vi].to_f64();
-                let r2 = dx * dx + dy * dy;
-                let q = scale_normalized_attr_factor(r2, attr_b);
-                let mut p_uv = r1[ui] + r1[vi];
-                if has_deg {
-                    p_uv *= deg_scale[ui] * deg_scale[vi];
-                }
-                let mult = p_uv * q;
-                let fx = mult * dx;
-                let fy = mult * dy;
-                attr_x[ui] += fx;
-                attr_y[ui] += fy;
-                attr_x[vi] -= fx;
-                attr_y[vi] -= fy;
-            }
-            if core.active_w2 > 0.0 {
-                let (u2, v2, w2h) = if core.active_use_coarse
-                    && let Some(split) = aff.coarse_2hop_len()
-                {
-                    (
-                        &aff.u2()[..split],
-                        &aff.v2()[..split],
-                        aff.weights_2hop().map(|w| &w[..split]),
-                    )
-                } else {
-                    (aff.u2(), aff.v2(), aff.weights_2hop())
-                };
-                let r2s = &core.active_row_scale_2hop;
-                for (e, (&u, &v)) in u2.iter().zip(v2.iter()).enumerate() {
+            let u1 = aff.u1();
+            let v1 = aff.v1();
+            let (active_u2, active_v2, active_w2h) = if core.active_w2 <= 0.0 {
+                (&[][..], &[][..], None)
+            } else if core.active_use_coarse
+                && let Some(split) = aff.coarse_2hop_len()
+            {
+                (
+                    &aff.u2()[..split],
+                    &aff.v2()[..split],
+                    aff.weights_2hop().map(|w| &w[..split]),
+                )
+            } else {
+                (aff.u2(), aff.v2(), aff.weights_2hop())
+            };
+            let twohop_shard = core
+                .config
+                .twohop_shard_policy
+                .active_shard(core.stage_idx, core.stage_iter);
+
+            if should_use_secant_vtile(aff, active_u2.len(), twohop_shard) {
+                let cache = vtile_cache.get_or_insert_with(SecantVTileCache::default);
+                cache.sync(
+                    n,
+                    u1,
+                    v1,
+                    active_u2,
+                    active_v2,
+                    twohop_shard.map(|(k, ordering, _)| (k, ordering)),
+                );
+                cache.assemble_polish_2d(
+                    r1,
+                    &core.active_row_scale_2hop,
+                    core.active_w2,
+                    twohop_shard,
+                    xs,
+                    ys,
+                    attr_b,
+                    attr_x,
+                    attr_y,
+                );
+            } else {
+                attr_x[..n].fill(0.0);
+                attr_y[..n].fill(0.0);
+                for (&u, &v) in u1.iter().zip(v1.iter()) {
                     let ui = u as usize;
                     let vi = v as usize;
                     let dx = xs[ui].to_f64() - xs[vi].to_f64();
                     let dy = ys[ui].to_f64() - ys[vi].to_f64();
                     let r2 = dx * dx + dy * dy;
                     let q = scale_normalized_attr_factor(r2, attr_b);
-                    let mut p_uv = r2s[ui] + r2s[vi];
+                    let mut p_uv = r1[ui] + r1[vi];
                     if has_deg {
                         p_uv *= deg_scale[ui] * deg_scale[vi];
-                    }
-                    if let Some(w2h) = w2h {
-                        p_uv *= w2h[e] as f64;
                     }
                     let mult = p_uv * q;
                     let fx = mult * dx;
@@ -179,6 +201,52 @@ fn assemble_polish_attraction<S: Scalar>(
                     attr_x[vi] -= fx;
                     attr_y[vi] -= fy;
                 }
+                if core.active_w2 > 0.0 && !active_u2.is_empty() {
+                    let r2s = &core.active_row_scale_2hop;
+                    for (e, (&u, &v)) in active_u2.iter().zip(active_v2.iter()).enumerate() {
+                        let ui = u as usize;
+                        let vi = v as usize;
+                        let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                        let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                        let r2 = dx * dx + dy * dy;
+                        let q = scale_normalized_attr_factor(r2, attr_b);
+                        let mut p_uv = r2s[ui] + r2s[vi];
+                        if has_deg {
+                            p_uv *= deg_scale[ui] * deg_scale[vi];
+                        }
+                        if let Some(w2h) = active_w2h {
+                            p_uv *= w2h[e] as f64;
+                        }
+                        let mult = p_uv * q;
+                        let fx = mult * dx;
+                        let fy = mult * dy;
+                        attr_x[ui] += fx;
+                        attr_y[ui] += fy;
+                        attr_x[vi] -= fx;
+                        attr_y[vi] -= fy;
+                    }
+                }
+            }
+
+            for &(e_idx, mult) in aff.bridge_boosts() {
+                let e = e_idx as usize;
+                let ui = u1[e] as usize;
+                let vi = v1[e] as usize;
+                let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                let r2 = dx * dx + dy * dy;
+                let q = scale_normalized_attr_factor(r2, attr_b);
+                let mut p_uv = r1[ui] + r1[vi];
+                if has_deg {
+                    p_uv *= deg_scale[ui] * deg_scale[vi];
+                }
+                let delta = (mult - 1.0) * p_uv * q;
+                let fx = delta * dx;
+                let fy = delta * dy;
+                attr_x[ui] += fx;
+                attr_y[ui] += fy;
+                attr_x[vi] -= fx;
+                attr_y[vi] -= fy;
             }
         }
     }
@@ -230,11 +298,15 @@ pub(super) fn step_2d_polish<S: Scalar, R: TsNetRepulsion<Layout2d<S>>>(
         ws.next_y.resize(n, 0.0);
     }
 
+    let sc = ws
+        .lap_scratch
+        .get_or_insert_with(LaplacianMajorizerScratch::default);
     assemble_polish_attraction(
         core,
         layout.x(),
         layout.y(),
         b_t,
+        &mut sc.vtile_cache,
         &mut ws.attr_x,
         &mut ws.attr_y,
     );

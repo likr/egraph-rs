@@ -186,6 +186,28 @@ impl<S: Scalar> TsNetStepKernels<ManifoldLayout2d<S>> for BasicTsNetKernels {
                 if w2 > 0.0 && !u2.is_empty() {
                     accum(u2, v2, row_scale_2hop, weights_2hop)?;
                 }
+                for &(e_idx, mult) in params.bridge_boosts {
+                    let e = e_idx as usize;
+                    let ui = u1[e] as usize;
+                    let vi = v1[e] as usize;
+                    let s = if has_deg {
+                        deg_scale[ui] * deg_scale[vi]
+                    } else {
+                        1.0
+                    };
+                    let p = (mult - 1.0) * s * (row_scale[ui] + row_scale[vi]);
+                    let (tx_u, ty_u) = layout.tangent_delta(ui, vi)?;
+                    let dx_u = -tx_u.to_f64();
+                    let dy_u = -ty_u.to_f64();
+                    let mult_u = (p * exag_gamma) / (1.0 + dx_u * dx_u + dy_u * dy_u);
+                    add_2d_mut(&mut attr_out, ui, mult_u * dx_u, mult_u * dy_u);
+
+                    let (tx_v, ty_v) = layout.tangent_delta(vi, ui)?;
+                    let dx_v = -tx_v.to_f64();
+                    let dy_v = -ty_v.to_f64();
+                    let mult_v = (p * exag_gamma) / (1.0 + dx_v * dx_v + dy_v * dy_v);
+                    add_2d_mut(&mut attr_out, vi, mult_v * dx_v, mult_v * dy_v);
+                }
             }
         }
         Ok(())

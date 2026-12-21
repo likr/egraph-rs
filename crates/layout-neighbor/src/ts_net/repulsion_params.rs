@@ -54,6 +54,7 @@ pub struct TsNetAttractionParams<'a> {
     pub(super) affinity_epoch: u64,
     pub(super) permuted_2d: bool,
     pub(super) twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
+    pub(super) bridge_boosts: &'a [(u32, f64)],
     /// Optional per-edge 1-hop slack-tether weights (`len == nnz` when present on CSR graphs).
     pub edge_tether: Option<&'a [f32]>,
     /// Active stage early exaggeration multiplier.
@@ -87,6 +88,7 @@ impl<'a> TsNetAttractionParams<'a> {
             affinity_epoch: 0,
             permuted_2d: false,
             twohop_shard: None,
+            bridge_boosts: &[],
             edge_tether,
             exaggeration,
             attr_gamma,

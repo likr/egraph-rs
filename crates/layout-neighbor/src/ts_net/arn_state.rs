@@ -2,7 +2,13 @@
 //! 2-RHS secant-Laplacian workspace ([`LaplacianMajorizerScratch`]).
 
 use super::secant_precond::{DEFAULT_ARN_BETA_MAX, det_sum_indexed_f64_seq, det_sum_slice_f64_seq};
+use super::secant_vtile::SecantVTileCache;
 use super::space::TsNetAffinityBacking;
+
+const ARN_RESTART_CASCADE_WINDOW: usize = 4;
+const ARN_RECOVERY_CLEAN_STEPS: usize = 8;
+const ARN_MIN_BETA_MAX: f64 = 0.05;
+const ARN_MAX_COOLDOWN_STEPS: usize = 3;
 
 /// Reusable Nesterov lookahead and pre-step velocity-gradient restart state.
 #[derive(Debug, Clone)]
@@ -31,6 +37,11 @@ pub struct ArnLookaheadState {
     pub virial_done: bool,
     /// Scale factor applied by virial scale initialization (`1.0` if disabled or rejected).
     pub last_virial_scale: f64,
+    last_beta: f64,
+    steps_since_restart: usize,
+    consecutive_restarts: usize,
+    cooldown_remaining: usize,
+    effective_beta_max: f64,
 }
 
 impl ArnLookaheadState {
@@ -49,7 +60,30 @@ impl ArnLookaheadState {
             initialized: false,
             virial_done: false,
             last_virial_scale: 1.0,
+            last_beta: 0.0,
+            steps_since_restart: 0,
+            consecutive_restarts: 0,
+            cooldown_remaining: 0,
+            effective_beta_max: DEFAULT_ARN_BETA_MAX,
         }
+    }
+
+    /// Current adaptive upper bound on Nesterov extrapolation factor $\beta_k$.
+    #[inline]
+    pub fn effective_beta_max(&self) -> f64 {
+        self.effective_beta_max
+    }
+
+    /// Number of restarts observed within the current restart-cascade window (`0` when clean).
+    #[inline]
+    pub fn consecutive_restarts(&self) -> usize {
+        self.consecutive_restarts
+    }
+
+    /// Remaining pure-gradient cooldown steps (`beta = 0.0`) before extrapolation resumes.
+    #[inline]
+    pub fn cooldown_remaining(&self) -> usize {
+        self.cooldown_remaining
     }
 
     /// Seeds `(base_x, base_y)` and `(lookahead_x, lookahead_y)` from initial layout coordinates.
@@ -62,6 +96,11 @@ impl ArnLookaheadState {
             self.vx_prev.fill(0.0);
             self.vy_prev.fill(0.0);
             self.t_nest = 1.0;
+            self.last_beta = 0.0;
+            self.steps_since_restart = 0;
+            self.consecutive_restarts = 0;
+            self.cooldown_remaining = 0;
+            self.effective_beta_max = DEFAULT_ARN_BETA_MAX;
             self.initialized = true;
         }
     }
@@ -73,12 +112,16 @@ impl ArnLookaheadState {
         self.lookahead_x.copy_from_slice(&self.base_x);
         self.lookahead_y.copy_from_slice(&self.base_y);
         self.t_nest = 1.0;
+        self.last_beta = 0.0;
     }
 
     /// Evaluates pre-step velocity-gradient restart $\langle g_k, x_k - x_{k-1} \rangle > 0$.
     ///
     /// When triggered, resets `t_nest = 1.0`, zeros `vx_prev`/`vy_prev`, snaps `lookahead` back
-    /// to `base`, increments `restarts`, and returns `true`.
+    /// to `base`, and increments `restarts`. On consecutive restart cascades within
+    /// `ARN_RESTART_CASCADE_WINDOW` steps, applies bounded `effective_beta_max` attenuation and
+    /// cooldown; returns `true` only when extrapolation was active (`last_beta > 0.0`) so callers
+    /// do not re-evaluate at an identical un-extrapolated point.
     pub fn check_and_apply_restart(&mut self, gx: &[f64], gy: &[f64]) -> bool {
         if self.step_count == 0 {
             return false;
@@ -86,9 +129,25 @@ impl ArnLookaheadState {
         let n = gx.len();
         let dot = det_sum_indexed_f64_seq(n, |i| gx[i] * self.vx_prev[i] + gy[i] * self.vy_prev[i]);
         if dot > 0.0 {
+            if self.restarts > 0 && self.steps_since_restart <= ARN_RESTART_CASCADE_WINDOW {
+                self.consecutive_restarts += 1;
+                let shift = (self.consecutive_restarts - 1).min(4) as i32;
+                self.effective_beta_max =
+                    (DEFAULT_ARN_BETA_MAX * 0.5_f64.powi(shift)).max(ARN_MIN_BETA_MAX);
+                self.cooldown_remaining = self
+                    .consecutive_restarts
+                    .saturating_sub(1)
+                    .min(ARN_MAX_COOLDOWN_STEPS);
+            } else {
+                self.consecutive_restarts = 1;
+                self.effective_beta_max = DEFAULT_ARN_BETA_MAX;
+                self.cooldown_remaining = 0;
+            }
+            self.steps_since_restart = 0;
             self.restarts += 1;
+            let had_extrapolation = self.last_beta > 0.0;
             self.reset_momentum();
-            true
+            had_extrapolation
         } else {
             false
         }
@@ -115,8 +174,17 @@ impl ArnLookaheadState {
             out_x[i] = x_new[i];
             out_y[i] = y_new[i];
         }
-        let t_next = 0.5 * (1.0 + (1.0 + 4.0 * self.t_nest * self.t_nest).sqrt());
-        let beta = ((self.t_nest - 1.0) / t_next).min(DEFAULT_ARN_BETA_MAX);
+        let beta = if self.cooldown_remaining > 0 {
+            self.cooldown_remaining -= 1;
+            self.t_nest = 1.0;
+            0.0
+        } else {
+            let t_next = 0.5 * (1.0 + (1.0 + 4.0 * self.t_nest * self.t_nest).sqrt());
+            let b = ((self.t_nest - 1.0) / t_next).min(self.effective_beta_max);
+            self.t_nest = t_next;
+            b
+        };
+        self.last_beta = beta;
         for i in 0..n {
             self.lookahead_x[i] = x_new[i] + beta * self.vx_prev[i];
             self.lookahead_y[i] = y_new[i] + beta * self.vy_prev[i];
@@ -127,7 +195,22 @@ impl ArnLookaheadState {
             self.lookahead_x[i] -= mx;
             self.lookahead_y[i] -= my;
         }
-        self.t_nest = t_next;
+        self.steps_since_restart += 1;
+        if self.consecutive_restarts > 0
+            && self.steps_since_restart >= ARN_RESTART_CASCADE_WINDOW
+            && self
+                .steps_since_restart
+                .is_multiple_of(ARN_RECOVERY_CLEAN_STEPS)
+        {
+            self.consecutive_restarts = self.consecutive_restarts.saturating_sub(1);
+            if self.consecutive_restarts <= 1 {
+                self.effective_beta_max = DEFAULT_ARN_BETA_MAX;
+            } else {
+                let shift = (self.consecutive_restarts - 1).min(4) as i32;
+                self.effective_beta_max =
+                    (DEFAULT_ARN_BETA_MAX * 0.5_f64.powi(shift)).max(ARN_MIN_BETA_MAX);
+            }
+        }
         self.step_count += 1;
     }
 }
@@ -137,8 +220,12 @@ impl ArnLookaheadState {
 pub struct LaplacianMajorizerScratch {
     /// Secant-Laplacian off-diagonal weights (CSR `nnz` or factorized 1-hop `m1`).
     pub edge_w_lap: Vec<f64>,
-    /// Secant-Laplacian off-diagonal weights for factorized 2-hop pairs (`m2`).
+    /// Secant-Laplacian off-diagonal weights for active factorized 2-hop pairs (`<= m2`).
     pub(super) edge_w_lap_2hop: Vec<f64>,
+    /// Residual secant-Laplacian weights for factorized compensated Tarjan bridges.
+    pub(super) edge_w_lap_bridge: Vec<f64>,
+    /// Cached BFS-permuted `VTile` layout for factorized secant assembly, SpMV, and polish.
+    pub(super) vtile_cache: Option<SecantVTileCache>,
     /// Secant-Laplacian diagonal entries.
     pub diag_lap: Vec<f64>,
     /// Spectral damping diagonal entries $\mu_i^*$.
@@ -181,6 +268,29 @@ impl LaplacianMajorizerScratch {
         s
     }
 
+    /// Resizes node-length solver work vectors used inside SpMV loops without touching
+    /// caller-borrowed edge-weight or diagonal slices.
+    pub(super) fn ensure_len_spmv_work(&mut self, n: usize) {
+        for buf in [
+            &mut self.diag_tot,
+            &mut self.inv_d,
+            &mut self.rx,
+            &mut self.ry,
+            &mut self.px,
+            &mut self.py,
+            &mut self.zx,
+            &mut self.zy,
+            &mut self.apx,
+            &mut self.apy,
+            &mut self.ux,
+            &mut self.uy,
+        ] {
+            if buf.len() != n {
+                buf.resize(n, 0.0);
+            }
+        }
+    }
+
     /// Resizes buffers in place without reallocating when capacities already suffice.
     pub fn ensure_len(&mut self, n: usize, nnz: usize) {
         if self.edge_w_lap.len() != nnz {
@@ -214,13 +324,11 @@ impl LaplacianMajorizerScratch {
         match backing {
             TsNetAffinityBacking::WeightedCsr { indices, .. } => {
                 self.ensure_len(n, indices.len());
+                self.edge_w_lap_2hop.clear();
+                self.edge_w_lap_bridge.clear();
             }
             TsNetAffinityBacking::Factorized12Hop(aff) => {
                 self.ensure_len(n, aff.num_undirected_1hop());
-                let m2 = aff.num_undirected_2hop();
-                if self.edge_w_lap_2hop.len() != m2 {
-                    self.edge_w_lap_2hop.resize(m2, 0.0);
-                }
             }
         }
     }

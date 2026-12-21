@@ -186,6 +186,26 @@ impl<S: Scalar> TsNetStepKernels<Layout3d<S>> for BasicTsNetKernels {
                 if w2 > 0.0 && !u2.is_empty() {
                     accum(u2, v2, row_scale_2hop, weights_2hop);
                 }
+                for &(e_idx, mult) in params.bridge_boosts {
+                    let e = e_idx as usize;
+                    let ui = u1[e] as usize;
+                    let vi = v1[e] as usize;
+                    let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                    let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                    let dz_v = zs[ui].to_f64() - zs[vi].to_f64();
+                    let s = if has_deg {
+                        deg_scale[ui] * deg_scale[vi]
+                    } else {
+                        1.0
+                    };
+                    let p = (mult - 1.0) * s * (row_scale[ui] + row_scale[vi]);
+                    let d = (p * exag_gamma) / (1.0 + dx * dx + dy * dy + dz_v * dz_v);
+                    let fx = d * dx;
+                    let fy = d * dy;
+                    let fz = d * dz_v;
+                    add_mut_3d(&mut attr_out, ui, fx, fy, fz);
+                    add_mut_3d(&mut attr_out, vi, -fx, -fy, -fz);
+                }
             }
         }
         Ok(())

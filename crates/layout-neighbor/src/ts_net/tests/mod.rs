@@ -14,6 +14,7 @@ mod nd;
 mod safety_and_presets;
 mod secant_precond_and_polish;
 mod secant_precond_regressions;
+mod secant_vtile_and_bridge;
 mod twin_shard_and_vtile_compact;
 mod twohop_edge_sharding;
 

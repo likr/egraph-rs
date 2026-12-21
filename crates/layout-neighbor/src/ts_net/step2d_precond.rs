@@ -49,10 +49,12 @@ fn eval_grad_and_lap_2d<
         eval_x,
         eval_y,
         1.0,
+        &mut sc.vtile_cache,
         &mut ws.attr_x,
         &mut ws.attr_y,
         &mut sc.edge_w_lap,
         &mut sc.edge_w_lap_2hop,
+        &mut sc.edge_w_lap_bridge,
         &mut sc.diag_lap,
     );
 
@@ -267,6 +269,9 @@ pub(super) fn step_2d_preconditioned_arn<
         for w in &mut sc.edge_w_lap_2hop {
             *w *= kl_scale;
         }
+        for w in &mut sc.edge_w_lap_bridge {
+            *w *= kl_scale;
+        }
         for d in &mut sc.diag_lap {
             *d *= kl_scale;
         }
@@ -287,8 +292,13 @@ pub(super) fn step_2d_preconditioned_arn<
         }
     }
 
+    let twohop_shard = core
+        .config
+        .twohop_shard_policy
+        .active_shard(core.stage_idx, core.stage_iter);
     let edge_w_lap_1 = std::mem::take(&mut sc.edge_w_lap);
     let edge_w_lap_2 = std::mem::take(&mut sc.edge_w_lap_2hop);
+    let edge_w_lap_b = std::mem::take(&mut sc.edge_w_lap_bridge);
     let diag_lap = std::mem::take(&mut sc.diag_lap);
     let damp_diag = std::mem::take(&mut sc.damp_diag);
 
@@ -301,8 +311,10 @@ pub(super) fn step_2d_preconditioned_arn<
                 &core.affinity,
                 core.active_w2,
                 core.active_use_coarse,
+                twohop_shard,
                 &edge_w_lap_1,
                 &edge_w_lap_2,
+                &edge_w_lap_b,
                 &diag_lap,
                 &damp_diag,
                 &ws.vel_x,
@@ -318,8 +330,10 @@ pub(super) fn step_2d_preconditioned_arn<
                 &core.affinity,
                 core.active_w2,
                 core.active_use_coarse,
+                twohop_shard,
                 &edge_w_lap_1,
                 &edge_w_lap_2,
+                &edge_w_lap_b,
                 &diag_lap,
                 &damp_diag,
                 &ws.vel_x,
@@ -347,6 +361,7 @@ pub(super) fn step_2d_preconditioned_arn<
 
     sc.edge_w_lap = edge_w_lap_1;
     sc.edge_w_lap_2hop = edge_w_lap_2;
+    sc.edge_w_lap_bridge = edge_w_lap_b;
     sc.diag_lap = diag_lap;
     sc.damp_diag = damp_diag;
     ws.lap_scratch = Some(sc);

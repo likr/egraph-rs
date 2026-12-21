@@ -242,6 +242,31 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                     attr_x,
                     attr_y,
                 );
+                if !params.bridge_boosts.is_empty() {
+                    let perm_opt = if params.permuted_2d {
+                        state.factorized_cache.as_ref().map(|c| c.perm.as_slice())
+                    } else {
+                        None
+                    };
+                    let exag_gamma = params.exaggeration * params.attr_gamma;
+                    for &(e_idx, mult) in params.bridge_boosts {
+                        let e = e_idx as usize;
+                        let (ui, vi) = match perm_opt {
+                            Some(p) => (p[u1[e] as usize] as usize, p[v1[e] as usize] as usize),
+                            None => (u1[e] as usize, v1[e] as usize),
+                        };
+                        let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                        let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                        let delta = (mult - 1.0) * (row_scale[ui] + row_scale[vi]) * exag_gamma
+                            / (1.0 + dx * dx + dy * dy);
+                        let fx = delta * dx;
+                        let fy = delta * dy;
+                        attr_x[ui] += fx;
+                        attr_y[ui] += fy;
+                        attr_x[vi] -= fx;
+                        attr_y[vi] -= fy;
+                    }
+                }
                 return Ok(());
             }
 
@@ -306,6 +331,27 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
                             attr_y,
                         );
                     }
+                }
+            }
+            if !params.bridge_boosts.is_empty() {
+                let has_deg = !deg_scale.is_empty();
+                for &(e_idx, mult) in params.bridge_boosts {
+                    let e = e_idx as usize;
+                    let ui = u1[e] as usize;
+                    let vi = v1[e] as usize;
+                    let dx = xs[ui].to_f64() - xs[vi].to_f64();
+                    let dy = ys[ui].to_f64() - ys[vi].to_f64();
+                    let mut p_uv = row_scale[ui] + row_scale[vi];
+                    if has_deg {
+                        p_uv *= deg_scale[ui] * deg_scale[vi];
+                    }
+                    let delta = (mult - 1.0) * p_uv * exag_gamma / (1.0 + dx * dx + dy * dy);
+                    let fx = delta * dx;
+                    let fy = delta * dy;
+                    attr_x[ui] += fx;
+                    attr_y[ui] += fy;
+                    attr_x[vi] -= fx;
+                    attr_y[vi] -= fy;
                 }
             }
             Ok(())

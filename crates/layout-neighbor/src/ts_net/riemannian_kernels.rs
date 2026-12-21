@@ -164,6 +164,39 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
                 if w2 > 0.0 && !u2.is_empty() {
                     accum(u2, v2, row_scale_2hop, weights_2hop)?;
                 }
+                for &(e_idx, mult) in params.bridge_boosts {
+                    let e = e_idx as usize;
+                    let ui = u1[e] as usize;
+                    let vi = v1[e] as usize;
+                    let s = if has_deg {
+                        deg_scale[ui] * deg_scale[vi]
+                    } else {
+                        1.0
+                    };
+                    let p = (mult - 1.0) * s * (row_scale[ui] + row_scale[vi]);
+
+                    layout.log_map_into(ui, vi, &mut state.log_buf)?;
+                    let mut d2_u = 0.0_f64;
+                    for &val in &state.log_buf {
+                        d2_u += val * val;
+                    }
+                    let mult_u = (p * exag_gamma) / (1.0 + d2_u);
+                    let u_base = ui * dims;
+                    for d in 0..dims {
+                        attr[u_base + d] += mult_u * (-state.log_buf[d]);
+                    }
+
+                    layout.log_map_into(vi, ui, &mut state.log_buf)?;
+                    let mut d2_v = 0.0_f64;
+                    for &val in &state.log_buf {
+                        d2_v += val * val;
+                    }
+                    let mult_v = (p * exag_gamma) / (1.0 + d2_v);
+                    let v_base = vi * dims;
+                    for d in 0..dims {
+                        attr[v_base + d] += mult_v * (-state.log_buf[d]);
+                    }
+                }
             }
         }
         Ok(())

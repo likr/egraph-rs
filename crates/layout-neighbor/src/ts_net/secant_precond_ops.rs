@@ -4,8 +4,10 @@
 use egraph_neighborhood::SparseProbabilities;
 
 use super::arn_state::LaplacianMajorizerScratch;
+use super::edge_shard::TwoHopShardOrdering;
 use super::secant_precond::{bounded_chebyshev_norm_factor, det_sum_indexed_f64_seq};
 use super::secant_precond_assemble::spmv_backing_2rhs;
+use super::secant_vtile::SecantVTileCache;
 use super::space::TsNetAffinityBacking;
 
 /// Fused 2-RHS sparse matrix-vector multiply for $A = L_A^+ + \operatorname{diag}(\mu)$
@@ -67,7 +69,8 @@ pub fn apply_bounded_chebyshev_2rhs<'a>(
         k_cheb,
         lambda0,
         scratch,
-        |diag_tot, vx, vy, out_x, out_y| {
+        |vtile_cache, diag_tot, vx, vy, out_x, out_y| {
+            let _ = vtile_cache;
             spmv_secant_laplacian_2rhs(probs, edge_w_lap, diag_tot, vx, vy, out_x, out_y);
         },
     )
@@ -79,8 +82,10 @@ pub(super) fn apply_bounded_chebyshev_backing_2rhs<'a>(
     backing: &TsNetAffinityBacking,
     active_w2: f64,
     active_use_coarse: bool,
+    twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     edge_w_lap_1hop: &[f64],
     edge_w_lap_2hop: &[f64],
+    edge_w_lap_bridge: &[f64],
     diag_lap: &[f64],
     damp_diag: &[f64],
     bx: &[f64],
@@ -89,7 +94,7 @@ pub(super) fn apply_bounded_chebyshev_backing_2rhs<'a>(
     lambda0: f64,
     scratch: &'a mut LaplacianMajorizerScratch,
 ) -> (&'a [f64], &'a [f64]) {
-    scratch.ensure_len_backing(n, backing);
+    scratch.ensure_len_spmv_work(n);
     apply_bounded_chebyshev_with_spmv(
         n,
         diag_lap,
@@ -99,14 +104,17 @@ pub(super) fn apply_bounded_chebyshev_backing_2rhs<'a>(
         k_cheb,
         lambda0,
         scratch,
-        |diag_tot, vx, vy, out_x, out_y| {
+        |vtile_cache, diag_tot, vx, vy, out_x, out_y| {
             spmv_backing_2rhs(
                 n,
                 backing,
                 active_w2,
                 active_use_coarse,
+                twohop_shard,
+                vtile_cache,
                 edge_w_lap_1hop,
                 edge_w_lap_2hop,
+                edge_w_lap_bridge,
                 diag_tot,
                 vx,
                 vy,
@@ -127,10 +135,10 @@ fn apply_bounded_chebyshev_with_spmv<'a, F>(
     k_cheb: usize,
     lambda0: f64,
     scratch: &'a mut LaplacianMajorizerScratch,
-    spmv: F,
+    mut spmv: F,
 ) -> (&'a [f64], &'a [f64])
 where
-    F: Fn(&[f64], &[f64], &[f64], &mut [f64], &mut [f64]),
+    F: FnMut(&mut Option<SecantVTileCache>, &[f64], &[f64], &[f64], &mut [f64], &mut [f64]),
 {
     for i in 0..n {
         let dt = diag_lap[i] + damp_diag[i];
@@ -153,6 +161,7 @@ where
     let sigma = d_c / c_c;
     let norm_factor = bounded_chebyshev_norm_factor(k_cheb, lambda0);
 
+    let mut vtile_cache = scratch.vtile_cache.take();
     let mut rho_prev = 0.0_f64;
     for it in 0..k_cheb {
         if it == 0 {
@@ -187,6 +196,7 @@ where
         }
         if it + 1 < k_cheb {
             spmv(
+                &mut vtile_cache,
                 &scratch.diag_tot,
                 &scratch.ux,
                 &scratch.uy,
@@ -199,6 +209,7 @@ where
             }
         }
     }
+    scratch.vtile_cache = vtile_cache;
 
     for i in 0..n {
         scratch.ux[i] *= norm_factor;
@@ -230,7 +241,8 @@ pub fn solve_lap_pcg_2rhs<'a>(
         by,
         k_cg,
         scratch,
-        |diag_tot, vx, vy, out_x, out_y| {
+        |vtile_cache, diag_tot, vx, vy, out_x, out_y| {
+            let _ = vtile_cache;
             spmv_secant_laplacian_2rhs(probs, edge_w_lap, diag_tot, vx, vy, out_x, out_y);
         },
     )
@@ -242,8 +254,10 @@ pub(super) fn solve_lap_pcg_backing_2rhs<'a>(
     backing: &TsNetAffinityBacking,
     active_w2: f64,
     active_use_coarse: bool,
+    twohop_shard: Option<(usize, TwoHopShardOrdering, usize)>,
     edge_w_lap_1hop: &[f64],
     edge_w_lap_2hop: &[f64],
+    edge_w_lap_bridge: &[f64],
     diag_lap: &[f64],
     damp_diag: &[f64],
     bx: &[f64],
@@ -251,7 +265,7 @@ pub(super) fn solve_lap_pcg_backing_2rhs<'a>(
     k_cg: usize,
     scratch: &'a mut LaplacianMajorizerScratch,
 ) -> (&'a [f64], &'a [f64]) {
-    scratch.ensure_len_backing(n, backing);
+    scratch.ensure_len_spmv_work(n);
     solve_lap_pcg_with_spmv(
         n,
         diag_lap,
@@ -260,14 +274,17 @@ pub(super) fn solve_lap_pcg_backing_2rhs<'a>(
         by,
         k_cg,
         scratch,
-        |diag_tot, vx, vy, out_x, out_y| {
+        |vtile_cache, diag_tot, vx, vy, out_x, out_y| {
             spmv_backing_2rhs(
                 n,
                 backing,
                 active_w2,
                 active_use_coarse,
+                twohop_shard,
+                vtile_cache,
                 edge_w_lap_1hop,
                 edge_w_lap_2hop,
+                edge_w_lap_bridge,
                 diag_tot,
                 vx,
                 vy,
@@ -287,10 +304,10 @@ fn solve_lap_pcg_with_spmv<'a, F>(
     by: &[f64],
     k_cg: usize,
     scratch: &'a mut LaplacianMajorizerScratch,
-    spmv: F,
+    mut spmv: F,
 ) -> (&'a [f64], &'a [f64])
 where
-    F: Fn(&[f64], &[f64], &[f64], &mut [f64], &mut [f64]),
+    F: FnMut(&mut Option<SecantVTileCache>, &[f64], &[f64], &[f64], &mut [f64], &mut [f64]),
 {
     for i in 0..n {
         let dt = diag_lap[i] + damp_diag[i];
@@ -312,11 +329,13 @@ where
         return (&scratch.ux[..n], &scratch.uy[..n]);
     }
 
+    let mut vtile_cache = scratch.vtile_cache.take();
     let mut rz_x = det_sum_indexed_f64_seq(n, |i| scratch.rx[i] * scratch.zx[i]);
     let mut rz_y = det_sum_indexed_f64_seq(n, |i| scratch.ry[i] * scratch.zy[i]);
 
     for it in 0..k_cg {
         spmv(
+            &mut vtile_cache,
             &scratch.diag_tot,
             &scratch.px,
             &scratch.py,
@@ -369,5 +388,6 @@ where
             rz_y = 0.0;
         }
     }
+    scratch.vtile_cache = vtile_cache;
     (&scratch.ux[..n], &scratch.uy[..n])
 }

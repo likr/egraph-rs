@@ -180,6 +180,23 @@ pub(super) fn compute_factorized_inv_jacobi(
             }
         }
     }
+    let bridge_boosts = aff.bridge_boosts();
+    if !bridge_boosts.is_empty() {
+        let u1 = aff.u1();
+        let v1 = aff.v1();
+        for &(e_idx, mult) in bridge_boosts {
+            let e = e_idx as usize;
+            let ui = u1[e] as usize;
+            let vi = v1[e] as usize;
+            let mut p = r1[ui] + r1[vi];
+            if has_deg {
+                p *= deg_scale[ui] * deg_scale[vi];
+            }
+            let delta = (mult - 1.0) * p;
+            row_sum[ui] += delta;
+            row_sum[vi] += delta;
+        }
+    }
 
     let n_f64 = n as f64;
     let mut diag = vec![1.0_f64; n];
