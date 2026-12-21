@@ -32,7 +32,7 @@ impl IbFftGridSpec {
         max_y: f64,
         config: &IbFftConfig,
     ) -> CoreResult<Self> {
-        Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, false)
+        Self::from_bounds_with_phase(min_x, max_x, min_y, max_y, config, false, 0.0, 0.0)
     }
 
     /// Computes `{2, 3, 5}`-smooth padded grid geometry from coordinate bounds and `config`.
@@ -43,17 +43,29 @@ impl IbFftGridSpec {
         max_y: f64,
         config: &IbFftConfig,
     ) -> CoreResult<Self> {
-        Self::from_bounds_with_mode(min_x, max_x, min_y, max_y, config, true)
+        Self::from_bounds_with_phase(min_x, max_x, min_y, max_y, config, true, 0.0, 0.0)
     }
 
-    fn from_bounds_with_mode(
+    /// Computes padded grid geometry shifted by fractional cell offsets `(phase_x, phase_y)`.
+    ///
+    /// Keeps `(hx, hy, nx, ny, pad_nx, pad_ny, softening_sq)` invariant so cached kernel forward
+    /// FFTs remain reusable across sub-cell origin shifts.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_bounds_with_phase(
         min_x: f64,
         max_x: f64,
         min_y: f64,
         max_y: f64,
         config: &IbFftConfig,
         smooth: bool,
+        phase_x: f64,
+        phase_y: f64,
     ) -> CoreResult<Self> {
+        if !phase_x.is_finite() || !phase_y.is_finite() {
+            return Err(CoreError::non_finite(
+                "IbFftGridSpec::from_bounds_with_phase",
+            ));
+        }
         let center_x = 0.5 * (min_x + max_x);
         let center_y = 0.5 * (min_y + max_y);
 
@@ -62,13 +74,13 @@ impl IbFftGridSpec {
         let margin_x = span_x * 0.1;
         let margin_y = span_y * 0.1;
 
-        let bbox_min_x = (min_x - center_x) - margin_x;
+        let base_bbox_min_x = (min_x - center_x) - margin_x;
         let bbox_max_x = (max_x - center_x) + margin_x;
-        let bbox_min_y = (min_y - center_y) - margin_y;
+        let base_bbox_min_y = (min_y - center_y) - margin_y;
         let bbox_max_y = (max_y - center_y) + margin_y;
 
-        let total_span_x = bbox_max_x - bbox_min_x;
-        let total_span_y = bbox_max_y - bbox_min_y;
+        let total_span_x = bbox_max_x - base_bbox_min_x;
+        let total_span_y = bbox_max_y - base_bbox_min_y;
 
         let (nx, ny) = match config.grid_policy {
             IbFftGridPolicy::Fixed { nx, ny } => {
@@ -104,6 +116,8 @@ impl IbFftGridSpec {
         let hx = total_span_x / (nx as f64);
         let hy = total_span_y / (ny as f64);
         let h_max = hx.max(hy);
+        let bbox_min_x = base_bbox_min_x - phase_x * hx;
+        let bbox_min_y = base_bbox_min_y - phase_y * hy;
 
         let softening_sq = match config.softening_policy {
             KernelSofteningPolicy::Fixed(s) => s,

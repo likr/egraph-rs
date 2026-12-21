@@ -5,7 +5,9 @@ use super::compensation::{
     min_softening_sq_for_curvature_compensation, validate_curvature_compensation_for_virial,
 };
 use super::*;
-use crate::ibfft::{IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy};
+use crate::ibfft::{
+    GridOriginPhasePolicy, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy,
+};
 
 #[test]
 fn test_piecewise_min_softening_sq_exact_values_and_continuity() {
@@ -254,4 +256,101 @@ fn test_opt_in_min_grid_dim_32_and_8_bounds_and_parity() {
     let mut out32 = FitFieldOutput::<f32>::new();
     f8_32.evaluate_xy(&xs32, &ys32, &mut out32).unwrap();
     assert!(out32.total_z.is_finite() && out32.kl_repulsion_x.iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn kronecker_r2_phase_preserves_grid_geometry_and_kernel_cache_hits() {
+    assert_eq!(GridOriginPhasePolicy::Fixed.phase_offset(0), (0.0, 0.0));
+    assert_eq!(GridOriginPhasePolicy::Fixed.phase_offset(17), (0.0, 0.0));
+    assert_eq!(
+        GridOriginPhasePolicy::KroneckerR2.phase_offset(0),
+        (0.0, 0.0)
+    );
+
+    let mut sum_x = 0.0_f64;
+    let mut sum_y = 0.0_f64;
+    for step in 1..=1000_u64 {
+        let (px, py) = GridOriginPhasePolicy::KroneckerR2.phase_offset(step);
+        assert!((-0.5..0.5).contains(&px) && (-0.5..0.5).contains(&py));
+        sum_x += px;
+        sum_y += py;
+    }
+    assert!((sum_x / 1000.0).abs() < 0.01);
+    assert!((sum_y / 1000.0).abs() < 0.01);
+
+    // Non-finite phase offsets fail fast.
+    let cfg = IbFftConfig::default();
+    assert!(matches!(
+        crate::ibfft::IbFftGridSpec::from_bounds_with_phase(
+            -1.0,
+            1.0,
+            -1.0,
+            1.0,
+            &cfg,
+            true,
+            f64::NAN,
+            0.0,
+        ),
+        Err(CoreError::NonFiniteValue { .. })
+    ));
+
+    let xs = vec![-2.0, -0.8, 0.3, 1.4, 2.2, -1.1, 0.9, 1.7];
+    let ys = vec![-1.5, 1.1, -0.4, 1.8, -0.9, 0.6, 0.2, -1.2];
+    let mut field = FitField2d::<f64>::new(
+        FitFieldConfig::default()
+            .with_ibfft(
+                IbFftConfig::default()
+                    .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
+            )
+            .with_compute_entropy(false),
+    )
+    .unwrap();
+    let mut out0 = FitFieldOutput::new();
+    let mut out1 = FitFieldOutput::new();
+    let mut out2 = FitFieldOutput::new();
+    field.evaluate_xy(&xs, &ys, &mut out0).unwrap();
+    let spec0 = field.grid_spec().unwrap().clone();
+    assert_eq!(out0.stats.kernel_forward_ffts, 1);
+    assert_eq!(out0.stats.kernel_cache_hits, 0);
+
+    field.evaluate_xy(&xs, &ys, &mut out1).unwrap();
+    let spec1 = field.grid_spec().unwrap().clone();
+    assert_eq!(spec1.nx, spec0.nx);
+    assert_eq!(spec1.ny, spec0.ny);
+    assert_eq!(spec1.hx.to_bits(), spec0.hx.to_bits());
+    assert_eq!(spec1.hy.to_bits(), spec0.hy.to_bits());
+    assert_ne!(spec1.bbox_min_x.to_bits(), spec0.bbox_min_x.to_bits());
+    assert_ne!(spec1.bbox_min_y.to_bits(), spec0.bbox_min_y.to_bits());
+    assert_eq!(out1.stats.kernel_forward_ffts, 0);
+    assert_eq!(out1.stats.kernel_cache_hits, 1);
+
+    field.reset_phase_step();
+    field.evaluate_xy(&xs, &ys, &mut out2).unwrap();
+    assert_eq!(out2.total_z.to_bits(), out0.total_z.to_bits());
+    assert_eq!(out2.kl_repulsion_x, out0.kl_repulsion_x);
+    assert_eq!(out2.kl_repulsion_y, out0.kl_repulsion_y);
+
+    // f32 R2C path preserves exact geometry and kernel cache hits across phase shifts.
+    let xs32: Vec<f32> = xs.iter().map(|&v| v as f32).collect();
+    let ys32: Vec<f32> = ys.iter().map(|&v| v as f32).collect();
+    let mut f32_field = FitField2d::<f32>::new(
+        FitFieldConfig::default()
+            .with_ibfft(
+                IbFftConfig::default()
+                    .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
+            )
+            .with_compute_entropy(false),
+    )
+    .unwrap();
+    let mut out32_0 = FitFieldOutput::<f32>::new();
+    let mut out32_1 = FitFieldOutput::<f32>::new();
+    f32_field.evaluate_xy(&xs32, &ys32, &mut out32_0).unwrap();
+    let s32_0 = f32_field.grid_spec().unwrap().clone();
+    f32_field.evaluate_xy(&xs32, &ys32, &mut out32_1).unwrap();
+    let s32_1 = f32_field.grid_spec().unwrap().clone();
+    assert_eq!(s32_1.hx.to_bits(), s32_0.hx.to_bits());
+    assert_eq!(s32_1.hy.to_bits(), s32_0.hy.to_bits());
+    assert_ne!(s32_1.bbox_min_x.to_bits(), s32_0.bbox_min_x.to_bits());
+    assert_eq!(out32_1.stats.kernel_forward_ffts, 0);
+    assert_eq!(out32_1.stats.kernel_cache_hits, 1);
 }

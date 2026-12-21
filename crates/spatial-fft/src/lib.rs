@@ -16,7 +16,8 @@ pub use fit_field::{
     validate_curvature_compensation_for_virial,
 };
 pub use ibfft::{
-    IbFft2d, IbFftConfig, IbFftGridPolicy, IbFftGridSpec, InterpolationOrder, KernelSofteningPolicy,
+    GridOriginPhasePolicy, IbFft2d, IbFftConfig, IbFftGridPolicy, IbFftGridSpec,
+    InterpolationOrder, KernelSofteningPolicy,
 };
 pub use screened_poisson::{
     DensityFieldKernel, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,

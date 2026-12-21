@@ -26,7 +26,9 @@ mod tests;
 
 #[cfg(test)]
 pub(crate) use binning_gather::eval_self_z_separable;
-pub use config::{IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy};
+pub use config::{
+    GridOriginPhasePolicy, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy,
+};
 pub use grid_spec::IbFftGridSpec;
 pub(crate) use grid_spec::{
     BinnedParticle, CompactBinnedParticleF32, CompactBinnedParticleF64, CompactCubicParticleF32,
@@ -74,6 +76,7 @@ pub struct IbFft2d<S: Scalar = f64> {
     pub(crate) scratch_cubic_f32: Vec<CompactCubicParticleF32>,
     scratch_x: Vec<S>,
     scratch_y: Vec<S>,
+    phase_step: u64,
     _marker: PhantomData<S>,
 }
 
@@ -108,8 +111,15 @@ impl<S: Scalar> IbFft2d<S> {
             scratch_cubic_f32: Vec::new(),
             scratch_x: Vec::new(),
             scratch_y: Vec::new(),
+            phase_step: 0,
             _marker: PhantomData,
         })
+    }
+
+    /// Resets the deterministic sub-cell grid origin phase counter to `0`.
+    #[inline]
+    pub fn reset_phase_step(&mut self) {
+        self.phase_step = 0;
     }
 
     /// Creates an [`IbFft2d`] workspace with default grid sizing and explicit [`InterpolationOrder`].
@@ -239,11 +249,21 @@ impl<S: Scalar> IbFft2d<S> {
         let _ = (&mut min_x, &mut max_x, &mut min_y, &mut max_y);
         self.num_points = n;
 
-        let spec = if smooth {
-            IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, &self.config)?
-        } else {
-            IbFftGridSpec::from_bounds(min_x, max_x, min_y, max_y, &self.config)?
-        };
+        let (phase_x, phase_y) = self
+            .config
+            .grid_origin_phase_policy
+            .phase_offset(self.phase_step);
+        self.phase_step = self.phase_step.wrapping_add(1);
+        let spec = IbFftGridSpec::from_bounds_with_phase(
+            min_x,
+            max_x,
+            min_y,
+            max_y,
+            &self.config,
+            smooth,
+            phase_x,
+            phase_y,
+        )?;
         self.bin_particles_g_dual_with_mode(xs, ys, &spec, mode);
         self.spec = Some(spec.clone());
         Ok(Some(spec))

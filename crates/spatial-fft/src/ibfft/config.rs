@@ -79,6 +79,46 @@ impl Default for IbFftGridPolicy {
     }
 }
 
+/// Plastic-constant reciprocal $1 / g$ ($g^3 = g + 1$) for the 2D $R_2$ Kronecker sequence.
+const R2_ALPHA_1: f64 = 0.754_877_666_246_692_7;
+/// Squared plastic-constant reciprocal $1 / g^2$ ($g^3 = g + 1$) for the 2D $R_2$ Kronecker sequence.
+const R2_ALPHA_2: f64 = 0.569_840_290_998_053_2;
+
+/// Deterministic sub-cell origin phase policy for [`super::IbFft2d`] grids.
+///
+/// Shifting the grid origin by a fractional cell offset `(phase_x * hx, phase_y * hy)` preserves
+/// `(hx, hy, nx, ny)` and kernel FFT cache reuse while cancelling non-zero Cartesian aliasing
+/// harmonics across iterative solver evaluations.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GridOriginPhasePolicy {
+    /// Zero phase offset on every evaluation (referentially transparent stateless default).
+    #[default]
+    Fixed,
+    /// Deterministic 2D plastic-constant Kronecker ($R_2$) low-discrepancy sub-cell shift.
+    ///
+    /// Returns `(0.0, 0.0)` at `step == 0` and offsets in `[-0.5, 0.5)` for `step >= 1`.
+    KroneckerR2,
+}
+
+impl GridOriginPhasePolicy {
+    /// Returns the fractional cell shift `(phase_x, phase_y)` in `[-0.5, 0.5)` for `step`.
+    #[inline]
+    pub fn phase_offset(self, step: u64) -> (f64, f64) {
+        match self {
+            Self::Fixed => (0.0, 0.0),
+            Self::KroneckerR2 if step == 0 => (0.0, 0.0),
+            Self::KroneckerR2 => {
+                let k = step as f64;
+                (
+                    (k * R2_ALPHA_1).fract() - 0.5,
+                    (k * R2_ALPHA_2).fract() - 0.5,
+                )
+            }
+        }
+    }
+}
+
 /// Explicit kernel softening policy for [`super::IbFft2d`] and [`crate::FitField2d`].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,6 +149,8 @@ pub struct IbFftConfig {
     pub grid_policy: IbFftGridPolicy,
     /// Explicit kernel softening policy (`Fixed(0.0)` by default).
     pub softening_policy: KernelSofteningPolicy,
+    /// Deterministic sub-cell grid origin phase policy (`Fixed` by default for stateless evaluators).
+    pub grid_origin_phase_policy: GridOriginPhasePolicy,
 }
 
 impl Default for IbFftConfig {
@@ -117,6 +159,7 @@ impl Default for IbFftConfig {
             order: InterpolationOrder::Bilinear,
             grid_policy: IbFftGridPolicy::default(),
             softening_policy: KernelSofteningPolicy::default(),
+            grid_origin_phase_policy: GridOriginPhasePolicy::default(),
         }
     }
 }
@@ -172,6 +215,12 @@ impl IbFftConfig {
         self
     }
 
+    /// Sets the deterministic sub-cell grid origin phase policy.
+    pub fn with_grid_origin_phase_policy(mut self, policy: GridOriginPhasePolicy) -> Self {
+        self.grid_origin_phase_policy = policy;
+        self
+    }
+
     /// Returns the configured interpolation order.
     #[inline]
     pub fn order(&self) -> InterpolationOrder {
@@ -188,6 +237,12 @@ impl IbFftConfig {
     #[inline]
     pub fn softening_policy(&self) -> KernelSofteningPolicy {
         self.softening_policy
+    }
+
+    /// Returns the configured sub-cell grid origin phase policy.
+    #[inline]
+    pub fn grid_origin_phase_policy(&self) -> GridOriginPhasePolicy {
+        self.grid_origin_phase_policy
     }
 
     /// Returns the maximum configured grid dimension along either axis.

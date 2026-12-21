@@ -188,6 +188,7 @@ impl<S: Scalar> FitField2d<S> {
         config.validate()?;
         if self.config.ibfft != config.ibfft {
             self.ibfft = IbFft2d::new(config.ibfft.clone())?;
+            self.ibfft.reset_phase_step();
             self.invalidate_kernel_caches();
         } else if config.kernel_cache_tolerance == 0.0 {
             self.invalidate_kernel_caches();
@@ -224,6 +225,12 @@ impl<S: Scalar> FitField2d<S> {
     pub fn reset_fft_2d_call_count(&mut self) {
         self.f32_state.reset_fft_2d_call_count();
         self.ws.reset_fft_2d_call_count();
+    }
+
+    /// Resets the sub-cell grid origin phase counter to `0`.
+    #[inline]
+    pub fn reset_phase_step(&mut self) {
+        self.ibfft.reset_phase_step();
     }
 
     /// Evaluates fused C1 KL repulsion and (when enabled) C2 entropy repulsion on `layout`.
