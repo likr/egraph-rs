@@ -22,6 +22,7 @@ use super::tsnet_config::{
     ResolvedTsNetBackend, TsNetBackendOpts, TsNetStageOpts, build_tsnet_config_and_backend,
 };
 use super::tsnet_conformal::{PyFieldRepulsionKernel, PyUnifiedMetricAnchor};
+use super::tsnet_exag::{PyExaggerationReleasePolicy, PyExaggerationSchedulePolicy};
 use super::tsnet_inner::TsNetInner;
 use super::tsnet_precond::{PyFieldAccelPolicy, PyScaleNormalizedPolishConfig};
 use super::tsnet_row_normalized::parse_tsnet_stages;
@@ -38,7 +39,7 @@ macro_rules! tsnet_backend_opts {
 }
 
 macro_rules! tsnet_stage_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $aa:expr, $es:expr, $rd:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -71,6 +72,9 @@ macro_rules! tsnet_stage_opts {
             stage3_decay_tether_to_zero: Some($s3d),
             accel_policy: $ap.map(|p| p.inner),
             polish_config: $pol.map(|p| p.inner),
+            amari_alpha: $aa.map(|v| v.0),
+            exaggeration_schedule: $es.map(|p| p.inner),
+            release_damping: $rd.map(|p| p.inner),
             backend_opts: $bo,
             seed: $seed.0,
         }
@@ -263,6 +267,9 @@ pub(super) fn build_from_probabilities_with_stages(
     stage3_decay_tether_to_zero: bool,
     accel_policy: Option<PyFieldAccelPolicy>,
     polish_config: Option<PyScaleNormalizedPolishConfig>,
+    amari_alpha: Option<StrictF64>,
+    exaggeration_schedule: Option<PyExaggerationSchedulePolicy>,
+    release_damping: Option<PyExaggerationReleasePolicy>,
     backend_opts: TsNetBackendOpts,
     seed: StrictU64,
     dtype: ScalarDtype,
@@ -305,6 +312,9 @@ pub(super) fn build_from_probabilities_with_stages(
         stage3_decay_tether_to_zero: Some(stage3_decay_tether_to_zero),
         accel_policy: accel_policy.map(|p| p.inner),
         polish_config: polish_config.map(|p| p.inner),
+        amari_alpha: amari_alpha.map(|v| v.0),
+        exaggeration_schedule: exaggeration_schedule.map(|p| p.inner),
+        release_damping: release_damping.map(|p| p.inner),
         backend_opts,
         seed: seed.0,
     };

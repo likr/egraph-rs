@@ -2,8 +2,8 @@
 
 use egraph::layout::neighbor::{BarnesHut as NeighborBarnesHut, Exact as NeighborExact};
 use egraph::layout::{
-    FieldAccelPolicy, FitFft, LinearFft, ScaleNormalizedPolishConfig, TsNetBackend2d,
-    TsNetBackend3d, TsNetConfig, TsNetStage,
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, FieldAccelPolicy, FitFft, LinearFft,
+    ScaleNormalizedPolishConfig, TsNetBackend2d, TsNetBackend3d, TsNetConfig, TsNetStage,
 };
 use egraph::neighborhood::{Hop2Budget, SymmetrizationMode};
 use egraph::spatial::{
@@ -402,6 +402,9 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) stage3_decay_tether_to_zero: Option<bool>,
     pub(super) accel_policy: Option<FieldAccelPolicy>,
     pub(super) polish_config: Option<ScaleNormalizedPolishConfig>,
+    pub(super) amari_alpha: Option<f64>,
+    pub(super) exaggeration_schedule: Option<ExaggerationSchedulePolicy>,
+    pub(super) release_damping: Option<ExaggerationReleasePolicy>,
     pub(super) backend_opts: TsNetBackendOpts,
     pub(super) seed: u64,
 }
@@ -553,6 +556,15 @@ pub(super) fn build_tsnet_config_and_backend(
     }
     if let Some(polish) = opts.polish_config {
         cfg = cfg.with_scale_normalized_polish(Some(polish));
+    }
+    if opts.amari_alpha.is_some() {
+        cfg = cfg.with_amari_alpha(opts.amari_alpha);
+    }
+    if let Some(es) = opts.exaggeration_schedule {
+        cfg = cfg.with_exaggeration_schedule(es);
+    }
+    if let Some(rd) = opts.release_damping {
+        cfg = cfg.with_release_damping(rd);
     }
     cfg.validate().map_err(core_error_to_py)?;
     Ok((cfg, resolved))

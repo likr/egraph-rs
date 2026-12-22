@@ -45,6 +45,7 @@ __all__ = [
     "TwoHopWeightingMode",
     "apply_chebyshev_dog_reweighting",
     "apply_escape_gated_bridge_compensation",
+    "apply_escape_gated_bridge_compensation_with_config",
     "apply_relative_distance_floor",
     "build_capped_12hop_knn",
     "build_escape_tether_weights",
@@ -511,11 +512,15 @@ class TarjanBridge:
 
 @final
 class BridgeCompConfig:
-    def __new__(cls, *, b_target: float = 0.5, max_mult: float = 12.0) -> BridgeCompConfig: ...
+    def __new__(
+        cls, *, b_target: float = 0.5, max_mult: float = 12.0, r_eff_min: float | None = None
+    ) -> BridgeCompConfig: ...
     @property
     def b_target(self) -> float: ...
     @property
     def max_mult(self) -> float: ...
+    @property
+    def r_eff_min(self) -> float | None: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __repr__(self) -> str: ...
 
@@ -538,6 +543,12 @@ def apply_escape_gated_bridge_compensation(
     *,
     b_target: float = 0.5,
     max_mult: float = 12.0,
+) -> BridgeCompReport: ...
+
+def apply_escape_gated_bridge_compensation_with_config(
+    probs: SparseProbabilities,
+    graph: Graph,
+    config: BridgeCompConfig | None = None,
 ) -> BridgeCompReport: ...
 
 def build_escape_tether_weights(

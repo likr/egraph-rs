@@ -41,6 +41,8 @@ _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 __all__ = [
     "Dtype",
     "EntropyKernel",
+    "ExaggerationReleasePolicy",
+    "ExaggerationSchedulePolicy",
     "FitFieldStats",
     "InterpolationOrder",
     "SolverStatus",
@@ -50,10 +52,38 @@ __all__ = [
     "TsNetStage",
     "TwoHopSamplingMode",
     "TwoHopWeightingMode",
+    "compute_critical_exaggeration",
+    "critically_damped_release_step",
     "l_tsnet_knn_params",
     "tsnet_linear_lr",
     "tsnet_stability_capped_stage_lr",
 ]
+
+@final
+class ExaggerationSchedulePolicy:
+    @staticmethod
+    def fixed_stages() -> ExaggerationSchedulePolicy: ...
+    @staticmethod
+    def spectral_below_critical(margin: float = 0.1) -> ExaggerationSchedulePolicy: ...
+    @property
+    def kind(self) -> str: ...
+    @property
+    def margin(self) -> float | None: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
+class ExaggerationReleasePolicy:
+    @staticmethod
+    def standard() -> ExaggerationReleasePolicy: ...
+    @staticmethod
+    def critically_damped_zeta_one() -> ExaggerationReleasePolicy: ...
+    @property
+    def kind(self) -> str: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
 
 @final
 class FitFieldStats:
@@ -94,7 +124,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -118,7 +148,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -142,7 +172,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -163,7 +193,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -184,7 +214,7 @@ class TsNetSolver:
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -206,7 +236,7 @@ class TsNetSolver:
         entropy_kernel: EntropyKernel | None = None, kernel_cache_tolerance: float = 0.005,
         continuous_exag_cosine: bool = False, stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42, dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
     @staticmethod
@@ -228,7 +258,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -261,7 +291,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -298,7 +328,7 @@ class TsNetSolver:
         kernel_cache_tolerance: float = 0.005, continuous_exag_cosine: bool = False,
         stage3_decay_tether_to_zero: bool = False,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -332,7 +362,7 @@ class TsNetSolver:
         continuous_exag_cosine: bool | None = None,
         stage3_decay_tether_to_zero: bool | None = None,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -363,7 +393,7 @@ class TsNetSolver:
         continuous_exag_cosine: bool | None = None,
         stage3_decay_tether_to_zero: bool | None = None,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -387,7 +417,7 @@ class TsNetSolver:
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver:
@@ -413,7 +443,7 @@ class TsNetSolver:
         adaptive_gains: bool = False, entropy_kernel: EntropyKernel | None = None,
         kernel_cache_tolerance: float = 0.005,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver:
@@ -439,7 +469,7 @@ class TsNetSolver:
         continuous_exag_cosine: bool | None = None,
         stage3_decay_tether_to_zero: bool | None = None,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -463,7 +493,7 @@ class TsNetSolver:
         continuous_exag_cosine: bool | None = None,
         stage3_decay_tether_to_zero: bool | None = None,
         accel_policy: FieldAccelPolicy | None = None,
-        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None,
+        scale_normalized_polish: ScaleNormalizedPolishConfig | None = None, amari_alpha: float | None = None, exaggeration_schedule: ExaggerationSchedulePolicy | None = None, release_damping: ExaggerationReleasePolicy | None = None,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> TsNetSolver: ...
@@ -513,6 +543,12 @@ class TsNetSolver:
     @property
     def coarse_max_2hop_per_node(self) -> int | None: ...
     @property
+    def amari_alpha(self) -> float | None: ...
+    @property
+    def exaggeration_schedule(self) -> ExaggerationSchedulePolicy: ...
+    @property
+    def release_damping(self) -> ExaggerationReleasePolicy: ...
+    @property
     def arn_restarts(self) -> int: ...
     @property
     def last_virial_scale(self) -> float: ...
@@ -542,3 +578,9 @@ def tsnet_stability_capped_stage_lr(
 ) -> float: ...
 
 def l_tsnet_knn_params(num_nodes: int) -> tuple[int, float]: ...
+
+def compute_critical_exaggeration(graph: Graph, probs: SparseProbabilities) -> float: ...
+
+def critically_damped_release_step(
+    x: float, v: float, x_target: float, omega0: float, dt: float
+) -> tuple[float, float]: ...

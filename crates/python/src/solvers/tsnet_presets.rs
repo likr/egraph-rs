@@ -27,7 +27,7 @@ use super::tsnet_config::{
 use super::tsnet_inner::TsNetInner;
 
 macro_rules! tsnet_preset_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $aa:expr, $es:expr, $rd:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -60,6 +60,9 @@ macro_rules! tsnet_preset_opts {
             stage3_decay_tether_to_zero: $s3d,
             accel_policy: $ap.map(|p| p.inner),
             polish_config: $pol.map(|p| p.inner),
+            amari_alpha: $aa.map(|v| v.0),
+            exaggeration_schedule: $es.map(|p| p.inner),
+            release_damping: $rd.map(|p| p.inner),
             backend_opts: $bo,
             seed: $seed.0,
         }

@@ -11,6 +11,7 @@ from egraph._core import (
     SolverStatus as SolverStatus,
     StressMajorizationBackend as StressMajorizationBackend,
     StressMajorizationSolver as StressMajorizationSolver,
+    StressSparsificationPolicy as StressSparsificationPolicy,
     TargetKind as TargetKind,
 )
 
@@ -25,5 +26,6 @@ __all__ = [
     "SolverStatus",
     "StressMajorizationBackend",
     "StressMajorizationSolver",
+    "StressSparsificationPolicy",
     "TargetKind",
 ]

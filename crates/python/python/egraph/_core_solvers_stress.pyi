@@ -32,6 +32,7 @@ __all__ = [
     "SolverStatus",
     "StressMajorizationBackend",
     "StressMajorizationSolver",
+    "StressSparsificationPolicy",
     "TargetKind",
 ]
 
@@ -206,6 +207,28 @@ class SfcLayout:
     def __repr__(self) -> str: ...
 
 @final
+class StressSparsificationPolicy:
+    @staticmethod
+    def none() -> StressSparsificationPolicy: ...
+    @staticmethod
+    def pure_resistance(
+        epsilon: float = 0.2, *, seed: int = 42
+    ) -> StressSparsificationPolicy: ...
+    @staticmethod
+    def dual_leverage(
+        epsilon: float = 0.2, *, seed: int = 42
+    ) -> StressSparsificationPolicy: ...
+    @property
+    def kind(self) -> str: ...
+    @property
+    def epsilon(self) -> float | None: ...
+    @property
+    def seed(self) -> int | None: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
 class StressMajorizationSolver:
     def __new__(
         cls,
@@ -220,6 +243,7 @@ class StressMajorizationSolver:
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
         backtrack_alphas: Sequence[float] | None = None,
+        sparsification: StressSparsificationPolicy | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     @staticmethod
@@ -235,6 +259,7 @@ class StressMajorizationSolver:
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
         backtrack_alphas: Sequence[float] | None = None,
+        sparsification: StressSparsificationPolicy | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     @staticmethod
@@ -250,6 +275,7 @@ class StressMajorizationSolver:
         pcg_max_iterations: int | None = None,
         min_norm: float = 1e-4,
         backtrack_alphas: Sequence[float] | None = None,
+        sparsification: StressSparsificationPolicy | None = None,
         dtype: _DtypeLike | None = None,
     ) -> StressMajorizationSolver: ...
     def validate_target(self, layout: _AnyLayout) -> None: ...

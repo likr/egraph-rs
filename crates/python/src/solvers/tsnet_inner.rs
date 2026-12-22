@@ -206,6 +206,17 @@ impl TsNetInner {
     pub(super) fn coarse_max_2hop_per_node(&self) -> Option<usize> {
         tsnet_dispatch_ref!(self, s => s.config().coarse_max_2hop_per_node())
     }
+    pub(super) fn amari_alpha(&self) -> Option<f64> {
+        tsnet_dispatch_ref!(self, s => s.config().amari_alpha())
+    }
+    pub(super) fn exaggeration_schedule(&self) -> super::tsnet_exag::PyExaggerationSchedulePolicy {
+        let inner = tsnet_dispatch_ref!(self, s => s.config().exaggeration_schedule());
+        super::tsnet_exag::PyExaggerationSchedulePolicy { inner }
+    }
+    pub(super) fn release_damping(&self) -> super::tsnet_exag::PyExaggerationReleasePolicy {
+        let inner = tsnet_dispatch_ref!(self, s => s.config().release_damping());
+        super::tsnet_exag::PyExaggerationReleasePolicy { inner }
+    }
     pub(super) fn probabilities_csr(&self) -> Option<(&[u32], &[u32], &[f64])> {
         tsnet_dispatch_ref!(self, s => s.probabilities_csr())
     }

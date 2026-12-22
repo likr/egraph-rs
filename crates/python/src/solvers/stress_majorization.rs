@@ -3,6 +3,7 @@
 use egraph::core::{Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
 use egraph::layout::{
     EuclideanPcg, GeodesicGradient, StressMajorizationConfig, StressMajorizationSolver,
+    StressSparsificationPolicy,
 };
 use pyo3::prelude::*;
 
@@ -22,6 +23,7 @@ use super::stress_majorization_inner::{
     StressMajorizationInner, StressStrategyChoice, match_stress_inner, match_stress_target,
     resolve_stress_strategy_pair,
 };
+use super::stress_sparsification::PyStressSparsificationPolicy;
 
 /// Cooperative Gansner, Koren, & North (2005) Stress Majorization layout solver.
 #[pyclass(name = "StressMajorizationSolver", module = "egraph._core")]
@@ -47,9 +49,10 @@ impl PyStressMajorizationSolver {
             pcg_max_iterations = None,
             min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
             backtrack_alphas = None,
+            sparsification = None,
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, sparsification=None, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -63,6 +66,7 @@ impl PyStressMajorizationSolver {
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
         backtrack_alphas: Option<&Bound<'_, PyAny>>,
+        sparsification: Option<PyStressSparsificationPolicy>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::from_graph(
@@ -77,6 +81,7 @@ impl PyStressMajorizationSolver {
             pcg_max_iterations,
             min_norm,
             backtrack_alphas,
+            sparsification,
             dtype,
         )
     }
@@ -96,9 +101,10 @@ impl PyStressMajorizationSolver {
             pcg_max_iterations = None,
             min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
             backtrack_alphas = None,
+            sparsification = None,
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
+        text_signature = "(graph, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, sparsification=None, dtype=None)"
     )]
     fn from_graph(
         py: Python<'_>,
@@ -112,6 +118,7 @@ impl PyStressMajorizationSolver {
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
         backtrack_alphas: Option<&Bound<'_, PyAny>>,
+        sparsification: Option<PyStressSparsificationPolicy>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
@@ -122,7 +129,10 @@ impl PyStressMajorizationSolver {
             .with_max_iterations(max_iterations.0)
             .with_pcg_tolerance(pcg_tolerance.0)
             .with_pcg_max_iterations(pcg_max_iterations.map(|v| v.0))
-            .with_min_norm(min_norm.0);
+            .with_min_norm(min_norm.0)
+            .with_sparsification(
+                sparsification.map_or(StressSparsificationPolicy::None, |p| p.inner),
+            );
         if let Some(obj) = backtrack_alphas.filter(|o| !o.is_none()) {
             cfg = cfg.with_backtrack_alphas(extract_f64_1d(obj, "backtrack_alphas")?);
         }
@@ -224,9 +234,10 @@ impl PyStressMajorizationSolver {
             pcg_max_iterations = None,
             min_norm = StrictF64(StressMajorizationConfig::default().min_norm),
             backtrack_alphas = None,
+            sparsification = None,
             dtype = None
         ),
-        text_signature = "(distances, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, dtype=None)"
+        text_signature = "(distances, *, target=None, strategy=None, backend=None, epsilon=1e-4, max_iterations=100, pcg_tolerance=1e-6, pcg_max_iterations=None, min_norm=1e-4, backtrack_alphas=None, sparsification=None, dtype=None)"
     )]
     fn from_distance_matrix(
         py: Python<'_>,
@@ -240,6 +251,7 @@ impl PyStressMajorizationSolver {
         pcg_max_iterations: Option<StrictUsize>,
         min_norm: StrictF64,
         backtrack_alphas: Option<&Bound<'_, PyAny>>,
+        sparsification: Option<PyStressSparsificationPolicy>,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
@@ -250,7 +262,10 @@ impl PyStressMajorizationSolver {
             .with_max_iterations(max_iterations.0)
             .with_pcg_tolerance(pcg_tolerance.0)
             .with_pcg_max_iterations(pcg_max_iterations.map(|v| v.0))
-            .with_min_norm(min_norm.0);
+            .with_min_norm(min_norm.0)
+            .with_sparsification(
+                sparsification.map_or(StressSparsificationPolicy::None, |p| p.inner),
+            );
         if let Some(obj) = backtrack_alphas.filter(|o| !o.is_none()) {
             cfg = cfg.with_backtrack_alphas(extract_f64_1d(obj, "backtrack_alphas")?);
         }
