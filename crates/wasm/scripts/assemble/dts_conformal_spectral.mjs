@@ -133,6 +133,12 @@ export interface Evr2GatedBsmScheduleOptions {
 export interface BridgeCompensationOptions {
   bTarget?: number | null;
   maxMult?: number | null;
+  rEffMin?: number | null;
+}
+
+export interface StressSparsificationOptions {
+  epsilon?: number | null;
+  seed?: number | bigint | null;
 }
 
 export interface EscapeTetherWeightsOptions {
@@ -177,6 +183,10 @@ export const conformalAndSpectralDtsReplacements = [
     "export function applyEscapeGatedBridgeCompensation(probs: SparseProbabilities, graph: Graph, options?: BridgeCompensationOptions | null): BridgeCompReport;",
   ],
   [
+    /export function applyEscapeGatedBridgeCompensationWithConfig\([^;]+\): BridgeCompReport;/,
+    "export function applyEscapeGatedBridgeCompensationWithConfig(probs: SparseProbabilities, graph: Graph, config?: BridgeCompConfig | BridgeCompensationOptions | null): BridgeCompReport;",
+  ],
+  [
     /export function buildEscapeTetherWeights\([^;]+\): Float32Array;/,
     "export function buildEscapeTetherWeights(probs: SparseProbabilities, graph: Graph, options?: EscapeTetherWeightsOptions | null): Float32Array;",
   ],
@@ -199,6 +209,14 @@ export const conformalAndSpectralDtsReplacements = [
   [
     /(export class BridgeCompConfig \{[\s\S]*?)constructor\([^;]+\);/,
     "$1constructor(options?: BridgeCompensationOptions | null);",
+  ],
+  [
+    /(export class StressSparsificationPolicy \{[\s\S]*?)static pureResistance\([^;]+\): StressSparsificationPolicy;/,
+    "$1static pureResistance(options?: StressSparsificationOptions | null): StressSparsificationPolicy;",
+  ],
+  [
+    /(export class StressSparsificationPolicy \{[\s\S]*?)static dualLeverage\([^;]+\): StressSparsificationPolicy;/,
+    "$1static dualLeverage(options?: StressSparsificationOptions | null): StressSparsificationPolicy;",
   ],
   [
     /(export class PivotMdsReportResult \{[\s\S]*?)layout\(\): any;/,

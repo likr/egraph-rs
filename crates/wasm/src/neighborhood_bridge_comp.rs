@@ -2,13 +2,16 @@
 
 use egraph::neighborhood::{
     BridgeCompConfig, BridgeCompReport, TarjanBridge, apply_escape_gated_bridge_compensation,
-    build_escape_tether_weights, find_tarjan_bridges,
+    apply_escape_gated_bridge_compensation_with_config, build_escape_tether_weights,
+    find_tarjan_bridges,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
 use crate::js_convert::{core_err_to_js, invalid_input_err};
-use crate::js_options::{check_options_arg, get_prop, is_plain_js_object, opt_f64_prop};
+use crate::js_options::{
+    check_options_arg, get_prop, is_plain_js_object, opt_f64_prop, opt_maybe_f64_prop,
+};
 use crate::neighborhood_types::JsSparseProbabilities;
 
 /// Canonical undirected Tarjan cut-edge (bridge) with its smaller separated component size.
@@ -77,6 +80,7 @@ impl JsBridgeCompConfig {
         if check_options_arg(options, "BridgeCompConfig")? {
             inner.b_target = opt_f64_prop(options, "bTarget", def.b_target)?;
             inner.max_mult = opt_f64_prop(options, "maxMult", def.max_mult)?;
+            inner.r_eff_min = opt_maybe_f64_prop(options, "rEffMin")?;
         }
         inner.validate().map_err(core_err_to_js)?;
         Ok(Self { inner })
@@ -91,6 +95,11 @@ impl JsBridgeCompConfig {
     pub fn max_mult(&self) -> f64 {
         self.inner.max_mult
     }
+
+    #[wasm_bindgen(getter, js_name = rEffMin)]
+    pub fn r_eff_min(&self) -> Option<f64> {
+        self.inner.r_eff_min
+    }
 }
 
 pub(crate) fn parse_bridge_comp_config(val: &JsValue) -> Result<BridgeCompConfig, JsValue> {
@@ -102,7 +111,8 @@ pub(crate) fn parse_bridge_comp_config(val: &JsValue) -> Result<BridgeCompConfig
     let def = BridgeCompConfig::default();
     let cfg = BridgeCompConfig::new()
         .with_b_target(opt_f64_prop(val, "bTarget", def.b_target)?)
-        .with_max_mult(opt_f64_prop(val, "maxMult", def.max_mult)?);
+        .with_max_mult(opt_f64_prop(val, "maxMult", def.max_mult)?)
+        .with_r_eff_min(opt_maybe_f64_prop(val, "rEffMin")?);
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)
 }
@@ -146,6 +156,25 @@ pub fn js_apply_escape_gated_bridge_compensation(
         max_mult,
     )
     .map_err(core_err_to_js)?;
+    Ok(JsBridgeCompReport { inner: report })
+}
+
+/// Applies escape-gated bridge compensation using an explicit `BridgeCompConfig`
+/// (including optional `rEffMin` effective-resistance gating).
+#[wasm_bindgen(js_name = applyEscapeGatedBridgeCompensationWithConfig)]
+pub fn js_apply_escape_gated_bridge_compensation_with_config(
+    probs: &mut JsSparseProbabilities,
+    graph: &JsGraph,
+    config: &JsValue,
+) -> Result<JsBridgeCompReport, JsValue> {
+    let cfg = if config.is_undefined() || config.is_null() {
+        BridgeCompConfig::default()
+    } else {
+        parse_bridge_comp_config(config)?
+    };
+    let report =
+        apply_escape_gated_bridge_compensation_with_config(probs.inner_mut(), graph.inner(), &cfg)
+            .map_err(core_err_to_js)?;
     Ok(JsBridgeCompReport { inner: report })
 }
 

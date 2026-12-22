@@ -96,6 +96,9 @@ export interface TsNetOptions {
   coarseMax2hopPerNode?: number | null;
   accelPolicy?: FieldAccelPolicy | FieldAccelPolicyLike | null;
   scaleNormalizedPolish?: ScaleNormalizedPolishConfig | ScaleNormalizedPolishOptions | null;
+  amariAlpha?: number | null;
+  exaggerationSchedule?: ExaggerationSchedulePolicy | { kind: string; margin?: number } | null;
+  releaseDamping?: ExaggerationReleasePolicy | { kind: string } | null;
   seed?: number | bigint | null;
 }
 
@@ -316,6 +319,7 @@ export interface StressMajorizationOptions {
   pcgMaxIterations?: number | null;
   minNorm?: number | null;
   backtrackAlphas?: Float64Array | number[] | null;
+  sparsification?: StressSparsificationPolicy | { kind: string; epsilon?: number; seed?: number | bigint } | null;
 }
 
 export interface KamadaKawaiOptions {

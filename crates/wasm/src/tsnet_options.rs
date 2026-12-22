@@ -7,7 +7,7 @@ use egraph::layout::{
         TsNetBackend3d,
     },
 };
-use egraph::neighborhood::{Hop2Budget, SymmetrizationMode, TwoHopSamplingMode};
+use egraph::neighborhood::{SymmetrizationMode, TwoHopSamplingMode};
 use egraph::spatial::KernelCompensationPolicy;
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -25,6 +25,8 @@ use crate::js_options::{
 use crate::pluggable_policies::{parse_hop2_budget, parse_kernel_compensation_policy};
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
+pub(crate) use crate::tsnet_exag::apply_stage_annealing_options;
+use crate::tsnet_exag::{parse_exaggeration_release_policy, parse_exaggeration_schedule_policy};
 use crate::tsnet_precond::{parse_field_accel_policy, parse_scale_normalized_polish_config};
 
 pub(crate) enum TsNetBackendChoice {
@@ -465,80 +467,18 @@ pub(crate) fn parse_tsnet_options_with_base(
         if !pol_val.is_undefined() && !pol_val.is_null() {
             cfg.polish_config = Some(parse_scale_normalized_polish_config(&pol_val)?);
         }
+        cfg.amari_alpha = opt_override_f64_prop(options, "amariAlpha", cfg.amari_alpha)?;
+        let es_val = get_prop(options, "exaggerationSchedule")?;
+        if !es_val.is_undefined() && !es_val.is_null() {
+            cfg.exaggeration_schedule = parse_exaggeration_schedule_policy(&es_val)?;
+        }
+        let rd_val = get_prop(options, "releaseDamping")?;
+        if !rd_val.is_undefined() && !rd_val.is_null() {
+            cfg.release_damping = parse_exaggeration_release_policy(&rd_val)?;
+        }
         cfg.seed = opt_seed_prop_with_default(options, cfg.seed)?;
     }
     cfg.validate().map_err(core_err_to_js)?;
 
     Ok((cfg, target, backend_choice))
-}
-
-pub(crate) fn apply_stage_annealing_options(
-    options: &JsValue,
-    cfg: &mut TsNetConfig,
-) -> Result<(), JsValue> {
-    if options.is_undefined() || options.is_null() {
-        return Ok(());
-    }
-    let sw2_val = get_prop(options, "stageW2")?;
-    if !sw2_val.is_undefined() && !sw2_val.is_null() {
-        let iter = js_sys::try_iter(&sw2_val)
-            .map_err(|err| invalid_input_err(format!("failed to iterate stageW2: {err:?}")))?
-            .ok_or_else(|| invalid_input_err("stageW2 must be an array of (number | null)"))?;
-        let mut vals = Vec::with_capacity(cfg.stages.len());
-        for item_res in iter {
-            let item = item_res
-                .map_err(|err| invalid_input_err(format!("failed to read stageW2: {err:?}")))?;
-            if item.is_null() || item.is_undefined() {
-                vals.push(None);
-            } else {
-                let v = item
-                    .as_f64()
-                    .ok_or_else(|| invalid_input_err("stageW2 entries must be number or null"))?;
-                vals.push(Some(v));
-            }
-        }
-        if vals.len() != cfg.stages.len() {
-            return Err(invalid_input_err(format!(
-                "stageW2 length ({}) must match stages length ({})",
-                vals.len(),
-                cfg.stages.len()
-            )));
-        }
-        for (stage, w) in cfg.stages.iter_mut().zip(vals) {
-            stage.w2 = w;
-        }
-    }
-    let shb_val = get_prop(options, "stageHop2Budgets")?;
-    if !shb_val.is_undefined() && !shb_val.is_null() {
-        let iter = js_sys::try_iter(&shb_val)
-            .map_err(|err| {
-                invalid_input_err(format!("failed to iterate stageHop2Budgets: {err:?}"))
-            })?
-            .ok_or_else(|| {
-                invalid_input_err("stageHop2Budgets must be an array of (Hop2Budget | null)")
-            })?;
-        let mut vals: Vec<Option<Hop2Budget>> = Vec::with_capacity(cfg.stages.len());
-        for item_res in iter {
-            let item = item_res.map_err(|err| {
-                invalid_input_err(format!("failed to read stageHop2Budgets: {err:?}"))
-            })?;
-            if item.is_null() || item.is_undefined() {
-                vals.push(None);
-            } else {
-                vals.push(Some(parse_hop2_budget(&item)?));
-            }
-        }
-        if vals.len() != cfg.stages.len() {
-            return Err(invalid_input_err(format!(
-                "stageHop2Budgets length ({}) must match stages length ({})",
-                vals.len(),
-                cfg.stages.len()
-            )));
-        }
-        for (stage, b) in cfg.stages.iter_mut().zip(vals) {
-            stage.hop2_budget = b;
-        }
-    }
-    cfg.validate().map_err(core_err_to_js)?;
-    Ok(())
 }

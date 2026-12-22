@@ -67,6 +67,11 @@ pub(crate) fn parse_stress_options(
         {
             cfg.backtrack_alphas = alphas;
         }
+        let sp_val = get_prop(options, "sparsification")?;
+        if !sp_val.is_undefined() && !sp_val.is_null() {
+            cfg.sparsification =
+                crate::stress_sparsification::parse_stress_sparsification_policy(&sp_val)?;
+        }
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok((cfg, target, backend))

@@ -35,3 +35,4 @@ mod tfdp_and_ibumap_solvers;
 mod tsnet_backends_and_row_normalized;
 mod tsnet_kernels_and_coarse;
 mod tsnet_preconditioning_and_stats;
+mod wave_d_opt_ins;

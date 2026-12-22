@@ -483,6 +483,21 @@ impl JsTsNetSolver {
             TsNetInner::Manifold(s) => s.last_virial_scale(),
         }
     }
+
+    #[wasm_bindgen(getter, js_name = amariAlpha)]
+    pub fn amari_alpha(&self) -> Option<f64> {
+        crate::tsnet_exag::amari_alpha_from_inner(&self.inner)
+    }
+
+    #[wasm_bindgen(getter, js_name = exaggerationSchedule)]
+    pub fn exaggeration_schedule(&self) -> crate::tsnet_exag::JsExaggerationSchedulePolicy {
+        crate::tsnet_exag::exag_schedule_from_inner(&self.inner)
+    }
+
+    #[wasm_bindgen(getter, js_name = releaseDamping)]
+    pub fn release_damping(&self) -> crate::tsnet_exag::JsExaggerationReleasePolicy {
+        crate::tsnet_exag::release_damping_from_inner(&self.inner)
+    }
 }
 
 pub(crate) fn _keep_stage_import(_: TsNetStage) {}
