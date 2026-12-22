@@ -73,7 +73,8 @@ fn test_spectral_disconnected_cliques_and_seed_determinism() {
     assert_eq!(r1.labels[..5], [0, 0, 0, 0, 0]);
     assert_eq!(r1.labels[5..], [1, 1, 1, 1, 1]);
 
-    // Large disconnected cliques (n = 60) exercise Lanczos with disconnected nullspace.
+    // Large disconnected cliques (n = 60, c = 2, k = 2): exact component nullspace recovery solves
+    // with 0 Lanczos iterations, while k = 3 requests 1 positive mode via Lanczos.
     let mut large_edges = Vec::new();
     for i in 0..30u32 {
         for j in (i + 1)..30 {
@@ -84,9 +85,12 @@ fn test_spectral_disconnected_cliques_and_seed_determinism() {
     let large_disc = Graph::<f64>::from_edges(60, &large_edges, None, false, false).unwrap();
     let r_large = spectral_clustering(&large_disc, &cfg).unwrap();
     assert_eq!(r_large.num_clusters, 2);
-    assert!(r_large.eigen_iterations >= 1);
+    assert_eq!(r_large.eigen_iterations, 0);
     assert_eq!(r_large.labels[..30], [0; 30]);
     assert_eq!(r_large.labels[30..], [1; 30]);
+    let r_large3 = spectral_clustering(&large_disc, &cfg.clone().with_k(3)).unwrap();
+    assert_eq!(r_large3.num_clusters, 3);
+    assert!(r_large3.eigen_iterations >= 1);
 }
 
 #[test]

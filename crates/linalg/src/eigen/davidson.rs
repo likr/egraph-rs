@@ -1,12 +1,10 @@
-use egraph_core::{CoreError, CoreResult, DeterministicRng, EdgeWeight, Graph};
+use egraph_core::{CoreError, CoreResult, DeterministicRng};
 
-use crate::csr_matrix::symmetric_normalized_laplacian;
 use crate::operator::LinearOperator;
 
 pub use super::davidson_config::GeneralizedDavidsonEigen;
 use super::jacobi::symmetric_eigen_jacobi;
-use super::laplacian_eigen::{EigenResult, build_trivial_nullspace_unit};
-use super::subspace::{fill_random_unit_orthogonal_buf, norm_slice};
+use super::subspace::norm_slice;
 
 impl GeneralizedDavidsonEigen {
     /// Computes the `k` smallest eigenpairs of a symmetric operator `op` using preconditioner
@@ -26,6 +24,30 @@ impl GeneralizedDavidsonEigen {
         A: LinearOperator<f64> + ?Sized,
         P: LinearOperator<f64> + ?Sized,
     {
+        if let Some(v0) = deflate_unit {
+            self.smallest_eigenpairs_preconditioned_deflated(op, precond, k, &[v0.to_vec()])
+        } else {
+            self.smallest_eigenpairs_preconditioned_deflated(op, precond, k, &[])
+        }
+    }
+
+    /// Computes the `k` smallest eigenpairs of a symmetric operator `op` using preconditioner
+    /// `precond` (both invoked via [`LinearOperator::apply_block`]), deflating an orthonormal
+    /// set of unit vectors `deflate_basis`.
+    ///
+    /// Returns `(eigenvalues_asc, row_major_vectors, outer_iterations)` where `vectors` has
+    /// shape `(op.dim(), k)`.
+    pub fn smallest_eigenpairs_preconditioned_deflated<A, P>(
+        &self,
+        op: &mut A,
+        precond: &mut P,
+        k: usize,
+        deflate_basis: &[Vec<f64>],
+    ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)>
+    where
+        A: LinearOperator<f64> + ?Sized,
+        P: LinearOperator<f64> + ?Sized,
+    {
         self.validate()?;
         let n = op.dim();
         if precond.dim() != n {
@@ -35,7 +57,7 @@ impl GeneralizedDavidsonEigen {
                 "GeneralizedDavidsonEigen::precond",
             ));
         }
-        if let Some(v0) = deflate_unit {
+        for v0 in deflate_basis {
             if v0.len() != n {
                 return Err(CoreError::dimension_mismatch(
                     n,
@@ -55,11 +77,7 @@ impl GeneralizedDavidsonEigen {
                 )));
             }
         }
-        let max_dim = if deflate_unit.is_some() {
-            n.saturating_sub(1)
-        } else {
-            n
-        };
+        let max_dim = n.saturating_sub(deflate_basis.len());
         if k == 0 {
             return Err(CoreError::invalid_input("k must be >= 1"));
         }
@@ -84,7 +102,7 @@ impl GeneralizedDavidsonEigen {
         let mut seed_rhs: Vec<Vec<f64>> = Vec::with_capacity(init_block);
         for _ in 0..init_block {
             let mut col: Vec<f64> = (0..n).map(|_| rng.next_f64() * 2.0 - 1.0).collect();
-            if let Some(v0) = deflate_unit {
+            for v0 in deflate_basis {
                 let d0 = dot_slice(&col, v0);
                 for (c, &u) in col.iter_mut().zip(v0.iter()) {
                     *c -= d0 * u;
@@ -110,7 +128,7 @@ impl GeneralizedDavidsonEigen {
 
         let mut v_basis: Vec<Vec<f64>> = Vec::with_capacity(max_subspace);
         for mut col in init_filtered {
-            if project_and_normalize(&mut col, deflate_unit, &v_basis) {
+            if project_and_normalize(&mut col, deflate_basis, &v_basis) {
                 v_basis.push(col);
             }
         }
@@ -126,28 +144,25 @@ impl GeneralizedDavidsonEigen {
                 if v_basis.len() >= k {
                     break;
                 }
-                if project_and_normalize(&mut col, deflate_unit, &v_basis) {
+                if project_and_normalize(&mut col, deflate_basis, &v_basis) {
                     v_basis.push(col);
                 }
             }
             while v_basis.len() < k {
-                let flat_v: Vec<f64> = v_basis.iter().flat_map(|c| c.iter().copied()).collect();
-                let mut tmp = vec![0.0_f64; n];
-                if !fill_random_unit_orthogonal_buf(
-                    &flat_v,
-                    v_basis.len(),
-                    &[],
-                    0,
-                    deflate_unit,
-                    n,
-                    &mut tmp,
-                    &mut rng,
-                ) {
+                let mut added = false;
+                for _attempt in 0..8 {
+                    let mut tmp: Vec<f64> = (0..n).map(|_| rng.next_f64() * 2.0 - 1.0).collect();
+                    if project_and_normalize(&mut tmp, deflate_basis, &v_basis) {
+                        v_basis.push(tmp);
+                        added = true;
+                        break;
+                    }
+                }
+                if !added {
                     return Err(CoreError::numerical_breakdown(
                         "GeneralizedDavidsonEigen: failed to construct k orthogonal basis vectors",
                     ));
                 }
-                v_basis.push(tmp);
             }
         }
 
@@ -282,13 +297,13 @@ impl GeneralizedDavidsonEigen {
                 "GeneralizedDavidsonEigen::precond",
             )?;
 
-            // 7. Orthogonalize corrections against `deflate_unit` and `v_basis`.
+            // 7. Orthogonalize corrections against `deflate_basis` and `v_basis`.
             let mut accepted_v: Vec<Vec<f64>> = Vec::with_capacity(corr_cols.len());
             for mut col in corr_cols {
                 if v_basis.len() >= max_subspace {
                     break;
                 }
-                if project_and_normalize(&mut col, deflate_unit, &v_basis) {
+                if project_and_normalize(&mut col, deflate_basis, &v_basis) {
                     accepted_v.push(col.clone());
                     v_basis.push(col);
                 }
@@ -318,184 +333,6 @@ impl GeneralizedDavidsonEigen {
     }
 }
 
-/// Canonicalizes the sign of each eigenvector column in a row-major `(num_nodes, num_modes)`
-/// matrix `vectors` (`vectors[i * num_modes + m]`) so the largest-magnitude entry (breaking ties
-/// by the smallest node index) is positive.
-pub fn canonicalize_eigenpair_signs(
-    vectors: &mut [f64],
-    num_nodes: usize,
-    num_modes: usize,
-) -> CoreResult<()> {
-    let expected_len = num_nodes.checked_mul(num_modes).ok_or_else(|| {
-        CoreError::invalid_input("canonicalize_eigenpair_signs matrix size overflow")
-    })?;
-    if vectors.len() != expected_len {
-        return Err(CoreError::dimension_mismatch(
-            expected_len,
-            vectors.len(),
-            "canonicalize_eigenpair_signs::vectors",
-        ));
-    }
-    if vectors.iter().any(|v| !v.is_finite()) {
-        return Err(CoreError::non_finite(
-            "canonicalize_eigenpair_signs::vectors",
-        ));
-    }
-
-    for m in 0..num_modes {
-        let mut max_abs = -1.0_f64;
-        let mut i_max = 0usize;
-        for i in 0..num_nodes {
-            let abs_val = vectors[i * num_modes + m].abs();
-            if abs_val > max_abs {
-                max_abs = abs_val;
-                i_max = i;
-            }
-        }
-        if max_abs > 0.0 && vectors[i_max * num_modes + m] < 0.0 {
-            for i in 0..num_nodes {
-                vectors[i * num_modes + m] = -vectors[i * num_modes + m];
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Computes the smallest `n_modes` nontrivial eigenpairs of $L_{\mathrm{sym}} = I - D^{-1/2} A D^{-1/2}$
-/// via preconditioned block [`GeneralizedDavidsonEigen`] using caller-supplied symmetric operator
-/// `op`, preconditioner `precond`, and precomputed inverse square-root degree vector `inv_sqrt_deg`,
-/// explicitly deflating $v_0 = D^{1/2}\mathbf{1}$ and canonicalizing eigenvector signs.
-pub fn smallest_sym_laplacian_eigenpairs_with_ops<W, A, P>(
-    graph: &Graph<W>,
-    op: &mut A,
-    precond: &mut P,
-    inv_sqrt_deg: Vec<f64>,
-    n_modes: usize,
-    config: &GeneralizedDavidsonEigen,
-) -> CoreResult<EigenResult>
-where
-    W: EdgeWeight,
-    A: LinearOperator<f64> + ?Sized,
-    P: LinearOperator<f64> + ?Sized,
-{
-    if n_modes == 0 {
-        return Err(CoreError::invalid_input("n_modes must be >= 1"));
-    }
-    config.validate()?;
-
-    let n = graph.num_nodes();
-    if op.dim() != n {
-        return Err(CoreError::dimension_mismatch(
-            n,
-            op.dim(),
-            "smallest_sym_laplacian_eigenpairs_with_ops::op",
-        ));
-    }
-    if precond.dim() != n {
-        return Err(CoreError::dimension_mismatch(
-            n,
-            precond.dim(),
-            "smallest_sym_laplacian_eigenpairs_with_ops::precond",
-        ));
-    }
-    if inv_sqrt_deg.len() != n {
-        return Err(CoreError::dimension_mismatch(
-            n,
-            inv_sqrt_deg.len(),
-            "smallest_sym_laplacian_eigenpairs_with_ops::inv_sqrt_deg",
-        ));
-    }
-
-    let v0_opt = build_trivial_nullspace_unit(&inv_sqrt_deg)?;
-    if n <= 1 {
-        return Ok(EigenResult {
-            lambdas: Vec::new(),
-            vectors: Vec::new(),
-            inv_sqrt_deg,
-            num_nodes: n,
-            num_modes: 0,
-            used_dense_fallback: false,
-            iterations: 0,
-        });
-    }
-
-    let actual_modes = n_modes.min(n - 1);
-    if v0_opt.is_none() {
-        // Edgeless graph: L_sym = I, so every unit coordinate vector has exact eigenvalue 1.0.
-        let mut vectors = vec![0.0_f64; n * actual_modes];
-        for m in 0..actual_modes {
-            vectors[m * actual_modes + m] = 1.0;
-        }
-        canonicalize_eigenpair_signs(&mut vectors, n, actual_modes)?;
-        return Ok(EigenResult {
-            lambdas: vec![1.0_f64; actual_modes],
-            vectors,
-            inv_sqrt_deg,
-            num_nodes: n,
-            num_modes: actual_modes,
-            used_dense_fallback: false,
-            iterations: 0,
-        });
-    }
-
-    let (raw_lambdas, mut vectors, iterations) =
-        config.smallest_eigenpairs_preconditioned(op, precond, actual_modes, v0_opt.as_deref())?;
-    let lambdas: Vec<f64> = raw_lambdas.into_iter().map(|lam| lam.max(0.0)).collect();
-    canonicalize_eigenpair_signs(&mut vectors, n, actual_modes)?;
-
-    Ok(EigenResult {
-        lambdas,
-        vectors,
-        inv_sqrt_deg,
-        num_nodes: n,
-        num_modes: actual_modes,
-        used_dense_fallback: false,
-        iterations,
-    })
-}
-
-/// Computes the smallest `n_modes` nontrivial eigenpairs of $L_{\mathrm{sym}} = I - D^{-1/2} A D^{-1/2}$
-/// via preconditioned block [`GeneralizedDavidsonEigen`], explicitly deflating $v_0 = D^{1/2}\mathbf{1}$.
-///
-/// Any [`LinearOperator<f64>`] preconditioner (such as a single V-cycle `AmgPcgSolver`, an
-/// inexact `AmgPcgInverseOperator`, or an external parallel `apply_block` preconditioner) can be
-/// supplied directly without coupling `egraph-linalg` to linear-solver crates.
-pub fn smallest_sym_laplacian_eigenpairs_preconditioned<W, P>(
-    graph: &Graph<W>,
-    precond: &mut P,
-    n_modes: usize,
-    config: &GeneralizedDavidsonEigen,
-) -> CoreResult<EigenResult>
-where
-    W: EdgeWeight,
-    P: LinearOperator<f64> + ?Sized,
-{
-    if n_modes == 0 {
-        return Err(CoreError::invalid_input("n_modes must be >= 1"));
-    }
-    config.validate()?;
-
-    let n = graph.num_nodes();
-    if precond.dim() != n {
-        return Err(CoreError::dimension_mismatch(
-            n,
-            precond.dim(),
-            "smallest_sym_laplacian_eigenpairs_preconditioned::precond",
-        ));
-    }
-
-    let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(graph);
-    let mut l_sym_ref = &l_sym;
-    smallest_sym_laplacian_eigenpairs_with_ops(
-        graph,
-        &mut l_sym_ref,
-        precond,
-        inv_sqrt_deg,
-        n_modes,
-        config,
-    )
-}
-
 #[inline]
 fn dot_slice(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b.iter()).map(|(&x, &y)| x * y).sum()
@@ -518,13 +355,9 @@ fn apply_block_vecs<O: LinearOperator<f64> + ?Sized>(
     Ok(())
 }
 
-fn project_and_normalize(
-    col: &mut [f64],
-    deflate_unit: Option<&[f64]>,
-    basis: &[Vec<f64>],
-) -> bool {
+fn project_and_normalize(col: &mut [f64], deflate_basis: &[Vec<f64>], basis: &[Vec<f64>]) -> bool {
     for _pass in 0..2 {
-        if let Some(v0) = deflate_unit {
+        for v0 in deflate_basis {
             let dot0 = dot_slice(col, v0);
             if dot0 != 0.0 {
                 for (c, &u) in col.iter_mut().zip(v0.iter()) {

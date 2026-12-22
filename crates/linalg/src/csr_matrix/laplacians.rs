@@ -350,3 +350,35 @@ pub fn shifted_normalized_laplacian(l_sym: &CsrMatrix, lambda_max: f64) -> CoreR
     }
     l_sym.scale_and_shift(2.0 / lambda_max, -1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eigen::symmetric_eigen_jacobi;
+
+    #[test]
+    fn test_t80_isolated_vertex_unit_diagonal_vs_combinatorial_and_rw() {
+        // K_6 + 1 isolated vertex (node 6): L_sym[6, 6] == 1.0 introduces artificial eigenvalue 1.0
+        // below lambda_2(K_6) = 6/5 = 1.2, whereas L_comb and L_rw place isolated vertices at 0.0.
+        let mut edges = Vec::new();
+        for i in 0..6u32 {
+            for j in (i + 1)..6u32 {
+                edges.push((i, j));
+            }
+        }
+        let g = Graph::<f64>::from_edges(7, &edges, None, false, false).unwrap();
+        let (l_sym, inv_sqrt_deg) = symmetric_normalized_laplacian(&g);
+        assert_eq!(inv_sqrt_deg[6], 0.0);
+        assert_eq!(l_sym.diagonal()[6], 1.0);
+
+        let (evals, _) = symmetric_eigen_jacobi(&l_sym.to_dense().unwrap(), 7, 64, 1e-12).unwrap();
+        assert!(evals[0].abs() < 1e-12);
+        assert!((evals[1] - 1.0).abs() < 1e-12);
+        assert!((evals[2] - 1.2).abs() < 1e-12);
+
+        let l_comb = combinatorial_laplacian(&g);
+        let l_rw = random_walk_laplacian(&g);
+        assert_eq!(l_comb.diagonal()[6], 0.0);
+        assert_eq!(l_rw.diagonal()[6], 0.0);
+    }
+}

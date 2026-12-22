@@ -6,8 +6,8 @@ mod amg_pcg;
 mod resistance_curvature;
 
 pub use amg_pcg::{
-    AmgPcgBatchResult, AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolveResult, AmgPcgSolver,
-    AmgPcgWorkspace, smallest_sym_laplacian_eigenpairs_amg,
+    AmgCyclePolicy, AmgPcgBatchResult, AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolveResult,
+    AmgPcgSolver, AmgPcgWorkspace, smallest_sym_laplacian_eigenpairs_amg,
 };
 pub use resistance_curvature::{
     EffectiveResistanceConfig, EffectiveResistanceResult, ResistanceCurvatureConfig,

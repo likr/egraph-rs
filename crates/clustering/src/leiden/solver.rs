@@ -193,6 +193,24 @@ pub fn leiden<W: EdgeWeight>(graph: &Graph<W>, config: &LeidenConfig) -> CoreRes
             "effective resolution overflows f64",
         ));
     }
+    let pos_half_edges = base_level.weights.iter().filter(|&&w| w > 0.0).count();
+    let w_bar = if pos_half_edges > 0 {
+        base_level.total_weight_2m / (pos_half_edges as f64)
+    } else {
+        1.0
+    };
+    // Scale refinement temperature and CPM gain threshold by mean edge weight so
+    // softmax probabilities and outer convergence checks stay invariant under w -> alpha * w (T63).
+    let randomness_eff = config.randomness * w_bar;
+    if !randomness_eff.is_finite() || randomness_eff <= 0.0 {
+        return Err(CoreError::numerical_breakdown(
+            "effective randomness underflows or overflows f64",
+        ));
+    }
+    let min_quality_gain_eff = match config.objective {
+        LeidenObjective::Modularity => config.min_quality_gain,
+        LeidenObjective::Cpm => config.min_quality_gain * w_bar,
+    };
 
     let mut rng = DeterministicRng::from_seed_u64(config.seed);
     let mut best_quality =
@@ -233,7 +251,7 @@ pub fn leiden<W: EdgeWeight>(graph: &Graph<W>, config: &LeidenConfig) -> CoreRes
                         "leiden intermediate quality is not finite",
                     ));
                 }
-                if next_q - current_q > config.min_quality_gain {
+                if next_q - current_q > min_quality_gain_eff {
                     current_q = next_q;
                     passes += 1;
                     best_quality = next_q;
@@ -265,7 +283,7 @@ pub fn leiden<W: EdgeWeight>(graph: &Graph<W>, config: &LeidenConfig) -> CoreRes
                 &comm,
                 num_outer,
                 gamma_eff,
-                config.randomness,
+                randomness_eff,
                 &mut rng,
             );
             if num_refined == nl {
@@ -285,7 +303,7 @@ pub fn leiden<W: EdgeWeight>(graph: &Graph<W>, config: &LeidenConfig) -> CoreRes
             level_depth += 1;
         }
 
-        if best_quality - outer_start_quality <= config.min_quality_gain {
+        if best_quality - outer_start_quality <= min_quality_gain_eff {
             converged = true;
             break;
         }
@@ -314,4 +332,119 @@ pub fn leiden<W: EdgeWeight>(graph: &Graph<W>, config: &LeidenConfig) -> CoreRes
         passes,
         converged,
     })
+}
+
+#[cfg(test)]
+mod tests_t63_leiden {
+    use egraph_core::Graph;
+
+    use crate::leiden::{LeidenConfig, LeidenObjective, leiden};
+
+    #[test]
+    fn leiden_modularity_and_cpm_are_scale_invariant_across_weight_multipliers() {
+        // Weighted barbell + bridge + asymmetric weights (triggers non-trivial refinement choices).
+        let mut edges = Vec::new();
+        let mut base_w = Vec::new();
+        for i in 0..5u32 {
+            for j in (i + 1)..5 {
+                edges.push((i, j));
+                base_w.push(if i == 0 && j == 1 { 0.5 } else { 3.0 });
+            }
+        }
+        for i in 5..10u32 {
+            for j in (i + 1)..10 {
+                edges.push((i, j));
+                base_w.push(if i == 5 && j == 6 { 0.5 } else { 3.0 });
+            }
+        }
+        edges.push((4, 5));
+        base_w.push(0.4);
+        edges.push((0, 9));
+        base_w.push(0.2);
+
+        let mut ref_labels = None;
+        let mut ref_mod: Option<f64> = None;
+        for alpha in [1e-4_f64, 1e-2, 1.0, 1e2] {
+            let ws: Vec<f64> = base_w.iter().map(|&w| w * alpha).collect();
+            let g = Graph::from_edges(10, &edges, Some(&ws), false, false).unwrap();
+            let cfg = LeidenConfig::new()
+                .with_objective(LeidenObjective::Modularity)
+                .with_resolution(1.0)
+                .with_randomness(0.5)
+                .with_seed(17);
+            let res = leiden(&g, &cfg).unwrap();
+            if let (Some(rl), Some(rm)) = (ref_labels.as_ref(), ref_mod) {
+                assert_eq!(
+                    &res.labels, rl,
+                    "Modularity labels drifted at alpha={alpha}"
+                );
+                assert!(
+                    (res.modularity - rm).abs() < 1e-12,
+                    "Modularity drifted at alpha={alpha}: {} vs {rm}",
+                    res.modularity
+                );
+            } else {
+                ref_labels = Some(res.labels);
+                ref_mod = Some(res.modularity);
+            }
+        }
+
+        // CPM with co-scaled resolution gamma -> alpha * gamma is also invariant.
+        let mut ref_cpm_labels = None;
+        for alpha in [1e-4_f64, 1e-2, 1.0, 1e2] {
+            let ws: Vec<f64> = base_w.iter().map(|&w| w * alpha).collect();
+            let g = Graph::from_edges(10, &edges, Some(&ws), false, false).unwrap();
+            let cfg = LeidenConfig::new()
+                .with_objective(LeidenObjective::Cpm)
+                .with_resolution(0.6 * alpha)
+                .with_randomness(0.5)
+                .with_seed(17);
+            let res = leiden(&g, &cfg).unwrap();
+            if let Some(rl) = ref_cpm_labels.as_ref() {
+                assert_eq!(&res.labels, rl, "CPM labels drifted at alpha={alpha}");
+            } else {
+                ref_cpm_labels = Some(res.labels);
+            }
+        }
+    }
+
+    #[test]
+    fn leiden_modularity_vs_cpm_resolution_bisection_on_bridged_cliques() {
+        // Two K_4 cliques bridged by 1 edge inside a larger ring of cliques (total m = 120):
+        // Under Modularity(gamma=1): r(r-1)+1 = 13 < sqrt(2m) = 15.49 -> merges the pair of K_4s!
+        // Under CPM(gamma=0.25): gamma = 0.25 > 1/r^2 = 1/16 -> strictly separates every K_4!
+        let mut edges = Vec::new();
+        // Pair of K_4s bridged by (3, 4) -> 13 edges
+        for u in 0..4u32 {
+            for v in (u + 1)..4 {
+                edges.push((u, v));
+            }
+        }
+        for u in 4..8u32 {
+            for v in (u + 1)..8 {
+                edges.push((u, v));
+            }
+        }
+        edges.push((3, 4));
+        // Add a K_15 clique (105 edges) + 1 weak bridge so total m = 119.
+        for u in 8..23u32 {
+            for v in (u + 1)..23 {
+                edges.push((u, v));
+            }
+        }
+        edges.push((7, 8));
+        let g = Graph::<()>::from_unweighted_edges(23, &edges, false, false).unwrap();
+
+        let mod_res = leiden(&g, &LeidenConfig::default()).unwrap();
+        assert_eq!(mod_res.labels[0], mod_res.labels[4]);
+
+        let cpm_res = leiden(
+            &g,
+            &LeidenConfig::new()
+                .with_objective(LeidenObjective::Cpm)
+                .with_resolution(0.25),
+        )
+        .unwrap();
+        assert_ne!(cpm_res.labels[0], cpm_res.labels[4]);
+    }
 }

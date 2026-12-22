@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
-use egraph_linalg::smallest_sym_laplacian_eigenpairs;
+use egraph_linalg::{smallest_sym_laplacian_eigenpairs, symmetric_normalized_laplacian};
 
 use crate::clusterer::{ClusterResult, CommunityDetector};
 use crate::kmeans::{KMeansConfig, kmeans_plus_plus};
@@ -239,133 +239,89 @@ fn canonicalize_labels(labels: &mut [u32]) -> usize {
     next_id as usize
 }
 
-/// Orthogonalizes `candidate` against the `num_cols` columns stored in row-major `basis`
-/// using two-pass Modified Gram-Schmidt and returns the residual L2 norm.
-fn orthogonalize_against_basis(
-    candidate: &mut [f64],
-    basis: &[f64],
-    n: usize,
-    num_cols: usize,
-) -> f64 {
-    for _pass in 0..2 {
-        for c in 0..num_cols {
-            let mut dot = 0.0_f64;
-            for i in 0..n {
-                dot += candidate[i] * basis[i * num_cols + c];
-            }
-            for i in 0..n {
-                candidate[i] -= dot * basis[i * num_cols + c];
-            }
-        }
-    }
-    let norm_sq: f64 = candidate.iter().map(|&v| v * v).sum();
-    norm_sq.sqrt()
-}
-
-/// Recovers the missing $\lambda_0 = 0$ eigenvector orthogonal to the nontrivial modes
-/// returned by [`smallest_sym_laplacian_eigenpairs`].
-///
-/// For connected graphs with edges, $D^{1/2}\mathbf{1}$ is strictly orthogonal to all
-/// nontrivial eigenvectors. When a graph has multiple connected components and the
-/// eigensolver dropped a non-$D^{1/2}\mathbf{1}$ nullspace vector, we scan connected
-/// component indicators $D^{1/2}\mathbf{1}_{C}$ to find an orthogonal complement so no
-/// component collapses to the origin.
-fn find_missing_nullspace_mode<W: EdgeWeight>(
-    graph: &Graph<W>,
-    inv_sqrt_deg: &[f64],
-    vectors: &[f64],
-    num_modes: usize,
-) -> Option<Vec<f64>> {
+/// Extracts the orthonormal nullspace basis $\{D^{1/2}\mathbf{1}_{C_r} / \|D^{1/2}\mathbf{1}_{C_r}\|\}$
+/// across all non-trivial connected components $C_r$ (`|C_r| >= 2`, positive-weight edges)
+/// ordered deterministically by each component's minimum vertex index.
+fn extract_nontrivial_component_indices<W: EdgeWeight>(graph: &Graph<W>) -> Vec<Vec<usize>> {
     let n = graph.num_nodes();
-    let mut u0 = vec![0.0_f64; n];
-    let mut norm_sq = 0.0_f64;
-    for i in 0..n {
-        let inv = inv_sqrt_deg[i];
-        if inv > 0.0 {
-            let deg_sqrt = 1.0 / inv;
-            u0[i] = deg_sqrt;
-            norm_sq += deg_sqrt * deg_sqrt;
-        }
-    }
-    if norm_sq <= 1e-24 {
-        // Edgeless graph: L_sym = I has no zero-eigenvalue subspace.
-        return None;
-    }
-
-    let inv_norm = norm_sq.sqrt().recip();
-    for val in &mut u0 {
-        *val *= inv_norm;
-    }
-
-    let res_norm = orthogonalize_against_basis(&mut u0, vectors, n, num_modes);
-    if res_norm > 1e-6 {
-        let inv_r = res_norm.recip();
-        for val in &mut u0 {
-            *val *= inv_r;
-        }
-        return Some(u0);
-    }
-
-    // Disconnected fallback: find a component indicator D^{1/2} 1_C orthogonal to `vectors`.
     let mut visited = VisitStamp::new(n);
     let mut queue = VecDeque::new();
-    let mut comp = Vec::new();
-    let mut candidate = vec![0.0_f64; n];
+    let mut components = Vec::new();
 
     for start in 0..n {
-        if !visited.visit(start) || inv_sqrt_deg[start] <= 0.0 {
+        if !visited.visit(start) {
             continue;
         }
-        comp.clear();
+        let mut comp = Vec::new();
         queue.push_back(start as u32);
-        while let Some(u) = queue.pop_front() {
-            comp.push(u as usize);
-            for &v in graph.neighbors(u as usize) {
-                if visited.visit(v as usize) {
-                    queue.push_back(v);
+        while let Some(u_u32) = queue.pop_front() {
+            let u = u_u32 as usize;
+            comp.push(u);
+            let nbrs = graph.neighbors(u);
+            if let Some(ws) = graph.neighbor_weights(u) {
+                for (&v_u32, &w) in nbrs.iter().zip(ws.iter()) {
+                    let v = v_u32 as usize;
+                    let wf = w.weight_to_f64();
+                    if v != u && wf.is_finite() && wf > 0.0 && visited.visit(v) {
+                        queue.push_back(v_u32);
+                    }
+                }
+            } else {
+                for &v_u32 in nbrs {
+                    let v = v_u32 as usize;
+                    if v != u && visited.visit(v) {
+                        queue.push_back(v_u32);
+                    }
                 }
             }
         }
-
-        candidate.fill(0.0);
-        let mut c_norm_sq = 0.0_f64;
-        for &idx in &comp {
-            let inv = inv_sqrt_deg[idx];
-            if inv > 0.0 {
-                let d_sqrt = 1.0 / inv;
-                candidate[idx] = d_sqrt;
-                c_norm_sq += d_sqrt * d_sqrt;
-            }
-        }
-        if c_norm_sq <= 1e-24 {
-            continue;
-        }
-        let inv_c = c_norm_sq.sqrt().recip();
-        for &idx in &comp {
-            candidate[idx] *= inv_c;
-        }
-
-        let r_norm = orthogonalize_against_basis(&mut candidate, vectors, n, num_modes);
-        if r_norm > 1e-6 {
-            let inv_r = r_norm.recip();
-            for val in &mut candidate {
-                *val *= inv_r;
-            }
-            return Some(candidate);
+        if comp.len() >= 2 {
+            components.push(comp);
         }
     }
 
-    None
+    components
+}
+
+fn build_component_nullspace_modes(
+    n: usize,
+    components: &[Vec<usize>],
+    inv_sqrt_deg: &[f64],
+) -> Vec<Vec<f64>> {
+    let mut modes = Vec::with_capacity(components.len());
+    for comp in components {
+        let mut norm_sq = 0.0_f64;
+        for &idx in comp {
+            let inv = inv_sqrt_deg[idx];
+            if inv > 0.0 {
+                let d_sqrt = 1.0 / inv;
+                norm_sq += d_sqrt * d_sqrt;
+            }
+        }
+        if norm_sq <= 1e-24 || !norm_sq.is_finite() {
+            continue;
+        }
+        let inv_norm = norm_sq.sqrt().recip();
+        let mut mode = vec![0.0_f64; n];
+        for &idx in comp {
+            let inv = inv_sqrt_deg[idx];
+            if inv > 0.0 {
+                mode[idx] = (1.0 / inv) * inv_norm;
+            }
+        }
+        modes.push(mode);
+    }
+    modes
 }
 
 /// Performs Ng-Jordan-Weiss spectral clustering on an undirected [`Graph`].
 ///
-/// Computes the smallest eigenpairs of the symmetric normalized Laplacian
+/// Computes the smallest nontrivial eigenpairs of the symmetric normalized Laplacian
 /// $L_{\mathrm{sym}} = I - D^{-1/2} A D^{-1/2}$ via
-/// [`smallest_sym_laplacian_eigenpairs`], restores the leading $\lambda_0 = 0$ nullspace
-/// mode when present, L2-normalizes each vertex row, clusters the normalized embedding with
-/// [`kmeans_plus_plus`], and returns a [`SpectralClusteringResult`] with canonical `0..c`
-/// cluster labels.
+/// [`smallest_sym_laplacian_eigenpairs`], restores all non-trivial component $\lambda_0 = 0$
+/// nullspace modes $D^{1/2}\mathbf{1}_{C_r}$, L2-normalizes each vertex row, clusters the
+/// normalized embedding with [`kmeans_plus_plus`], and returns a [`SpectralClusteringResult`]
+/// with canonical `0..c` cluster labels.
 pub fn spectral_clustering<W: EdgeWeight>(
     graph: &Graph<W>,
     config: &SpectralClusteringConfig,
@@ -396,32 +352,41 @@ pub fn spectral_clustering<W: EdgeWeight>(
         });
     }
 
-    let req_modes = (effective_k - 1).max(1);
-    let eig = smallest_sym_laplacian_eigenpairs(
-        graph,
-        req_modes,
-        config.eigen_tol,
-        config.max_eigen_iterations,
-        config.seed,
-    )?;
-    let eigen_iterations = eig.iterations;
+    let components = extract_nontrivial_component_indices(graph);
+    let num_components = components.len();
 
-    let null_mode =
-        find_missing_nullspace_mode(graph, &eig.inv_sqrt_deg, &eig.vectors, eig.num_modes);
+    let (inv_sqrt_deg, eig_vectors, eig_num_modes, eigen_iterations) =
+        if num_components >= effective_k {
+            let (_, inv_sqrt_deg) = symmetric_normalized_laplacian(graph);
+            (inv_sqrt_deg, Vec::new(), 0usize, 0usize)
+        } else {
+            let req_modes = (effective_k - num_components).max(1);
+            let eig = smallest_sym_laplacian_eigenpairs(
+                graph,
+                req_modes,
+                config.eigen_tol,
+                config.max_eigen_iterations,
+                config.seed,
+            )?;
+            (eig.inv_sqrt_deg, eig.vectors, eig.num_modes, eig.iterations)
+        };
+
+    let null_modes = build_component_nullspace_modes(n, &components, &inv_sqrt_deg);
+    let num_zero = null_modes.len();
 
     // Build the Ng-Jordan-Weiss row-normalized spectral matrix T in row-major order.
-    let n_cols = eig.num_modes + usize::from(null_mode.is_some());
+    let n_cols = num_zero + eig_num_modes;
     let mut row_norm_embed = vec![0.0_f64; n * n_cols];
     for i in 0..n {
         let dst = &mut row_norm_embed[i * n_cols..(i + 1) * n_cols];
-        let mut col = 0usize;
-        if let Some(ref u0) = null_mode {
-            dst[0] = u0[i];
-            col = 1;
+        for (c, mode) in null_modes.iter().enumerate() {
+            dst[c] = mode[i];
         }
-        let src_off = i * eig.num_modes;
-        dst[col..(col + eig.num_modes)]
-            .copy_from_slice(&eig.vectors[src_off..(src_off + eig.num_modes)]);
+        if eig_num_modes > 0 {
+            let src_off = i * eig_num_modes;
+            dst[num_zero..(num_zero + eig_num_modes)]
+                .copy_from_slice(&eig_vectors[src_off..(src_off + eig_num_modes)]);
+        }
 
         let row_norm = dst.iter().map(|&v| v * v).sum::<f64>().sqrt();
         if row_norm > 1e-12 {

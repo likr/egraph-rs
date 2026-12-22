@@ -83,10 +83,11 @@ pub fn resistance_curvature_flow<W: EdgeWeight>(
         });
 
         if m > 0 {
+            let mean_kappa = curv.mean_link;
             let mut sum_len = 0.0_f64;
             for e in 0..m {
-                let kappa_clamped =
-                    curv.link_curvatures[e].clamp(-config.kappa_max, config.kappa_max);
+                let kappa_clamped = (curv.link_curvatures[e] - mean_kappa)
+                    .clamp(-config.kappa_max, config.kappa_max);
                 let raw_len = (edge_lengths[e] * (-config.eta * kappa_clamped).exp())
                     .max(config.min_edge_length);
                 edge_lengths[e] = raw_len;

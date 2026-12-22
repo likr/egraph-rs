@@ -1,4 +1,4 @@
-use super::config::AmgPcgConfig;
+use super::config::{AmgCyclePolicy, AmgPcgConfig};
 
 impl AmgPcgConfig {
     /// Creates a new [`AmgPcgConfig`] initialized with default hyperparameters.
@@ -120,6 +120,12 @@ impl AmgPcgConfig {
         self.jacobi_coarsest_tol
     }
 
+    /// Returns the multigrid cycle schedule `cycle_policy`.
+    #[inline]
+    pub fn cycle_policy(&self) -> AmgCyclePolicy {
+        self.cycle_policy
+    }
+
     /// Sets the relative Euclidean residual stopping tolerance `rel_tol`.
     pub fn with_rel_tol(mut self, rel_tol: f64) -> Self {
         self.rel_tol = rel_tol;
@@ -231,6 +237,12 @@ impl AmgPcgConfig {
     /// Sets the convergence tolerance for dense coarsest-grid Jacobi eigendecomposition.
     pub fn with_jacobi_coarsest_tol(mut self, jacobi_coarsest_tol: f64) -> Self {
         self.jacobi_coarsest_tol = jacobi_coarsest_tol;
+        self
+    }
+
+    /// Sets the multigrid cycle schedule `cycle_policy`.
+    pub fn with_cycle_policy(mut self, cycle_policy: AmgCyclePolicy) -> Self {
+        self.cycle_policy = cycle_policy;
         self
     }
 }

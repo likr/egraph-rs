@@ -158,11 +158,22 @@ fn test_amg_inverse_operator_validation_and_degenerate_graphs() {
         ),
         Err(CoreError::InvalidInput(_))
     ));
+    // shift = 0.0 now succeeds (T70.3 O(1) conditioning), while negative/NaN shifts fail fast.
+    let res_zero_shift = smallest_sym_laplacian_eigenpairs_amg(
+        &g,
+        2,
+        0.0,
+        &GeneralizedDavidsonEigen::default(),
+        AmgPcgConfig::new(),
+    )
+    .unwrap();
+    assert_eq!(res_zero_shift.num_modes, 2);
+    assert!(res_zero_shift.lambdas[0] > 0.0);
     assert!(matches!(
         smallest_sym_laplacian_eigenpairs_amg(
             &g,
             2,
-            0.0,
+            -1e-3,
             &GeneralizedDavidsonEigen::default(),
             AmgPcgConfig::new(),
         ),
@@ -205,7 +216,7 @@ fn test_amg_inverse_operator_validation_and_degenerate_graphs() {
 
 #[test]
 fn test_amg_davidson_adversarial_disconnected_isolated_weighted_and_extreme_shifts() {
-    // 1. Disconnected graph (three 8-cycles + 2 isolated vertices): 2 nontrivial zero modes + positive modes.
+    // 1. Disconnected graph (three 8-cycles + 2 isolated vertices): all 3 component zero modes deflated.
     let mut edges = Vec::new();
     for c in 0..3u32 {
         let base = c * 8;
@@ -225,7 +236,10 @@ fn test_amg_davidson_adversarial_disconnected_isolated_weighted_and_extreme_shif
             .with_max_iterations(8),
     )
     .unwrap();
+    let expected_c8 = 1.0 - (std::f64::consts::TAU / 8.0).cos();
+    assert!(amg_disc.lambdas[0] > 1e-3);
     for m in 0..5 {
+        assert!((amg_disc.lambdas[m] - expected_c8).abs() < 1e-4);
         assert!(
             (amg_disc.lambdas[m] - ref_disc.lambdas[m]).abs() < 1e-4,
             "disconnected AMG-Davidson mode {m}: {} vs {}",
@@ -321,4 +335,37 @@ fn test_amg_davidson_adversarial_disconnected_isolated_weighted_and_extreme_shif
     let mut y0_single = vec![0.0; 64];
     inv.apply(&x0, &mut y0_single).unwrap();
     assert_eq!(y0_inv, y0_single);
+}
+
+#[test]
+fn test_t70_3_zero_shift_amg_davidson_o1_conditioning_on_path() {
+    // Path P_200 has lambda_1 ~ 1.23e-4: fixed shift=0.1 suffers O(N^2) ill-conditioning,
+    // whereas shift=0.0 AMG-Davidson achieves O(1) outer iterations.
+    let n = 200usize;
+    let edges: Vec<(u32, u32)> = (0..(n - 1) as u32).map(|i| (i, i + 1)).collect();
+    let path = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let ref_p = smallest_sym_laplacian_eigenpairs(&path, 3, 1e-8, 500, 42).unwrap();
+    let res0 = smallest_sym_laplacian_eigenpairs_amg(
+        &path,
+        3,
+        0.0,
+        &GeneralizedDavidsonEigen::new(1e-6, 15, 42),
+        AmgPcgConfig::new()
+            .with_rel_tol(1e-3)
+            .with_max_iterations(12),
+    )
+    .unwrap();
+    assert!(
+        res0.iterations <= 10,
+        "expected O(1) outer Davidson iterations at shift=0.0, got {}",
+        res0.iterations
+    );
+    for m in 0..3 {
+        assert!(
+            (res0.lambdas[m] - ref_p.lambdas[m]).abs() < 1e-6,
+            "shift=0.0 path mode {m}: {} vs {}",
+            res0.lambdas[m],
+            ref_p.lambdas[m]
+        );
+    }
 }

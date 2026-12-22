@@ -31,6 +31,8 @@ pub use results::{
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_asymmetric_cv;
+#[cfg(test)]
 mod tests_classification;
 #[cfg(test)]
 mod tests_config;

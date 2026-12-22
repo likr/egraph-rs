@@ -53,8 +53,19 @@ impl LanczosEigen {
         k: usize,
         shift: Option<f64>,
     ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
+        self.smallest_eigenpairs_operator_deflated_basis(op, k, shift, &[])
+    }
+
+    pub(crate) fn smallest_eigenpairs_operator_deflated_basis<O: LinearOperator<f64> + ?Sized>(
+        &self,
+        op: &mut O,
+        k: usize,
+        shift: Option<f64>,
+        deflate_basis: &[Vec<f64>],
+    ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
         let n = op.dim();
-        self.validate_params(n, k)?;
+        let max_dim = n.saturating_sub(deflate_basis.len());
+        self.validate_params(max_dim, k)?;
         let eff_shift = match shift {
             Some(s) => {
                 if !s.is_finite() {
@@ -70,8 +81,17 @@ impl LanczosEigen {
             }
         };
         let mut shifted = ShiftedOperator::new(op, eff_shift);
-        let (mu_desc, vectors, iters) =
-            self.largest_eigenpairs_operator_with_iters(&mut shifted, k)?;
+        let (mu_desc, vectors, iters) = if deflate_basis.is_empty() {
+            self.largest_eigenpairs_operator_internal(&mut shifted, k, &[], Some(eff_shift))?
+        } else {
+            let mut deflated = MultiDeflatedOperator::new(&mut shifted, deflate_basis);
+            self.largest_eigenpairs_operator_internal(
+                &mut deflated,
+                k,
+                deflate_basis,
+                Some(eff_shift),
+            )?
+        };
         let lambdas_asc: Vec<f64> = mu_desc.into_iter().map(|mu| eff_shift - mu).collect();
         Ok((lambdas_asc, vectors, iters))
     }
@@ -96,7 +116,7 @@ impl LanczosEigen {
         op: &mut O,
         k: usize,
     ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
-        self.largest_eigenpairs_operator_deflated(op, k, None)
+        self.largest_eigenpairs_operator_internal(op, k, &[], None)
     }
 
     pub(crate) fn largest_eigenpairs_operator_deflated<O: LinearOperator<f64> + ?Sized>(
@@ -106,7 +126,7 @@ impl LanczosEigen {
         deflate_unit: Option<&[f64]>,
     ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
         let n = op.dim();
-        let max_dim = if let Some(v0) = deflate_unit {
+        if let Some(v0) = deflate_unit {
             if v0.len() != n {
                 return Err(CoreError::dimension_mismatch(
                     n,
@@ -114,10 +134,31 @@ impl LanczosEigen {
                     "LanczosEigen::deflate_unit",
                 ));
             }
-            n.saturating_sub(1)
+            let basis = [v0.to_vec()];
+            self.largest_eigenpairs_operator_internal(op, k, &basis, None)
         } else {
-            n
-        };
+            self.largest_eigenpairs_operator_internal(op, k, &[], None)
+        }
+    }
+
+    fn largest_eigenpairs_operator_internal<O: LinearOperator<f64> + ?Sized>(
+        &self,
+        op: &mut O,
+        k: usize,
+        deflate_basis: &[Vec<f64>],
+        shift_for_scale: Option<f64>,
+    ) -> CoreResult<(Vec<f64>, Vec<f64>, usize)> {
+        let n = op.dim();
+        for v0 in deflate_basis {
+            if v0.len() != n {
+                return Err(CoreError::dimension_mismatch(
+                    n,
+                    v0.len(),
+                    "LanczosEigen::deflate_basis",
+                ));
+            }
+        }
+        let max_dim = n.saturating_sub(deflate_basis.len());
         self.validate_params(max_dim, k)?;
 
         let b = if k == 1 || max_dim <= 64 {
@@ -141,21 +182,34 @@ impl LanczosEigen {
         }
         let eff_b = if m_sub == max_dim { 1 } else { b };
 
-        let mut ws = SubspaceEigen::with_deflation(n, m_sub, eff_b, deflate_unit);
+        let primary_deflate = deflate_basis.first().map(Vec::as_slice);
+        let mut ws = SubspaceEigen::with_deflation(n, m_sub, eff_b, primary_deflate);
         let mut rng = DeterministicRng::from_seed_u64(self.seed);
 
         let mut tmp_vec = vec![0.0_f64; n];
         for c in 0..eff_b {
-            if !fill_random_unit_orthogonal_buf(
-                &ws.q_vecs,
-                c,
-                &[],
-                0,
-                deflate_unit,
-                n,
-                &mut tmp_vec,
-                &mut rng,
-            ) {
+            let mut ok = false;
+            for _attempt in 0..8 {
+                if !fill_random_unit_orthogonal_buf(
+                    &ws.q_vecs,
+                    c,
+                    &[],
+                    0,
+                    primary_deflate,
+                    n,
+                    &mut tmp_vec,
+                    &mut rng,
+                ) {
+                    break;
+                }
+                if deflate_basis.len() <= 1
+                    || project_against_basis(&mut tmp_vec, deflate_basis, &ws.q_vecs, c, n)
+                {
+                    ok = true;
+                    break;
+                }
+            }
+            if !ok {
                 return Err(CoreError::numerical_breakdown(
                     "failed to initialize orthogonal Lanczos starting block",
                 ));
@@ -245,8 +299,17 @@ impl LanczosEigen {
                     res_sq += rho_r * rho_r;
                 }
                 let res_norm = res_sq.sqrt();
-                let scale = evals[eig_idx].abs().max(1.0);
-                if res_norm > eff_tol * scale {
+                let tol_abs = if let Some(eff_shift) = shift_for_scale {
+                    let lam = eff_shift - evals[eig_idx];
+                    let rel_floor = 1e-6_f64;
+                    let scale = lam.abs().max(rel_floor);
+                    let op_floor = 1e-13 * evals[eig_idx].abs().max(1.0);
+                    (eff_tol * scale).max(op_floor)
+                } else {
+                    let scale = evals[eig_idx].abs().max(1.0);
+                    eff_tol * scale
+                };
+                if res_norm > tol_abs {
                     all_converged = false;
                     break;
                 }
@@ -265,6 +328,27 @@ impl LanczosEigen {
             }
 
             ws.restart_with_ritz(effective_m, k_keep, &evals, &evecs, &mut rng);
+            if deflate_basis.len() > 1 {
+                for slot in 0..(k_keep + eff_b) {
+                    let off = slot * n;
+                    for _pass in 0..2 {
+                        for b_vec in deflate_basis {
+                            let dot: f64 = b_vec
+                                .iter()
+                                .zip(ws.q_vecs[off..off + n].iter())
+                                .map(|(&bv, &qv)| bv * qv)
+                                .sum();
+                            if dot != 0.0 {
+                                for (qv, &bv) in
+                                    ws.q_vecs[off..off + n].iter_mut().zip(b_vec.iter())
+                                {
+                                    *qv -= dot * bv;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             start_j = k_keep;
         }
 
@@ -295,5 +379,97 @@ impl LanczosEigen {
         }
 
         Ok((lambdas_desc, vectors, executed_iters))
+    }
+}
+
+fn project_against_basis(
+    vec: &mut [f64],
+    deflate_basis: &[Vec<f64>],
+    q_vecs: &[f64],
+    num_q: usize,
+    n: usize,
+) -> bool {
+    for _pass in 0..2 {
+        for b_vec in deflate_basis {
+            let dot: f64 = b_vec.iter().zip(vec.iter()).map(|(&b, &v)| b * v).sum();
+            if dot != 0.0 {
+                for (v, &b) in vec.iter_mut().zip(b_vec.iter()) {
+                    *v -= dot * b;
+                }
+            }
+        }
+        for prev in 0..num_q {
+            let q = &q_vecs[prev * n..(prev + 1) * n];
+            let dot: f64 = q.iter().zip(vec.iter()).map(|(&a, &v)| a * v).sum();
+            if dot != 0.0 {
+                for (v, &a) in vec.iter_mut().zip(q.iter()) {
+                    *v -= dot * a;
+                }
+            }
+        }
+    }
+    let nrm = norm_slice(vec);
+    if nrm > 1e-12 {
+        let inv = 1.0 / nrm;
+        for v in vec.iter_mut() {
+            *v *= inv;
+        }
+        true
+    } else {
+        false
+    }
+}
+
+struct MultiDeflatedOperator<'a, O: ?Sized> {
+    inner: &'a mut O,
+    basis: &'a [Vec<f64>],
+}
+
+impl<'a, O: LinearOperator<f64> + ?Sized> MultiDeflatedOperator<'a, O> {
+    fn new(inner: &'a mut O, basis: &'a [Vec<f64>]) -> Self {
+        Self { inner, basis }
+    }
+
+    fn project_slice(&self, v: &mut [f64]) {
+        for b in self.basis {
+            let dot: f64 = b.iter().zip(v.iter()).map(|(&bi, &vi)| bi * vi).sum();
+            if dot != 0.0 {
+                for (vi, &bi) in v.iter_mut().zip(b.iter()) {
+                    *vi -= dot * bi;
+                }
+            }
+        }
+    }
+}
+
+impl<O: LinearOperator<f64> + ?Sized> LinearOperator<f64> for MultiDeflatedOperator<'_, O> {
+    fn dim(&self) -> usize {
+        self.inner.dim()
+    }
+
+    fn apply(&mut self, x: &[f64], y: &mut [f64]) -> CoreResult<()> {
+        let mut x_proj = x.to_vec();
+        self.project_slice(&mut x_proj);
+        self.inner.apply(&x_proj, y)?;
+        self.project_slice(y);
+        Ok(())
+    }
+
+    fn apply_block(&mut self, x_cols: &[&[f64]], y_cols: &mut [&mut [f64]]) -> CoreResult<()> {
+        let mut x_proj: Vec<Vec<f64>> = x_cols
+            .iter()
+            .map(|&col| {
+                let mut v = col.to_vec();
+                self.project_slice(&mut v);
+                v
+            })
+            .collect();
+        let x_refs: Vec<&[f64]> = x_proj.iter().map(Vec::as_slice).collect();
+        self.inner.apply_block(&x_refs, y_cols)?;
+        for col in y_cols.iter_mut() {
+            self.project_slice(col);
+        }
+        let _ = &mut x_proj;
+        Ok(())
     }
 }

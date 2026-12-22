@@ -10,7 +10,7 @@ pub struct ResistanceCurvatureConfig {
     pub steps: usize,
     /// Exponential step size $\eta \ge 0$ (`default: 0.2`).
     pub eta: f64,
-    /// Symmetric clamp $\kappa_{\max} > 0$ on link curvatures during length updates (`default: 2.0`).
+    /// Symmetric clamp $\kappa_{\max} > 0$ on link curvatures during length updates (`default: 4.0`).
     pub kappa_max: f64,
     /// Positive floor enforced on edge lengths before mean normalization (`default: 1e-6`).
     pub min_edge_length: f64,
@@ -31,7 +31,7 @@ impl Default for ResistanceCurvatureConfig {
         Self {
             steps: 2,
             eta: 0.2,
-            kappa_max: 2.0,
+            kappa_max: 4.0,
             min_edge_length: 1e-6,
             resistance: EffectiveResistanceConfig::default(),
             hyperbolic_threshold: -0.05,

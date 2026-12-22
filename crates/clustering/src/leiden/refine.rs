@@ -139,17 +139,18 @@ pub(super) fn refine_partition(
             }
 
             if !candidates.is_empty() {
+                let temp = randomness.max(f64::MIN_POSITIVE);
                 // Include staying singleton ({v}, 0.0) and apply log-sum-exp max-subtraction.
-                let mut total_weight = (-max_gain / randomness).exp();
+                let mut total_weight = (-max_gain / temp).exp();
                 for &(_, g) in &candidates {
-                    total_weight += ((g - max_gain) / randomness).exp();
+                    total_weight += ((g - max_gain) / temp).exp();
                 }
 
                 let target_draw = rng.next_f64() * total_weight;
                 let mut cum = 0.0_f64;
                 let mut chosen_c = c_v as u32;
                 for &(cand_c, g) in &candidates {
-                    cum += ((g - max_gain) / randomness).exp();
+                    cum += ((g - max_gain) / temp).exp();
                     if target_draw < cum {
                         chosen_c = cand_c;
                         break;

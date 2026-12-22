@@ -2,6 +2,7 @@ use egraph_core::{CoreError, CoreResult, SolverStatus};
 use egraph_linalg::LinearOperator;
 
 use super::builder::AmgPcgSolver;
+use super::config::AmgCyclePolicy;
 use super::smoother::{backward_gs_sweep, forward_gs_sweep, norm2, scaled_dot, solve_coarsest};
 use super::workspace::AmgPcgWorkspace;
 
@@ -36,7 +37,43 @@ impl AmgPcgSolver {
         }
         ws.prepare_for_solver(self);
         ws.r.copy_from_slice(r);
-        self.apply_preconditioner(ws);
+        self.apply_vcycle_internal(ws);
+        z.copy_from_slice(&ws.z);
+        Ok(())
+    }
+
+    /// Applies one Notay nonlinear AMG K-cycle preconditioner $z = B_{\mathrm{K}}(r)$ using
+    /// inner 2-step Krylov acceleration at every coarse level.
+    pub fn apply_kcycle(
+        &self,
+        r: &[f64],
+        z: &mut [f64],
+        ws: &mut AmgPcgWorkspace,
+    ) -> CoreResult<()> {
+        let n = self.num_nodes;
+        if r.len() != n {
+            return Err(CoreError::dimension_mismatch(
+                n,
+                r.len(),
+                "AmgPcgSolver::apply_kcycle::r",
+            ));
+        }
+        if z.len() != n {
+            return Err(CoreError::dimension_mismatch(
+                n,
+                z.len(),
+                "AmgPcgSolver::apply_kcycle::z",
+            ));
+        }
+        if r.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::non_finite("AmgPcgSolver::apply_kcycle::r"));
+        }
+        if n == 0 {
+            return Ok(());
+        }
+        ws.prepare_for_solver(self);
+        ws.r.copy_from_slice(r);
+        self.apply_kcycle_internal(ws, false);
         z.copy_from_slice(&ws.z);
         Ok(())
     }
@@ -197,6 +234,14 @@ impl AmgPcgSolver {
     }
 
     pub(super) fn apply_preconditioner(&self, ws: &mut AmgPcgWorkspace) {
+        match self.config.cycle_policy {
+            AmgCyclePolicy::VCycle => self.apply_vcycle_internal(ws),
+            AmgCyclePolicy::AlternatingKCycle => self.apply_kcycle_internal(ws, true),
+            AmgCyclePolicy::FullKCycle => self.apply_kcycle_internal(ws, false),
+        }
+    }
+
+    fn apply_vcycle_internal(&self, ws: &mut AmgPcgWorkspace) {
         let n = self.num_nodes;
         if n == 0 {
             return;

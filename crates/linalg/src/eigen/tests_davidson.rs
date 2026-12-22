@@ -268,7 +268,7 @@ fn test_generalized_davidson_matches_jacobi_on_grid_torus_and_disconnected() {
         );
     }
 
-    // 3. Disconnected graph (two 12-cycles + 2 isolated vertices): one nontrivial zero mode + positive modes.
+    // 3. Disconnected graph (two 12-cycles + 2 isolated vertices): all component zero modes deflated.
     let mut edges = Vec::new();
     for i in 0..12u32 {
         edges.push((i, (i + 1) % 12));
@@ -284,7 +284,10 @@ fn test_generalized_davidson_matches_jacobi_on_grid_torus_and_disconnected() {
     )
     .unwrap();
     let ref_disc = smallest_sym_laplacian_eigenpairs(&disc, 4, 1e-8, 200, 9).unwrap();
+    let expected_c12 = 1.0 - (std::f64::consts::TAU / 12.0).cos();
+    assert!(res_disc.lambdas[0] > 1e-3);
     for m in 0..4 {
+        assert!((res_disc.lambdas[m] - expected_c12).abs() < 1e-6);
         assert!(
             (res_disc.lambdas[m] - ref_disc.lambdas[m]).abs() < 1e-6,
             "disconnected mode {m}: {} vs {}",

@@ -213,8 +213,12 @@ pub(super) fn build_jl_rhs(
     Ok((diag, b_rhs))
 }
 
-/// Applies the exact diagonal Jacobi control variate ($M^{-1} = D^{-1}$):
-/// $R_{uv} = (1/d_u + 1/d_v - 2 w_{uv}/(d_u d_v)) + \|(I - D^{-1} L) Z (e_u - e_v)\|^2$.
+/// Applies the 0-SpMV asymmetric 2-parameter optimal diagonal control variate
+/// ($P_{uv} = a^*_{uv} e_u e_u^\top + b^*_{uv} e_v e_v^\top$):
+/// $a^*_{uv} = (d_v - w_{uv}) / \det$, $b^*_{uv} = (d_u - w_{uv}) / \det$,
+/// $R_{\mathrm{det}} = (d_u + d_v - 2 w_{uv}) / \det$ where $\det = d_u d_v - w_{uv}^2$
+/// (with $a^* = b^* = 1/(2 w_{uv})$ on isolated $K_2$ edges where $\det = 0$), and
+/// $R_{uv} = R_{\mathrm{det}} + \sum_c \|(z_u[c] - z_v[c]) - (a^*_{uv} r_u[c] - b^*_{uv} r_v[c])\|^2$.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_jacobi_control_variate(
     edge_u: &[u32],
@@ -226,30 +230,35 @@ pub(super) fn apply_jacobi_control_variate(
     residual_rhs: &[f64],
     effective_resistances: &mut [f64],
 ) {
-    for ((&d, z_row), rhs_row) in diag
-        .iter()
-        .zip(z_sol.chunks_exact_mut(k_jl))
-        .zip(residual_rhs.chunks_exact(k_jl))
-    {
-        if d > 0.0 {
-            let inv_d = 1.0 / d;
-            for c in 0..k_jl {
-                z_row[c] -= rhs_row[c] * inv_d;
-            }
-        }
-    }
-
     for e in 0..edge_u.len() {
         let u = edge_u[e] as usize;
         let v = edge_v[e] as usize;
         let du = diag[u];
         let dv = diag[v];
-        let r_det = (1.0 / du + 1.0 / dv - 2.0 * conductances[e] / (du * dv)).max(0.0);
-        let u_row = &z_sol[u * k_jl..(u + 1) * k_jl];
-        let v_row = &z_sol[v * k_jl..(v + 1) * k_jl];
+        let w = conductances[e];
+        let du_rem = (du - w).max(0.0);
+        let dv_rem = (dv - w).max(0.0);
+        let det = du_rem * dv + w * dv_rem;
+        let (a_star, b_star, r_det) = if det > 1e-30 * du * dv && det > 0.0 {
+            let inv_det = 1.0 / det;
+            (
+                dv_rem * inv_det,
+                du_rem * inv_det,
+                (du_rem + dv_rem) * inv_det,
+            )
+        } else if w > 0.0 {
+            let half_inv_w = 0.5 / w;
+            (half_inv_w, half_inv_w, 1.0 / w)
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+        let u_z = &z_sol[u * k_jl..(u + 1) * k_jl];
+        let v_z = &z_sol[v * k_jl..(v + 1) * k_jl];
+        let u_r = &residual_rhs[u * k_jl..(u + 1) * k_jl];
+        let v_r = &residual_rhs[v * k_jl..(v + 1) * k_jl];
         let mut r_res = 0.0_f64;
         for c in 0..k_jl {
-            let diff = u_row[c] - v_row[c];
+            let diff = (u_z[c] - v_z[c]) - (a_star * u_r[c] - b_star * v_r[c]);
             r_res += diff * diff;
         }
         effective_resistances[e] = r_det + r_res;

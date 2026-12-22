@@ -4,6 +4,7 @@
 
 mod davidson;
 mod davidson_config;
+mod davidson_laplacian;
 mod jacobi;
 mod lanczos;
 mod lanczos_config;
@@ -11,9 +12,10 @@ mod laplacian_eigen;
 mod subspace;
 mod tridiag_qr;
 
-pub use davidson::{
-    GeneralizedDavidsonEigen, canonicalize_eigenpair_signs,
-    smallest_sym_laplacian_eigenpairs_preconditioned, smallest_sym_laplacian_eigenpairs_with_ops,
+pub use davidson::GeneralizedDavidsonEigen;
+pub use davidson_laplacian::{
+    canonicalize_eigenpair_signs, smallest_sym_laplacian_eigenpairs_preconditioned,
+    smallest_sym_laplacian_eigenpairs_with_ops,
 };
 pub use jacobi::symmetric_eigen_jacobi;
 pub use lanczos_config::LanczosEigen;

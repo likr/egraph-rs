@@ -1,13 +1,14 @@
 use egraph_core::SolverStatus;
 
 use super::builder::AmgPcgSolver;
-use super::config::AmgPcgSolveResult;
+use super::config::{AmgCyclePolicy, AmgPcgSolveResult};
 
 /// Reusable, zero-per-iteration-allocation workspace for [`AmgPcgSolver`].
 ///
-/// Holds both the PCG vectors (`r`, `z`, `p`, `q`, `b`, `x`) and per-level V-cycle
-/// scratch buffers (`level_rhs`, `level_sol`, `level_res`), enabling bit-identical
-/// synchronous `solve()` and cooperative `step()` / `run_steps()` execution.
+/// Holds the PCG vectors (`r`, `z`, `p`, `q`, `b`, `x`), per-level V-cycle scratch buffers
+/// (`level_rhs`, `level_sol`, `level_res`), and optional K-cycle inner Krylov buffers
+/// (`k_r_orig`, `k_c1`, `k_v1`, `k_c2`, `k_v2`), enabling bit-identical synchronous `solve()`
+/// and cooperative `step()` / `run_steps()` execution.
 #[derive(Debug, Clone)]
 pub struct AmgPcgWorkspace {
     pub(super) b: Vec<f64>,
@@ -21,6 +22,11 @@ pub struct AmgPcgWorkspace {
     pub(super) level_rhs: Vec<Vec<f64>>,
     pub(super) level_sol: Vec<Vec<f64>>,
     pub(super) level_res: Vec<Vec<f64>>,
+    pub(super) k_r_orig: Vec<Vec<f64>>,
+    pub(super) k_c1: Vec<Vec<f64>>,
+    pub(super) k_v1: Vec<Vec<f64>>,
+    pub(super) k_c2: Vec<Vec<f64>>,
+    pub(super) k_v2: Vec<Vec<f64>>,
     pub(super) coarsest_rhs: Vec<f64>,
     pub(super) coarsest_sol: Vec<f64>,
     pub(super) b_norm: f64,
@@ -58,6 +64,11 @@ impl AmgPcgWorkspace {
             level_rhs: Vec::new(),
             level_sol: Vec::new(),
             level_res: Vec::new(),
+            k_r_orig: Vec::new(),
+            k_c1: Vec::new(),
+            k_v1: Vec::new(),
+            k_c2: Vec::new(),
+            k_v2: Vec::new(),
             coarsest_rhs: Vec::new(),
             coarsest_sol: Vec::new(),
             b_norm: 0.0,
@@ -110,10 +121,35 @@ impl AmgPcgWorkspace {
             }
         }
 
+        if solver.config.cycle_policy != AmgCyclePolicy::VCycle {
+            self.ensure_kcycle_scratch(solver);
+        }
+
         let nc = solver.coarsest_a.num_nodes();
         if self.coarsest_rhs.len() != nc {
             self.coarsest_rhs.resize(nc, 0.0);
             self.coarsest_sol.resize(nc, 0.0);
+        }
+    }
+
+    pub(super) fn ensure_kcycle_scratch(&mut self, solver: &AmgPcgSolver) {
+        let num_fine_levels = solver.levels.len();
+        if self.k_r_orig.len() != num_fine_levels {
+            self.k_r_orig.resize_with(num_fine_levels, Vec::new);
+            self.k_c1.resize_with(num_fine_levels, Vec::new);
+            self.k_v1.resize_with(num_fine_levels, Vec::new);
+            self.k_c2.resize_with(num_fine_levels, Vec::new);
+            self.k_v2.resize_with(num_fine_levels, Vec::new);
+        }
+        for (idx, level) in solver.levels.iter().enumerate() {
+            let ln = level.a.num_nodes();
+            if self.k_r_orig[idx].len() != ln {
+                self.k_r_orig[idx].resize(ln, 0.0);
+                self.k_c1[idx].resize(ln, 0.0);
+                self.k_v1[idx].resize(ln, 0.0);
+                self.k_c2[idx].resize(ln, 0.0);
+                self.k_v2[idx].resize(ln, 0.0);
+            }
         }
     }
 

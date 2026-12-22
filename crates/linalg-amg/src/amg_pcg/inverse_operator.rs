@@ -136,9 +136,10 @@ impl AmgPcgSolver {
 /// AMG-PCG-preconditioned block [`GeneralizedDavidsonEigen`].
 ///
 /// Builds a shifted symmetric normalized Laplacian hierarchy $(L_{\mathrm{sym}} + \sigma I)$
-/// via [`AmgPcgSolver::from_laplacian`] and wraps it in [`AmgPcgInverseOperator`] as an
-/// inexact shift-invert preconditioner while evaluating exact $L_{\mathrm{sym}}$ Rayleigh-Ritz
-/// projections with explicit $v_0 = D^{1/2}\mathbf{1}$ deflation.
+/// (`shift >= 0.0`, where `shift == 0.0` uses the unshifted pseudoinverse hierarchy for
+/// $O(1)$ preconditioned conditioning) via [`AmgPcgSolver::from_laplacian`] and wraps it
+/// in [`AmgPcgInverseOperator`] as an inexact shift-invert preconditioner while evaluating
+/// exact $L_{\mathrm{sym}}$ Rayleigh-Ritz projections with full component nullspace deflation.
 pub fn smallest_sym_laplacian_eigenpairs_amg<W: EdgeWeight>(
     graph: &Graph<W>,
     n_modes: usize,
@@ -154,9 +155,9 @@ pub fn smallest_sym_laplacian_eigenpairs_amg<W: EdgeWeight>(
             "smallest_sym_laplacian_eigenpairs_amg::shift",
         ));
     }
-    if shift <= 0.0 {
+    if shift < 0.0 {
         return Err(CoreError::invalid_input(format!(
-            "shift must be strictly positive, got {shift}"
+            "shift must be non-negative, got {shift}"
         )));
     }
     davidson_cfg.validate()?;

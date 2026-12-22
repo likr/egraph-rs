@@ -269,3 +269,103 @@ pub fn normalize_layout_2d<S: Scalar>(
 ) -> CoreResult<()> {
     normalize_euclidean_layout(layout, target_std, seed)
 }
+
+/// Centers and isotropically scales `layout` to `target_std`, failing fast on non-finite or
+/// collapsed (`std_dev < 1e-12`) layouts with zero silent Gaussian noise fallback.
+pub(super) fn normalize_euclidean_layout_strict<L: EuclideanLayout>(
+    layout: &mut L,
+    target_std: f64,
+) -> CoreResult<()> {
+    if !target_std.is_finite() || !L::Scalar::from_f64(target_std).is_finite() {
+        return Err(CoreError::non_finite(
+            "normalize_euclidean_layout_strict::target_std",
+        ));
+    }
+    if target_std <= 0.0 {
+        return Err(CoreError::invalid_input(
+            "target_std must be strictly positive",
+        ));
+    }
+    layout.validate_finite()?;
+    let n = layout.len();
+    if n == 0 {
+        return Ok(());
+    }
+    if n == 1 {
+        return Err(CoreError::numerical_breakdown(
+            "cannot strictly normalize single-node degenerate layout",
+        ));
+    }
+
+    match layout.as_euclidean_storage_mut() {
+        EuclideanStorageMut::Soa2d { x, y } => {
+            let (mx, my, std_dev) = mean_and_iso_std_2d(x, y);
+            if !std_dev.is_finite() || std_dev < 1e-12 {
+                return Err(CoreError::numerical_breakdown(
+                    "RdMds layout collapsed to zero variance",
+                ));
+            }
+            let scale = target_std / std_dev;
+            for i in 0..n {
+                x[i] = L::Scalar::from_f64((x[i].to_f64() - mx) * scale);
+                y[i] = L::Scalar::from_f64((y[i].to_f64() - my) * scale);
+            }
+        }
+        EuclideanStorageMut::Soa3d { x, y, z } => {
+            let (mx, my, mz, std_dev) = mean_and_iso_std_3d(x, y, z);
+            if !std_dev.is_finite() || std_dev < 1e-12 {
+                return Err(CoreError::numerical_breakdown(
+                    "RdMds layout collapsed to zero variance",
+                ));
+            }
+            let scale = target_std / std_dev;
+            for i in 0..n {
+                x[i] = L::Scalar::from_f64((x[i].to_f64() - mx) * scale);
+                y[i] = L::Scalar::from_f64((y[i].to_f64() - my) * scale);
+                z[i] = L::Scalar::from_f64((z[i].to_f64() - mz) * scale);
+            }
+        }
+        EuclideanStorageMut::FlatNd {
+            coords,
+            num_nodes,
+            dims,
+        } => {
+            if dims == 0 {
+                return Ok(());
+            }
+            let mut work = Vec::with_capacity(coords.len());
+            work.extend(coords.iter().map(|v| v.to_f64()));
+            let mut means = vec![0.0_f64; dims];
+            let std_dev = mean_and_iso_std_nd(&work, num_nodes, dims, &mut means);
+            if !std_dev.is_finite() || std_dev < 1e-12 {
+                return Err(CoreError::numerical_breakdown(
+                    "RdMds layout collapsed to zero variance",
+                ));
+            }
+            let scale = target_std / std_dev;
+            for i in 0..num_nodes {
+                for m in 0..dims {
+                    let val = (work[i * dims + m] - means[m]) * scale;
+                    coords[i * dims + m] = L::Scalar::from_f64(val);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egraph_core::Layout2d;
+
+    #[test]
+    fn test_t80_strict_normalize_fails_fast_on_degenerate_zero_variance() {
+        let mut collapsed = Layout2d::from_xy(vec![3.0_f64; 6], vec![7.0_f64; 6]).unwrap();
+        let err = normalize_euclidean_layout_strict(&mut collapsed, 1.0);
+        assert!(matches!(err, Err(CoreError::NumericalBreakdown(_))));
+        // Coordinates must remain untouched (no silent Gaussian noise injection).
+        assert_eq!(collapsed.x(), &[3.0; 6]);
+        assert_eq!(collapsed.y(), &[7.0; 6]);
+    }
+}

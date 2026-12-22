@@ -148,10 +148,18 @@ fn test_koren_spectral_init_and_rd_and_classical_mds() {
         .generate()
         .unwrap();
     assert!(rd.is_all_finite());
-    // First mode corresponds to lambda_1 == 0 across components -> safely zeroed out
-    for i in 0..6 {
-        assert_eq!(rd.node(i).unwrap()[0], 0.0);
-    }
+    // All component zero modes are deflated (T80), so mode 0 is a strictly positive mode with non-zero variance
+    let mode0: Vec<f64> = (0..6).map(|i| rd.node(i).unwrap()[0]).collect();
+    let mean0 = mode0.iter().sum::<f64>() / 6.0;
+    let var0 = mode0
+        .iter()
+        .map(|&v| (v - mean0) * (v - mean0))
+        .sum::<f64>()
+        / 6.0;
+    assert!(
+        var0 > 1e-6,
+        "RdMds on K_3 + K_3 must retain non-collapsed positive mode 0 (var={var0})"
+    );
 
     // Classical MDS recovers exact Euclidean coordinates of a 4-vertex unit square
     let mut d_mat = vec![0.0; 16];
@@ -398,129 +406,5 @@ fn test_pivot_mds_from_pivot_distances_bit_identical_and_validation() {
     assert!(matches!(
         PivotMds::<Layout2d<f64>>::from_pivot_distances(&[0.0, -0.5], 2, 1).generate(),
         Err(CoreError::InvalidInput(_))
-    ));
-}
-
-#[test]
-fn test_all_mds_generators_unit_graph_and_rd_mds_from_eigenpairs() {
-    use egraph_linalg::{LanczosEigen, smallest_sym_laplacian_eigenpairs_with_config};
-
-    let mut edges = Vec::new();
-    for r in 0..10usize {
-        for c in 0..10usize {
-            let u = (r * 10 + c) as u32;
-            if c + 1 < 10 {
-                edges.push((u, u + 1));
-            }
-            if r + 1 < 10 {
-                edges.push((u, u + 10));
-            }
-        }
-    }
-    let g_unit = Graph::<()>::from_unweighted_edges(100, &edges, false, false).unwrap();
-    let g_f64 = Graph::<f64>::from_edges(100, &edges, None, false, false).unwrap();
-
-    // All 5 generators support Graph<()> and match Graph<f64> bit-for-bit
-    let small_edges = vec![(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)];
-    let s_unit = Graph::<()>::from_unweighted_edges(4, &small_edges, false, false).unwrap();
-    let s_f64 = Graph::<f64>::from_edges(4, &small_edges, None, false, false).unwrap();
-    assert_eq!(
-        ClassicalMds::<Layout2d<f64>, _>::new(&s_unit)
-            .generate()
-            .unwrap(),
-        ClassicalMds::<Layout2d<f64>, _>::new(&s_f64)
-            .generate()
-            .unwrap()
-    );
-    assert_eq!(
-        PivotMds::<Layout2d<f64>, _>::new(&g_unit)
-            .generate()
-            .unwrap(),
-        PivotMds::<Layout2d<f64>, _>::new(&g_f64)
-            .generate()
-            .unwrap()
-    );
-    assert_eq!(
-        Hde::<Layout2d<f64>, _>::new(&g_unit).generate().unwrap(),
-        Hde::<Layout2d<f64>, _>::new(&g_f64).generate().unwrap()
-    );
-    assert_eq!(
-        KorenSpectral::<Layout2d<f64>, _>::new(&g_unit)
-            .generate()
-            .unwrap(),
-        KorenSpectral::<Layout2d<f64>, _>::new(&g_f64)
-            .generate()
-            .unwrap()
-    );
-
-    // RdMds with subspace_dim matches explicit LanczosEigen + RdMds::from_eigenpairs
-    let rd_cfg = RdMdsConfig::new()
-        .with_dims(Some(2))
-        .with_subspace_dim(Some(24))
-        .with_tol(1e-7)
-        .with_max_iters(400)
-        .with_seed(42)
-        .with_target_std(Some(1.5));
-    let rd_unit: Layout2d<f64> = RdMds::from_config(&g_unit, rd_cfg.clone())
-        .generate()
-        .unwrap();
-    let rd_f64: Layout2d<f64> = RdMds::from_config(&g_f64, rd_cfg.clone())
-        .generate()
-        .unwrap();
-    assert_eq!(rd_unit, rd_f64);
-
-    let lanczos = LanczosEigen::new(rd_cfg.tol, rd_cfg.max_iters, rd_cfg.seed)
-        .with_subspace_dim(rd_cfg.subspace_dim);
-    let eig = smallest_sym_laplacian_eigenpairs_with_config(&g_unit, 2, &lanczos).unwrap();
-    let rd_from_eig: Layout2d<f64> = RdMds::from_eigenpairs(
-        &eig.lambdas,
-        &eig.vectors,
-        &eig.inv_sqrt_deg,
-        eig.num_nodes,
-        eig.num_modes,
-    )
-    .with_config(rd_cfg)
-    .generate()
-    .unwrap();
-    assert_eq!(rd_unit, rd_from_eig);
-
-    // RdMds::from_eigenpairs validation errors
-    assert!(matches!(
-        RdMds::<Layout2d<f64>>::from_eigenpairs(&[0.5], &eig.vectors, &eig.inv_sqrt_deg, 100, 2)
-            .generate(),
-        Err(CoreError::DimensionMismatch { .. })
-    ));
-    assert!(matches!(
-        RdMds::<Layout2d<f64>>::from_eigenpairs(
-            &eig.lambdas,
-            &eig.vectors[..10],
-            &eig.inv_sqrt_deg,
-            100,
-            2
-        )
-        .generate(),
-        Err(CoreError::DimensionMismatch { .. })
-    ));
-    assert!(matches!(
-        RdMds::<Layout2d<f64>>::from_eigenpairs(
-            &eig.lambdas,
-            &eig.vectors,
-            &eig.inv_sqrt_deg[..10],
-            100,
-            2
-        )
-        .generate(),
-        Err(CoreError::DimensionMismatch { .. })
-    ));
-    assert!(matches!(
-        RdMds::<Layout2d<f64>>::from_eigenpairs(
-            &[f64::NAN, 0.5],
-            &eig.vectors,
-            &eig.inv_sqrt_deg,
-            100,
-            2
-        )
-        .generate(),
-        Err(CoreError::NonFiniteValue { .. })
     ));
 }

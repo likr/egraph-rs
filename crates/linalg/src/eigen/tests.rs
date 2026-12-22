@@ -212,7 +212,7 @@ fn test_eigen_edge_cases_empty_singleton_edgeless_disconnected() {
         assert!((lam - 1.0).abs() < 1e-10);
     }
 
-    // Disconnected graph: two 30-cycles (two zero eigenvalues)
+    // Disconnected graph: two 30-cycles (both component zero modes deflated -> positive Fiedler modes)
     let mut edges = Vec::new();
     for i in 0..30 {
         edges.push((i, (i + 1) % 30));
@@ -220,8 +220,38 @@ fn test_eigen_edge_cases_empty_singleton_edgeless_disconnected() {
     }
     let disc = Graph::<f64>::from_edges(60, &edges, None, false, false).unwrap();
     let rd = smallest_sym_laplacian_eigenpairs(&disc, 3, 1e-6, 300, 42).unwrap();
-    assert!(rd.lambdas[0] < 1e-10);
-    assert!(rd.lambdas[1] > 1e-3);
+    let expected_c30 = 1.0 - (std::f64::consts::TAU / 30.0).cos();
+    assert!(rd.lambdas[0] > 1e-3);
+    assert!((rd.lambdas[0] - expected_c30).abs() < 1e-6);
+    assert!((rd.lambdas[1] - expected_c30).abs() < 1e-6);
+}
+
+#[test]
+fn test_t70_1_shifted_lanczos_relative_residual_floor_no_amplification() {
+    let n = 200usize;
+    let edges: Vec<(u32, u32)> = (0..(n - 1) as u32).map(|i| (i, i + 1)).collect();
+    let p200 = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+    let (l_sym, _) = symmetric_normalized_laplacian(&p200);
+    let tol = 1e-6;
+    let res = smallest_sym_laplacian_eigenpairs(&p200, 2, tol, 600, 42).unwrap();
+    assert!(!res.used_dense_fallback);
+    let mut u0 = vec![0.0_f64; n];
+    let mut lu0 = vec![0.0_f64; n];
+    for i in 0..n {
+        u0[i] = res.vectors[i * 2];
+    }
+    l_sym.spmv(&u0, &mut lu0).unwrap();
+    let res_norm: f64 = lu0
+        .iter()
+        .zip(u0.iter())
+        .map(|(&lv, &xv)| (lv - res.lambdas[0] * xv).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let rel_res = res_norm / res.lambdas[0];
+    assert!(
+        rel_res < tol,
+        "T70.1 relative residual amplified: rel_res={rel_res:.3e} >= tol={tol:.3e}"
+    );
 }
 
 #[test]

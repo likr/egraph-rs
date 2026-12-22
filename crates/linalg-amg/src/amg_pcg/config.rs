@@ -1,5 +1,20 @@
 use egraph_core::SolverStatus;
 
+/// Multigrid cycle schedule used by [`AmgPcgSolver`](super::AmgPcgSolver).
+#[allow(clippy::enum_variant_names)]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AmgCyclePolicy {
+    /// Standard linear AMG V-cycle ($\gamma = 1$ recursive call per level; default).
+    #[default]
+    VCycle,
+    /// Notay alternating K-cycle applying 2-step inner Krylov acceleration on even levels
+    /// (`level_idx % 2 == 0`) and V-cycle on odd levels.
+    AlternatingKCycle,
+    /// Full Notay nonlinear K-cycle applying 2-step inner Krylov acceleration at every coarse level.
+    FullKCycle,
+}
+
 /// Configuration hyperparameters for [`AmgPcgSolver`](super::AmgPcgSolver).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +57,8 @@ pub struct AmgPcgConfig {
     pub jacobi_coarsest_max_sweeps: usize,
     /// Convergence tolerance for dense coarsest-grid Jacobi eigendecomposition (`> 0.0`, default `1e-12`).
     pub jacobi_coarsest_tol: f64,
+    /// Multigrid cycle schedule (`default: AmgCyclePolicy::VCycle`).
+    pub cycle_policy: AmgCyclePolicy,
 }
 
 impl Default for AmgPcgConfig {
@@ -66,6 +83,7 @@ impl Default for AmgPcgConfig {
             smoother_diag_eps: 1e-30,
             jacobi_coarsest_max_sweeps: 120,
             jacobi_coarsest_tol: 1e-12,
+            cycle_policy: AmgCyclePolicy::VCycle,
         }
     }
 }

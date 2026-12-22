@@ -61,20 +61,38 @@ pub fn smallest_sym_laplacian_eigenpairs_with_config<W: EdgeWeight>(
         });
     }
 
-    let actual_modes = n_modes.min(n - 1);
+    let nullspace_basis = build_component_nullspace_basis_from_graph(graph, &inv_sqrt_deg)?;
+    let k_null = nullspace_basis.len();
+    let actual_modes = if k_null == 0 {
+        n_modes.min(n - 1)
+    } else {
+        n_modes.min(n.saturating_sub(k_null))
+    };
+    if actual_modes == 0 {
+        return Ok(EigenResult {
+            lambdas: Vec::new(),
+            vectors: Vec::new(),
+            inv_sqrt_deg,
+            num_nodes: n,
+            num_modes: 0,
+            used_dense_fallback: true,
+            iterations: 0,
+        });
+    }
     let use_dense = n <= 48usize.max(2 * actual_modes + 4);
 
     if use_dense {
         let dense = l_sym.to_dense()?;
         let (evals, evecs) = symmetric_eigen_jacobi(&dense, n, 120, config.tol.min(1e-12))?;
-        let lambdas: Vec<f64> = evals[1..=actual_modes]
+        let skip = k_null;
+        let lambdas: Vec<f64> = evals[skip..skip + actual_modes]
             .iter()
             .map(|&v| v.max(0.0))
             .collect();
         let mut vectors = vec![0.0_f64; n * actual_modes];
         for row in 0..n {
             for m in 0..actual_modes {
-                vectors[row * actual_modes + m] = evecs[row * n + (1 + m)];
+                vectors[row * actual_modes + m] = evecs[row * n + (skip + m)];
             }
         }
         return Ok(EigenResult {
@@ -89,21 +107,15 @@ pub fn smallest_sym_laplacian_eigenpairs_with_config<W: EdgeWeight>(
     }
 
     let shift = config.laplacian_shift;
-    let k_total = actual_modes + 1;
     let mut l_sym_ref = &l_sym;
-    let (raw_lambdas, mu_vecs, iterations) =
-        config.smallest_eigenpairs_operator_with_iters(&mut l_sym_ref, k_total, Some(shift))?;
+    let (raw_lambdas, vectors, iterations) = config.smallest_eigenpairs_operator_deflated_basis(
+        &mut l_sym_ref,
+        actual_modes,
+        Some(shift),
+        &nullspace_basis,
+    )?;
 
-    let lambdas: Vec<f64> = raw_lambdas[1..=actual_modes]
-        .iter()
-        .map(|&lam| lam.max(0.0))
-        .collect();
-    let mut vectors = vec![0.0_f64; n * actual_modes];
-    for row in 0..n {
-        for m in 0..actual_modes {
-            vectors[row * actual_modes + m] = mu_vecs[row * k_total + (1 + m)];
-        }
-    }
+    let lambdas: Vec<f64> = raw_lambdas.into_iter().map(|lam| lam.max(0.0)).collect();
 
     Ok(EigenResult {
         lambdas,
@@ -130,6 +142,126 @@ pub fn smallest_sym_laplacian_eigenpairs<W: EdgeWeight>(
 ) -> CoreResult<EigenResult> {
     let config = LanczosEigen::new(tol, max_iters, seed);
     smallest_sym_laplacian_eigenpairs_with_config(graph, n_modes, &config)
+}
+
+/// Constructs the orthonormal component nullspace basis $\{D^{1/2}\mathbf{1}_{C_c} / \|D^{1/2}\mathbf{1}_{C_c}\|\}$
+/// across all non-trivial connected components $C_c$ (`|C_c| >= 2`, positive volume) of `graph`.
+pub(super) fn build_component_nullspace_basis_from_graph<W: EdgeWeight>(
+    graph: &Graph<W>,
+    inv_sqrt_deg: &[f64],
+) -> CoreResult<Vec<Vec<f64>>> {
+    let n = inv_sqrt_deg.len();
+    let mut vals = Vec::with_capacity(n);
+    for &inv in inv_sqrt_deg {
+        if !inv.is_finite() {
+            return Err(CoreError::non_finite("inv_sqrt_deg"));
+        }
+        if inv < 0.0 {
+            return Err(CoreError::invalid_input(format!(
+                "inv_sqrt_deg entries must be >= 0.0, got {inv}"
+            )));
+        }
+        let val = if inv > 0.0 { 1.0 / inv } else { 0.0 };
+        if !val.is_finite() {
+            return Err(CoreError::numerical_breakdown(
+                "1.0 / inv_sqrt_deg overflowed f64 while constructing nullspace basis",
+            ));
+        }
+        vals.push(val);
+    }
+
+    let mut parent: Vec<usize> = (0..n).collect();
+    let mut size = vec![1usize; n];
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    for u in 0..n {
+        if inv_sqrt_deg[u] == 0.0 {
+            continue;
+        }
+        let nbrs = graph.neighbors(u);
+        if let Some(ws) = graph.neighbor_weights(u) {
+            for (&v_u32, &w) in nbrs.iter().zip(ws.iter()) {
+                let v = v_u32 as usize;
+                if v != u && inv_sqrt_deg[v] > 0.0 && w.weight_to_f64() > 0.0 {
+                    let ru = find(&mut parent, u);
+                    let rv = find(&mut parent, v);
+                    if ru != rv {
+                        if size[ru] < size[rv] {
+                            parent[ru] = rv;
+                            size[rv] += size[ru];
+                        } else {
+                            parent[rv] = ru;
+                            size[ru] += size[rv];
+                        }
+                    }
+                }
+            }
+        } else {
+            for &v_u32 in nbrs {
+                let v = v_u32 as usize;
+                if v != u && inv_sqrt_deg[v] > 0.0 {
+                    let ru = find(&mut parent, u);
+                    let rv = find(&mut parent, v);
+                    if ru != rv {
+                        if size[ru] < size[rv] {
+                            parent[ru] = rv;
+                            size[rv] += size[ru];
+                        } else {
+                            parent[rv] = ru;
+                            size[ru] += size[rv];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut root_to_comp = vec![usize::MAX; n];
+    let mut comp_norm_sq = Vec::new();
+    let mut comp_id = vec![usize::MAX; n];
+    for u in 0..n {
+        if inv_sqrt_deg[u] == 0.0 {
+            continue;
+        }
+        let r = find(&mut parent, u);
+        if size[r] < 2 {
+            continue;
+        }
+        let cid = if root_to_comp[r] == usize::MAX {
+            let id = comp_norm_sq.len();
+            root_to_comp[r] = id;
+            comp_norm_sq.push(0.0_f64);
+            id
+        } else {
+            root_to_comp[r]
+        };
+        comp_id[u] = cid;
+        comp_norm_sq[cid] += vals[u] * vals[u];
+    }
+
+    let mut basis = Vec::with_capacity(comp_norm_sq.len());
+    for &nsq in &comp_norm_sq {
+        let norm = nsq.sqrt();
+        if !norm.is_finite() || norm <= 0.0 {
+            return Err(CoreError::numerical_breakdown(
+                "norm of component nullspace vector overflowed f64",
+            ));
+        }
+        basis.push(vec![0.0_f64; n]);
+    }
+    for u in 0..n {
+        let cid = comp_id[u];
+        if cid != usize::MAX {
+            let inv_norm = 1.0 / comp_norm_sq[cid].sqrt();
+            basis[cid][u] = vals[u] * inv_norm;
+        }
+    }
+    Ok(basis)
 }
 
 /// Constructs the unit trivial nullspace eigenvector $v_0 = D^{1/2}\mathbf{1} / \|D^{1/2}\mathbf{1}\|$

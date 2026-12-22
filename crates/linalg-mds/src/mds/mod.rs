@@ -16,6 +16,7 @@ mod pivot_kernel_major;
 mod pivot_spectral;
 mod pluggable_norm;
 mod rd_mds;
+mod rd_mds_components;
 mod spectral;
 mod spectral_coords;
 mod storage;
@@ -39,6 +40,8 @@ pub use spectral_coords::{
 #[cfg(test)]
 mod tests_generators;
 #[cfg(test)]
+mod tests_hde;
+#[cfg(test)]
 mod tests_hde_edge_cases;
 #[cfg(test)]
 mod tests_hde_oracle;
@@ -56,3 +59,5 @@ mod tests_pivot_embeddability;
 mod tests_pivot_spectral;
 #[cfg(test)]
 mod tests_pivot_spectral_euclidean;
+#[cfg(test)]
+mod tests_rd_mds;

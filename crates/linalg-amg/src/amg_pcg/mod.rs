@@ -33,6 +33,7 @@ mod config_accessors;
 mod config_validation;
 mod hierarchy;
 mod inverse_operator;
+mod kcycle;
 mod operator;
 mod smoother;
 mod solver;
@@ -40,7 +41,7 @@ mod vcycle;
 mod workspace;
 
 pub use builder::AmgPcgSolver;
-pub use config::{AmgPcgBatchResult, AmgPcgConfig, AmgPcgSolveResult};
+pub use config::{AmgCyclePolicy, AmgPcgBatchResult, AmgPcgConfig, AmgPcgSolveResult};
 pub use inverse_operator::{AmgPcgInverseOperator, smallest_sym_laplacian_eigenpairs_amg};
 pub use workspace::AmgPcgWorkspace;
 

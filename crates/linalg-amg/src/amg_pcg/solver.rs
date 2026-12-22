@@ -227,3 +227,124 @@ impl AmgPcgSolver {
         })
     }
 }
+
+#[cfg(test)]
+mod tests_t55 {
+    use super::*;
+    use crate::amg_pcg::{AmgCyclePolicy, AmgPcgConfig};
+    use egraph_core::Graph;
+    use egraph_linalg::LaplacianKind;
+
+    fn make_grid(rows: usize, cols: usize) -> Graph<()> {
+        let mut edges = Vec::new();
+        for r in 0..rows {
+            for c in 0..cols {
+                let u = (r * cols + c) as u32;
+                if c + 1 < cols {
+                    edges.push((u, u + 1));
+                }
+                if r + 1 < rows {
+                    edges.push((u, u + cols as u32));
+                }
+            }
+        }
+        Graph::<()>::from_unweighted_edges(rows * cols, &edges, false, true).unwrap()
+    }
+
+    #[test]
+    fn test_t55_amg_cycle_policy_kcycle_and_apply_kcycle() {
+        let mut cfg = AmgPcgConfig::default();
+        assert_eq!(cfg.cycle_policy(), AmgCyclePolicy::VCycle);
+        cfg.set_cycle_policy(AmgCyclePolicy::FullKCycle).unwrap();
+        assert_eq!(cfg.cycle_policy(), AmgCyclePolicy::FullKCycle);
+
+        // 1D path P_1024 (L >= 4 levels): FullKCycle < AlternatingKCycle < VCycle iterations.
+        let n1 = 1024usize;
+        let p_edges: Vec<(u32, u32)> = (0..(n1 - 1) as u32).map(|i| (i, i + 1)).collect();
+        let path = Graph::<()>::from_unweighted_edges(n1, &p_edges, false, false).unwrap();
+        let b1: Vec<f64> = (0..n1).map(|i| ((i as f64) * 0.17).sin()).collect();
+
+        let s_v = AmgPcgSolver::from_laplacian(
+            &path,
+            LaplacianKind::Combinatorial,
+            1e-4,
+            AmgPcgConfig::new()
+                .with_max_coarse_size(16)
+                .with_rel_tol(1e-10)
+                .with_cycle_policy(AmgCyclePolicy::VCycle),
+        )
+        .unwrap();
+        let s_alt = AmgPcgSolver::from_laplacian(
+            &path,
+            LaplacianKind::Combinatorial,
+            1e-4,
+            AmgPcgConfig::new()
+                .with_max_coarse_size(16)
+                .with_rel_tol(1e-10)
+                .with_cycle_policy(AmgCyclePolicy::AlternatingKCycle),
+        )
+        .unwrap();
+        let s_full = AmgPcgSolver::from_laplacian(
+            &path,
+            LaplacianKind::Combinatorial,
+            1e-4,
+            AmgPcgConfig::new()
+                .with_max_coarse_size(16)
+                .with_rel_tol(1e-10)
+                .with_cycle_policy(AmgCyclePolicy::FullKCycle),
+        )
+        .unwrap();
+        let (xv, rv) = s_v.solve_vec(&b1).unwrap();
+        let (xa, ra) = s_alt.solve_vec(&b1).unwrap();
+        let (xf, rf) = s_full.solve_vec(&b1).unwrap();
+        assert!(rv.converged && ra.converged && rf.converged);
+        assert!(
+            rf.iterations < rv.iterations,
+            "1D path: FullKCycle iters {} should be < VCycle {}",
+            rf.iterations,
+            rv.iterations
+        );
+        assert!(
+            ra.iterations < rv.iterations,
+            "1D path: AltKCycle iters {} should be < VCycle {}",
+            ra.iterations,
+            rv.iterations
+        );
+        assert!((0..n1).all(|i| (xf[i] - xv[i]).abs() < 1e-5 && (xa[i] - xv[i]).abs() < 1e-5));
+
+        // Direct apply_kcycle matches solve's first preconditioner application and handles extreme scales.
+        let mut ws = s_full.new_workspace();
+        let mut z_k = vec![0.0_f64; n1];
+        s_full.apply_kcycle(&b1, &mut z_k, &mut ws).unwrap();
+        assert!(z_k.iter().all(|v| v.is_finite()));
+        let b_tiny: Vec<f64> = b1.iter().map(|&v| v * 1e-250).collect();
+        let (_, rf_tiny) = s_full.solve_vec(&b_tiny).unwrap();
+        assert!(rf_tiny.converged);
+        assert_eq!(rf_tiny.iterations, rf.iterations);
+
+        // 2D grid scaling: FullKCycle keeps O(1) iterations as G grows from 16x16 to 64x64.
+        let mut iters_2d = Vec::new();
+        for g_dim in [16usize, 32, 64] {
+            let grid = make_grid(g_dim, g_dim);
+            let n2 = grid.num_nodes();
+            let b2: Vec<f64> = (0..n2).map(|i| ((i as f64) * 0.23).cos()).collect();
+            let sf = AmgPcgSolver::from_laplacian(
+                &grid,
+                LaplacianKind::Combinatorial,
+                1e-8,
+                AmgPcgConfig::new()
+                    .with_max_coarse_size(16)
+                    .with_cycle_policy(AmgCyclePolicy::FullKCycle),
+            )
+            .unwrap();
+            let (_, r2) = sf.solve_vec(&b2).unwrap();
+            assert!(r2.converged);
+            iters_2d.push(r2.iterations);
+        }
+        assert!(
+            iters_2d[2] <= 20,
+            "2D 64x64 FullKCycle should stay O(1) iterations, got {:?}",
+            iters_2d
+        );
+    }
+}

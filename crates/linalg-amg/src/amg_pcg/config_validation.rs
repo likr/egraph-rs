@@ -1,6 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 
-use super::config::AmgPcgConfig;
+use super::config::{AmgCyclePolicy, AmgPcgConfig};
 
 impl AmgPcgConfig {
     /// Validates and sets `rel_tol`, rolling back on error.
@@ -207,6 +207,17 @@ impl AmgPcgConfig {
         self.jacobi_coarsest_tol = v;
         if let Err(e) = self.validate() {
             self.jacobi_coarsest_tol = p;
+            return Err(e);
+        }
+        Ok(self)
+    }
+
+    /// Validates configuration and sets `cycle_policy`, rolling back on error.
+    pub fn set_cycle_policy(&mut self, v: AmgCyclePolicy) -> CoreResult<&mut Self> {
+        let p = self.cycle_policy;
+        self.cycle_policy = v;
+        if let Err(e) = self.validate() {
+            self.cycle_policy = p;
             return Err(e);
         }
         Ok(self)

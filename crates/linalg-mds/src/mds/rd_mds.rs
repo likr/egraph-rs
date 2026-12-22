@@ -1,9 +1,12 @@
 use std::marker::PhantomData;
 
 use egraph_core::{CoreError, CoreResult, EdgeWeight, EuclideanLayout, Graph, Layout2d, Scalar};
-use egraph_linalg::{LanczosEigen, smallest_sym_laplacian_eigenpairs_with_config};
+use egraph_linalg::{EigenResult, LanczosEigen, smallest_sym_laplacian_eigenpairs_with_config};
 
-use super::normalize::normalize_euclidean_layout;
+use super::normalize::normalize_euclidean_layout_strict;
+use super::rd_mds_components::{
+    NontrivialComponents, build_component_subgraph, extract_nontrivial_components,
+};
 use super::storage::{
     EuclideanLayoutAlloc, impl_euclidean_layout_generator, resolve_target_dims, set_storage_row,
 };
@@ -321,8 +324,8 @@ impl<L: EuclideanLayoutAlloc, W> RdMds<'_, L, W> {
 impl<L: EuclideanLayout, W: EdgeWeight> RdMds<'_, L, W> {
     fn generate_into_layout(&self, layout: &mut L, dims: usize) -> CoreResult<()> {
         self.validate_config()?;
-        let owned_eig;
-        let (n, m_count, lambdas, vectors, inv_sqrt_deg): (usize, usize, &[f64], &[f64], &[f64]) =
+        {
+            let mut storage = layout.as_euclidean_storage_mut();
             match self.source {
                 RdMdsSource::Graph(graph) => {
                     let n = graph.num_nodes();
@@ -332,15 +335,106 @@ impl<L: EuclideanLayout, W: EdgeWeight> RdMds<'_, L, W> {
                     let lanczos =
                         LanczosEigen::new(self.config.tol, self.config.max_iters, self.config.seed)
                             .with_subspace_dim(self.config.subspace_dim);
-                    owned_eig =
-                        smallest_sym_laplacian_eigenpairs_with_config(graph, dims, &lanczos)?;
-                    (
-                        n,
-                        owned_eig.num_modes,
-                        &owned_eig.lambdas,
-                        &owned_eig.vectors,
-                        &owned_eig.inv_sqrt_deg,
-                    )
+                    let NontrivialComponents { adj, comps } = extract_nontrivial_components(graph);
+                    if comps.is_empty() {
+                        return Err(CoreError::invalid_input(
+                            "RdMds requires at least one positive-weight edge (edgeless graph is degenerate)",
+                        ));
+                    }
+
+                    if comps.len() == 1 && comps[0].len() == n {
+                        let eig =
+                            smallest_sym_laplacian_eigenpairs_with_config(graph, dims, &lanczos)?;
+                        let positive_modes: Vec<(usize, f64)> = eig
+                            .lambdas
+                            .iter()
+                            .copied()
+                            .enumerate()
+                            .filter(|&(_, lam)| lam > self.config.eig_eps)
+                            .take(dims)
+                            .collect();
+                        if positive_modes.is_empty() {
+                            return Err(CoreError::numerical_breakdown(
+                                "RdMds found no positive Laplacian eigenmodes above eig_eps",
+                            ));
+                        }
+                        let used_dims = positive_modes.len();
+                        let mut row_buf = vec![0.0_f64; dims];
+                        for i in 0..n {
+                            row_buf.fill(0.0);
+                            let row_scale = if self.config.degree_normalize {
+                                eig.inv_sqrt_deg[i]
+                            } else {
+                                1.0
+                            };
+                            for (col, &(m_idx, lam)) in positive_modes.iter().enumerate() {
+                                row_buf[col] = row_scale
+                                    * eig.vectors[i * eig.num_modes + m_idx]
+                                    * lam.sqrt().recip();
+                            }
+                            set_storage_row(
+                                &mut storage,
+                                i,
+                                &row_buf[..used_dims.max(dims).min(dims)],
+                            );
+                        }
+                    } else {
+                        // Per-component spectral solve excludes isolated vertices (preventing artificial
+                        // L_sym[iso,iso]=1.0 mode intrusion) and deflates every component's zero mode.
+                        let is_weighted = graph.is_weighted();
+                        let mut comp_eigs: Vec<EigenResult> = Vec::with_capacity(comps.len());
+                        let mut candidates: Vec<(f64, usize, usize)> = Vec::new();
+                        for (comp_idx, comp) in comps.iter().enumerate() {
+                            let sub = build_component_subgraph(n, &adj, comp, is_weighted)?;
+                            let k_req = dims.min(comp.len() - 1);
+                            let eig = smallest_sym_laplacian_eigenpairs_with_config(
+                                &sub, k_req, &lanczos,
+                            )?;
+                            for (m_idx, &lam) in eig.lambdas.iter().enumerate() {
+                                if lam > self.config.eig_eps {
+                                    candidates.push((lam, comp_idx, m_idx));
+                                }
+                            }
+                            comp_eigs.push(eig);
+                        }
+                        if candidates.is_empty() {
+                            return Err(CoreError::numerical_breakdown(
+                                "RdMds found no positive Laplacian eigenmodes above eig_eps",
+                            ));
+                        }
+                        candidates.sort_by(|a, b| {
+                            a.0.total_cmp(&b.0)
+                                .then_with(|| a.1.cmp(&b.1))
+                                .then_with(|| a.2.cmp(&b.2))
+                        });
+                        candidates.truncate(dims);
+
+                        let zeros = vec![0.0_f64; dims];
+                        for i in 0..n {
+                            set_storage_row(&mut storage, i, &zeros);
+                        }
+                        let mut row_buf = vec![0.0_f64; dims];
+                        for (comp_idx, comp) in comps.iter().enumerate() {
+                            let eig = &comp_eigs[comp_idx];
+                            for (loc, &g_v) in comp.iter().enumerate() {
+                                row_buf.fill(0.0);
+                                let row_scale = if self.config.degree_normalize {
+                                    eig.inv_sqrt_deg[loc]
+                                } else {
+                                    1.0
+                                };
+                                for (out_col, &(lam, c_idx, m_idx)) in candidates.iter().enumerate()
+                                {
+                                    if c_idx == comp_idx {
+                                        row_buf[out_col] = row_scale
+                                            * eig.vectors[loc * eig.num_modes + m_idx]
+                                            * lam.sqrt().recip();
+                                    }
+                                }
+                                set_storage_row(&mut storage, g_v as usize, &row_buf);
+                            }
+                        }
+                    }
                 }
                 RdMdsSource::Eigenpairs {
                     lambdas,
@@ -387,37 +481,39 @@ impl<L: EuclideanLayout, W: EdgeWeight> RdMds<'_, L, W> {
                     if num_nodes <= 1 {
                         return Ok(());
                     }
-                    (num_nodes, num_modes, lambdas, vectors_nm, inv_sqrt_deg)
+
+                    let positive_modes: Vec<(usize, f64)> = lambdas
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .filter(|&(_, lam)| lam > self.config.eig_eps)
+                        .take(dims)
+                        .collect();
+                    if positive_modes.is_empty() {
+                        return Err(CoreError::numerical_breakdown(
+                            "RdMds::from_eigenpairs found no positive eigenmodes above eig_eps",
+                        ));
+                    }
+                    let mut row_buf = vec![0.0_f64; dims];
+                    for i in 0..num_nodes {
+                        row_buf.fill(0.0);
+                        let row_scale = if self.config.degree_normalize {
+                            inv_sqrt_deg[i]
+                        } else {
+                            1.0
+                        };
+                        for (col, &(m_idx, lam)) in positive_modes.iter().enumerate() {
+                            row_buf[col] =
+                                row_scale * vectors_nm[i * num_modes + m_idx] * lam.sqrt().recip();
+                        }
+                        set_storage_row(&mut storage, i, &row_buf);
+                    }
                 }
-            };
-
-        let used_dims = dims.min(m_count);
-        let mut inv_sqrt_lambda = vec![0.0_f64; used_dims];
-        for m in 0..used_dims {
-            let lam = lambdas[m];
-            inv_sqrt_lambda[m] = if lam > self.config.eig_eps {
-                lam.sqrt().recip()
-            } else {
-                0.0
-            };
-        }
-
-        let mut row_buf = vec![0.0_f64; used_dims];
-        let mut storage = layout.as_euclidean_storage_mut();
-        for i in 0..n {
-            let row_scale = if self.config.degree_normalize {
-                inv_sqrt_deg[i]
-            } else {
-                1.0
-            };
-            for m in 0..used_dims {
-                row_buf[m] = row_scale * vectors[i * m_count + m] * inv_sqrt_lambda[m];
             }
-            set_storage_row(&mut storage, i, &row_buf);
         }
 
         if let Some(t_std) = self.config.target_std {
-            normalize_euclidean_layout(layout, t_std, self.config.seed)?;
+            normalize_euclidean_layout_strict(layout, t_std)?;
         }
         if layout.validate_finite().is_err() {
             return Err(CoreError::numerical_breakdown(

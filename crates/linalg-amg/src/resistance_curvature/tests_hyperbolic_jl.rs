@@ -86,7 +86,7 @@ fn make_hyperbolic_fan_mesh(sectors: usize, branching: usize, depth: usize) -> G
     Graph::from_edges(next_id as usize, &edges, None, false, true).unwrap()
 }
 
-fn make_open_grid(rows: usize, cols: usize, triangulated: bool) -> Graph<f64> {
+pub(super) fn make_open_grid(rows: usize, cols: usize, triangulated: bool) -> Graph<f64> {
     let mut edges = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
@@ -393,22 +393,29 @@ fn test_non_converged_tight_rel_tol_and_loose_abs_tol_use_explicit_lz_spmm() {
         diag[er.edge_u[e] as usize] += er.conductances[e];
         diag[er.edge_v[e] as usize] += er.conductances[e];
     }
-    for (i, (&d, z_row)) in diag.iter().zip(z_sol.chunks_exact_mut(k_jl)).enumerate() {
-        let inv_d = 1.0 / d;
-        let lz_row = &l_mat_z[i * k_jl..(i + 1) * k_jl];
-        for c in 0..k_jl {
-            z_row[c] -= lz_row[c] * inv_d;
-        }
-    }
     for e in 0..m {
         let u = er.edge_u[e] as usize;
         let v = er.edge_v[e] as usize;
-        let r_det = (1.0 / diag[u] + 1.0 / diag[v]
-            - 2.0 * er.conductances[e] / (diag[u] * diag[v]))
-            .max(0.0);
+        let du = diag[u];
+        let dv = diag[v];
+        let w = er.conductances[e];
+        let du_rem = (du - w).max(0.0);
+        let dv_rem = (dv - w).max(0.0);
+        let det = du_rem * dv + w * dv_rem;
+        let (a_star, b_star, r_det) = if det > 1e-30 * du * dv && det > 0.0 {
+            let inv_det = 1.0 / det;
+            (
+                dv_rem * inv_det,
+                du_rem * inv_det,
+                (du_rem + dv_rem) * inv_det,
+            )
+        } else {
+            (0.5 / w, 0.5 / w, 1.0 / w)
+        };
         let r_res: f64 = (0..k_jl)
             .map(|c| {
-                let diff = z_sol[u * k_jl + c] - z_sol[v * k_jl + c];
+                let diff = (z_sol[u * k_jl + c] - z_sol[v * k_jl + c])
+                    - (a_star * l_mat_z[u * k_jl + c] - b_star * l_mat_z[v * k_jl + c]);
                 diff * diff
             })
             .sum();
