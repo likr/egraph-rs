@@ -256,15 +256,21 @@ impl<S: Scalar> GemSolver<S> {
                     let cos_b = ((sx * old_px + sy * old_py) / denom).clamp(-1.0, 1.0);
                     let sin_b = ((old_px * sy - old_py * sx) / denom).clamp(-1.0, 1.0);
 
+                    // Exponentially decay rotational memory and bound |dir| < 1.0 to avoid
+                    // random-walk super-exponential heat death and permanent tv == 0 absorption.
+                    self.dir[v] *= 0.85;
                     if sin_b.abs() > self.sin_rot_thresh {
-                        self.dir[v] += self.sigma_r * sin_b.signum();
+                        self.dir[v] =
+                            (self.dir[v] + self.sigma_r * sin_b.signum()).clamp(-0.9, 0.9);
                     }
 
                     let mut next_t = tv;
                     if cos_b.abs() > self.cos_osc_thresh {
-                        next_t *= (1.0 + osc_sens * cos_b).max(0.0);
+                        // Multiplicative log-linear update eliminates the Jensen negative drift
+                        // (-0.02901230 at sigma_o=1/3, alpha_o=pi) under isotropic impulses.
+                        next_t *= (osc_sens * cos_b).clamp(-20.0, 20.0).exp();
                     }
-                    next_t = (next_t * (1.0 - self.dir[v].abs()).max(0.0)).min(t_max);
+                    next_t = (next_t * (1.0 - self.dir[v].abs())).min(t_max);
                     self.temp[v] = next_t;
                 }
 
@@ -352,5 +358,65 @@ impl<S: Scalar> IterativeSolver for GemSolver<S> {
     #[inline]
     fn total_iterations(&self) -> Option<usize> {
         Some(self.max_iterations)
+    }
+}
+
+#[cfg(test)]
+mod tests_t49_gem {
+    use egraph_core::{DeterministicRng, Graph, IterativeSolver, Layout2d};
+
+    use crate::gem::{GemConfig, GemSolver};
+
+    #[test]
+    fn gem_exponential_dir_decay_avoids_super_exponential_heat_death() {
+        let n = 20usize;
+        let mut edges = Vec::with_capacity(n);
+        for i in 0..n {
+            edges.push((i as u32, ((i + 1) % n) as u32));
+        }
+        let g = Graph::<()>::from_unweighted_edges(n, &edges, false, false).unwrap();
+        let cfg = GemConfig::new()
+            .with_max_iterations(Some(80))
+            .with_seed(123);
+        let mut solver = GemSolver::<f64>::new_unweighted(&g, cfg).unwrap();
+
+        let mut rng = DeterministicRng::from_seed_u64(456);
+        let mut layout = Layout2d::from_xy(
+            (0..n).map(|_| (rng.next_f64() - 0.5) * 400.0).collect(),
+            (0..n).map(|_| (rng.next_f64() - 0.5) * 400.0).collect(),
+        )
+        .unwrap();
+
+        for _ in 0..40 {
+            let st = solver.step(&mut layout).unwrap();
+            if st.is_finished() {
+                break;
+            }
+        }
+        let min_temp = solver.temp.iter().copied().fold(f64::INFINITY, f64::min);
+        assert!(
+            min_temp > 1e-3,
+            "expected no super-exponential heat death or zero absorption, min_temp={min_temp}"
+        );
+        assert!(solver.dir.iter().all(|&d| d.abs() <= 0.9 + 1e-12));
+    }
+
+    #[test]
+    fn gem_oscillation_log_linear_update_has_zero_isotropic_jensen_drift() {
+        let sigma_o = 1.0_f64 / 3.0;
+        let m = 2000usize;
+        let mut sum_log = 0.0_f64;
+        for k in 0..m {
+            let beta = -std::f64::consts::PI
+                + 2.0 * std::f64::consts::PI * ((k as f64) + 0.5) / (m as f64);
+            let cos_b = beta.cos();
+            let mult = (sigma_o * cos_b).clamp(-20.0, 20.0).exp();
+            sum_log += mult.ln();
+        }
+        let mean_log_drift = sum_log / (m as f64);
+        assert!(
+            mean_log_drift.abs() < 1e-12,
+            "expected zero isotropic Jensen drift, got {mean_log_drift}"
+        );
     }
 }

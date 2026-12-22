@@ -254,8 +254,8 @@ impl<S: Scalar> ConstraintProjector<S> {
         // Build static undirected CSR neighbor list over all constraints.
         self.build_constraint_csr()?;
 
-        // QPSC outer loop: project violations and split negative-multiplier active edges.
-        let max_outer = if pins.is_some() { 64usize } else { 16usize };
+        // QPSC outer loop: allow enough passes for unpinned chains to reach exact KKT optimality.
+        let max_outer = (m + 1).clamp(64, 4096);
         let max_expand_per_pass = (m + 1).saturating_mul(8);
 
         for _outer in 0..max_outer {
@@ -321,6 +321,86 @@ impl<S: Scalar> ConstraintProjector<S> {
             _ => Err(CoreError::invalid_input(format!(
                 "layout axis must be 0 (x) or 1 (y), got {axis}"
             ))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unpinned_qpsc_large_chain_converges_to_exact_kkt() {
+        // 48 variables with alternating inverted desired positions exceeding the legacy 16-pass cap.
+        let n = 48usize;
+        let mut desired = vec![0.0_f64; n];
+        let mut constraints = Vec::new();
+        for (i, slot) in desired.iter_mut().enumerate().take(n) {
+            *slot = ((n - i) as f64) * 2.0 + if i % 3 == 0 { -5.0 } else { 0.0 };
+            if i + 1 < n {
+                constraints.push(SeparationConstraint::new(i as u32, (i + 1) as u32, 1.0).unwrap());
+            }
+        }
+        let mut x = desired.clone();
+        let mut proj = ConstraintProjector::<f64>::new(n);
+        proj.project_1d(&mut x, &constraints).unwrap();
+
+        // Primal feasibility and exact 1D QPSC KKT conditions on active blocks.
+        for i in 0..(n - 1) {
+            assert!(x[i] + 1.0 <= x[i + 1] + 1e-11);
+        }
+        let mut block_start = 0usize;
+        while block_start < n {
+            let mut block_end = block_start + 1;
+            while block_end < n && (x[block_end] - x[block_end - 1] - 1.0).abs() <= 1e-9 {
+                block_end += 1;
+            }
+            let mut prefix_sum = 0.0_f64;
+            for t in block_start..block_end {
+                prefix_sum += x[t] - desired[t];
+                if t + 1 < block_end {
+                    assert!(
+                        prefix_sum <= 1e-9,
+                        "negative KKT multiplier at split boundary t={t}: {prefix_sum}"
+                    );
+                }
+            }
+            assert!(
+                prefix_sum.abs() <= 1e-9,
+                "non-zero block stationarity residual at [{block_start}..{block_end}]: {prefix_sum}"
+            );
+            block_start = block_end;
+        }
+    }
+
+    #[test]
+    fn alternating_1d_qpsc_exhibits_exact_n_plus_1_over_2_suboptimality_on_2d_stack() {
+        // N clustered unit rectangles (size 2x2) with 0 < ox < oy: separating solely along X
+        // costs N*(N^2-1)/3, while a balanced alternating 2-column / joint 2D assignment costs
+        // 2*N*(N-1)/3 when ox, oy -> 0, yielding exact (N+1)/2 suboptimality ratio for pure 1D.
+        for n in [9usize, 25usize] {
+            let mut constraints = Vec::new();
+            for i in 0..(n - 1) {
+                constraints.push(SeparationConstraint::new(i as u32, (i + 1) as u32, 2.0).unwrap());
+            }
+            let mut x: Vec<f64> = (0..n).map(|i| (i as f64) * 1e-8).collect();
+            let desired = x.clone();
+            let mut proj = ConstraintProjector::<f64>::new(n);
+            proj.project_1d(&mut x, &constraints).unwrap();
+            let cost_1d: f64 = x
+                .iter()
+                .zip(desired.iter())
+                .map(|(&xi, &di)| (xi - di) * (xi - di))
+                .sum();
+            let expected_1d = ((n * (n * n - 1)) as f64) / 3.0;
+            let opt_2d_bound = (2.0 * (n as f64) * ((n - 1) as f64)) / 3.0;
+            let ratio = cost_1d / opt_2d_bound;
+            assert!((cost_1d - expected_1d).abs() < 1e-3);
+            assert!(
+                (ratio - ((n + 1) as f64) * 0.5).abs() < 1e-3,
+                "expected ratio {}, got {ratio}",
+                ((n + 1) as f64) * 0.5
+            );
         }
     }
 }

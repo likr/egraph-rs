@@ -26,6 +26,7 @@ pub struct LargeVisSolver<L: RiemannianLayout = Layout2d<f64>> {
     delta_u: Vec<f64>,
     delta_v: Vec<f64>,
     iter: usize,
+    symmetric_negative: bool,
     status: SolverStatus,
     rng: DeterministicRng,
     locked_tangent_dim: Option<usize>,
@@ -97,6 +98,7 @@ impl<L: RiemannianLayout> LargeVisSolver<L> {
             delta_u: Vec::new(),
             delta_v: Vec::new(),
             iter: 0,
+            symmetric_negative: false,
             status,
             locked_tangent_dim: None,
             _target: PhantomData,
@@ -119,6 +121,27 @@ impl<L: RiemannianLayout> LargeVisSolver<L> {
     #[inline]
     pub fn config(&self) -> &LargeVisConfig {
         &self.config
+    }
+
+    /// Enables or disables symmetric two-sided negative-sample updates (`default: false`, matching
+    /// canonical one-sided negative updates in Tang et al., 2016).
+    #[inline]
+    pub fn with_symmetric_negative(mut self, enabled: bool) -> Self {
+        self.symmetric_negative = enabled;
+        self
+    }
+
+    /// Sets whether symmetric two-sided negative-sample updates are enabled.
+    #[inline]
+    pub fn set_symmetric_negative(&mut self, enabled: bool) -> &mut Self {
+        self.symmetric_negative = enabled;
+        self
+    }
+
+    /// Returns whether negative samples update both endpoints symmetrically.
+    #[inline]
+    pub fn symmetric_negative(&self) -> bool {
+        self.symmetric_negative
     }
 
     /// Returns the positive undirected edge endpoint slices `(edges_u, edges_v)`.
@@ -215,12 +238,16 @@ impl<L: RiemannianLayout> LargeVisSolver<L> {
             if let Some(neg_alias) = &self.neg_alias
                 && gamma > 0.0
             {
+                let sym_neg = self.symmetric_negative;
                 for _ in 0..neg_samples {
                     let k = neg_alias.sample(&mut self.rng);
                     if k == u {
                         continue;
                     }
                     layout.log_map_into(u, k, &mut self.log_uv)?;
+                    if sym_neg {
+                        layout.log_map_into(k, u, &mut self.log_vu)?;
+                    }
                     let mut rd2 = 0.0_f64;
                     for &val in &self.log_uv[..dim] {
                         rd2 += val * val;
@@ -235,9 +262,20 @@ impl<L: RiemannianLayout> LargeVisSolver<L> {
                                 break;
                             }
                             self.delta_u[a] = su;
+                            if sym_neg {
+                                let sk = (-lr * grad * self.log_vu[a]).clamp(-4.0, 4.0);
+                                if !sk.is_finite() {
+                                    ok = false;
+                                    break;
+                                }
+                                self.delta_v[a] = sk;
+                            }
                         }
                         if ok {
                             layout.exp_map(u, &self.delta_u[..dim])?;
+                            if sym_neg {
+                                layout.exp_map(k, &self.delta_v[..dim])?;
+                            }
                         }
                     }
                 }

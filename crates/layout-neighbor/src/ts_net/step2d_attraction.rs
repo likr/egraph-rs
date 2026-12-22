@@ -358,3 +358,38 @@ pub(super) fn compute_attractions_2d_soa<S: Scalar>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::TsNetCore;
+
+    #[test]
+    fn t36_2_spring_1hop_eliminates_radial_saddle_above_one_eighth_threshold() {
+        // V(r) = 0.5 * alpha_e * gamma * ln(1 + r^2) + 0.5 * k_s * r^2
+        // has min radial curvature V''(sqrt(3)) = -alpha_e * gamma / 8 + k_s.
+        let alpha_e = 1.6_f64;
+        let gamma = 2.0_f64;
+        let k_crit = 0.125 * alpha_e * gamma;
+        let radial_force = |r: f64, k_s: f64| -> f64 {
+            let mult =
+                TsNetCore::attraction_edge_mult(1.0, alpha_e, gamma, r * r, 1.0, 0.0, k_s, 0.0);
+            mult * r
+        };
+        let r0 = 3.0_f64.sqrt();
+        let h = 1e-4_f64;
+        let cur_sub =
+            (radial_force(r0 + h, 0.5 * k_crit) - radial_force(r0 - h, 0.5 * k_crit)) / (2.0 * h);
+        let cur_crit = (radial_force(r0 + h, k_crit) - radial_force(r0 - h, k_crit)) / (2.0 * h);
+        let cur_sup =
+            (radial_force(r0 + h, 1.2 * k_crit) - radial_force(r0 - h, 1.2 * k_crit)) / (2.0 * h);
+        assert!(
+            cur_sub < -0.1,
+            "expected negative saddle curvature below k_crit"
+        );
+        assert!(
+            cur_crit.abs() < 1e-8,
+            "expected inflection at r=sqrt(3), k_s=k_crit"
+        );
+        assert!(cur_sup > 0.0, "expected strict convexity above k_crit");
+    }
+}

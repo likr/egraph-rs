@@ -292,3 +292,49 @@ fn test_backbone_degenerate_directed_and_validation_errors() {
     assert_eq!(res_weighted.umst_edges.len(), 5);
     assert!(res_weighted.backbone_csr.is_weighted());
 }
+
+#[test]
+fn test_simmelian_backbone_policy_accessors_and_solver() {
+    let mut cfg = BackboneConfig::new();
+    assert_eq!(
+        cfg.simmelian_policy(),
+        SimmelianBackbonePolicy::OneHopPrefixJaccard
+    );
+    cfg.set_simmelian_policy(SimmelianBackbonePolicy::TwoHopC4InducedJaccard)
+        .unwrap();
+    assert_eq!(
+        cfg.simmelian_policy(),
+        SimmelianBackbonePolicy::TwoHopC4InducedJaccard
+    );
+    let cfg_quad = BackboneConfig::new()
+        .with_simmelian_policy(SimmelianBackbonePolicy::NormalizedQuadCount)
+        .with_retain_ratio(0.0);
+    assert_eq!(
+        cfg_quad.simmelian_policy(),
+        SimmelianBackbonePolicy::NormalizedQuadCount
+    );
+
+    let mut grid_edges = Vec::new();
+    for r in 0..4u32 {
+        for c in 0..4u32 {
+            let u = r * 4 + c;
+            if c + 1 < 4 {
+                grid_edges.push((u, u + 1));
+            }
+            if r + 1 < 4 {
+                grid_edges.push((u, u + 4));
+            }
+        }
+    }
+    let grid = Graph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
+    let cfg_c4 = BackboneConfig::new()
+        .with_retain_ratio(0.0)
+        .with_simmelian_policy(SimmelianBackbonePolicy::TwoHopC4InducedJaccard)
+        .with_iterations(10)
+        .with_seed(17);
+    let mut solver = BackboneSolver::<f64>::new(&grid, cfg_c4).unwrap();
+    let mut layout = seeded_layout::<f64>(16, 1.0, 29);
+    let status = solver.run(&mut layout).unwrap();
+    assert!(status.is_finished());
+    assert!(layout.is_all_finite());
+}

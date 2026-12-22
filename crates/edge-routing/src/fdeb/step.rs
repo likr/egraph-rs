@@ -5,6 +5,7 @@ use egraph_core::{
 };
 
 use super::compatibility::{norm_diff, norm_vec};
+use super::config::FdebElectrostaticPolicy;
 use super::solver::{FdebSolver, validate_work_for_scalar, write_work_to_storage};
 
 impl<L: EuclideanLayout> FdebSolver<L> {
@@ -73,12 +74,18 @@ impl<L: EuclideanLayout> FdebSolver<L> {
         let min_seg_dist = self.config.min_seg_dist;
         let min_edge_len = self.config.min_edge_len;
         let max_spring_alpha_kp = self.config.max_spring_alpha_kp;
+        let elec_policy = self.config.electrostatic_policy;
+        let alpha = self.alpha;
+        let num_mid_f = num_mid as f64;
+        // Scale per-point electrostatic load continuously as 2 / (P + 1) (= 1.0 at P = 1)
+        // to match continuous elastic string scaling kp = K * (P + 1) / L across cycles.
+        let elec_density_scale = 2.0 / (num_mid_f + 1.0);
 
         // 1. Electrostatic attraction between compatible edge pairs.
         for pair in &self.edge_pairs {
             let base_p = (pair.p as usize) * pts;
             let base_q = (pair.q as usize) * pts;
-            let c_e = pair.compatibility;
+            let c_e_eff = pair.compatibility * elec_density_scale;
             for i in 0..num_mid {
                 let ip = (base_p + 1 + i) * dims;
                 let iq = (if pair.same_dir {
@@ -93,7 +100,13 @@ impl<L: EuclideanLayout> FdebSolver<L> {
                     ));
                 }
                 if dist > min_seg_dist {
-                    let w = c_e / dist;
+                    let w = match elec_policy {
+                        FdebElectrostaticPolicy::UnitForce => c_e_eff / dist,
+                        FdebElectrostaticPolicy::DistanceSoftened => {
+                            let r_soft = (2.5 * alpha * c_e_eff).max(min_seg_dist);
+                            c_e_eff / dist.hypot(r_soft)
+                        }
+                    };
                     for axis in 0..dims {
                         let f = (self.work[iq + axis] - self.work[ip + axis]) * w;
                         self.vel[ip + axis] += f;
@@ -104,20 +117,20 @@ impl<L: EuclideanLayout> FdebSolver<L> {
         }
 
         // Scale electrostatic forces by step size `alpha` before adding clamped spring steps.
-        let alpha = self.alpha;
         for v in &mut self.vel {
             *v *= alpha;
         }
 
-        // 2. Clamped spring displacements along each subdivided edge: (alpha * kp).min(max_spring_alpha_kp).
+        // 2. Continuous elastic spring displacements along each subdivided edge:
+        //    kp = K * (P + 1) / L and CFL-safe alpha_kp <= min(max_spring_alpha_kp, 0.25).
         let k = self.config.spring_k;
-        let num_mid_f = num_mid as f64;
+        let cfl_cap = max_spring_alpha_kp.min(0.25);
         for (e, ep) in self.edges.iter().enumerate() {
             if ep.length <= min_edge_len {
                 continue;
             }
-            let kp = k / (num_mid_f * ep.length);
-            let alpha_kp = (alpha * kp).min(max_spring_alpha_kp);
+            let kp = k * (num_mid_f + 1.0) / ep.length;
+            let alpha_kp = (alpha * kp).min(cfl_cap);
             let base = e * pts;
             for i in 1..=num_mid {
                 let p0 = (base + i - 1) * dims;

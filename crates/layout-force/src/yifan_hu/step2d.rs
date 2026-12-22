@@ -16,6 +16,9 @@ pub(super) struct YhBuf2d {
     counts: Vec<f64>,
     fx: Vec<f64>,
     fy: Vec<f64>,
+    prev_fx: Vec<f64>,
+    prev_fy: Vec<f64>,
+    damp: Vec<f64>,
 }
 
 impl YhBuf2d {
@@ -28,6 +31,9 @@ impl YhBuf2d {
             counts: vec![0.0; num_nodes],
             fx: vec![0.0; num_nodes],
             fy: vec![0.0; num_nodes],
+            prev_fx: vec![0.0; num_nodes],
+            prev_fy: vec![0.0; num_nodes],
+            damp: vec![1.0; num_nodes],
         }
     }
 }
@@ -81,6 +87,9 @@ fn initialize_coarsest_coords_2d<S: Scalar>(
             buf.active_y[c] = buf.tmp_y[c] / cnt;
         }
     }
+    buf.prev_fx[..coarse_n].fill(0.0);
+    buf.prev_fy[..coarse_n].fill(0.0);
+    buf.damp[..coarse_n].fill(1.0);
     state.initialized_coords = true;
 }
 
@@ -114,6 +123,9 @@ fn prolongate_to_finer_level_2d(state: &mut YifanHuState, buf: &mut YhBuf2d) {
     }
     buf.active_x[..fine_n].copy_from_slice(&buf.tmp_x[..fine_n]);
     buf.active_y[..fine_n].copy_from_slice(&buf.tmp_y[..fine_n]);
+    buf.prev_fx[..fine_n].fill(0.0);
+    buf.prev_fy[..fine_n].fill(0.0);
+    buf.damp[..fine_n].fill(1.0);
 
     state.current_level = finer;
     state.level_iter = 0;
@@ -235,6 +247,8 @@ pub(super) fn step_2d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         },
     )?;
 
+    buf.tmp_x[..ln].copy_from_slice(&buf.active_x[..ln]);
+    buf.tmp_y[..ln].copy_from_slice(&buf.active_y[..ln]);
     let step_params = YifanHuLevelStepParams::new(
         ForceBufferRef::Soa2d {
             x: &buf.fx[..ln],
@@ -255,6 +269,34 @@ pub(super) fn step_2d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         &mut state.level_step_len,
         &step_params,
     )?;
+
+    for i in 0..ln {
+        let fxi = if buf.fx[i].is_finite() {
+            buf.fx[i]
+        } else {
+            0.0
+        };
+        let fyi = if buf.fy[i].is_finite() {
+            buf.fy[i]
+        } else {
+            0.0
+        };
+        if state.level_iter > 0 {
+            let dot = fxi * buf.prev_fx[i] + fyi * buf.prev_fy[i];
+            if dot < 0.0 {
+                buf.damp[i] = (buf.damp[i] * 0.5).max(1e-6);
+            } else if dot > 0.0 {
+                buf.damp[i] = (buf.damp[i] * 1.1).min(1.0);
+            }
+            let d = buf.damp[i];
+            if d < 1.0 {
+                buf.active_x[i] = buf.tmp_x[i] + d * (buf.active_x[i] - buf.tmp_x[i]);
+                buf.active_y[i] = buf.tmp_y[i] + d * (buf.active_y[i] - buf.tmp_y[i]);
+            }
+        }
+        buf.prev_fx[i] = fxi;
+        buf.prev_fy[i] = fyi;
+    }
 
     state.level_iter += 1;
     state.total_iter_executed += 1;
@@ -285,4 +327,49 @@ pub(super) fn step_2d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
     };
     write_active_coords_to_layout_2d(state, buf, x, y)?;
     Ok(state.status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{YifanHuConfig, YifanHuSolver};
+    use egraph_core::{Graph, IterativeSolver, Layout2d};
+
+    #[test]
+    fn test_t38_yifan_hu_mitigates_step_freeze_on_hub_plus_distant_tail() {
+        // Star hub (center 0 with 24 leaves) plus a distant peripheral tail node (node 25)
+        // placed at x = 35.0 > 2 * s0 / (1 - r) = 20.0 (for s0 = 1.0, r = 0.9).
+        // Without reversal damping, stiff hub oscillations trap step_len under 2*s0/(1-r) = 20.0;
+        // with T38 reversal damping, the tail travels > 25.0 toward the hub.
+        let n_leaves = 24usize;
+        let n = n_leaves + 2;
+        let mut edges: Vec<(u32, u32)> = (1..=n_leaves as u32).map(|v| (0, v)).collect();
+        edges.push((0, (n_leaves + 1) as u32));
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+
+        let mut xs = vec![0.0_f64; n];
+        let mut ys = vec![0.0_f64; n];
+        for i in 1..=n_leaves {
+            let ang = std::f64::consts::TAU * ((i - 1) as f64) / (n_leaves as f64);
+            xs[i] = ang.cos();
+            ys[i] = ang.sin();
+        }
+        xs[0] = 0.0137; // slightly off-center stiff hub
+        xs[n - 1] = 35.0; // distant peripheral node beyond 2*s0/(1-r) = 20.0
+
+        let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+        let cfg = YifanHuConfig::new()
+            .with_min_coarsen_size(100)
+            .with_max_iterations_per_level(100)
+            .with_step_size(1.0)
+            .with_step_ratio(0.9);
+        let mut solver = YifanHuSolver::<Layout2d<f64>>::new(&g, cfg).unwrap();
+        solver.run(&mut layout).unwrap();
+
+        let dist_tail =
+            (layout.x()[n - 1] - layout.x()[0]).hypot(layout.y()[n - 1] - layout.y()[0]);
+        assert!(
+            dist_tail < 12.0,
+            "expected distant tail to travel past 20.0 freeze bound toward hub (dist={dist_tail})"
+        );
+    }
 }

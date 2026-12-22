@@ -11,7 +11,10 @@ use super::solver::YifanHuState;
 pub(super) struct YifanHuNdScratch {
     pub(super) dims: usize,
     active: Vec<f64>,
+    prev_active: Vec<f64>,
     forces: Vec<f64>,
+    prev_forces: Vec<f64>,
+    damp: Vec<f64>,
     counts: Vec<f64>,
     min_axis: Vec<f64>,
     max_axis: Vec<f64>,
@@ -26,7 +29,10 @@ impl YifanHuNdScratch {
         Ok(Self {
             dims,
             active: vec![0.0; total],
+            prev_active: vec![0.0; total],
             forces: vec![0.0; total],
+            prev_forces: vec![0.0; total],
+            damp: vec![1.0; num_nodes],
             counts: vec![0.0; num_nodes],
             min_axis: vec![0.0; dims],
             max_axis: vec![0.0; dims],
@@ -84,6 +90,8 @@ fn initialize_coarsest_coords_nd<S: Scalar>(
             }
         }
     }
+    scratch.prev_forces[..(coarse_n * d)].fill(0.0);
+    scratch.damp[..coarse_n].fill(1.0);
     state.initialized_coords = true;
 }
 
@@ -133,6 +141,8 @@ fn prolongate_to_finer_level_nd(state: &mut YifanHuState, scratch: &mut YifanHuN
     }
     let len = fine_n * d;
     scratch.active[..len].copy_from_slice(&scratch.forces[..len]);
+    scratch.prev_forces[..len].fill(0.0);
+    scratch.damp[..fine_n].fill(1.0);
 
     state.current_level = finer;
     state.level_iter = 0;
@@ -256,6 +266,7 @@ pub(super) fn step_nd<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         },
     )?;
 
+    scratch.prev_active[..active_len].copy_from_slice(&scratch.active[..active_len]);
     let step_params = YifanHuLevelStepParams::new(
         ForceBufferRef::Interleaved {
             values: &scratch.forces[..active_len],
@@ -278,6 +289,35 @@ pub(super) fn step_nd<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         &mut state.level_step_len,
         &step_params,
     )?;
+
+    for i in 0..ln {
+        let base = i * dims;
+        if state.level_iter > 0 {
+            let mut dot = 0.0_f64;
+            for axis in 0..dims {
+                let fa = scratch.forces[base + axis];
+                let f_clean = if fa.is_finite() { fa } else { 0.0 };
+                dot += f_clean * scratch.prev_forces[base + axis];
+            }
+            if dot < 0.0 {
+                scratch.damp[i] = (scratch.damp[i] * 0.5).max(1e-6);
+            } else if dot > 0.0 {
+                scratch.damp[i] = (scratch.damp[i] * 1.1).min(1.0);
+            }
+            let d = scratch.damp[i];
+            if d < 1.0 {
+                for axis in 0..dims {
+                    let prev_x = scratch.prev_active[base + axis];
+                    scratch.active[base + axis] =
+                        prev_x + d * (scratch.active[base + axis] - prev_x);
+                }
+            }
+        }
+        for axis in 0..dims {
+            let fa = scratch.forces[base + axis];
+            scratch.prev_forces[base + axis] = if fa.is_finite() { fa } else { 0.0 };
+        }
+    }
 
     state.level_iter += 1;
     state.total_iter_executed += 1;
@@ -308,4 +348,53 @@ pub(super) fn step_nd<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
     };
     write_active_coords_to_layout_nd(state, coords, scratch)?;
     Ok(state.status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{YifanHuConfig, YifanHuSolver};
+    use egraph_core::{Graph, IterativeSolver, LayoutNd};
+
+    #[test]
+    fn test_t38_yifan_hu_nd_mitigates_step_freeze_on_hub_plus_distant_tail() {
+        let n_leaves = 24usize;
+        let n = n_leaves + 2;
+        let dims = 4usize;
+        let mut edges: Vec<(u32, u32)> = (1..=n_leaves as u32).map(|v| (0, v)).collect();
+        edges.push((0, (n_leaves + 1) as u32));
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+
+        let mut coords = vec![0.0_f64; n * dims];
+        for i in 1..=n_leaves {
+            let ang = std::f64::consts::TAU * ((i - 1) as f64) / (n_leaves as f64);
+            coords[i * dims] = ang.cos();
+            coords[i * dims + 1] = ang.sin();
+            coords[i * dims + 2] = 0.2 * (2.0 * ang).cos();
+            coords[i * dims + 3] = 0.2 * (2.0 * ang).sin();
+        }
+        coords[0] = 0.0137;
+        coords[(n - 1) * dims] = 35.0;
+
+        let mut layout = LayoutNd::from_flat_vec(n, dims, coords).unwrap();
+        let cfg = YifanHuConfig::new()
+            .with_min_coarsen_size(100)
+            .with_max_iterations_per_level(100)
+            .with_step_size(1.0)
+            .with_step_ratio(0.9);
+        let mut solver = YifanHuSolver::<LayoutNd<f64>>::new(&g, cfg).unwrap();
+        solver.run(&mut layout).unwrap();
+
+        let hub = layout.node(0).unwrap();
+        let tail = layout.node(n - 1).unwrap();
+        let dist_tail: f64 = hub
+            .iter()
+            .zip(tail.iter())
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f64>()
+            .sqrt();
+        assert!(
+            dist_tail < 12.0,
+            "expected N-D distant tail to travel past 20.0 freeze bound toward hub (dist={dist_tail})"
+        );
+    }
 }

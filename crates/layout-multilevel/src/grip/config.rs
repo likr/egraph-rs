@@ -16,7 +16,7 @@ pub struct GripConfig {
     pub edge_length: f64,
     /// Local temperature adjustment step $r$ in `updateLocalTemp` (`default: 0.15`).
     pub temp_r: f64,
-    /// Local temperature oscillation/acceleration multiplier $s$ (`default: 3.0`).
+    /// Retained for SemVer compatibility; unused under multiplicative cooling (`T59.1`) (`default: 3.0`).
     pub temp_s: f64,
     /// Explicit deterministic RNG seed (`default: 42`).
     pub seed: u64,
@@ -95,7 +95,7 @@ impl GripConfig {
         self
     }
 
-    /// Sets the local temperature acceleration multiplier `temp_s`.
+    /// Sets `temp_s` (retained for SemVer compatibility; unused under multiplicative cooling `T59.1`).
     #[inline]
     pub fn with_temp_s(mut self, temp_s: f64) -> Self {
         self.temp_s = temp_s;

@@ -502,7 +502,8 @@ impl UnifiedMetricAnchor {
         &self.piv_dists_f32
     }
 
-    /// Returns the flat pivot-major (`pivots.len() * num_nodes`) normalized anchor weights.
+    /// Returns the flat pivot-major (`pivots.len() * num_nodes`) normalized anchor weights
+    /// ($\sum w_{p,i} = 1.0$).
     #[inline]
     pub fn weights(&self) -> &[f32] {
         &self.weights

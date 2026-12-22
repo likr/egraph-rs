@@ -1,13 +1,14 @@
+mod targets;
+
 use std::marker::PhantomData;
 
 use egraph_core::{CoreError, CoreResult, Graph, Layout2d, LayoutTransform, Scalar};
 
-use super::adaptive::{
-    ExternalAngleScratch, GOLDEN_ANGLE, compute_adaptive_radii, compute_cluster_targets_with_graph,
-};
+use super::adaptive::{ExternalAngleScratch, GOLDEN_ANGLE, compute_adaptive_radii};
 use super::clearance::{ClearanceIndex, build_cell_runs, dedup_sorted_points};
 use super::config::{ClearanceMarginPolicy, ClusterPlacementPolicy, TwinDeclutterConfig};
-use super::polytope::compute_asymmetric_polytope_radii;
+use super::polytope::compute_asymmetric_polytope_radii_with_etas;
+use targets::{UnionFind, apply_cluster_targets, clamp_finite_scalar, compute_ring_direct_etas};
 
 /// In-place 2D layout transform that resolves exact duplicate and near-twin node overlaps using a
 /// 3x3 spatial hash, cluster-centroid `StaticKdTree` clearance queries, and golden-angle
@@ -108,56 +109,10 @@ pub fn declutter_twins_2d_with_graph<S: Scalar, W>(
     Ok(declutterer.last_pass_count())
 }
 
-struct UnionFind {
-    parent: Vec<u32>,
-    size: Vec<u32>,
-}
-
-impl UnionFind {
-    fn new(n: usize) -> Self {
-        Self {
-            parent: (0..n as u32).collect(),
-            size: vec![1; n],
-        }
-    }
-
-    fn find(&mut self, mut x: usize) -> usize {
-        while self.parent[x] as usize != x {
-            let p = self.parent[x] as usize;
-            self.parent[x] = self.parent[p];
-            x = p;
-        }
-        x
-    }
-
-    fn union(&mut self, a: usize, b: usize) {
-        let mut ra = self.find(a);
-        let mut rb = self.find(b);
-        if ra == rb {
-            return;
-        }
-        if self.size[ra] < self.size[rb] {
-            std::mem::swap(&mut ra, &mut rb);
-        }
-        self.parent[rb] = ra as u32;
-        self.size[ra] += self.size[rb];
-    }
-}
-
 #[inline]
 fn canonical_f64<S: Scalar>(val: S) -> f64 {
     let f = val.to_f64();
     if f == 0.0 { 0.0 } else { f }
-}
-
-#[inline]
-fn clamp_finite_scalar<S: Scalar>(val: f64) -> S {
-    let max_abs = if std::mem::size_of::<S>() == 4 {
-        f64::from(f32::MAX)
-    } else {
-        f64::MAX
-    };
-    S::from_f64(val.clamp(-max_abs, max_abs))
 }
 
 impl<S: Scalar> TwinDeclutterer<S> {
@@ -450,7 +405,23 @@ impl<S: Scalar> TwinDeclutterer<S> {
                 safety_eps,
                 geometry_tight,
             } => {
-                let (radii, conflicts) = compute_asymmetric_polytope_radii(
+                let eta_overrides = if self.config.placement_policy
+                    == ClusterPlacementPolicy::RingDirectExternalAngle
+                {
+                    Some(compute_ring_direct_etas(
+                        graph,
+                        n_clusters,
+                        &offsets,
+                        &members,
+                        &vert_cluster,
+                        &fx,
+                        &fy,
+                        &clearance,
+                    )?)
+                } else {
+                    None
+                };
+                let (radii, conflicts) = compute_asymmetric_polytope_radii_with_etas(
                     n_clusters,
                     &offsets,
                     &mut clearance,
@@ -460,83 +431,29 @@ impl<S: Scalar> TwinDeclutterer<S> {
                     safety_eps,
                     geometry_tight,
                     self.config.placement_policy,
+                    eta_overrides.as_deref(),
                 )?;
                 self.last_min_pair_conflict_count = conflicts;
                 Some(radii)
             }
         };
 
-        let mut moved = 0usize;
-        let mut sort_keys: Vec<(f64, f64, usize)> = Vec::new();
-        let (xs_mut, ys_mut) = layout.xy_mut();
-        for c in 0..n_clusters {
-            let start = offsets[c];
-            let end = offsets[c + 1];
-            let m = end - start;
-            if m < 2 {
-                continue;
-            }
-            let cx = clearance.cent_x_at(c);
-            let cy = clearance.cent_y_at(c);
-            let r_max = if let Some(ref radii) = adaptive_radii {
-                radii[c]
-            } else {
-                let d_clear = clearance.nearest_clearance(c)?;
-                let r_need = self.config.min_pair_rel * diag * (m as f64).sqrt() / 1.5;
-                (self.config.r_cap_rel * diag).min((self.config.r_frac * d_clear).max(r_need))
-            };
-
-            if self.config.placement_policy == ClusterPlacementPolicy::VogelVertexOrder {
-                sort_keys.clear();
-                sort_keys.reserve(m);
-                for &vid in &members[start..end] {
-                    let dx = fx[vid] - cx;
-                    let dy = fy[vid] - cy;
-                    sort_keys.push((dy.atan2(dx), dx * dx + dy * dy, vid));
-                }
-                sort_keys.sort_unstable_by(|a, b| {
-                    a.0.total_cmp(&b.0)
-                        .then_with(|| a.1.total_cmp(&b.1))
-                        .then_with(|| a.2.cmp(&b.2))
-                });
-                for (dst, &(_, _, vid)) in members[start..end].iter_mut().zip(sort_keys.iter()) {
-                    *dst = vid;
-                }
-
-                let inv_m = 1.0 / (m as f64);
-                for (k, &vid) in members[start..end].iter().enumerate() {
-                    let theta = (k as f64) * GOLDEN_ANGLE;
-                    let r = r_max * (((k as f64) + 0.5) * inv_m).sqrt();
-                    xs_mut[vid] = clamp_finite_scalar((cx + r * theta.cos()) * coord_scale);
-                    ys_mut[vid] = clamp_finite_scalar((cy + r * theta.sin()) * coord_scale);
-                }
-            } else {
-                let g = graph.ok_or_else(|| {
-                    CoreError::invalid_input(
-                        "non-default ClusterPlacementPolicy requires TwinDeclutterer::apply_with_graph",
-                    )
-                })?;
-                compute_cluster_targets_with_graph(
-                    self.config.placement_policy,
-                    g,
-                    &members[start..end],
-                    &fx,
-                    &fy,
-                    cx,
-                    cy,
-                    r_max,
-                    self.config.min_pair_rel,
-                    diag,
-                    ext_scratch,
-                    target_buf,
-                )?;
-                for &(vid, tx, ty) in target_buf.iter() {
-                    xs_mut[vid] = clamp_finite_scalar(tx * coord_scale);
-                    ys_mut[vid] = clamp_finite_scalar(ty * coord_scale);
-                }
-            }
-            moved += m;
-        }
+        let moved = apply_cluster_targets(
+            &self.config,
+            layout,
+            graph,
+            n_clusters,
+            &offsets,
+            &mut members,
+            &fx,
+            &fy,
+            &mut clearance,
+            adaptive_radii.as_deref(),
+            diag,
+            coord_scale,
+            ext_scratch,
+            target_buf,
+        )?;
 
         self.last_pass_count += 1;
         Ok((false, moved))

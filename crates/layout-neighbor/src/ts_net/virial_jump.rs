@@ -1,8 +1,12 @@
 use egraph_core::{CoreError, CoreResult, Layout2d, Scalar};
 
+#[path = "virial_jump_dispersion.rs"]
+mod virial_jump_dispersion;
+
 use super::space::{TsNetAffinityBacking, TsNetCore};
 use super::stage::TsNetStage;
 use super::step2d::TsNet2dWorkspace;
+use virial_jump_dispersion::solve_two_point_dispersion_scale;
 
 /// Optional 0-FFT analytical stage-transition scale jump policy executed upon entering a
 /// subsequent [`TsNetStage`] with positive quadratic compression (`lambda_c > 0.0`).
@@ -27,6 +31,16 @@ pub enum VirialScaleJumpPolicy {
         /// the applied scale factor `s`.
         reset_velocity: bool,
     },
+    /// Two-point dispersion-corrected virial balance model reproducing multimodal negative virial
+    /// elasticity $\frac{d V_Q}{d \ln s^2} = V_Q(1 - V_Q) - 2\operatorname{Var}_{q_s}(Y)$ via two
+    /// calibrated distance modes without extra FFT calls.
+    TwoPointDispersionCorrected {
+        /// Symmetric multiplicative scale cap (`> 1.0`, finite).
+        max_scale_factor: f64,
+        /// When `true`, zeros vertex velocities after jumping; when `false`, scales velocities by
+        /// the applied scale factor `s`.
+        reset_velocity: bool,
+    },
 }
 
 impl VirialScaleJumpPolicy {
@@ -36,10 +50,13 @@ impl VirialScaleJumpPolicy {
             Self::None => Ok(()),
             Self::EulerPade {
                 max_scale_factor, ..
+            }
+            | Self::TwoPointDispersionCorrected {
+                max_scale_factor, ..
             } => {
                 if !max_scale_factor.is_finite() || max_scale_factor <= 1.0 {
                     return Err(CoreError::invalid_input(format!(
-                        "VirialScaleJumpPolicy::EulerPade max_scale_factor must be finite and > 1.0, got {max_scale_factor}"
+                        "VirialScaleJumpPolicy max_scale_factor must be finite and > 1.0, got {max_scale_factor}"
                     )));
                 }
                 Ok(())
@@ -244,7 +261,26 @@ fn solve_euler_pade_scale<S: Scalar>(
     Ok(0.5 * (lo + hi))
 }
 
-/// Applies [`VirialScaleJumpPolicy::EulerPade`] on a 2D stage transition if enabled on `stage`.
+/// Bridge subtree equilibrium separation under generalized $\gamma$-Cauchy KL repulsion (T39.2):
+/// $r_{\mathrm{eq}} = \sqrt{\max\left(0, \left[\frac{k(n - k)}{Z \alpha_e p_{uv}}\right]^{1/\gamma} - 1\right)}$.
+#[allow(dead_code)]
+#[inline]
+pub fn bridge_subtree_breaking_distance(
+    k: f64,
+    n: f64,
+    z: f64,
+    alpha_e: f64,
+    p_uv: f64,
+    gamma: f64,
+) -> f64 {
+    if k <= 0.0 || n <= k || z <= 0.0 || alpha_e <= 0.0 || p_uv <= 0.0 || gamma <= 0.0 {
+        return 0.0;
+    }
+    let ratio = (k * (n - k)) / (z * alpha_e * p_uv);
+    (ratio.powf(1.0 / gamma) - 1.0).max(0.0).sqrt()
+}
+
+/// Applies [`VirialScaleJumpPolicy`] on a 2D stage transition if enabled on `stage`.
 ///
 /// Returns `Ok(Some(scale_factor))` when a jump was applied, or `Ok(None)` when the policy is
 /// [`VirialScaleJumpPolicy::None`].
@@ -256,12 +292,16 @@ pub(super) fn apply_virial_scale_jump_2d<S: Scalar>(
     last_vq1: Option<f64>,
     lr_vel_scale: f64,
 ) -> CoreResult<Option<f64>> {
-    let VirialScaleJumpPolicy::EulerPade {
-        max_scale_factor,
-        reset_velocity,
-    } = stage.virial_scale_jump
-    else {
-        return Ok(None);
+    let (is_two_point, max_scale_factor, reset_velocity) = match stage.virial_scale_jump {
+        VirialScaleJumpPolicy::None => return Ok(None),
+        VirialScaleJumpPolicy::EulerPade {
+            max_scale_factor,
+            reset_velocity,
+        } => (false, max_scale_factor, reset_velocity),
+        VirialScaleJumpPolicy::TwoPointDispersionCorrected {
+            max_scale_factor,
+            reset_velocity,
+        } => (true, max_scale_factor, reset_velocity),
     };
     let n = layout.len();
     if n < 2 {
@@ -297,7 +337,11 @@ pub(super) fn apply_virial_scale_jump_2d<S: Scalar>(
     let s_jump = {
         let xs = layout.x();
         let ys = layout.y();
-        solve_euler_pade_scale(core, stage, xs, ys, rms_sq, vq1, max_scale_factor)?
+        if is_two_point {
+            solve_two_point_dispersion_scale(core, stage, xs, ys, rms_sq, vq1, max_scale_factor)?
+        } else {
+            solve_euler_pade_scale(core, stage, xs, ys, rms_sq, vq1, max_scale_factor)?
+        }
     };
     if !s_jump.is_finite() || s_jump <= 0.0 {
         return Err(CoreError::numerical_breakdown(format!(
@@ -332,3 +376,7 @@ pub(super) fn apply_virial_scale_jump_2d<S: Scalar>(
     }
     Ok(Some(s_jump))
 }
+
+#[cfg(test)]
+#[path = "virial_jump_tests.rs"]
+mod tests;

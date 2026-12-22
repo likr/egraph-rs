@@ -249,17 +249,25 @@ impl<S: Scalar, B: ScreenedPoissonEvaluator<S>> ScreenedPoissonRefiner<S, B> {
 
         if !stats.early_exit_no_excess {
             let base_scale = self.config.step_size * (n as f64) * w_span * w_span;
+            // C3 step stabilization: damp the O(kappa^{-2}) zero-mode Hessian amplification when
+            // kappa * w_span < 1.0, while leaving standard regimes (kappa * w_span >= 1.0) untouched.
+            let kw = stats.kappa_used * w_span;
+            let c3_stab = if kw.is_finite() && kw > 0.0 {
+                (kw * kw).min(1.0)
+            } else {
+                1.0
+            };
             let disp_scale = match self.field.config().kernel {
-                DensityFieldKernel::ScreenedPoisson => base_scale,
+                DensityFieldKernel::ScreenedPoisson => base_scale * c3_stab,
                 DensityFieldKernel::SingleGaussian => {
                     let k2 = stats.kappa_used * stats.kappa_used;
                     if k2 > 0.0 {
-                        base_scale / k2
+                        base_scale * c3_stab / k2
                     } else {
-                        base_scale
+                        base_scale * c3_stab
                     }
                 }
-                _ => base_scale,
+                _ => base_scale * c3_stab,
             };
             for i in 0..n {
                 self.disp_x[i] = disp_scale * self.field_out.force_x[i].to_f64();
@@ -391,6 +399,21 @@ impl<S: Scalar, B: ScreenedPoissonEvaluator<S>> ScreenedPoissonRefiner<S, B> {
     #[inline]
     pub fn workspace_memory_bytes(&self) -> usize {
         self.field.workspace_memory_bytes()
+    }
+
+    /// Zeros the heavy-ball velocity buffers (useful at outer solver epoch boundaries).
+    #[inline]
+    pub fn reset_velocity(&mut self) {
+        self.vel_x.fill(0.0);
+        self.vel_y.fill(0.0);
+    }
+
+    /// Clears cached 1-hop anchor target distances so the next [`Self::apply_epoch_step`]
+    /// captures fresh edge-length targets.
+    #[inline]
+    pub fn reset_anchor_targets(&mut self) {
+        self.anchor_targets.clear();
+        self.anchor_targets_initialized = false;
     }
 }
 

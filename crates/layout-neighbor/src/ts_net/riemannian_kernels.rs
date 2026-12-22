@@ -13,6 +13,30 @@ pub struct RiemannianTsNetKernelState {
     log_buf: Vec<f64>,
     delta_buf: Vec<f64>,
     vel_buf: Vec<f64>,
+    grad_buf: Vec<f64>,
+    comp_buf: Vec<f64>,
+}
+
+#[inline]
+fn gcd_usize(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+#[inline]
+fn deterministic_coprime_stride(len: usize) -> usize {
+    if len <= 2 {
+        return 1;
+    }
+    let mut step = (len / 7).max(1);
+    while gcd_usize(step, len) != 1 {
+        step += 1;
+    }
+    step
 }
 
 impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernels {
@@ -32,6 +56,8 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
             log_buf: vec![0.0; dims],
             delta_buf: vec![0.0; dims],
             vel_buf: vec![0.0; dims],
+            grad_buf: vec![0.0; dims],
+            comp_buf: vec![0.0; dims],
         })
     }
 
@@ -257,9 +283,14 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
             return Ok(());
         }
 
+        if state.log_buf.len() != dims {
+            state.log_buf.resize(dims, 0.0);
+        }
         if state.delta_buf.len() != dims {
             state.delta_buf.resize(dims, 0.0);
             state.vel_buf.resize(dims, 0.0);
+            state.grad_buf.resize(dims, 0.0);
+            state.comp_buf.resize(dims, 0.0);
         }
 
         let (
@@ -306,6 +337,13 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
         let compute_entropy = params.compute_entropy;
         let use_met = params.lambda_metric > 0.0 && met.is_some();
 
+        let use_comp = params.lambda_c > 0.0 && n > 1;
+        let comp_stride = if use_comp && n > 512 {
+            deterministic_coprime_stride(n)
+        } else {
+            1
+        };
+
         #[allow(clippy::needless_range_loop)]
         for i in 0..n {
             let i_base = i * dims;
@@ -314,30 +352,82 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
             } else {
                 params.effective_lr
             };
-            let mut norm = 0.0_f64;
+
+            if use_comp {
+                state.comp_buf.fill(0.0);
+                if n <= 512 {
+                    for j in 0..n {
+                        if j == i {
+                            continue;
+                        }
+                        layout.log_map_into(i, j, &mut state.log_buf)?;
+                        for d in 0..dims {
+                            state.comp_buf[d] += state.log_buf[d];
+                        }
+                    }
+                    let inv_n2 = -1.0 / n_sq_f64;
+                    for d in 0..dims {
+                        state.comp_buf[d] *= inv_n2;
+                    }
+                } else {
+                    let m_samples = 64usize;
+                    let mut j = (i.wrapping_mul(131).wrapping_add(7)) % n;
+                    for _ in 0..m_samples {
+                        if j != i {
+                            layout.log_map_into(i, j, &mut state.log_buf)?;
+                            for d in 0..dims {
+                                state.comp_buf[d] += state.log_buf[d];
+                            }
+                        }
+                        j = (j + comp_stride) % n;
+                    }
+                    let scale = -1.0 / ((n as f64) * (m_samples as f64));
+                    for d in 0..dims {
+                        state.comp_buf[d] *= scale;
+                    }
+                }
+            } else {
+                state.comp_buf.fill(0.0);
+            }
+
+            let mut dot_gv = 0.0_f64;
             for d in 0..dims {
                 let idx = i_base + d;
                 let grad_kl = 4.0 * (attr[idx] - rep[idx]);
+                let grad_c = state.comp_buf[d];
                 let grad_r = if compute_entropy {
                     -ent[idx] / n_sq_f64
                 } else {
                     0.0
                 };
-                let mut raw_g =
-                    (params.lambda_kl * grad_kl + params.lambda_r * grad_r) / lambda_sum;
+                let mut raw_g = (params.lambda_kl * grad_kl
+                    + params.lambda_c * grad_c
+                    + params.lambda_r * grad_r)
+                    / lambda_sum;
                 if let Some(m_buf) = met
                     && use_met
                 {
                     raw_g += params.lambda_metric * (4.0 * m_buf[idx]);
                 }
                 let g = if raw_g.is_finite() { raw_g } else { 0.0 };
-                let mut v = if adaptive_gains {
-                    let next_gain = TsNetCore::jacobs_gain_step(g, vel[idx], gains[idx]);
-                    gains[idx] = next_gain;
-                    momentum * vel[idx] - lr_i * next_gain * g
-                } else {
-                    momentum * vel[idx] - lr_i * g
-                };
+                state.grad_buf[d] = g;
+                dot_gv += g * vel[idx];
+            }
+
+            let gain_i = if adaptive_gains {
+                let next_gain = TsNetCore::jacobs_gain_step(dot_gv, 1.0, gains[i_base]);
+                for d in 0..dims {
+                    gains[i_base + d] = next_gain;
+                }
+                next_gain
+            } else {
+                1.0
+            };
+
+            let mut norm = 0.0_f64;
+            for d in 0..dims {
+                let idx = i_base + d;
+                let mut v = momentum * vel[idx] - lr_i * gain_i * state.grad_buf[d];
                 if !v.is_finite() {
                     v = 0.0;
                 }
@@ -376,3 +466,7 @@ impl<L: RiemannianLayout + ?Sized> TsNetStepKernels<L> for RiemannianTsNetKernel
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "riemannian_kernels_tests.rs"]
+mod tests;

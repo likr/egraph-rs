@@ -77,7 +77,27 @@ pub(super) fn update_2d<S: Scalar>(
     for i in 0..n {
         let fxi = sanitize_force(fx[i]);
         let fyi = sanitize_force(fy[i]);
-        let local_factor = speed_scale * (speed / (1.0 + (speed * swing_buf[i]).sqrt()));
+        let pfx = prev_fx[i];
+        let pfy = prev_fy[i];
+        let deg_est = (masses[i] - 1.0).max(0.0);
+        let reversing = iter > 0 && (fxi * pfx + fyi * pfy) < 0.0;
+        let eff_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else if deg_est > 0.0 {
+            speed.min((1.0 + 1.0 / deg_est).max(min_speed))
+        } else {
+            speed
+        };
+        let rev_damp = if reversing {
+            let tra = 0.5 * (fxi + pfx).hypot(fyi + pfy);
+            let swg = swing_buf[i];
+            ((tra + 0.25 * swg) / (tra + swg).max(1e-18)).clamp(0.25, 1.0)
+        } else {
+            1.0
+        };
+        let local_factor = speed_scale
+            * rev_damp
+            * (eff_speed / (1.0 + (eff_speed * swing_buf[i]).sqrt() + 0.5 * deg_est));
         let mut dx = fxi * local_factor;
         let mut dy = fyi * local_factor;
         let disp = dx.hypot(dy);
@@ -157,7 +177,31 @@ pub(super) fn update_3d<S: Scalar>(
         let fxi = sanitize_force(forces[3 * i]);
         let fyi = sanitize_force(forces[3 * i + 1]);
         let fzi = sanitize_force(forces[3 * i + 2]);
-        let local_factor = speed_scale * (speed / (1.0 + (speed * swing_buf[i]).sqrt()));
+        let pfx = prev_forces[3 * i];
+        let pfy = prev_forces[3 * i + 1];
+        let pfz = prev_forces[3 * i + 2];
+        let deg_est = (masses[i] - 1.0).max(0.0);
+        let reversing = iter > 0 && (fxi * pfx + fyi * pfy + fzi * pfz) < 0.0;
+        let eff_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else if deg_est > 0.0 {
+            speed.min((1.0 + 1.0 / deg_est).max(min_speed))
+        } else {
+            speed
+        };
+        let rev_damp = if reversing {
+            let tx = fxi + pfx;
+            let ty = fyi + pfy;
+            let tz = fzi + pfz;
+            let tra = 0.5 * (tx * tx + ty * ty + tz * tz).sqrt();
+            let swg = swing_buf[i];
+            ((tra + 0.25 * swg) / (tra + swg).max(1e-18)).clamp(0.25, 1.0)
+        } else {
+            1.0
+        };
+        let local_factor = speed_scale
+            * rev_damp
+            * (eff_speed / (1.0 + (eff_speed * swing_buf[i]).sqrt() + 0.5 * deg_est));
         let mut dx = fxi * local_factor;
         let mut dy = fyi * local_factor;
         let mut dz = fzi * local_factor;
@@ -238,7 +282,34 @@ pub(super) fn update_nd<S: Scalar>(
     let max_disp = max_displacement;
     for (i, &swing) in swing_buf.iter().enumerate().take(n) {
         let base = i * dims;
-        let local_factor = speed_scale * (speed / (1.0 + (speed * swing).sqrt()));
+        let mut dot_prev = 0.0_f64;
+        let mut tra_sq = 0.0_f64;
+        for axis in 0..dims {
+            let idx = base + axis;
+            let fi = sanitize_force(forces[idx]);
+            let pfi = prev_forces[idx];
+            dot_prev += fi * pfi;
+            let sf = fi + pfi;
+            tra_sq += sf * sf;
+        }
+        let deg_est = (masses[i] - 1.0).max(0.0);
+        let reversing = iter > 0 && dot_prev < 0.0;
+        let eff_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else if deg_est > 0.0 {
+            speed.min((1.0 + 1.0 / deg_est).max(min_speed))
+        } else {
+            speed
+        };
+        let rev_damp = if reversing {
+            let tra = 0.5 * tra_sq.sqrt();
+            ((tra + 0.25 * swing) / (tra + swing).max(1e-18)).clamp(0.25, 1.0)
+        } else {
+            1.0
+        };
+        let local_factor = speed_scale
+            * rev_damp
+            * (eff_speed / (1.0 + (eff_speed * swing).sqrt() + 0.5 * deg_est));
         let mut disp_sq = 0.0_f64;
         for axis in 0..dims {
             let d_axis = sanitize_force(forces[base + axis]) * local_factor;
@@ -264,4 +335,51 @@ pub(super) fn update_nd<S: Scalar>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_t38_force_atlas2_suppresses_hub_period2_oscillation() {
+        // Stiff hub mode (deg = 20 -> mass = 21, lambda = 20) plus calm bulk vertex:
+        // bulk keeps global_speed = 10.0, which previously drove a period-2 limit cycle of
+        // amplitude A* = (v_g*lambda - 2)^2 / (8*v_g*lambda) ~ 24.5; with T38 stabilization,
+        // the hub converges monotonically to 0.
+        let mut xs = vec![1.0_f64, 0.0];
+        let mut ys = vec![0.0_f64, 0.0];
+        let mut prev_fx = vec![0.0_f64; 2];
+        let mut prev_fy = vec![0.0_f64; 2];
+        let masses = vec![21.0_f64, 1.0_f64];
+        let mut swing = vec![0.0_f64; 2];
+        let mut global_speed = 10.0_f64;
+
+        for iter in 0..60 {
+            let fx = [-20.0 * xs[0], 0.0];
+            let fy = [-20.0 * ys[0], 0.0];
+            update_2d(
+                &mut xs,
+                &mut ys,
+                &fx,
+                &fy,
+                &mut prev_fx,
+                &mut prev_fy,
+                &masses,
+                &mut swing,
+                &mut global_speed,
+                false,
+                1.0,
+                1e-4,
+                50.0,
+                iter,
+            )
+            .unwrap();
+        }
+        assert!(
+            xs[0].abs() < 1e-3,
+            "expected hub period-2 oscillation suppressed, got x={}",
+            xs[0]
+        );
+    }
 }

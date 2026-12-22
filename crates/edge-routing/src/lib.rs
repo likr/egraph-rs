@@ -4,4 +4,4 @@
 
 mod fdeb;
 
-pub use fdeb::{FdebConfig, FdebSolver};
+pub use fdeb::{FdebConfig, FdebElectrostaticPolicy, FdebSolver};

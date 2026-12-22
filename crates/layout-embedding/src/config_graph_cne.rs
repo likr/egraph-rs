@@ -49,10 +49,32 @@ impl Default for GraphCneConfig {
 }
 
 impl GraphCneConfig {
-    /// Creates a new [`GraphCneConfig`] initialized with default values.
+    /// Creates a new [`GraphCneConfig`] initialized with default values (`InfoNce`, `repulsion_weight = 1.0`).
     #[inline]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a [`GraphCneConfig`] preset for [`GraphCneObjective::NegTSne`] with
+    /// `repulsion_weight = 2.0`, strictly exceeding the symmetric $K_N$ collapse threshold
+    /// $(1 - N^{-m})^{-1}$ for $N \ge 2, m \ge 2$.
+    #[inline]
+    pub fn neg_tsne() -> Self {
+        Self::default()
+            .with_objective(GraphCneObjective::NegTSne)
+            .with_repulsion_weight(2.0)
+    }
+
+    /// Returns the minimum repulsion weight $\rho_{\mathrm{crit}} = (1 - N^{-m})^{-1}$ required
+    /// for non-collapsing symmetric [`GraphCneObjective::NegTSne`] equilibrium on a clique $K_N$
+    /// with `negative_samples = m` (`N >= 2, m >= 1`).
+    #[inline]
+    pub fn min_neg_tsne_repulsion_weight(num_nodes: usize, negative_samples: usize) -> f64 {
+        if num_nodes <= 1 || negative_samples == 0 {
+            return f64::INFINITY;
+        }
+        let n_pow = (num_nodes as f64).powi(-(negative_samples.min(i32::MAX as usize) as i32));
+        1.0 / (1.0 - n_pow)
     }
 
     /// Sets the contrastive loss `objective`.

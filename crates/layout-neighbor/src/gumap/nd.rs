@@ -1,5 +1,6 @@
 use egraph_core::{CoreError, CoreResult, LayoutNd, LayoutStorage, Scalar};
 
+use super::step2d::deterministic_hash_unit_dir;
 use super::target::{GuMapCore, GuMapSpaceKind, GuMapWorkspace};
 
 pub(super) fn validate_nd<S: Scalar>(
@@ -61,12 +62,16 @@ pub(super) fn step_nd<S: Scalar>(
     );
     let a_s = S::from_f64(core.a);
     let b_s = S::from_f64(core.b);
+    let two_s = S::from_f64(2.0);
+    let half_s = S::from_f64(0.5);
     let two_b_s = S::from_f64(2.0 * core.b);
     let two_ab_s = S::from_f64(2.0 * core.a * core.b);
     let four_s = S::from_f64(core.config.grad_clamp);
-    let neg_four_s = -four_s;
     let eps_sq_s = S::from_f64(core.config.min_dist_sq_clamp);
     let rep_eps_s = S::from_f64(core.config.repulsive_dist_sq_eps);
+    let eps_norm_s = S::from_f64(1e-12);
+    let zero_push_scale_s = S::from_f64(1e-4);
+    let mut unit_dir = vec![0.0_f64; dims];
 
     let neg_rate = core.config.negative_sample_rate;
     let m = core.edge_src.len();
@@ -90,13 +95,17 @@ pub(super) fn step_nd<S: Scalar>(
         let d2 = d2_raw.max(eps_sq_s);
         let d_2b = d2.powf(b_s);
         let d_pow = d_2b / d2;
-        let raw_grad = -two_ab_s * d_pow / (S::ONE + a_s * d_2b);
-        if raw_grad.is_finite() {
-            let grad_coeff = raw_grad.clamp(neg_four_s, four_s);
-            let step_coeff = alpha * grad_coeff;
+        let attr_mag = two_ab_s * d_pow / (S::ONE + a_s * d_2b);
+        let prox_step = if attr_mag.is_finite() {
+            let step = alpha * attr_mag;
+            step / (S::ONE + two_s * step)
+        } else {
+            half_s
+        };
+        if prox_step.is_finite() {
             for d in 0..dims {
                 let diff = coords[i_base + d] - coords[j_base + d];
-                let delta = step_coeff * diff;
+                let delta = -prox_step * diff;
                 let new_i = coords[i_base + d] + delta;
                 let new_j = coords[j_base + d] - delta;
                 if new_i.is_finite() {
@@ -108,7 +117,7 @@ pub(super) fn step_nd<S: Scalar>(
             }
         }
 
-        for _ in 0..neg_rate {
+        for neg_idx in 0..neg_rate {
             let k = core.rng.gen_range_usize(n);
             if k == i {
                 continue;
@@ -119,31 +128,60 @@ pub(super) fn step_nd<S: Scalar>(
                 let r_diff = coords[i_base + d] - coords[k_base + d];
                 r_d2_raw += r_diff * r_diff;
             }
-            let r_d2 = r_d2_raw.max(eps_sq_s);
-            let r_d_2b = r_d2.powf(b_s);
-            let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
-            let rep_coeff = if denom > S::ZERO && denom.is_finite() {
-                let raw_rep = two_b_s / denom;
-                if raw_rep.is_finite() {
-                    raw_rep.clamp(S::ZERO, four_s)
+            let r_norm = r_d2_raw.sqrt();
+            if r_norm > eps_norm_s && r_norm.is_finite() {
+                let r_d2 = r_d2_raw.max(eps_sq_s);
+                let r_d_2b = r_d2.powf(b_s);
+                let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
+                let rep_coeff = if denom > S::ZERO && denom.is_finite() {
+                    let raw_rep = two_b_s / denom;
+                    let rep_mag = if raw_rep.is_finite() {
+                        (raw_rep * r_norm).min(four_s)
+                    } else {
+                        four_s
+                    };
+                    rep_mag / r_norm
                 } else {
-                    four_s
+                    S::ZERO
+                };
+                let rep_step = alpha * rep_coeff;
+                for d in 0..dims {
+                    let r_diff = coords[i_base + d] - coords[k_base + d];
+                    let r_delta = rep_step * r_diff;
+                    let new_i = coords[i_base + d] + r_delta;
+                    if new_i.is_finite() {
+                        coords[i_base + d] = new_i;
+                    }
+                    if core.config.symmetric_negative {
+                        let new_k = coords[k_base + d] - r_delta;
+                        if new_k.is_finite() {
+                            coords[k_base + d] = new_k;
+                        }
+                    }
                 }
             } else {
-                S::ZERO
-            };
-            let rep_step = alpha * rep_coeff;
-            for d in 0..dims {
-                let r_diff = coords[i_base + d] - coords[k_base + d];
-                let r_delta = rep_step * r_diff;
-                let new_i = coords[i_base + d] + r_delta;
-                if new_i.is_finite() {
-                    coords[i_base + d] = new_i;
-                }
-                if core.config.symmetric_negative {
-                    let new_k = coords[k_base + d] - r_delta;
-                    if new_k.is_finite() {
-                        coords[k_base + d] = new_k;
+                deterministic_hash_unit_dir(
+                    core.config.seed,
+                    core.epoch,
+                    idx,
+                    neg_idx,
+                    i,
+                    k,
+                    &mut unit_dir,
+                );
+                let rep_mag = (two_b_s / rep_eps_s * zero_push_scale_s).min(four_s);
+                let rep_step = alpha * rep_mag;
+                for (d, &ed) in unit_dir.iter().enumerate() {
+                    let r_delta = rep_step * S::from_f64(ed);
+                    let new_i = coords[i_base + d] + r_delta;
+                    if new_i.is_finite() {
+                        coords[i_base + d] = new_i;
+                    }
+                    if core.config.symmetric_negative {
+                        let new_k = coords[k_base + d] - r_delta;
+                        if new_k.is_finite() {
+                            coords[k_base + d] = new_k;
+                        }
                     }
                 }
             }

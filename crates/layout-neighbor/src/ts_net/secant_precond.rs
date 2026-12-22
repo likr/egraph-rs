@@ -241,6 +241,7 @@ pub fn assemble_secant_laplacian_2d(
     let indptr = probs.indptr();
     let indices = probs.indices();
     let values = probs.values();
+    let lw_factor = (2.0 * attr_b - 1.0).max(1.0) * 4.0;
     for i in 0..n {
         let xi = x[i];
         let yi = y[i];
@@ -262,7 +263,7 @@ pub fn assemble_secant_laplacian_2d(
             let mult = values[pos] * exag * q;
             ax += mult * dx;
             ay += mult * dy;
-            let lw = 4.0 * mult;
+            let lw = lw_factor * mult;
             edge_w_lap[pos] = lw;
             d_acc += lw;
         }
@@ -270,6 +271,34 @@ pub fn assemble_secant_laplacian_2d(
         attr_y[i] = ay;
         diag_lap[i] = d_acc;
     }
+}
+
+/// Tight isotropic edge-Laplacian multiplier `(2b - 1).max(1) * 4` majorizing generalized
+/// scale-normalized attraction $\phi_b(r) = \frac{1}{2b}\ln(1 + r^{2b})$ for all $b \ge 1$.
+#[allow(dead_code)]
+#[inline]
+pub fn tight_secant_lw_multiplier(attr_b: f64) -> f64 {
+    (2.0 * attr_b - 1.0).max(1.0) * 4.0
+}
+
+/// Practical $O(|E|)$ momentum-direction metric-drift surrogate restart condition:
+/// returns `true` when $\|v_k\|_{P_k^{-1}}^2 > (1 + 1/t_{k-1}) \|v_k\|_{P_{k-1}^{-1}}^2$.
+#[allow(dead_code)]
+#[inline]
+pub fn arn_metric_drift_surrogate_exceeded(
+    v_norm_sq_pk_inv: f64,
+    v_norm_sq_pk_prev_inv: f64,
+    t_prev: f64,
+) -> bool {
+    if !v_norm_sq_pk_inv.is_finite()
+        || !v_norm_sq_pk_prev_inv.is_finite()
+        || !t_prev.is_finite()
+        || t_prev <= 0.0
+        || v_norm_sq_pk_prev_inv <= 0.0
+    {
+        return false;
+    }
+    v_norm_sq_pk_inv > (1.0 + 1.0 / t_prev) * v_norm_sq_pk_prev_inv
 }
 
 /// Applies the smooth centered trust-region step from lookahead iterate `(xn, yn)` along
@@ -321,5 +350,59 @@ pub fn apply_arn_trust_region_step_2d(
     for i in 0..n {
         out_x_new[i] -= mx;
         out_y_new[i] -= my;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_neighborhood::SparseProbabilities;
+
+    use super::*;
+
+    #[test]
+    fn t14_tight_majorizer_metric_drift_restart_and_nonconvex_cauchy_guard() {
+        // T14.1: For generalized phi_b(r) = (1/(2b))*ln(1+r^(2b)), sup lambda_parallel / q_b = 2b - 1.
+        let probs =
+            SparseProbabilities::from_csr(2, vec![0, 1, 2], vec![1, 0], vec![0.5, 0.5]).unwrap();
+        let x = [0.0, 1e-4];
+        let y = [0.0, 0.0];
+        let (mut ax, mut ay, mut ew, mut diag) =
+            (vec![0.0; 2], vec![0.0; 2], vec![0.0; 2], vec![0.0; 2]);
+        for b in [1.0_f64, 1.25, 1.5, 2.0, 3.0] {
+            assemble_secant_laplacian_2d(
+                &probs, &x, &y, 1.0, b, &mut ax, &mut ay, &mut ew, &mut diag,
+            );
+            let r2 = 1e-8_f64;
+            let q = scale_normalized_attr_factor(r2, b);
+            let expected_lw = (2.0 * b - 1.0).max(1.0) * 4.0 * 0.5 * q;
+            assert!((ew[0] - expected_lw).abs() <= 1e-14 * expected_lw.max(1.0));
+            // True radial Hessian of phi_b along edge (0,1) is 2 * [(2b-1 - r^(2b))/(1+r^(2b))] * 0.5 * q,
+            // and 2-node edge Laplacian contribution on (u - v) has eigenvalue 2 * lw = 8*(2b-1)*0.5*q >= 4 * lam_par.
+            let lam_par = 0.5 * q * ((2.0 * b - 1.0) - r2.powf(b)) / (1.0 + r2.powf(b));
+            assert!(ew[0] >= 2.0 * lam_par);
+        }
+
+        // T14.2: Critical condition drift threshold 1 + 1/t_{k-1} vs (t_k/t_{k-1})^2.
+        let mut t = 1.0_f64;
+        for _ in 0..8 {
+            t = 0.5 * (1.0 + (1.0 + 4.0 * t * t).sqrt());
+        }
+        assert!(arn_metric_drift_surrogate_exceeded(
+            1.0 + 1.0 / t + 1e-3,
+            1.0,
+            t
+        ));
+        assert!(!arn_metric_drift_surrogate_exceeded(1.0 + 0.5 / t, 1.0, t));
+
+        // T14.3: Non-convex Cauchy region (r > 1) extrapolation ascent counterexample where
+        // <g(y), v> < 0 (Euclidean restart silent) yet F(y) > F(x).
+        let f_ex = |z: f64| 2.0 * (1.0 + z * z).ln() - 0.22 * z;
+        let g_ex = |z: f64| 4.0 * z / (1.0 + z * z) - 0.22;
+        let (x_k, y_k, v_k) = (2.0_f64, 20.0_f64, 18.0_f64);
+        assert!(g_ex(y_k) * v_k < 0.0, "Euclidean restart stays silent");
+        assert!(
+            f_ex(y_k) > f_ex(x_k),
+            "non-convex Cauchy extrapolation increases F"
+        );
     }
 }

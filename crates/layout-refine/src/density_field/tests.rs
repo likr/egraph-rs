@@ -164,3 +164,42 @@ fn test_screened_poisson_refiner_validation_and_zero_step_contract() {
         Err(CoreError::InvalidInput(_))
     ));
 }
+
+#[test]
+fn test_refiner_c3_small_kappa_step_stability_and_epoch_reset() {
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for r in 0..16 {
+        for c in 0..16 {
+            xs.push(-0.4 + 0.8 * (c as f64) / 15.0);
+            ys.push(-0.4 + 0.8 * (r as f64) / 15.0);
+        }
+    }
+    let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+
+    let field_cfg = ScreenedPoissonConfig::default()
+        .with_grid_size(64)
+        .with_padding_factor(2)
+        .with_sigma(Some(0.08))
+        .with_kappa(Some(0.01))
+        .with_rho_max(Some(0.15));
+    let cfg = ScreenedPoissonRefinerConfig::default()
+        .with_field(field_cfg)
+        .with_step_size(0.25)
+        .with_momentum(0.0);
+    let mut refiner = ScreenedPoissonRefiner::<f64>::new(layout.len(), cfg).unwrap();
+
+    let st0 = refiner.apply_epoch_step(&mut layout).unwrap();
+    let st1 = refiner.apply_epoch_step(&mut layout).unwrap();
+    assert!(layout.is_all_finite());
+    assert!(
+        st1.energy <= st0.energy,
+        "C3 step stabilization must prevent small-kappa overshoot: {} -> {}",
+        st0.energy,
+        st1.energy
+    );
+    refiner.reset_velocity();
+    refiner.reset_anchor_targets();
+    let st2 = refiner.apply_epoch_step(&mut layout).unwrap();
+    assert!(st2.energy <= st1.energy);
+}

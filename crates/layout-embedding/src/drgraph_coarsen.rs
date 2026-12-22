@@ -16,6 +16,9 @@ pub(crate) struct DrGraphLevel {
     pub(crate) num_nodes: usize,
     pub(crate) coarse_of_finer: Option<Vec<u32>>,
     pub(crate) cluster_counts_of_finer: Option<Vec<u32>>,
+    pub(crate) inter_u: Vec<u32>,
+    pub(crate) inter_v: Vec<u32>,
+    pub(crate) inter_alias: Option<AliasTable>,
 }
 
 pub(crate) struct BuiltDrGraphHierarchy {
@@ -218,6 +221,9 @@ pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
             num_nodes: n,
             coarse_of_finer: None,
             cluster_counts_of_finer: None,
+            inter_u: Vec::new(),
+            inter_v: Vec::new(),
+            inter_alias: None,
         }];
         let level_reps = build_level_reps(n, &levels);
         BuiltDrGraphHierarchy {
@@ -263,6 +269,9 @@ pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
         num_nodes: n,
         coarse_of_finer: None,
         cluster_counts_of_finer: None,
+        inter_u: Vec::new(),
+        inter_v: Vec::new(),
+        inter_alias: None,
     }];
     let mut perm: Vec<u32> = Vec::new();
     let mut labels: Vec<u32> = Vec::new();
@@ -318,6 +327,9 @@ pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
             num_nodes: coarsened.num_clusters,
             coarse_of_finer: None,
             cluster_counts_of_finer: None,
+            inter_u: Vec::new(),
+            inter_v: Vec::new(),
+            inter_alias: None,
         });
         level_graphs.push(coarsened.graph);
     }
@@ -340,6 +352,45 @@ pub(crate) fn build_drgraph_hierarchy<W: EdgeWeight>(
             }
         }
         fine_to_level.push(map);
+    }
+
+    // Build collapsed inter-cluster edge tables (uc != vc) per coarse level so intra-cluster
+    // edges do not inflate negative-only repulsion by (1 - p_intra)^(-1).
+    let mut inter_raw: Vec<(u32, u32, f64)> = Vec::with_capacity(pos_u.len());
+    for l in 1..num_levels {
+        let map = &fine_to_level[l];
+        inter_raw.clear();
+        for ((&u0, &v0), &w) in pos_u.iter().zip(pos_v.iter()).zip(pos_weights.iter()) {
+            let uc = map[u0 as usize];
+            let vc = map[v0 as usize];
+            if uc != vc && w.is_finite() && w > 0.0 {
+                let (a, b) = if uc < vc { (uc, vc) } else { (vc, uc) };
+                inter_raw.push((a, b, w));
+            }
+        }
+        if !inter_raw.is_empty() {
+            inter_raw.sort_unstable_by(|x, y| x.0.cmp(&y.0).then_with(|| x.1.cmp(&y.1)));
+            let mut inter_u = Vec::with_capacity(inter_raw.len());
+            let mut inter_v = Vec::with_capacity(inter_raw.len());
+            let mut inter_w = Vec::with_capacity(inter_raw.len());
+            let mut idx = 0usize;
+            while idx < inter_raw.len() {
+                let (a, b, _) = inter_raw[idx];
+                let mut sum_w = 0.0_f64;
+                while idx < inter_raw.len() && inter_raw[idx].0 == a && inter_raw[idx].1 == b {
+                    sum_w += inter_raw[idx].2;
+                    idx += 1;
+                }
+                if sum_w.is_finite() && sum_w > 0.0 {
+                    inter_u.push(a);
+                    inter_v.push(b);
+                    inter_w.push(sum_w);
+                }
+            }
+            levels[l].inter_alias = AliasTable::from_weights(&inter_w);
+            levels[l].inter_u = inter_u;
+            levels[l].inter_v = inter_v;
+        }
     }
 
     let level_reps = build_level_reps(n, &levels);

@@ -1,12 +1,58 @@
+mod amg;
+mod amg_solve;
+#[cfg(test)]
+mod tests;
+
 use egraph_core::CoreResult;
 
 use super::pcg::{SparsePcgWorkspace, ssor_apply_1rhs, ssor_apply_2rhs};
+use amg::{AmgHierarchy, should_use_amg};
 
 impl SparsePcgWorkspace {
     /// Solves two sparse symmetric positive semi-definite systems `A x = bx` and `A y = by`
-    /// simultaneously using split `L + D + U` CSR storage and Symmetric SSOR preconditioning.
+    /// simultaneously using split `L + D + U` CSR storage. Automatically promotes heterogeneous
+    /// multi-cluster systems ($\max w / \min w \ge 10$) from SSOR to symmetric aggregation AMG-PCG.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn solve_ldu_2rhs_ssor(
+        &mut self,
+        diag: &[f64],
+        diag_inv: &[f64],
+        l_indptr: &[u32],
+        l_indices: &[u32],
+        l_values: &[f64],
+        u_indptr: &[u32],
+        u_indices: &[u32],
+        u_values: &[f64],
+        bx: &[f64],
+        by: &[f64],
+        x: &mut [f64],
+        y: &mut [f64],
+        tol: f64,
+        max_iters: usize,
+        omega: f64,
+    ) -> CoreResult<usize> {
+        let n = bx.len();
+        if n == 0 || max_iters == 0 {
+            return Ok(0);
+        }
+        if should_use_amg(n, l_values)
+            && let Some(mut amg) = AmgHierarchy::build(
+                n, diag, l_indptr, l_indices, l_values, u_indptr, u_indices, u_values,
+            )
+        {
+            return self.solve_ldu_2rhs_amg(
+                diag, diag_inv, l_indptr, l_indices, l_values, u_indptr, u_indices, u_values, bx,
+                by, x, y, tol, max_iters, &mut amg,
+            );
+        }
+        self.solve_ldu_2rhs_ssor_plain(
+            diag, diag_inv, l_indptr, l_indices, l_values, u_indptr, u_indices, u_values, bx, by,
+            x, y, tol, max_iters, omega,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn solve_ldu_2rhs_ssor_plain(
         &mut self,
         diag: &[f64],
         diag_inv: &[f64],

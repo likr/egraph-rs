@@ -1,3 +1,5 @@
+mod equilibria;
+
 use egraph_core::{
     CoreError, Graph, IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldLayout2d, SolverStatus,
 };

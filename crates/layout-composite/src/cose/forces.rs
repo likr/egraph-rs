@@ -43,24 +43,9 @@ impl CoseScratch {
     }
 }
 
-#[inline]
-fn clip_fraction(dx: f64, dy: f64, hw: f64, hh: f64) -> f64 {
-    let tx = if dx.abs() > 1e-12 {
-        hw / dx.abs()
-    } else {
-        f64::INFINITY
-    };
-    let ty = if dy.abs() > 1e-12 {
-        hh / dy.abs()
-    } else {
-        f64::INFINITY
-    };
-    tx.min(ty).min(1.0)
-}
-
-/// Computes unit direction `(ux, uy)` from `u` to `v` and clamped border-to-border distance
-/// `d_eff >= d_min` between two axis-aligned rectangles, guarding against overlap sign inversion
-/// and zero-area rectangles.
+/// Computes unit direction `(ux, uy)` from `u` to `v` and Minkowski rectangle Euclidean
+/// distance `d_eff >= d_min` between two axis-aligned rectangles, yielding a zero-curl
+/// conservative force field outside overlap and radial separation inside overlap.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn clip_ray_to_rect<S: Scalar>(
@@ -72,6 +57,18 @@ pub(crate) fn clip_ray_to_rect<S: Scalar>(
 ) -> (f64, f64, f64) {
     let dx = rv.center_x().to_f64() - ru.center_x().to_f64();
     let dy = rv.center_y().to_f64() - ru.center_y().to_f64();
+    let hx = 0.5 * (ru.width().to_f64() + rv.width().to_f64());
+    let hy = 0.5 * (ru.height().to_f64() + rv.height().to_f64());
+    let gx = (dx.abs() - hx).max(0.0);
+    let gy = (dy.abs() - hy).max(0.0);
+    let d_rect = gx.hypot(gy);
+
+    if d_rect > 0.0 && d_rect.is_finite() {
+        let ux = (gx * dx.signum()) / d_rect;
+        let uy = (gy * dy.signum()) / d_rect;
+        return (ux, uy, d_rect.max(d_min));
+    }
+
     let dist_c = dx.hypot(dy);
     if dist_c <= 1e-12 {
         let (ux, uy) = if u_idx < v_idx {
@@ -82,22 +79,7 @@ pub(crate) fn clip_ray_to_rect<S: Scalar>(
         return (ux, uy, d_min);
     }
 
-    let ux = dx / dist_c;
-    let uy = dy / dist_c;
-    let hw_u = 0.5 * ru.width().to_f64();
-    let hh_u = 0.5 * ru.height().to_f64();
-    let hw_v = 0.5 * rv.width().to_f64();
-    let hh_v = 0.5 * rv.height().to_f64();
-
-    if dx.abs() < hw_u + hw_v && dy.abs() < hh_u + hh_v {
-        return (ux, uy, d_min);
-    }
-
-    let tu = clip_fraction(dx, dy, hw_u, hh_u);
-    let tv = clip_fraction(dx, dy, hw_v, hh_v);
-    let remain = (1.0 - tu - tv).max(0.0);
-    let d_clip = remain * dist_c;
-    (ux, uy, d_clip.max(d_min))
+    (dx / dist_c, dy / dist_c, d_min)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -162,7 +144,7 @@ pub(crate) fn accumulate_cose_forces<S: Scalar>(
         }
     }
 
-    // 3. Dynamic per-owner fixed-magnitude gravity toward owner bounding rect center.
+    // 3. Linear centroid gravity satisfying Newton's third law (zero centroid drift).
     if enable_gravity {
         if params.gravity_strength > 0.0 {
             apply_owner_gravity(
@@ -170,6 +152,7 @@ pub(crate) fn accumulate_cose_forces<S: Scalar>(
                 rects,
                 active,
                 params.gravity_strength,
+                params.ideal_edge_length,
                 &mut scratch.fx,
                 &mut scratch.fy,
             );
@@ -181,6 +164,7 @@ pub(crate) fn accumulate_cose_forces<S: Scalar>(
                     rects,
                     active,
                     params.compound_gravity_strength,
+                    params.ideal_edge_length,
                     &mut scratch.fx,
                     &mut scratch.fy,
                 );
@@ -202,10 +186,12 @@ fn apply_repulsion_pair<S: Scalar>(
     let ui = u as usize;
     let vi = v as usize;
     let (ux, uy, d) = clip_ray_to_rect(&rects[ui], &rects[vi], u, v, d_min);
-    if d >= params.repulsion_range {
+    let r_rep = params.repulsion_range;
+    if d >= r_rep {
         return;
     }
-    let mag = params.repulsion_strength / (d * d);
+    // Shifted repulsion vanishes continuously at d == R_rep, eliminating the cutoff curl jump.
+    let mag = params.repulsion_strength * (1.0 / (d * d) - 1.0 / (r_rep * r_rep));
     let dfx = mag * ux;
     let dfy = mag * uy;
     fx[ui] -= dfx;
@@ -339,13 +325,12 @@ fn apply_owner_gravity<S: Scalar>(
     rects: &[CompoundRect<S>],
     active: Option<&[bool]>,
     strength: f64,
+    ideal_edge_length: f64,
     fx: &mut [f64],
     fy: &mut [f64],
 ) {
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
+    let mut sum_x = 0.0_f64;
+    let mut sum_y = 0.0_f64;
     let mut count = 0usize;
 
     for &c in children {
@@ -356,14 +341,8 @@ fn apply_owner_gravity<S: Scalar>(
             continue;
         }
         let r = &rects[ci];
-        let cx = r.center_x().to_f64();
-        let cy = r.center_y().to_f64();
-        let hw = 0.5 * r.width().to_f64();
-        let hh = 0.5 * r.height().to_f64();
-        min_x = min_x.min(cx - hw);
-        max_x = max_x.max(cx + hw);
-        min_y = min_y.min(cy - hh);
-        max_y = max_y.max(cy + hh);
+        sum_x += r.center_x().to_f64();
+        sum_y += r.center_y().to_f64();
         count += 1;
     }
 
@@ -371,8 +350,9 @@ fn apply_owner_gravity<S: Scalar>(
         return;
     }
 
-    let gx = 0.5 * (min_x + max_x);
-    let gy = 0.5 * (min_y + max_y);
+    let gx = sum_x / (count as f64);
+    let gy = sum_y / (count as f64);
+    let k_grav = strength / ideal_edge_length.max(1e-12);
 
     for &c in children {
         let ci = c as usize;
@@ -382,18 +362,13 @@ fn apply_owner_gravity<S: Scalar>(
             continue;
         }
         let r = &rects[ci];
-        let dx = gx - r.center_x().to_f64();
-        let dy = gy - r.center_y().to_f64();
-        let dist = dx.hypot(dy);
-        if dist > 1e-9 {
-            fx[ci] += strength * (dx / dist);
-            fy[ci] += strength * (dy / dist);
-        }
+        fx[ci] += k_grav * (gx - r.center_x().to_f64());
+        fy[ci] += k_grav * (gy - r.center_y().to_f64());
     }
 }
 
-/// Computes clamped per-node displacements from accumulated forces and propagates compound-cart
-/// translations top-down in pre-order. Returns the maximum effective displacement magnitude.
+/// Computes per-node displacements, propagates compound-cart translations top-down in pre-order,
+/// and clamps every resulting displacement (including leaves) to `min(max_displacement, temperature)`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_and_propagate_displacements(
     hierarchy: &CompoundHierarchy,
@@ -427,7 +402,8 @@ pub(crate) fn compute_and_propagate_displacements(
         scratch.disp_y[i] = dy;
     }
 
-    // Top-down compound-cart propagation in pre-order: parent translation shifts all descendants.
+    // Top-down compound-cart propagation in pre-order followed by post-propagation clamp
+    // so depth-D leaves never exceed `limit`.
     let parents = hierarchy.parents();
     let mut max_disp = 0.0_f64;
     for &u in hierarchy.pre_order() {
@@ -442,11 +418,15 @@ pub(crate) fn compute_and_propagate_displacements(
             scratch.disp_x[ui] += scratch.disp_x[pi];
             scratch.disp_y[ui] += scratch.disp_y[pi];
         }
-        if hierarchy.children(Some(u)).is_empty() {
-            let d = scratch.disp_x[ui].hypot(scratch.disp_y[ui]);
-            if d > max_disp {
-                max_disp = d;
-            }
+        let mut d = scratch.disp_x[ui].hypot(scratch.disp_y[ui]);
+        if d > limit && d > 0.0 {
+            let s = limit / d;
+            scratch.disp_x[ui] *= s;
+            scratch.disp_y[ui] *= s;
+            d = limit;
+        }
+        if hierarchy.children(Some(u)).is_empty() && d > max_disp {
+            max_disp = d;
         }
     }
     max_disp
@@ -474,3 +454,6 @@ pub(crate) fn build_cose_edge_list<W>(
     }
     (edges, ideal_lengths)
 }
+
+#[cfg(test)]
+mod tests;

@@ -183,6 +183,31 @@ impl<S: Scalar> PfsPrimeOverlapRemoval<S> {
         }
     }
 
+    #[inline]
+    fn vertical_pfsp_force(
+        &self,
+        i: usize,
+        j: usize,
+        sep_eps: f64,
+        slack_x: f64,
+        slack_y: f64,
+    ) -> f64 {
+        let base_req_x = self.eff_hw_req[i] + self.eff_hw_req[j];
+        let base_req_y = self.eff_hh_req[i] + self.eff_hh_req[j];
+        if base_req_x <= 0.0 || base_req_y <= 0.0 {
+            return 0.0;
+        }
+        // Pairs already separated along X after `horizontal_scan` require zero Y displacement;
+        // compare against `base_req_x` (below `sep_eps * base_req_x`) so ULP rounding on shifted
+        // coordinates does not trigger spurious Y staircase pushes (4N^2 -> 4N).
+        let dx_post_x =
+            (self.work_x[j] + self.up_gamma_x[j]) - (self.work_x[i] + self.up_gamma_x[i]);
+        if dx_post_x.abs() >= base_req_x {
+            return 0.0;
+        }
+        self.pfsp_force(i, j, sep_eps, slack_x, slack_y).1
+    }
+
     pub(super) fn vertical_scan(&mut self, sep_eps: f64, slack_x: f64, slack_y: f64) {
         let n = self.num_nodes;
         for (idx, item) in self.order.iter_mut().enumerate() {
@@ -212,7 +237,7 @@ impl<S: Scalar> PfsPrimeOverlapRemoval<S> {
                     let mut gamma_pp = 0.0_f64;
                     for j in 0..i {
                         let node_j = self.order[j];
-                        let (_, fy) = self.pfsp_force(node_j, v, sep_eps, slack_x, slack_y);
+                        let fy = self.vertical_pfsp_force(node_j, v, sep_eps, slack_x, slack_y);
                         gamma_pp = gamma_pp.max(self.up_gamma_y[node_j] + fy);
                     }
                     let gamma_p = if (self.work_y[v] - self.work_y[lmin]) + gamma_pp
@@ -241,12 +266,53 @@ impl<S: Scalar> PfsPrimeOverlapRemoval<S> {
                 let u = self.order[m];
                 for j in (k + 1)..n {
                     let v = self.order[j];
-                    let (_, fy) = self.pfsp_force(u, v, sep_eps, slack_x, slack_y);
+                    let fy = self.vertical_pfsp_force(u, v, sep_eps, slack_x, slack_y);
                     delta = delta.max(fy);
                 }
             }
             sigma += delta;
             i = k + 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{PfsPrimeConfig, PfsPrimeOverlapRemoval};
+    use egraph_core::{Layout2d, LayoutTransform};
+
+    #[test]
+    fn diagonal_staircase_avoids_quadratic_area_inflation() {
+        let n = 50usize;
+        let eps = 0.01_f64;
+        let xs: Vec<f64> = (0..n).map(|i| (i as f64) * eps).collect();
+        let ys: Vec<f64> = (0..n).map(|i| (i as f64) * eps).collect();
+        let radii = vec![1.0_f64; n];
+        let mut solver = PfsPrimeOverlapRemoval::<f64>::from_radii(&radii, PfsPrimeConfig::new())
+            .expect("valid config");
+        let mut layout = Layout2d::from_xy(xs.clone(), ys.clone()).unwrap();
+        solver.apply(&mut layout).unwrap();
+        assert_eq!(solver.last_overlap_count(), 0);
+
+        let (ox, oy) = (layout.x(), layout.y());
+        for i in 0..n {
+            for j in (i + 1)..n {
+                assert!(ox[i] < ox[j], "X order inverted at ({i}, {j})");
+                assert!(oy[i] < oy[j], "Y order inverted at ({i}, {j})");
+            }
+        }
+        let width = (ox.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            - ox.iter().copied().fold(f64::INFINITY, f64::min))
+            + 2.0;
+        let height = (oy.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            - oy.iter().copied().fold(f64::INFINITY, f64::min))
+            + 2.0;
+        let area = width * height;
+        // Optimal staircase area is ~(2N)*(2 + N*eps) = 250; legacy 4N^2 inflation was 10,000.
+        let opt_bound = (2.0 * (n as f64) + 1.0) * (2.0 + (n as f64) * eps + 0.1);
+        assert!(
+            area < opt_bound,
+            "diagonal staircase area inflated to {area} (expected < {opt_bound})"
+        );
     }
 }

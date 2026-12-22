@@ -1,6 +1,13 @@
 use egraph_core::{CoreError, CoreResult, RiemannianLayout, SolverStatus};
 
+#[path = "riemannian_probe.rs"]
+mod riemannian_probe;
+#[cfg(test)]
+#[path = "solver_tests.rs"]
+mod tests;
+
 use super::KamadaKawaiConfig;
+use riemannian_probe::{detect_sectional_curvature, euclid_norm, phi_kappa, solve_spd_cholesky};
 
 #[derive(Debug, Clone)]
 pub(super) struct KamadaKawaiState {
@@ -16,97 +23,6 @@ pub(super) struct KamadaKawaiState {
     pub(super) locked_dim: Option<usize>,
     pub(super) iter: usize,
     pub(super) status: SolverStatus,
-}
-
-#[inline]
-fn euclid_norm(vec: &[f64]) -> f64 {
-    let mut sum_sq = 0.0_f64;
-    for &v in vec {
-        sum_sq += v * v;
-    }
-    if sum_sq.is_finite() {
-        return sum_sq.sqrt();
-    }
-    let mut max_abs = 0.0_f64;
-    for &v in vec {
-        let av = v.abs();
-        if av > max_abs {
-            max_abs = av;
-        }
-    }
-    if !max_abs.is_finite() || max_abs == 0.0 {
-        return max_abs;
-    }
-    let mut scaled_sq = 0.0_f64;
-    for &v in vec {
-        let r = v / max_abs;
-        scaled_sq += r * r;
-    }
-    max_abs * scaled_sq.sqrt()
-}
-
-/// Solves `h * out = rhs` (`d x d` symmetric dense row-major) via Cholesky factorization
-/// $H = L L^T$. Returns `false` if any pivot is `<= diag_tol` or non-finite, ensuring
-/// indefinite or negative-definite Hessians fall back cleanly to steepest descent.
-fn solve_spd_cholesky(
-    h: &mut [f64],
-    rhs: &[f64],
-    out: &mut [f64],
-    d: usize,
-    diag_tol: f64,
-) -> bool {
-    for j in 0..d {
-        let mut diag_sum = h[j * d + j];
-        for k in 0..j {
-            let l_jk = h[j * d + k];
-            diag_sum -= l_jk * l_jk;
-        }
-        if !diag_sum.is_finite() || diag_sum <= diag_tol {
-            return false;
-        }
-        let l_jj = diag_sum.sqrt();
-        h[j * d + j] = l_jj;
-        let inv_diag = 1.0 / l_jj;
-        for i in (j + 1)..d {
-            let mut sum = h[i * d + j];
-            for k in 0..j {
-                sum -= h[i * d + k] * h[j * d + k];
-            }
-            let l_ij = sum * inv_diag;
-            if !l_ij.is_finite() {
-                return false;
-            }
-            h[i * d + j] = l_ij;
-        }
-    }
-
-    // Forward substitution: L y = rhs.
-    for i in 0..d {
-        let mut sum = rhs[i];
-        for k in 0..i {
-            sum -= h[i * d + k] * out[k];
-        }
-        let val = sum / h[i * d + i];
-        if !val.is_finite() {
-            return false;
-        }
-        out[i] = val;
-    }
-
-    // Backward substitution: L^T out = y.
-    for i in (0..d).rev() {
-        let mut sum = out[i];
-        for k in (i + 1)..d {
-            sum -= h[k * d + i] * out[k];
-        }
-        let val = sum / h[i * d + i];
-        if !val.is_finite() {
-            return false;
-        }
-        out[i] = val;
-    }
-
-    true
 }
 
 pub(super) fn validate_riemannian<L: RiemannianLayout>(
@@ -247,6 +163,7 @@ pub(super) fn step_unified<L: RiemannianLayout>(
         return Ok(());
     };
 
+    let kappa = detect_sectional_curvature(layout, m, n, d, min_sep, &mut state.log_buf)?;
     let eps_sq = state.config.eps * state.config.eps;
     let row = m * n;
 
@@ -279,11 +196,13 @@ pub(super) fn step_unified<L: RiemannianLayout>(
                 if dist > max_dist_seen {
                     max_dist_seen = dist;
                 }
-                let d3 = dist * dist * dist;
-                if d3 > 0.0 && d3.is_finite() {
-                    hxx += k_mi * (1.0 - l_mi * dy * dy / d3);
-                    hyy += k_mi * (1.0 - l_mi * dx * dx / d3);
-                    hxy += k_mi * l_mi * dx * dy / d3;
+                let inv_dist2 = 1.0 / (dist * dist);
+                if inv_dist2.is_finite() {
+                    let phi = phi_kappa(kappa, dist);
+                    let alpha_perp = (1.0 - l_mi / dist) * phi;
+                    hxx += k_mi * (dx * dx + alpha_perp * dy * dy) * inv_dist2;
+                    hyy += k_mi * (dy * dy + alpha_perp * dx * dx) * inv_dist2;
+                    hxy += k_mi * (1.0 - alpha_perp) * dx * dy * inv_dist2;
                 }
                 let f = k_mi * (1.0 - l_mi / dist);
                 dedx += f * dx;
@@ -342,17 +261,18 @@ pub(super) fn step_unified<L: RiemannianLayout>(
                 if dist <= min_sep || !dist.is_finite() {
                     continue;
                 }
-                let dist2 = dist * dist;
-                let d3 = dist2 * dist;
-                if d3 > 0.0 && d3.is_finite() {
-                    let inv_d3 = l_mi / d3;
+                let inv_dist2 = 1.0 / (dist * dist);
+                if inv_dist2.is_finite() {
+                    let phi = phi_kappa(kappa, dist);
+                    let alpha_perp = (1.0 - l_mi / dist) * phi;
+                    let one_minus_alpha = 1.0 - alpha_perp;
                     for a in 0..d {
                         let da = -state.log_buf[a];
-                        let h_aa = k_mi * (1.0 - inv_d3 * (dist2 - da * da));
+                        let h_aa = k_mi * (alpha_perp + one_minus_alpha * da * da * inv_dist2);
                         state.hessian[a * d + a] += h_aa;
                         for b in (a + 1)..d {
                             let db = -state.log_buf[b];
-                            let h_ab = k_mi * inv_d3 * da * db;
+                            let h_ab = k_mi * one_minus_alpha * da * db * inv_dist2;
                             state.hessian[a * d + b] += h_ab;
                             state.hessian[b * d + a] += h_ab;
                         }

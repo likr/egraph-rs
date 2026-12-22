@@ -287,3 +287,64 @@ fn test_fdeb_numerical_breakdown_transitions_to_failed_without_corrupting_target
     assert_eq!(s4.dims(), 4);
     assert_eq!(s4.num_compatible_pairs(), 1);
 }
+
+#[test]
+fn test_fdeb_t47_distance_softened_eliminates_period2_chattering_and_p_collapse() {
+    // 1. T47.2 witness: two close parallel edges (D = 0.05 < alpha * C_e = 0.1) under
+    // DistanceSoftened must converge smoothly without period-2 limit-cycle chattering.
+    let pts = Layout2d::from_xy(
+        vec![0.0_f64, 2.0, 0.0, 2.0],
+        vec![-0.025, -0.025, 0.025, 0.025],
+    )
+    .unwrap();
+    let mut poly_soft = EdgePolylines::from_parts(&[0, 2, 4], pts).unwrap();
+    let cfg_soft = FdebConfig::new()
+        .with_cycles(1)
+        .with_s0(0.1)
+        .with_steps_per_cycle(30)
+        .with_spring_k(0.1)
+        .with_minimum_edge_compatibility(0.0)
+        .with_electrostatic_policy(FdebElectrostaticPolicy::DistanceSoftened);
+    assert_eq!(
+        cfg_soft.electrostatic_policy(),
+        FdebElectrostaticPolicy::DistanceSoftened
+    );
+    let mut s_soft = FdebSolver::new(&poly_soft, cfg_soft).unwrap();
+    let mut mids = Vec::new();
+    for _ in 0..30 {
+        s_soft.step(&mut poly_soft).unwrap();
+        mids.push(poly_soft.points().y()[1]);
+    }
+    let last_osc = (mids[29] - mids[28]).abs();
+    assert!(
+        last_osc < 1e-6,
+        "expected period-2 chattering eliminated under DistanceSoftened, last_osc={last_osc}"
+    );
+
+    // 2. T47.1 continuous spring + force scaling avoids O(P^-3) collapse across P=1..31.
+    let mut y_mids = Vec::new();
+    for sub in [0usize, 4] {
+        let base_pts =
+            Layout2d::from_xy(vec![0.0_f64, 10.0, 0.0, 10.0], vec![0.0_f64, 0.0, 0.3, 0.3])
+                .unwrap();
+        let mut poly = EdgePolylines::from_parts(&[0, 2, 4], base_pts)
+            .unwrap()
+            .with_subdivisions(sub)
+            .unwrap();
+        let cfg = FdebConfig::new()
+            .with_cycles(1)
+            .with_s0(0.05)
+            .with_steps_per_cycle(150)
+            .with_spring_k(0.5)
+            .with_minimum_edge_compatibility(0.5)
+            .with_electrostatic_policy(FdebElectrostaticPolicy::DistanceSoftened);
+        let mut solver = FdebSolver::new(&poly, cfg).unwrap();
+        solver.run(&mut poly).unwrap();
+        let off = poly.edge_offsets();
+        let mid0 = (off[0] as usize + off[1] as usize) / 2;
+        y_mids.push(poly.points().y()[mid0]);
+    }
+    // Under O(P^-3) collapse, sub=4 (P=31) would drift wildly vs sub=0 (P=1); continuous
+    // elasticity keeps both bounded near the equilibrium bundle.
+    assert!((y_mids[0] - y_mids[1]).abs() < 0.15, "y_mids={y_mids:?}");
+}

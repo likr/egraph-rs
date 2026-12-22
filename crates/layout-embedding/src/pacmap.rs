@@ -27,6 +27,9 @@ pub struct PacmapGraphSolver<L: RiemannianLayout = Layout2d<f64>> {
     log_vu: Vec<f64>,
     delta: Vec<f64>,
     iter: usize,
+    adam_step: usize,
+    smooth_phase3_mn_decay: bool,
+    reset_adam_on_phase: bool,
     status: SolverStatus,
     locked_tangent_dim: Option<usize>,
     _target: PhantomData<fn() -> L>,
@@ -93,6 +96,9 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
             log_vu: Vec::new(),
             delta: Vec::new(),
             iter: 0,
+            adam_step: 0,
+            smooth_phase3_mn_decay: false,
+            reset_adam_on_phase: false,
             status,
             locked_tangent_dim: None,
             _target: PhantomData,
@@ -145,6 +151,48 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
     #[inline]
     pub fn fp_pairs(&self) -> &[(u32, u32)] {
         &self.fp_pairs
+    }
+
+    /// Enables or disables smooth linear $w_{\mathrm{MN}}$ decay ($3.0 \to 0.0$) across Phase 3
+    /// instead of a step drop at the Phase 2->3 boundary (`default: false`).
+    #[inline]
+    pub fn with_smooth_phase3_mn_decay(mut self, enabled: bool) -> Self {
+        self.smooth_phase3_mn_decay = enabled;
+        self
+    }
+
+    /// Sets whether Phase 3 smoothly decays $w_{\mathrm{MN}}$ from `3.0` to `0.0`.
+    #[inline]
+    pub fn set_smooth_phase3_mn_decay(&mut self, enabled: bool) -> &mut Self {
+        self.smooth_phase3_mn_decay = enabled;
+        self
+    }
+
+    /// Returns whether smooth Phase 2->3 $w_{\mathrm{MN}}$ decay is enabled.
+    #[inline]
+    pub fn smooth_phase3_mn_decay(&self) -> bool {
+        self.smooth_phase3_mn_decay
+    }
+
+    /// Enables or disables resetting Adam moments `(m, v)` and bias-correction step counter at
+    /// phase transitions (`default: false`).
+    #[inline]
+    pub fn with_reset_adam_on_phase(mut self, enabled: bool) -> Self {
+        self.reset_adam_on_phase = enabled;
+        self
+    }
+
+    /// Sets whether Adam moments `(m, v)` and bias-correction step counter reset on phase transitions.
+    #[inline]
+    pub fn set_reset_adam_on_phase(&mut self, enabled: bool) -> &mut Self {
+        self.reset_adam_on_phase = enabled;
+        self
+    }
+
+    /// Returns whether Adam state resets on phase transitions.
+    #[inline]
+    pub fn reset_adam_on_phase(&self) -> bool {
+        self.reset_adam_on_phase
     }
 
     fn accumulate_tier(
@@ -209,7 +257,15 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
             self.delta.resize(dim, 0.0);
         }
 
-        let [p1_iters, p2_iters, _] = self.config.phase_iterations;
+        let [p1_iters, p2_iters, p3_iters] = self.config.phase_iterations;
+        if self.reset_adam_on_phase
+            && ((p1_iters > 0 && self.iter == p1_iters)
+                || (p2_iters > 0 && self.iter == p1_iters + p2_iters))
+        {
+            self.m.fill(0.0);
+            self.v.fill(0.0);
+            self.adam_step = 0;
+        }
         let (w_nb, w_mn, w_fp) = if self.iter < p1_iters {
             let p1 = if p1_iters <= 1 {
                 0.0
@@ -219,6 +275,14 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
             (2.0, 1000.0 * (1.0 - p1) + 3.0 * p1, 1.0)
         } else if self.iter < p1_iters + p2_iters {
             (3.0, 3.0, 1.0)
+        } else if self.smooth_phase3_mn_decay {
+            let step_in_p3 = self.iter - (p1_iters + p2_iters);
+            let w_mn = if p3_iters <= 1 {
+                0.0
+            } else {
+                3.0 * (1.0 - (step_in_p3 as f64) / ((p3_iters - 1) as f64))
+            };
+            (1.0, w_mn, 1.0)
         } else {
             (1.0, 0.0, 1.0)
         };
@@ -264,7 +328,7 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
         let beta1 = self.config.adam_beta1;
         let beta2 = self.config.adam_beta2;
         let adam_eps = self.config.adam_eps;
-        let t_step = (self.iter + 1) as i32;
+        let t_step = (self.adam_step + 1) as i32;
         let bc1 = (1.0 - beta1.powi(t_step)).max(1e-12);
         let bc2 = (1.0 - beta2.powi(t_step)).max(1e-12);
         let lr_t = self.config.learning_rate * bc2.sqrt() / bc1;
@@ -300,6 +364,7 @@ impl<L: RiemannianLayout> PacmapGraphSolver<L> {
             }
             layout.exp_map_and_transport(u, &self.delta[..dim], &mut self.m[base..base + dim])?;
         }
+        self.adam_step += 1;
         Ok(())
     }
 }

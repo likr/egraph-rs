@@ -24,6 +24,7 @@ pub struct GraphCneSolver<L: RiemannianLayout = Layout2d<f64>> {
     edge_alias: Option<AliasTable>,
     neg_scratch: Vec<u32>,
     neg_tangents: Vec<f64>,
+    neg_tangents_rev: Vec<f64>,
     neg_w: Vec<f64>,
     acc_rep: Vec<f64>,
     log_uv: Vec<f64>,
@@ -99,6 +100,7 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
             edge_alias,
             neg_scratch: Vec::with_capacity(neg_cap),
             neg_tangents: Vec::new(),
+            neg_tangents_rev: Vec::new(),
             neg_w: Vec::with_capacity(neg_cap),
             acc_rep: Vec::new(),
             log_uv: Vec::new(),
@@ -166,6 +168,8 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
             self.acc_rep.resize(dim, 0.0);
             self.neg_tangents
                 .resize(self.config.negative_samples * dim, 0.0);
+            self.neg_tangents_rev
+                .resize(self.config.negative_samples * dim, 0.0);
         }
         if self.iter == 0 {
             scatter_collapsed_riemannian_if_needed(layout, 0.02, &mut self.rng, &mut self.delta_u)?;
@@ -218,10 +222,13 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
                 let needed = self.neg_scratch.len() * dim;
                 if self.neg_tangents.len() < needed {
                     self.neg_tangents.resize(needed, 0.0);
+                    self.neg_tangents_rev.resize(needed, 0.0);
                 }
                 for (slot, &k_u32) in self.neg_scratch.iter().enumerate() {
                     let t_slice = &mut self.neg_tangents[slot * dim..(slot + 1) * dim];
+                    let t_rev = &mut self.neg_tangents_rev[slot * dim..(slot + 1) * dim];
                     layout.log_map_into(u, k_u32 as usize, t_slice)?;
+                    layout.log_map_into(k_u32 as usize, u, t_rev)?;
                     let mut d2 = 0.0_f64;
                     for &val in t_slice.iter() {
                         d2 += val * val;
@@ -237,7 +244,7 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
             }
 
             self.acc_rep.fill(0.0);
-            let attr_coeff = match objective {
+            let (attr_coeff, denom_opt) = match objective {
                 GraphCneObjective::InfoNce => {
                     let denom = w_uv + rho * sum_neg_w;
                     if !denom.is_finite() || denom <= 0.0 {
@@ -254,7 +261,7 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
                             }
                         }
                     }
-                    2.0 * lr * (1.0 - w_uv / denom) * w_uv
+                    (2.0 * lr * (1.0 - w_uv / denom) * w_uv, Some(denom))
                 }
                 GraphCneObjective::NegTSne => {
                     if rho > 0.0 && !self.neg_w.is_empty() {
@@ -269,7 +276,7 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
                             }
                         }
                     }
-                    2.0 * lr * w_uv
+                    (2.0 * lr * w_uv, None)
                 }
             };
 
@@ -293,6 +300,37 @@ impl<L: RiemannianLayout> GraphCneSolver<L> {
             if ok {
                 layout.exp_map(u, &self.delta_u[..dim])?;
                 layout.exp_map(v, &self.delta_v[..dim])?;
+                if rho > 0.0 && !self.neg_w.is_empty() {
+                    let rep_scale = if denom_opt.is_none() {
+                        rho / (self.neg_w.len() as f64)
+                    } else {
+                        0.0
+                    };
+                    for (slot, (&k_u32, &w_uk)) in
+                        self.neg_scratch.iter().zip(self.neg_w.iter()).enumerate()
+                    {
+                        if w_uk <= 0.0 {
+                            continue;
+                        }
+                        let rep_coeff = match denom_opt {
+                            Some(denom) => 2.0 * lr * ((rho * w_uk) / denom) * w_uk,
+                            None => 2.0 * lr * rep_scale * w_uk * w_uk,
+                        };
+                        let t_rev = &self.neg_tangents_rev[slot * dim..(slot + 1) * dim];
+                        let mut k_ok = true;
+                        for a in 0..dim {
+                            let dk = (-rep_coeff * t_rev[a]).clamp(-4.0, 4.0);
+                            if !dk.is_finite() {
+                                k_ok = false;
+                                break;
+                            }
+                            self.delta_v[a] = dk;
+                        }
+                        if k_ok {
+                            layout.exp_map(k_u32 as usize, &self.delta_v[..dim])?;
+                        }
+                    }
+                }
             }
         }
         Ok(())

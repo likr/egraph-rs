@@ -282,3 +282,33 @@ pub(super) fn build_sparse_barrier_dog<W: EdgeWeight, S: Scalar>(
     let built = build_sparse_barrier_from_landmarks(graph, &landmarks, None, barrier_config)?;
     Ok((built, dog_stats))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sgd::test_support::grid_graph;
+
+    #[test]
+    fn test_t45_sparse_barrier_sqrt_n_over_k_neg_mesh_scaling() {
+        // Verify T45.2: SparseBarrier gamma_eff scales as gamma_non2 * sqrt(N / k_neg),
+        // matching 2D mesh perimeter cut Theta(sqrt(N)) across 4x4 (N=16) vs 16x16 (N=256).
+        let g_small = grid_graph(4, 4);
+        let g_large = grid_graph(16, 16);
+        let dog_cfg = DogVaradhanConfig::default();
+        let b_cfg = SparseBarrierConfig::default()
+            .with_gamma_non2(1.0)
+            .with_ht_repulsion(true)
+            .with_neg_per_node(Some(8));
+
+        let (small_built, _) =
+            build_sparse_barrier_dog::<f64, f64>(&g_small, &dog_cfg, &b_cfg).unwrap();
+        let (large_built, _) =
+            build_sparse_barrier_dog::<f64, f64>(&g_large, &dog_cfg, &b_cfg).unwrap();
+        let ratio = large_built.stats.gamma_eff / small_built.stats.gamma_eff;
+        let expected_ratio = (256.0_f64 / 16.0_f64).sqrt();
+        assert!(
+            (ratio - expected_ratio).abs() < 1e-12,
+            "expected sqrt(N_large/N_small) = {expected_ratio}, got {ratio}"
+        );
+    }
+}

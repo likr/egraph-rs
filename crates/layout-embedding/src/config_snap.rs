@@ -16,7 +16,7 @@ pub struct SnapTFdpConfig {
     pub repulsion_scale: f64,
     /// Initial repulsion annealing weight $\rho(0)$ (`default: 1.0`).
     pub rho_start: f64,
-    /// Final repulsion annealing weight $\rho(1)$ (`default: 0.1`).
+    /// Final repulsion annealing weight $\rho(1)$ (`default: 0.35`).
     pub rho_end: f64,
     /// Exponent $p > 0$ for $\rho(t) = \rho_{\mathrm{start}} + (\rho_{\mathrm{end}} - \rho_{\mathrm{start}}) t^p$ (`default: 1.0`).
     pub rho_power: f64,
@@ -41,7 +41,7 @@ impl Default for SnapTFdpConfig {
             alpha: 1.0,
             repulsion_scale: 1.0,
             rho_start: 1.0,
-            rho_end: 0.1,
+            rho_end: 0.35,
             rho_power: 1.0,
             degree_beta: 0.0,
             bounded_attraction: true,

@@ -1,5 +1,5 @@
 use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Scalar};
-use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
+use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel, GridOriginPhasePolicy};
 
 use crate::backends::RepulsionRefreshPolicy;
 
@@ -81,19 +81,38 @@ pub(super) fn evaluate_adaptive_refresh<S: Scalar>(
         state.prev_kl_y.resize(n, 0.0);
         state.prev2_kl_x.resize(n, 0.0);
         state.prev2_kl_y.resize(n, 0.0);
+        state.prev_x.resize(n, 0.0);
+        state.prev_y.resize(n, 0.0);
+        state.prev2_x.resize(n, 0.0);
+        state.prev2_y.resize(n, 0.0);
         state.has_prev = false;
         state.has_prev2 = false;
         state.skip_stride = 0;
         state.skips_since_refresh = 0;
     }
 
+    let is_kronecker = matches!(
+        state.fit_field.config().ibfft.grid_origin_phase_policy,
+        GridOriginPhasePolicy::KroneckerR2
+    );
     let cfg_changed = state.last_kernel != Some(kernel)
         || state.last_entropy_kernel != Some(entropy_kernel)
         || state.last_epsilon_r.to_bits() != epsilon_r.to_bits()
         || state.last_compute_entropy != compute_entropy;
     let must_refresh =
         !state.has_prev || cfg_changed || state.skips_since_refresh >= state.skip_stride;
-    let use_lin = extrapolate_linear && state.has_prev && state.has_prev2 && !cfg_changed;
+    let prev_coords_stationary = is_kronecker
+        && state.has_prev2
+        && (0..n).all(|i| {
+            let dx = state.prev_x[i] - state.prev2_x[i];
+            let dy = state.prev_y[i] - state.prev2_y[i];
+            dx * dx + dy * dy <= 1e-24
+        });
+    let use_lin = extrapolate_linear
+        && state.has_prev
+        && state.has_prev2
+        && !cfg_changed
+        && !prev_coords_stationary;
     let max_norm = kernel.max_normalized_repulsion_norm(state.last_screen_inv_sq);
 
     if !must_refresh {
@@ -157,26 +176,38 @@ pub(super) fn evaluate_adaptive_refresh<S: Scalar>(
     )?;
     let screen_inv_sq = screen_inv_sq_from_layout(layout, kernel);
     if state.has_prev && !cfg_changed {
-        let mut diff_sq = 0.0_f64;
-        let mut norm_sq = 0.0_f64;
-        for i in 0..n {
-            let fx = state.fit_out.kl_repulsion_x[i].to_f64();
-            let fy = state.fit_out.kl_repulsion_y[i].to_f64();
-            let (px, py) = predict_kl_xy(
-                i,
-                &state.prev_kl_x,
-                &state.prev_kl_y,
-                &state.prev2_kl_x,
-                &state.prev2_kl_y,
-                use_lin,
-                max_norm,
-            );
-            let dx = fx - px;
-            let dy = fy - py;
-            diff_sq += dx * dx + dy * dy;
-            norm_sq += fx * fx + fy * fy;
-        }
-        let drift = diff_sq.sqrt() / (norm_sq.sqrt() + 1e-12);
+        let xs = layout.x();
+        let ys = layout.y();
+        let coords_stationary = is_kronecker
+            && (0..n).all(|i| {
+                let dx = xs[i].to_f64() - state.prev_x[i];
+                let dy = ys[i].to_f64() - state.prev_y[i];
+                dx * dx + dy * dy <= 1e-24
+            });
+        let drift = if coords_stationary {
+            0.0
+        } else {
+            let mut diff_sq = 0.0_f64;
+            let mut norm_sq = 0.0_f64;
+            for i in 0..n {
+                let fx = state.fit_out.kl_repulsion_x[i].to_f64();
+                let fy = state.fit_out.kl_repulsion_y[i].to_f64();
+                let (px, py) = predict_kl_xy(
+                    i,
+                    &state.prev_kl_x,
+                    &state.prev_kl_y,
+                    &state.prev2_kl_x,
+                    &state.prev2_kl_y,
+                    use_lin,
+                    max_norm,
+                );
+                let dx = fx - px;
+                let dy = fy - py;
+                diff_sq += dx * dx + dy * dy;
+                norm_sq += fx * fx + fy * fy;
+            }
+            diff_sq.sqrt() / (norm_sq.sqrt() + 1e-12)
+        };
         if drift.is_finite() && drift <= drift_tol {
             state.skip_stride = (state.skip_stride + 1).min(max_skip);
         } else {
@@ -189,9 +220,15 @@ pub(super) fn evaluate_adaptive_refresh<S: Scalar>(
     let had_prev = state.has_prev && !cfg_changed;
     std::mem::swap(&mut state.prev2_kl_x, &mut state.prev_kl_x);
     std::mem::swap(&mut state.prev2_kl_y, &mut state.prev_kl_y);
+    std::mem::swap(&mut state.prev2_x, &mut state.prev_x);
+    std::mem::swap(&mut state.prev2_y, &mut state.prev_y);
+    let xs = layout.x();
+    let ys = layout.y();
     for i in 0..n {
         state.prev_kl_x[i] = state.fit_out.kl_repulsion_x[i].to_f64();
         state.prev_kl_y[i] = state.fit_out.kl_repulsion_y[i].to_f64();
+        state.prev_x[i] = xs[i].to_f64();
+        state.prev_y[i] = ys[i].to_f64();
     }
     state.has_prev2 = had_prev;
     state.has_prev = true;
@@ -215,4 +252,72 @@ pub(super) fn evaluate_adaptive_refresh<S: Scalar>(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_core::ForceBufferMut;
+    use egraph_spatial_fft::IbFftConfig;
+
+    use crate::backends::{FitFft, RepulsionRefreshPolicy};
+    use crate::ts_net::TsNetRepulsion;
+
+    use super::*;
+
+    #[test]
+    fn t15_common_phase_adaptive_refresh_suppresses_stationary_kronecker_resets() {
+        let xs = [-1.2_f64, -0.3, 0.4, 1.3, -0.8, 0.9, 0.1, -0.5];
+        let ys = [0.7_f64, -1.1, 0.5, -0.2, 1.2, 0.8, -0.9, 0.3];
+        let layout = Layout2d::from_xy(xs.to_vec(), ys.to_vec()).unwrap();
+        let policy = RepulsionRefreshPolicy::AdaptiveForceDrift {
+            drift_tol: 1e-4,
+            max_skip: 3,
+            extrapolate_linear: true,
+        };
+        let backend = FitFft::new()
+            .with_ibfft(
+                IbFftConfig::default()
+                    .with_fixed_grid(32, 32)
+                    .with_grid_origin_phase_policy(GridOriginPhasePolicy::KroneckerR2),
+            )
+            .with_repulsion_refresh_policy(policy);
+        let mut state = <FitFft as TsNetRepulsion<Layout2d<f64>>>::init_state(
+            &backend,
+            xs.len(),
+            1.0,
+            false,
+            false,
+            EntropyKernel::default(),
+        )
+        .unwrap();
+        let mut rx = vec![0.0_f64; xs.len()];
+        let mut ry = vec![0.0_f64; xs.len()];
+        let mut ex = vec![0.0_f64; xs.len()];
+        let mut ey = vec![0.0_f64; xs.len()];
+        for _ in 0..4 {
+            evaluate_adaptive_refresh(
+                &mut state,
+                &layout,
+                FieldRepulsionKernel::Cauchy,
+                EntropyKernel::default(),
+                1.0,
+                false,
+                policy,
+                ForceBufferMut::Soa2d {
+                    x: &mut rx,
+                    y: &mut ry,
+                },
+                ForceBufferMut::Soa2d {
+                    x: &mut ex,
+                    y: &mut ey,
+                },
+            )
+            .unwrap();
+        }
+        assert!(
+            state.skip_stride >= 1,
+            "stationary KroneckerR2 should advance skip_stride, got {}",
+            state.skip_stride
+        );
+    }
 }

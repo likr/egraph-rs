@@ -24,7 +24,7 @@ mod tests_simmelian;
 mod tests_solver;
 mod umst;
 
-pub use config::{BackboneConfig, BackboneLayoutMode, BackboneResult};
+pub use config::{BackboneConfig, BackboneLayoutMode, BackboneResult, SimmelianBackbonePolicy};
 pub use umst::{extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted};
 
 use egraph_core::{

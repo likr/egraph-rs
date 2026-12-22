@@ -2,7 +2,7 @@
 
 use egraph_core::CoreResult;
 
-use super::config::{BackboneConfig, BackboneLayoutMode};
+use super::config::{BackboneConfig, BackboneLayoutMode, SimmelianBackbonePolicy};
 
 impl BackboneConfig {
     /// Returns the fraction of top-ranked edges retained beyond `E_UMST`.
@@ -51,6 +51,12 @@ impl BackboneConfig {
     #[inline]
     pub fn weight_tie_eps(&self) -> f64 {
         self.weight_tie_eps
+    }
+
+    /// Returns the Simmelian edge scoring policy.
+    #[inline]
+    pub fn simmelian_policy(&self) -> SimmelianBackbonePolicy {
+        self.simmelian_policy
     }
 
     /// Validates and sets `retain_ratio`, rolling back on error.
@@ -139,6 +145,20 @@ impl BackboneConfig {
         self.weight_tie_eps = weight_tie_eps;
         if let Err(err) = self.validate() {
             self.weight_tie_eps = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `simmelian_policy`, rolling back on error.
+    pub fn set_simmelian_policy(
+        &mut self,
+        simmelian_policy: SimmelianBackbonePolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.simmelian_policy;
+        self.simmelian_policy = simmelian_policy;
+        if let Err(err) = self.validate() {
+            self.simmelian_policy = prev;
             return Err(err);
         }
         Ok(self)

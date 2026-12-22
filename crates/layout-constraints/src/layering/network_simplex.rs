@@ -1,6 +1,11 @@
+#[cfg(test)]
+mod tests;
+mod tree;
+
 use std::collections::VecDeque;
 
 use egraph_core::{CoreError, CoreResult, VisitStamp};
+use tree::build_initial_tree;
 
 pub(super) fn network_simplex_on_dag(
     n: usize,
@@ -85,7 +90,7 @@ pub(super) fn network_simplex_on_dag(
             }
         }
 
-        solve_component_network_simplex(k, &comp_edges, &mut rank);
+        solve_component_network_simplex(k, &comp_edges, &mut rank)?;
 
         let min_rank = rank.iter().copied().min().unwrap_or(0);
         for (local_u, &global_u) in comp_nodes.iter().enumerate() {
@@ -100,10 +105,28 @@ pub(super) fn network_simplex_on_dag(
     Ok(out_layers)
 }
 
-fn solve_component_network_simplex(k: usize, edges: &[(u32, u32)], rank: &mut [i64]) {
+fn solve_component_network_simplex(
+    k: usize,
+    edges: &[(u32, u32)],
+    rank: &mut [i64],
+) -> CoreResult<()> {
     let m = edges.len();
     if k <= 1 || m == 0 {
-        return;
+        return Ok(());
+    }
+    let max_pivots = (k.saturating_mul(m)).clamp(10_000, 500_000);
+    solve_component_network_simplex_with_limit(k, edges, rank, max_pivots)
+}
+
+fn solve_component_network_simplex_with_limit(
+    k: usize,
+    edges: &[(u32, u32)],
+    rank: &mut [i64],
+    max_pivots: usize,
+) -> CoreResult<()> {
+    let m = edges.len();
+    if k <= 1 || m == 0 {
+        return Ok(());
     }
 
     // Build undirected incidence CSR of component edges: each edge e=(u,v) appears at u and v.
@@ -137,183 +160,122 @@ fn solve_component_network_simplex(k: usize, edges: &[(u32, u32)], rank: &mut [i
         adj_cursor[v as usize] += 1;
     }
 
-    // 1. Feasible tight spanning tree construction.
-    let mut in_tree = vec![false; k];
+    // 1-2. Feasible tight spanning tree & initial postorder build.
     let mut is_tree_edge = vec![false; m];
-    in_tree[0] = true;
-    let mut tree_count = 1usize;
-    let mut bfs_q = VecDeque::with_capacity(k);
-    bfs_q.push_back(0u32);
+    let mut tree = build_initial_tree(
+        k,
+        edges,
+        &adj_indptr,
+        &adj_to,
+        &adj_eidx,
+        &node_balance,
+        rank,
+        &mut is_tree_edge,
+    )?;
 
-    while tree_count < k {
-        while let Some(u) = bfs_q.pop_front() {
-            let start = adj_indptr[u as usize] as usize;
-            let end = adj_indptr[u as usize + 1] as usize;
-            for pos in start..end {
-                let v = adj_to[pos];
-                if in_tree[v as usize] {
-                    continue;
-                }
-                let e_idx = adj_eidx[pos] as usize;
-                let (ea, eb) = edges[e_idx];
-                if rank[eb as usize] - rank[ea as usize] == 1 {
-                    in_tree[v as usize] = true;
-                    is_tree_edge[e_idx] = true;
-                    tree_count += 1;
-                    bfs_q.push_back(v);
-                }
-            }
-        }
+    let mut rev_path: Vec<u32> = Vec::new();
+    let mut old_sb: Vec<i64> = Vec::new();
+    let mut old_pe: Vec<u32> = Vec::new();
+    let mut old_dir: Vec<bool> = Vec::new();
 
-        if tree_count >= k {
-            break;
-        }
-
-        // Find minimum-slack crossing edge to bring into the tight tree.
-        let mut best_slack = i64::MAX;
-        let mut best_delta = 0i64;
-        let mut best_seed = 0u32;
-
-        for &(ea, eb) in edges {
-            let a_in = in_tree[ea as usize];
-            let b_in = in_tree[eb as usize];
-            if a_in == b_in {
+    // 3. Incremental Network Simplex pivoting loop (no full DFS per pivot).
+    for _pivot in 0..max_pivots {
+        let mut best_leave: Option<(u32, i64, u32)> = None;
+        let mut write = 0usize;
+        for read in 0..tree.neg_nodes.len() {
+            let x = tree.neg_nodes[read];
+            let xs = x as usize;
+            if !tree.in_neg[xs] {
                 continue;
             }
-            let slack = rank[eb as usize] - rank[ea as usize] - 1;
-            if slack < best_slack {
-                best_slack = slack;
-                if a_in {
-                    best_delta = slack;
-                    best_seed = ea;
-                } else {
-                    best_delta = -slack;
-                    best_seed = eb;
-                }
-            }
-        }
-
-        if best_slack == i64::MAX {
-            break;
-        }
-        if best_delta != 0 {
-            for (x, in_t) in in_tree.iter().enumerate() {
-                if *in_t {
-                    rank[x] += best_delta;
-                }
-            }
-        }
-        bfs_q.push_back(best_seed);
-    }
-
-    // 2. Network Simplex pivoting loop.
-    let mut parent = vec![u32::MAX; k];
-    let mut parent_eidx = vec![u32::MAX; k];
-    let mut parent_dir_down = vec![false; k];
-    let mut tin = vec![0u32; k];
-    let mut tout = vec![0u32; k];
-    let mut dfs_order = Vec::with_capacity(k);
-    let mut sub_balance = vec![0i64; k];
-    let mut dfs_stack: Vec<(u32, usize)> = Vec::with_capacity(k);
-
-    let max_pivots = (k.saturating_mul(m)).clamp(10_000, 500_000);
-    for _pivot in 0..max_pivots {
-        // Iterative DFS to compute Euler tour [tin, tout], parent pointers, and pre-order.
-        parent.fill(u32::MAX);
-        parent_eidx.fill(u32::MAX);
-        parent_dir_down.fill(false);
-        dfs_order.clear();
-        dfs_stack.clear();
-
-        let mut timer = 0u32;
-        parent[0] = 0;
-        tin[0] = timer;
-        timer += 1;
-        dfs_order.push(0);
-        dfs_stack.push((0, adj_indptr[0] as usize));
-
-        while let Some(&mut (u, ref mut pos)) = dfs_stack.last_mut() {
-            let end = adj_indptr[u as usize + 1] as usize;
-            if *pos < end {
-                let cur_pos = *pos;
-                *pos += 1;
-                let e_idx = adj_eidx[cur_pos] as usize;
-                if !is_tree_edge[e_idx] {
-                    continue;
-                }
-                let v = adj_to[cur_pos];
-                if v == parent[u as usize] {
-                    continue;
-                }
-                parent[v as usize] = u;
-                parent_eidx[v as usize] = e_idx as u32;
-                parent_dir_down[v as usize] = edges[e_idx].0 == u;
-                tin[v as usize] = timer;
-                timer += 1;
-                dfs_order.push(v);
-                dfs_stack.push((v, adj_indptr[v as usize] as usize));
-            } else {
-                tout[u as usize] = timer - 1;
-                dfs_stack.pop();
-            }
-        }
-
-        if dfs_order.len() != k {
-            break;
-        }
-
-        // Bottom-up subtree net balance = cut values for all tree edges.
-        sub_balance.copy_from_slice(&node_balance);
-        let mut best_leave: Option<(u32, i64, u32)> = None; // (node, cut_val, e_idx)
-
-        for idx in (1..dfs_order.len()).rev() {
-            let x = dfs_order[idx];
-            let xs = x as usize;
-            let p = parent[xs] as usize;
-            let sb = sub_balance[xs];
-            sub_balance[p] += sb;
-
-            let cut_val = if parent_dir_down[xs] { sb } else { -sb };
-            if cut_val < 0 {
-                let e_idx = parent_eidx[xs];
+            let cv = tree.cut_val(xs);
+            if cv < 0 {
+                tree.neg_nodes[write] = x;
+                write += 1;
+                let e_idx = tree.parent_eidx[xs];
                 match best_leave {
-                    None => best_leave = Some((x, cut_val, e_idx)),
+                    None => best_leave = Some((x, cv, e_idx)),
                     Some((_, best_cut, best_e)) => {
-                        if cut_val < best_cut || (cut_val == best_cut && e_idx < best_e) {
-                            best_leave = Some((x, cut_val, e_idx));
+                        if cv < best_cut || (cv == best_cut && e_idx < best_e) {
+                            best_leave = Some((x, cv, e_idx));
                         }
                     }
                 }
+            } else {
+                tree.in_neg[xs] = false;
             }
         }
+        tree.neg_nodes.truncate(write);
 
         let Some((leave_node, _, e_leave_u32)) = best_leave else {
-            break; // All tree edges have cut value >= 0 => optimal!
+            return Ok(());
         };
         let e_leave = e_leave_u32 as usize;
-        let ln_tin = tin[leave_node as usize];
-        let ln_tout = tout[leave_node as usize];
-        let head_is_subtree = parent_dir_down[leave_node as usize];
+        let ln_low = tree.low[leave_node as usize];
+        let ln_lim = tree.lim[leave_node as usize];
+        let sub_size = (ln_lim - ln_low + 1) as usize;
+        let comp_size = k - sub_size;
+        let head_is_subtree = tree.parent_dir_down[leave_node as usize];
 
-        let is_in_head = |y: u32| -> bool {
-            let ty = tin[y as usize];
-            let in_sub = ty >= ln_tin && ty <= ln_tout;
-            if head_is_subtree { in_sub } else { !in_sub }
+        // Scan only edges incident to the smaller half (`min(sub_size, comp_size) <= k/2`).
+        let mut best_enter: Option<(usize, i64)> = None;
+        let update_enter = |e_idx: usize, best: &mut Option<(usize, i64)>| {
+            let (ea, eb) = edges[e_idx];
+            let slack = rank[eb as usize] - rank[ea as usize] - 1;
+            match *best {
+                None => *best = Some((e_idx, slack)),
+                Some((be, bs)) => {
+                    if slack < bs || (slack == bs && e_idx < be) {
+                        *best = Some((e_idx, slack));
+                    }
+                }
+            }
         };
 
-        // Find minimum-slack entering edge crossing from head to tail.
-        let mut best_enter: Option<(usize, i64)> = None;
-        for (e_idx, &(ea, eb)) in edges.iter().enumerate() {
-            if is_tree_edge[e_idx] {
-                continue;
+        if sub_size <= comp_size {
+            for &y in &tree.post_to_node[ln_low as usize..=ln_lim as usize] {
+                for pos in adj_indptr[y as usize] as usize..adj_indptr[y as usize + 1] as usize {
+                    let e_idx = adj_eidx[pos] as usize;
+                    if is_tree_edge[e_idx] {
+                        continue;
+                    }
+                    let other = adj_to[pos];
+                    if tree.is_in_subtree(leave_node, other) {
+                        continue;
+                    }
+                    let valid = if head_is_subtree {
+                        edges[e_idx].0 == y
+                    } else {
+                        edges[e_idx].1 == y
+                    };
+                    if valid {
+                        update_enter(e_idx, &mut best_enter);
+                    }
+                }
             }
-            if is_in_head(ea) && !is_in_head(eb) {
-                let slack = rank[eb as usize] - rank[ea as usize] - 1;
-                match best_enter {
-                    None => best_enter = Some((e_idx, slack)),
-                    Some((be, bs)) => {
-                        if slack < bs || (slack == bs && e_idx < be) {
-                            best_enter = Some((e_idx, slack));
+        } else {
+            for slice in [
+                &tree.post_to_node[..ln_low as usize],
+                &tree.post_to_node[(ln_lim as usize + 1)..],
+            ] {
+                for &y in slice {
+                    for pos in adj_indptr[y as usize] as usize..adj_indptr[y as usize + 1] as usize
+                    {
+                        let e_idx = adj_eidx[pos] as usize;
+                        if is_tree_edge[e_idx] {
+                            continue;
+                        }
+                        let other = adj_to[pos];
+                        if !tree.is_in_subtree(leave_node, other) {
+                            continue;
+                        }
+                        let valid = if head_is_subtree {
+                            edges[e_idx].1 == y
+                        } else {
+                            edges[e_idx].0 == y
+                        };
+                        if valid {
+                            update_enter(e_idx, &mut best_enter);
                         }
                     }
                 }
@@ -321,17 +283,112 @@ fn solve_component_network_simplex(k: usize, edges: &[(u32, u32)], rank: &mut [i
         }
 
         let Some((e_enter, delta)) = best_enter else {
-            break;
+            return Err(CoreError::numerical_breakdown(
+                "network_simplex found no entering edge for negative-cut tree edge",
+            ));
         };
 
+        // Shift ranks exclusively on the smaller half (`<= k/2` updates).
         if delta != 0 {
-            for (y, r) in rank.iter_mut().enumerate() {
-                if is_in_head(y as u32) {
-                    *r += delta;
+            if sub_size <= comp_size {
+                let signed_delta = if head_is_subtree { delta } else { -delta };
+                for &y in &tree.post_to_node[ln_low as usize..=ln_lim as usize] {
+                    rank[y as usize] += signed_delta;
+                }
+            } else {
+                let signed_delta = if head_is_subtree { -delta } else { delta };
+                for &y in &tree.post_to_node[..ln_low as usize] {
+                    rank[y as usize] += signed_delta;
+                }
+                for &y in &tree.post_to_node[(ln_lim as usize + 1)..] {
+                    rank[y as usize] += signed_delta;
                 }
             }
         }
+
         is_tree_edge[e_leave] = false;
         is_tree_edge[e_enter] = true;
+
+        // Incremental tree re-rooting, sub_balance update, and local `low`/`lim` renumbering.
+        let (ea, eb) = edges[e_enter];
+        let (u_sub, v_comp) = if tree.is_in_subtree(leave_node, ea) {
+            (ea, eb)
+        } else {
+            (eb, ea)
+        };
+        let p_old = tree.parent[leave_node as usize];
+        let sb_leave = tree.sub_balance[leave_node as usize];
+
+        let mut lca = p_old;
+        while !tree.is_in_subtree(lca, v_comp) {
+            lca = tree.parent[lca as usize];
+        }
+        let lca_low = tree.low[lca as usize];
+
+        let mut x = p_old;
+        while x != lca {
+            tree.sub_balance[x as usize] -= sb_leave;
+            tree.refresh_neg_entry(x);
+            x = tree.parent[x as usize];
+        }
+        let mut x = v_comp;
+        while x != lca {
+            tree.sub_balance[x as usize] += sb_leave;
+            tree.refresh_neg_entry(x);
+            x = tree.parent[x as usize];
+        }
+
+        rev_path.clear();
+        old_sb.clear();
+        old_pe.clear();
+        old_dir.clear();
+        let mut cur = u_sub;
+        loop {
+            rev_path.push(cur);
+            old_sb.push(tree.sub_balance[cur as usize]);
+            if cur == leave_node {
+                break;
+            }
+            old_pe.push(tree.parent_eidx[cur as usize]);
+            old_dir.push(tree.parent_dir_down[cur as usize]);
+            cur = tree.parent[cur as usize];
+        }
+
+        tree.detach_child(leave_node);
+        for &w in &rev_path[..rev_path.len() - 1] {
+            tree.detach_child(w);
+        }
+
+        tree.parent[u_sub as usize] = v_comp;
+        tree.parent_eidx[u_sub as usize] = e_enter as u32;
+        tree.parent_dir_down[u_sub as usize] = edges[e_enter].0 == v_comp;
+        tree.sub_balance[u_sub as usize] = sb_leave;
+        tree.attach_child(v_comp, u_sub);
+        tree.refresh_neg_entry(u_sub);
+
+        for idx in 1..rev_path.len() {
+            let child = rev_path[idx];
+            let new_parent = rev_path[idx - 1];
+            tree.parent[child as usize] = new_parent;
+            tree.parent_eidx[child as usize] = old_pe[idx - 1];
+            tree.parent_dir_down[child as usize] = !old_dir[idx - 1];
+            tree.sub_balance[child as usize] = sb_leave - old_sb[idx - 1];
+            tree.attach_child(new_parent, child);
+            tree.refresh_neg_entry(child);
+        }
+
+        tree.renumber_postorder(lca, lca_low);
     }
+
+    // Check once more after the final pivot in case iteration max_pivots completed optimality.
+    let still_negative = tree
+        .neg_nodes
+        .iter()
+        .any(|&x| tree.in_neg[x as usize] && tree.cut_val(x as usize) < 0);
+    if still_negative {
+        return Err(CoreError::numerical_breakdown(format!(
+            "network_simplex exceeded max_pivots={max_pivots} before reaching cut-value optimality"
+        )));
+    }
+    Ok(())
 }

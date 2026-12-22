@@ -55,25 +55,22 @@ pub(super) fn combine_delta(
     cut_v: f64,
     g_vol: f64,
 ) -> f64 {
-    if g_vol <= 0.0 {
+    // Exact structural entropy change under hierarchical parent insertion above (n1, n2):
+    // Delta H = -(2 * cut_v / V_G) * log2(V_G / (V_1 + V_2)) <= 0 (0.0 at V_1 + V_2 = V_G).
+    let v12 = n1.vol + n2.vol;
+    if g_vol <= 0.0 || v12 <= 0.0 || cut_v <= 0.0 {
         return 0.0;
     }
-    let v1 = n1.vol + 1.0;
-    let v2 = n2.vol + 1.0;
-    let g1 = n1.g + 1.0;
-    let g2 = n2.g + 1.0;
-    let v12 = v1 + v2;
-    let t1 = (v1 - g1) * (v12 / v1).log2();
-    let t2 = (v2 - g2) * (v12 / v2).log2();
-    let t3 = 2.0 * cut_v * (g_vol / v12).max(1e-300).log2();
-    (t1 + t2 - t3) / g_vol
+    let ratio = (g_vol / v12).max(1.0);
+    -(2.0 * cut_v / g_vol) * ratio.log2()
 }
 
 #[inline]
 pub(super) fn compress_delta(node: &CodingTreeNode, parent: &CodingTreeNode) -> f64 {
-    let v1 = node.vol + 1.0;
-    let v2 = parent.vol + 1.0;
-    node.child_cut * (v2 / v1).log2()
+    if node.child_cut <= 0.0 || node.vol <= 0.0 || parent.vol <= node.vol {
+        return 0.0;
+    }
+    node.child_cut * (parent.vol / node.vol).log2()
 }
 
 pub(super) fn compute_sel_weights(
@@ -359,3 +356,6 @@ fn build_coding_tree(
 
     (nodes, root_id)
 }
+
+#[cfg(test)]
+mod tests;

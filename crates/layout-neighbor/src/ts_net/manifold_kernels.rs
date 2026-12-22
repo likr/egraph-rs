@@ -332,13 +332,13 @@ impl<S: Scalar> TsNetStepKernels<ManifoldLayout2d<S>> for BasicTsNetKernels {
             };
             let (pvx, pvy) = read_2d_mut(&vel_buf, i);
             let (raw_vx, raw_vy) = if adaptive_gains {
-                let (pgx, pgy) = read_2d_mut(&gains_buf, i);
-                let g_x = TsNetCore::jacobs_gain_step(gx, pvx, pgx);
-                let g_y = TsNetCore::jacobs_gain_step(gy, pvy, pgy);
-                write_2d_mut(&mut gains_buf, i, g_x, g_y);
+                let (pgx, _pgy) = read_2d_mut(&gains_buf, i);
+                let dot = gx * pvx + gy * pvy;
+                let g_iso = TsNetCore::jacobs_gain_step(dot, 1.0, pgx);
+                write_2d_mut(&mut gains_buf, i, g_iso, g_iso);
                 (
-                    momentum * pvx - lr_i * g_x * gx,
-                    momentum * pvy - lr_i * g_y * gy,
+                    momentum * pvx - lr_i * g_iso * gx,
+                    momentum * pvy - lr_i * g_iso * gy,
                 )
             } else {
                 (momentum * pvx - lr_i * gx, momentum * pvy - lr_i * gy)
@@ -368,5 +368,65 @@ impl<S: Scalar> TsNetStepKernels<ManifoldLayout2d<S>> for BasicTsNetKernels {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ts_net::{TsNetConfig, TsNetSolver, TsNetStage};
+    use egraph_core::{IterativeSolver, ManifoldKind, ManifoldLayout2d};
+    use egraph_neighborhood::SparseProbabilities;
+
+    #[test]
+    fn test_t33_manifold_kernels_so2_equivariance_with_adaptive_gains() {
+        // Isotropic Jacobs gains eliminate the 0.5*(g_x - g_y)*sin(2*psi) Wigner holonomy bias.
+        let xs = [0.22, 0.48, -0.18, 0.31];
+        let ys = [0.12, -0.24, 0.37, 0.19];
+        let theta = 0.89_f64;
+        let (st, ct) = theta.sin_cos();
+        let rxs: Vec<f64> = xs.iter().zip(&ys).map(|(&x, &y)| ct * x - st * y).collect();
+        let rys: Vec<f64> = xs.iter().zip(&ys).map(|(&x, &y)| st * x + ct * y).collect();
+
+        let mut l1 =
+            ManifoldLayout2d::from_xy(ManifoldKind::HyperbolicPoincare, xs.to_vec(), ys.to_vec())
+                .unwrap();
+        let mut l2 = ManifoldLayout2d::from_xy(ManifoldKind::HyperbolicPoincare, rxs, rys).unwrap();
+
+        let probs = SparseProbabilities::from_csr(
+            4,
+            vec![0, 2, 4, 6, 8],
+            vec![1, 2, 0, 3, 0, 3, 1, 2],
+            vec![0.15, 0.1, 0.15, 0.1, 0.1, 0.15, 0.1, 0.15],
+        )
+        .unwrap();
+        let cfg = TsNetConfig::pure_2hop()
+            .with_learning_rate(0.4)
+            .with_adaptive_gains(true)
+            .with_jacobi_precondition(false)
+            .with_stages(vec![
+                TsNetStage::new()
+                    .with_iterations(12)
+                    .with_lambda_kl(1.0)
+                    .with_lambda_c(0.1)
+                    .with_lambda_r(0.2),
+            ]);
+
+        let mut s1 =
+            TsNetSolver::<ManifoldLayout2d<f64>>::from_probabilities(probs.clone(), cfg.clone())
+                .unwrap();
+        let mut s2 = TsNetSolver::<ManifoldLayout2d<f64>>::from_probabilities(probs, cfg).unwrap();
+        s1.run(&mut l1).unwrap();
+        s2.run(&mut l2).unwrap();
+
+        for i in 0..4 {
+            let ex = ct * l1.x()[i] - st * l1.y()[i];
+            let ey = st * l1.x()[i] + ct * l1.y()[i];
+            assert!(
+                (ex - l2.x()[i]).abs() < 1e-11 && (ey - l2.y()[i]).abs() < 1e-11,
+                "vertex {i} broke SO(2) equivariance: ({ex}, {ey}) vs ({}, {})",
+                l2.x()[i],
+                l2.y()[i]
+            );
+        }
     }
 }

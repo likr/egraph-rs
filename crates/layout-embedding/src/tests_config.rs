@@ -165,7 +165,7 @@ fn test_snap_t_fdp_config_r1_defaults_accessors_rollback_and_solver_config() {
     assert_eq!(def.alpha().to_bits(), 1.0_f64.to_bits());
     assert_eq!(def.repulsion_scale().to_bits(), 1.0_f64.to_bits());
     assert_eq!(def.rho_start().to_bits(), 1.0_f64.to_bits());
-    assert_eq!(def.rho_end().to_bits(), 0.1_f64.to_bits());
+    assert_eq!(def.rho_end().to_bits(), 0.35_f64.to_bits());
     assert_eq!(def.rho_power().to_bits(), 1.0_f64.to_bits());
     assert_eq!(def.degree_beta().to_bits(), 0.0_f64.to_bits());
     assert!(def.bounded_attraction());

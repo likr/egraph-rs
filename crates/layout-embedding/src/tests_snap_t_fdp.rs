@@ -354,3 +354,63 @@ fn test_snap_t_fdp_degree_beta_and_bounded_attraction() {
     dw_solver.run(&mut dw_layout).unwrap();
     assert!(dw_layout.is_all_finite());
 }
+
+#[test]
+fn test_snap_t_fdp_default_rho_end_prevents_late_stage_collapse() {
+    assert_eq!(SnapTFdpConfig::default().rho_end, 0.35);
+
+    let n = 10usize;
+    let mut k10_edges = Vec::new();
+    for i in 0..n as u32 {
+        for j in (i + 1)..n as u32 {
+            k10_edges.push((i, j));
+        }
+    }
+    let k10 = Graph::<f64>::from_edges(n, &k10_edges, None, false, false).unwrap();
+
+    let mean_pair_dist = |layout: &Layout2d<f64>| -> f64 {
+        let mut sum = 0.0;
+        let mut cnt = 0usize;
+        for i in 0..n {
+            for j in (i + 1)..n {
+                sum += (layout.x()[i] - layout.x()[j]).hypot(layout.y()[i] - layout.y()[j]);
+                cnt += 1;
+            }
+        }
+        sum / (cnt as f64)
+    };
+
+    for bounded in [true, false] {
+        let legacy_cfg = SnapTFdpConfig::default()
+            .with_iterations(200)
+            .with_rho_end(0.1)
+            .with_bounded_attraction(bounded)
+            .with_seed(42);
+        let fixed_cfg = SnapTFdpConfig::default()
+            .with_iterations(200)
+            .with_bounded_attraction(bounded)
+            .with_seed(42);
+
+        let mut l_legacy = circle_layout::<f64>(n, 1.0);
+        let mut l_fixed = circle_layout::<f64>(n, 1.0);
+        SnapTFdpSolver::<Layout2d<f64>>::new(&k10, legacy_cfg)
+            .unwrap()
+            .run(&mut l_legacy)
+            .unwrap();
+        SnapTFdpSolver::<Layout2d<f64>>::new(&k10, fixed_cfg)
+            .unwrap()
+            .run(&mut l_fixed)
+            .unwrap();
+
+        let r_legacy = mean_pair_dist(&l_legacy);
+        let r_fixed = mean_pair_dist(&l_fixed);
+        assert!(
+            r_legacy < 1e-4,
+            "expected legacy rho_end=0.1 to collapse K_10 (bounded={bounded}), got {r_legacy}"
+        );
+        assert!(
+            r_fixed > 0.1,
+            "expected default rho_end=0.35 to preserve K_10 scale (bounded={bounded}), got {r_fixed}"
+        );
+    }
+}

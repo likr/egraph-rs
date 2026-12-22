@@ -1,6 +1,6 @@
 use super::simmelian::{
     SimpleUndirectedGraph, build_simple_undirected_graph, compute_simmelian_prefix_jaccard,
-    count_quadrangles,
+    compute_simmelian_scores, count_quadrangles,
 };
 use super::*;
 use egraph_core::DeterministicRng;
@@ -278,4 +278,185 @@ fn test_retain_ratio_and_custom_edge_weights() {
     )
     .unwrap();
     assert_eq!(full_res.backbone_edges.len(), m);
+}
+
+#[test]
+fn test_triangle_free_c4_induced_and_normalized_quad_policies() {
+    // 1. K_{3,3} (bipartite, triangle-free): OneHopPrefixJaccard = 0.0, TwoHopC4InducedJaccard = 1.0.
+    let mut k33_edges = Vec::new();
+    for u in 0..3u32 {
+        for v in 3..6u32 {
+            k33_edges.push((u, v));
+        }
+    }
+    let k33 = Graph::<f64>::from_edges(6, &k33_edges, None, false, false).unwrap();
+    let simple_k33 = build_simple_undirected_graph(&k33).unwrap();
+    let q_k33 = count_quadrangles(&simple_k33);
+    let one_hop = compute_simmelian_scores(
+        &simple_k33,
+        &q_k33,
+        1e-9,
+        SimmelianBackbonePolicy::OneHopPrefixJaccard,
+    );
+    let two_hop = compute_simmelian_scores(
+        &simple_k33,
+        &q_k33,
+        1e-9,
+        SimmelianBackbonePolicy::TwoHopC4InducedJaccard,
+    );
+    assert!(one_hop.iter().all(|&w| w == 0.0));
+    assert!(two_hop.iter().all(|&w| (w - 1.0).abs() < 1e-12));
+
+    // 2. C_4 + bridge edge (0, 4): TwoHopC4InducedJaccard scores bridge 0.0 and C_4 edges > 0.
+    let c4_bridge = Graph::<f64>::from_edges(
+        5,
+        &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 4)],
+        None,
+        false,
+        false,
+    )
+    .unwrap();
+    let res_bridge = extract_quadrilateral_backbone(
+        &c4_bridge,
+        &BackboneConfig::new()
+            .with_simmelian_policy(SimmelianBackbonePolicy::TwoHopC4InducedJaccard),
+    )
+    .unwrap();
+    let simple_b = build_simple_undirected_graph(&c4_bridge).unwrap();
+    for (idx, &(u, v)) in simple_b.edges.iter().enumerate() {
+        if (u, v) == (0, 4) {
+            assert_eq!(res_bridge.simmelian_weights[idx], 0.0);
+        } else {
+            assert!(res_bridge.simmelian_weights[idx] > 0.99);
+        }
+    }
+
+    // 3. 4x4 triangle-free grid: OneHopPrefixJaccard keeps 100% (all tied 0.0) and gives
+    //    uniform zero scores, whereas TwoHopC4InducedJaccard strictly sparsifies (< 24 edges)
+    //    and NormalizedQuadCount yields strictly positive, non-uniform quadrangle scores.
+    let mut grid_edges = Vec::new();
+    for r in 0..4u32 {
+        for c in 0..4u32 {
+            let u = r * 4 + c;
+            if c + 1 < 4 {
+                grid_edges.push((u, u + 1));
+            }
+            if r + 1 < 4 {
+                grid_edges.push((u, u + 4));
+            }
+        }
+    }
+    let grid = Graph::<f64>::from_edges(16, &grid_edges, None, false, false).unwrap();
+    let res_1h = extract_quadrilateral_backbone(
+        &grid,
+        &BackboneConfig::new()
+            .with_retain_ratio(0.0)
+            .with_simmelian_policy(SimmelianBackbonePolicy::OneHopPrefixJaccard),
+    )
+    .unwrap();
+    assert_eq!(res_1h.umst_edges.len(), 24);
+    assert!(res_1h.simmelian_weights.iter().all(|&w| w == 0.0));
+
+    let res_2h = extract_quadrilateral_backbone(
+        &grid,
+        &BackboneConfig::new()
+            .with_retain_ratio(0.0)
+            .with_simmelian_policy(SimmelianBackbonePolicy::TwoHopC4InducedJaccard),
+    )
+    .unwrap();
+    assert!(
+        res_2h.umst_edges.len() < 24,
+        "TwoHopC4InducedJaccard failed to sparsify 4x4 grid (umst={})",
+        res_2h.umst_edges.len()
+    );
+    assert_eq!(
+        res_2h
+            .backbone_csr
+            .largest_connected_component_nodes()
+            .len(),
+        16
+    );
+
+    let res_quad_grid = extract_quadrilateral_backbone(
+        &grid,
+        &BackboneConfig::new()
+            .with_retain_ratio(0.0)
+            .with_simmelian_policy(SimmelianBackbonePolicy::NormalizedQuadCount),
+    )
+    .unwrap();
+    let min_qg = res_quad_grid
+        .simmelian_weights
+        .iter()
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    let max_qg = res_quad_grid
+        .simmelian_weights
+        .iter()
+        .copied()
+        .fold(0.0_f64, f64::max);
+    assert!(min_qg > 0.0 && max_qg > min_qg);
+
+    // Asymmetric triangle-free graph (K_{3,3} + K_{4,4} joined by asymmetric C_4):
+    // NormalizedQuadCount also strictly sparsifies (< m edges).
+    let mut asym_edges = Vec::new();
+    for u in 0..3u32 {
+        for v in 3..6u32 {
+            asym_edges.push((u, v));
+        }
+    }
+    for u in 6..10u32 {
+        for v in 10..14u32 {
+            asym_edges.push((u, v));
+        }
+    }
+    // Cross C_4 sharing edge (0, 3): 0 - 10 - 14 - 3 - 0 (node 14 has deg 2).
+    asym_edges.extend([(0, 10), (10, 14), (14, 3)]);
+    let asym = Graph::<f64>::from_edges(15, &asym_edges, None, false, false).unwrap();
+    let res_asym = extract_quadrilateral_backbone(
+        &asym,
+        &BackboneConfig::new()
+            .with_retain_ratio(0.0)
+            .with_simmelian_policy(SimmelianBackbonePolicy::NormalizedQuadCount),
+    )
+    .unwrap();
+    assert!(res_asym.umst_edges.len() < asym_edges.len());
+    assert_eq!(
+        res_asym
+            .backbone_csr
+            .largest_connected_component_nodes()
+            .len(),
+        15
+    );
+}
+
+#[test]
+fn test_umst_transitive_tie_bucketing_permutation_invariance() {
+    // Weighted triangle-plus-chord where edge weights form an arithmetic progression with step
+    // <= weight_tie_eps so transitive single-linkage merges them into one bucket cleanly.
+    let base_edges = [(0u32, 1u32), (1, 2), (2, 0), (2, 3), (3, 0)];
+    let base_weights = [1.0, 0.992, 0.984, 0.976, 0.5];
+    let cfg = BackboneConfig::new()
+        .with_retain_ratio(0.0)
+        .with_use_weights(true)
+        .with_weight_tie_eps(0.01)
+        .with_simmelian_policy(SimmelianBackbonePolicy::NormalizedQuadCount);
+
+    let g_base = Graph::from_edges(4, &base_edges, Some(&base_weights), false, false).unwrap();
+    let res_base = extract_quadrilateral_backbone(&g_base, &cfg).unwrap();
+
+    for perm_seed in 1..=6u64 {
+        let mut perm = [0u32, 1, 2, 3];
+        let mut rng = DeterministicRng::from_seed_u64(perm_seed * 97);
+        for i in (1..4).rev() {
+            let j = (rng.next_u64() as usize) % (i + 1);
+            perm.swap(i, j);
+        }
+        let p_edges: Vec<(u32, u32)> = base_edges
+            .iter()
+            .map(|&(u, v)| (perm[u as usize], perm[v as usize]))
+            .collect();
+        let gp = Graph::from_edges(4, &p_edges, Some(&base_weights), false, false).unwrap();
+        let rp = extract_quadrilateral_backbone(&gp, &cfg).unwrap();
+        assert_eq!(rp.umst_edges.len(), res_base.umst_edges.len());
+    }
 }

@@ -185,6 +185,9 @@ pub(super) fn step_grip_component(
     let min_sep_sq = config.min_separation_sq_factor * l_sq;
     let coinc_sq = config.coincident_sq_factor * l_sq;
     let rep_scale = config.repulsion_scale;
+    let comp_m = comp.pos_x.len().max(1) as f64;
+    let mean_deg = (comp.adj_indices.len() as f64) / comp_m;
+    let base_rep_weight = rep_scale * (config.local_neighborhood_size as f64);
 
     {
         let lvl = &comp.levels[lvl_idx];
@@ -211,7 +214,10 @@ pub(super) fn step_grip_component(
                     fy += coeff * dy;
                 }
             } else {
-                // Finest level (i == 0): localized Fruchterman-Reingold force.
+                // Finest level (i == 0): localized Fruchterman-Reingold force with degree-aligned
+                // repulsion scaling s_eff = base_rep_weight * (mean_deg / k_loc).
+                let k_loc = (n_end - n_start).max(1) as f64;
+                let eff_rep_scale = base_rep_weight * (mean_deg / k_loc);
                 for &u in &comp.adj_indices[comp.adj_indptr[v]..comp.adj_indptr[v + 1]] {
                     let dx = comp.pos_x[u] - vx;
                     let dy = comp.pos_y[u] - vy;
@@ -226,18 +232,18 @@ pub(super) fn step_grip_component(
                     let d_sq = dx * dx + dy * dy;
                     if d_sq <= coinc_sq {
                         let angle = rng.next_f64() * std::f64::consts::TAU;
-                        let mag = rep_scale * l_sq / min_sep_sq.sqrt();
+                        let mag = eff_rep_scale * l_sq / min_sep_sq.sqrt();
                         fx += mag * angle.cos();
                         fy += mag * angle.sin();
                     } else {
-                        let coeff = (rep_scale * l_sq) / (d_sq + min_sep_sq);
+                        let coeff = (eff_rep_scale * l_sq) / (d_sq + min_sep_sq);
                         fx += coeff * dx;
                         fy += coeff * dy;
                     }
                 }
             }
 
-            // Update local temperature (Gajer 2002 Fig. 6).
+            // Update local temperature with multiplicative cooling and norm-capped step.
             let norm = fx.hypot(fy);
             if norm > 1e-18 {
                 let old_x = comp.old_disp_x[v];
@@ -245,15 +251,13 @@ pub(super) fn step_grip_component(
                 let old_norm = old_x.hypot(old_y);
                 if old_norm > 1e-18 {
                     let cos_val = ((fx * old_x + fy * old_y) / (norm * old_norm)).clamp(-1.0, 1.0);
-                    if comp.old_cos[v] * cos_val > 0.0 {
-                        comp.heat[v] += cos_val * config.temp_r * config.temp_s * l;
-                    } else {
-                        comp.heat[v] += cos_val * config.temp_r * l;
-                    }
+                    let cool_rate = config.temp_r.min(0.5);
+                    comp.heat[v] *= 1.0 + cool_rate * cos_val;
                     comp.old_cos[v] = cos_val;
                 }
                 comp.heat[v] = comp.heat[v].clamp(1e-6 * l, 2.0 * l);
-                let step_scale = comp.heat[v] / norm;
+                let step_len = comp.heat[v].min(norm);
+                let step_scale = step_len / norm;
                 comp.disp_x[v] = fx * step_scale;
                 comp.disp_y[v] = fy * step_scale;
             } else {
@@ -373,5 +377,105 @@ pub(super) fn map_component_into_box<S: Scalar>(
             out_x[ui] = S::from_f64(mx);
             out_y[ui] = S::from_f64(my);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grip::filtration::{GripLevel, build_grip_component, build_simple_undirected_adj};
+    use egraph_core::Graph;
+
+    #[test]
+    fn test_t59_multiplicative_cooling_eliminates_period4_limit_cycle() {
+        // Two-vertex edge starting at half-length 0.51 (edge length 1.02) that previously
+        // trapped additive cooling in a [-31.3%, +5.3%] period-4 limit cycle.
+        let cfg = GripConfig::default();
+        let mut rng = DeterministicRng::from_seed_u64(42);
+        let mut comp = GripComponent {
+            global_nodes: vec![0, 1],
+            adj_indptr: vec![0, 1, 2],
+            adj_indices: vec![1, 0],
+            levels: vec![GripLevel {
+                vertices: vec![0, 1],
+                nbr_indptr: vec![0, 1, 2],
+                nbr_nodes: vec![1, 0],
+                nbr_dists: vec![1.0, 1.0],
+                new_vertices: Vec::new(),
+                anchor_indptr: vec![0; 3],
+                anchor_nodes: Vec::new(),
+                anchor_dists: Vec::new(),
+                rounds: 30,
+            }],
+            pos_x: vec![-0.51, 0.51],
+            pos_y: vec![0.0, 0.0],
+            disp_x: vec![0.0; 2],
+            disp_y: vec![0.0; 2],
+            old_disp_x: vec![0.0; 2],
+            old_disp_y: vec![0.0; 2],
+            old_cos: vec![0.0; 2],
+            heat: vec![1.0 / 6.0; 2],
+            current_level: 0,
+            round_in_level: 0,
+            level_initialized: true,
+            finished: false,
+        };
+        for _ in 0..30 {
+            step_grip_component(&mut comp, &cfg, &mut rng);
+        }
+        let len = (comp.pos_x[1] - comp.pos_x[0]).hypot(comp.pos_y[1] - comp.pos_y[0]);
+        assert!(
+            (len - 1.0).abs() < 5e-3,
+            "expected period-4 oscillation eliminated and edge length ~1.0, got {len}"
+        );
+    }
+
+    #[test]
+    fn test_t59_degree_aligned_finest_layer_virial_and_mis_depth() {
+        // 6x6 grid (mean_deg ~ 3.33) should preserve finest-layer edge lengths near 1.0
+        // rather than shrinking to d^{-1/4} ~ 0.707, and MIS depth <= ceil(log2(diam)) + 1.
+        let rows = 6usize;
+        let cols = 6usize;
+        let n = rows * cols;
+        let mut edges = Vec::new();
+        for r in 0..rows {
+            for c in 0..cols {
+                let u = (r * cols + c) as u32;
+                if c + 1 < cols {
+                    edges.push((u, u + 1));
+                }
+                if r + 1 < rows {
+                    edges.push((u, u + cols as u32));
+                }
+            }
+        }
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+        let (indptr, indices) = build_simple_undirected_adj(&g);
+        let cfg = GripConfig::new().with_rounds_min(15).with_rounds_max(30);
+        let mut rng = DeterministicRng::from_seed_u64(42);
+        let mut comp =
+            build_grip_component((0..n as u32).collect(), &indptr, &indices, &cfg, &mut rng);
+
+        // T59.3: diameter of 6x6 grid is 10 -> ceil(log2(10)) + 1 = 5 levels max.
+        assert!(
+            comp.levels.len() <= 5,
+            "expected MIS depth <= ceil(log2(10))+1 = 5, got {}",
+            comp.levels.len()
+        );
+
+        while !comp.finished {
+            step_grip_component(&mut comp, &cfg, &mut rng);
+        }
+        let mut sum_len = 0.0_f64;
+        for &(u, v) in &edges {
+            let ui = u as usize;
+            let vi = v as usize;
+            sum_len += (comp.pos_x[ui] - comp.pos_x[vi]).hypot(comp.pos_y[ui] - comp.pos_y[vi]);
+        }
+        let mean_len = sum_len / (edges.len() as f64);
+        assert!(
+            mean_len > 0.85 && mean_len < 1.15,
+            "expected degree-aligned finest-layer mean edge length ~1.0, got {mean_len}"
+        );
     }
 }

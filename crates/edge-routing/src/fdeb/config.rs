@@ -1,6 +1,20 @@
 use egraph_core::{CoreError, CoreResult};
 
-/// Hyperparameters for [`FdebSolver`](super::FdebSolver).
+/// Pairwise electrostatic attraction formulation for [`FdebSolver`](super::FdebSolver).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FdebElectrostaticPolicy {
+    /// Original fixed-magnitude unit electrostatic attraction (`||f|| = C_e` at `P = 1`, scaled by
+    /// `2 / (P + 1)` across subdivision cycles).
+    #[default]
+    UnitForce,
+    /// Smoothly distance-softened electrostatic attraction
+    /// `f = c_e_eff * (q - p) / hypot(dist, r_soft)` with `r_soft = 2.5 * alpha * c_e_eff`,
+    /// eliminating period-2 centerline chattering at small inter-edge separations.
+    DistanceSoftened,
+}
+
+/// Hyperparameters for [`super::FdebSolver`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct FdebConfig {
@@ -24,6 +38,8 @@ pub struct FdebConfig {
     pub min_seg_dist: f64,
     /// Upper clamp on per-step spring displacement factor `alpha * kp` (`default: 0.45`).
     pub max_spring_alpha_kp: f64,
+    /// Pairwise electrostatic attraction policy (`default: FdebElectrostaticPolicy::UnitForce`).
+    pub electrostatic_policy: FdebElectrostaticPolicy,
 }
 
 impl Default for FdebConfig {
@@ -39,6 +55,7 @@ impl Default for FdebConfig {
             min_edge_len: 1e-12,
             min_seg_dist: 1e-12,
             max_spring_alpha_kp: 0.45,
+            electrostatic_policy: FdebElectrostaticPolicy::UnitForce,
         }
     }
 }
@@ -109,6 +126,12 @@ impl FdebConfig {
         self.max_spring_alpha_kp
     }
 
+    /// Returns the pairwise electrostatic attraction policy.
+    #[inline]
+    pub fn electrostatic_policy(&self) -> FdebElectrostaticPolicy {
+        self.electrostatic_policy
+    }
+
     /// Sets the number of subdivision cycles.
     pub fn with_cycles(mut self, cycles: usize) -> Self {
         self.cycles = cycles;
@@ -166,6 +189,15 @@ impl FdebConfig {
     /// Sets the upper clamp on per-step spring displacement factor `alpha * kp`.
     pub fn with_max_spring_alpha_kp(mut self, max_spring_alpha_kp: f64) -> Self {
         self.max_spring_alpha_kp = max_spring_alpha_kp;
+        self
+    }
+
+    /// Sets the pairwise electrostatic attraction policy.
+    pub fn with_electrostatic_policy(
+        mut self,
+        electrostatic_policy: FdebElectrostaticPolicy,
+    ) -> Self {
+        self.electrostatic_policy = electrostatic_policy;
         self
     }
 
@@ -277,6 +309,20 @@ impl FdebConfig {
         self.max_spring_alpha_kp = max_spring_alpha_kp;
         if let Err(err) = self.validate() {
             self.max_spring_alpha_kp = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Sets `electrostatic_policy` and validates the configuration.
+    pub fn set_electrostatic_policy(
+        &mut self,
+        electrostatic_policy: FdebElectrostaticPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.electrostatic_policy;
+        self.electrostatic_policy = electrostatic_policy;
+        if let Err(err) = self.validate() {
+            self.electrostatic_policy = prev;
             return Err(err);
         }
         Ok(self)

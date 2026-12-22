@@ -11,6 +11,21 @@ pub enum BackboneLayoutMode {
     Sgd,
 }
 
+/// Edge scoring policy for [`BackboneConfig`] and [`BackboneSolver`](super::BackboneSolver).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SimmelianBackbonePolicy {
+    /// Nocaj et al. (2015) 1-hop prefix-Jaccard on quadrangle-ranked neighborhoods.
+    #[default]
+    OneHopPrefixJaccard,
+    /// Two-hop $C_4$-induced prefix-Jaccard (`M_A U M_B` over quadrangle/triangle witnesses),
+    /// remaining non-zero on triangle-free graphs with 4-cycles.
+    TwoHopC4InducedJaccard,
+    /// Direct normalized quadrangle embeddedness $Q(u, v) = q(u, v) / \sqrt{q(u)\,q(v)}$
+    /// (modulated by normalized input edge weights when `use_weights = true`).
+    NormalizedQuadCount,
+}
+
 /// Configuration for Quadrilateral Simmelian Backbone extraction and layout.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +49,8 @@ pub struct BackboneConfig {
     /// Floating-point tie tolerance used for Simmelian prefix-Jaccard tie groups and UMST buckets
     /// (`>= 0.0`, `default: 1e-12`).
     pub weight_tie_eps: f64,
+    /// Edge scoring policy (`default: SimmelianBackbonePolicy::OneHopPrefixJaccard`).
+    pub simmelian_policy: SimmelianBackbonePolicy,
 }
 
 impl Default for BackboneConfig {
@@ -47,6 +64,7 @@ impl Default for BackboneConfig {
             iterations: 100,
             seed: 42,
             weight_tie_eps: 1e-12,
+            simmelian_policy: SimmelianBackbonePolicy::OneHopPrefixJaccard,
         }
     }
 }
@@ -111,6 +129,13 @@ impl BackboneConfig {
     #[inline]
     pub fn with_weight_tie_eps(mut self, weight_tie_eps: f64) -> Self {
         self.weight_tie_eps = weight_tie_eps;
+        self
+    }
+
+    /// Sets the Simmelian edge scoring policy.
+    #[inline]
+    pub fn with_simmelian_policy(mut self, simmelian_policy: SimmelianBackbonePolicy) -> Self {
+        self.simmelian_policy = simmelian_policy;
         self
     }
 

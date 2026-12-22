@@ -1,4 +1,8 @@
+mod two_hop;
+
+use super::config::SimmelianBackbonePolicy;
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph, VisitStamp};
+use two_hop::compute_two_hop_c4_induced_jaccard;
 
 pub(super) struct SimpleUndirectedGraph {
     pub(super) num_nodes: usize,
@@ -246,14 +250,31 @@ pub(super) fn compute_simmelian_prefix_jaccard(
     q_edge: &[u64],
     weight_tie_eps: f64,
 ) -> Vec<f64> {
-    compute_simmelian_prefix_jaccard_with_weights(g, q_edge, false, weight_tie_eps)
+    compute_simmelian_scores_with_weights(
+        g,
+        q_edge,
+        false,
+        weight_tie_eps,
+        SimmelianBackbonePolicy::OneHopPrefixJaccard,
+    )
 }
 
-pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
+#[cfg(test)]
+pub(super) fn compute_simmelian_scores(
+    g: &SimpleUndirectedGraph,
+    q_edge: &[u64],
+    weight_tie_eps: f64,
+    policy: SimmelianBackbonePolicy,
+) -> Vec<f64> {
+    compute_simmelian_scores_with_weights(g, q_edge, false, weight_tie_eps, policy)
+}
+
+pub(super) fn compute_simmelian_scores_with_weights(
     g: &SimpleUndirectedGraph,
     q_edge: &[u64],
     use_weights: bool,
     weight_tie_eps: f64,
+    policy: SimmelianBackbonePolicy,
 ) -> Vec<f64> {
     let n = g.num_nodes;
     let m = g.edges.len();
@@ -297,7 +318,11 @@ pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
         }
     }
 
-    // Build per-vertex Q-ranked neighbor lists with tie-closed group bounds.
+    if matches!(policy, SimmelianBackbonePolicy::NormalizedQuadCount) {
+        return q_norm;
+    }
+
+    // Build per-vertex Q-ranked neighbor lists with transitive tie-closed group bounds.
     let mut ranked_lists: Vec<Vec<RankedNeighbor>> = Vec::with_capacity(n);
     let mut max_deg = 0usize;
 
@@ -323,9 +348,10 @@ pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
 
         let mut grp_start = 0usize;
         while grp_start < deg {
-            let anchor = list[grp_start].q_norm;
             let mut grp_end = grp_start + 1;
-            while grp_end < deg && (anchor - list[grp_end].q_norm).abs() <= weight_tie_eps {
+            while grp_end < deg
+                && (list[grp_end - 1].q_norm - list[grp_end].q_norm).abs() <= weight_tie_eps
+            {
                 grp_end += 1;
             }
             for item in &mut list[grp_start..grp_end] {
@@ -335,6 +361,10 @@ pub(super) fn compute_simmelian_prefix_jaccard_with_weights(
             grp_start = grp_end;
         }
         ranked_lists.push(list);
+    }
+
+    if matches!(policy, SimmelianBackbonePolicy::TwoHopC4InducedJaccard) {
+        return compute_two_hop_c4_induced_jaccard(g, &ranked_lists, max_deg);
     }
 
     // Compute exact tie-invariant maximum prefix Jaccard in O(m * Delta(G)) without hash maps.

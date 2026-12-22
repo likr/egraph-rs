@@ -17,6 +17,8 @@ pub(super) struct YhBuf3d {
     tmp_z: Vec<f64>,
     counts: Vec<f64>,
     forces: Vec<f64>,
+    prev_forces: Vec<f64>,
+    damp: Vec<f64>,
 }
 
 impl YhBuf3d {
@@ -30,6 +32,8 @@ impl YhBuf3d {
             tmp_z: vec![0.0; num_nodes],
             counts: vec![0.0; num_nodes],
             forces: vec![0.0; num_nodes * 3],
+            prev_forces: vec![0.0; num_nodes * 3],
+            damp: vec![1.0; num_nodes],
         }
     }
 }
@@ -94,6 +98,8 @@ fn initialize_coarsest_coords_3d<S: Scalar>(
             buf.active_z[c] = buf.tmp_z[c] / cnt;
         }
     }
+    buf.prev_forces[..(coarse_n * 3)].fill(0.0);
+    buf.damp[..coarse_n].fill(1.0);
     state.initialized_coords = true;
 }
 
@@ -140,6 +146,8 @@ fn prolongate_to_finer_level_3d(state: &mut YifanHuState, buf: &mut YhBuf3d) {
     buf.active_x[..fine_n].copy_from_slice(&buf.tmp_x[..fine_n]);
     buf.active_y[..fine_n].copy_from_slice(&buf.tmp_y[..fine_n]);
     buf.active_z[..fine_n].copy_from_slice(&buf.tmp_z[..fine_n]);
+    buf.prev_forces[..(fine_n * 3)].fill(0.0);
+    buf.damp[..fine_n].fill(1.0);
 
     state.current_level = finer;
     state.level_iter = 0;
@@ -275,6 +283,9 @@ pub(super) fn step_3d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         },
     )?;
 
+    buf.tmp_x[..ln].copy_from_slice(&buf.active_x[..ln]);
+    buf.tmp_y[..ln].copy_from_slice(&buf.active_y[..ln]);
+    buf.tmp_z[..ln].copy_from_slice(&buf.active_z[..ln]);
     let step_params = YifanHuLevelStepParams::new(
         ForceBufferRef::Interleaved {
             values: &buf.forces[..(ln * 3)],
@@ -297,6 +308,44 @@ pub(super) fn step_3d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
         &mut state.level_step_len,
         &step_params,
     )?;
+
+    for i in 0..ln {
+        let base = 3 * i;
+        let fxi = if buf.forces[base].is_finite() {
+            buf.forces[base]
+        } else {
+            0.0
+        };
+        let fyi = if buf.forces[base + 1].is_finite() {
+            buf.forces[base + 1]
+        } else {
+            0.0
+        };
+        let fzi = if buf.forces[base + 2].is_finite() {
+            buf.forces[base + 2]
+        } else {
+            0.0
+        };
+        if state.level_iter > 0 {
+            let dot = fxi * buf.prev_forces[base]
+                + fyi * buf.prev_forces[base + 1]
+                + fzi * buf.prev_forces[base + 2];
+            if dot < 0.0 {
+                buf.damp[i] = (buf.damp[i] * 0.5).max(1e-6);
+            } else if dot > 0.0 {
+                buf.damp[i] = (buf.damp[i] * 1.1).min(1.0);
+            }
+            let d = buf.damp[i];
+            if d < 1.0 {
+                buf.active_x[i] = buf.tmp_x[i] + d * (buf.active_x[i] - buf.tmp_x[i]);
+                buf.active_y[i] = buf.tmp_y[i] + d * (buf.active_y[i] - buf.tmp_y[i]);
+                buf.active_z[i] = buf.tmp_z[i] + d * (buf.active_z[i] - buf.tmp_z[i]);
+            }
+        }
+        buf.prev_forces[base] = fxi;
+        buf.prev_forces[base + 1] = fyi;
+        buf.prev_forces[base + 2] = fzi;
+    }
 
     state.level_iter += 1;
     state.total_iter_executed += 1;
@@ -327,4 +376,49 @@ pub(super) fn step_3d<L: EuclideanLayout, R: YifanHuRepulsion<L>, K: YifanHuStep
     };
     write_active_coords_to_layout_3d(state, buf, x, y, z)?;
     Ok(state.status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{YifanHuConfig, YifanHuSolver};
+    use egraph_core::{Graph, IterativeSolver, Layout3d};
+
+    #[test]
+    fn test_t38_yifan_hu_3d_mitigates_step_freeze_on_hub_plus_distant_tail() {
+        let n_leaves = 24usize;
+        let n = n_leaves + 2;
+        let mut edges: Vec<(u32, u32)> = (1..=n_leaves as u32).map(|v| (0, v)).collect();
+        edges.push((0, (n_leaves + 1) as u32));
+        let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+
+        let mut xs = vec![0.0_f64; n];
+        let mut ys = vec![0.0_f64; n];
+        let mut zs = vec![0.0_f64; n];
+        for i in 1..=n_leaves {
+            let ang = std::f64::consts::TAU * ((i - 1) as f64) / (n_leaves as f64);
+            xs[i] = ang.cos();
+            ys[i] = ang.sin();
+            zs[i] = 0.25 * (2.0 * ang).sin();
+        }
+        xs[0] = 0.0137;
+        xs[n - 1] = 35.0;
+
+        let mut layout = Layout3d::from_xyz(xs, ys, zs).unwrap();
+        let cfg = YifanHuConfig::new()
+            .with_min_coarsen_size(100)
+            .with_max_iterations_per_level(100)
+            .with_step_size(1.0)
+            .with_step_ratio(0.9);
+        let mut solver = YifanHuSolver::<Layout3d<f64>>::new(&g, cfg).unwrap();
+        solver.run(&mut layout).unwrap();
+
+        let dx = layout.x()[n - 1] - layout.x()[0];
+        let dy = layout.y()[n - 1] - layout.y()[0];
+        let dz = layout.z()[n - 1] - layout.z()[0];
+        let dist_tail = (dx * dx + dy * dy + dz * dz).sqrt();
+        assert!(
+            dist_tail < 12.0,
+            "expected 3D distant tail to travel past 20.0 freeze bound toward hub (dist={dist_tail})"
+        );
+    }
 }

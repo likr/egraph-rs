@@ -290,12 +290,11 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbFft {
             .ibfft
             .grid_spec()
             .map_or(0.0, |spec| spec.softening_sq);
-        let eps_eff = repulsive_eps + soft;
         state.ibfft.evaluate_isotropic_kernel(
             &mut state.fft_ws,
             |d2| {
-                let d2_pos = d2.max(0.0);
-                two_b_ck / ((eps_eff + d2_pos) * (1.0 + a * d2_pos.powf(b)))
+                let d2_soft = d2.max(0.0) + soft;
+                two_b_ck / ((repulsive_eps + d2_soft) * (1.0 + a * d2_soft.powf(b)))
             },
             &mut state.phi_1,
             &mut state.rep_x,
@@ -397,5 +396,45 @@ impl<S: Scalar> IbUmapRepulsion<Layout2d<S>> for IbUmapBackend2d {
             }
             _ => 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_core::ForceBufferMut;
+    use egraph_spatial_fft::IbFftConfig;
+
+    use super::*;
+
+    #[test]
+    fn t31_ib_umap_both_factor_softening_prevents_negative_repulsion_above_h_abs() {
+        // h = 2.0 > h_abs = 1.98017 with fixed grid spacing h=2.0 (soft = h^2 / 12 = 1/3).
+        let xs = [-16.0_f64, 0.0, 16.0, -4.0, 4.0, 0.0];
+        let ys = [0.0_f64, -16.0, 0.0, 4.0, -4.0, 16.0];
+        let layout = Layout2d::from_xy(xs.to_vec(), ys.to_vec()).unwrap();
+        let backend = IbFft::new().with_ibfft(IbFftConfig::default().with_fixed_grid(32, 32));
+        let mut state = <IbFft as IbUmapRepulsion<Layout2d<f64>>>::init_state(&backend, xs.len())
+            .expect("init_state");
+        let mut rx = vec![0.0_f64; xs.len()];
+        let mut ry = vec![0.0_f64; xs.len()];
+        let rep_out = ForceBufferMut::Soa2d {
+            x: &mut rx,
+            y: &mut ry,
+        };
+        backend
+            .compute_repulsion(&mut state, &layout, 1.5, 1.0, 1.0, 1e-3, rep_out)
+            .expect("compute_repulsion");
+        assert!(state.phi_1.iter().all(|&p| p.is_finite() && p > 0.0));
+        // Outermost vertices (-16,0) and (16,0) must experience outward repulsion, not inward flip.
+        assert!(
+            rx[0] < 0.0,
+            "expected outward -x force at (-16,0), got {}",
+            rx[0]
+        );
+        assert!(
+            rx[2] > 0.0,
+            "expected outward +x force at (+16,0), got {}",
+            rx[2]
+        );
     }
 }

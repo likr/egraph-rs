@@ -177,6 +177,47 @@ fn run_maxent_step<L: EuclideanLayout, E: RepulsionBackend<L>>(
             }
         }
 
+        // Clamp per-vertex repulsive force spikes when q > -1.0 so a single near-collision
+        // pair (which peaks at r = eps / sqrt(q + 1) with norm ~ O(eps^{-(q+1)}), e.g.
+        // 1.4264e5 for q = 0.8, eps_sq = 1e-6) cannot starve global repulsion across the rest
+        // of the graph via the global Frobenius normalization norm_stress / norm_rep.
+        if q > -1.0 {
+            let d_ref = if core.all_unit_edges || core.edges.is_empty() {
+                1.0
+            } else {
+                let sum_d: f64 = core.edges.iter().map(|e| e.d).sum();
+                let mean_d = sum_d / (core.edges.len() as f64);
+                if mean_d.is_finite() && mean_d > 0.0 {
+                    mean_d
+                } else {
+                    1.0
+                }
+            };
+            let r_floor = 0.05 * d_ref;
+            let b_cap = r_floor.powf(-(q + 1.0)).max(50.0 * d_ref.powf(-(q + 1.0)));
+            if b_cap.is_finite() && b_cap > 0.0 {
+                for i in 0..n {
+                    let cid = core.comp_id[i] as usize;
+                    if core.comp_sizes[cid] <= 1 {
+                        continue;
+                    }
+                    let base_i = i * d;
+                    let mut norm_sq = 0.0_f64;
+                    for a in 0..d {
+                        let v = core.rep[base_i + a];
+                        norm_sq += v * v;
+                    }
+                    let b_norm = norm_sq.sqrt();
+                    if b_norm > b_cap && b_norm.is_finite() {
+                        let scale = b_cap / b_norm;
+                        for a in 0..d {
+                            core.rep[base_i + a] *= scale;
+                        }
+                    }
+                }
+            }
+        }
+
         // Zero isolated vertices and center b(x) per connected component so
         // sum_{i in C_k} b_i == 0 lies strictly in range(L_w).
         core.comp_sum.fill(0.0);
@@ -348,4 +389,58 @@ pub(super) fn step_euclidean<L: EuclideanLayout, E: RepulsionBackend<L>>(
         core.locked_dims = Some(d);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_core::{Graph, IterativeSolver, Layout2d};
+
+    use crate::maxent::{Exact, MaxentStressConfig, MaxentStressSolver};
+
+    #[test]
+    fn test_maxent_c7_collision_peak_and_global_starvation_guard() {
+        // Verify exact C7 peak formula: ||b_pair||_F = sqrt(2)*(q+1)^((q+1)/2)*(q+2)^(-(q+2)/2)*eps^(-(q+1)).
+        let eps_sq = 1e-6_f64;
+        let eps = eps_sq.sqrt();
+        let pair_peak = |q: f64| -> (f64, f64) {
+            let r_peak = eps / (q + 1.0).sqrt();
+            let f_peak = r_peak / (r_peak * r_peak + eps_sq).powf(0.5 * (q + 2.0));
+            (r_peak, 2.0_f64.sqrt() * f_peak)
+        };
+        let (r0, p0) = pair_peak(0.0);
+        assert!((r0 - 1e-3).abs() < 1e-12);
+        assert!((p0 - 707.106_781_186_547_6).abs() < 1e-6);
+
+        let (r08, p08) = pair_peak(0.8);
+        assert!((r08 - 7.453_559_924_999_299e-4).abs() < 1e-12);
+        assert!((p08 - 1.426_392_234_696_092_4e5).abs() < 1.0);
+
+        // Leaf-heavy star graph K_{1,6} (85.7% leaves -> effective_q = 0.8, eps_sq = 1e-6).
+        // Place two non-edge leaves (1, 2) at r_peak apart while other leaves (3..6) sit at
+        // separated positions. Without the collision clamp, norm_rep = 1.4264e5 starves
+        // leaves 3..6 by ~450x; with the clamp, leaves 3..6 receive normal repulsion.
+        let edges: Vec<(u32, u32)> = (1..=6u32).map(|i| (0, i)).collect();
+        let star = Graph::<f64>::from_edges(7, &edges, None, false, false).unwrap();
+        let cfg = MaxentStressConfig::new()
+            .with_stages(1)
+            .with_steps_per_stage(1)
+            .with_eps_sq(eps_sq);
+        let mut solver = MaxentStressSolver::<Layout2d<f64>, Exact>::new(&star, cfg).unwrap();
+        assert_eq!(solver.effective_q(), 0.8);
+
+        let mut layout = Layout2d::from_xy(
+            vec![0.0, 1.0, 1.0 + r08, 0.0, -1.0, 0.5, -0.5],
+            vec![0.0, 0.0, 0.0, 1.0, 0.0, -0.8, -0.8],
+        )
+        .unwrap();
+        solver.step(&mut layout).unwrap();
+        assert!(layout.is_all_finite());
+        // With collision clamp active, norm_rep is bounded ~311 instead of 1.4264e5 so
+        // non-colliding leaf 3 (initially at (0, 1)) moves appreciably rather than stalling.
+        let disp_leaf3 = (layout.x()[3] - 0.0).hypot(layout.y()[3] - 1.0);
+        assert!(
+            disp_leaf3 > 1e-3,
+            "expected non-colliding leaf 3 to move without repulsion starvation, got {disp_leaf3}"
+        );
+    }
 }

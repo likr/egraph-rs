@@ -2,6 +2,20 @@ use std::collections::VecDeque;
 
 use super::coding_tree::CodingTreeNode;
 
+#[inline]
+pub(super) fn structural_entropy_term(
+    g: f64,
+    node_vol: f64,
+    parent_vol: f64,
+    total_vol: f64,
+) -> f64 {
+    if g <= 0.0 || node_vol <= 0.0 || parent_vol <= 0.0 || total_vol <= 0.0 {
+        0.0
+    } else {
+        -(g / total_vol) * (node_vol / parent_vol).log2()
+    }
+}
+
 pub(super) fn refresh_child_h(nodes: &mut [Option<CodingTreeNode>], nid: usize) -> usize {
     let children = nodes[nid]
         .as_ref()
@@ -60,7 +74,7 @@ pub(super) fn compute_tree_entropies(
             let mut e_inc = 0.0_f64;
             for &cid in &children {
                 if let Some(c) = nodes[cid].as_ref() {
-                    e_inc += -(c.g / total_vol) * ((c.vol + 1.0) / (vol + 1.0)).log2();
+                    e_inc += structural_entropy_term(c.g, c.vol, vol, total_vol);
                 }
             }
             let parent_acc = nodes[nid]
@@ -86,7 +100,7 @@ pub(super) fn tree_structural_entropy(nodes: &[Option<CodingTreeNode>], total_vo
             && let Some(pid) = node.parent
             && let Some(p) = nodes[pid].as_ref()
         {
-            ent += -(node.g / total_vol) * ((node.vol + 1.0) / (p.vol + 1.0)).log2();
+            ent += structural_entropy_term(node.g, node.vol, p.vol, total_vol);
         }
     }
     ent
@@ -110,7 +124,7 @@ pub(super) fn frontier_structural_entropy(
             && in_frontier[pid]
             && let Some(p) = nodes[pid].as_ref()
         {
-            ent += -(node.g / total_vol) * ((node.vol + 1.0) / (p.vol + 1.0)).log2();
+            ent += structural_entropy_term(node.g, node.vol, p.vol, total_vol);
         }
     }
     ent

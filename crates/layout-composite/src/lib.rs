@@ -19,7 +19,7 @@ mod sel;
 #[cfg(feature = "baselines")]
 #[cfg_attr(docsrs, doc(cfg(feature = "baselines")))]
 pub use backbone::{
-    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver,
+    BackboneConfig, BackboneLayoutMode, BackboneResult, BackboneSolver, SimmelianBackbonePolicy,
     extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted,
 };
 #[cfg(feature = "baselines")]

@@ -204,13 +204,17 @@ pub(super) fn build_k_tree(
 
     if let Some(k) = k_limit {
         while nodes[root].as_ref().is_some_and(|r| r.child_h > k) {
-            let Some(Reverse((_, node_id, p_id))) = cmp_heap.pop() else {
+            let Some(Reverse((OrdF64(popped_delta), node_id, p_id))) = cmp_heap.pop() else {
                 break;
             };
-            let valid = nodes[node_id]
-                .as_ref()
-                .is_some_and(|n| n.parent == Some(p_id) && n.child_h > 0)
-                && nodes[p_id].is_some();
+            let valid = match (nodes[node_id].as_ref(), nodes[p_id].as_ref()) {
+                (Some(n), Some(p)) if n.parent == Some(p_id) && n.child_h > 0 => {
+                    let cur_delta = compress_delta(n, p);
+                    let scale = cur_delta.abs().max(popped_delta.abs());
+                    (popped_delta - cur_delta).abs() <= 1e-12 * scale
+                }
+                _ => false,
+            };
             if !valid {
                 continue;
             }

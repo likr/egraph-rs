@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use super::coding_tree::{CodingTreeNode, LeafUpMapping};
-use super::entropy::tree_structural_entropy;
+use super::entropy::{structural_entropy_term, tree_structural_entropy};
 use super::k_tree::{build_k_tree, check_balance};
 
 #[allow(clippy::type_complexity)]
@@ -53,8 +53,7 @@ pub(super) fn compute_leaf_up(
         for (local_u, &u_u32) in cand.partition.iter().enumerate() {
             let u = u_u32 as usize;
             if let Some(orig_leaf) = nodes[u].as_ref() {
-                ori_ent +=
-                    -(orig_leaf.g / total_vol) * ((orig_leaf.vol + 1.0) / (cand.vol + 1.0)).log2();
+                ori_ent += structural_entropy_term(orig_leaf.g, orig_leaf.vol, cand.vol, total_vol);
             }
             let mut sub_vol = 0.0_f64;
             for pos in vert_edge_indptr[u]..vert_edge_indptr[u + 1] {
@@ -148,7 +147,7 @@ fn leaf_up_entropy(
             && let Some(pid) = s.parent
             && let Some(p) = sub_nodes[pid].as_ref()
         {
-            ent += -(s.g / total_vol) * ((s.vol + 1.0) / (p.vol + 1.0)).log2();
+            ent += structural_entropy_term(s.g, s.vol, p.vol, total_vol);
         }
     }
     ent
@@ -267,7 +266,7 @@ pub(super) fn compute_root_down(
         let Some(c) = nodes[cid].as_ref() else {
             return Some((0.0, None));
         };
-        ori_ent += -(c.g / g_vol) * ((c.vol + 1.0) / g_vol).log2();
+        ori_ent += structural_entropy_term(c.g, c.vol, g_vol, g_vol);
         for &u_u32 in &c.partition {
             let u = u_u32 as usize;
             for pos in vert_edge_indptr[u]..vert_edge_indptr[u + 1] {

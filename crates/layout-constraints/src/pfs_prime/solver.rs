@@ -175,8 +175,7 @@ impl<S: Scalar> LayoutTransform for PfsPrimeOverlapRemoval<S> {
         let slack_y = 8.0 * (max_abs_y + sum_hh) * s_eps;
 
         self.horizontal_scan(sep_eps, slack_x, slack_y);
-        // Per agorajs/agora-pfsp, verticalScan evaluates force() on original X coordinates
-        // before committing up_gamma_x / up_gamma_y back to node centers.
+        // Evaluate vertical forces while skipping pairs already separated in X by horizontal_scan.
         self.vertical_scan(sep_eps, slack_x, slack_y);
 
         {

@@ -38,9 +38,11 @@ impl Ord for PrimEntry {
     }
 }
 
+const TINY_AXIS_GUARD: f64 = 1e-12;
+
 impl<S: Scalar> GTreeOverlapRemoval<S> {
     #[inline]
-    fn edge_cost_and_expansion(&self, u: usize, v: usize) -> (f64, f64, bool) {
+    fn axis_separation_params(&self, u: usize, v: usize) -> (bool, f64, f64, f64, f64, f64, f64) {
         let xs = self.work_layout.x();
         let ys = self.work_layout.y();
 
@@ -67,25 +69,38 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
             let ulp_y = (ys[u].abs().max(ys[v].abs()) + req_y) * (8.0 * S::EPSILON.to_f64());
             let target_x = req_x * sep_eps + ulp_x;
             let target_y = req_y * sep_eps + ulp_y;
+            let delta_x = (target_x - dx).max(0.0);
+            let delta_y = (target_y - dy).max(0.0);
+            (true, dx, dy, target_x, target_y, delta_x, delta_y)
+        } else {
+            (false, dx, dy, req_x, req_y, 0.0, 0.0)
+        }
+    }
 
-            let tx = if dx > 1e-15 {
-                target_x / dx
+    #[inline]
+    fn edge_cost_and_expansion(&self, u: usize, v: usize) -> (f64, f64, bool) {
+        let (is_ov, dx, dy, target_x, target_y, delta_x, delta_y) =
+            self.axis_separation_params(u, v);
+        if is_ov {
+            // Separate along the axis requiring minimum displacement to avoid Theta(A)
+            // radial explosion and Prim priority inversions on elongated labels.
+            let min_disp = delta_x.min(delta_y);
+            let t_ij = if delta_x <= delta_y {
+                if dx > TINY_AXIS_GUARD {
+                    (target_x / dx).max(1.0)
+                } else {
+                    1e6
+                }
+            } else if dy > TINY_AXIS_GUARD {
+                (target_y / dy).max(1.0)
             } else {
-                f64::INFINITY
+                1e6
             };
-            let ty = if dy > 1e-15 {
-                target_y / dy
-            } else {
-                f64::INFINITY
-            };
-            let t_ij = tx.min(ty).max(1.0);
-            let t_ij = if t_ij.is_finite() { t_ij } else { 1e6 };
-            let dist = dx.hypot(dy).max(1e-12);
-            let cost = -(t_ij - 1.0) * dist;
+            let cost = -min_disp;
             (cost, t_ij, true)
         } else {
-            let gap_x = (dx - req_x).max(0.0);
-            let gap_y = (dy - req_y).max(0.0);
+            let gap_x = (dx - target_x).max(0.0);
+            let gap_y = (dy - target_y).max(0.0);
             let cost = gap_x.hypot(gap_y);
             (cost, 1.0, false)
         }
@@ -200,18 +215,68 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
             }
         }
 
-        // Grow tree top-down in Prim discovery order.
+        // Grow tree top-down in Prim discovery order using axis-separated expansion.
         self.new_x[root] = xs[root];
         self.new_y[root] = ys[root];
-        for &(parent, child, t_ij) in &self.tree_order {
+        for &(parent, child, _t_ij) in &self.tree_order {
             let p = parent as usize;
             let c = child as usize;
-            let t_used = match t_cap {
-                Some(cap) => t_ij.min(cap),
-                None => t_ij,
-            };
-            self.new_x[c] = self.new_x[p] + t_used * (xs[c] - xs[p]);
-            self.new_y[c] = self.new_y[p] + t_used * (ys[c] - ys[p]);
+            let (is_ov, dx, dy, target_x, target_y, delta_x, delta_y) =
+                self.axis_separation_params(p, c);
+            if !is_ov {
+                self.new_x[c] = self.new_x[p] + (xs[c] - xs[p]);
+                self.new_y[c] = self.new_y[p] + (ys[c] - ys[p]);
+                continue;
+            }
+            if delta_x <= delta_y {
+                let off_x = xs[c] - xs[p];
+                let new_dx = if dx > TINY_AXIS_GUARD {
+                    let t_x = (target_x / dx).max(1.0);
+                    let t_used = match t_cap {
+                        Some(cap) => t_x.min(cap),
+                        None => t_x,
+                    };
+                    t_used * off_x
+                } else {
+                    let sign = if off_x > 0.0 || (off_x == 0.0 && p < c) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let step = if t_cap.is_some() {
+                        0.5 * delta_x
+                    } else {
+                        delta_x
+                    };
+                    off_x + sign * step
+                };
+                self.new_x[c] = self.new_x[p] + new_dx;
+                self.new_y[c] = self.new_y[p] + (ys[c] - ys[p]);
+            } else {
+                let off_y = ys[c] - ys[p];
+                let new_dy = if dy > TINY_AXIS_GUARD {
+                    let t_y = (target_y / dy).max(1.0);
+                    let t_used = match t_cap {
+                        Some(cap) => t_y.min(cap),
+                        None => t_y,
+                    };
+                    t_used * off_y
+                } else {
+                    let sign = if off_y > 0.0 || (off_y == 0.0 && p < c) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let step = if t_cap.is_some() {
+                        0.5 * delta_y
+                    } else {
+                        delta_y
+                    };
+                    off_y + sign * step
+                };
+                self.new_x[c] = self.new_x[p] + (xs[c] - xs[p]);
+                self.new_y[c] = self.new_y[p] + new_dy;
+            }
         }
         // Defensive fallback for any unvisited node (should never happen due to bridging).
         for i in 0..n {
@@ -233,5 +298,90 @@ impl<S: Scalar> GTreeOverlapRemoval<S> {
         }
 
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests_t83_gtree {
+    use egraph_core::{IterativeSolver, Layout2d, NodeExtents2d, SolverStatus};
+    use egraph_spatial_trees::RectangleOverlapSweep;
+
+    use crate::gtree::{GTreeConfig, GTreeOverlapRemoval};
+
+    #[test]
+    fn gtree_elongated_labels_avoid_aspect_displacement_explosion_and_prim_inversion() {
+        for aspect in [5.0_f64, 20.0, 100.0] {
+            let hw = [0.5 * aspect, 0.5 * aspect, 0.5 * aspect];
+            let hh = [0.5, 0.5, 0.5];
+            // Pair (0, 1): glancing elongated overlap (dx = W, dy = 0.5 H).
+            // Pair (0, 2): head-on vertical collision (dx = 0, dy = 0.1 H).
+            let xs = [0.0_f64, hw[0] * 2.0 * 0.5, 0.0];
+            let ys = [0.0_f64, 0.5, -0.1];
+            let ext = NodeExtents2d::new(&hw, &hh).unwrap();
+            let mut solver = GTreeOverlapRemoval::new(ext, GTreeConfig::default()).unwrap();
+            {
+                let (wx, wy) = solver.work_layout.xy_mut();
+                wx.copy_from_slice(&xs);
+                wy.copy_from_slice(&ys);
+            }
+            let (cost_glancing, _, ov_g) = solver.edge_cost_and_expansion(0, 1);
+            let (cost_headon, _, ov_h) = solver.edge_cost_and_expansion(0, 2);
+            assert!(ov_g && ov_h);
+            // Head-on vertical collision needs 0.9 separation vs glancing 0.5, so head-on is prioritized
+            // (cost_headon < cost_glancing) without any Theta(A) Prim inversion!
+            assert!(
+                cost_headon < cost_glancing,
+                "aspect={aspect}: expected head-on priority cost_headon={cost_headon} < cost_glancing={cost_glancing}"
+            );
+
+            // Two-node glancing test: displacement must be O(H), not Theta(A * H).
+            let hw2 = [0.5 * aspect, 0.5 * aspect];
+            let hh2 = [0.5, 0.5];
+            let mut layout2 =
+                Layout2d::from_xy(vec![0.0_f64, 0.5 * aspect], vec![0.0, 0.5]).unwrap();
+            let mut s2 = GTreeOverlapRemoval::new(
+                NodeExtents2d::new(&hw2, &hh2).unwrap(),
+                GTreeConfig::default(),
+            )
+            .unwrap();
+            assert_eq!(s2.run(&mut layout2).unwrap(), SolverStatus::Converged);
+            assert!(!RectangleOverlapSweep::has_layout_overlaps(&layout2, &hw2, &hh2).unwrap());
+            let total_x_span = (layout2.x()[1] - layout2.x()[0]).abs();
+            assert!(
+                total_x_span <= 0.5 * aspect + 1e-6,
+                "aspect={aspect}: expected X not to explode horizontally, x_span={total_x_span}"
+            );
+        }
+    }
+
+    #[test]
+    fn gtree_unified_tiny_guard_is_continuous_across_1e15_to_1e12() {
+        let hw = [1.0_f64, 1.0];
+        let hh = [1.0_f64, 1.0];
+        let ext = NodeExtents2d::new(&hw, &hh).unwrap();
+        let mut s_a = GTreeOverlapRemoval::new(ext, GTreeConfig::default()).unwrap();
+        {
+            let (wx, wy) = s_a.work_layout.xy_mut();
+            wx[1] = 1e-16;
+            wy[1] = 0.0;
+        }
+        let (cost_a, _, _) = s_a.edge_cost_and_expansion(0, 1);
+
+        let mut s_b = GTreeOverlapRemoval::new(ext, GTreeConfig::default()).unwrap();
+        {
+            let (wx, wy) = s_b.work_layout.xy_mut();
+            wx[1] = 5e-13;
+            wy[1] = 0.0;
+        }
+        let (cost_b, _, _) = s_b.edge_cost_and_expansion(0, 1);
+        assert!(
+            (cost_a - cost_b).abs() < 1e-6,
+            "expected continuous cost across 1e-15..1e-12 guard: {cost_a} vs {cost_b}"
+        );
+
+        let mut layout = Layout2d::from_xy(vec![0.0_f64, 5e-13], vec![0.0, 0.0]).unwrap();
+        let mut solver = GTreeOverlapRemoval::new(ext, GTreeConfig::default()).unwrap();
+        assert_eq!(solver.run(&mut layout).unwrap(), SolverStatus::Converged);
+        assert!(!RectangleOverlapSweep::has_layout_overlaps(&layout, &hw, &hh).unwrap());
     }
 }

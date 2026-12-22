@@ -144,48 +144,44 @@ fn eval_parseval_scale_only(
     let z3 = (raw_z3 - self_z3).max(0.0);
     let q1 = z2 / z;
     let q2 = z3 / z;
-    let vq = 1.0 - q1;
-    let dvq_dt = 2.0 * (q1 - 2.0 * q2 + q1 * q1);
+    let vq = 1.0 - base_denom * q1;
+    let dvq_dt = 2.0 * base_denom * (q1 - 2.0 * base_denom * q2 + base_denom * q1 * q1);
     Ok((z, vq, dvq_dt))
 }
 
-pub(super) fn solve_virial_scale_f64(
+struct ScatteredVirialState {
+    s_scatter: f64,
+    spec: IbFftGridSpec,
+    p_spec: Vec<f64>,
+    m7: [f64; 49],
+    k12_buf: Vec<Complex64>,
+    k3_buf: Vec<Complex64>,
+}
+
+fn scatter_at_scale(
     x: &[f64],
     y: &[f64],
-    r2_edges: &[f64],
-    edge_weights: &[f64],
+    bounds: (f64, f64, f64, f64),
+    s_scatter: f64,
     ibfft_cfg: &IbFftConfig,
-    cfg: &VirialScaleInitConfig,
-) -> CoreResult<VirialScaleInitReport> {
-    let n = x.len();
-    if n < 2 || edge_weights.is_empty() {
-        return Ok(VirialScaleInitReport {
-            scale_factor: 1.0,
-            newton_steps: 0,
-            v_p_final: 0.0,
-            v_q_final: 0.0,
-            kl_before: 0.0,
-            kl_after: 0.0,
-            accepted: false,
-        });
-    }
-
-    let (mut min_x, mut max_x, mut min_y, mut max_y) = (x[0], x[0], y[0], y[0]);
-    for i in 1..n {
-        min_x = min_x.min(x[i]);
-        max_x = max_x.max(x[i]);
-        min_y = min_y.min(y[i]);
-        max_y = max_y.max(y[i]);
-    }
-    let spec = IbFftGridSpec::from_bounds_smooth(min_x, max_x, min_y, max_y, ibfft_cfg)?;
+    ws: &mut SmoothFft2dWorkspace,
+) -> CoreResult<ScatteredVirialState> {
+    let (min_x, max_x, min_y, max_y) = bounds;
+    let spec = IbFftGridSpec::from_bounds_smooth(
+        s_scatter * min_x,
+        s_scatter * max_x,
+        s_scatter * min_y,
+        s_scatter * max_y,
+        ibfft_cfg,
+    )?;
     let (pad_nx, pad_ny) = (spec.pad_nx, spec.pad_ny);
     let (inv_hx, inv_hy) = (1.0 / spec.hx, 1.0 / spec.hy);
     let mut g1 = vec![Complex64::ZERO; pad_nx * pad_ny];
     let mut m7 = [0.0_f64; 49];
 
-    for i in 0..n {
-        let qx = x[i] - spec.center_x;
-        let qy = y[i] - spec.center_y;
+    for i in 0..x.len() {
+        let qx = s_scatter * x[i] - spec.center_x;
+        let qy = s_scatter * y[i] - spec.center_y;
         let u_real = (qx - spec.bbox_min_x) * inv_hx;
         let v_real = (qy - spec.bbox_min_y) * inv_hy;
         let (bu, wu, lu) = stencil_axis(u_real, spec.nx, spec.order)?;
@@ -216,24 +212,64 @@ pub(super) fn solve_virial_scale_f64(
         }
     }
 
-    let mut ws = SmoothFft2dWorkspace::new();
     ws.fft_2d(&mut g1, pad_nx, pad_ny, false)?;
     let p_spec: Vec<f64> = g1.iter().map(|c| c.re * c.re + c.im * c.im).collect();
-    let mut k12_buf = vec![Complex64::ZERO; pad_nx * pad_ny];
-    let mut k3_buf = vec![Complex64::ZERO; pad_nx * pad_ny];
+    let k12_buf = vec![Complex64::ZERO; pad_nx * pad_ny];
+    let k3_buf = vec![Complex64::ZERO; pad_nx * pad_ny];
+    Ok(ScatteredVirialState {
+        s_scatter,
+        spec,
+        p_spec,
+        m7,
+        k12_buf,
+        k3_buf,
+    })
+}
+
+pub(super) fn solve_virial_scale_f64(
+    x: &[f64],
+    y: &[f64],
+    r2_edges: &[f64],
+    edge_weights: &[f64],
+    ibfft_cfg: &IbFftConfig,
+    cfg: &VirialScaleInitConfig,
+) -> CoreResult<VirialScaleInitReport> {
+    let n = x.len();
+    if n < 2 || edge_weights.is_empty() {
+        return Ok(VirialScaleInitReport {
+            scale_factor: 1.0,
+            newton_steps: 0,
+            v_p_final: 0.0,
+            v_q_final: 0.0,
+            kl_before: 0.0,
+            kl_after: 0.0,
+            accepted: false,
+        });
+    }
+
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (x[0], x[0], y[0], y[0]);
+    for i in 1..n {
+        min_x = min_x.min(x[i]);
+        max_x = max_x.max(x[i]);
+        min_y = min_y.min(y[i]);
+        max_y = max_y.max(y[i]);
+    }
+    let bounds = (min_x, max_x, min_y, max_y);
+    let mut ws = SmoothFft2dWorkspace::new();
+    let mut scat = scatter_at_scale(x, y, bounds, 1.0, ibfft_cfg, &mut ws)?;
 
     let (ea0, vp0, _) = eval_attraction_scale_only(1.0, r2_edges, edge_weights, cfg.exag);
     let (z0, vq0, _) = eval_parseval_scale_only(
         1.0,
-        &p_spec,
-        &m7,
-        spec.hx,
-        spec.hy,
-        pad_nx,
-        pad_ny,
-        spec.softening_sq,
-        &mut k12_buf,
-        &mut k3_buf,
+        &scat.p_spec,
+        &scat.m7,
+        scat.spec.hx,
+        scat.spec.hy,
+        scat.spec.pad_nx,
+        scat.spec.pad_ny,
+        scat.spec.softening_sq,
+        &mut scat.k12_buf,
+        &mut scat.k3_buf,
         &mut ws,
     )?;
     let kl0 = ea0 + z0.ln();
@@ -244,18 +280,23 @@ pub(super) fn solve_virial_scale_f64(
     for it in 0..cfg.max_iters {
         steps_used = it + 1;
         let s = t.exp();
+        let mut s_rel = s / scat.s_scatter;
+        if s_rel * scat.spec.hx.max(scat.spec.hy) > 0.75 {
+            scat = scatter_at_scale(x, y, bounds, s, ibfft_cfg, &mut ws)?;
+            s_rel = 1.0;
+        }
         let (_, vp, dvp) = eval_attraction_scale_only(s, r2_edges, edge_weights, cfg.exag);
         let (_, vq, dvq) = eval_parseval_scale_only(
-            s,
-            &p_spec,
-            &m7,
-            spec.hx,
-            spec.hy,
-            pad_nx,
-            pad_ny,
-            spec.softening_sq,
-            &mut k12_buf,
-            &mut k3_buf,
+            s_rel,
+            &scat.p_spec,
+            &scat.m7,
+            scat.spec.hx,
+            scat.spec.hy,
+            scat.spec.pad_nx,
+            scat.spec.pad_ny,
+            scat.spec.softening_sq,
+            &mut scat.k12_buf,
+            &mut scat.k3_buf,
             &mut ws,
         )?;
         let g = cfg.exag * vp - vq;
@@ -279,18 +320,23 @@ pub(super) fn solve_virial_scale_f64(
     }
 
     let s_star = t.exp();
+    let mut s_rel_star = s_star / scat.s_scatter;
+    if s_rel_star * scat.spec.hx.max(scat.spec.hy) > 0.75 {
+        scat = scatter_at_scale(x, y, bounds, s_star, ibfft_cfg, &mut ws)?;
+        s_rel_star = 1.0;
+    }
     let (ea_f, vp_f, _) = eval_attraction_scale_only(s_star, r2_edges, edge_weights, cfg.exag);
     let (z_f, vq_f, _) = eval_parseval_scale_only(
-        s_star,
-        &p_spec,
-        &m7,
-        spec.hx,
-        spec.hy,
-        pad_nx,
-        pad_ny,
-        spec.softening_sq,
-        &mut k12_buf,
-        &mut k3_buf,
+        s_rel_star,
+        &scat.p_spec,
+        &scat.m7,
+        scat.spec.hx,
+        scat.spec.hy,
+        scat.spec.pad_nx,
+        scat.spec.pad_ny,
+        scat.spec.softening_sq,
+        &mut scat.k12_buf,
+        &mut scat.k3_buf,
         &mut ws,
     )?;
     let kl_f = ea_f + z_f.ln();
@@ -315,5 +361,69 @@ pub(super) fn solve_virial_scale_f64(
             kl_after: kl0,
             accepted: false,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_spatial_fft::KernelSofteningPolicy;
+
+    use super::*;
+
+    #[test]
+    fn t61_base_denom_softening_and_rescatter_match_exact_virial_and_slope() {
+        let n = 16usize;
+        let xs: Vec<f64> = (0..n).map(|i| (i % 4) as f64 * 0.4).collect();
+        let ys: Vec<f64> = (0..n).map(|i| (i / 4) as f64 * 0.4).collect();
+        let ib_cfg =
+            IbFftConfig::default().with_softening_policy(KernelSofteningPolicy::Fixed(0.8));
+        let mut ws = SmoothFft2dWorkspace::new();
+        let bounds = (0.0, 1.2, 0.0, 1.2);
+        let s_test = 20.0_f64; // large expansion where initial s_scatter=1 has s * h > 0.75
+        let mut scat = scatter_at_scale(&xs, &ys, bounds, s_test, &ib_cfg, &mut ws).unwrap();
+        let (z, vq, dvq_dt) = eval_parseval_scale_only(
+            1.0,
+            &scat.p_spec,
+            &scat.m7,
+            scat.spec.hx,
+            scat.spec.hy,
+            scat.spec.pad_nx,
+            scat.spec.pad_ny,
+            scat.spec.softening_sq,
+            &mut scat.k12_buf,
+            &mut scat.k3_buf,
+            &mut ws,
+        )
+        .unwrap();
+
+        let exact_vals = |s: f64| -> (f64, f64) {
+            let s2 = s * s;
+            let (mut ez, mut ez2) = (0.0, 0.0);
+            for i in 0..n {
+                for j in 0..n {
+                    if i == j {
+                        continue;
+                    }
+                    let dx = xs[i] - xs[j];
+                    let dy = ys[i] - ys[j];
+                    let r2 = s2 * (dx * dx + dy * dy);
+                    let w = 1.0 / (1.0 + 0.8 + r2);
+                    ez += w;
+                    ez2 += w * w * r2;
+                }
+            }
+            (ez, ez2 / ez)
+        };
+        let (ez, evq) = exact_vals(s_test);
+        let eps = 1e-5_f64;
+        let (_, evq_p) = exact_vals(s_test * (0.5 * eps).exp());
+        let (_, evq_m) = exact_vals(s_test * (-0.5 * eps).exp());
+        let edvq = (evq_p - evq_m) / eps;
+        assert!((z - ez).abs() / ez < 1e-2, "z={z} vs exact={ez}");
+        assert!((vq - evq).abs() < 2e-3, "vq={vq} vs exact={evq}");
+        assert!(
+            (dvq_dt - edvq).abs() < 3e-3,
+            "dvq_dt={dvq_dt} vs exact={edvq}"
+        );
     }
 }

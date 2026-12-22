@@ -12,5 +12,5 @@ mod step;
 #[cfg(test)]
 mod tests;
 
-pub use config::FdebConfig;
+pub use config::{FdebConfig, FdebElectrostaticPolicy};
 pub use solver::FdebSolver;

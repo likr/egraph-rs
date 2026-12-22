@@ -75,7 +75,14 @@ pub(super) fn update_2d<S: Scalar>(
     for i in 0..n {
         let fxi = sanitize_force(fx[i]);
         let fyi = sanitize_force(fy[i]);
-        let local_factor = speed / (1.0 + (speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
+        let reversing = iter > 0 && (fxi * prev_fx[i] + fyi * prev_fy[i]) < 0.0;
+        let safe_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else {
+            speed.min((1.0 + 1.0 / att_hess[i].max(1e-12)).max(min_speed))
+        };
+        let local_factor =
+            safe_speed / (1.0 + (safe_speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
         let mut dx = fxi * local_factor;
         let mut dy = fyi * local_factor;
         let disp = dx.hypot(dy);
@@ -154,7 +161,18 @@ pub(super) fn update_3d<S: Scalar>(
         let fxi = sanitize_force(forces[3 * i]);
         let fyi = sanitize_force(forces[3 * i + 1]);
         let fzi = sanitize_force(forces[3 * i + 2]);
-        let local_factor = speed / (1.0 + (speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
+        let reversing = iter > 0
+            && (fxi * prev_forces[3 * i]
+                + fyi * prev_forces[3 * i + 1]
+                + fzi * prev_forces[3 * i + 2])
+                < 0.0;
+        let safe_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else {
+            speed.min((1.0 + 1.0 / att_hess[i].max(1e-12)).max(min_speed))
+        };
+        let local_factor =
+            safe_speed / (1.0 + (safe_speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
         let mut dx = fxi * local_factor;
         let mut dy = fyi * local_factor;
         let mut dz = fzi * local_factor;
@@ -234,7 +252,19 @@ pub(super) fn update_nd<S: Scalar>(
     let max_disp = max_displacement;
     for i in 0..n {
         let base = i * dims;
-        let local_factor = speed / (1.0 + (speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
+        let mut dot_prev = 0.0_f64;
+        for axis in 0..dims {
+            let idx = base + axis;
+            dot_prev += sanitize_force(forces[idx]) * prev_forces[idx];
+        }
+        let reversing = iter > 0 && dot_prev < 0.0;
+        let safe_speed = if reversing {
+            speed.min(1.0_f64.max(min_speed))
+        } else {
+            speed.min((1.0 + 1.0 / att_hess[i].max(1e-12)).max(min_speed))
+        };
+        let local_factor =
+            safe_speed / (1.0 + (safe_speed * swing_buf[i]).sqrt() + 0.5 * att_hess[i]);
         let mut disp_sq = 0.0_f64;
         for axis in 0..dims {
             let da = sanitize_force(forces[base + axis]) * local_factor;
@@ -260,4 +290,51 @@ pub(super) fn update_nd<S: Scalar>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_t38_linlog_unconditional_stability_under_high_stiffness() {
+        // Under high stiffness lambda = 50 and bulk-driven max_speed = 10.0,
+        // LinLog's per-node stability cap keeps (v_g - 1)*lambda <= 1 < 2, eliminating
+        // period-2 oscillation unconditionally.
+        let mut xs = vec![1.0_f64, 0.0];
+        let mut ys = vec![0.0_f64, 0.0];
+        let mut prev_fx = vec![0.0_f64; 2];
+        let mut prev_fy = vec![0.0_f64; 2];
+        let masses = vec![50.0_f64, 1.0_f64];
+        let att_hess = vec![50.0_f64, 0.0_f64];
+        let mut swing = vec![0.0_f64; 2];
+        let mut global_speed = 10.0_f64;
+
+        for iter in 0..40 {
+            let fx = [-50.0 * xs[0], 0.0];
+            let fy = [-50.0 * ys[0], 0.0];
+            update_2d(
+                &mut xs,
+                &mut ys,
+                &fx,
+                &fy,
+                &mut prev_fx,
+                &mut prev_fy,
+                &masses,
+                &att_hess,
+                &mut swing,
+                &mut global_speed,
+                1e-4,
+                10.0,
+                50.0,
+                iter,
+            )
+            .unwrap();
+        }
+        assert!(
+            xs[0].abs() < 1e-6,
+            "expected LinLog stiff mode stabilized, got x={}",
+            xs[0]
+        );
+    }
 }

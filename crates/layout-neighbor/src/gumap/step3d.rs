@@ -1,5 +1,6 @@
 use egraph_core::{CoreError, CoreResult, Layout3d, LayoutStorage, Scalar};
 
+use super::step2d::deterministic_hash_unit_dir;
 use super::target::GuMapCore;
 
 pub(super) fn validate_basic_3d<S: Scalar>(
@@ -37,12 +38,15 @@ pub(super) fn step_3d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout3d<S>)
     );
     let a_s = S::from_f64(core.a);
     let b_s = S::from_f64(core.b);
+    let two_s = S::from_f64(2.0);
+    let half_s = S::from_f64(0.5);
     let two_b_s = S::from_f64(2.0 * core.b);
     let two_ab_s = S::from_f64(2.0 * core.a * core.b);
     let four_s = S::from_f64(core.config.grad_clamp);
-    let neg_four_s = -four_s;
     let eps_sq_s = S::from_f64(core.config.min_dist_sq_clamp);
     let rep_eps_s = S::from_f64(core.config.repulsive_dist_sq_eps);
+    let eps_norm_s = S::from_f64(1e-12);
+    let zero_push_scale_s = S::from_f64(1e-4);
 
     let neg_rate = core.config.negative_sample_rate;
     let m = core.edge_src.len();
@@ -62,13 +66,17 @@ pub(super) fn step_3d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout3d<S>)
         let d2 = (dx * dx + dy * dy + dz * dz).max(eps_sq_s);
         let d_2b = d2.powf(b_s);
         let d_pow = d_2b / d2;
-        let raw_grad = -two_ab_s * d_pow / (S::ONE + a_s * d_2b);
-        if raw_grad.is_finite() {
-            let grad_coeff = raw_grad.clamp(neg_four_s, four_s);
-            let step_coeff = alpha * grad_coeff;
-            let delta_x = step_coeff * dx;
-            let delta_y = step_coeff * dy;
-            let delta_z = step_coeff * dz;
+        let attr_mag = two_ab_s * d_pow / (S::ONE + a_s * d_2b);
+        let prox_step = if attr_mag.is_finite() {
+            let step = alpha * attr_mag;
+            step / (S::ONE + two_s * step)
+        } else {
+            half_s
+        };
+        if prox_step.is_finite() {
+            let delta_x = -prox_step * dx;
+            let delta_y = -prox_step * dy;
+            let delta_z = -prox_step * dz;
             let new_ix = xs[i] + delta_x;
             let new_iy = ys[i] + delta_y;
             let new_iz = zs[i] + delta_z;
@@ -95,7 +103,7 @@ pub(super) fn step_3d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout3d<S>)
             }
         }
 
-        for _ in 0..neg_rate {
+        for neg_idx in 0..neg_rate {
             let k = core.rng.gen_range_usize(n);
             if k == i {
                 continue;
@@ -104,23 +112,43 @@ pub(super) fn step_3d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout3d<S>)
             let r_dy = ys[i] - ys[k];
             let r_dz = zs[i] - zs[k];
             let r_d2_raw = r_dx * r_dx + r_dy * r_dy + r_dz * r_dz;
-            let r_d2 = r_d2_raw.max(eps_sq_s);
-            let r_d_2b = r_d2.powf(b_s);
-            let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
-            let rep_coeff = if denom > S::ZERO && denom.is_finite() {
-                let raw_rep = two_b_s / denom;
-                if raw_rep.is_finite() {
-                    raw_rep.clamp(S::ZERO, four_s)
+            let r_norm = r_d2_raw.sqrt();
+            let (r_delta_x, r_delta_y, r_delta_z) = if r_norm > eps_norm_s && r_norm.is_finite() {
+                let r_d2 = r_d2_raw.max(eps_sq_s);
+                let r_d_2b = r_d2.powf(b_s);
+                let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
+                let rep_coeff = if denom > S::ZERO && denom.is_finite() {
+                    let raw_rep = two_b_s / denom;
+                    let rep_mag = if raw_rep.is_finite() {
+                        (raw_rep * r_norm).min(four_s)
+                    } else {
+                        four_s
+                    };
+                    rep_mag / r_norm
                 } else {
-                    four_s
-                }
+                    S::ZERO
+                };
+                let rep_step = alpha * rep_coeff;
+                (rep_step * r_dx, rep_step * r_dy, rep_step * r_dz)
             } else {
-                S::ZERO
+                let mut e_hat = [0.0_f64; 3];
+                deterministic_hash_unit_dir(
+                    core.config.seed,
+                    core.epoch,
+                    idx,
+                    neg_idx,
+                    i,
+                    k,
+                    &mut e_hat,
+                );
+                let rep_mag = (two_b_s / rep_eps_s * zero_push_scale_s).min(four_s);
+                let rep_step = alpha * rep_mag;
+                (
+                    rep_step * S::from_f64(e_hat[0]),
+                    rep_step * S::from_f64(e_hat[1]),
+                    rep_step * S::from_f64(e_hat[2]),
+                )
             };
-            let rep_step = alpha * rep_coeff;
-            let r_delta_x = rep_step * r_dx;
-            let r_delta_y = rep_step * r_dy;
-            let r_delta_z = rep_step * r_dz;
             let new_ix = xs[i] + r_delta_x;
             let new_iy = ys[i] + r_delta_y;
             let new_iz = zs[i] + r_delta_z;

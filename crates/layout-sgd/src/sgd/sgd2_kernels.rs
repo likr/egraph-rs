@@ -62,26 +62,21 @@ fn accumulate_endpoint<L: RiemannianLayout>(
         let ty = tan[1];
         let gx = -w * err * tx;
         let gy = -w * err * ty;
-        let ux = tx / norm;
-        let uy = ty / norm;
-        // Full 2x2 Gauss-Newton tangent Hessian: w * (I + u u^T) is SO(2)-equivariant.
-        let cxx = w * (1.0 + ux * ux);
-        let cyy = w * (1.0 + uy * uy);
-        let cxy = w * (ux * uy);
-        if gx.is_finite() && gy.is_finite() && cxx.is_finite() && cyy.is_finite() && cxy.is_finite()
-        {
+        // Unified 2w pair-coupled majorizer eliminates 2D collinear bipartite period-2 divergence
+        // while preserving exact SO(2) equivariance.
+        let c_pair = 2.0 * w;
+        if gx.is_finite() && gy.is_finite() && c_pair.is_finite() {
             sc.grad[2 * u] += gx;
             sc.grad[2 * u + 1] += gy;
-            sc.hess_diag[u] += cxx;
-            sc.hess_yy[u] += cyy;
-            sc.hess_xy[u] += cxy;
+            sc.hess_diag[u] += c_pair;
+            sc.hess_yy[u] += c_pair;
             if sc.touched_stamp.visit(u) {
                 sc.touched_nodes.push(u as u32);
             }
         }
     } else {
-        // Isotropic curvature trace w * (d + 1) / d is SO(d)-invariant for arbitrary tangent_dim.
-        let c_iso = w * (((dim as f64) + 1.0) / (dim as f64));
+        // Unified 2w pair-coupled majorizer across all dimensions eliminates d >= 3 over-relaxation.
+        let c_iso = 2.0 * w;
         let ok = c_iso.is_finite() && tan.iter().all(|&ta| (-w * err * ta).is_finite());
         if ok {
             let base = u * dim;
@@ -201,4 +196,80 @@ pub(super) fn flush_batch<L: RiemannianLayout>(
     sc.touched_nodes.clear();
     sc.touched_stamp.clear();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sgd::{Sgd2Config, Sgd2Solver};
+    use egraph_core::{Graph, IterativeSolver, Layout2d, LayoutNd, MetricSpace};
+
+    #[test]
+    fn test_t45_unified_2w_majorizer_eliminates_nd_overrelaxation() {
+        // Single pair in 3D, 5D, and 10D with alpha_0 = 1.0 must contract directly to target
+        // distance 1.0 in 1 step (0 over-relaxation bounce, vs old -(d-1)/(d+1)).
+        let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+        for dim in [3usize, 5, 10] {
+            let mut coords = vec![0.0_f64; 2 * dim];
+            coords[dim] = 3.0; // initial distance = 3.0, target = 1.0
+            let mut layout = LayoutNd::<f64>::from_flat(2, dim, &coords).unwrap();
+            let cfg = Sgd2Config::new()
+                .with_iterations(1)
+                .with_batch_size(4)
+                .with_damping(1e-12)
+                .with_step_scale(1.0);
+            let mut solver = Sgd2Solver::<LayoutNd<f64>>::new(&g, cfg).unwrap();
+            solver.step(&mut layout).unwrap();
+            let d_after = layout.distance(0, 1);
+            assert!(
+                (d_after - 1.0).abs() < 1e-8,
+                "dim={dim}: unified 2w majorizer must reach d=1.0 in 1 step, got {d_after}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_t45_2d_collinear_bipartite_cycle_no_period2_divergence() {
+        // 2D collinear bipartite 6-cycle with stretched spacing r=2.0 > d=1.0 and transverse
+        // perturbation y_j = (-1)^j * eps: under unified 2w majorizer and alpha_t = 1.5,
+        // transverse amplitude shrinks rather than diverging (1 - alpha_t*(1 - d/r) = 1 - 0.75 = 0.25).
+        let n = 6usize;
+        let mut xs = vec![0.0_f64; n];
+        let mut ys = vec![0.0_f64; n];
+        let eps = 0.05_f64;
+        for j in 0..n {
+            xs[j] = (j as f64) * 2.0;
+            ys[j] = if j % 2 == 0 { eps } else { -eps };
+        }
+        let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+        let pairs: Vec<PackedSymPair<f64>> = (0..(n - 1) as u32)
+            .map(|j| PackedSymPair::new(j, j + 1, false, 1.0, 1.0))
+            .collect();
+        let mut grad = vec![0.0_f64; 2 * n];
+        let mut hess_diag = vec![0.0_f64; n];
+        let mut hess_yy = vec![0.0_f64; n];
+        let mut hess_xy = vec![0.0_f64; n];
+        let mut tan_buf = vec![0.0_f64; 2];
+        let mut stamp = VisitStamp::new(n);
+        let mut touched = Vec::new();
+        let mut sc = ScratchAccum {
+            dim: 2,
+            grad: &mut grad,
+            hess_diag: &mut hess_diag,
+            hess_yy: &mut hess_yy,
+            hess_xy: &mut hess_xy,
+            tan_buf: &mut tan_buf,
+            touched_stamp: &mut stamp,
+            touched_nodes: &mut touched,
+        };
+        for &p in &pairs {
+            accumulate_sym(&layout, &mut sc, p).unwrap();
+        }
+        flush_batch(&mut layout, &mut sc, 1.5, 1e-12).unwrap();
+        let max_y_after = layout.y().iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+        assert!(
+            max_y_after < eps,
+            "2D bipartite transverse perturbation must shrink under 2w majorizer ({eps} -> {max_y_after})"
+        );
+    }
 }

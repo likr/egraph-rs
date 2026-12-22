@@ -373,3 +373,32 @@ impl<S: Scalar> IterativeSolver for PrismOverlapRemoval<S> {
         Some(self.config.max_iterations)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prism_multi_cluster_tight_overlap_converges_without_stalling() {
+        // 4 clusters of 6 tightly overlapping nodes placed on a wide coarse layout.
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        let centers = [(0.0, 0.0), (200.0, 0.0), (0.0, 200.0), (200.0, 200.0)];
+        for (ci, &(cx, cy)) in centers.iter().enumerate() {
+            for k in 0..6usize {
+                let ang = (k as f64) * 1.047 + (ci as f64) * 0.2;
+                xs.push(cx + 0.05 * ang.cos());
+                ys.push(cy + 0.05 * ang.sin());
+            }
+        }
+        let n = xs.len();
+        let radii = vec![2.0_f64; n];
+        let mut solver =
+            PrismOverlapRemoval::<f64>::from_radii(&radii, PrismConfig::new()).unwrap();
+        let mut layout = Layout2d::from_xy(xs, ys).unwrap();
+        let status = solver.run(&mut layout).unwrap();
+        assert!(status.is_finished());
+        assert_eq!(solver.last_overlap_count(), 0);
+        assert!(layout.is_all_finite());
+    }
+}

@@ -158,7 +158,7 @@ fn assemble_secant_layer_vtiles(
             let q = eval_attr_q(dx * dx + dy * dy, attr_b, is_b1);
             let m = scale * (au[2] + b[2]) * q;
             let (fx, fy) = (m * dx, m * dy);
-            let lw = 4.0 * m;
+            let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * m;
             edge_w_lap[cursor] = lw;
             cursor += 1;
             p_attr[ui][0] += fx;
@@ -186,7 +186,8 @@ fn assemble_secant_layer_vtiles(
             let m0 = scale * (au[2] + b0[2]) * q0;
             let m1 = scale * (au[2] + b1[2]) * q1;
             let (fx0, fy0, fx1, fy1) = (m0 * dx0, m0 * dy0, m1 * dx1, m1 * dy1);
-            let (lw0, lw1) = (4.0 * m0, 4.0 * m1);
+            let lw_factor = (2.0 * attr_b - 1.0).max(1.0) * 4.0;
+            let (lw0, lw1) = (lw_factor * m0, lw_factor * m1);
             edge_w_lap[cursor] = lw0;
             edge_w_lap[cursor + 1] = lw1;
             cursor += 2;
@@ -238,7 +239,13 @@ fn assemble_secant_layer_vtiles(
                 let m3 = scale * (ru + b3[2]) * eval_attr_q(dx3 * dx3 + dy3 * dy3, attr_b, is_b1);
                 let (fx0, fy0, fx1, fy1) = (m0 * dx0, m0 * dy0, m1 * dx1, m1 * dy1);
                 let (fx2, fy2, fx3, fy3) = (m2 * dx2, m2 * dy2, m3 * dx3, m3 * dy3);
-                let (lw0, lw1, lw2, lw3) = (4.0 * m0, 4.0 * m1, 4.0 * m2, 4.0 * m3);
+                let lw_factor = (2.0 * attr_b - 1.0).max(1.0) * 4.0;
+                let (lw0, lw1, lw2, lw3) = (
+                    lw_factor * m0,
+                    lw_factor * m1,
+                    lw_factor * m2,
+                    lw_factor * m3,
+                );
                 edge_w_lap[cursor] = lw0;
                 edge_w_lap[cursor + 1] = lw1;
                 edge_w_lap[cursor + 2] = lw2;
@@ -273,7 +280,7 @@ fn assemble_secant_layer_vtiles(
                 let (dx, dy) = (xu - b[0], yu - b[1]);
                 let m = scale * (ru + b[2]) * eval_attr_q(dx * dx + dy * dy, attr_b, is_b1);
                 let (fx, fy) = (m * dx, m * dy);
-                let lw = 4.0 * m;
+                let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * m;
                 edge_w_lap[cursor] = lw;
                 cursor += 1;
                 ax0 += fx;

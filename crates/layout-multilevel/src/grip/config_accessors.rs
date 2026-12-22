@@ -41,7 +41,7 @@ impl GripConfig {
         self.temp_r
     }
 
-    /// Returns the local temperature acceleration multiplier `temp_s`.
+    /// Returns `temp_s` (retained for SemVer compatibility; unused under multiplicative cooling `T59.1`).
     #[inline]
     pub fn temp_s(&self) -> f64 {
         self.temp_s
@@ -140,7 +140,8 @@ impl GripConfig {
         Ok(self)
     }
 
-    /// Validates and sets `temp_s`, rolling back on error.
+    /// Validates and sets `temp_s`, rolling back on error (retained for SemVer compatibility;
+    /// unused under multiplicative cooling `T59.1`).
     pub fn set_temp_s(&mut self, temp_s: f64) -> CoreResult<&mut Self> {
         let prev = self.temp_s;
         self.temp_s = temp_s;

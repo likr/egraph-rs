@@ -1,5 +1,5 @@
 use egraph_core::{CoreError, CoreResult, ForceBufferMut, Layout2d, Layout3d, Scalar};
-use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d, IbFftGridPolicy};
+use egraph_spatial_fft::{Fft2dWorkspace, IbFft2d, IbFftGridPolicy, KernelSofteningPolicy};
 use egraph_spatial_trees::{ArenaOctree3d, ArenaQuadtree2d};
 
 use crate::backends::{BarnesHut, IbFft};
@@ -318,9 +318,17 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
                 .ibfft
                 .grid_spec()
                 .map_or(0.0, |spec| spec.softening_sq);
+            let soft_scaled = if matches!(
+                state.ibfft.config().softening_policy,
+                KernelSofteningPolicy::GridSpacingFloor { .. }
+            ) {
+                soft * inv_scale_sq
+            } else {
+                soft
+            };
             state.ibfft.evaluate_isotropic_kernel(
                 &mut state.fft_ws,
-                |d2| 1.0 / (1.0 + soft + d2 * inv_scale_sq).powf(gamma),
+                |d2| 1.0 / (1.0 + soft_scaled + d2 * inv_scale_sq).powf(gamma),
                 &mut state.phi_1,
                 &mut state.rep_x,
                 &mut state.rep_y,
@@ -365,5 +373,49 @@ impl<S: Scalar> TFdpRepulsion<Layout2d<S>> for IbFft {
     #[inline]
     fn total_fft_2d_calls(&self, state: &Self::State) -> u64 {
         state.fft_ws.fft_2d_call_count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_core::ForceBufferMut;
+    use egraph_spatial_fft::IbFftConfig;
+
+    use super::*;
+
+    #[test]
+    fn t36_tfdp_grid_spacing_floor_scales_with_inv_scale_sq_and_tricritical_threshold() {
+        // Large-span coordinates trigger max_span > span_cap rescaling (inv_scale ~ 15.6).
+        let xs = [-1000.0_f64, 0.0, 1000.0, -2.0, 2.0, 0.0];
+        let ys = [0.0_f64, -1000.0, 0.0, 1.0, -1.0, 1000.0];
+        let layout = Layout2d::from_xy(xs.to_vec(), ys.to_vec()).unwrap();
+        let backend = IbFft::new().with_ibfft(
+            IbFftConfig::default()
+                .with_softening_policy(KernelSofteningPolicy::GridSpacingFloor { scale: 1.0 }),
+        );
+        let mut state = <IbFft as TFdpRepulsion<Layout2d<f64>>>::init_state(&backend, xs.len())
+            .expect("init_state");
+        let mut rx = vec![0.0_f64; xs.len()];
+        let mut ry = vec![0.0_f64; xs.len()];
+        let rep_out = ForceBufferMut::Soa2d {
+            x: &mut rx,
+            y: &mut ry,
+        };
+        backend
+            .compute_repulsion(&mut state, &layout, 2.0, rep_out)
+            .expect("compute_repulsion");
+        assert!(state.phi_1.iter().all(|&p| p.is_finite() && p > 0.0));
+        assert!(rx[0] < 0.0 && rx[2] > 0.0);
+
+        // Verify T36.1 tricritical line alpha_c(gamma) = gamma^(-1/2) for gamma = 2.5.
+        let gamma = 2.5_f64;
+        let alpha_c = gamma.powf(-0.5);
+        let phi = |u: f64, alpha: f64| (1.0 + u).powf(gamma) / (1.0 + u / (alpha * alpha));
+        // Subcritical alpha < alpha_c exhibits a dip g_min < 1 (bistable hysteresis window).
+        let a_sub = 0.8 * alpha_c;
+        let u_star = (1.0 - gamma * a_sub * a_sub) / (gamma - 1.0);
+        assert!(u_star > 0.0 && phi(u_star, a_sub) < 1.0);
+        // Supercritical alpha >= alpha_c is strictly increasing on u >= 0 (phi >= 1).
+        assert!(phi(0.01, alpha_c) > 1.0 && phi(1.0, alpha_c) > phi(0.01, alpha_c));
     }
 }

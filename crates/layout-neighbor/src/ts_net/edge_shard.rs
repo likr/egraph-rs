@@ -80,27 +80,51 @@ fn splitmix64(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
+#[inline]
+pub const fn optimal_antiresonant_stride(num_shards: usize) -> usize {
+    if num_shards <= 4 {
+        return 1;
+    }
+    let mut q = num_shards / 2;
+    while q > 1 {
+        let mut a = q;
+        let mut b = num_shards;
+        while b != 0 {
+            let r = a % b;
+            a = b;
+            b = r;
+        }
+        if a == 1 {
+            return q;
+        }
+        q -= 1;
+    }
+    1
+}
+
 impl TwoHopShardPolicy {
-    /// Constructs an [`UnbiasedCyclic`](Self::UnbiasedCyclic) policy with unit stride, zero phase,
+    /// Constructs an [`UnbiasedCyclic`](Self::UnbiasedCyclic) policy with the anti-resonant
+    /// coprime stride `q* = max_{gcd(q, K)=1, q<=K/2} q`, zero phase,
     /// [`TwoHopShardStageScope::AfterFirstStage`], and [`TwoHopShardOrdering::PerSourceHashedCyclic`].
     #[inline]
     pub fn unbiased_cyclic(num_shards: usize) -> Self {
         Self::UnbiasedCyclic {
             num_shards,
-            step_stride: 1,
+            step_stride: optimal_antiresonant_stride(num_shards),
             phase_offset: 0,
             stage_scope: TwoHopShardStageScope::AfterFirstStage,
             ordering: TwoHopShardOrdering::PerSourceHashedCyclic,
         }
     }
 
-    /// Constructs an [`UnbiasedCyclic`](Self::UnbiasedCyclic) policy with unit stride, zero phase,
-    /// [`TwoHopShardStageScope::AfterFirstStage`], and [`TwoHopShardOrdering::TwinInvariantHashedCyclic`].
+    /// Constructs an [`UnbiasedCyclic`](Self::UnbiasedCyclic) policy with anti-resonant stride,
+    /// zero phase, [`TwoHopShardStageScope::AfterFirstStage`], and
+    /// [`TwoHopShardOrdering::TwinInvariantHashedCyclic`].
     #[inline]
     pub fn twin_invariant_cyclic(num_shards: usize) -> Self {
         Self::UnbiasedCyclic {
             num_shards,
-            step_stride: 1,
+            step_stride: optimal_antiresonant_stride(num_shards),
             phase_offset: 0,
             stage_scope: TwoHopShardStageScope::AfterFirstStage,
             ordering: TwoHopShardOrdering::TwinInvariantHashedCyclic,
@@ -467,3 +491,7 @@ fn build_twin_invariant_sharded_vtiles(
     }
     out
 }
+
+#[cfg(test)]
+#[path = "edge_shard_tests.rs"]
+mod tests;

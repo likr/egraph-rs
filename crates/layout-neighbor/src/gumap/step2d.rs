@@ -2,6 +2,47 @@ use egraph_core::{CoreError, CoreResult, Layout2d, LayoutStorage, Scalar};
 
 use super::target::GuMapCore;
 
+#[inline]
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+pub(super) fn deterministic_hash_unit_dir(
+    seed: u64,
+    epoch: usize,
+    edge_idx: usize,
+    neg_idx: usize,
+    i: usize,
+    k: usize,
+    out: &mut [f64],
+) {
+    let base = splitmix64(seed)
+        ^ splitmix64((epoch as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        ^ splitmix64((edge_idx as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9))
+        ^ splitmix64((neg_idx as u64).wrapping_mul(0x94D0_49BB_1331_11EB))
+        ^ splitmix64(((i as u64) << 32) | (k as u64));
+    let mut sum_sq = 0.0_f64;
+    for (d, slot) in out.iter_mut().enumerate() {
+        let h = splitmix64(base ^ (d as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93));
+        let u = ((h >> 11) as f64) * (1.0 / ((1u64 << 53) as f64)) * 2.0 - 1.0;
+        *slot = u;
+        sum_sq += u * u;
+    }
+    let norm = sum_sq.sqrt();
+    if norm > 1e-12 && norm.is_finite() {
+        let inv = 1.0 / norm;
+        for slot in out.iter_mut() {
+            *slot *= inv;
+        }
+    } else if !out.is_empty() {
+        out.fill(0.0);
+        out[0] = 1.0;
+    }
+}
+
 pub(super) fn validate_basic_2d<S: Scalar>(
     core: &GuMapCore,
     target: &Layout2d<S>,
@@ -32,12 +73,15 @@ pub(super) fn step_2d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout2d<S>)
     );
     let a_s = S::from_f64(core.a);
     let b_s = S::from_f64(core.b);
+    let two_s = S::from_f64(2.0);
+    let half_s = S::from_f64(0.5);
     let two_b_s = S::from_f64(2.0 * core.b);
     let two_ab_s = S::from_f64(2.0 * core.a * core.b);
     let four_s = S::from_f64(core.config.grad_clamp);
-    let neg_four_s = -four_s;
     let eps_sq_s = S::from_f64(core.config.min_dist_sq_clamp);
     let rep_eps_s = S::from_f64(core.config.repulsive_dist_sq_eps);
+    let eps_norm_s = S::from_f64(1e-12);
+    let zero_push_scale_s = S::from_f64(1e-4);
 
     let neg_rate = core.config.negative_sample_rate;
     let m = core.edge_src.len();
@@ -56,11 +100,16 @@ pub(super) fn step_2d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout2d<S>)
         let d2 = (dx * dx + dy * dy).max(eps_sq_s);
         let d_2b = d2.powf(b_s);
         let d_pow = d_2b / d2;
-        let raw_grad = -two_ab_s * d_pow / (S::ONE + a_s * d_2b);
-        if raw_grad.is_finite() {
-            let grad_coeff = raw_grad.clamp(neg_four_s, four_s);
-            let delta_x = alpha * grad_coeff * dx;
-            let delta_y = alpha * grad_coeff * dy;
+        let attr_mag = two_ab_s * d_pow / (S::ONE + a_s * d_2b);
+        let prox_step = if attr_mag.is_finite() {
+            let step = alpha * attr_mag;
+            step / (S::ONE + two_s * step)
+        } else {
+            half_s
+        };
+        if prox_step.is_finite() {
+            let delta_x = -prox_step * dx;
+            let delta_y = -prox_step * dy;
             let new_ix = xs[i] + delta_x;
             let new_iy = ys[i] + delta_y;
             let new_jx = xs[j] - delta_x;
@@ -79,7 +128,7 @@ pub(super) fn step_2d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout2d<S>)
             }
         }
 
-        for _ in 0..neg_rate {
+        for neg_idx in 0..neg_rate {
             let k = core.rng.gen_range_usize(n);
             if k == i {
                 continue;
@@ -87,21 +136,42 @@ pub(super) fn step_2d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout2d<S>)
             let r_dx = xs[i] - xs[k];
             let r_dy = ys[i] - ys[k];
             let r_d2_raw = r_dx * r_dx + r_dy * r_dy;
-            let r_d2 = r_d2_raw.max(eps_sq_s);
-            let r_d_2b = r_d2.powf(b_s);
-            let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
-            let rep_coeff = if denom > S::ZERO && denom.is_finite() {
-                let raw_rep = two_b_s / denom;
-                if raw_rep.is_finite() {
-                    raw_rep.clamp(S::ZERO, four_s)
+            let r_norm = r_d2_raw.sqrt();
+            let (r_delta_x, r_delta_y) = if r_norm > eps_norm_s && r_norm.is_finite() {
+                let r_d2 = r_d2_raw.max(eps_sq_s);
+                let r_d_2b = r_d2.powf(b_s);
+                let denom = (r_d2_raw + rep_eps_s) * (S::ONE + a_s * r_d_2b);
+                let rep_coeff = if denom > S::ZERO && denom.is_finite() {
+                    let raw_rep = two_b_s / denom;
+                    let rep_mag = if raw_rep.is_finite() {
+                        (raw_rep * r_norm).min(four_s)
+                    } else {
+                        four_s
+                    };
+                    rep_mag / r_norm
                 } else {
-                    four_s
-                }
+                    S::ZERO
+                };
+                let rep_step = alpha * rep_coeff;
+                (rep_step * r_dx, rep_step * r_dy)
             } else {
-                S::ZERO
+                let mut e_hat = [0.0_f64; 2];
+                deterministic_hash_unit_dir(
+                    core.config.seed,
+                    core.epoch,
+                    idx,
+                    neg_idx,
+                    i,
+                    k,
+                    &mut e_hat,
+                );
+                let rep_mag = (two_b_s / rep_eps_s * zero_push_scale_s).min(four_s);
+                let rep_step = alpha * rep_mag;
+                (
+                    rep_step * S::from_f64(e_hat[0]),
+                    rep_step * S::from_f64(e_hat[1]),
+                )
             };
-            let r_delta_x = alpha * rep_coeff * r_dx;
-            let r_delta_y = alpha * rep_coeff * r_dy;
             let new_ix = xs[i] + r_delta_x;
             let new_iy = ys[i] + r_delta_y;
             if new_ix.is_finite() {
@@ -124,4 +194,60 @@ pub(super) fn step_2d<S: Scalar>(core: &mut GuMapCore, layout: &mut Layout2d<S>)
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use egraph_core::{Graph, IterativeSolver, Layout2d};
+
+    use crate::gumap::{GuMapConfig, GuMapSolver};
+    use egraph_neighborhood::SparseProbabilities;
+
+    #[test]
+    fn test_gumap_vector_norm_repulsion_clamp_at_small_radius() {
+        // Two non-adjacent vertices placed at r = 1e-4 should experience vector-norm
+        // repulsion ~ 1.79 (not 4e-4 from scalar clamping).
+        let probs =
+            SparseProbabilities::from_csr(3, vec![0, 1, 2, 2], vec![1, 0], vec![1.0, 1.0]).unwrap();
+        let cfg = GuMapConfig::new()
+            .with_iterations(1)
+            .with_negative_sample_rate(20)
+            .with_symmetric_negative(false)
+            .with_seed(42);
+        let mut solver = GuMapSolver::<Layout2d<f64>>::from_fuzzy_set(probs, cfg).unwrap();
+        // Place vertex 0 and vertex 2 at r = 1e-4 apart along x.
+        let mut layout = Layout2d::from_xy(vec![0.0, 5.0, -1e-4], vec![0.0, 0.0, 0.0]).unwrap();
+        solver.step(&mut layout).unwrap();
+        // Vertex 0 is pushed strongly away from vertex 2 (>> 4e-4).
+        assert!(
+            layout.x()[0] > 0.5,
+            "expected strong vector-norm repulsion from r=1e-4 collision, got x0={}",
+            layout.x()[0]
+        );
+    }
+
+    #[test]
+    fn test_gumap_non_inverting_1d_near_attraction() {
+        // Single edge at short distance r = 0.2 should contract strictly without flipping sign.
+        let g = Graph::<f64>::from_edges(2, &[(0, 1)], None, false, false).unwrap();
+        let cfg = GuMapConfig::new()
+            .with_iterations(1)
+            .with_negative_sample_rate(0)
+            .with_learning_rate(1.0)
+            .with_seed(42);
+        let mut solver = GuMapSolver::<Layout2d<f64>>::new(&g, cfg).unwrap();
+        let mut layout = Layout2d::from_xy(vec![-0.1, 0.1], vec![0.0, 0.0]).unwrap();
+        solver.step(&mut layout).unwrap();
+        assert!(
+            layout.x()[0] < layout.x()[1],
+            "expected non-inverting contraction (x0 < x1), got x0={}, x1={}",
+            layout.x()[0],
+            layout.x()[1]
+        );
+        let r_new = layout.x()[1] - layout.x()[0];
+        assert!(
+            r_new > 0.0 && r_new < 0.2,
+            "expected 0 < r_new < 0.2, got {r_new}"
+        );
+    }
 }

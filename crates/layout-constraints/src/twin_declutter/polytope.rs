@@ -1,7 +1,11 @@
 //! Asymmetric full-cluster $k$-NN-preserving radius polytope solved via monotone coordinate
 //! ascent (`MCA`) with an augmented bounding-box/upper-bound 2D KD-tree.
 
-use std::f64::consts::PI;
+mod nash;
+#[cfg(test)]
+mod tests;
+
+use std::f64::consts::{PI, TAU};
 
 use egraph_core::CoreResult;
 
@@ -9,9 +13,32 @@ use super::adaptive::GOLDEN_ANGLE;
 use super::aug_kdtree::AugmentedKdTree2d;
 use super::clearance::ClearanceIndex;
 use super::config::ClusterPlacementPolicy;
+use nash::solve_nash_polytope;
 
 const EXACT_VOGEL_CACHE_MAX: usize = 256;
-const MCA_MAX_SWEEPS: usize = 64;
+
+/// Computes the exact minimum unit-circle chord distance `eta_actual = 2 * sin(min_gap / 2)`
+/// across angles in `[0, TAU)`. Returns `0.0` if fewer than 2 finite angles exist or if any two
+/// angles coincide.
+pub(super) fn actual_ring_min_chord(angles: &[f64]) -> f64 {
+    let m = angles.len();
+    if m < 2 || angles.iter().any(|a| !a.is_finite()) {
+        return 0.0;
+    }
+    let mut sorted: Vec<f64> = angles.iter().map(|a| a.rem_euclid(TAU)).collect();
+    sorted.sort_unstable_by(f64::total_cmp);
+    let mut min_gap = (sorted[0] + TAU) - sorted[m - 1];
+    for pair in sorted.windows(2) {
+        min_gap = min_gap.min(pair[1] - pair[0]);
+    }
+    if min_gap <= 0.0 {
+        0.0
+    } else if min_gap <= PI {
+        2.0 * (0.5 * min_gap).sin()
+    } else {
+        2.0
+    }
+}
 
 #[derive(Clone, Copy)]
 struct GeomConst {
@@ -126,9 +153,10 @@ fn geom_for_cluster(
     }
 }
 
-/// Computes asymmetric full-cluster $k$-NN-preserving radii via monotone coordinate ascent
-/// seeded from the heterogeneous symmetric safe floor, guaranteeing `kNN_intrusion == 0`.
-#[allow(clippy::too_many_arguments)]
+/// Computes asymmetric full-cluster $k$-NN-preserving radii via the strictly convex
+/// Nash-product logarithmic barrier $\max_{\rho \in \mathcal{P}} \sum_i \ln \rho_i$,
+/// guaranteeing uniqueness, permutation stability, and `kNN_intrusion == 0`.
+#[allow(clippy::too_many_arguments, dead_code)]
 pub(super) fn compute_asymmetric_polytope_radii(
     n_clusters: usize,
     offsets: &[usize],
@@ -139,6 +167,36 @@ pub(super) fn compute_asymmetric_polytope_radii(
     safety_eps: f64,
     geometry_tight: bool,
     placement_policy: ClusterPlacementPolicy,
+) -> CoreResult<(Vec<f64>, usize)> {
+    compute_asymmetric_polytope_radii_with_etas(
+        n_clusters,
+        offsets,
+        clearance,
+        diag,
+        r_cap_rel,
+        min_pair_rel,
+        safety_eps,
+        geometry_tight,
+        placement_policy,
+        None,
+    )
+}
+
+/// Computes asymmetric $k$-NN-preserving radii with optional per-cluster minimum-chord `eta`
+/// overrides (used by [`ClusterPlacementPolicy::RingDirectExternalAngle`] to track exact
+/// non-uniform external-neighbor chords).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_asymmetric_polytope_radii_with_etas(
+    n_clusters: usize,
+    offsets: &[usize],
+    clearance: &mut ClearanceIndex,
+    diag: f64,
+    r_cap_rel: f64,
+    min_pair_rel: f64,
+    safety_eps: f64,
+    geometry_tight: bool,
+    placement_policy: ClusterPlacementPolicy,
+    eta_overrides: Option<&[f64]>,
 ) -> CoreResult<(Vec<f64>, usize)> {
     let mut multi_ids = Vec::new();
     let mut multi_cx = Vec::new();
@@ -153,12 +211,19 @@ pub(super) fn compute_asymmetric_polytope_radii(
         let m = offsets[c + 1] - offsets[c];
         if m >= 2 {
             let gc = geom_for_cluster(placement_policy, m, geometry_tight, &mut vogel_cache);
+            let eta = eta_overrides.map_or(gc.eta, |etas| etas[c]);
             multi_ids.push(c);
             multi_cx.push(clearance.cent_x_at(c));
             multi_cy.push(clearance.cent_y_at(c));
             kappas.push(gc.kappa_full);
             betas.push(gc.beta);
-            r_need.push(tau / gc.eta);
+            r_need.push(if eta > 0.0 {
+                tau / eta
+            } else if tau > 0.0 {
+                f64::INFINITY
+            } else {
+                0.0
+            });
         }
     }
 
@@ -229,62 +294,7 @@ pub(super) fn compute_asymmetric_polytope_radii(
         }
 
         if !edges.is_empty() {
-            let mut deg = vec![0usize; mc];
-            for &(u, v, _) in &edges {
-                deg[u as usize] += 1;
-                deg[v as usize] += 1;
-            }
-            let mut ptr = vec![0usize; mc + 1];
-            for i in 0..mc {
-                ptr[i + 1] = ptr[i] + deg[i];
-            }
-            let total = ptr[mc];
-            let mut cur = ptr[..mc].to_vec();
-            let mut adj_nbr = vec![0u32; total];
-            let mut adj_dt = vec![0.0_f64; total];
-            for &(u, v, dt) in &edges {
-                let ui = u as usize;
-                let vi = v as usize;
-                let pu = cur[ui];
-                adj_nbr[pu] = v;
-                adj_dt[pu] = dt;
-                cur[ui] = pu + 1;
-                let pv = cur[vi];
-                adj_nbr[pv] = u;
-                adj_dt[pv] = dt;
-                cur[vi] = pv + 1;
-            }
-
-            let mut order: Vec<usize> = (0..mc).filter(|&i| !locked[i]).collect();
-            order
-                .sort_unstable_by(|&a, &b| (rho_bar[b] - rho[b]).total_cmp(&(rho_bar[a] - rho[a])));
-
-            let tol = 1e-14 * r_cap.max(1e-12);
-            for _ in 0..MCA_MAX_SWEEPS {
-                let mut max_delta = 0.0_f64;
-                for &i in &order {
-                    let mut ub = rho_bar[i];
-                    let ki = kappas[i];
-                    let bi = betas[i];
-                    for p in ptr[i]..ptr[i + 1] {
-                        let j = adj_nbr[p] as usize;
-                        let dt = adj_dt[p];
-                        let u1 = (dt - betas[j] * rho[j]) / ki;
-                        let u2 = (dt - kappas[j] * rho[j]) / bi;
-                        ub = ub.min(u1).min(u2);
-                    }
-                    if ub > rho[i] {
-                        let delta = ub - rho[i];
-                        rho[i] = ub;
-                        if delta > max_delta {
-                            max_delta = delta;
-                        }
-                    }
-                }
-                if max_delta <= tol {
-                    break;
-                }
-            }
+            solve_nash_polytope(&mut rho_bar, &kappas, &betas, &edges, r_cap, &mut rho);
         } else {
             // No pair can violate the polytope anywhere on `[0, rho_bar]`, so every cluster
             // attains its exact box upper bound without violating k-NN invariance.
@@ -300,108 +310,4 @@ pub(super) fn compute_asymmetric_polytope_radii(
         radii[c] = rho[i];
     }
     Ok((radii, conflicts))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ring_direct_keeps_general_unit_circle_kappa_and_beta() {
-        let mut cache = vec![None; EXACT_VOGEL_CACHE_MAX + 1];
-        let gc = geom_for_cluster(
-            ClusterPlacementPolicy::RingDirectExternalAngle,
-            3,
-            true,
-            &mut cache,
-        );
-        assert_eq!(gc.beta, 1.0);
-        assert_eq!(gc.kappa_full, 3.0);
-        let ring = geom_for_cluster(
-            ClusterPlacementPolicy::RingExternalAngleSorted,
-            3,
-            true,
-            &mut cache,
-        );
-        assert!((ring.kappa_full - (1.0 + 3.0_f64.sqrt())).abs() < 1e-12);
-        let vogel2 = geom_for_cluster(
-            ClusterPlacementPolicy::VogelExternalAngleSorted,
-            2,
-            true,
-            &mut cache,
-        );
-        assert!((vogel2.beta - (0.75_f64).sqrt()).abs() < 1e-12);
-        assert!((vogel2.kappa_full - 2.146_096).abs() < 1e-5);
-    }
-
-    #[test]
-    fn augmented_kdtree_matches_brute_force_active_edges() {
-        let m = 120usize;
-        let mut cx = Vec::with_capacity(m);
-        let mut cy = Vec::with_capacity(m);
-        let mut bk = Vec::with_capacity(m);
-        let mut kp = Vec::with_capacity(m);
-        let mut locked = Vec::with_capacity(m);
-        let mut s = 0x1234_5678_9abc_def0_u64;
-        let mut next = || {
-            s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = s;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            ((z ^ (z >> 31)) as f64) / (u64::MAX as f64)
-        };
-        for i in 0..m {
-            cx.push(next() * 2.0);
-            cy.push(next() * 2.0);
-            let rb = if i % 5 == 0 {
-                0.35 * next()
-            } else {
-                0.04 * next()
-            };
-            let b = 0.85 + 0.15 * next();
-            let k = 2.1 + 0.9 * next();
-            bk.push(b * rb);
-            kp.push(k * rb);
-            locked.push(i % 3 == 0);
-        }
-        let factor = 0.999_f64;
-        let mut tree = AugmentedKdTree2d::build(&cx, &cy);
-        tree.update_subtree_bounds(&bk, &kp);
-        let mut stack = Vec::new();
-        let mut kd_edges = Vec::new();
-        for i in 0..m {
-            tree.collect_active_edges(
-                i,
-                [cx[i], cy[i]],
-                kp[i],
-                bk[i],
-                locked[i],
-                factor,
-                &bk,
-                &kp,
-                &locked,
-                &mut stack,
-                &mut kd_edges,
-            );
-        }
-        let mut bf_edges = Vec::new();
-        for i in 0..m {
-            for j in (i + 1)..m {
-                if locked[i] && locked[j] {
-                    continue;
-                }
-                let d_tilde = factor * (cx[i] - cx[j]).hypot(cy[i] - cy[j]);
-                if (kp[i] + bk[j]).max(bk[i] + kp[j]) > d_tilde {
-                    bf_edges.push((i as u32, j as u32, d_tilde));
-                }
-            }
-        }
-        kd_edges.sort_unstable_by_key(|&(u, v, _)| (u, v));
-        bf_edges.sort_unstable_by_key(|&(u, v, _)| (u, v));
-        assert_eq!(kd_edges.len(), bf_edges.len());
-        for (a, b) in kd_edges.iter().zip(bf_edges.iter()) {
-            assert_eq!((a.0, a.1), (b.0, b.1));
-            assert!((a.2 - b.2).abs() < 1e-15);
-        }
-    }
 }

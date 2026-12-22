@@ -256,7 +256,7 @@ pub(super) fn assemble_secant_laplacian_backing_2d(
                     };
                     ax += mult * dx;
                     ay += mult * dy;
-                    let lw = 4.0 * mult;
+                    let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * mult;
                     edge_w_lap_1hop[pos] = lw;
                     d_acc += lw;
                 }
@@ -339,7 +339,7 @@ pub(super) fn assemble_secant_laplacian_backing_2d(
                     attr_y[u] += fy;
                     attr_x[v] -= fx;
                     attr_y[v] -= fy;
-                    let lw = 4.0 * mult;
+                    let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * mult;
                     edge_w_lap_1hop[e] = lw;
                     diag_lap[u] += lw;
                     diag_lap[v] += lw;
@@ -370,7 +370,7 @@ pub(super) fn assemble_secant_laplacian_backing_2d(
                         attr_y[u] += fy;
                         attr_x[v] -= fx;
                         attr_y[v] -= fy;
-                        let lw = 4.0 * mult;
+                        let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * mult;
                         edge_w_lap_2hop[e] = lw;
                         diag_lap[u] += lw;
                         diag_lap[v] += lw;
@@ -406,7 +406,7 @@ pub(super) fn assemble_secant_laplacian_backing_2d(
                     attr_y[u] += fy;
                     attr_x[v] -= fx;
                     attr_y[v] -= fy;
-                    let lw = 4.0 * delta_mult;
+                    let lw = (2.0 * attr_b - 1.0).max(1.0) * 4.0 * delta_mult;
                     edge_w_lap_bridge[b_idx] = lw;
                     diag_lap[u] += lw;
                     diag_lap[v] += lw;
