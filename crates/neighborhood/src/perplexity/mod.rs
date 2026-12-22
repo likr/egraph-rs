@@ -3,6 +3,7 @@
 
 mod bridge_comp;
 mod bridge_comp_factorized;
+mod bridge_comp_reff;
 mod chebyshev_reweight;
 mod coarse_partition;
 mod config;
@@ -28,6 +29,10 @@ pub use bridge_comp::{
     build_escape_tether_weights, find_tarjan_bridges,
 };
 pub use bridge_comp_factorized::apply_escape_gated_bridge_compensation_factorized;
+pub use bridge_comp_reff::{
+    apply_escape_gated_bridge_compensation_factorized_with_config,
+    apply_escape_gated_bridge_compensation_with_config,
+};
 pub use chebyshev_reweight::{ChebyshevDogReweightConfig, apply_chebyshev_dog_reweighting};
 pub use config::{PerplexityConfig, SymmetrizationMode};
 pub use factorized_12hop::RowNormalized12HopAffinities;

@@ -3,9 +3,12 @@
 
 use std::cmp::Ordering;
 
-use egraph_core::{CoreError, CoreResult};
+use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 
-use super::bridge_comp::{BridgeCompReport, TarjanBridge, find_tarjan_bridges_with_adj};
+use super::bridge_comp::{
+    BridgeCompConfig, BridgeCompReport, TarjanBridge, find_tarjan_bridges_with_adj,
+};
+use super::bridge_comp_reff::apply_escape_gated_bridge_compensation_factorized_with_config;
 use super::factorized_12hop::RowNormalized12HopAffinities;
 use super::hop_budget::compute_row_scales_into;
 
@@ -87,6 +90,83 @@ pub(super) fn factorized_bridge_renorm_scale(
     }
 }
 
+pub(super) fn reset_factorized_bridge_scales(aff: &mut RowNormalized12HopAffinities) {
+    if aff.bridge_boosts.is_empty() {
+        return;
+    }
+    let n = aff.num_nodes;
+    aff.bridge_boosts.clear();
+    aff.bridge_renorm_scale = 1.0;
+    compute_row_scales_into(
+        n,
+        &aff.s1,
+        &aff.s2_fine,
+        aff.w2,
+        aff.hop2_budget,
+        &mut aff.row_scale,
+        &mut aff.row_scale_2hop,
+    );
+    if aff.coarse_2hop_len.is_some() {
+        compute_row_scales_into(
+            n,
+            &aff.s1,
+            &aff.s2_coarse,
+            aff.w2,
+            aff.hop2_budget,
+            &mut aff.coarse_row_scale,
+            &mut aff.coarse_row_scale_2hop,
+        );
+    }
+}
+
+pub(super) fn apply_factorized_bridge_boosts(
+    aff: &mut RowNormalized12HopAffinities,
+    boosts: Vec<(u32, f64)>,
+) {
+    if boosts.is_empty() {
+        return;
+    }
+    let n = aff.num_nodes;
+    let renorm = factorized_bridge_renorm_scale(
+        n,
+        &aff.u1,
+        &aff.v1,
+        &aff.deg_scale,
+        &aff.s1,
+        &aff.s2_fine,
+        &boosts,
+        &aff.row_scale,
+        &aff.row_scale_2hop,
+    );
+    for v in &mut aff.row_scale {
+        *v *= renorm;
+    }
+    for v in &mut aff.row_scale_2hop {
+        *v *= renorm;
+    }
+    if aff.coarse_2hop_len.is_some() {
+        let coarse_renorm = factorized_bridge_renorm_scale(
+            n,
+            &aff.u1,
+            &aff.v1,
+            &aff.deg_scale,
+            &aff.s1,
+            &aff.s2_coarse,
+            &boosts,
+            &aff.coarse_row_scale,
+            &aff.coarse_row_scale_2hop,
+        );
+        for v in &mut aff.coarse_row_scale {
+            *v *= coarse_renorm;
+        }
+        for v in &mut aff.coarse_row_scale_2hop {
+            *v *= coarse_renorm;
+        }
+    }
+    aff.bridge_boosts = boosts;
+    aff.bridge_renorm_scale = renorm;
+}
+
 /// Applies escape-number-gated Tarjan bridge affinity compensation to factorized
 /// [`RowNormalized12HopAffinities`] in place.
 ///
@@ -117,30 +197,7 @@ pub fn apply_escape_gated_bridge_compensation_factorized(
     let bridges = find_tarjan_bridges_from_pairs(n, &aff.u1, &aff.v1);
     let total_bridges = bridges.len();
     if total_bridges == 0 || aff.u1.is_empty() {
-        if !aff.bridge_boosts.is_empty() {
-            aff.bridge_boosts.clear();
-            aff.bridge_renorm_scale = 1.0;
-            compute_row_scales_into(
-                n,
-                &aff.s1,
-                &aff.s2_fine,
-                aff.w2,
-                aff.hop2_budget,
-                &mut aff.row_scale,
-                &mut aff.row_scale_2hop,
-            );
-            if aff.coarse_2hop_len.is_some() {
-                compute_row_scales_into(
-                    n,
-                    &aff.s1,
-                    &aff.s2_coarse,
-                    aff.w2,
-                    aff.hop2_budget,
-                    &mut aff.coarse_row_scale,
-                    &mut aff.coarse_row_scale_2hop,
-                );
-            }
-        }
+        reset_factorized_bridge_scales(aff);
         return Ok(BridgeCompReport {
             total_bridges,
             boosted_bridges: 0,
@@ -149,30 +206,7 @@ pub fn apply_escape_gated_bridge_compensation_factorized(
     }
 
     // Ensure uncompensated baseline scales before evaluating bridge escape ratios.
-    if !aff.bridge_boosts.is_empty() {
-        aff.bridge_boosts.clear();
-        aff.bridge_renorm_scale = 1.0;
-        compute_row_scales_into(
-            n,
-            &aff.s1,
-            &aff.s2_fine,
-            aff.w2,
-            aff.hop2_budget,
-            &mut aff.row_scale,
-            &mut aff.row_scale_2hop,
-        );
-        if aff.coarse_2hop_len.is_some() {
-            compute_row_scales_into(
-                n,
-                &aff.s1,
-                &aff.s2_coarse,
-                aff.w2,
-                aff.hop2_budget,
-                &mut aff.coarse_row_scale,
-                &mut aff.coarse_row_scale_2hop,
-            );
-        }
-    }
+    reset_factorized_bridge_scales(aff);
 
     let mut half_total = 0.0_f64;
     for i in 0..n {
@@ -229,46 +263,7 @@ pub fn apply_escape_gated_bridge_compensation_factorized(
         }
     }
 
-    if !boosts.is_empty() {
-        let renorm = factorized_bridge_renorm_scale(
-            n,
-            &aff.u1,
-            &aff.v1,
-            &aff.deg_scale,
-            &aff.s1,
-            &aff.s2_fine,
-            &boosts,
-            &aff.row_scale,
-            &aff.row_scale_2hop,
-        );
-        for v in &mut aff.row_scale {
-            *v *= renorm;
-        }
-        for v in &mut aff.row_scale_2hop {
-            *v *= renorm;
-        }
-        if aff.coarse_2hop_len.is_some() {
-            let coarse_renorm = factorized_bridge_renorm_scale(
-                n,
-                &aff.u1,
-                &aff.v1,
-                &aff.deg_scale,
-                &aff.s1,
-                &aff.s2_coarse,
-                &boosts,
-                &aff.coarse_row_scale,
-                &aff.coarse_row_scale_2hop,
-            );
-            for v in &mut aff.coarse_row_scale {
-                *v *= coarse_renorm;
-            }
-            for v in &mut aff.coarse_row_scale_2hop {
-                *v *= coarse_renorm;
-            }
-        }
-        aff.bridge_boosts = boosts;
-        aff.bridge_renorm_scale = renorm;
-    }
+    apply_factorized_bridge_boosts(aff, boosts);
 
     Ok(BridgeCompReport {
         total_bridges,
@@ -289,5 +284,17 @@ impl RowNormalized12HopAffinities {
         max_mult: f64,
     ) -> CoreResult<BridgeCompReport> {
         apply_escape_gated_bridge_compensation_factorized(self, b_target, max_mult)
+    }
+
+    /// Applies [`BridgeCompConfig`]-configured bridge compensation (Tarjan-only when
+    /// `cfg.r_eff_min` is `None`, or $R_{\mathrm{eff}}(e) \ge r_{\min}$-guarded across all 1-hop
+    /// edges when `Some(r_min)`).
+    #[inline]
+    pub fn apply_escape_gated_bridge_compensation_with_config<W: EdgeWeight>(
+        &mut self,
+        graph: &Graph<W>,
+        cfg: &BridgeCompConfig,
+    ) -> CoreResult<BridgeCompReport> {
+        apply_escape_gated_bridge_compensation_factorized_with_config(self, graph, cfg)
     }
 }

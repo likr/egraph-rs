@@ -36,7 +36,7 @@ impl TarjanBridge {
     }
 }
 
-/// Configuration for escape-number-gated Tarjan bridge affinity compensation.
+/// Configuration for escape-number-gated bridge affinity compensation.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BridgeCompConfig {
@@ -44,6 +44,13 @@ pub struct BridgeCompConfig {
     pub b_target: f64,
     /// Maximum multiplicative affinity boost $\ge 1.0$ (`12.0` default).
     pub max_mult: f64,
+    /// Optional minimum effective-resistance threshold $R_{\mathrm{eff}}(e) \ge r_{\min} > 0$
+    /// (`None` default: Tarjan cut-edges only).
+    ///
+    /// When `Some(r_min)`, evaluates effective resistance across all 1-hop edges so high-$R_{\mathrm{eff}}$
+    /// weighted or non-Tarjan bottleneck edges receive continuous escape compensation while
+    /// low-$R_{\mathrm{eff}}$ mega-hub fan edges are excluded.
+    pub r_eff_min: Option<f64>,
 }
 
 impl Default for BridgeCompConfig {
@@ -51,12 +58,13 @@ impl Default for BridgeCompConfig {
         Self {
             b_target: 0.5,
             max_mult: 12.0,
+            r_eff_min: None,
         }
     }
 }
 
 impl BridgeCompConfig {
-    /// Creates a new [`BridgeCompConfig`] with default `(b_target = 0.5, max_mult = 12.0)`.
+    /// Creates a new [`BridgeCompConfig`] with default `(b_target = 0.5, max_mult = 12.0, r_eff_min = None)`.
     #[inline]
     pub fn new() -> Self {
         Self::default()
@@ -76,6 +84,13 @@ impl BridgeCompConfig {
         self
     }
 
+    /// Sets the optional minimum effective-resistance threshold (`None` or finite `> 0.0`).
+    #[inline]
+    pub fn with_r_eff_min(mut self, min: Option<f64>) -> Self {
+        self.r_eff_min = min;
+        self
+    }
+
     /// Validates all bridge-compensation hyperparameters fail-fast.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.b_target.is_finite() || self.b_target <= 0.0 {
@@ -88,6 +103,13 @@ impl BridgeCompConfig {
             return Err(CoreError::invalid_input(format!(
                 "BridgeCompConfig::max_mult must be finite and >= 1.0, got {}",
                 self.max_mult
+            )));
+        }
+        if let Some(r_min) = self.r_eff_min
+            && (!r_min.is_finite() || r_min <= 0.0)
+        {
+            return Err(CoreError::invalid_input(format!(
+                "BridgeCompConfig::r_eff_min must be None or finite and > 0.0, got {r_min}"
             )));
         }
         Ok(())

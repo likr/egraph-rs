@@ -8,9 +8,8 @@ use crate::knn::{
     ExactFirstProbePolicy, Sparse12HopPairs, TwoHopEarlyStopPolicy, TwoHopSamplingMode,
 };
 
-use super::bridge_comp_factorized::{
-    apply_escape_gated_bridge_compensation_factorized, factorized_bridge_renorm_scale,
-};
+use super::bridge_comp_factorized::factorized_bridge_renorm_scale;
+use super::bridge_comp_reff::apply_bridge_comp_factorized_for_12hop;
 use super::coarse_partition::partition_coarse_2hop;
 use super::factorized_12hop_csr::extract_factorized_pairs_with_weighting_and_policies;
 use super::hop_budget::{
@@ -123,7 +122,7 @@ impl RowNormalized12HopAffinities {
             config.seed,
         )?;
         if let Some(bc) = config.bridge_comp {
-            apply_escape_gated_bridge_compensation_factorized(&mut aff, bc.b_target, bc.max_mult)?;
+            apply_bridge_comp_factorized_for_12hop(&mut aff, graph, &bc)?;
         }
         Ok(aff)
     }
