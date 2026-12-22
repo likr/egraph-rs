@@ -5,6 +5,7 @@
 
 mod coincident;
 mod config;
+mod dual_leverage;
 mod euclidean;
 mod graph_prep;
 mod pcg;
@@ -17,11 +18,13 @@ mod tests;
 #[cfg(test)]
 mod tests_config;
 #[cfg(test)]
+mod tests_dual_leverage;
+#[cfg(test)]
 mod tests_manifold;
 #[cfg(test)]
 mod tests_nd;
 
-pub use config::StressMajorizationConfig;
+pub use config::{StressMajorizationConfig, StressSparsificationPolicy};
 pub use pcg::PcgWorkspace;
 pub use strategy::{
     DefaultStressStrategy, EuclideanPcg, GeodesicGradient, StressMajorizationStrategy,
@@ -190,7 +193,7 @@ where
     ) -> CoreResult<Self> {
         config.validate()?;
         strategy.validate()?;
-        let (dists, weights) = build_dists_and_weights(n, dists_flat)?;
+        let (dists, weights) = build_dists_and_weights(n, dists_flat, config.sparsification)?;
         let strategy_state = strategy.init_state(n, &weights)?;
         let status = if config.max_iterations == 0 {
             SolverStatus::Completed

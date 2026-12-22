@@ -1,7 +1,8 @@
 use egraph_core::{CoreError, CoreResult, EdgeWeight, Graph};
 use egraph_linalg::{BfsWorkspace, DijkstraWorkspace};
 
-use super::config::StressMajorizationConfig;
+use super::config::{StressMajorizationConfig, StressSparsificationPolicy};
+use super::dual_leverage::apply_sparsification;
 
 pub(super) fn apsp_from_weighted_graph<W: EdgeWeight>(
     graph: &Graph<W>,
@@ -69,6 +70,7 @@ pub(super) fn apsp_from_unweighted_graph<W>(
 pub(super) fn build_dists_and_weights(
     n: usize,
     dists_flat: &[f64],
+    sparsification: StressSparsificationPolicy,
 ) -> CoreResult<(Vec<f64>, Vec<f64>)> {
     let expected = n
         .checked_mul(n)
@@ -121,5 +123,6 @@ pub(super) fn build_dists_and_weights(
         }
     }
 
+    apply_sparsification(n, &dists, &mut weights, sparsification)?;
     Ok((dists, weights))
 }

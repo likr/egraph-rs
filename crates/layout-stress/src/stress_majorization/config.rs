@@ -1,5 +1,29 @@
 use egraph_core::{CoreError, CoreResult};
 
+/// Pair sparsification policy for [`StressMajorizationSolver`](super::StressMajorizationSolver).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum StressSparsificationPolicy {
+    /// Exact all-pairs stress majorization with zero sparsification (`v6.0.0` default).
+    #[default]
+    None,
+    /// Effective-resistance spectral sparsification ($p_e \propto \ell_e^{(W)} = w_e R_{\mathrm{eff}}^{(W)}(e)$).
+    PureResistance {
+        /// Spectral approximation parameter $\varepsilon \in (0, 1)$.
+        epsilon: f64,
+        /// Explicit deterministic PRNG seed for resistance estimation and pair sampling.
+        seed: u64,
+    },
+    /// Crofton--Coarea Dual-Leverage sparsification
+    /// ($p_e \propto \ell_e^{(W)} + \ell_e^{(WD)} + \frac{w_e d_e^2}{\sum_f w_f d_f^2}$).
+    DualLeverage {
+        /// Spectral and quadratic-stress approximation parameter $\varepsilon \in (0, 1)$.
+        epsilon: f64,
+        /// Explicit deterministic PRNG seed for resistance estimation and pair sampling.
+        seed: u64,
+    },
+}
+
 /// Hyperparameters for [`StressMajorizationSolver`](super::StressMajorizationSolver).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +50,10 @@ pub struct StressMajorizationConfig {
     /// Disabled by default to preserve `v6.0.0` behavior; enable via
     /// [`Self::with_coincident_escape`] to deterministically separate coincident structural twins.
     pub coincident_escape: bool,
+    /// Opt-in pair sparsification policy (`default: StressSparsificationPolicy::None`).
+    ///
+    /// Disabled by default to preserve exact all-pairs `v6.0.0` stress majorization.
+    pub sparsification: StressSparsificationPolicy,
 }
 
 impl Default for StressMajorizationConfig {
@@ -38,6 +66,7 @@ impl Default for StressMajorizationConfig {
             min_norm: 1e-4,
             backtrack_alphas: vec![0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125],
             coincident_escape: false,
+            sparsification: StressSparsificationPolicy::None,
         }
     }
 }
@@ -90,6 +119,12 @@ impl StressMajorizationConfig {
         self.coincident_escape
     }
 
+    /// Returns the pair sparsification policy (`default: StressSparsificationPolicy::None`).
+    #[inline]
+    pub fn sparsification(&self) -> StressSparsificationPolicy {
+        self.sparsification
+    }
+
     /// Sets the relative stress convergence tolerance `epsilon`.
     pub fn with_epsilon(mut self, epsilon: f64) -> Self {
         self.epsilon = epsilon;
@@ -133,6 +168,12 @@ impl StressMajorizationConfig {
     /// Enables or disables deterministic coincident-pair escape (`default: false`).
     pub fn with_coincident_escape(mut self, enabled: bool) -> Self {
         self.coincident_escape = enabled;
+        self
+    }
+
+    /// Sets the pair sparsification policy (`default: StressSparsificationPolicy::None`).
+    pub fn with_sparsification(mut self, sparsification: StressSparsificationPolicy) -> Self {
+        self.sparsification = sparsification;
         self
     }
 
@@ -211,6 +252,20 @@ impl StressMajorizationConfig {
         self
     }
 
+    /// Validates and sets `sparsification`, rolling back on error.
+    pub fn set_sparsification(
+        &mut self,
+        sparsification: StressSparsificationPolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.sparsification;
+        self.sparsification = sparsification;
+        if let Err(err) = self.validate() {
+            self.sparsification = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
     /// Validates stress majorization parameters.
     pub fn validate(&self) -> CoreResult<()> {
         if !self.epsilon.is_finite() {
@@ -264,6 +319,22 @@ impl StressMajorizationConfig {
                 return Err(CoreError::invalid_input(format!(
                     "StressMajorizationConfig::backtrack_alphas entries must be > 0.0, got {alpha}"
                 )));
+            }
+        }
+        match self.sparsification {
+            StressSparsificationPolicy::None => {}
+            StressSparsificationPolicy::PureResistance { epsilon, .. }
+            | StressSparsificationPolicy::DualLeverage { epsilon, .. } => {
+                if !epsilon.is_finite() {
+                    return Err(CoreError::non_finite(
+                        "StressMajorizationConfig::sparsification::epsilon",
+                    ));
+                }
+                if epsilon <= 0.0 || epsilon >= 1.0 {
+                    return Err(CoreError::invalid_input(format!(
+                        "sparsification epsilon must be in (0.0, 1.0), got {epsilon}"
+                    )));
+                }
             }
         }
         Ok(())

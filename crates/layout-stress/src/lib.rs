@@ -15,5 +15,5 @@ pub use maxent::{
 };
 pub use stress_majorization::{
     DefaultStressStrategy, EuclideanPcg, GeodesicGradient, PcgWorkspace, StressMajorizationConfig,
-    StressMajorizationSolver, StressMajorizationStrategy,
+    StressMajorizationSolver, StressMajorizationStrategy, StressSparsificationPolicy,
 };
