@@ -179,6 +179,24 @@ impl TsNetInner {
             _ => None,
         }
     }
+    pub(super) fn kernel_compensation(
+        &self,
+    ) -> Option<crate::pluggable_policies::PyKernelCompensationPolicy> {
+        let kc = match self {
+            Self::L2F64(s) => match s.backend() {
+                TsNetBackend2d::FitFft(f) => Some(f.kernel_compensation()),
+                TsNetBackend2d::LinearFft(f) => Some(f.kernel_compensation()),
+                _ => None,
+            },
+            Self::L2F32(s) => match s.backend() {
+                TsNetBackend2d::FitFft(f) => Some(f.kernel_compensation()),
+                TsNetBackend2d::LinearFft(f) => Some(f.kernel_compensation()),
+                _ => None,
+            },
+            _ => None,
+        };
+        kc.map(|inner| crate::pluggable_policies::PyKernelCompensationPolicy { inner })
+    }
     pub(super) fn continuous_exag_cosine(&self) -> bool {
         tsnet_dispatch_ref!(self, s => s.config().continuous_exag_cosine())
     }

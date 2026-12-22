@@ -99,6 +99,29 @@ fn facade_layout_and_typed_backends_smoke() {
     assert!(fa2_3d.run(&mut l3).expect("fa2 3d run").is_finished());
     assert!(l3.is_all_finite());
 
+    let lfft_he = egraph::layout::LinearFft::new().with_kernel_compensation(
+        KernelCompensationPolicy::hockney_eastwood_optimal_nonneg(0.75),
+    );
+    assert_eq!(
+        lfft_he.kernel_compensation(),
+        KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { blend: 0.75 }
+    );
+    let mut tsnet_he = TsNetSolver::<Layout2d<f64>, egraph::layout::LinearFft>::new_with_backend(
+        &graph,
+        TsNetConfig::pure_2hop().with_stages(vec![
+            TsNetStage::new().with_iterations(2).with_exaggeration(2.0),
+            TsNetStage::new().with_iterations(2),
+            TsNetStage::new().with_iterations(2),
+        ]),
+        lfft_he,
+    )
+    .expect("tsnet linear_fft he optimal nonneg");
+    let mut l_he = PivotMds::<Layout2d<f64>>::new(&graph)
+        .generate()
+        .expect("pivot_mds");
+    assert!(tsnet_he.run(&mut l_he).expect("tsnet he run").is_finished());
+    assert!(l_he.is_all_finite());
+
     // pacmap_graph_with_backbone convenience wrapper + cooperative IterativeSolver execution.
     let pm_cfg = PacmapGraphConfig::new()
         .with_phase_iterations([2, 2, 2])
@@ -425,12 +448,16 @@ fn facade_hde_and_embedding_solvers_smoke() {
 
     let mut lv =
         LargeVisSolver::<Layout2d<f64>>::new(&graph, LargeVisConfig::new().with_iterations(4))
-            .expect("largevis");
+            .expect("largevis")
+            .with_symmetric_negative(true);
+    assert!(lv.symmetric_negative());
     assert!(lv.run(&mut layout).expect("largevis run").is_finished());
 
     let mut dr =
         DrGraphSolver::<Layout2d<f64>>::new(&graph, DrGraphConfig::new().with_iterations(4))
-            .expect("drgraph");
+            .expect("drgraph")
+            .with_symmetric_negative(true);
+    assert!(dr.symmetric_negative());
     assert!(dr.run(&mut layout).expect("drgraph run").is_finished());
 
     let mut cne = GraphCneSolver::<Layout2d<f64>>::new(

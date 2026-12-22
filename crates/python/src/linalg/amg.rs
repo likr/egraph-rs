@@ -12,7 +12,7 @@ use super::amg_helpers::{
 use super::amg_results::{PyAmgBatchSolveResult, PyAmgSolveResult};
 use super::matrix::PyCsrMatrix;
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyAmgLaplacianKind, PySolverStatus};
+use crate::enums::{PyAmgCyclePolicy, PyAmgLaplacianKind, PySolverStatus};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize, core_error_to_py};
 
 /// Hardened single-threaded Algebraic Multigrid Preconditioned Conjugate Gradient (`AmgPcgSolver`)
@@ -30,8 +30,8 @@ impl PyAmgPcgSolver {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (num_nodes, indptr, indices, values, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol)),
-        text_signature = "(num_nodes, indptr, indices, values, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+        signature = (num_nodes, indptr, indices, values, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol), cycle_policy = None),
+        text_signature = "(num_nodes, indptr, indices, values, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -59,6 +59,7 @@ impl PyAmgPcgSolver {
         smoother_diag_eps: StrictF64,
         jacobi_coarsest_max_sweeps: StrictUsize,
         jacobi_coarsest_tol: StrictF64,
+        cycle_policy: Option<PyAmgCyclePolicy>,
     ) -> PyResult<Self> {
         let cfg = build_amg_pcg_config(
             rel_tol,
@@ -80,6 +81,7 @@ impl PyAmgPcgSolver {
             smoother_diag_eps,
             jacobi_coarsest_max_sweeps,
             jacobi_coarsest_tol,
+            cycle_policy,
         )?;
         let (inner, ws) =
             create_amg_from_csr(py, num_nodes, indptr, indices, values, cfg, near_nullspace)?;
@@ -90,8 +92,8 @@ impl PyAmgPcgSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (num_nodes, indptr, indices, values, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol)),
-        text_signature = "(num_nodes, indptr, indices, values, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+        signature = (num_nodes, indptr, indices, values, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol), cycle_policy = None),
+        text_signature = "(num_nodes, indptr, indices, values, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
     )]
     fn from_csr(
         py: Python<'_>,
@@ -119,6 +121,7 @@ impl PyAmgPcgSolver {
         smoother_diag_eps: StrictF64,
         jacobi_coarsest_max_sweeps: StrictUsize,
         jacobi_coarsest_tol: StrictF64,
+        cycle_policy: Option<PyAmgCyclePolicy>,
     ) -> PyResult<Self> {
         Self::new(
             py,
@@ -146,6 +149,7 @@ impl PyAmgPcgSolver {
             smoother_diag_eps,
             jacobi_coarsest_max_sweeps,
             jacobi_coarsest_tol,
+            cycle_policy,
         )
     }
 
@@ -153,8 +157,8 @@ impl PyAmgPcgSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (matrix, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol)),
-        text_signature = "(matrix, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+        signature = (matrix, *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, near_nullspace = None, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol), cycle_policy = None),
+        text_signature = "(matrix, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, near_nullspace=None, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
     )]
     fn from_csr_matrix(
         py: Python<'_>,
@@ -179,6 +183,7 @@ impl PyAmgPcgSolver {
         smoother_diag_eps: StrictF64,
         jacobi_coarsest_max_sweeps: StrictUsize,
         jacobi_coarsest_tol: StrictF64,
+        cycle_policy: Option<PyAmgCyclePolicy>,
     ) -> PyResult<Self> {
         let cfg = build_amg_pcg_config(
             rel_tol,
@@ -200,6 +205,7 @@ impl PyAmgPcgSolver {
             smoother_diag_eps,
             jacobi_coarsest_max_sweeps,
             jacobi_coarsest_tol,
+            cycle_policy,
         )?;
         let (inner, ws) = create_amg_from_csr_matrix(py, matrix, cfg, near_nullspace)?;
         Ok(Self { inner, ws })
@@ -209,8 +215,8 @@ impl PyAmgPcgSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, gamma = StrictF64(1.0), *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol)),
-        text_signature = "(graph, gamma=1.0, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+        signature = (graph, gamma = StrictF64(1.0), *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol), cycle_policy = None),
+        text_signature = "(graph, gamma=1.0, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
     )]
     fn from_graph_regularized_laplacian(
         py: Python<'_>,
@@ -235,6 +241,7 @@ impl PyAmgPcgSolver {
         smoother_diag_eps: StrictF64,
         jacobi_coarsest_max_sweeps: StrictUsize,
         jacobi_coarsest_tol: StrictF64,
+        cycle_policy: Option<PyAmgCyclePolicy>,
     ) -> PyResult<Self> {
         let cfg = build_amg_pcg_config(
             rel_tol,
@@ -256,6 +263,7 @@ impl PyAmgPcgSolver {
             smoother_diag_eps,
             jacobi_coarsest_max_sweeps,
             jacobi_coarsest_tol,
+            cycle_policy,
         )?;
         let (inner, ws) = create_amg_from_regularized_laplacian(py, graph, gamma, cfg)?;
         Ok(Self { inner, ws })
@@ -265,8 +273,8 @@ impl PyAmgPcgSolver {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(
-        signature = (graph, kind = None, shift = StrictF64(0.0), *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol)),
-        text_signature = "(graph, kind=None, shift=0.0, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+        signature = (graph, kind = None, shift = StrictF64(0.0), *, rel_tol = StrictF64(AmgPcgConfig::default().rel_tol), abs_tol = StrictF64(AmgPcgConfig::default().abs_tol), max_iterations = StrictUsize(AmgPcgConfig::default().max_iterations), theta = StrictF64(AmgPcgConfig::default().theta), max_levels = StrictUsize(AmgPcgConfig::default().max_levels), max_coarse_size = StrictUsize(AmgPcgConfig::default().max_coarse_size), pre_sweeps = StrictUsize(AmgPcgConfig::default().pre_sweeps), post_sweeps = StrictUsize(AmgPcgConfig::default().post_sweeps), max_agg_size = StrictUsize(AmgPcgConfig::default().max_agg_size), diag_eps = StrictF64(AmgPcgConfig::default().diag_eps), eig_eps = StrictF64(AmgPcgConfig::default().eig_eps), sym_tol = StrictF64(AmgPcgConfig::default().sym_tol), seed = StrictU64(AmgPcgConfig::default().seed), randomize_ties = AmgPcgConfig::default().randomize_ties, residual_recompute_interval = StrictUsize(AmgPcgConfig::default().residual_recompute_interval), stalled_coarsest_sgs_sweeps = StrictUsize(AmgPcgConfig::default().stalled_coarsest_sgs_sweeps), smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps), jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps), jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol), cycle_policy = None),
+        text_signature = "(graph, kind=None, shift=0.0, *, rel_tol=1e-8, abs_tol=0.0, max_iterations=500, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, seed=42, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
     )]
     fn from_graph_laplacian(
         py: Python<'_>,
@@ -292,6 +300,7 @@ impl PyAmgPcgSolver {
         smoother_diag_eps: StrictF64,
         jacobi_coarsest_max_sweeps: StrictUsize,
         jacobi_coarsest_tol: StrictF64,
+        cycle_policy: Option<PyAmgCyclePolicy>,
     ) -> PyResult<Self> {
         let lap_kind = kind.unwrap_or(PyAmgLaplacianKind::Combinatorial);
         let cfg = build_amg_pcg_config(
@@ -314,6 +323,7 @@ impl PyAmgPcgSolver {
             smoother_diag_eps,
             jacobi_coarsest_max_sweeps,
             jacobi_coarsest_tol,
+            cycle_policy,
         )?;
         let (inner, ws) = create_amg_from_laplacian(py, graph, lap_kind, shift, cfg)?;
         Ok(Self { inner, ws })

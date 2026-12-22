@@ -48,7 +48,7 @@ impl PySnapTFdpSolver {
             seed = StrictU64(SnapTFdpConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, iterations=200, negatives_per_edge=3, learning_rate=1.0, alpha=1.0, repulsion_scale=1.0, rho_start=1.0, rho_end=0.1, rho_power=1.0, degree_beta=0.0, bounded_attraction=True, max_attr_step=0.49, max_rep_step=0.5, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, iterations=200, negatives_per_edge=3, learning_rate=1.0, alpha=1.0, repulsion_scale=1.0, rho_start=1.0, rho_end=0.35, rho_power=1.0, degree_beta=0.0, bounded_attraction=True, max_attr_step=0.49, max_rep_step=0.5, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,

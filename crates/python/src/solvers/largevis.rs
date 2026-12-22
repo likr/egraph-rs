@@ -39,10 +39,11 @@ impl PyLargeVisSolver {
             initial_lr = StrictF64(1.0),
             min_lr = StrictF64(1e-4),
             degree_exponent = StrictF64(0.75),
+            symmetric_negative = false,
             seed = StrictU64(42),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, iterations=200, negative_samples=5, gamma=7.0, initial_lr=1.0, min_lr=1e-4, degree_exponent=0.75, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, iterations=200, negative_samples=5, gamma=7.0, initial_lr=1.0, min_lr=1e-4, degree_exponent=0.75, symmetric_negative=False, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -54,6 +55,7 @@ impl PyLargeVisSolver {
         initial_lr: StrictF64,
         min_lr: StrictF64,
         degree_exponent: StrictF64,
+        symmetric_negative: bool,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -69,7 +71,7 @@ impl PyLargeVisSolver {
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
-        let inner = py
+        let mut inner = py
             .detach(|| {
                 dispatch_riemannian_target!(
                     LargeVisInner,
@@ -79,6 +81,11 @@ impl PyLargeVisSolver {
                 )
             })
             .map_err(core_error_to_py)?;
+        if symmetric_negative {
+            match_riemannian_target!(LargeVisInner, &mut inner, s => {
+                s.set_symmetric_negative(true);
+            });
+        }
         Ok(Self {
             inner,
             locked_manifold: None,
@@ -166,6 +173,11 @@ impl PyLargeVisSolver {
     #[getter]
     fn current_lr(&self) -> f64 {
         match_riemannian_target!(LargeVisInner, &self.inner, s => s.current_lr())
+    }
+
+    #[getter]
+    fn symmetric_negative(&self) -> bool {
+        match_riemannian_target!(LargeVisInner, &self.inner, s => s.symmetric_negative())
     }
 
     #[getter]

@@ -6,7 +6,7 @@ use egraph::spatial::{
 use wasm_bindgen::prelude::*;
 
 use crate::enums::DensityFieldKernel;
-use crate::js_convert::core_err_to_js;
+use crate::js_convert::{core_err_to_js, parse_non_negative_usize};
 use crate::js_options::{
     check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
     opt_usize_prop,
@@ -143,6 +143,13 @@ impl JsScreenedPoissonResult {
     #[wasm_bindgen(getter, js_name = earlyExitNoExcess)]
     pub fn early_exit_no_excess(&self) -> bool {
         self.stats.early_exit_no_excess
+    }
+
+    /// Returns the C3 $O(\kappa^{-2})$ Hessian $H^{(1)}$ spectral-norm upper bound for `numNodes`.
+    #[wasm_bindgen(js_name = hessianH1NormUpperBound)]
+    pub fn hessian_h1_norm_upper_bound(&self, num_nodes: f64) -> Result<f64, JsValue> {
+        let n = parse_non_negative_usize(num_nodes, "numNodes")?;
+        Ok(self.stats.hessian_h1_norm_upper_bound(n))
     }
 }
 

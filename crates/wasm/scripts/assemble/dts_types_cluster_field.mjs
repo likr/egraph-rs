@@ -169,6 +169,7 @@ export interface BackboneOptions {
   umstWeightScale?: number | null;
   nonBackboneWeightScale?: number | null;
   useWeights?: boolean | null;
+  simmelianPolicy?: SimmelianBackbonePolicy | null;
   layoutMode?: BackboneLayoutMode | null;
   iterations?: number | null;
   weightTieEps?: number | null;

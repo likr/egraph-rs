@@ -110,6 +110,18 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
         x_c0 = s_grid.solve(b_mat[:, 0]).solution
         np.testing.assert_allclose(x_mat[:, 0], x_c0, atol=1e-12)
 
+        # 2b. AmgCyclePolicy variants (VCycle, AlternatingKCycle, FullKCycle) converge consistently
+        for cp in (
+            eg.AmgCyclePolicy.VCycle,
+            eg.AmgCyclePolicy.AlternatingKCycle,
+            eg.AmgCyclePolicy.FullKCycle,
+        ):
+            s_cp = eg.AmgPcgSolver.from_graph_regularized_laplacian(
+                g, gamma=0.5, cycle_policy=cp
+            )
+            res_cp = s_cp.solve(b)
+            self.assertTrue(res_cp.converged)
+
         # 3. Hub-dominated graph + singular disconnected + isolated + zero RHS + tiny/huge scale
         hub_edges = [(0, i) for i in range(1, 500)] + [(500, 501), (501, 502)]
         g_hub = eg.Graph.from_edges(505, hub_edges, directed=False, sanitize=True)
@@ -348,6 +360,8 @@ class TestAmgAndEffectiveResistance(unittest.TestCase):
             + [(5, 6)]
         )
         g_bb = eg.Graph.from_edges(12, bb_edges, directed=False, sanitize=True)
+        sig_rcf = inspect.signature(eg.resistance_curvature_flow)
+        self.assertEqual(sig_rcf.parameters["kappa_max"].default, 4.0)
         flow_bb = eg.resistance_curvature_flow(g_bb, steps=3, eta=0.2, kappa_max=2.0)
         self.assertEqual(len(flow_bb.step_history()), 4)
         self.assertAlmostEqual(float(np.mean(flow_bb.edge_lengths())), 1.0, places=12)

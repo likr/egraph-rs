@@ -16,6 +16,7 @@ export const solverEnumAndPrimaryTypeDecls = `export interface AmgPcgOptions {
   smootherDiagEps?: number | null;
   jacobiCoarsestMaxSweeps?: number | null;
   jacobiCoarsestTol?: number | null;
+  cyclePolicy?: AmgCyclePolicy | null;
   seed?: number | bigint | null;
   randomizeTies?: boolean | null;
   nearNullspace?: Float64Array | number[] | null;
@@ -81,6 +82,7 @@ export interface TsNetOptions {
   maxGridDim?: number | null;
   gridPolicy?: IbFftGridPolicy | { kind: string; nx?: number; ny?: number; intervals?: number; minGridDim?: number; maxGridDim?: number } | null;
   softeningPolicy?: KernelSofteningPolicy | { kind: string; softeningSq?: number; scale?: number } | null;
+  kernelCompensation?: KernelCompensationPolicy | { kind: string; scale?: number; blend?: number } | null;
   repulsionKernel?: FieldRepulsionKernel | FieldRepulsionKernelLike | null;
   finalLrFloor?: number | null;
   alphaUpdateInterval?: number | null;

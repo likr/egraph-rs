@@ -372,6 +372,24 @@ impl PyScreenedPoissonRefiner {
         }
     }
 
+    /// Zero the heavy-ball velocity buffers (useful at outer solver epoch boundaries).
+    #[pyo3(signature = (), text_signature = "($self)")]
+    fn reset_velocity(&mut self) {
+        match &mut self.inner {
+            ScreenedPoissonRefinerInner::F64(r) => r.reset_velocity(),
+            ScreenedPoissonRefinerInner::F32(r) => r.reset_velocity(),
+        }
+    }
+
+    /// Clear cached 1-hop anchor target distances so the next `apply_epoch_step` captures fresh targets.
+    #[pyo3(signature = (), text_signature = "($self)")]
+    fn reset_anchor_targets(&mut self) {
+        match &mut self.inner {
+            ScreenedPoissonRefinerInner::F64(r) => r.reset_anchor_targets(),
+            ScreenedPoissonRefinerInner::F32(r) => r.reset_anchor_targets(),
+        }
+    }
+
     /// Most recently evaluated variational density energy.
     #[getter]
     fn last_energy(&self) -> f64 {

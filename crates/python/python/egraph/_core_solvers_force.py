@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from egraph._core import (
     Dtype as Dtype,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     FdebSolver as FdebSolver,
     ForceAtlas2Solver as ForceAtlas2Solver,
     ForceBackend as ForceBackend,
@@ -21,6 +22,7 @@ from egraph._core import (
 
 __all__ = [
     "Dtype",
+    "FdebElectrostaticPolicy",
     "FdebSolver",
     "ForceAtlas2Solver",
     "ForceBackend",

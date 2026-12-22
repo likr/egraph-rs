@@ -28,6 +28,8 @@ export interface PacmapGraphOptions {
   adamBeta1?: number | null;
   adamBeta2?: number | null;
   adamEps?: number | null;
+  smoothPhase3MnDecay?: boolean | null;
+  resetAdamOnPhase?: boolean | null;
   seed?: number | bigint | null;
 }
 

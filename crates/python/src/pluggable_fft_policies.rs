@@ -1,8 +1,9 @@
 //! Explicit FFT grid and kernel softening policy classes for `egraph._core`.
 
-use egraph::spatial::{IbFftGridPolicy, KernelSofteningPolicy};
+use egraph::spatial::{IbFftGridPolicy, KernelCompensationPolicy, KernelSofteningPolicy};
 use pyo3::prelude::*;
 
+use crate::errors::core_error_to_py;
 use crate::ffi_convert::{StrictF64, StrictUsize};
 
 /// Explicit interior grid resolution policy for interpolation-based FFT repulsion.
@@ -188,8 +189,112 @@ impl PyKernelSofteningPolicy {
     }
 }
 
+/// Explicit bilinear influence-function compensation policy for FFT KL repulsion.
+#[pyclass(
+    name = "KernelCompensationPolicy",
+    module = "egraph._core",
+    frozen,
+    from_py_object
+)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyKernelCompensationPolicy {
+    pub(crate) inner: KernelCompensationPolicy,
+}
+
+#[pymethods]
+impl PyKernelCompensationPolicy {
+    /// Raw grid-sampled kernel values (`KernelCompensationPolicy::None`).
+    #[staticmethod]
+    #[pyo3(text_signature = "()")]
+    fn none() -> Self {
+        Self {
+            inner: KernelCompensationPolicy::None,
+        }
+    }
+
+    /// Analytical curvature compensation with `scale` in `(0.0, 1.0]`.
+    #[staticmethod]
+    #[pyo3(signature = (scale = StrictF64(1.0)), text_signature = "(scale=1.0)")]
+    fn curvature_compensated(scale: StrictF64) -> PyResult<Self> {
+        let inner = KernelCompensationPolicy::CurvatureCompensated { scale: scale.0 };
+        inner.validate().map_err(core_error_to_py)?;
+        Ok(Self { inner })
+    }
+
+    /// Separable Hockney-Eastwood frequency multiplier with `blend` in `[0.0, 1.0]`.
+    #[staticmethod]
+    #[pyo3(signature = (blend = StrictF64(1.0)), text_signature = "(blend=1.0)")]
+    fn hockney_eastwood_separable(blend: StrictF64) -> PyResult<Self> {
+        let inner = KernelCompensationPolicy::HockneyEastwoodSeparable { blend: blend.0 };
+        inner.validate().map_err(core_error_to_py)?;
+        Ok(Self { inner })
+    }
+
+    /// Alias-corrected 2D optimal Hockney-Eastwood non-negative compensation with `blend` in `[0.0, 1.0]`.
+    #[staticmethod]
+    #[pyo3(signature = (blend = StrictF64(1.0)), text_signature = "(blend=1.0)")]
+    fn hockney_eastwood_optimal_nonneg(blend: StrictF64) -> PyResult<Self> {
+        let inner = KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { blend: blend.0 };
+        inner.validate().map_err(core_error_to_py)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn kind(&self) -> &'static str {
+        match self.inner {
+            KernelCompensationPolicy::None => "none",
+            KernelCompensationPolicy::CurvatureCompensated { .. } => "curvature_compensated",
+            KernelCompensationPolicy::HockneyEastwoodSeparable { .. } => {
+                "hockney_eastwood_separable"
+            }
+            KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { .. } => {
+                "hockney_eastwood_optimal_nonneg"
+            }
+            _ => "unknown",
+        }
+    }
+
+    #[getter]
+    fn scale(&self) -> Option<f64> {
+        match self.inner {
+            KernelCompensationPolicy::CurvatureCompensated { scale } => Some(scale),
+            _ => None,
+        }
+    }
+
+    #[getter]
+    fn blend(&self) -> Option<f64> {
+        match self.inner {
+            KernelCompensationPolicy::HockneyEastwoodSeparable { blend }
+            | KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { blend } => Some(blend),
+            _ => None,
+        }
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+
+    fn __repr__(&self) -> String {
+        match self.inner {
+            KernelCompensationPolicy::None => "KernelCompensationPolicy.none()".to_owned(),
+            KernelCompensationPolicy::CurvatureCompensated { scale } => {
+                format!("KernelCompensationPolicy.curvature_compensated({scale})")
+            }
+            KernelCompensationPolicy::HockneyEastwoodSeparable { blend } => {
+                format!("KernelCompensationPolicy.hockney_eastwood_separable({blend})")
+            }
+            KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { blend } => {
+                format!("KernelCompensationPolicy.hockney_eastwood_optimal_nonneg({blend})")
+            }
+            _ => "KernelCompensationPolicy(<unknown>)".to_owned(),
+        }
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyIbFftGridPolicy>()?;
     m.add_class::<PyKernelSofteningPolicy>()?;
+    m.add_class::<PyKernelCompensationPolicy>()?;
     Ok(())
 }

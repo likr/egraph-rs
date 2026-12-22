@@ -347,7 +347,7 @@ fn rd_mds_from_eigenpairs_parity_and_validation() {
         ("degreeNormalize", JsValue::from_bool(false)),
         ("numNodes", JsValue::from_f64(3.0)),
     ]);
-    let l_zero_modes = JsRdMds::from_eigenpairs(
+    let zero_modes_err = JsRdMds::from_eigenpairs(
         &empty_f64,
         &empty_f64,
         &opts_zero_modes,
@@ -355,8 +355,8 @@ fn rd_mds_from_eigenpairs_parity_and_validation() {
     )
     .expect("numNodes=3 numModes=0")
     .generate(None)
-    .expect("generate zero modes");
-    assert_eq!(read_layout_coords(&l_zero_modes), vec![0.0; 6]);
+    .unwrap_err();
+    assert_err_code(&zero_modes_err, "NumericalBreakdown");
 
     // Graph vs eigenpairs dispatch mismatches
     assert_err_code(&eig_gen.generate(Some(&grid)).unwrap_err(), "InvalidInput");

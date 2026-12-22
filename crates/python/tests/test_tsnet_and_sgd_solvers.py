@@ -433,6 +433,50 @@ class TestTsNetAndSgdSolvers(unittest.TestCase):
             (IndexError,), lambda: eg.SgdSolver.from_pairs(2, [0], [5], [1.0])
         )
 
+    def test_sgd_omega_and_symmetric_negative_solvers(self) -> None:
+        graph = _make_grid(3, 3)
+        base = _seeded_coords(graph.num_nodes, seed=11)
+        emb_2d = eg.Layout2d.from_coords(base)
+        emb_nd = eg.LayoutNd.init(graph.num_nodes, 3, seed=42)
+        s_om_2d = eg.SgdSolver.omega(graph, emb_2d, k=4, iterations=4, seed=42)
+        s_om_nd = eg.SgdSolver.omega(graph, emb_nd, k=4, iterations=4, seed=42)
+        out_om_2d = eg.Layout2d.from_coords(base)
+        out_om_nd = eg.Layout2d.from_coords(base)
+        s_om_2d.run(out_om_2d)
+        s_om_nd.run(out_om_nd)
+        self.assertTrue(out_om_2d.is_all_finite())
+        self.assertTrue(out_om_nd.is_all_finite())
+
+        emb_mani = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, base * 0.2)
+        self.assert_no_panic_raises(
+            (TypeError,),
+            lambda: eg.SgdSolver.omega(graph, emb_mani, k=4, iterations=4, seed=42),  # type: ignore[arg-type]
+        )
+        with self.assertRaises(TypeError):
+            eg.SgdSolver.omega(graph, emb_2d, 4)  # type: ignore[call-arg]
+        with self.assertRaises(TypeError):
+            eg.SgdSolver.omega(graph, emb_2d, 4, 1e-3)  # type: ignore[call-arg]
+
+        lv_def = eg.LargeVisSolver(graph, iterations=4, negative_samples=3, seed=42)
+        lv_sym = eg.LargeVisSolver(
+            graph, iterations=4, negative_samples=3, symmetric_negative=True, seed=42
+        )
+        self.assertFalse(lv_def.symmetric_negative)
+        self.assertTrue(lv_sym.symmetric_negative)
+        lay_lv = eg.Layout2d.from_coords(base)
+        self.assertEqual(lv_sym.run(lay_lv), eg.SolverStatus.Completed)
+        self.assertTrue(lay_lv.is_all_finite())
+
+        dr_def = eg.DrGraphSolver(graph, iterations=4, negative_samples=3, seed=42)
+        dr_sym = eg.DrGraphSolver(
+            graph, iterations=4, negative_samples=3, symmetric_negative=True, seed=42
+        )
+        self.assertFalse(dr_def.symmetric_negative)
+        self.assertTrue(dr_sym.symmetric_negative)
+        lay_dr = eg.Layout2d.from_coords(base)
+        self.assertEqual(dr_sym.run(lay_dr), eg.SolverStatus.Completed)
+        self.assertTrue(lay_dr.is_all_finite())
+
 
 if __name__ == "__main__":
     unittest.main()

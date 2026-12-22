@@ -15,6 +15,7 @@ from ._core_types import (
     Dtype as Dtype,
     GibBoxLayoutMode as GibBoxLayoutMode,
     GibIntraLayoutMode as GibIntraLayoutMode,
+    SimmelianBackbonePolicy as SimmelianBackbonePolicy,
     SolverStatus as SolverStatus,
     _DtypeLike,
     _IndexArrayLike,
@@ -37,6 +38,7 @@ __all__ = [
     "GibBoxLayoutMode",
     "GibIntraLayoutMode",
     "GroupInABoxSolver",
+    "SimmelianBackbonePolicy",
     "SolverStatus",
     "coarse_backbone_init",
     "extract_quadrilateral_backbone",
@@ -190,6 +192,7 @@ class BackboneSolver:
         non_backbone_weight_scale: float = 0.0,
         use_weights: bool = True,
         weight_tie_eps: float = 1e-12,
+        simmelian_policy: SimmelianBackbonePolicy | None = None,
         layout_mode: BackboneLayoutMode | None = None,
         iterations: int = 100,
         seed: int = 42,
@@ -392,6 +395,7 @@ def extract_quadrilateral_backbone(
     non_backbone_weight_scale: float = 0.0,
     use_weights: bool = True,
     weight_tie_eps: float = 1e-12,
+    simmelian_policy: SimmelianBackbonePolicy | None = None,
 ) -> BackboneResult: ...
 
 def refine_cluster_layout(

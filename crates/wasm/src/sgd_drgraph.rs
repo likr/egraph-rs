@@ -9,7 +9,7 @@ use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -29,9 +29,10 @@ enum DrGraphInner {
     Manifold(DrGraphSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, TargetKind), JsValue> {
+fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, TargetKind, bool), JsValue> {
     let mut cfg = DrGraphConfig::default();
     let mut target = TargetKind::Layout2d;
+    let mut symmetric_negative = false;
     if check_options_arg(options, "DrGraphSolver")? {
         cfg.k_order = opt_usize_prop(options, "kOrder", cfg.k_order)?;
         cfg.negative_samples = opt_usize_prop(options, "negativeSamples", cfg.negative_samples)?;
@@ -42,10 +43,11 @@ fn parse_drgraph_options(options: &JsValue) -> Result<(DrGraphConfig, TargetKind
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.initial_lr = opt_f64_prop(options, "initialLr", cfg.initial_lr)?;
         cfg.min_lr = opt_f64_prop(options, "minLr", cfg.min_lr)?;
+        symmetric_negative = opt_bool_prop(options, "symmetricNegative", false)?;
         cfg.seed = opt_seed_prop(options)?;
         target = opt_target_kind(options, "DrGraphSolver")?;
     }
-    Ok((cfg, target))
+    Ok((cfg, target, symmetric_negative))
 }
 
 /// Cooperative multilevel negative-sampling `DRGraph` (Zhu et al., 2021) layout solver (`f32`).
@@ -61,20 +63,27 @@ impl JsDrGraphSolver {
     /// Constructs a `DrGraphSolver` from `graph` and `DrGraphOptions`.
     #[wasm_bindgen(constructor)]
     pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsDrGraphSolver, JsValue> {
-        let (cfg, target) = parse_drgraph_options(options)?;
+        let (cfg, target, symmetric_negative) = parse_drgraph_options(options)?;
         let inner = match target {
             TargetKind::Layout2d => DrGraphInner::Dim2(
-                DrGraphSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                DrGraphSolver::<Layout2d<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::Layout3d => DrGraphInner::Dim3(
-                DrGraphSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                DrGraphSolver::<Layout3d<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::LayoutNd => DrGraphInner::DimN(
-                DrGraphSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                DrGraphSolver::<LayoutNd<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::Manifold2d => DrGraphInner::Manifold(
                 DrGraphSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
         };
         Ok(Self {
@@ -315,6 +324,16 @@ impl JsDrGraphSolver {
             DrGraphInner::Dim3(s) => s.current_lr(),
             DrGraphInner::DimN(s) => s.current_lr(),
             DrGraphInner::Manifold(s) => s.current_lr(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = symmetricNegative)]
+    pub fn symmetric_negative(&self) -> bool {
+        match &self.inner {
+            DrGraphInner::Dim2(s) => s.symmetric_negative(),
+            DrGraphInner::Dim3(s) => s.symmetric_negative(),
+            DrGraphInner::DimN(s) => s.symmetric_negative(),
+            DrGraphInner::Manifold(s) => s.symmetric_negative(),
         }
     }
 

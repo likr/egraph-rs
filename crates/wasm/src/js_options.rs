@@ -1,6 +1,6 @@
 //! Shared JavaScript plain-object option parsers, strict enum extractors, and solver config builders.
 
-use crate::enums::TargetKind;
+use crate::enums::{AmgCyclePolicy, TargetKind};
 use crate::js_convert::{
     core_err_to_js, invalid_input_err, parse_non_negative_u32, parse_non_negative_u128,
     parse_non_negative_usize, parse_seed_u64, parse_seed_u64_with_default,
@@ -296,6 +296,9 @@ pub(crate) fn parse_amg_pcg_config(
         )?;
         cfg.jacobi_coarsest_tol =
             opt_f64_prop(options, "jacobiCoarsestTol", cfg.jacobi_coarsest_tol)?;
+        if let Some(cp) = opt_enum_prop::<AmgCyclePolicy>(options, "cyclePolicy", "AmgPcgSolver")? {
+            cfg.cycle_policy = cp.into();
+        }
 
         let ns_val = get_prop(options, "nearNullspace")?;
         if !ns_val.is_undefined() && !ns_val.is_null() {

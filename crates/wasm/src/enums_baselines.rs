@@ -99,6 +99,32 @@ wasm_enum! {
 }
 
 wasm_enum! {
+    /// Multigrid cycle schedule for `AmgPcgSolver`.
+    pub enum AmgCyclePolicy => egraph::linalg::AmgCyclePolicy {
+        VCycle = 0 => VCycle,
+        AlternatingKCycle = 1 => AlternatingKCycle,
+        FullKCycle = 2 => FullKCycle,
+    }
+}
+
+wasm_enum! {
+    /// Pairwise electrostatic attraction policy for `FdebSolver`.
+    pub enum FdebElectrostaticPolicy => egraph::edge_routing::FdebElectrostaticPolicy {
+        UnitForce = 0 => UnitForce,
+        DistanceSoftened = 1 => DistanceSoftened,
+    }
+}
+
+wasm_enum! {
+    /// Simmelian edge scoring policy for `BackboneSolver` and `extractQuadrilateralBackbone`.
+    pub enum SimmelianBackbonePolicy => egraph::layout::SimmelianBackbonePolicy {
+        OneHopPrefixJaccard = 0 => OneHopPrefixJaccard,
+        TwoHopC4InducedJaccard = 1 => TwoHopC4InducedJaccard,
+        NormalizedQuadCount = 2 => NormalizedQuadCount,
+    }
+}
+
+wasm_enum! {
     /// Layout optimization mode for `BackboneSolver`.
     pub enum BackboneLayoutMode => egraph::layout::BackboneLayoutMode {
         StressMajorization = 0 => StressMajorization,

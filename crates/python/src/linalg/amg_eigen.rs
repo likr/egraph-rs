@@ -9,6 +9,7 @@ use pyo3::prelude::*;
 
 use super::amg_helpers::build_amg_pcg_config;
 use crate::csr_graph::PyGraph;
+use crate::enums::PyAmgCyclePolicy;
 use crate::errors::{core_error_to_py, dimension_mismatch_err};
 use crate::ffi_convert::{StrictF64, StrictU64, StrictUsize};
 
@@ -53,8 +54,9 @@ type EigenpairsReturn<'py> = (
         smoother_diag_eps = StrictF64(AmgPcgConfig::default().smoother_diag_eps),
         jacobi_coarsest_max_sweeps = StrictUsize(AmgPcgConfig::default().jacobi_coarsest_max_sweeps),
         jacobi_coarsest_tol = StrictF64(AmgPcgConfig::default().jacobi_coarsest_tol),
+        cycle_policy = None,
     ),
-    text_signature = "(graph, n_modes=16, *, shift=1e-4, tol=1e-4, max_iterations=40, subspace_dim=None, block_size=None, rel_scale_floor=1e-6, seed=42, amg_rel_tol=1e-2, amg_abs_tol=0.0, amg_max_iterations=8, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12)"
+    text_signature = "(graph, n_modes=16, *, shift=1e-4, tol=1e-4, max_iterations=40, subspace_dim=None, block_size=None, rel_scale_floor=1e-6, seed=42, amg_rel_tol=1e-2, amg_abs_tol=0.0, amg_max_iterations=8, theta=0.25, max_levels=32, max_coarse_size=64, pre_sweeps=1, post_sweeps=1, max_agg_size=8, diag_eps=1e-14, eig_eps=1e-12, sym_tol=1e-10, randomize_ties=False, residual_recompute_interval=50, stalled_coarsest_sgs_sweeps=10, smoother_diag_eps=1e-30, jacobi_coarsest_max_sweeps=120, jacobi_coarsest_tol=1e-12, cycle_policy=None)"
 )]
 fn smallest_sym_laplacian_eigenpairs_amg<'py>(
     py: Python<'py>,
@@ -85,6 +87,7 @@ fn smallest_sym_laplacian_eigenpairs_amg<'py>(
     smoother_diag_eps: StrictF64,
     jacobi_coarsest_max_sweeps: StrictUsize,
     jacobi_coarsest_tol: StrictF64,
+    cycle_policy: Option<PyAmgCyclePolicy>,
 ) -> PyResult<EigenpairsReturn<'py>> {
     let davidson_cfg = GeneralizedDavidsonEigen::new(tol.0, max_iterations.0, seed.0)
         .with_subspace_dim(subspace_dim.map(|v| v.0))
@@ -111,6 +114,7 @@ fn smallest_sym_laplacian_eigenpairs_amg<'py>(
         smoother_diag_eps,
         jacobi_coarsest_max_sweeps,
         jacobi_coarsest_tol,
+        cycle_policy,
     )?;
     let g = graph.inner();
     let res = py

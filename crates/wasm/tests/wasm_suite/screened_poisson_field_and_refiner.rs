@@ -171,6 +171,9 @@ fn screened_poisson_density_field_and_refiner() {
     let mut l4 = JsLayout2d::from_coords(&[0.0_f32, 0.0, 0.1, 0.0, 0.1, 0.1, 0.0, 0.1]).unwrap();
     let ep_st = r_g.apply_epoch_step(&mut l4).unwrap();
     assert!(!ep_st.early_exit_no_excess());
+    assert!(ep_st.hessian_h1_norm_upper_bound(4.0).unwrap() > 0.0);
+    r_g.reset_velocity();
+    r_g.reset_anchor_targets();
     let c4 = l4.copy_coords();
     assert!((0.5 * (c4[0] + c4[2]) - 5.0).abs() < 1e-4);
 

@@ -8,7 +8,7 @@ use super::amg_results::{PyAmgBatchSolveResult, PyAmgSolveResult};
 use super::matrix::PyCsrMatrix;
 use crate::array_extract::{extract_f64_1d, extract_f64_2d};
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyAmgLaplacianKind, PySolverStatus};
+use crate::enums::{PyAmgCyclePolicy, PyAmgLaplacianKind, PySolverStatus};
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, core_error_to_py, extract_optional_weights_1d,
     extract_u32_1d,
@@ -35,6 +35,7 @@ pub(super) fn build_amg_pcg_config(
     smoother_diag_eps: StrictF64,
     jacobi_coarsest_max_sweeps: StrictUsize,
     jacobi_coarsest_tol: StrictF64,
+    cycle_policy: Option<PyAmgCyclePolicy>,
 ) -> PyResult<AmgPcgConfig> {
     let cfg = AmgPcgConfig::new()
         .with_rel_tol(rel_tol.0)
@@ -55,7 +56,8 @@ pub(super) fn build_amg_pcg_config(
         .with_stalled_coarsest_sgs_sweeps(stalled_coarsest_sgs_sweeps.0)
         .with_smoother_diag_eps(smoother_diag_eps.0)
         .with_jacobi_coarsest_max_sweeps(jacobi_coarsest_max_sweeps.0)
-        .with_jacobi_coarsest_tol(jacobi_coarsest_tol.0);
+        .with_jacobi_coarsest_tol(jacobi_coarsest_tol.0)
+        .with_cycle_policy(cycle_policy.unwrap_or(PyAmgCyclePolicy::VCycle).to_core());
     cfg.validate().map_err(core_error_to_py)?;
     Ok(cfg)
 }

@@ -8,7 +8,9 @@ use egraph::linalg::LayoutNormalization;
 use egraph::neighborhood::{Hop2Budget, OneHopWeightingMode, RerankSearchMode};
 use pyo3::prelude::*;
 
-pub(crate) use crate::pluggable_fft_policies::{PyIbFftGridPolicy, PyKernelSofteningPolicy};
+pub(crate) use crate::pluggable_fft_policies::{
+    PyIbFftGridPolicy, PyKernelCompensationPolicy, PyKernelSofteningPolicy,
+};
 
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{StrictF64, StrictUsize};

@@ -357,6 +357,21 @@ impl JsTsNetSolver {
         self.resolved_backend()
     }
 
+    #[wasm_bindgen(getter, js_name = kernelCompensation)]
+    pub fn kernel_compensation(
+        &self,
+    ) -> Option<crate::pluggable_policies::JsKernelCompensationPolicy> {
+        let kc = match &self.inner {
+            TsNetInner::Dim2(s) => match s.backend() {
+                TsNetBackend2d::FitFft(f) => Some(f.kernel_compensation()),
+                TsNetBackend2d::LinearFft(f) => Some(f.kernel_compensation()),
+                _ => None,
+            },
+            _ => None,
+        };
+        kc.map(|inner| crate::pluggable_policies::JsKernelCompensationPolicy { inner })
+    }
+
     #[wasm_bindgen(getter)]
     pub fn status(&self) -> SolverStatus {
         let st = match &self.inner {

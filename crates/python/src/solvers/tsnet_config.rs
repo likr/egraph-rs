@@ -7,7 +7,8 @@ use egraph::layout::{
 };
 use egraph::neighborhood::{Hop2Budget, SymmetrizationMode};
 use egraph::spatial::{
-    EntropyKernel, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelSofteningPolicy,
+    EntropyKernel, IbFftConfig, IbFftGridPolicy, InterpolationOrder, KernelCompensationPolicy,
+    KernelSofteningPolicy,
 };
 use numpy::{PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
@@ -299,6 +300,7 @@ pub(super) fn validate_and_resolve_tsnet_backend(
     theta: f64,
     ibfft: IbFftConfig,
     kernel_cache_tolerance: f64,
+    kernel_compensation: Option<KernelCompensationPolicy>,
     backend_opts: &TsNetBackendOpts,
 ) -> PyResult<ResolvedTsNetBackend> {
     let resolved_choice = choice.unwrap_or_else(|| default_backend_for_target(target));
@@ -311,6 +313,8 @@ pub(super) fn validate_and_resolve_tsnet_backend(
         .with_entropy_min_dist(backend_opts.entropy_min_dist);
     exact.validate().map_err(core_error_to_py)?;
     ibfft.validate().map_err(core_error_to_py)?;
+    let kc = kernel_compensation.unwrap_or(KernelCompensationPolicy::None);
+    kc.validate().map_err(core_error_to_py)?;
     match target {
         PyTargetKind::Layout2d => {
             let b = match resolved_choice {
@@ -319,14 +323,16 @@ pub(super) fn validate_and_resolve_tsnet_backend(
                 PyTsNetBackend::FitFft => {
                     let fft = FitFft::new()
                         .with_ibfft(ibfft)
-                        .with_kernel_cache_tolerance(kernel_cache_tolerance);
+                        .with_kernel_cache_tolerance(kernel_cache_tolerance)
+                        .with_kernel_compensation(kc);
                     fft.validate().map_err(core_error_to_py)?;
                     TsNetBackend2d::FitFft(fft)
                 }
                 PyTsNetBackend::LinearFft => {
                     let fft = LinearFft::new()
                         .with_ibfft(ibfft)
-                        .with_kernel_cache_tolerance(kernel_cache_tolerance);
+                        .with_kernel_cache_tolerance(kernel_cache_tolerance)
+                        .with_kernel_compensation(kc);
                     fft.validate().map_err(core_error_to_py)?;
                     TsNetBackend2d::LinearFft(fft)
                 }
@@ -385,6 +391,7 @@ pub(super) struct TsNetStageOpts<'a, 'py> {
     pub(super) max_grid_dim: usize,
     pub(super) grid_policy: Option<IbFftGridPolicy>,
     pub(super) softening_policy: Option<KernelSofteningPolicy>,
+    pub(super) kernel_compensation: Option<KernelCompensationPolicy>,
     pub(super) min_lambda_sum: Option<f64>,
     pub(super) lr_warmup_steps: Option<usize>,
     pub(super) max_step_norm: Option<Option<f64>>,
@@ -431,6 +438,7 @@ pub(super) fn build_tsnet_config_and_backend(
         opts.theta,
         ibfft,
         opts.kernel_cache_tolerance,
+        opts.kernel_compensation,
         &opts.backend_opts,
     )?;
     let mut stages = base_cfg.stages.clone();

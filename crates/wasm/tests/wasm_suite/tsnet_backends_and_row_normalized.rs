@@ -671,4 +671,43 @@ fn tsnet_presets_defaults_warmup_and_subreports() {
     assert!(car.res_deconv_per_cluster().is_none());
     assert!(car.caf_per_cluster().is_none());
     assert!(car.coherence().is_none());
+
+    // 4. KernelCompensationPolicy (including HockneyEastwoodOptimalNonneg)
+    let kc_opt = egraph_wasm::pluggable_fft_policies::JsKernelCompensationPolicy::hockney_eastwood_optimal_nonneg(Some(0.75))
+        .expect("optimal nonneg");
+    assert_eq!(kc_opt.kind(), "hockneyEastwoodOptimalNonneg");
+    assert_eq!(kc_opt.blend(), Some(0.75));
+    assert!(
+        egraph_wasm::pluggable_fft_policies::JsKernelCompensationPolicy::hockney_eastwood_optimal_nonneg(Some(1.2))
+            .is_err()
+    );
+    let kc_js = make_opts(&[
+        ("kind", JsValue::from_str("hockneyEastwoodOptimalNonneg")),
+        ("blend", JsValue::from_f64(0.75)),
+    ]);
+    let mut s_kc = JsTsNetSolver::rn_tsnet(
+        &grid,
+        &make_opts(&[
+            ("backend", enum_js(TsNetBackend::LinearFft as u32)),
+            (
+                "stageIterations",
+                js_sys::Array::of3(
+                    &JsValue::from_f64(2.0),
+                    &JsValue::from_f64(2.0),
+                    &JsValue::from_f64(2.0),
+                )
+                .into(),
+            ),
+            ("kernelCompensation", kc_js.into()),
+            ("seed", JsValue::from_f64(42.0)),
+        ]),
+    )
+    .expect("rn_tsnet with hockneyEastwoodOptimalNonneg");
+    assert_eq!(
+        s_kc.kernel_compensation().map(|k| k.kind()),
+        Some("hockneyEastwoodOptimalNonneg".to_owned())
+    );
+    let mut l_kc = make_circle_layout(16, 0.5);
+    assert_eq!(s_kc.run_2d(&mut l_kc).unwrap(), SolverStatus::Completed);
+    assert!(l_kc.is_all_finite());
 }

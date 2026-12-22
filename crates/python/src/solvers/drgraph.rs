@@ -42,10 +42,11 @@ impl PyDrGraphSolver {
             iterations = StrictUsize(400),
             initial_lr = StrictF64(1.0),
             min_lr = StrictF64(1e-4),
+            symmetric_negative = false,
             seed = StrictU64(42),
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, k_order=1, negative_samples=5, b=2.0, gamma_coarse=0.01, gamma_fine=0.1, coarsen_stop_ratio=0.8, iterations=400, initial_lr=1.0, min_lr=1e-4, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, k_order=1, negative_samples=5, b=2.0, gamma_coarse=0.01, gamma_fine=0.1, coarsen_stop_ratio=0.8, iterations=400, initial_lr=1.0, min_lr=1e-4, symmetric_negative=False, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -60,6 +61,7 @@ impl PyDrGraphSolver {
         iterations: StrictUsize,
         initial_lr: StrictF64,
         min_lr: StrictF64,
+        symmetric_negative: bool,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
@@ -78,7 +80,7 @@ impl PyDrGraphSolver {
             .with_seed(seed.0);
         cfg.validate().map_err(core_error_to_py)?;
         let g = graph.inner();
-        let inner = py
+        let mut inner = py
             .detach(|| {
                 dispatch_riemannian_target!(
                     DrGraphInner,
@@ -88,6 +90,11 @@ impl PyDrGraphSolver {
                 )
             })
             .map_err(core_error_to_py)?;
+        if symmetric_negative {
+            match_riemannian_target!(DrGraphInner, &mut inner, s => {
+                s.set_symmetric_negative(true);
+            });
+        }
         Ok(Self {
             inner,
             locked_manifold: None,
@@ -180,6 +187,11 @@ impl PyDrGraphSolver {
     #[getter]
     fn current_lr(&self) -> f64 {
         match_riemannian_target!(DrGraphInner, &self.inner, s => s.current_lr())
+    }
+
+    #[getter]
+    fn symmetric_negative(&self) -> bool {
+        match_riemannian_target!(DrGraphInner, &self.inner, s => s.symmetric_negative())
     }
 
     #[getter]

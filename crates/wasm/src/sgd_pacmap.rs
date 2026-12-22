@@ -2,18 +2,21 @@
 //! supporting `Layout2d`, `Layout3d`, `LayoutNd`, `ManifoldLayout2d`, and coarse-backbone init.
 
 use egraph::core::{IterativeSolver, Layout2d, Layout3d, LayoutNd, ManifoldKind, ManifoldLayout2d};
-use egraph::layout::{PacmapGraphSolver, pacmap_graph_with_backbone};
+use egraph::layout::PacmapGraphSolver;
 use wasm_bindgen::prelude::*;
 
-use crate::coarsen_backbone::{JsCoarseBackboneResult, parse_coarse_backbone_config};
 use crate::csr_graph::JsGraph;
 use crate::dog_varadhan::JsDogVaradhanLandmarks;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, parse_non_negative_usize, unsupported_err};
-use crate::js_options::{check_options_arg, opt_target_kind, parse_pacmap_graph_config};
+use crate::js_options::parse_pacmap_graph_config;
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
 use crate::manifold::JsManifoldLayout2d;
+use crate::sgd_pacmap_backbone::{
+    JsPacmapBackboneResult, PacmapInner, build_pacmap_with_backbone, solver_flags_from_options,
+    target_from_options,
+};
 use crate::solver_runner::{
     run_layout_in_place, run_layout3d_in_place, run_manifold_in_place, run_nd_in_place,
     run_steps_layout_in_place, run_steps_layout3d_in_place, run_steps_manifold_in_place,
@@ -21,56 +24,12 @@ use crate::solver_runner::{
     step_nd_in_place,
 };
 
-#[derive(Debug, Clone)]
-enum PacmapInner {
-    Dim2(PacmapGraphSolver<Layout2d<f32>>),
-    Dim3(PacmapGraphSolver<Layout3d<f32>>),
-    DimN(PacmapGraphSolver<LayoutNd<f32>>),
-    Manifold(PacmapGraphSolver<ManifoldLayout2d<f32>>),
-}
-
-fn target_from_options(options: &JsValue, ctx: &str) -> Result<TargetKind, JsValue> {
-    if check_options_arg(options, ctx)? {
-        opt_target_kind(options, ctx)
-    } else {
-        Ok(TargetKind::Layout2d)
-    }
-}
-
 /// Cooperative PaCMAP-Graph solver (`f32`) across 2D, 3D, N-D, and Manifolds.
 #[wasm_bindgen(js_name = PacmapGraphSolver)]
 #[derive(Debug, Clone)]
 pub struct JsPacmapGraphSolver {
-    inner: PacmapInner,
-    locked_manifold: Option<ManifoldKind>,
-}
-
-/// Result of `PacmapGraphSolver.withBackbone`.
-#[wasm_bindgen(js_name = PacmapBackboneResult)]
-#[derive(Debug, Clone)]
-pub struct JsPacmapBackboneResult {
-    solver: JsPacmapGraphSolver,
-    fine_layout: JsLayout2d,
-    backbone: JsCoarseBackboneResult,
-}
-
-#[wasm_bindgen(js_class = PacmapBackboneResult)]
-impl JsPacmapBackboneResult {
-    /// Returns the initialized `PacmapGraphSolver`.
-    pub fn solver(&self) -> JsPacmapGraphSolver {
-        self.solver.clone()
-    }
-
-    /// Returns the area-reserved fine-level initial `Layout2d` (`f32`).
-    #[wasm_bindgen(js_name = fineLayout)]
-    pub fn fine_layout(&self) -> JsLayout2d {
-        self.fine_layout.clone()
-    }
-
-    /// Returns the underlying `CoarseBackboneResult` (`coarseLayout`, `coarseGraph`, `stats`, etc.).
-    pub fn backbone(&self) -> JsCoarseBackboneResult {
-        self.backbone.clone()
-    }
+    pub(crate) inner: PacmapInner,
+    pub(crate) locked_manifold: Option<ManifoldKind>,
 }
 
 #[wasm_bindgen(js_class = PacmapGraphSolver)]
@@ -86,22 +45,31 @@ impl JsPacmapGraphSolver {
     pub fn from_graph(graph: &JsGraph, options: &JsValue) -> Result<JsPacmapGraphSolver, JsValue> {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.fromGraph")?;
         let target = target_from_options(options, "PacmapGraphSolver.fromGraph")?;
+        let (smooth, reset) = solver_flags_from_options(options, "PacmapGraphSolver.fromGraph")?;
         let inner = match target {
             TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_smooth_phase3_mn_decay(smooth)
+                    .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_smooth_phase3_mn_decay(smooth)
+                    .with_reset_adam_on_phase(reset),
             ),
             TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_smooth_phase3_mn_decay(smooth)
+                    .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_smooth_phase3_mn_decay(smooth)
+                    .with_reset_adam_on_phase(reset),
             ),
         };
         Ok(Self {
@@ -119,6 +87,8 @@ impl JsPacmapGraphSolver {
     ) -> Result<JsPacmapGraphSolver, JsValue> {
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.withLandmarks")?;
         let target = target_from_options(options, "PacmapGraphSolver.withLandmarks")?;
+        let (smooth, reset) =
+            solver_flags_from_options(options, "PacmapGraphSolver.withLandmarks")?;
         let inner = match target {
             TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::with_landmarks(
@@ -126,7 +96,9 @@ impl JsPacmapGraphSolver {
                     landmarks.inner(),
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::with_landmarks(
@@ -134,7 +106,9 @@ impl JsPacmapGraphSolver {
                     landmarks.inner(),
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::with_landmarks(
@@ -142,7 +116,9 @@ impl JsPacmapGraphSolver {
                     landmarks.inner(),
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::with_landmarks(
@@ -150,7 +126,9 @@ impl JsPacmapGraphSolver {
                     landmarks.inner(),
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
         };
         Ok(Self {
@@ -170,6 +148,8 @@ impl JsPacmapGraphSolver {
         let n_lm = parse_non_negative_usize(num_landmarks, "numLandmarks")?;
         let cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.withLandmarkDistances")?;
         let target = target_from_options(options, "PacmapGraphSolver.withLandmarkDistances")?;
+        let (smooth, reset) =
+            solver_flags_from_options(options, "PacmapGraphSolver.withLandmarkDistances")?;
         let inner = match target {
             TargetKind::Layout2d => PacmapInner::Dim2(
                 PacmapGraphSolver::<Layout2d<f32>>::with_landmark_distances(
@@ -178,7 +158,9 @@ impl JsPacmapGraphSolver {
                     n_lm,
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Layout3d => PacmapInner::Dim3(
                 PacmapGraphSolver::<Layout3d<f32>>::with_landmark_distances(
@@ -187,7 +169,9 @@ impl JsPacmapGraphSolver {
                     n_lm,
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::LayoutNd => PacmapInner::DimN(
                 PacmapGraphSolver::<LayoutNd<f32>>::with_landmark_distances(
@@ -196,7 +180,9 @@ impl JsPacmapGraphSolver {
                     n_lm,
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
             TargetKind::Manifold2d => PacmapInner::Manifold(
                 PacmapGraphSolver::<ManifoldLayout2d<f32>>::with_landmark_distances(
@@ -205,7 +191,9 @@ impl JsPacmapGraphSolver {
                     n_lm,
                     cfg,
                 )
-                .map_err(core_err_to_js)?,
+                .map_err(core_err_to_js)?
+                .with_smooth_phase3_mn_decay(smooth)
+                .with_reset_adam_on_phase(reset),
             ),
         };
         Ok(Self {
@@ -221,25 +209,7 @@ impl JsPacmapGraphSolver {
         graph: &JsGraph,
         options: &JsValue,
     ) -> Result<JsPacmapBackboneResult, JsValue> {
-        let target = target_from_options(options, "PacmapGraphSolver.withBackbone")?;
-        if target != TargetKind::Layout2d {
-            return Err(unsupported_err(
-                "PacmapGraphSolver.withBackbone only supports target 'layout2d'",
-            ));
-        }
-        let pm_cfg = parse_pacmap_graph_config(options, "PacmapGraphSolver.withBackbone")?;
-        let bb_cfg = parse_coarse_backbone_config(options, "PacmapGraphSolver.withBackbone")?;
-        let (solver, fine_layout, backbone) =
-            pacmap_graph_with_backbone::<f32, f32>(graph.inner(), pm_cfg, &bb_cfg)
-                .map_err(core_err_to_js)?;
-        Ok(JsPacmapBackboneResult {
-            solver: Self {
-                inner: PacmapInner::Dim2(solver),
-                locked_manifold: None,
-            },
-            fine_layout: JsLayout2d::from_layout2d(&fine_layout),
-            backbone: JsCoarseBackboneResult::from_core(backbone)?,
-        })
+        build_pacmap_with_backbone(graph, options)
     }
 
     #[wasm_bindgen(js_name = _step2d)]
@@ -464,6 +434,26 @@ impl JsPacmapGraphSolver {
             PacmapInner::Dim3(s) => s.num_hinges(),
             PacmapInner::DimN(s) => s.num_hinges(),
             PacmapInner::Manifold(s) => s.num_hinges(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = smoothPhase3MnDecay)]
+    pub fn smooth_phase3_mn_decay(&self) -> bool {
+        match &self.inner {
+            PacmapInner::Dim2(s) => s.smooth_phase3_mn_decay(),
+            PacmapInner::Dim3(s) => s.smooth_phase3_mn_decay(),
+            PacmapInner::DimN(s) => s.smooth_phase3_mn_decay(),
+            PacmapInner::Manifold(s) => s.smooth_phase3_mn_decay(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = resetAdamOnPhase)]
+    pub fn reset_adam_on_phase(&self) -> bool {
+        match &self.inner {
+            PacmapInner::Dim2(s) => s.reset_adam_on_phase(),
+            PacmapInner::Dim3(s) => s.reset_adam_on_phase(),
+            PacmapInner::DimN(s) => s.reset_adam_on_phase(),
+            PacmapInner::Manifold(s) => s.reset_adam_on_phase(),
         }
     }
 

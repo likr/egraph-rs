@@ -175,4 +175,16 @@ impl JsScreenedPoissonRefiner {
     pub fn workspace_memory_bytes(&self) -> usize {
         self.inner.workspace_memory_bytes()
     }
+
+    /// Zeros the heavy-ball velocity buffers (useful at outer solver epoch boundaries).
+    #[wasm_bindgen(js_name = resetVelocity)]
+    pub fn reset_velocity(&mut self) {
+        self.inner.reset_velocity();
+    }
+
+    /// Clears cached 1-hop anchor target distances so the next `applyEpochStep` captures fresh targets.
+    #[wasm_bindgen(js_name = resetAnchorTargets)]
+    pub fn reset_anchor_targets(&mut self) {
+        self.inner.reset_anchor_targets();
+    }
 }

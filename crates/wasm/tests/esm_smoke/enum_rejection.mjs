@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assertJsError, makeGridGraph } from "./helpers.mjs";
 
-const ALL_37_ENUMS = [
+const ALL_40_ENUMS = [
   ["TargetKind", { Layout2d: 0, Layout3d: 1, LayoutNd: 2, Manifold2d: 3 }],
   ["WeightDtype", { Float32: 0 }],
   ["ManifoldKind", { HyperbolicPoincare: 0, HyperbolicLorentz: 1, Spherical: 2, Torus2d: 3 }],
@@ -23,6 +23,8 @@ const ALL_37_ENUMS = [
   ["LeidenObjective", { Modularity: 0, Cpm: 1 }],
   ["LaplacianKind", { Combinatorial: 0, SymmetricNormalized: 1, RandomWalk: 2 }],
   ["AmgLaplacianKind", { Combinatorial: 0, SymmetricNormalized: 1 }],
+  ["AmgCyclePolicy", { VCycle: 0, AlternatingKCycle: 1, FullKCycle: 2 }],
+  ["FdebElectrostaticPolicy", { UnitForce: 0, DistanceSoftened: 1 }],
   ["LayeringMethod", { LongestPath: 0, NetworkSimplex: 1 }],
   ["LinLogRepulsion", { EdgeRepulsion: 0, NodeRepulsion: 1 }],
   ["ForbidVariant", { Forbid: 0, ForbidPrime: 1, SparseForbid: 2 }],
@@ -31,6 +33,7 @@ const ALL_37_ENUMS = [
   ["CoarseDistanceBackend", { Rhgh: 0, ChebyshevDog: 1, ShortestPath: 2 }],
   ["ClusterRefineMethod", { Kmeans: 0, Hac: 1 }],
   ["BackboneLayoutMode", { StressMajorization: 0, Sgd: 1 }],
+  ["SimmelianBackbonePolicy", { OneHopPrefixJaccard: 0, TwoHopC4InducedJaccard: 1, NormalizedQuadCount: 2 }],
   ["GibBoxLayoutMode", { SquarifiedTreemap: 0, ForceDirected: 1 }],
   ["GibIntraLayoutMode", { Fr: 0, SgdFull: 1, YifanHu: 2 }],
   ["SfcCurveKind", { Hilbert: 0, Morton: 1 }],
@@ -105,8 +108,8 @@ const ALL_37_ENUMS = [
 ];
 
 export function runEnumValidationSmoke({ eg, webPkg }) {
-  // 1. Verify all 37 enums are exported on both Node loader and web index.js
-  for (const [enumName, expectedVariants] of ALL_37_ENUMS) {
+  // 1. Verify all 40 enums are exported on both Node loader and web index.js
+  for (const [enumName, expectedVariants] of ALL_40_ENUMS) {
     for (const [pkgLabel, pkg] of [["eg", eg], ["webPkg", webPkg]]) {
       const enumObj = pkg[enumName];
       assert.equal(typeof enumObj, "object", `missing enum ${enumName} on ${pkgLabel}`);
@@ -208,6 +211,9 @@ export function runEnumValidationSmoke({ eg, webPkg }) {
     ["CoarseBackbone distanceBackend string", () => new CoarseBackbone(grid, { distanceBackend: "rhgh" })],
     ["ClusterRefineSolver method string", () => ClusterRefineSolver.fromGraph(grid, labels, { method: "kmeans" })],
     ["BackboneSolver layoutMode string", () => new BackboneSolver(grid, { layoutMode: "sgd" })],
+    ["BackboneSolver simmelianPolicy string", () => new BackboneSolver(grid, { simmelianPolicy: "twoHopC4InducedJaccard" })],
+    ["AmgPcgSolver cyclePolicy string", () => AmgPcgSolver.fromGraphRegularizedLaplacian(grid, 1.0, { cyclePolicy: "fullKCycle" })],
+    ["FdebSolver electrostaticPolicy invalid int", () => new eg.FdebSolver(eg.EdgePolylines.straightLineFromGraph(grid, layout), { electrostaticPolicy: 9 })],
     ["GroupInABoxSolver boxMode string", () => new GroupInABoxSolver(grid, labels, { boxMode: "squarifiedTreemap" })],
     ["GroupInABoxSolver intraMode string", () => new GroupInABoxSolver(grid, labels, { intraMode: "fr" })],
     ["SfcLayout curve string", () => new SfcLayout(grid, { curve: "hilbert" })],

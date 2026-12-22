@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._core_enum_types import (
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,
     BarrierSymmetry as BarrierSymmetry,
@@ -17,6 +18,7 @@ from ._core_enum_types import (
     DensityFieldKernel as DensityFieldKernel,
     EntropyKernel as EntropyKernel,
     FcoseQuality as FcoseQuality,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     FieldRepulsionBackend as FieldRepulsionBackend,
     ForbidVariant as ForbidVariant,
     ForceBackend as ForceBackend,
@@ -27,6 +29,7 @@ from ._core_enum_types import (
     Hop2Budget as Hop2Budget,
     IbFftGridPolicy as IbFftGridPolicy,
     InterpolationOrder as InterpolationOrder,
+    KernelCompensationPolicy as KernelCompensationPolicy,
     KernelSofteningPolicy as KernelSofteningPolicy,
     LaplacianKind as LaplacianKind,
     LayeringMethod as LayeringMethod,
@@ -43,6 +46,7 @@ from ._core_enum_types import (
     SelWeightMapping as SelWeightMapping,
     SfcCurveKind as SfcCurveKind,
     SgdScheduleKind as SgdScheduleKind,
+    SimmelianBackbonePolicy as SimmelianBackbonePolicy,
     StressMajorizationBackend as StressMajorizationBackend,
     SuggestedGeometry as SuggestedGeometry,
     TsNetBackend as TsNetBackend,
@@ -173,6 +177,7 @@ class LayoutTransform(Protocol[_L_contra]):
     def apply(self, layout: _L_contra) -> None: ...
 
 __all__: list[str] = [
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "BackboneLayoutMode",
     "BarrierSymmetry",
@@ -186,6 +191,7 @@ __all__: list[str] = [
     "Dtype",
     "EntropyKernel",
     "FcoseQuality",
+    "FdebElectrostaticPolicy",
     "FieldRepulsionBackend",
     "ForbidVariant",
     "ForceBackend",
@@ -197,6 +203,7 @@ __all__: list[str] = [
     "IbFftGridPolicy",
     "InterpolationOrder",
     "IterativeSolver",
+    "KernelCompensationPolicy",
     "KernelSofteningPolicy",
     "LaplacianKind",
     "LayeringMethod",
@@ -217,6 +224,7 @@ __all__: list[str] = [
     "SelWeightMapping",
     "SfcCurveKind",
     "SgdScheduleKind",
+    "SimmelianBackbonePolicy",
     "SolverStatus",
     "StressMajorizationBackend",
     "SuggestedGeometry",

@@ -1,11 +1,13 @@
 //! Extended layout, spectral, community, and evaluation enum bindings for `egraph._core`.
 
+use egraph::edge_routing::FdebElectrostaticPolicy;
 use egraph::layout::{
     BackboneLayoutMode, ClusterRefineMethod, CoarseDistanceBackend, CoarseEdgeLengthMode,
     CoseRepulsionBackend, FcoseQuality, ForbidVariant, GibBoxLayoutMode, GibIntraLayoutMode,
     LayeringMethod, LinLogRepulsion, SelLayoutBackend, SelWeightMapping, SfcCurveKind,
+    SimmelianBackbonePolicy,
 };
-use egraph::linalg::LaplacianKind;
+use egraph::linalg::{AmgCyclePolicy, LaplacianKind};
 use egraph::metrics::MetricTarget;
 use egraph::spatial::DensityFieldKernel;
 use pyo3::prelude::*;
@@ -113,6 +115,41 @@ py_enum_mapped! {
         Kmeans = 0 => Kmeans,
         /// Hierarchical agglomerative clustering (`HAC`) refinement.
         Hac = 1 => Hac,
+    }
+}
+
+py_enum_mapped! {
+    /// Multigrid cycle schedule for `AmgPcgSolver`.
+    #[allow(clippy::enum_variant_names)]
+    pub enum PyAmgCyclePolicy (name = "AmgCyclePolicy") <-> AmgCyclePolicy {
+        /// Standard linear AMG V-cycle (`gamma = 1`).
+        VCycle = 0 => VCycle,
+        /// Notay alternating K-cycle (2-step inner Krylov on even levels, V-cycle on odd levels).
+        AlternatingKCycle = 1 => AlternatingKCycle,
+        /// Full Notay nonlinear K-cycle (2-step inner Krylov at every coarse level).
+        FullKCycle = 2 => FullKCycle,
+    }
+}
+
+py_enum_mapped! {
+    /// Pairwise electrostatic attraction policy for `FdebSolver`.
+    pub enum PyFdebElectrostaticPolicy (name = "FdebElectrostaticPolicy") <-> FdebElectrostaticPolicy {
+        /// Original fixed-magnitude unit electrostatic attraction (`||f|| = C_e`).
+        UnitForce = 0 => UnitForce,
+        /// Distance-softened electrostatic attraction eliminating period-2 chattering.
+        DistanceSoftened = 1 => DistanceSoftened,
+    }
+}
+
+py_enum_mapped! {
+    /// Simmelian edge scoring policy for `BackboneSolver` and `extract_quadrilateral_backbone`.
+    pub enum PySimmelianBackbonePolicy (name = "SimmelianBackbonePolicy") <-> SimmelianBackbonePolicy {
+        /// Nocaj et al. (2015) 1-hop prefix-Jaccard on quadrangle-ranked neighborhoods.
+        OneHopPrefixJaccard = 0 => OneHopPrefixJaccard,
+        /// Two-hop C4-induced prefix-Jaccard over quadrangle and triangle witnesses.
+        TwoHopC4InducedJaccard = 1 => TwoHopC4InducedJaccard,
+        /// Direct normalized quadrangle embeddedness `q(u, v) / sqrt(q(u) * q(v))`.
+        NormalizedQuadCount = 2 => NormalizedQuadCount,
     }
 }
 
@@ -269,6 +306,8 @@ py_enum_mapped! {
 pub(crate) fn register_layout_enums(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLaplacianKind>()?;
     m.add_class::<PyAmgLaplacianKind>()?;
+    m.add_class::<PyAmgCyclePolicy>()?;
+    m.add_class::<PyFdebElectrostaticPolicy>()?;
     m.add_class::<PyLayeringMethod>()?;
     m.add_class::<PyLinLogRepulsion>()?;
     m.add_class::<PyForbidVariant>()?;
@@ -277,6 +316,7 @@ pub(crate) fn register_layout_enums(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyCoarseDistanceBackend>()?;
     m.add_class::<PyClusterRefineMethod>()?;
     m.add_class::<PyBackboneLayoutMode>()?;
+    m.add_class::<PySimmelianBackbonePolicy>()?;
     m.add_class::<PyGibBoxLayoutMode>()?;
     m.add_class::<PyGibIntraLayoutMode>()?;
     m.add_class::<PySfcCurveKind>()?;

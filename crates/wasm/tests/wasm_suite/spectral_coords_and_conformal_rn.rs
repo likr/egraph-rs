@@ -1,7 +1,8 @@
 use crate::util;
 
 use egraph_wasm::enums::{
-    SolverStatus, TsNetBackend, TwoHopSamplingMode, TwoHopScoringMode, TwoHopWeightingMode,
+    AmgCyclePolicy, SolverStatus, TsNetBackend, TwoHopSamplingMode, TwoHopScoringMode,
+    TwoHopWeightingMode,
 };
 use egraph_wasm::linalg_amg_eigen::js_smallest_sym_laplacian_eigenpairs_amg;
 use egraph_wasm::neighborhood_probs::{
@@ -35,9 +36,14 @@ fn spectral_coords_filters_scaling_and_layouts() {
         &grid,
         &make_opts(&[
             ("nModes", JsValue::from_f64(5.0)),
+            ("shift", JsValue::from_f64(0.0)),
             ("tol", JsValue::from_f64(1e-8)),
             ("maxIterations", JsValue::from_f64(80.0)),
             ("seed", JsValue::from_f64(42.0)),
+            (
+                "cyclePolicy",
+                enum_js(AmgCyclePolicy::AlternatingKCycle as u32),
+            ),
         ]),
     )
     .expect("amg eigenpairs");

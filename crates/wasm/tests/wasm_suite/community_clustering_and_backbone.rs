@@ -12,11 +12,12 @@ use egraph_wasm::community_spectral::{js_label_propagation, js_spectral_clusteri
 use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::enums::{
     BackboneLayoutMode, ClusterRefineMethod, GibBoxLayoutMode, GibIntraLayoutMode, LeidenObjective,
+    SimmelianBackbonePolicy,
 };
 use egraph_wasm::layout_buffers::JsLayout2d;
 use util::fixtures::{
-    assert_layouts_bit_exact, enum_js, f64_js, make_barbell, make_circle_layout, make_opts,
-    make_two_cluster_graph, u32_array_js,
+    assert_layouts_bit_exact, enum_js, f64_js, make_barbell, make_circle_layout, make_grid,
+    make_opts, make_two_cluster_graph, u32_array_js,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
@@ -236,6 +237,35 @@ fn backbone_extraction_and_solver_step_eq_run() {
     }
     s_run.run(&mut l_run).unwrap();
     assert_layouts_bit_exact(&l_step, &l_run);
+
+    let tf_grid = make_grid(2, 4);
+    let tf_1hop = js_extract_quadrilateral_backbone(
+        &tf_grid,
+        &make_opts(&[(
+            "simmelianPolicy",
+            enum_js(SimmelianBackbonePolicy::OneHopPrefixJaccard as u32),
+        )]),
+    )
+    .unwrap();
+    let tf_c4 = js_extract_quadrilateral_backbone(
+        &tf_grid,
+        &make_opts(&[(
+            "simmelianPolicy",
+            enum_js(SimmelianBackbonePolicy::TwoHopC4InducedJaccard as u32),
+        )]),
+    )
+    .unwrap();
+    let tf_quad = js_extract_quadrilateral_backbone(
+        &tf_grid,
+        &make_opts(&[(
+            "simmelianPolicy",
+            enum_js(SimmelianBackbonePolicy::NormalizedQuadCount as u32),
+        )]),
+    )
+    .unwrap();
+    assert!(tf_1hop.simmelian_weights().iter().all(|&w| w == 0.0));
+    assert!(tf_c4.simmelian_weights().iter().any(|&w| w > 0.0));
+    assert!(tf_quad.simmelian_weights().iter().any(|&w| w > 0.0));
 
     let directed =
         JsGraph::from_edge_list(4.0, &[0, 1, 1, 2, 2, 3], None, &JsValue::TRUE, None).unwrap();

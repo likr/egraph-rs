@@ -2,7 +2,9 @@ use crate::util;
 
 use egraph_wasm::csr_graph::JsGraph;
 use egraph_wasm::edge_polylines::JsEdgePolylines;
-use egraph_wasm::enums::{ManifoldKind, SgdScheduleKind, SolverStatus, TargetKind};
+use egraph_wasm::enums::{
+    FdebElectrostaticPolicy, ManifoldKind, SgdScheduleKind, SolverStatus, TargetKind,
+};
 use egraph_wasm::fdeb::JsFdebSolver;
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::manifold::JsManifoldLayout2d;
@@ -268,6 +270,20 @@ fn fdeb_solver_reference_passing_and_step_eq_run() {
     let mid1 = (offsets[1] as usize + offsets[2] as usize) / 2;
     let mid_gap = (pts_run[mid1 * 2 + 1] - pts_run[mid0 * 2 + 1]).abs();
     assert!(mid_gap < 1.0);
+
+    let mut poly_soft = JsEdgePolylines::straight_line_from_graph_2d(&graph, &layout).unwrap();
+    let soft_opts = make_opts(&[
+        ("cycles", JsValue::from_f64(3.0)),
+        ("stepsPerCycle", JsValue::from_f64(12.0)),
+        ("s0", JsValue::from_f64(0.1)),
+        (
+            "electrostaticPolicy",
+            enum_js(FdebElectrostaticPolicy::DistanceSoftened as u32),
+        ),
+    ]);
+    let mut f_soft = JsFdebSolver::new(&poly_soft, &soft_opts).unwrap();
+    assert_eq!(f_soft.run(&mut poly_soft).unwrap(), SolverStatus::Completed);
+    assert!(poly_soft.copy_points().iter().all(|v| v.is_finite()));
 
     // Adversarial checks: cycles=30 error & mismatched EdgePolylines target
     assert!(

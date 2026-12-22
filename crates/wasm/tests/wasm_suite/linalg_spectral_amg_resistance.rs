@@ -1,6 +1,8 @@
 use crate::util;
 
-use egraph_wasm::enums::{AmgLaplacianKind, LaplacianKind, ManifoldKind, SuggestedGeometry};
+use egraph_wasm::enums::{
+    AmgCyclePolicy, AmgLaplacianKind, LaplacianKind, ManifoldKind, SuggestedGeometry,
+};
 use egraph_wasm::linalg_amg::JsAmgPcgSolver;
 use egraph_wasm::linalg_chebyshev::{
     js_chebyshev_dog_jl_embedding, js_chebyshev_dog_jl_embedding_matrix, js_chebyshev_heat_spmv,
@@ -313,6 +315,19 @@ fn amg_pcg_solver_hardened_and_cooperative() {
         JsAmgPcgSolver::from_csr_matrix(&reg_mat, &JsValue::UNDEFINED).expect("fromCsrMatrix");
     let mat_res = mat_solver.solve(&b, None).expect("solve mat");
     assert!(mat_res.converged());
+
+    for cp in [
+        AmgCyclePolicy::VCycle,
+        AmgCyclePolicy::AlternatingKCycle,
+        AmgCyclePolicy::FullKCycle,
+    ] {
+        let cp_opts = make_opts(&[("cyclePolicy", enum_js(cp as u32))]);
+        let mut cp_solver =
+            JsAmgPcgSolver::from_graph_regularized_laplacian(&grid, Some(0.5), &cp_opts)
+                .expect("amg cyclePolicy");
+        let cp_res = cp_solver.solve(&b, None).expect("solve cyclePolicy");
+        assert!(cp_res.converged());
+    }
 
     // Singular disconnected + isolated node + zero RHS + error handling
     let hub = make_hub_chain_graph();

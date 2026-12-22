@@ -259,6 +259,18 @@ fn largevis_drgraph_graph_cne_step_eq_run() {
     ]);
     let mut lv_step = JsLargeVisSolver::new(&graph, &lv_opts).unwrap();
     let mut lv_run = JsLargeVisSolver::new(&graph, &lv_opts).unwrap();
+    assert!(!lv_step.symmetric_negative());
+    let lv_sym_opts = make_opts(&[
+        ("iterations", JsValue::from_f64(6.0)),
+        ("negativeSamples", JsValue::from_f64(3.0)),
+        ("symmetricNegative", JsValue::from_bool(true)),
+        ("seed", JsValue::from_f64(42.0)),
+    ]);
+    let mut lv_sym = JsLargeVisSolver::new(&graph, &lv_sym_opts).unwrap();
+    assert!(lv_sym.symmetric_negative());
+    let mut l_lv_sym = init.clone();
+    lv_sym.run_2d(&mut l_lv_sym).unwrap();
+    assert!(l_lv_sym.is_all_finite());
     let mut l_lv_step = init.clone();
     let mut l_lv_run = init.clone();
     while !lv_step.is_finished() {
@@ -283,6 +295,18 @@ fn largevis_drgraph_graph_cne_step_eq_run() {
     ]);
     let mut dr_step = JsDrGraphSolver::new(&graph, &dr_opts).unwrap();
     let mut dr_run = JsDrGraphSolver::new(&graph, &dr_opts).unwrap();
+    assert!(!dr_step.symmetric_negative());
+    let dr_sym_opts = make_opts(&[
+        ("iterations", JsValue::from_f64(6.0)),
+        ("negativeSamples", JsValue::from_f64(3.0)),
+        ("symmetricNegative", JsValue::from_bool(true)),
+        ("seed", JsValue::from_f64(42.0)),
+    ]);
+    let mut dr_sym = JsDrGraphSolver::new(&graph, &dr_sym_opts).unwrap();
+    assert!(dr_sym.symmetric_negative());
+    let mut l_dr_sym = init.clone();
+    dr_sym.run_2d(&mut l_dr_sym).unwrap();
+    assert!(l_dr_sym.is_all_finite());
     let mut l_dr_step = init.clone();
     let mut l_dr_run = init.clone();
     while !dr_step.is_finished() {

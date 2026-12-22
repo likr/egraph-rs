@@ -32,6 +32,7 @@ export interface LargeVisOptions {
   initialLr?: number | null;
   minLr?: number | null;
   degreeExponent?: number | null;
+  symmetricNegative?: boolean | null;
   seed?: number | bigint | null;
 }
 
@@ -46,6 +47,7 @@ export interface DrGraphOptions {
   iterations?: number | null;
   initialLr?: number | null;
   minLr?: number | null;
+  symmetricNegative?: boolean | null;
   seed?: number | bigint | null;
 }
 
@@ -291,6 +293,7 @@ export interface FdebOptions {
   minEdgeLen?: number | null;
   minSegDist?: number | null;
   maxSpringAlphaKp?: number | null;
+  electrostaticPolicy?: FdebElectrostaticPolicy | null;
 }
 
 export interface ProgressiveSolverLike<TLayout = AnyLayout | EdgePolylines> {

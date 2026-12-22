@@ -261,6 +261,7 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         base = _seeded_coords(n, seed=31, scale=1.0)
 
         sig_snap = inspect.signature(eg.SnapTFdpSolver)
+        self.assertEqual(sig_snap.parameters["rho_end"].default, 0.35)
         self.assertEqual(sig_snap.parameters["degree_beta"].default, 0.0)
         self.assertIs(sig_snap.parameters["bounded_attraction"].default, True)
 
@@ -330,6 +331,22 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             p2.run_steps(l_step, 6)
             p2.run(l_step)
             np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
+
+            # 2a. PacmapGraphSolver T29 smooth_phase3_mn_decay + reset_adam_on_phase flags
+            l_t29 = eg.Layout2d.from_coords(_to_float_array(base, dt))
+            p_t29 = eg.PacmapGraphSolver(
+                graph,
+                n_neighbors=6,
+                phase_iterations=(4, 4, 6),
+                seed=9,
+                smooth_phase3_mn_decay=True,
+                reset_adam_on_phase=True,
+                dtype=dt,
+            )
+            self.assertTrue(p_t29.smooth_phase3_mn_decay)
+            self.assertTrue(p_t29.reset_adam_on_phase)
+            p_t29.run(l_t29)
+            self.assertTrue(l_t29.is_all_finite())
 
             # 2b. PacmapGraphSolver keep_all_1hop=True retains all hub 1-hop edges beyond n_neighbors
             star = eg.Graph.from_edges(9, [(0, i) for i in range(1, 9)], directed=False, sanitize=True)
@@ -421,24 +438,6 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
             sq2.run(l_sq2)
             np.testing.assert_array_equal(l_sq1.coords(copy=True), l_sq2.coords(copy=True))
 
-        # SgdSolver.omega accepts Layout2d and LayoutNd, and rejects ManifoldLayout2d with TypeError
-        emb_2d = eg.Layout2d.from_coords(base)
-        emb_nd = eg.LayoutNd.init(n, 3, seed=42)
-        s_om_2d = eg.SgdSolver.omega(graph, emb_2d, k=4, iterations=4, seed=42)
-        s_om_nd = eg.SgdSolver.omega(graph, emb_nd, k=4, iterations=4, seed=42)
-        out_om_2d = eg.Layout2d.from_coords(base)
-        out_om_nd = eg.Layout2d.from_coords(base)
-        s_om_2d.run(out_om_2d)
-        s_om_nd.run(out_om_nd)
-        self.assertTrue(out_om_2d.is_all_finite())
-        self.assertTrue(out_om_nd.is_all_finite())
-
-        emb_mani = eg.ManifoldLayout2d.from_coords(eg.ManifoldKind.HyperbolicPoincare, base * 0.2)
-        self.assert_no_panic_raises(
-            (TypeError,),
-            lambda: eg.SgdSolver.omega(graph, emb_mani, k=4, iterations=4, seed=42),  # type: ignore[arg-type]
-        )
-
         # New config options and fail-fast validation across neighbor/embedding solvers
         s_ib_opt = eg.IbUmapSolver(
             graph,
@@ -481,16 +480,6 @@ class TestNeighborAndSgdSolvers(unittest.TestCase):
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.SnapTFdpSolver(graph, max_attr_step=0.0)
         )
-
-    def test_sgd_omega_keyword_only_parameters(self) -> None:
-        graph = _make_grid(3, 3)
-        emb_2d = eg.Layout2d.init(graph.num_nodes, seed=42)
-        with self.assertRaises(TypeError):
-            eg.SgdSolver.omega(graph, emb_2d, 4)  # type: ignore[call-arg]
-        with self.assertRaises(TypeError):
-            eg.SgdSolver.omega(graph, emb_2d, 4, 1e-3)  # type: ignore[call-arg]
-        solver = eg.SgdSolver.omega(graph, emb_2d, k=4, min_dist=1e-3, iterations=4, seed=42)
-        self.assertEqual(solver.total_iterations, 4)
 
 
 if __name__ == "__main__":

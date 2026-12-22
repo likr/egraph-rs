@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::csr_graph::PyGraph;
-use crate::enums::{PyBackboneLayoutMode, PyDtype, PySolverStatus};
+use crate::enums::{PyBackboneLayoutMode, PyDtype, PySimmelianBackbonePolicy, PySolverStatus};
 use crate::ffi_convert::{
     ScalarDtype, StrictF64, StrictU64, StrictUsize, core_error_to_py, pairs_to_u32_array2,
 };
@@ -126,6 +126,7 @@ impl PyBackboneResult {
 /// Returns a frozen `BackboneResult` (`umst_edges`, `backbone_edges`, `simmelian_weights`,
 /// `edge_weights`, and `backbone_csr`). Releases the Python GIL during computation.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
     signature = (
         graph,
@@ -135,8 +136,9 @@ impl PyBackboneResult {
         non_backbone_weight_scale = StrictF64(BackboneConfig::default().non_backbone_weight_scale),
         use_weights = BackboneConfig::default().use_weights,
         weight_tie_eps = StrictF64(BackboneConfig::default().weight_tie_eps),
+        simmelian_policy = None,
     ),
-    text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12)"
+    text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12, simmelian_policy=None)"
 )]
 fn extract_quadrilateral_backbone(
     py: Python<'_>,
@@ -146,13 +148,18 @@ fn extract_quadrilateral_backbone(
     non_backbone_weight_scale: StrictF64,
     use_weights: bool,
     weight_tie_eps: StrictF64,
+    simmelian_policy: Option<PySimmelianBackbonePolicy>,
 ) -> PyResult<PyBackboneResult> {
+    let policy = simmelian_policy
+        .unwrap_or(PySimmelianBackbonePolicy::OneHopPrefixJaccard)
+        .to_core();
     let cfg = BackboneConfig::new()
         .with_retain_ratio(retain_ratio.0)
         .with_umst_weight_scale(umst_weight_scale.0)
         .with_non_backbone_weight_scale(non_backbone_weight_scale.0)
         .with_use_weights(use_weights)
-        .with_weight_tie_eps(weight_tie_eps.0);
+        .with_weight_tie_eps(weight_tie_eps.0)
+        .with_simmelian_policy(policy);
     cfg.validate().map_err(core_error_to_py)?;
     let g = graph.inner();
     let res = py
@@ -184,12 +191,13 @@ impl PyBackboneSolver {
             non_backbone_weight_scale = StrictF64(BackboneConfig::default().non_backbone_weight_scale),
             use_weights = BackboneConfig::default().use_weights,
             weight_tie_eps = StrictF64(BackboneConfig::default().weight_tie_eps),
+            simmelian_policy = None,
             layout_mode = None,
             iterations = StrictUsize(BackboneConfig::default().iterations),
             seed = StrictU64(BackboneConfig::default().seed),
             dtype = None
         ),
-        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12, layout_mode=None, iterations=100, seed=42, dtype=None)"
+        text_signature = "(graph, *, retain_ratio=0.2, umst_weight_scale=1.0, non_backbone_weight_scale=0.0, use_weights=True, weight_tie_eps=1e-12, simmelian_policy=None, layout_mode=None, iterations=100, seed=42, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -199,11 +207,15 @@ impl PyBackboneSolver {
         non_backbone_weight_scale: StrictF64,
         use_weights: bool,
         weight_tie_eps: StrictF64,
+        simmelian_policy: Option<PySimmelianBackbonePolicy>,
         layout_mode: Option<PyBackboneLayoutMode>,
         iterations: StrictUsize,
         seed: StrictU64,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
+        let policy = simmelian_policy
+            .unwrap_or(PySimmelianBackbonePolicy::OneHopPrefixJaccard)
+            .to_core();
         let mode = layout_mode
             .unwrap_or(PyBackboneLayoutMode::StressMajorization)
             .to_core();
@@ -214,6 +226,7 @@ impl PyBackboneSolver {
             .with_non_backbone_weight_scale(non_backbone_weight_scale.0)
             .with_use_weights(use_weights)
             .with_weight_tie_eps(weight_tie_eps.0)
+            .with_simmelian_policy(policy)
             .with_layout_mode(mode)
             .with_iterations(iterations.0)
             .with_seed(seed.0);

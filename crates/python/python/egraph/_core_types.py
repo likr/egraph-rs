@@ -5,6 +5,7 @@ from typing import Any, Protocol, TypedDict, TypeVar, runtime_checkable
 import numpy.typing as npt
 
 from ._core_enum_types import (
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,
     BarrierSymmetry as BarrierSymmetry,
@@ -16,6 +17,7 @@ from ._core_enum_types import (
     DensityFieldKernel as DensityFieldKernel,
     EntropyKernel as EntropyKernel,
     FcoseQuality as FcoseQuality,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     FieldRepulsionBackend as FieldRepulsionBackend,
     ForbidVariant as ForbidVariant,
     ForceBackend as ForceBackend,
@@ -26,6 +28,7 @@ from ._core_enum_types import (
     Hop2Budget as Hop2Budget,
     IbFftGridPolicy as IbFftGridPolicy,
     InterpolationOrder as InterpolationOrder,
+    KernelCompensationPolicy as KernelCompensationPolicy,
     KernelSofteningPolicy as KernelSofteningPolicy,
     LaplacianKind as LaplacianKind,
     LayeringMethod as LayeringMethod,
@@ -42,6 +45,7 @@ from ._core_enum_types import (
     SelWeightMapping as SelWeightMapping,
     SfcCurveKind as SfcCurveKind,
     SgdScheduleKind as SgdScheduleKind,
+    SimmelianBackbonePolicy as SimmelianBackbonePolicy,
     StressMajorizationBackend as StressMajorizationBackend,
     SuggestedGeometry as SuggestedGeometry,
     TsNetBackend as TsNetBackend,
@@ -124,6 +128,7 @@ class LayoutTransform(Protocol[_L_contra]):
 
 
 __all__ = [
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "BackboneLayoutMode",
     "BarrierSymmetry",
@@ -137,6 +142,7 @@ __all__ = [
     "Dtype",
     "EntropyKernel",
     "FcoseQuality",
+    "FdebElectrostaticPolicy",
     "FieldRepulsionBackend",
     "ForbidVariant",
     "ForceBackend",
@@ -148,6 +154,7 @@ __all__ = [
     "IbFftGridPolicy",
     "InterpolationOrder",
     "IterativeSolver",
+    "KernelCompensationPolicy",
     "KernelSofteningPolicy",
     "LaplacianKind",
     "LayeringMethod",
@@ -168,6 +175,7 @@ __all__ = [
     "SelWeightMapping",
     "SfcCurveKind",
     "SgdScheduleKind",
+    "SimmelianBackbonePolicy",
     "SolverStatus",
     "StressMajorizationBackend",
     "SuggestedGeometry",

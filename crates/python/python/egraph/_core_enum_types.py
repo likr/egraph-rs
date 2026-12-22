@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from egraph._core import (
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,
     BarrierSymmetry as BarrierSymmetry,
@@ -12,6 +13,7 @@ from egraph._core import (
     DensityFieldKernel as DensityFieldKernel,
     EntropyKernel as EntropyKernel,
     FcoseQuality as FcoseQuality,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     FieldRepulsionBackend as FieldRepulsionBackend,
     ForbidVariant as ForbidVariant,
     ForceBackend as ForceBackend,
@@ -22,6 +24,7 @@ from egraph._core import (
     Hop2Budget as Hop2Budget,
     IbFftGridPolicy as IbFftGridPolicy,
     InterpolationOrder as InterpolationOrder,
+    KernelCompensationPolicy as KernelCompensationPolicy,
     KernelSofteningPolicy as KernelSofteningPolicy,
     LaplacianKind as LaplacianKind,
     LayeringMethod as LayeringMethod,
@@ -38,6 +41,7 @@ from egraph._core import (
     SelWeightMapping as SelWeightMapping,
     SfcCurveKind as SfcCurveKind,
     SgdScheduleKind as SgdScheduleKind,
+    SimmelianBackbonePolicy as SimmelianBackbonePolicy,
     StressMajorizationBackend as StressMajorizationBackend,
     SuggestedGeometry as SuggestedGeometry,
     TsNetBackend as TsNetBackend,
@@ -48,6 +52,7 @@ from egraph._core import (
 )
 
 __all__ = [
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "BackboneLayoutMode",
     "BarrierSymmetry",
@@ -59,6 +64,7 @@ __all__ = [
     "DensityFieldKernel",
     "EntropyKernel",
     "FcoseQuality",
+    "FdebElectrostaticPolicy",
     "FieldRepulsionBackend",
     "ForbidVariant",
     "ForceBackend",
@@ -69,6 +75,7 @@ __all__ = [
     "Hop2Budget",
     "IbFftGridPolicy",
     "InterpolationOrder",
+    "KernelCompensationPolicy",
     "KernelSofteningPolicy",
     "LaplacianKind",
     "LayeringMethod",
@@ -85,6 +92,7 @@ __all__ = [
     "SelWeightMapping",
     "SfcCurveKind",
     "SgdScheduleKind",
+    "SimmelianBackbonePolicy",
     "StressMajorizationBackend",
     "SuggestedGeometry",
     "TsNetBackend",

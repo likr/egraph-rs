@@ -19,13 +19,13 @@ pub use crate::spatial::{
 
 #[cfg(feature = "edge-routing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "edge-routing")))]
-pub use egraph_edge_routing::{FdebConfig, FdebSolver};
+pub use egraph_edge_routing::{FdebConfig, FdebElectrostaticPolicy, FdebSolver};
 
 #[cfg(feature = "linalg")]
 #[cfg_attr(docsrs, doc(cfg(feature = "linalg")))]
 pub use crate::linalg::{
-    AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds, ClassicalMdsConfig,
-    Evr2FormulaPolicy, GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral,
+    AmgCyclePolicy, AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolver, ClassicalMds,
+    ClassicalMdsConfig, Evr2FormulaPolicy, GeneralizedDavidsonEigen, Hde, HdeConfig, KorenSpectral,
     KorenSpectralConfig, LayoutNormalization, LayoutNormalizer, LinearOperator, PivotMds,
     PivotMdsConfig, PivotMdsReport, PivotMdsSpectralPolicy, RdMds, RdMdsConfig, SpectralCoords,
     SpectralCoordsConfig, SpectralCoordsReport, SpectralFilter, SpectrumEstimateConfig,
@@ -100,7 +100,7 @@ pub use crate::layout::{
     GemConfig, GemSolver, Grid, GripConfig, GripSolver, GroupInABoxConfig, GroupInABoxSolver,
     LinLogConfig, LinLogRepulsionBackend, LinLogSolver, MaxentRepulsion, MaxentStressConfig,
     MaxentStressSolver, PfsPrimeConfig, PfsPrimeOverlapRemoval, SelConfig, SelLayoutSolver,
-    SfcConfig, SfcLayout, augment_graph_with_cluster_parents,
+    SfcConfig, SfcLayout, SimmelianBackbonePolicy, augment_graph_with_cluster_parents,
 };
 
 #[cfg(feature = "metrics")]

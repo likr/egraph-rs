@@ -309,6 +309,56 @@ class TestTsNetKernelsAndCoarse(unittest.TestCase):
         self.assertEqual(s_emp_csr.run(l_emp_csr), eg.SolverStatus.Completed)
         np.testing.assert_allclose(l_emp_fac.coords(copy=True), l_emp_csr.coords(copy=True), atol=1e-12)
 
+    def test_kernel_compensation_policy_and_optimal_nonneg(self) -> None:
+        p_none = eg.KernelCompensationPolicy.none()
+        p_curv = eg.KernelCompensationPolicy.curvature_compensated(0.5)
+        p_sep = eg.KernelCompensationPolicy.hockney_eastwood_separable(0.75)
+        p_opt = eg.KernelCompensationPolicy.hockney_eastwood_optimal_nonneg(0.75)
+
+        self.assertEqual(p_none.kind, "none")
+        self.assertIsNone(p_none.scale)
+        self.assertIsNone(p_none.blend)
+        self.assertEqual(p_curv.kind, "curvature_compensated")
+        self.assertAlmostEqual(p_curv.scale or 0.0, 0.5)
+        self.assertIsNone(p_curv.blend)
+        self.assertEqual(p_sep.kind, "hockney_eastwood_separable")
+        self.assertAlmostEqual(p_sep.blend or 0.0, 0.75)
+        self.assertEqual(p_opt.kind, "hockney_eastwood_optimal_nonneg")
+        self.assertAlmostEqual(p_opt.blend or 0.0, 0.75)
+        self.assertEqual(p_opt, eg.KernelCompensationPolicy.hockney_eastwood_optimal_nonneg(0.75))
+        self.assertNotEqual(p_sep, p_opt)
+        self.assertIn("hockney_eastwood_optimal_nonneg", repr(p_opt))
+
+        with self.assertRaises(ValueError):
+            eg.KernelCompensationPolicy.curvature_compensated(0.0)
+        with self.assertRaises(ValueError):
+            eg.KernelCompensationPolicy.hockney_eastwood_separable(1.2)
+        with self.assertRaises(ValueError):
+            eg.KernelCompensationPolicy.hockney_eastwood_optimal_nonneg(-0.1)
+
+        g = _make_grid(4, 4)
+        coords = _seeded_coords(g.num_nodes, seed=19)
+        with self.assertRaises(ValueError):
+            eg.TsNetSolver(
+                g,
+                backend=eg.TsNetBackend.FitFft,
+                interpolation_order=eg.InterpolationOrder.Cubic,
+                kernel_compensation=p_opt,
+            )
+
+        s_opt = eg.TsNetSolver.rn_tsnet(
+            g,
+            backend=eg.TsNetBackend.LinearFft,
+            stage_iterations=(2, 2, 2),
+            grid_policy=eg.IbFftGridPolicy.fixed(64, 64),
+            kernel_compensation=p_opt,
+            seed=42,
+        )
+        self.assertEqual(s_opt.kernel_compensation, p_opt)
+        lay_opt = eg.Layout2d.from_coords(coords)
+        self.assertEqual(s_opt.run(lay_opt), eg.SolverStatus.Completed)
+        self.assertTrue(lay_opt.is_all_finite())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -213,6 +213,30 @@ class TestCommunityAndClusteredLayouts(unittest.TestCase):
                 s2.run(l_step)
                 np.testing.assert_array_equal(l_run.coords(copy=True), l_step.coords(copy=True))
 
+        # SimmelianBackbonePolicy variants on a triangle-free 2x4 grid
+        grid_tf = _make_grid(2, 4)
+        bb_1hop = eg.extract_quadrilateral_backbone(
+            grid_tf, simmelian_policy=eg.SimmelianBackbonePolicy.OneHopPrefixJaccard
+        )
+        bb_c4 = eg.extract_quadrilateral_backbone(
+            grid_tf, simmelian_policy=eg.SimmelianBackbonePolicy.TwoHopC4InducedJaccard
+        )
+        bb_quad = eg.extract_quadrilateral_backbone(
+            grid_tf, simmelian_policy=eg.SimmelianBackbonePolicy.NormalizedQuadCount
+        )
+        self.assertEqual(float(np.max(bb_1hop["simmelian_weights"])), 0.0)
+        self.assertGreater(float(np.max(bb_c4["simmelian_weights"])), 0.0)
+        self.assertGreater(float(np.max(bb_quad["simmelian_weights"])), 0.0)
+        solver_c4 = eg.BackboneSolver(
+            grid_tf,
+            simmelian_policy=eg.SimmelianBackbonePolicy.TwoHopC4InducedJaccard,
+            iterations=10,
+            seed=7,
+        )
+        l_tf = eg.Layout2d.init(grid_tf.num_nodes, seed=7)
+        solver_c4.run(l_tf)
+        self.assertTrue(l_tf.is_all_finite())
+
         self.assert_no_panic_raises(
             (ValueError,), lambda: eg.extract_quadrilateral_backbone(g, retain_ratio=1.5)
         )

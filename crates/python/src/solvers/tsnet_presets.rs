@@ -27,7 +27,7 @@ use super::tsnet_config::{
 use super::tsnet_inner::TsNetInner;
 
 macro_rules! tsnet_preset_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lr2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $flf:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -49,6 +49,7 @@ macro_rules! tsnet_preset_opts {
             max_grid_dim: $maxg.0,
             grid_policy: $gp.map(|p| p.inner),
             softening_policy: $sp.map(|p| p.inner),
+            kernel_compensation: $kc.map(|p| p.inner),
             min_lambda_sum: $mls.map(|v| v.0),
             lr_warmup_steps: $lws.map(|v| v.0),
             max_step_norm: Some($msn.map(|v| v.0)),

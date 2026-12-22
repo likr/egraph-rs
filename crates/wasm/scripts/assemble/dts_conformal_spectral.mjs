@@ -46,6 +46,7 @@ export interface AmgDavidsonEigenOptions {
   amgSmootherDiagEps?: number | null;
   amgJacobiCoarsestMaxSweeps?: number | null;
   amgJacobiCoarsestTol?: number | null;
+  cyclePolicy?: AmgCyclePolicy | null;
   randomizeTies?: boolean | null;
 }
 

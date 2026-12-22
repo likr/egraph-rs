@@ -191,7 +191,7 @@ fn path_cycle_and_grid_analytical_eigenpairs_and_coords() {
 
 #[test]
 fn disconnected_edgeless_and_isolated_vertex_invariants() {
-    // Disconnected graph: K4 + K4 has one nontrivial zero mode (lambda_1 == 0) plus K4 modes.
+    // Disconnected graph: K4 + K4 has all component zero modes deflated -> positive Fiedler modes (4/3).
     let mut edges = Vec::new();
     for base in [0u32, 4u32] {
         for i in 0..4 {
@@ -202,12 +202,9 @@ fn disconnected_edgeless_and_isolated_vertex_invariants() {
     }
     let disc = Graph::<()>::from_unweighted_edges(8, &edges, false, false).unwrap();
     let eig_d = solve_with_ops(&disc, 4, 7);
-    assert!(
-        eig_d.lambdas[0] <= 1e-10,
-        "expected 0 mode, got {:?}",
-        eig_d.lambdas
-    );
-    assert!(eig_d.lambdas[1] > 0.5);
+    let expected_k4 = 4.0 / 3.0;
+    assert!(eig_d.lambdas[0] > 0.5, "got {:?}", eig_d.lambdas);
+    assert!((eig_d.lambdas[0] - expected_k4).abs() < 1e-7);
 
     let sc_skip = SpectralCoords::from_eigenpairs(
         &eig_d,
@@ -218,8 +215,19 @@ fn disconnected_edgeless_and_isolated_vertex_invariants() {
     assert_eq!(sc_skip.dim, 3);
     assert!(sc_skip.report.lambdas_used[0] > 0.5);
 
+    let mut eig_zero = eig_d.clone();
+    eig_zero.lambdas[0] = 0.0;
+    let sc_zero_skip = SpectralCoords::from_eigenpairs(
+        &eig_zero,
+        Some(&disc),
+        &SpectralCoordsConfig::new().with_num_modes(3),
+    )
+    .unwrap();
+    assert_eq!(sc_zero_skip.dim, 3);
+    assert!(sc_zero_skip.report.lambdas_used[0] > 0.5);
+
     let sc_keep = SpectralCoords::from_eigenpairs(
-        &eig_d,
+        &eig_zero,
         Some(&disc),
         &SpectralCoordsConfig::new()
             .with_num_modes(3)

@@ -186,6 +186,8 @@ class PacmapGraphSolver:
         adam_beta2: float = 0.999,
         adam_eps: float = 1e-7,
         seed: int = 42,
+        smooth_phase3_mn_decay: bool = False,
+        reset_adam_on_phase: bool = False,
         dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
     @staticmethod
@@ -207,6 +209,8 @@ class PacmapGraphSolver:
         adam_beta2: float = 0.999,
         adam_eps: float = 1e-7,
         seed: int = 42,
+        smooth_phase3_mn_decay: bool = False,
+        reset_adam_on_phase: bool = False,
         dtype: _DtypeLike | None = None,
     ) -> PacmapGraphSolver: ...
     def validate_target(self, layout: _AnyLayout) -> None: ...
@@ -230,6 +234,10 @@ class PacmapGraphSolver:
     @property
     def num_hinges(self) -> int: ...
     @property
+    def smooth_phase3_mn_decay(self) -> bool: ...
+    @property
+    def reset_adam_on_phase(self) -> bool: ...
+    @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
@@ -246,6 +254,7 @@ class LargeVisSolver:
         initial_lr: float = 1.0,
         min_lr: float = 1e-4,
         degree_exponent: float = 0.75,
+        symmetric_negative: bool = False,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> LargeVisSolver: ...
@@ -270,6 +279,8 @@ class LargeVisSolver:
     @property
     def current_lr(self) -> float: ...
     @property
+    def symmetric_negative(self) -> bool: ...
+    @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
 
@@ -289,6 +300,7 @@ class DrGraphSolver:
         iterations: int = 400,
         initial_lr: float = 1.0,
         min_lr: float = 1e-4,
+        symmetric_negative: bool = False,
         seed: int = 42,
         dtype: _DtypeLike | None = None,
     ) -> DrGraphSolver: ...
@@ -314,6 +326,8 @@ class DrGraphSolver:
     def num_levels(self) -> int: ...
     @property
     def current_lr(self) -> float: ...
+    @property
+    def symmetric_negative(self) -> bool: ...
     @property
     def dtype(self) -> Dtype: ...
     def __repr__(self) -> str: ...
@@ -372,7 +386,7 @@ class SnapTFdpSolver:
         alpha: float = 1.0,
         repulsion_scale: float = 1.0,
         rho_start: float = 1.0,
-        rho_end: float = 0.1,
+        rho_end: float = 0.35,
         rho_power: float = 1.0,
         degree_beta: float = 0.0,
         bounded_attraction: bool = True,

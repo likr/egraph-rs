@@ -5,6 +5,7 @@ export function runTsnetKernelsAndNormalizeSmoke({ eg }) {
   const {
     EntropyKernel,
     Graph,
+    KernelCompensationPolicy,
     Layout2d,
     Layout3d,
     SolverStatus,
@@ -127,6 +128,30 @@ export function runTsnetKernelsAndNormalizeSmoke({ eg }) {
   assert(cachedStats && cachedStats.kernelCacheHits > 0);
   assert(uncachedStats && uncachedStats.kernelCacheHits === 0);
   assert(sCached.totalFft2dCalls < sUncached.totalFft2dCalls);
+
+  // 3b. KernelCompensationPolicy (HockneyEastwoodOptimalNonneg)
+  const kcOpt = KernelCompensationPolicy.hockneyEastwoodOptimalNonneg(0.75);
+  assert.equal(kcOpt.kind, "hockneyEastwoodOptimalNonneg");
+  assert.equal(kcOpt.blend, 0.75);
+  assertJsError(
+    () => KernelCompensationPolicy.hockneyEastwoodOptimalNonneg(1.5),
+    "KernelCompensationPolicy invalid blend",
+    "InvalidInput",
+  );
+  const sKc = TsNetSolver.rnTsnet(grid, {
+    backend: TsNetBackend.LinearFft,
+    stageIterations: [2, 2, 2],
+    gridPolicy: { kind: "fixed", nx: 64, ny: 64 },
+    kernelCompensation: kcOpt,
+    seed: 42,
+  });
+  assert.equal(sKc.kernelCompensation?.kind, "hockneyEastwoodOptimalNonneg");
+  const lKc = Layout2d.fromCoords(init16);
+  assert.equal(sKc.run(lKc), SolverStatus.Completed);
+  assert(lKc.isAllFinite());
+  lKc.free();
+  sKc.free();
+  kcOpt.free();
 
   // 4. perAxisRobustNormalizeLayout2d
   const aniso = Layout2d.fromCoords(

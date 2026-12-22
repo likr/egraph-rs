@@ -3,13 +3,17 @@
 use egraph::layout::TwoHopRefinerStrategy;
 use egraph::linalg::LayoutNormalization;
 use egraph::neighborhood::{Hop2Budget, OneHopWeightingMode, RerankSearchMode};
-use egraph::spatial::{IbFftGridPolicy, KernelSofteningPolicy};
 use wasm_bindgen::prelude::*;
+
+pub(crate) use crate::pluggable_fft_policies::{
+    JsKernelCompensationPolicy, parse_ibfft_grid_policy, parse_kernel_compensation_policy,
+    parse_kernel_softening_policy,
+};
 
 use crate::js_convert::{core_err_to_js, invalid_input_err};
 use crate::js_options::{get_prop, is_plain_js_object, opt_f64_prop, opt_usize_prop};
 
-fn get_kind_str(val: &JsValue, ctx: &str) -> Result<String, JsValue> {
+pub(crate) fn get_kind_str(val: &JsValue, ctx: &str) -> Result<String, JsValue> {
     if !is_plain_js_object(val) {
         return Err(invalid_input_err(format!(
             "{ctx} must be a policy instance or plain object with a 'kind' field"
@@ -406,119 +410,4 @@ pub(crate) fn parse_layout_normalization(val: &JsValue) -> Result<LayoutNormaliz
     };
     norm.validate().map_err(core_err_to_js)?;
     Ok(norm)
-}
-
-/// Pluggable FFT grid sizing policy for IB-FFT / FIt-FFT backends.
-#[wasm_bindgen(js_name = IbFftGridPolicy)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct JsIbFftGridPolicy {
-    pub(crate) inner: IbFftGridPolicy,
-}
-
-#[wasm_bindgen(js_class = IbFftGridPolicy)]
-impl JsIbFftGridPolicy {
-    pub fn fixed(nx: usize, ny: usize) -> JsIbFftGridPolicy {
-        Self {
-            inner: IbFftGridPolicy::Fixed { nx, ny },
-        }
-    }
-
-    #[wasm_bindgen(js_name = spanScaled)]
-    pub fn span_scaled(
-        intervals: Option<usize>,
-        min_grid_dim: Option<usize>,
-        max_grid_dim: Option<usize>,
-    ) -> JsIbFftGridPolicy {
-        Self {
-            inner: IbFftGridPolicy::SpanScaled {
-                intervals: intervals.unwrap_or(25),
-                min_grid_dim: min_grid_dim.unwrap_or(64),
-                max_grid_dim: max_grid_dim.unwrap_or(512),
-            },
-        }
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn kind(&self) -> String {
-        match self.inner {
-            IbFftGridPolicy::Fixed { .. } => "fixed",
-            IbFftGridPolicy::SpanScaled { .. } => "spanScaled",
-            _ => "unknown",
-        }
-        .to_owned()
-    }
-}
-
-pub(crate) fn parse_ibfft_grid_policy(val: &JsValue) -> Result<IbFftGridPolicy, JsValue> {
-    let kind = get_kind_str(val, "gridPolicy")?;
-    let policy = match kind.as_str() {
-        "fixed" => IbFftGridPolicy::Fixed {
-            nx: opt_usize_prop(val, "nx", 64)?,
-            ny: opt_usize_prop(val, "ny", 64)?,
-        },
-        "spanScaled" => IbFftGridPolicy::SpanScaled {
-            intervals: opt_usize_prop(val, "intervals", 25)?,
-            min_grid_dim: opt_usize_prop(val, "minGridDim", 64)?,
-            max_grid_dim: opt_usize_prop(val, "maxGridDim", 512)?,
-        },
-        other => {
-            return Err(invalid_input_err(format!(
-                "unknown gridPolicy.kind '{other}'; expected 'fixed' or 'spanScaled'"
-            )));
-        }
-    };
-    Ok(policy)
-}
-
-/// Pluggable near-field softening policy for IB-FFT / FIt-FFT backends.
-#[wasm_bindgen(js_name = KernelSofteningPolicy)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct JsKernelSofteningPolicy {
-    pub(crate) inner: KernelSofteningPolicy,
-}
-
-#[wasm_bindgen(js_class = KernelSofteningPolicy)]
-impl JsKernelSofteningPolicy {
-    pub fn fixed(softening_sq: Option<f64>) -> JsKernelSofteningPolicy {
-        Self {
-            inner: KernelSofteningPolicy::Fixed(softening_sq.unwrap_or(0.0)),
-        }
-    }
-
-    #[wasm_bindgen(js_name = gridSpacingFloor)]
-    pub fn grid_spacing_floor(scale: Option<f64>) -> JsKernelSofteningPolicy {
-        Self {
-            inner: KernelSofteningPolicy::GridSpacingFloor {
-                scale: scale.unwrap_or(0.5),
-            },
-        }
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn kind(&self) -> String {
-        match self.inner {
-            KernelSofteningPolicy::Fixed(_) => "fixed",
-            KernelSofteningPolicy::GridSpacingFloor { .. } => "gridSpacingFloor",
-            _ => "unknown",
-        }
-        .to_owned()
-    }
-}
-
-pub(crate) fn parse_kernel_softening_policy(
-    val: &JsValue,
-) -> Result<KernelSofteningPolicy, JsValue> {
-    let kind = get_kind_str(val, "softeningPolicy")?;
-    let policy = match kind.as_str() {
-        "fixed" => KernelSofteningPolicy::Fixed(opt_f64_prop(val, "softeningSq", 0.0)?),
-        "gridSpacingFloor" => KernelSofteningPolicy::GridSpacingFloor {
-            scale: opt_f64_prop(val, "scale", 0.5)?,
-        },
-        other => {
-            return Err(invalid_input_err(format!(
-                "unknown softeningPolicy.kind '{other}'; expected 'fixed' or 'gridSpacingFloor'"
-            )));
-        }
-    };
-    Ok(policy)
 }

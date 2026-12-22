@@ -147,8 +147,8 @@ export async function runGraphBaselinesSmoke({ eg, webPkg }) {
   const lWork = Layout2d.init(8, 42);
   for (const sgd of [
     SgdSolver.ortmannSparseStress(g8, { numPivots: 4, pivotStrategy: eg.OrtmannPivotStrategy.KmeansSp, iterations: 8, seed: 42 }),
-    new webPkg.LargeVisSolver(g8, { iterations: 8, negativeSamples: 3, seed: 42 }),
-    new webPkg.DrGraphSolver(g8, { iterations: 8, negativeSamples: 3, seed: 42 }),
+    new webPkg.LargeVisSolver(g8, { iterations: 8, negativeSamples: 3, symmetricNegative: true, seed: 42 }),
+    new webPkg.DrGraphSolver(g8, { iterations: 8, negativeSamples: 3, symmetricNegative: true, seed: 42 }),
     new webPkg.GraphCneSolver(g8, { objective: eg.GraphCneObjective.InfoNce, iterations: 8, negativeSamples: 3, seed: 42 }),
   ]) {
     sgd.run(lWork);

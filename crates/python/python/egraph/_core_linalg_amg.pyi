@@ -8,6 +8,7 @@ import numpy.typing as npt
 from ._core_core import Graph
 from ._core_linalg import CsrMatrix
 from ._core_types import (
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     ManifoldKind as ManifoldKind,
     SolverStatus as SolverStatus,
@@ -19,6 +20,7 @@ from ._core_types import (
 
 __all__ = [
     "AmgBatchSolveResult",
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "AmgPcgSolver",
     "AmgSolveResult",
@@ -111,6 +113,7 @@ class AmgPcgSolver:
         smoother_diag_eps: float = 1e-30,
         jacobi_coarsest_max_sweeps: int = 120,
         jacobi_coarsest_tol: float = 1e-12,
+        cycle_policy: AmgCyclePolicy | None = None,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_csr(
@@ -139,6 +142,7 @@ class AmgPcgSolver:
         smoother_diag_eps: float = 1e-30,
         jacobi_coarsest_max_sweeps: int = 120,
         jacobi_coarsest_tol: float = 1e-12,
+        cycle_policy: AmgCyclePolicy | None = None,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_csr_matrix(
@@ -164,6 +168,7 @@ class AmgPcgSolver:
         smoother_diag_eps: float = 1e-30,
         jacobi_coarsest_max_sweeps: int = 120,
         jacobi_coarsest_tol: float = 1e-12,
+        cycle_policy: AmgCyclePolicy | None = None,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_regularized_laplacian(
@@ -189,6 +194,7 @@ class AmgPcgSolver:
         smoother_diag_eps: float = 1e-30,
         jacobi_coarsest_max_sweeps: int = 120,
         jacobi_coarsest_tol: float = 1e-12,
+        cycle_policy: AmgCyclePolicy | None = None,
     ) -> AmgPcgSolver: ...
     @staticmethod
     def from_graph_laplacian(
@@ -215,6 +221,7 @@ class AmgPcgSolver:
         smoother_diag_eps: float = 1e-30,
         jacobi_coarsest_max_sweeps: int = 120,
         jacobi_coarsest_tol: float = 1e-12,
+        cycle_policy: AmgCyclePolicy | None = None,
     ) -> AmgPcgSolver: ...
     def solve(
         self,
@@ -368,7 +375,7 @@ def resistance_curvature_flow(
     *,
     steps: int = 2,
     eta: float = 0.2,
-    kappa_max: float = 2.0,
+    kappa_max: float = 4.0,
     min_edge_length: float = 1e-6,
     jl_dim: int = 128,
     seed: int = 42,
@@ -417,6 +424,7 @@ def smallest_sym_laplacian_eigenpairs_amg(
     smoother_diag_eps: float = 1e-30,
     jacobi_coarsest_max_sweeps: int = 120,
     jacobi_coarsest_tol: float = 1e-12,
+    cycle_policy: AmgCyclePolicy | None = None,
 ) -> tuple[
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],

@@ -96,9 +96,11 @@ impl PyPacmapGraphSolver {
             adam_beta2 = StrictF64(PacmapGraphConfig::default().adam_beta2),
             adam_eps = StrictF64(PacmapGraphConfig::default().adam_eps),
             seed = StrictU64(PacmapGraphConfig::default().seed),
+            smooth_phase3_mn_decay = false,
+            reset_adam_on_phase = false,
             dtype = None
         ),
-        text_signature = "(graph, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, dtype=None)"
+        text_signature = "(graph, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, landmarks=None, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, smooth_phase3_mn_decay=False, reset_adam_on_phase=False, dtype=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -118,6 +120,8 @@ impl PyPacmapGraphSolver {
         adam_beta2: StrictF64,
         adam_eps: StrictF64,
         seed: StrictU64,
+        smooth_phase3_mn_decay: bool,
+        reset_adam_on_phase: bool,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         let target = target.unwrap_or(PyTargetKind::Layout2d);
@@ -138,7 +142,7 @@ impl PyPacmapGraphSolver {
             seed,
         )?;
         let g = graph.inner();
-        let inner = match landmarks {
+        let mut inner = match landmarks {
             Some(obj) if !obj.is_none() => {
                 if let Ok(lm_ref) = obj.extract::<PyRef<'_, PyDogVaradhanLandmarks>>() {
                     let lm = lm_ref.inner();
@@ -181,6 +185,10 @@ impl PyPacmapGraphSolver {
                 })
                 .map_err(core_error_to_py)?,
         };
+        match_riemannian_target!(PacmapGraphInner, &mut inner, s => {
+            s.set_smooth_phase3_mn_decay(smooth_phase3_mn_decay);
+            s.set_reset_adam_on_phase(reset_adam_on_phase);
+        });
         Ok(Self::from_inner(inner))
     }
 
@@ -205,9 +213,11 @@ impl PyPacmapGraphSolver {
             adam_beta2 = StrictF64(PacmapGraphConfig::default().adam_beta2),
             adam_eps = StrictF64(PacmapGraphConfig::default().adam_eps),
             seed = StrictU64(PacmapGraphConfig::default().seed),
+            smooth_phase3_mn_decay = false,
+            reset_adam_on_phase = false,
             dtype = None
         ),
-        text_signature = "(graph, landmarks, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, dtype=None)"
+        text_signature = "(graph, landmarks, *, target=None, n_neighbors=10, mn_ratio=0.5, fp_ratio=2.0, phase_iterations=(100, 100, 250), learning_rate=1.0, keep_all_1hop=False, max_1hop_per_node=None, degree_weight_beta=0.0, num_landmarks=16, adam_beta1=0.9, adam_beta2=0.999, adam_eps=1e-7, seed=42, smooth_phase3_mn_decay=False, reset_adam_on_phase=False, dtype=None)"
     )]
     fn with_landmarks(
         py: Python<'_>,
@@ -227,6 +237,8 @@ impl PyPacmapGraphSolver {
         adam_beta2: StrictF64,
         adam_eps: StrictF64,
         seed: StrictU64,
+        smooth_phase3_mn_decay: bool,
+        reset_adam_on_phase: bool,
         dtype: Option<ScalarDtype>,
     ) -> PyResult<Self> {
         Self::new(
@@ -247,6 +259,8 @@ impl PyPacmapGraphSolver {
             adam_beta2,
             adam_eps,
             seed,
+            smooth_phase3_mn_decay,
+            reset_adam_on_phase,
             dtype,
         )
     }
@@ -332,6 +346,16 @@ impl PyPacmapGraphSolver {
     #[getter]
     fn num_hinges(&self) -> usize {
         match_riemannian_target!(PacmapGraphInner, &self.inner, s => s.num_hinges())
+    }
+
+    #[getter]
+    fn smooth_phase3_mn_decay(&self) -> bool {
+        match_riemannian_target!(PacmapGraphInner, &self.inner, s => s.smooth_phase3_mn_decay())
+    }
+
+    #[getter]
+    fn reset_adam_on_phase(&self) -> bool {
+        match_riemannian_target!(PacmapGraphInner, &self.inner, s => s.reset_adam_on_phase())
     }
 
     #[getter]

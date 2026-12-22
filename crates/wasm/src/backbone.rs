@@ -7,7 +7,10 @@ use egraph::layout::{
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
-use crate::enums::{BackboneLayoutMode as JsBackboneLayoutMode, SolverStatus};
+use crate::enums::{
+    BackboneLayoutMode as JsBackboneLayoutMode,
+    SimmelianBackbonePolicy as JsSimmelianBackbonePolicy, SolverStatus,
+};
 use crate::js_convert::{core_err_to_js, csr_f64_to_f32, set_js_prop};
 use crate::js_options::{
     check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_seed_prop_with_default,
@@ -36,6 +39,11 @@ fn parse_backbone_config(options: &JsValue, ctx: &str) -> Result<BackboneConfig,
             cfg.non_backbone_weight_scale,
         )?;
         cfg.use_weights = opt_bool_prop(options, "useWeights", cfg.use_weights)?;
+        if let Some(sp) =
+            opt_enum_prop::<JsSimmelianBackbonePolicy>(options, "simmelianPolicy", ctx)?
+        {
+            cfg.simmelian_policy = sp.into();
+        }
         if let Some(m) = opt_enum_prop::<JsBackboneLayoutMode>(options, "layoutMode", ctx)? {
             cfg.layout_mode = m.into();
         }

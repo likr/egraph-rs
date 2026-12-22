@@ -1,5 +1,6 @@
 //! Frozen diagnostics and field evaluation results for Screened Poisson density fields.
 
+use crate::ffi_convert::StrictUsize;
 use egraph::spatial::{ScreenedPoissonOutput, ScreenedPoissonStats};
 use numpy::PyArray1;
 use pyo3::exceptions::PyKeyError;
@@ -100,6 +101,12 @@ impl PyScreenedPoissonStats {
     #[getter]
     fn early_exit_no_excess(&self) -> bool {
         self.inner.early_exit_no_excess
+    }
+
+    /// Return the C3 O(kappa^-2) Hessian H^(1) spectral-norm upper bound for `num_nodes`.
+    #[pyo3(signature = (num_nodes), text_signature = "($self, num_nodes)")]
+    fn hessian_h1_norm_upper_bound(&self, num_nodes: StrictUsize) -> f64 {
+        self.inner.hessian_h1_norm_upper_bound(num_nodes.0)
     }
 
     #[pyo3(signature = (), text_signature = "($self)")]
@@ -306,6 +313,12 @@ impl PyScreenedPoissonOutput {
     #[getter]
     fn early_exit_no_excess(&self) -> bool {
         self.stats.early_exit_no_excess
+    }
+
+    /// Return the C3 O(kappa^-2) Hessian H^(1) spectral-norm upper bound for `num_nodes`.
+    #[pyo3(signature = (num_nodes), text_signature = "($self, num_nodes)")]
+    fn hessian_h1_norm_upper_bound(&self, num_nodes: StrictUsize) -> f64 {
+        self.stats.hessian_h1_norm_upper_bound(num_nodes.0)
     }
 
     #[pyo3(signature = (), text_signature = "($self)")]

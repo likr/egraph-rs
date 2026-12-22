@@ -18,8 +18,8 @@ pub use egraph_linalg::{
     spectral_moment_stats, symmetric_eigen_jacobi, symmetric_normalized_laplacian,
 };
 pub use egraph_linalg_amg::{
-    AmgPcgBatchResult, AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolveResult, AmgPcgSolver,
-    AmgPcgWorkspace, EffectiveResistanceConfig, EffectiveResistanceResult,
+    AmgCyclePolicy, AmgPcgBatchResult, AmgPcgConfig, AmgPcgInverseOperator, AmgPcgSolveResult,
+    AmgPcgSolver, AmgPcgWorkspace, EffectiveResistanceConfig, EffectiveResistanceResult,
     ResistanceCurvatureConfig, ResistanceCurvatureFlowResult, ResistanceCurvatureStep,
     SuggestedGeometry, classify_geometry_from_curvature,
     classify_geometry_from_curvature_with_sampling, compute_effective_resistances,

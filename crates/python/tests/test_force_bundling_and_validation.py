@@ -193,6 +193,16 @@ class TestForceBundlingAndValidation(unittest.TestCase):
             np.testing.assert_array_equal(offsets, poly_step.edge_offsets())
             np.testing.assert_array_equal(pts_run, pts_step)
 
+            poly_soft = eg.EdgePolylines.straight_line(graph, layout)
+            f_soft = eg.FdebSolver(
+                poly_soft,
+                cycles=3,
+                steps_per_cycle=6,
+                electrostatic_policy=eg.FdebElectrostaticPolicy.DistanceSoftened,
+            )
+            self.assertEqual(f_soft.run(poly_soft), eg.SolverStatus.Completed)
+            self.assertTrue(np.all(np.isfinite(poly_soft.points())))
+
     def test_error_handling_and_gil_release(self) -> None:
         graph = _make_grid(3, 3)
         undir = graph

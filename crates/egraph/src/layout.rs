@@ -80,8 +80,9 @@ pub use egraph_layout_composite::{
     CompoundNodeBounds, CompoundRect, CoseConfig, CosePhase, CoseRepulsionBackend, CoseSolver,
     FcoseConfig, FcoseConstraints, FcoseDraftGenerator, FcoseQuality, FcoseSolver, GibBox,
     GibBoxLayoutMode, GibIntraLayoutMode, GroupInABoxConfig, GroupInABoxSolver, SelConfig,
-    SelLayoutBackend, SelLayoutSolver, SelWeightMapping, augment_graph_with_cluster_parents,
-    extract_quadrilateral_backbone, extract_quadrilateral_backbone_unweighted, squarified_treemap,
+    SelLayoutBackend, SelLayoutSolver, SelWeightMapping, SimmelianBackbonePolicy,
+    augment_graph_with_cluster_parents, extract_quadrilateral_backbone,
+    extract_quadrilateral_backbone_unweighted, squarified_treemap,
 };
 pub use egraph_layout_constraints::{
     ClearanceIndexKind, ClearanceMarginPolicy, ClusterPlacementPolicy, ConstraintProjector,

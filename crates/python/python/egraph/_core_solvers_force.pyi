@@ -9,6 +9,7 @@ from ._core_core import Graph, EdgePolylines, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_types import (
     Dtype as Dtype,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     ForceBackend as ForceBackend,
     FrBackend as FrBackend,
     InterpolationOrder as InterpolationOrder,
@@ -26,6 +27,7 @@ _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 
 __all__ = [
     "Dtype",
+    "FdebElectrostaticPolicy",
     "FdebSolver",
     "ForceAtlas2Solver",
     "ForceBackend",
@@ -59,6 +61,7 @@ class FdebSolver:
         min_edge_len: float = 1e-12,
         min_seg_dist: float = 1e-12,
         max_spring_alpha_kp: float = 0.45,
+        electrostatic_policy: FdebElectrostaticPolicy | None = None,
     ) -> FdebSolver: ...
     def validate_target(self, polylines: EdgePolylines) -> None: ...
     def step(self, polylines: EdgePolylines) -> SolverStatus: ...

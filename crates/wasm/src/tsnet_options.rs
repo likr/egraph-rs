@@ -8,6 +8,7 @@ use egraph::layout::{
     },
 };
 use egraph::neighborhood::{Hop2Budget, SymmetrizationMode, TwoHopSamplingMode};
+use egraph::spatial::KernelCompensationPolicy;
 use wasm_bindgen::{JsCast, prelude::*};
 
 use crate::enums::{
@@ -21,7 +22,7 @@ use crate::js_options::{
     check_options_arg, get_prop, is_plain_js_object, opt_bool_prop, opt_enum_prop, opt_f64_prop,
     opt_seed_prop_with_default, opt_target_kind, opt_usize_prop, parse_enum_value,
 };
-use crate::pluggable_policies::parse_hop2_budget;
+use crate::pluggable_policies::{parse_hop2_budget, parse_kernel_compensation_policy};
 use crate::t_fdp::parse_ibfft_from_options;
 use crate::tsnet_conformal::parse_field_repulsion_kernel;
 use crate::tsnet_precond::{parse_field_accel_policy, parse_scale_normalized_polish_config};
@@ -235,6 +236,7 @@ pub(crate) fn parse_tsnet_options_with_base(
     let mut bh_cfg = NeighborBarnesHut::default();
     let mut exact_cfg = NeighborExact::default();
     let mut kernel_cache_tol = FitFft::default().kernel_cache_tolerance;
+    let mut kernel_comp = KernelCompensationPolicy::None;
     let ibfft_cfg = if has_opts {
         bh_cfg.theta = opt_f64_prop(options, "theta", bh_cfg.theta)?;
         bh_cfg.quadtree_max_depth =
@@ -245,6 +247,10 @@ pub(crate) fn parse_tsnet_options_with_base(
         exact_cfg.entropy_min_dist =
             opt_f64_prop(options, "entropyMinDist", exact_cfg.entropy_min_dist)?;
         kernel_cache_tol = opt_f64_prop(options, "kernelCacheTolerance", kernel_cache_tol)?;
+        let kc_val = get_prop(options, "kernelCompensation")?;
+        if !kc_val.is_undefined() && !kc_val.is_null() {
+            kernel_comp = parse_kernel_compensation_policy(&kc_val)?;
+        }
         parse_ibfft_from_options(options)?
     } else {
         Default::default()
@@ -256,7 +262,8 @@ pub(crate) fn parse_tsnet_options_with_base(
         (TargetKind::Layout2d, None | Some(TsNetBackend::LinearFft)) => {
             let lin_fft = LinearFft::new()
                 .with_ibfft(ibfft_cfg)
-                .with_kernel_cache_tolerance(kernel_cache_tol);
+                .with_kernel_cache_tolerance(kernel_cache_tol)
+                .with_kernel_compensation(kernel_comp);
             lin_fft.validate().map_err(core_err_to_js)?;
             TsNetBackendChoice::Dim2(TsNetBackend2d::LinearFft(lin_fft))
         }
@@ -269,7 +276,8 @@ pub(crate) fn parse_tsnet_options_with_base(
         (TargetKind::Layout2d, Some(TsNetBackend::FitFft)) => {
             let fit_fft = FitFft::new()
                 .with_ibfft(ibfft_cfg)
-                .with_kernel_cache_tolerance(kernel_cache_tol);
+                .with_kernel_cache_tolerance(kernel_cache_tol)
+                .with_kernel_compensation(kernel_comp);
             fit_fft.validate().map_err(core_err_to_js)?;
             TsNetBackendChoice::Dim2(TsNetBackend2d::FitFft(fit_fft))
         }

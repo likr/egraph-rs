@@ -86,7 +86,7 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
         ("nNeighbors", JsValue::from_f64(6.0)),
         ("mnRatio", JsValue::from_f64(0.5)),
         ("fpRatio", JsValue::from_f64(1.5)),
-        ("phaseIterations", phase_arr.into()),
+        ("phaseIterations", phase_arr.clone().into()),
         ("learningRate", JsValue::from_f64(0.2)),
         ("seed", JsValue::from_f64(42.0)),
     ]);
@@ -110,6 +110,21 @@ fn sgd_snap_t_fdp_pacmap_sgd2_and_squared_schedule() {
         pm_step.step_2d(&mut l_pm_step).unwrap();
     }
     assert_layouts_bit_exact(&l_pm_run, &l_pm_step);
+
+    let t29_opts = make_opts(&[
+        ("nNeighbors", JsValue::from_f64(6.0)),
+        ("phaseIterations", phase_arr.clone().into()),
+        ("learningRate", JsValue::from_f64(0.2)),
+        ("seed", JsValue::from_f64(42.0)),
+        ("smoothPhase3MnDecay", JsValue::from_bool(true)),
+        ("resetAdamOnPhase", JsValue::from_bool(true)),
+    ]);
+    let mut pm_t29 = JsPacmapGraphSolver::new(&grid, &t29_opts).unwrap();
+    assert!(pm_t29.smooth_phase3_mn_decay());
+    assert!(pm_t29.reset_adam_on_phase());
+    let mut l_t29 = init.clone();
+    assert_eq!(pm_t29.run_2d(&mut l_t29).unwrap(), SolverStatus::Completed);
+    assert!(l_t29.copy_coords().iter().all(|v| v.is_finite()));
 
     // PacmapGraphSolver keepAll1hop=true retains all hub 1-hop edges beyond nNeighbors
     let star_edges: Vec<u32> = (1..=8u32).flat_map(|i| [0, i]).collect();

@@ -297,7 +297,7 @@ impl PyResistanceCurvatureFlowResult {
         link_resistance_eps = StrictF64(EffectiveResistanceConfig::default().link_resistance_eps),
         torus_deg_cv_threshold = StrictF64(ResistanceCurvatureConfig::default().torus_deg_cv_threshold),
     ),
-    text_signature = "(graph, *, steps=2, eta=0.2, kappa_max=2.0, min_edge_length=1e-6, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500, hyperbolic_threshold=-0.05, spherical_threshold=0.2, torus_std_threshold=0.05, max_exact_nodes=512, exact_jacobi_max_sweeps=120, exact_jacobi_tol=1e-12, link_resistance_eps=1e-15, torus_deg_cv_threshold=0.02)"
+    text_signature = "(graph, *, steps=2, eta=0.2, kappa_max=4.0, min_edge_length=1e-6, jl_dim=128, seed=42, weights_are_lengths=True, exact=None, exact_max_nodes=256, eig_eps=1e-12, rel_tol=1e-8, max_iterations=500, hyperbolic_threshold=-0.05, spherical_threshold=0.2, torus_std_threshold=0.05, max_exact_nodes=512, exact_jacobi_max_sweeps=120, exact_jacobi_tol=1e-12, link_resistance_eps=1e-15, torus_deg_cv_threshold=0.02)"
 )]
 fn resistance_curvature_flow(
     py: Python<'_>,

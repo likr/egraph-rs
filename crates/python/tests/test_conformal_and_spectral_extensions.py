@@ -124,7 +124,20 @@ class TestAmgGeneralizedDavidson(unittest.TestCase):
         ref_nontrivial = ref_vals[1:5]
         np.testing.assert_allclose(lambdas, ref_nontrivial, rtol=1e-3, atol=1e-4)
 
-        # Fail fast on non-positive shift or invalid tol.
+        # Verify shift=0.0 (T70.3) and AmgCyclePolicy.AlternatingKCycle (T55) succeed cleanly.
+        lams_zero, vecs_zero, _, _ = egraph.smallest_sym_laplacian_eigenpairs_amg(
+            g,
+            4,
+            shift=0.0,
+            tol=1e-5,
+            max_iterations=50,
+            seed=42,
+            cycle_policy=egraph.AmgCyclePolicy.AlternatingKCycle,
+        )
+        self.assertEqual(vecs_zero.shape, (g.num_nodes, 4))
+        np.testing.assert_allclose(lams_zero, ref_nontrivial, rtol=1e-3, atol=1e-4)
+
+        # Fail fast on negative shift or invalid tol.
         with self.assertRaises(egraph.InvalidInputError):
             egraph.smallest_sym_laplacian_eigenpairs_amg(g, 2, shift=-1.0)
         with self.assertRaises(egraph.InvalidInputError):

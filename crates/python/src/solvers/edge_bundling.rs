@@ -5,7 +5,7 @@ use egraph::edge_routing::{FdebConfig, FdebSolver};
 use pyo3::prelude::*;
 
 use crate::edge_polylines::PyEdgePolylines;
-use crate::enums::{PyDtype, PySolverStatus, PyTargetKind};
+use crate::enums::{PyDtype, PyFdebElectrostaticPolicy, PySolverStatus, PyTargetKind};
 use crate::errors::{core_error_to_py, dimension_mismatch_err, unsupported_operation_err};
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictUsize};
 use crate::solver_common::SolverAction;
@@ -238,9 +238,10 @@ impl PyFdebSolver {
             minimum_edge_compatibility = StrictF64(FdebConfig::default().minimum_edge_compatibility),
             min_edge_len = StrictF64(FdebConfig::default().min_edge_len),
             min_seg_dist = StrictF64(FdebConfig::default().min_seg_dist),
-            max_spring_alpha_kp = StrictF64(FdebConfig::default().max_spring_alpha_kp)
+            max_spring_alpha_kp = StrictF64(FdebConfig::default().max_spring_alpha_kp),
+            electrostatic_policy = None
         ),
-        text_signature = "(polylines, *, cycles=6, s0=0.1, steps_per_cycle=90, s_step=0.5, i_step=0.6666666666666666, spring_k=0.1, minimum_edge_compatibility=0.6, min_edge_len=1e-12, min_seg_dist=1e-12, max_spring_alpha_kp=0.45)"
+        text_signature = "(polylines, *, cycles=6, s0=0.1, steps_per_cycle=90, s_step=0.5, i_step=0.6666666666666666, spring_k=0.1, minimum_edge_compatibility=0.6, min_edge_len=1e-12, min_seg_dist=1e-12, max_spring_alpha_kp=0.45, electrostatic_policy=None)"
     )]
     fn new(
         py: Python<'_>,
@@ -255,7 +256,11 @@ impl PyFdebSolver {
         min_edge_len: StrictF64,
         min_seg_dist: StrictF64,
         max_spring_alpha_kp: StrictF64,
+        electrostatic_policy: Option<PyFdebElectrostaticPolicy>,
     ) -> PyResult<Self> {
+        let policy = electrostatic_policy
+            .unwrap_or(PyFdebElectrostaticPolicy::UnitForce)
+            .to_core();
         let cfg = FdebConfig::new()
             .with_cycles(cycles.0)
             .with_s0(s0.0)
@@ -266,7 +271,8 @@ impl PyFdebSolver {
             .with_minimum_edge_compatibility(minimum_edge_compatibility.0)
             .with_min_edge_len(min_edge_len.0)
             .with_min_seg_dist(min_seg_dist.0)
-            .with_max_spring_alpha_kp(max_spring_alpha_kp.0);
+            .with_max_spring_alpha_kp(max_spring_alpha_kp.0)
+            .with_electrostatic_policy(policy);
         cfg.validate().map_err(core_error_to_py)?;
         let dims = polylines.dims_count();
         let inner = match (polylines.target_kind(), polylines.dtype_kind()) {

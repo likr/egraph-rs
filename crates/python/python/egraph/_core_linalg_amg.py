@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from egraph._core import (
     AmgBatchSolveResult as AmgBatchSolveResult,
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     AmgPcgSolver as AmgPcgSolver,
     AmgSolveResult as AmgSolveResult,
@@ -17,6 +18,7 @@ from egraph._core import (
 
 __all__ = [
     "AmgBatchSolveResult",
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "AmgPcgSolver",
     "AmgSolveResult",

@@ -13,7 +13,9 @@ use crate::errors::core_error_to_py;
 use crate::ffi_convert::{ScalarDtype, StrictF64, StrictU64, StrictUsize};
 use crate::neighborhood::{PyKnnGraph, PySparseProbabilities};
 use crate::pivot_distance_extract::extract_f32_1d;
-use crate::pluggable_policies::{PyIbFftGridPolicy, PyKernelSofteningPolicy};
+use crate::pluggable_policies::{
+    PyIbFftGridPolicy, PyKernelCompensationPolicy, PyKernelSofteningPolicy,
+};
 
 use super::tsnet::PyTsNetSolver;
 use super::tsnet_config::{
@@ -36,7 +38,7 @@ macro_rules! tsnet_backend_opts {
 }
 
 macro_rules! tsnet_stage_opts {
-    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
+    ($si:expr, $var_stages:expr, $ex:expr, $lc1:expr, $lc2:expr, $lc3:expr, $lr3:expr, $lr:expr, $jp:expr, $mom:expr, $eps:expr, $th:expr, $iv:expr, $ord:expr, $ming:expr, $maxg:expr, $gp:expr, $sp:expr, $kc:expr, $mls:expr, $lws:expr, $msn:expr, $ag:expr, $ek:expr, $kct:expr, $cec:expr, $s3d:expr, $ap:expr, $pol:expr, $bo:expr, $seed:expr) => {
         super::tsnet_config::TsNetStageOpts {
             stage_iterations: $si,
             allow_variable_stages: $var_stages,
@@ -58,6 +60,7 @@ macro_rules! tsnet_stage_opts {
             max_grid_dim: $maxg.0,
             grid_policy: $gp.map(|p| p.inner),
             softening_policy: $sp.map(|p| p.inner),
+            kernel_compensation: $kc.map(|p| p.inner),
             min_lambda_sum: Some($mls.0),
             lr_warmup_steps: $lws.map(|v| v.0),
             max_step_norm: Some($msn.map(|v| v.0)),
@@ -249,6 +252,7 @@ pub(super) fn build_from_probabilities_with_stages(
     max_grid_dim: StrictUsize,
     grid_policy: Option<PyIbFftGridPolicy>,
     softening_policy: Option<PyKernelSofteningPolicy>,
+    kernel_compensation: Option<PyKernelCompensationPolicy>,
     min_lambda_sum: StrictF64,
     lr_warmup_steps: Option<StrictUsize>,
     max_step_norm: Option<StrictF64>,
@@ -290,6 +294,7 @@ pub(super) fn build_from_probabilities_with_stages(
         max_grid_dim: max_grid_dim.0,
         grid_policy: grid_policy.map(|p| p.inner),
         softening_policy: softening_policy.map(|p| p.inner),
+        kernel_compensation: kernel_compensation.map(|p| p.inner),
         min_lambda_sum: Some(min_lambda_sum.0),
         lr_warmup_steps: lr_warmup_steps.map(|v| v.0),
         max_step_norm: Some(max_step_norm.map(|v| v.0)),

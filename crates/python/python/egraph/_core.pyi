@@ -24,6 +24,7 @@ from ._core_solvers_sgd import *
 from ._core_solvers_stress import *
 from ._core_solvers_tsnet import *
 from ._core_types import (
+    AmgCyclePolicy as AmgCyclePolicy,
     AmgLaplacianKind as AmgLaplacianKind,
     BackboneLayoutMode as BackboneLayoutMode,
     BarrierSymmetry as BarrierSymmetry,
@@ -36,6 +37,7 @@ from ._core_types import (
     Dtype as Dtype,
     EntropyKernel as EntropyKernel,
     FcoseQuality as FcoseQuality,
+    FdebElectrostaticPolicy as FdebElectrostaticPolicy,
     FieldRepulsionBackend as FieldRepulsionBackend,
     ForbidVariant as ForbidVariant,
     ForceBackend as ForceBackend,
@@ -46,6 +48,7 @@ from ._core_types import (
     Hop2Budget as Hop2Budget,
     IbFftGridPolicy as IbFftGridPolicy,
     InterpolationOrder as InterpolationOrder,
+    KernelCompensationPolicy as KernelCompensationPolicy,
     KernelSofteningPolicy as KernelSofteningPolicy,
     LaplacianKind as LaplacianKind,
     LayeringMethod as LayeringMethod,
@@ -63,6 +66,7 @@ from ._core_types import (
     SelWeightMapping as SelWeightMapping,
     SfcCurveKind as SfcCurveKind,
     SgdScheduleKind as SgdScheduleKind,
+    SimmelianBackbonePolicy as SimmelianBackbonePolicy,
     SolverStatus as SolverStatus,
     StressMajorizationBackend as StressMajorizationBackend,
     SuggestedGeometry as SuggestedGeometry,
@@ -79,6 +83,7 @@ __version__: str
 __all__ = [
     "AdjustedPatchNigDetail",
     "AmgBatchSolveResult",
+    "AmgCyclePolicy",
     "AmgLaplacianKind",
     "AmgPcgSolver",
     "AmgSolveResult",
@@ -129,6 +134,7 @@ __all__ = [
     "FcoseDraftGenerator",
     "FcoseQuality",
     "FcoseSolver",
+    "FdebElectrostaticPolicy",
     "FdebSolver",
     "FieldAccelPolicy",
     "FieldFftStats",
@@ -163,6 +169,7 @@ __all__ = [
     "InvalidInputError",
     "KMeansResult",
     "KamadaKawaiSolver",
+    "KernelCompensationPolicy",
     "KernelSofteningPolicy",
     "KnnBuildResult",
     "KnnGraph",
@@ -225,6 +232,7 @@ __all__ = [
     "Sgd2Solver",
     "SgdScheduleKind",
     "SgdSolver",
+    "SimmelianBackbonePolicy",
     "SnapTFdpSolver",
     "SolverStatus",
     "Sparse12HopPairs",

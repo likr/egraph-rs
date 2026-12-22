@@ -9,7 +9,7 @@ use crate::csr_graph::JsGraph;
 use crate::enums::{SolverStatus, TargetKind};
 use crate::js_convert::{core_err_to_js, unsupported_err};
 use crate::js_options::{
-    check_options_arg, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
+    check_options_arg, opt_bool_prop, opt_f64_prop, opt_seed_prop, opt_target_kind, opt_usize_prop,
 };
 use crate::layout_buffers::{JsLayout2d, JsLayoutNd};
 use crate::layout3d::JsLayout3d;
@@ -29,9 +29,12 @@ enum LargeVisInner {
     Manifold(LargeVisSolver<ManifoldLayout2d<f32>>),
 }
 
-fn parse_largevis_options(options: &JsValue) -> Result<(LargeVisConfig, TargetKind), JsValue> {
+fn parse_largevis_options(
+    options: &JsValue,
+) -> Result<(LargeVisConfig, TargetKind, bool), JsValue> {
     let mut cfg = LargeVisConfig::default();
     let mut target = TargetKind::Layout2d;
+    let mut symmetric_negative = false;
     if check_options_arg(options, "LargeVisSolver")? {
         cfg.iterations = opt_usize_prop(options, "iterations", cfg.iterations)?;
         cfg.negative_samples = opt_usize_prop(options, "negativeSamples", cfg.negative_samples)?;
@@ -39,10 +42,11 @@ fn parse_largevis_options(options: &JsValue) -> Result<(LargeVisConfig, TargetKi
         cfg.initial_lr = opt_f64_prop(options, "initialLr", cfg.initial_lr)?;
         cfg.min_lr = opt_f64_prop(options, "minLr", cfg.min_lr)?;
         cfg.degree_exponent = opt_f64_prop(options, "degreeExponent", cfg.degree_exponent)?;
+        symmetric_negative = opt_bool_prop(options, "symmetricNegative", false)?;
         cfg.seed = opt_seed_prop(options)?;
         target = opt_target_kind(options, "LargeVisSolver")?;
     }
-    Ok((cfg, target))
+    Ok((cfg, target, symmetric_negative))
 }
 
 /// Cooperative single-threaded deterministic `LargeVis` (Tang et al., 2016) layout solver (`f32`).
@@ -58,20 +62,27 @@ impl JsLargeVisSolver {
     /// Constructs a `LargeVisSolver` from `graph` and `LargeVisOptions`.
     #[wasm_bindgen(constructor)]
     pub fn new(graph: &JsGraph, options: &JsValue) -> Result<JsLargeVisSolver, JsValue> {
-        let (cfg, target) = parse_largevis_options(options)?;
+        let (cfg, target, symmetric_negative) = parse_largevis_options(options)?;
         let inner = match target {
             TargetKind::Layout2d => LargeVisInner::Dim2(
-                LargeVisSolver::<Layout2d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                LargeVisSolver::<Layout2d<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::Layout3d => LargeVisInner::Dim3(
-                LargeVisSolver::<Layout3d<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                LargeVisSolver::<Layout3d<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::LayoutNd => LargeVisInner::DimN(
-                LargeVisSolver::<LayoutNd<f32>>::new(graph.inner(), cfg).map_err(core_err_to_js)?,
+                LargeVisSolver::<LayoutNd<f32>>::new(graph.inner(), cfg)
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
             TargetKind::Manifold2d => LargeVisInner::Manifold(
                 LargeVisSolver::<ManifoldLayout2d<f32>>::new(graph.inner(), cfg)
-                    .map_err(core_err_to_js)?,
+                    .map_err(core_err_to_js)?
+                    .with_symmetric_negative(symmetric_negative),
             ),
         };
         Ok(Self {
@@ -302,6 +313,16 @@ impl JsLargeVisSolver {
             LargeVisInner::Dim3(s) => s.current_lr(),
             LargeVisInner::DimN(s) => s.current_lr(),
             LargeVisInner::Manifold(s) => s.current_lr(),
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = symmetricNegative)]
+    pub fn symmetric_negative(&self) -> bool {
+        match &self.inner {
+            LargeVisInner::Dim2(s) => s.symmetric_negative(),
+            LargeVisInner::Dim3(s) => s.symmetric_negative(),
+            LargeVisInner::DimN(s) => s.symmetric_negative(),
+            LargeVisInner::Manifold(s) => s.symmetric_negative(),
         }
     }
 

@@ -6,9 +6,11 @@ use egraph::edge_routing::{FdebConfig, FdebSolver};
 use wasm_bindgen::prelude::*;
 
 use crate::edge_polylines::{EdgePolylinesInner, JsEdgePolylines};
-use crate::enums::{SolverStatus, TargetKind};
+use crate::enums::{
+    FdebElectrostaticPolicy as JsFdebElectrostaticPolicy, SolverStatus, TargetKind,
+};
 use crate::js_convert::{core_err_to_js, ffi_err_to_js, parse_non_negative_usize, unsupported_err};
-use crate::js_options::{check_options_arg, opt_f64_prop, opt_usize_prop};
+use crate::js_options::{check_options_arg, opt_enum_prop, opt_f64_prop, opt_usize_prop};
 
 #[derive(Debug, Clone)]
 enum FdebInner {
@@ -35,6 +37,11 @@ fn parse_fdeb_config(options: &JsValue, ctx: &str) -> Result<FdebConfig, JsValue
         cfg.min_seg_dist = opt_f64_prop(options, "minSegDist", cfg.min_seg_dist)?;
         cfg.max_spring_alpha_kp =
             opt_f64_prop(options, "maxSpringAlphaKp", cfg.max_spring_alpha_kp)?;
+        if let Some(ep) =
+            opt_enum_prop::<JsFdebElectrostaticPolicy>(options, "electrostaticPolicy", ctx)?
+        {
+            cfg.electrostatic_policy = ep.into();
+        }
     }
     cfg.validate().map_err(core_err_to_js)?;
     Ok(cfg)

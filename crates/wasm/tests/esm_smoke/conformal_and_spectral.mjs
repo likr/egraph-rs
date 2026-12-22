@@ -301,11 +301,14 @@ export function runConformalAndSpectralSmoke({ eg }) {
     target: eg.TargetKind.Layout2d,
   }).generate();
   assert(lRdEmpty instanceof eg.Layout2d && lRdEmpty.len() === 0);
-  const lRdZeroModes = eg.RdMds.fromEigenpairs([], [], {
-    degreeNormalize: false,
-    numNodes: 3,
-  }).generate();
-  assert(lRdZeroModes instanceof eg.Layout2d && lRdZeroModes.len() === 3);
+  assert.throws(
+    () =>
+      eg.RdMds.fromEigenpairs([], [], {
+        degreeNormalize: false,
+        numNodes: 3,
+      }).generate(),
+    (err) => err?.code === "NumericalBreakdown",
+  );
 
   // Polymorphic generate(graph?) dispatch & eager construction errors.
   assert.throws(() => rdEig.generate(grid4x5), (err) => err?.code === "InvalidInput");

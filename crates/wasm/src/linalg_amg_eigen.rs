@@ -6,9 +6,10 @@ use egraph::linalg::{
 use wasm_bindgen::prelude::*;
 
 use crate::csr_graph::JsGraph;
+use crate::enums::AmgCyclePolicy;
 use crate::js_convert::core_err_to_js;
 use crate::js_options::{
-    check_options_arg, opt_bool_prop, opt_f64_prop, opt_maybe_usize_prop,
+    check_options_arg, opt_bool_prop, opt_enum_prop, opt_f64_prop, opt_maybe_usize_prop,
     opt_seed_prop_with_default, opt_usize_prop,
 };
 use crate::linalg_matrix::JsEigenResult;
@@ -76,6 +77,13 @@ pub fn js_smallest_sym_laplacian_eigenpairs_amg(
         )?;
         amg_cfg.jacobi_coarsest_tol =
             opt_f64_prop(options, "amgJacobiCoarsestTol", amg_cfg.jacobi_coarsest_tol)?;
+        if let Some(cp) = opt_enum_prop::<AmgCyclePolicy>(
+            options,
+            "cyclePolicy",
+            "smallestSymLaplacianEigenpairsAmg",
+        )? {
+            amg_cfg.cycle_policy = cp.into();
+        }
     }
 
     davidson_cfg.validate().map_err(core_err_to_js)?;
