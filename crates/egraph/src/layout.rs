@@ -129,8 +129,9 @@ pub use egraph_layout_neighbor::{
     ArnLookaheadState, BasicIbUmapKernels, BasicTFdpKernels, BasicTsNetKernels,
     DEFAULT_ARN_BETA_MAX, DEFAULT_ARN_STEP_SCALE, DEFAULT_ARN_TRUST_MIN,
     DEFAULT_ARN_TRUST_RMS_FRAC, DEFAULT_CSAFE_C_CLUST, DEFAULT_CSAFE_C_MESH, DefaultIbUmapBackend,
-    DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, Evr2GatedBsmSchedule, FieldAccelPolicy,
-    FieldFftStats, FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
+    DefaultTFdpBackend, DefaultTsNetBackend, EntropyKernel, Evr2GatedBsmSchedule,
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, FieldAccelPolicy, FieldFftStats,
+    FieldRepulsionKernel, FitFft, GuMapConfig, GuMapSolver, GuMapTarget, IbFft,
     IbUmapAttractionParams, IbUmapBackend2d, IbUmapConfig, IbUmapHubDamping, IbUmapRepulsion,
     IbUmapSolver, IbUmapStepKernels, IbUmapUpdateParams, KernelCompensationPolicy,
     LaplacianMajorizerScratch, LinearFft, MetricAnchorWeighting, PlateauHyperbolicSchedule,
@@ -144,12 +145,12 @@ pub use egraph_layout_neighbor::{
     VirialScaleJumpPolicy, apply_arn_trust_region_step_2d, apply_bounded_chebyshev_2rhs,
     assemble_secant_laplacian_2d, bounded_chebyshev_norm_factor,
     compute_bochner_diagonal_majorizer, compute_cluster_safe_damping,
-    compute_median_row_sum_hub_eta, evr2_gamma_target, evr2_gated_bsm_schedule,
-    evr2_gated_bsm_schedule_with_params, extract_1hop_tether_weights, l_tsnet_knn_params,
-    median_positive_row_sum, run_scale_normalized_polish_2d, scale_normalized_attr_factor,
-    solve_lap_pcg_2rhs, spmv_secant_laplacian_2rhs, tsnet_linear_lr,
-    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
-    virial_scale_init_2d,
+    compute_critical_exaggeration, compute_median_row_sum_hub_eta, critically_damped_release_step,
+    evr2_gamma_target, evr2_gated_bsm_schedule, evr2_gated_bsm_schedule_with_params,
+    extract_1hop_tether_weights, l_tsnet_knn_params, median_positive_row_sum,
+    run_scale_normalized_polish_2d, scale_normalized_attr_factor, solve_lap_pcg_2rhs,
+    spmv_secant_laplacian_2rhs, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr_with_exaggeration, virial_scale_init_2d,
 };
 pub use egraph_layout_refine::{
     BasicSpatialIntruderBackend, ScreenedPoissonRefiner, ScreenedPoissonRefinerConfig,
@@ -176,6 +177,7 @@ pub use egraph_layout_stress::{
 pub use egraph_layout_stress::{
     DefaultStressStrategy, EuclideanPcg, GeodesicGradient, KamadaKawaiConfig, KamadaKawaiSolver,
     PcgWorkspace, StressMajorizationConfig, StressMajorizationSolver, StressMajorizationStrategy,
+    StressSparsificationPolicy,
 };
 
 /// Constructs a 3-tier `PaCMAP-Graph` solver ([`PacmapGraphSolver`]) coupled with a coarse
