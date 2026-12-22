@@ -25,7 +25,7 @@ fn test_resistance_and_diffusion_embeddings() {
     assert_eq!(diff_coords.len(), 20 * 8);
     assert!(diff_coords.iter().all(|v| v.is_finite()));
 
-    // Disconnected graph: zero eigenvalue mode filtered cleanly in resistance embedding.
+    // Disconnected graph: all component zero modes deflated -> returns all 4 positive modes.
     let disc = Graph::<f64>::from_edges(
         6,
         &[(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
@@ -35,8 +35,8 @@ fn test_resistance_and_diffusion_embeddings() {
     )
     .unwrap();
     let (rc_disc, rl_disc) = compute_resistance_embedding(&disc, 4, 1e-6, 200, 42, 1e-10).unwrap();
-    assert_eq!(rl_disc.len(), 3);
-    assert_eq!(rc_disc.len(), 6 * 3);
+    assert_eq!(rl_disc.len(), 4);
+    assert_eq!(rc_disc.len(), 6 * 4);
 
     // Edgeless graph -> zero nonzero eigenvalues -> empty coords.
     let iso = Graph::<f64>::from_edges(5, &[], None, false, false).unwrap();

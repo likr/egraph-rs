@@ -216,6 +216,20 @@ pub struct ScreenedPoissonStats {
     pub early_exit_no_excess: bool,
 }
 
+impl ScreenedPoissonStats {
+    /// Returns the C3 $O(\kappa^{-2})$ upper bound $\frac{1}{8\pi N \kappa_0^2 \sigma_0^4}$ on the
+    /// $H^{(1)}$ Hessian spectral norm for $1/N$-normalized empirical density.
+    #[inline]
+    pub fn hessian_h1_norm_upper_bound(&self, num_nodes: usize) -> f64 {
+        if num_nodes == 0 || self.kappa_used <= 0.0 || self.sigma_used <= 0.0 {
+            return 0.0;
+        }
+        let k2 = self.kappa_used * self.kappa_used;
+        let s4 = self.sigma_used.powi(4);
+        1.0 / (8.0 * std::f64::consts::PI * (num_nodes as f64) * k2 * s4)
+    }
+}
+
 /// Reusable output buffers filled by [`super::ScreenedPoissonField2d::evaluate`].
 #[non_exhaustive]
 #[derive(Debug, Clone)]

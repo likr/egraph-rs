@@ -9,9 +9,6 @@ use crate::ibfft::{IbFftGridSpec, InterpolationOrder};
 
 #[cfg(test)]
 pub(super) use super::compensation_he::{apply_he_separable_f32, apply_he_separable_f64, m_he_1d};
-pub(super) use super::compensation_he::{
-    apply_he_separable_quarter_f32, apply_he_separable_quarter_f64,
-};
 use super::types::FieldRepulsionKernel;
 
 /// Explicit influence-function compensation policy applied when building `FitField2d` KL kernels.
@@ -37,9 +34,29 @@ pub enum KernelCompensationPolicy {
         /// Blend factor toward the separable multiplier in `[0.0, 1.0]` (`0.0` matches raw).
         blend: f64,
     },
+    /// Alias-corrected 2D optimal Hockney-Eastwood kernel compensation with constant-condition-number
+    /// (`kappa = 81`) FISTA non-negativity projection, resolving separable HE negative breakdown
+    /// for grid spacing `h >= 0.5`.
+    HockneyEastwoodOptimalNonneg {
+        /// Blend factor toward the non-negative optimal 2D HE kernel in `[0.0, 1.0]`
+        /// (`0.0` matches raw).
+        blend: f64,
+    },
 }
 
 impl KernelCompensationPolicy {
+    /// Constructs [`Self::HockneyEastwoodSeparable`] with the given `blend` factor in `[0.0, 1.0]`.
+    #[inline]
+    pub const fn hockney_eastwood_separable(blend: f64) -> Self {
+        Self::HockneyEastwoodSeparable { blend }
+    }
+
+    /// Constructs [`Self::HockneyEastwoodOptimalNonneg`] with the given `blend` factor in `[0.0, 1.0]`.
+    #[inline]
+    pub const fn hockney_eastwood_optimal_nonneg(blend: f64) -> Self {
+        Self::HockneyEastwoodOptimalNonneg { blend }
+    }
+
     /// Validates policy parameter ranges fail-fast.
     pub fn validate(&self) -> CoreResult<()> {
         match *self {
@@ -56,6 +73,14 @@ impl KernelCompensationPolicy {
                 if !blend.is_finite() || !(0.0..=1.0).contains(&blend) {
                     return Err(CoreError::invalid_input(format!(
                         "HockneyEastwoodSeparable blend must be finite and in [0.0, 1.0], got {blend}"
+                    )));
+                }
+                Ok(())
+            }
+            Self::HockneyEastwoodOptimalNonneg { blend } => {
+                if !blend.is_finite() || !(0.0..=1.0).contains(&blend) {
+                    return Err(CoreError::invalid_input(format!(
+                        "HockneyEastwoodOptimalNonneg blend must be finite and in [0.0, 1.0], got {blend}"
                     )));
                 }
                 Ok(())

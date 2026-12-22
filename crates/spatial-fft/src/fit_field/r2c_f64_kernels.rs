@@ -5,9 +5,10 @@ use crate::ibfft::IbFftGridSpec;
 
 use super::FitField2d;
 use super::compensation::{
-    KernelCompensationPolicy, apply_he_separable_quarter_f64, build_compensated_k1_k2_nonneg,
-    build_raw_k1_k2_nonneg, compensated_axis_weights, eval_curvature_compensated,
+    KernelCompensationPolicy, build_compensated_k1_k2_nonneg, build_raw_k1_k2_nonneg,
+    compensated_axis_weights, eval_curvature_compensated,
 };
+use super::compensation_he::{apply_he_optimal_nonneg_quarter_f64, apply_he_separable_quarter_f64};
 use super::types::{EntropyCacheKey, EntropyKernel, KlCacheKey};
 
 impl<S: Scalar> FitField2d<S> {
@@ -68,7 +69,8 @@ impl<S: Scalar> FitField2d<S> {
                 }
             }
             KernelCompensationPolicy::None
-            | KernelCompensationPolicy::HockneyEastwoodSeparable { .. } => {
+            | KernelCompensationPolicy::HockneyEastwoodSeparable { .. }
+            | KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { .. } => {
                 for v in 0..=half_ny {
                     let dy = (v as f64) * spec.hy;
                     let dy_sq = dy * dy;
@@ -94,6 +96,21 @@ impl<S: Scalar> FitField2d<S> {
                     build_raw_k1_k2_nonneg(spec, kernel, screen_inv_sq)
                 } else {
                     apply_he_separable_quarter_f64(dst_buf, pad_nx, pad_ny, blend)
+                }
+            }
+            KernelCompensationPolicy::HockneyEastwoodOptimalNonneg { blend } => {
+                if blend == 0.0 {
+                    build_raw_k1_k2_nonneg(spec, kernel, screen_inv_sq)
+                } else {
+                    apply_he_optimal_nonneg_quarter_f64(
+                        dst_buf,
+                        pad_nx,
+                        pad_ny,
+                        spec.hx,
+                        spec.hy,
+                        spec.softening_sq,
+                        blend,
+                    )?
                 }
             }
         };

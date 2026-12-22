@@ -49,7 +49,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
             }
 
             if node.first_child == u32::MAX {
-                if node_idx == own_leaf {
+                let dx = x - node.com_x;
+                let dy = y - node.com_y;
+                let dist_sq = dx * dx + dy * dy;
+                let max_dim = node.width.max(node.height);
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.count > 1 && (max_dim * max_dim) >= theta_sq * dist_sq)
+                {
                     // Exact per-point leaf summation excludes self while handling sub-ULP neighbors.
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
@@ -66,9 +73,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com_x;
-                    let dy = y - node.com_y;
-                    let w = 1.0 / (1.0 + dx * dx + dy * dy);
+                    let w = 1.0 / (1.0 + dist_sq);
                     let count_f = node.count as f64;
                     z_sum += count_f * w;
                     let mult = count_f * w * w;
@@ -245,7 +250,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
             }
 
             if node.first_child == u32::MAX {
-                if node_idx == own_leaf {
+                let dx = x - node.com_x;
+                let dy = y - node.com_y;
+                let dist_sq = dx * dx + dy * dy;
+                let max_dim = node.width.max(node.height);
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.count > 1 && (max_dim * max_dim) >= theta_sq * dist_sq)
+                {
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
                         let other = p as usize;
@@ -262,9 +274,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com_x;
-                    let dy = y - node.com_y;
-                    let dist = dx.hypot(dy);
+                    let dist = dist_sq.sqrt();
                     if dist > entropy_min_dist {
                         let mult = (node.count as f64) / (dist * (dist + epsilon_r));
                         fx += mult * dx;

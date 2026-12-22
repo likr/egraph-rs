@@ -47,7 +47,15 @@ impl<S: Scalar> ArenaOctree3d<S> {
             }
 
             if node.is_leaf {
-                if node_idx == own_leaf || theta_sq == 0.0 {
+                let dx = x - node.com[0];
+                let dy = y - node.com[1];
+                let dz = z - node.com[2];
+                let dist_sq = dx * dx + dy * dy + dz * dz;
+                let full_span = 2.0 * node.half_span;
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.point_count > 1 && (full_span * full_span) >= theta_sq * dist_sq)
+                {
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
                         let other = p as usize;
@@ -64,10 +72,6 @@ impl<S: Scalar> ArenaOctree3d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com[0];
-                    let dy = y - node.com[1];
-                    let dz = z - node.com[2];
-                    let dist_sq = dx * dx + dy * dy + dz * dz;
                     let mult = coeff(node.total_mass, dist_sq);
                     fx += mult * dx;
                     fy += mult * dy;

@@ -50,7 +50,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
             }
 
             if node.first_child == u32::MAX {
-                if node_idx == own_leaf {
+                let dx = x - node.com_x;
+                let dy = y - node.com_y;
+                let dist_sq = dx * dx + dy * dy;
+                let max_dim = node.width.max(node.height);
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.count > 1 && (max_dim * max_dim) >= theta_sq * dist_sq)
+                {
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
                         let other = p as usize;
@@ -65,9 +72,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com_x;
-                    let dy = y - node.com_y;
-                    let denom = dx * dx + dy * dy + eps_sq;
+                    let denom = dist_sq + eps_sq;
                     let mult = node.total_mass / denom;
                     fx += mult * dx;
                     fy += mult * dy;
@@ -249,7 +254,14 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
             }
 
             if node.first_child == u32::MAX {
-                if node_idx == own_leaf {
+                let dx = x - node.com_x;
+                let dy = y - node.com_y;
+                let dist_sq = dx * dx + dy * dy;
+                let max_dim = node.width.max(node.height);
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.count > 1 && (max_dim * max_dim) >= theta_sq * dist_sq)
+                {
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
                         let other = p as usize;
@@ -264,9 +276,7 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com_x;
-                    let dy = y - node.com_y;
-                    let denom = (dx * dx + dy * dy + eps_sq).powf(exp);
+                    let denom = (dist_sq + eps_sq).powf(exp);
                     let mult = node.total_mass / denom;
                     fx += mult * dx;
                     fy += mult * dy;

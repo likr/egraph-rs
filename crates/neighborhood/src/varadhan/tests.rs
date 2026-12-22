@@ -362,3 +362,138 @@ fn test_varadhan_configs_accessors_validation_and_spectrum_config() {
     assert!(!rhgh.normalize_1hop());
     assert_eq!(rhgh.seed(), 7);
 }
+
+#[test]
+fn test_t43_2_rhgh_phi0_deflation_eliminates_hub_zero_collapse() {
+    // K_{2, 100} bi-hub graph: hubs 0 and 1 each connect to leaves 2..102.
+    let mut edges = Vec::with_capacity(200);
+    for leaf in 2..102u32 {
+        edges.push((0, leaf));
+        edges.push((1, leaf));
+    }
+    let g = Graph::<f64>::from_edges(102, &edges, None, false, false).unwrap();
+
+    // Exact dense resolvent G = (I + gamma * L_sym)^{-1} for gamma = 32.0.
+    let gamma = 32.0_f64;
+    let (l_sym, _) = egraph_linalg::symmetric_normalized_laplacian(&g);
+    let a_dense = l_sym
+        .scale_and_shift(gamma, 1.0)
+        .unwrap()
+        .to_dense()
+        .unwrap();
+    let (evals, evecs) = egraph_linalg::symmetric_eigen_jacobi(&a_dense, 102, 200, 1e-13).unwrap();
+    let mut g_00 = 0.0_f64;
+    let mut g_11 = 0.0_f64;
+    let mut g_01 = 0.0_f64;
+    for k in 0..102 {
+        let inv_l = 1.0 / evals[k];
+        g_00 += evecs[k] * evecs[k] * inv_l;
+        g_11 += evecs[102 + k] * evecs[102 + k] * inv_l;
+        g_01 += evecs[k] * evecs[102 + k] * inv_l;
+    }
+    let psi_exact = g_01 / (g_00 * g_11).sqrt();
+    let denom_gamma = (1.0 + 1.0 / gamma).ln();
+
+    // Test both p=0.75 (default) and p=1.0 across 30 seeds with 1 landmark (making the other hub
+    // a non-landmark JL-estimated node).
+    for &p_exp in &[0.75_f64, 1.0_f64] {
+        let exact_dist = (-psi_exact.ln() / denom_gamma).powf(p_exp);
+        let mut errs = Vec::with_capacity(30);
+        for seed in 1..=30u64 {
+            let cfg = RhghLandmarkConfig::new()
+                .with_gamma(gamma)
+                .with_p_exp(p_exp)
+                .with_n_landmarks(1)
+                .with_min_degree(10)
+                .with_num_probes(64)
+                .with_normalize_1hop(false)
+                .with_seed(seed);
+            let (rhgh, stats) = compute_pivoted_rhgh_landmarks_result(&g, &cfg).unwrap();
+            assert!(stats.all_converged);
+            let lm = rhgh.landmarks()[0] as usize;
+            let other_hub = if lm == 0 { 1 } else { 0 };
+            let d = rhgh.d_rhgh()[other_hub];
+            assert!(
+                d > 0.5 * exact_dist,
+                "zero-distance collapse on K_{{2,100}} p={p_exp} seed={seed}: d={d}, exact={exact_dist}"
+            );
+            errs.push((d - exact_dist).abs() / exact_dist);
+        }
+        let mean_rel_err = errs.iter().sum::<f64>() / (errs.len() as f64);
+        assert!(
+            mean_rel_err < 0.08,
+            "excessive mean rel err for p={p_exp}: {mean_rel_err}"
+        );
+    }
+
+    // Disconnected two-component bi-hub graph also runs cleanly with per-component phi_0 deflation.
+    let mut disc_edges = edges;
+    for leaf in 104..134u32 {
+        disc_edges.push((102, leaf));
+        disc_edges.push((103, leaf));
+    }
+    let g_disc = Graph::<f64>::from_edges(134, &disc_edges, None, false, false).unwrap();
+    let disc_cfg = RhghLandmarkConfig::new()
+        .with_gamma(32.0)
+        .with_n_landmarks(4)
+        .with_num_probes(32)
+        .with_seed(7);
+    let (disc_rhgh, disc_stats) =
+        compute_pivoted_rhgh_landmarks_result(&g_disc, &disc_cfg).unwrap();
+    assert!(disc_stats.all_converged);
+    assert!(
+        disc_rhgh
+            .d_rhgh()
+            .iter()
+            .all(|&v| v.is_finite() && v >= 0.0)
+    );
+}
+
+#[test]
+fn test_t43_1_rhgh_dual_limits_combinatorial_hop_and_effective_resistance() {
+    // Weighted 6-node graph where shortest weighted path (0-1-2: weight 20) differs from
+    // shortest combinatorial hop path (0-3-4-5-2: 4 hops of weight 0.1 each = 0.4).
+    let edges = vec![(0, 1), (1, 2), (0, 3), (3, 4), (4, 5), (5, 2)];
+    let weights = vec![10.0, 10.0, 0.1, 0.1, 0.1, 0.1];
+    let g = Graph::<f64>::from_edges(6, &edges, Some(&weights), false, false).unwrap();
+
+    // 1. gamma -> 0^+ with p = 1.0 converges to combinatorial hop distance d_hop(0, 2) = 2.0,
+    // NOT weighted shortest path 0.4. (Use gamma = 1e-5 so psi ~ 1e-10 stays above the 1e-15 floor.)
+    let cfg_hop = RhghLandmarkConfig::new()
+        .with_gamma(1e-5)
+        .with_p_exp(1.0)
+        .with_n_landmarks(6)
+        .with_num_probes(64)
+        .with_min_degree(1)
+        .with_normalize_1hop(false)
+        .with_rel_tol(1e-13)
+        .with_seed(42);
+    let (lm_hop, st_hop) = compute_pivoted_rhgh_landmarks(&g, &cfg_hop).unwrap();
+    assert!(st_hop.all_converged);
+    let d02_hop = lm_hop.alt_pair_distances(&[0], &[2]).unwrap()[0];
+    assert!(
+        (d02_hop - 2.0).abs() < 0.15,
+        "gamma->0+ limit should approach combinatorial hop distance 2.0, got {d02_hop}"
+    );
+
+    // 2. gamma -> inf with p = 1.0 approaches (vol(G) / 2) * R_eff(i, j) on unweighted path P_4.
+    let p4 = Graph::<f64>::from_edges(4, &[(0, 1), (1, 2), (2, 3)], None, false, false).unwrap();
+    let vol = 6.0_f64; // sum of degrees = 1 + 2 + 2 + 1 = 6
+    let cfg_res = RhghLandmarkConfig::new()
+        .with_gamma(1e4)
+        .with_p_exp(1.0)
+        .with_n_landmarks(4)
+        .with_num_probes(128)
+        .with_min_degree(1)
+        .with_normalize_1hop(false)
+        .with_rel_tol(1e-12)
+        .with_seed(42);
+    let (lm_res, st_res) = compute_pivoted_rhgh_landmarks(&p4, &cfg_res).unwrap();
+    assert!(st_res.all_converged);
+    // On unweighted path P_4, R_eff(0, 3) = 3.0, so (vol / 2) * R_eff(0, 3) = 3 * 3 = 9.0.
+    let d03_res = lm_res.alt_pair_distances(&[0], &[3]).unwrap()[0];
+    assert!(
+        (d03_res - 0.5 * vol * 3.0).abs() < 0.25,
+        "gamma->inf limit should approach 9.0, got {d03_res}"
+    );
+}

@@ -27,6 +27,78 @@ fn median_f64_slice(vals: &mut [f64]) -> f64 {
     }
 }
 
+fn compute_component_phi0(
+    n: usize,
+    upper_edges: &[(u32, u32, f64, f64)],
+    inv_sqrt_deg: &[f64],
+) -> (usize, Vec<usize>, Vec<f64>) {
+    let mut deg = vec![0usize; n];
+    for &(u, v, _, _) in upper_edges {
+        deg[u as usize] += 1;
+        deg[v as usize] += 1;
+    }
+    let mut indptr = Vec::with_capacity(n + 1);
+    indptr.push(0usize);
+    for &d in &deg {
+        indptr.push(indptr.last().unwrap() + d);
+    }
+    let mut cursor = indptr[..n].to_vec();
+    let mut adj = vec![0u32; *indptr.last().unwrap()];
+    for &(u, v, _, _) in upper_edges {
+        let ui = u as usize;
+        let vi = v as usize;
+        adj[cursor[ui]] = v;
+        cursor[ui] += 1;
+        adj[cursor[vi]] = u;
+        cursor[vi] += 1;
+    }
+
+    let mut comp_id = vec![usize::MAX; n];
+    let mut phi0 = vec![0.0_f64; n];
+    let mut stack = Vec::new();
+    let mut comp_nodes = Vec::new();
+    let mut num_comps = 0usize;
+
+    for start in 0..n {
+        if comp_id[start] != usize::MAX || inv_sqrt_deg[start] <= 0.0 || deg[start] == 0 {
+            continue;
+        }
+        let cid = num_comps;
+        num_comps += 1;
+        comp_id[start] = cid;
+        stack.push(start);
+        comp_nodes.clear();
+        let mut vol = 0.0_f64;
+
+        while let Some(u) = stack.pop() {
+            comp_nodes.push(u);
+            let inv_u = inv_sqrt_deg[u];
+            if inv_u > 0.0 {
+                vol += 1.0 / (inv_u * inv_u);
+            }
+            for &v_u32 in &adj[indptr[u]..indptr[u + 1]] {
+                let v = v_u32 as usize;
+                if comp_id[v] == usize::MAX && inv_sqrt_deg[v] > 0.0 {
+                    comp_id[v] = cid;
+                    stack.push(v);
+                }
+            }
+        }
+
+        if vol > 0.0 {
+            let inv_sqrt_vol = vol.sqrt().recip();
+            for &u in &comp_nodes {
+                let inv_u = inv_sqrt_deg[u];
+                if inv_u > 0.0 {
+                    phi0[u] = inv_sqrt_vol / inv_u;
+                }
+            }
+        }
+    }
+
+    (num_comps, comp_id, phi0)
+}
+
 /// Pure application-side $O(|E|)$ estimator computing recommended pivoted `RHGH` $(\gamma, p)$
 /// parameters from graph degree dispersion, leaf fraction, and 2-hop expansion ratio.
 ///
@@ -205,11 +277,39 @@ fn compute_pivoted_rhgh_landmarks_core(
     let batch_res = solver.solve_batch(&rhs, &mut sol, ncols, &mut ws)?;
 
     let diag_lo = 1.0 / (1.0 + gamma);
+    let (num_comps, comp_id, phi0) = compute_component_phi0(n, &upper_edges, inv_sqrt_deg);
+    let mut comp_proj = vec![0.0_f64; num_comps * m_probes];
+    for i in 0..n {
+        if inv_sqrt_deg[i] > 0.0 {
+            let c = comp_id[i];
+            if c < num_comps {
+                let p0 = phi0[i];
+                let y_row = &sol[i * ncols + h..i * ncols + ncols];
+                let proj_row = &mut comp_proj[c * m_probes..(c + 1) * m_probes];
+                for k in 0..m_probes {
+                    proj_row[k] += p0 * y_row[k];
+                }
+            }
+        }
+    }
+
     let mut diag_est = vec![1.0_f64; n];
     for i in 0..n {
         if inv_sqrt_deg[i] > 0.0 {
+            let c = comp_id[i];
             let y_row = &sol[i * ncols + h..i * ncols + ncols];
-            let sum_sq: f64 = y_row.iter().map(|&y| y * y).sum();
+            let sum_sq: f64 = if c < num_comps {
+                let p0 = phi0[i];
+                let proj_row = &comp_proj[c * m_probes..(c + 1) * m_probes];
+                let mut acc = p0 * p0;
+                for k in 0..m_probes {
+                    let y_perp = y_row[k] - p0 * proj_row[k];
+                    acc += y_perp * y_perp;
+                }
+                acc
+            } else {
+                y_row.iter().map(|&y| y * y).sum()
+            };
             diag_est[i] = sum_sq.clamp(diag_lo, 1.0);
         }
     }

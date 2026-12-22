@@ -28,6 +28,8 @@ mod tests_cache_and_entropy;
 #[cfg(test)]
 mod tests_compensation;
 #[cfg(test)]
+mod tests_compensation_he;
+#[cfg(test)]
 mod tests_f32;
 #[cfg(test)]
 mod tests_f64_r2c;

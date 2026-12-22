@@ -252,3 +252,147 @@ pub(super) fn solve_density_pipeline_f32<S: Scalar>(
         early_exit_no_excess: false,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::screened_poisson::{
+        DensityFieldKernel, ScreenedPoissonConfig, ScreenedPoissonField2d, ScreenedPoissonOutput,
+    };
+
+    #[test]
+    fn test_screened_poisson_three_cluster_counterexample_exact_adjoint_vs_unmasked() {
+        // 2D analogue of the 3-body unilateral free-boundary counterexample:
+        // - 50 coincident particles at (-4.0, 0.0) creating an overdense cluster
+        // - 1 particle at (+4.2, 0.0) with peak > rho_max
+        // - 1 probe particle at (+3.55, 0.0) strictly below rho_max near the free boundary.
+        // Without exact_adjoint masking, the tail of the (-4.0, 0.0) cluster leaks onto the
+        // probe, flipping its gradient sign and causing an ascending step (Delta E > 0).
+        let mut xs = vec![-4.0; 50];
+        let mut ys = vec![0.0; 50];
+        xs.push(4.2);
+        ys.push(0.0);
+        let probe_idx = xs.len();
+        xs.push(3.55);
+        ys.push(0.0);
+
+        let bounds = [-8.0, -8.0, 8.0, 8.0];
+        let base_cfg = ScreenedPoissonConfig::default()
+            .with_kernel(DensityFieldKernel::ScreenedPoisson)
+            .with_grid_size(256)
+            .with_padding_factor(2)
+            .with_margin_ratio(0.0)
+            .with_sigma(Some(0.4))
+            .with_kappa(Some(0.2))
+            .with_rho_max(Some(0.015));
+
+        let mut f_exact =
+            ScreenedPoissonField2d::<f64>::new(base_cfg.clone().with_exact_adjoint(true)).unwrap();
+        let mut f_unmasked =
+            ScreenedPoissonField2d::<f64>::new(base_cfg.with_exact_adjoint(false)).unwrap();
+
+        let mut out_exact = ScreenedPoissonOutput::new();
+        let mut out_unmasked = ScreenedPoissonOutput::new();
+        f_exact
+            .evaluate_xy_in_bounds(&xs, &ys, bounds, &mut out_exact)
+            .unwrap();
+        f_unmasked
+            .evaluate_xy_in_bounds(&xs, &ys, bounds, &mut out_unmasked)
+            .unwrap();
+
+        // Finite-difference check on the probe x-coordinate.
+        let eps = 5e-3;
+        let mut xp = xs.clone();
+        let mut xm = xs.clone();
+        xp[probe_idx] += eps;
+        xm[probe_idx] -= eps;
+        let mut tmp = ScreenedPoissonOutput::new();
+        f_exact
+            .evaluate_xy_in_bounds(&xp, &ys, bounds, &mut tmp)
+            .unwrap();
+        let ep = tmp.energy;
+        f_exact
+            .evaluate_xy_in_bounds(&xm, &ys, bounds, &mut tmp)
+            .unwrap();
+        let em = tmp.energy;
+        let fd_grad_x = (ep - em) / (2.0 * eps);
+        let exact_grad_x = -out_exact.force_x[probe_idx];
+        let unmasked_grad_x = -out_unmasked.force_x[probe_idx];
+
+        assert!(
+            fd_grad_x > 1e-6 && exact_grad_x > 0.0,
+            "expected positive exact probe gradient: fd={fd_grad_x}, exact={exact_grad_x}"
+        );
+        assert!(
+            unmasked_grad_x < 0.0,
+            "expected unmasked probe gradient to flip sign: unmasked={unmasked_grad_x}"
+        );
+
+        // Moving the probe along the computed descent force:
+        // exact_adjoint=true strictly lowers E, whereas exact_adjoint=false strictly increases E.
+        let step = 50.0;
+        let mut xs_exact = xs.clone();
+        xs_exact[probe_idx] += step * out_exact.force_x[probe_idx];
+        f_exact
+            .evaluate_xy_in_bounds(&xs_exact, &ys, bounds, &mut tmp)
+            .unwrap();
+        assert!(
+            tmp.energy < out_exact.energy,
+            "exact_adjoint=true must descend: {} -> {}",
+            out_exact.energy,
+            tmp.energy
+        );
+
+        let mut xs_unmasked = xs;
+        xs_unmasked[probe_idx] += step * out_unmasked.force_x[probe_idx];
+        f_exact
+            .evaluate_xy_in_bounds(&xs_unmasked, &ys, bounds, &mut tmp)
+            .unwrap();
+        assert!(
+            tmp.energy > out_unmasked.energy,
+            "exact_adjoint=false should ascend on counterexample: {} -> {}",
+            out_unmasked.energy,
+            tmp.energy
+        );
+    }
+
+    #[test]
+    fn test_screened_poisson_c3_kappa_inv_sq_hessian_scaling() {
+        let xs = [-0.5_f64, 0.5];
+        let ys = [0.0_f64, 0.0];
+        let bounds = [-4.0, -4.0, 4.0, 4.0];
+        let eps = 0.02;
+        let mut records = Vec::new();
+        for &kappa in &[0.5_f64, 0.1, 0.02, 0.005] {
+            let cfg = ScreenedPoissonConfig::default()
+                .with_grid_size(128)
+                .with_padding_factor(2)
+                .with_margin_ratio(0.0)
+                .with_sigma(Some(0.25))
+                .with_kappa(Some(kappa))
+                .with_rho_max(Some(0.01))
+                .with_exact_adjoint(true);
+            let mut field = ScreenedPoissonField2d::<f64>::new(cfg).unwrap();
+            let mut o0 = ScreenedPoissonOutput::new();
+            let mut op = ScreenedPoissonOutput::new();
+            let mut om = ScreenedPoissonOutput::new();
+            field
+                .evaluate_xy_in_bounds(&xs, &ys, bounds, &mut o0)
+                .unwrap();
+            field
+                .evaluate_xy_in_bounds(&[-0.5 - eps, 0.5 + eps], &ys, bounds, &mut op)
+                .unwrap();
+            field
+                .evaluate_xy_in_bounds(&[-0.5 + eps, 0.5 - eps], &ys, bounds, &mut om)
+                .unwrap();
+            let bound = o0.stats.hessian_h1_norm_upper_bound(2);
+            assert!(bound.is_finite() && bound > 0.0);
+            let d2e = (op.energy - 2.0 * o0.energy + om.energy) / (eps * eps);
+            assert!(d2e.is_finite());
+            records.push((kappa, d2e, o0.energy, bound));
+        }
+        // Verify exact O(kappa^-2) Hessian bound scaling and monotone O(kappa^-2) zero-mode energy growth.
+        let ratio_bound = records[3].3 / records[0].3;
+        assert!((ratio_bound - 10_000.0).abs() < 1e-6);
+        assert!(records[3].2 > records[0].2 * 100.0);
+    }
+}

@@ -266,8 +266,10 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                     || dist_sq < self.coincident_dist_sq
                     || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
-                    self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
-                    self.nodes[cur].leaf_head = point_idx as u32;
+                    // Keep `leaf_head` as fixed anchor and splice after it so chained points
+                    // stay bounded relative to `ref_idx`.
+                    self.next_in_leaf[point_idx] = self.next_in_leaf[ref_idx];
+                    self.next_in_leaf[ref_idx] = point_idx as u32;
                     self.leaf_of_point[point_idx] = cur as u32;
                     return;
                 }
@@ -350,8 +352,10 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                     || dist_sq < self.coincident_dist_sq
                     || node.is_unsplitable_at_depth(depth, self.max_depth)
                 {
-                    self.next_in_leaf[point_idx] = self.nodes[cur].leaf_head;
-                    self.nodes[cur].leaf_head = point_idx as u32;
+                    // Keep `leaf_head` as fixed anchor and splice after it so chained points
+                    // stay bounded relative to `ref_idx`.
+                    self.next_in_leaf[point_idx] = self.next_in_leaf[ref_idx];
+                    self.next_in_leaf[ref_idx] = point_idx as u32;
                     self.leaf_of_point[point_idx] = cur as u32;
                     return;
                 }
@@ -392,8 +396,9 @@ impl<S: Scalar> ArenaQuadtree2d<S> {
                         }
                         c_node.total_mass = nm;
                         c_node.count += 1;
-                        self.next_in_leaf[e_idx] = c_node.leaf_head;
-                        c_node.leaf_head = e_idx as u32;
+                        let anchor = c_node.leaf_head as usize;
+                        self.next_in_leaf[e_idx] = self.next_in_leaf[anchor];
+                        self.next_in_leaf[anchor] = e_idx as u32;
                         self.leaf_of_point[e_idx] = child as u32;
                     }
                     existing = next;

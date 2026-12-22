@@ -55,7 +55,15 @@ impl<S: Scalar> ArenaOctree3d<S> {
             }
 
             if node.is_leaf {
-                if node_idx == own_leaf || theta_sq == 0.0 {
+                let dx = x - node.com[0];
+                let dy = y - node.com[1];
+                let dz = z - node.com[2];
+                let dist_sq = dx * dx + dy * dy + dz * dz;
+                let full_span = 2.0 * node.half_span;
+                if node_idx == own_leaf
+                    || theta_sq == 0.0
+                    || (node.point_count > 1 && (full_span * full_span) >= theta_sq * dist_sq)
+                {
                     let mut p = node.leaf_head;
                     while p != u32::MAX {
                         let other = p as usize;
@@ -71,11 +79,7 @@ impl<S: Scalar> ArenaOctree3d<S> {
                         p = self.next_in_leaf[other];
                     }
                 } else {
-                    let dx = x - node.com[0];
-                    let dy = y - node.com[1];
-                    let dz = z - node.com[2];
-                    let mult =
-                        f64::from(node.point_count) / (epsilon_r + dx * dx + dy * dy + dz * dz);
+                    let mult = f64::from(node.point_count) / (epsilon_r + dist_sq);
                     fx += mult * dx;
                     fy += mult * dy;
                     fz += mult * dz;
@@ -213,5 +217,110 @@ impl<S: Scalar> ArenaOctree3d<S> {
             out_flat[base + 2] = S::from_f64(fz);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t46_octree_theta_zero_and_multipoint_leaf_exact_parity_with_outlier() {
+        let xs = [0.0_f64, 0.04, -0.05, 2.0, 1.0e9];
+        let ys = [0.0_f64, 0.03, -0.02, 0.0, 0.0];
+        let zs = [0.0_f64, -0.02, 0.03, 0.0, 0.0];
+        let masses = [1.0_f64, 1.2, 0.8, 1.5, 1.0];
+        let mut tree = ArenaOctree3d::<f64>::new();
+        tree.build_weighted_xyz(&xs, &ys, &zs, &masses).unwrap();
+        let query = 3usize;
+        let (qx, qy, qz) = (xs[query], ys[query], zs[query]);
+
+        let (mut z_ex, mut kl_fx, mut kl_fy, mut kl_fz) = (0.0, 0.0, 0.0, 0.0);
+        let (mut ent_fx, mut ent_fy, mut ent_fz) = (0.0, 0.0, 0.0);
+        let (mut isq_fx, mut isq_fy, mut isq_fz) = (0.0, 0.0, 0.0);
+        let (mut cou_fx, mut cou_fy, mut cou_fz) = (0.0, 0.0, 0.0);
+        let eps = 0.05;
+        for j in 0..xs.len() {
+            if j == query {
+                continue;
+            }
+            let dx = qx - xs[j];
+            let dy = qy - ys[j];
+            let dz = qz - zs[j];
+            let d2 = dx * dx + dy * dy + dz * dz;
+            let w = 1.0 / (1.0 + d2);
+            z_ex += w;
+            kl_fx += w * w * dx;
+            kl_fy += w * w * dy;
+            kl_fz += w * w * dz;
+            let d = d2.sqrt();
+            let me = 1.0 / (d * (d + eps));
+            ent_fx += me * dx;
+            ent_fy += me * dy;
+            ent_fz += me * dz;
+            let mi = 1.0 / (eps + d2);
+            isq_fx += mi * dx;
+            isq_fy += mi * dy;
+            isq_fz += mi * dz;
+            let mc = masses[j] / (d2 + eps);
+            cou_fx += mc * dx;
+            cou_fy += mc * dy;
+            cou_fz += mc * dz;
+        }
+
+        for theta_sq in [0.0, 0.05 * 0.05] {
+            let (kx, ky, kz, z) = tree.eval_point_kl_raw(query, theta_sq).unwrap();
+            assert!((z - z_ex).abs() < 1e-13);
+            assert!((kx - kl_fx).abs() < 1e-13);
+            assert!((ky - kl_fy).abs() < 1e-13);
+            assert!((kz - kl_fz).abs() < 1e-13);
+
+            let (ex, ey, ez) = tree.eval_point_entropy_raw(query, theta_sq, eps).unwrap();
+            assert!((ex - ent_fx).abs() < 1e-13);
+            assert!((ey - ent_fy).abs() < 1e-13);
+            assert!((ez - ent_fz).abs() < 1e-13);
+
+            let (ix, iy, iz) = tree
+                .eval_point_entropy_inverse_sq_raw(query, theta_sq, eps)
+                .unwrap();
+            assert!((ix - isq_fx).abs() < 1e-13);
+            assert!((iy - isq_fy).abs() < 1e-13);
+            assert!((iz - isq_fz).abs() < 1e-13);
+
+            let (cx, cy, cz) = tree.eval_point_coulomb_raw(query, theta_sq, eps).unwrap();
+            assert!((cx - cou_fx).abs() < 1e-13);
+            assert!((cy - cou_fy).abs() < 1e-13);
+            assert!((cz - cou_fz).abs() < 1e-13);
+        }
+    }
+
+    #[test]
+    fn t46_3d_cauchy_doubly_inflated_annulus_and_superharmonic_transition() {
+        // 6-point 3D isotropic cluster (rho = 0.05); query at (1.9, 0.5, 0.5) gives r~2.027 in
+        // (sqrt(3), sqrt(5)) while keeping all 6 cluster points in a single octant.
+        let rho = 0.05_f64;
+        let xs = [rho, -rho, 0.0, 0.0, 0.0, 0.0, 1.9];
+        let ys = [0.0, 0.0, rho, -rho, 0.0, 0.0, 0.5];
+        let zs = [0.0, 0.0, 0.0, 0.0, rho, -rho, 0.5];
+        let mut tree = ArenaOctree3d::<f64>::new();
+        tree.build_xyz(&xs, &ys, &zs).unwrap();
+        let (fx_ex, _, _, z_ex) = tree.eval_point_kl_raw(6, 0.0).unwrap();
+        let (fx_bh, _, _, z_bh) = tree.eval_point_kl_raw(6, 0.8 * 0.8).unwrap();
+        assert!(z_ex - z_bh > 0.0);
+        assert!(fx_ex - fx_bh < 0.0);
+
+        // Superharmonic transition (D=3 >= 2*gamma + 2): for gamma=0 (Coulomb, eps_sq=1.0),
+        // delta_F < 0 holds globally across both near and far radii (no sign flip).
+        for far_x in [1.9_f64, 5.0_f64] {
+            let xs_s = [rho, -rho, 0.0, 0.0, 0.0, 0.0, far_x];
+            let mut t3 = ArenaOctree3d::<f64>::new();
+            t3.build_xyz(&xs_s, &ys, &zs).unwrap();
+            let (cfx_ex, _, _) = t3.eval_point_coulomb_raw(6, 0.0, 1.0).unwrap();
+            let (cfx_bh, _, _) = t3.eval_point_coulomb_raw(6, 0.8 * 0.8, 1.0).unwrap();
+            assert!(
+                cfx_ex - cfx_bh < 0.0,
+                "expected superharmonic delta_F < 0 at x={far_x}"
+            );
+        }
     }
 }

@@ -388,3 +388,79 @@ fn test_ibfft_f32_cubic_prepare_and_evaluate_matches_exact() {
         assert!((f64::from(fy_smooth[i]) - exact_fy).abs() < 5e-3);
     }
 }
+
+#[test]
+fn test_kronecker_r2_ema_slope_and_bspline_weights() {
+    let bspline_cubic_weights = |t: f64| -> [f64; 4] {
+        let omt = 1.0 - t;
+        let t2 = t * t;
+        let t3 = t2 * t;
+        [
+            (omt * omt * omt) * (1.0 / 6.0),
+            (4.0 - 6.0 * t2 + 3.0 * t3) * (1.0 / 6.0),
+            (1.0 + 3.0 * t + 3.0 * t2 - 3.0 * t3) * (1.0 / 6.0),
+            t3 * (1.0 / 6.0),
+        ]
+    };
+
+    // Cardinal cubic B-spline weights are strictly non-negative and form a partition of unity.
+    for step in 0..=20 {
+        let t = (step as f64) / 20.0;
+        let w = bspline_cubic_weights(t);
+        let sum: f64 = w.iter().sum();
+        assert!((sum - 1.0).abs() < 1e-13);
+        assert!(w.iter().all(|&wi| wi >= -1e-15));
+    }
+
+    // Compare KroneckerR2 vs LCG pseudo-IID phase jitter over EMA decay mu in {0.90, 0.98}.
+    // Periodic 2D aliasing signal f(px, py) = cos(2*pi*(px + 2*py)) along an edge pair.
+    let mut phi_2 = 1.324717957244746_f64;
+    for _ in 0..16 {
+        phi_2 = (1.0 + phi_2).powf(1.0 / 3.0);
+    }
+    let alpha1 = 1.0 / phi_2;
+    let alpha2 = 1.0 / (phi_2 * phi_2);
+
+    let run_ema = |mu: f64, use_kronecker: bool| -> f64 {
+        let mut ema = 0.0_f64;
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut sq_sum = 0.0_f64;
+        let burn_in = 120usize;
+        let total = 500usize;
+        for t in 1..=total {
+            let (px, py) = if use_kronecker {
+                (((t as f64) * alpha1).fract(), ((t as f64) * alpha2).fract())
+            } else {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let u1 = ((seed >> 11) as f64) * (1.0 / 9007199254740992.0);
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let u2 = ((seed >> 11) as f64) * (1.0 / 9007199254740992.0);
+                (u1, u2)
+            };
+            // Bilinear-filtered residual of e^{i 2 pi (px + 2 py)} + B-spline-weighted term.
+            let wb = bspline_cubic_weights(px);
+            let obs = (std::f64::consts::TAU * (px + 2.0 * py)).cos() * (0.5 + wb[1] + wb[2]);
+            ema = mu * ema + (1.0 - mu) * obs;
+            if t > burn_in {
+                sq_sum += ema * ema;
+            }
+        }
+        (sq_sum / ((total - burn_in) as f64)).sqrt()
+    };
+
+    let kr_90 = run_ema(0.90, true);
+    let kr_98 = run_ema(0.98, true);
+    let iid_90 = run_ema(0.90, false);
+    let iid_98 = run_ema(0.98, false);
+    // 5x smaller (1 - mu) yields ~5x smaller RMS for KroneckerR2 vs ~sqrt(5)=2.24x for IID.
+    assert!(
+        kr_90 / kr_98 > 3.5,
+        "KroneckerR2 EMA should scale ~O(1-mu): ratio={}",
+        kr_90 / kr_98
+    );
+    assert!(
+        kr_98 < iid_98,
+        "KroneckerR2 RMS ({kr_98}) should beat IID ({iid_98}) at mu=0.98"
+    );
+    assert!(iid_90 / iid_98 < 3.2);
+}

@@ -23,10 +23,16 @@ pub struct ChebyshevDogReweightConfig {
     /// Slow diffusion time $t_{\mathrm{long}} > t_{\mathrm{short}}$ (`default: 3.5`).
     pub t_long: f64,
     /// Modulation strength $\beta \ge 0$ multiplying edge probabilities by
-    /// $(1 + \beta \max(0, \cos(u, v)))$ (`default: 0.5`).
+    /// $(1 + \beta \max(0, \cos(u, v) - \tau))$ (`default: 0.5`).
     pub reweight_beta: f64,
     /// Deterministic explicit PRNG seed (`default: 42`).
     pub seed: u64,
+    /// Whether to subtract the finite-degree zero-mode leakage $p_{\mathrm{DoG},K}(0)$ from
+    /// $c_{\mathrm{DoG}}[0]$ so $p_{\mathrm{DoG},K}(0) = 0$ identically (`default: true`).
+    pub zero_mode_clean: bool,
+    /// Optional opt-in soft cosine threshold $\tau \in [0, 1)$ subtracting $\tau$ before
+    /// $\max(0, \cdot)$ (`None` disables thresholding; recommended $\tau_R = 1/\sqrt{R - 1}$).
+    pub soft_threshold: Option<f64>,
 }
 
 impl Default for ChebyshevDogReweightConfig {
@@ -38,6 +44,8 @@ impl Default for ChebyshevDogReweightConfig {
             t_long: 3.5,
             reweight_beta: 0.5,
             seed: 42,
+            zero_mode_clean: true,
+            soft_threshold: None,
         }
     }
 }
@@ -46,6 +54,28 @@ impl ChebyshevDogReweightConfig {
     /// Creates a new [`ChebyshevDogReweightConfig`] initialized with default values.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns the recommended Rademacher soft threshold $\tau_R = 1/\sqrt{R - 1}$ (`0.0` if $R \le 1$).
+    #[inline]
+    pub fn recommended_soft_threshold(num_probes: usize) -> f64 {
+        if num_probes > 1 {
+            ((num_probes - 1) as f64).sqrt().recip()
+        } else {
+            0.0
+        }
+    }
+
+    /// Returns whether finite-degree zero-mode removal is enabled (`default: true`).
+    #[inline]
+    pub fn zero_mode_clean(&self) -> bool {
+        self.zero_mode_clean
+    }
+
+    /// Returns the optional soft cosine threshold `soft_threshold`.
+    #[inline]
+    pub fn soft_threshold(&self) -> Option<f64> {
+        self.soft_threshold
     }
 
     /// Sets Chebyshev polynomial `degree` (`>= 2`).
@@ -84,6 +114,46 @@ impl ChebyshevDogReweightConfig {
         self
     }
 
+    /// Sets whether finite-degree zero-mode leakage removal is enabled.
+    pub fn with_zero_mode_clean(mut self, zero_mode_clean: bool) -> Self {
+        self.zero_mode_clean = zero_mode_clean;
+        self
+    }
+
+    /// Sets the opt-in soft cosine threshold `soft_threshold` (`None` or `Some(tau)` with `0 <= tau < 1`).
+    pub fn with_soft_threshold(mut self, soft_threshold: Option<f64>) -> Self {
+        self.soft_threshold = soft_threshold;
+        self
+    }
+
+    /// Enables the recommended opt-in Rademacher soft threshold $\tau_R = 1/\sqrt{\mathrm{num\_probes} - 1}$.
+    pub fn with_rademacher_soft_threshold(mut self) -> Self {
+        self.soft_threshold = Some(Self::recommended_soft_threshold(self.num_probes));
+        self
+    }
+
+    /// Validates configuration and sets `zero_mode_clean`, rolling back on error.
+    pub fn set_zero_mode_clean(&mut self, v: bool) -> CoreResult<&mut Self> {
+        let p = self.zero_mode_clean;
+        self.zero_mode_clean = v;
+        if let Err(e) = self.validate() {
+            self.zero_mode_clean = p;
+            return Err(e);
+        }
+        Ok(self)
+    }
+
+    /// Validates and sets `soft_threshold`, rolling back on error.
+    pub fn set_soft_threshold(&mut self, v: Option<f64>) -> CoreResult<&mut Self> {
+        let p = self.soft_threshold;
+        self.soft_threshold = v;
+        if let Err(e) = self.validate() {
+            self.soft_threshold = p;
+            return Err(e);
+        }
+        Ok(self)
+    }
+
     /// Validates all parameters fail-fast.
     pub fn validate(&self) -> CoreResult<()> {
         if self.degree < 2 {
@@ -116,8 +186,49 @@ impl ChebyshevDogReweightConfig {
                 self.reweight_beta
             )));
         }
+        if let Some(tau) = self.soft_threshold {
+            if !tau.is_finite() {
+                return Err(CoreError::non_finite(
+                    "ChebyshevDogReweightConfig::soft_threshold",
+                ));
+            }
+            if !(0.0..1.0).contains(&tau) {
+                return Err(CoreError::invalid_input(format!(
+                    "soft_threshold must be in [0.0, 1.0), got {tau}"
+                )));
+            }
+        }
         Ok(())
     }
+}
+
+#[inline]
+fn chebyshev_eval_at_zero_mode(coeffs: &[f64]) -> f64 {
+    coeffs
+        .iter()
+        .enumerate()
+        .map(|(k, &c)| if k % 2 == 0 { c } else { -c })
+        .sum()
+}
+
+fn chebyshev_dog_coeffs(
+    degree: usize,
+    t_short: f64,
+    t_long: f64,
+    zero_mode_clean: bool,
+) -> Vec<f64> {
+    let c_short = chebyshev_heat_coeffs(degree, t_short);
+    let c_long = chebyshev_heat_coeffs(degree, t_long);
+    let mut c_dog: Vec<f64> = c_short
+        .iter()
+        .zip(c_long.iter())
+        .map(|(a, b)| a - b)
+        .collect();
+    if zero_mode_clean && !c_dog.is_empty() {
+        let p_at_zero = chebyshev_eval_at_zero_mode(&c_dog);
+        c_dog[0] -= p_at_zero;
+    }
+    c_dog
 }
 
 fn chebyshev_heat_coeffs(degree: usize, t: f64) -> Vec<f64> {
@@ -199,13 +310,12 @@ pub fn apply_chebyshev_dog_reweighting<W>(
         })
         .collect();
 
-    let c_short = chebyshev_heat_coeffs(config.degree, config.t_short);
-    let c_long = chebyshev_heat_coeffs(config.degree, config.t_long);
-    let c_dog: Vec<f64> = c_short
-        .iter()
-        .zip(c_long.iter())
-        .map(|(a, b)| a - b)
-        .collect();
+    let c_dog = chebyshev_dog_coeffs(
+        config.degree,
+        config.t_short,
+        config.t_long,
+        config.zero_mode_clean,
+    );
 
     let r_dim = config.num_probes;
     let mut rng = DeterministicRng::from_seed_u64(config.seed);
@@ -254,6 +364,7 @@ pub fn apply_chebyshev_dog_reweighting<W>(
     let indices = probs.indices().to_vec();
     let mut values = probs.values().to_vec();
     let orig_mass: f64 = values.iter().sum();
+    let tau = config.soft_threshold.unwrap_or(0.0);
 
     let mut new_mass = 0.0_f64;
     for i in 0..n {
@@ -266,7 +377,7 @@ pub fn apply_chebyshev_dog_reweighting<W>(
             let sj = &out[j * r_dim..(j + 1) * r_dim];
             let dot: f64 = si.iter().zip(sj.iter()).map(|(a, b)| a * b).sum();
             let cos = (dot * ini * inv_norm[j]).clamp(-1.0, 1.0);
-            let factor = 1.0 + config.reweight_beta * cos.max(0.0);
+            let factor = 1.0 + config.reweight_beta * (cos - tau).max(0.0);
             values[pos] *= factor;
             new_mass += values[pos];
         }
@@ -282,4 +393,76 @@ pub fn apply_chebyshev_dog_reweighting<W>(
     Ok(SparseProbabilities::from_validated_parts(
         n, indptr, indices, values,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::perplexity::{RowNormalized12HopConfig, build_row_normalized_12hop_probabilities};
+
+    #[test]
+    fn test_t67_zero_mode_clean_default_and_soft_threshold() {
+        let cfg = ChebyshevDogReweightConfig::default();
+        assert!(cfg.zero_mode_clean());
+        assert_eq!(cfg.soft_threshold(), None);
+        assert!(
+            (ChebyshevDogReweightConfig::recommended_soft_threshold(16) - 15.0_f64.sqrt().recip())
+                .abs()
+                < 1e-12
+        );
+
+        // Zero-mode clean polynomial evaluates to 0 at lambda = 0 (x = -1), whereas legacy leaks > 0.
+        let c_clean = chebyshev_dog_coeffs(8, 0.5, 6.0, true);
+        let c_raw = chebyshev_dog_coeffs(8, 0.5, 6.0, false);
+        assert!(chebyshev_eval_at_zero_mode(&c_clean).abs() < 1e-14);
+        assert!(chebyshev_eval_at_zero_mode(&c_raw) > 8e-4);
+
+        // Validation rejects invalid soft_threshold values.
+        assert!(
+            cfg.clone()
+                .with_soft_threshold(Some(-0.1))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            cfg.clone()
+                .with_soft_threshold(Some(1.0))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            cfg.clone()
+                .with_soft_threshold(Some(f64::NAN))
+                .validate()
+                .is_err()
+        );
+
+        // Barbell graph: K_6 + K_6 joined by bridge (5, 6).
+        let mut edges = Vec::new();
+        for off in [0u32, 6u32] {
+            for u in 0..6u32 {
+                for v in (u + 1)..6u32 {
+                    edges.push((off + u, off + v));
+                }
+            }
+        }
+        edges.push((5, 6));
+        let g = Graph::<()>::from_unweighted_edges(12, &edges, false, false).unwrap();
+        let p_in = build_row_normalized_12hop_probabilities(
+            &g,
+            &RowNormalized12HopConfig::new().with_w2(0.0),
+        )
+        .unwrap();
+
+        let p_clean = apply_chebyshev_dog_reweighting(&g, &p_in, &cfg).unwrap();
+        let p_soft = apply_chebyshev_dog_reweighting(
+            &g,
+            &p_in,
+            &cfg.clone().with_rademacher_soft_threshold(),
+        )
+        .unwrap();
+        assert!((p_clean.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!((p_soft.values().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert_ne!(p_clean.values(), p_soft.values());
+    }
 }

@@ -9,9 +9,11 @@ use crate::perplexity::{PerplexityConfig, SparseProbabilities};
 /// Computes the UMAP / GuMap fuzzy simplicial set probabilities from a [`KnnGraph`].
 ///
 /// Uses `VisitStamp` deduplication (retaining minimum non-negative distance and stripping
-/// self-loops), `f64` $\sigma_i$ binary search targeting $\sum_j \exp(-(d_{ij} - \rho_i) / \sigma_i) = \log_2(m_i)$,
-/// fuzzy union symmetrization $p_{ij} = p_{j|i} + p_{i|j} - p_{j|i} p_{i|j}$, and `1e-7` edge
-/// thresholding into canonical sorted symmetric CSR [`SparseProbabilities`].
+/// self-loops), `f64` $\sigma_i$ binary search with an overlap-adjusted excess-mass target
+/// $S_i(\sigma) = m_1 + \min(m_2 - \epsilon, \max(\log_2(m_i) - 1, \tau_{\min}))$ (matching
+/// $\log_2(m_i)$ when $m_1 = 1, m_i \ge 3$ while guaranteeing a finite positive $\sigma_i$ when
+/// ties occur at $\rho_i$), fuzzy union symmetrization $p_{ij} = p_{j|i} + p_{i|j} - p_{j|i} p_{i|j}$,
+/// and `1e-7` edge thresholding into canonical sorted symmetric CSR [`SparseProbabilities`].
 pub fn compute_fuzzy_simplicial_set(
     knn: &KnnGraph,
     sigma_iters: usize,
@@ -91,7 +93,22 @@ pub fn compute_fuzzy_simplicial_set_with_config(
             continue;
         }
 
-        let target_sum = (m_i as f64).log2().max(1e-5);
+        let m_1 = collected.iter().filter(|&&(_, d)| d <= rho_i).count();
+        let m_2 = m_i - m_1;
+        debug_assert!(m_2 >= 1);
+
+        const EXCESS_EPS: f64 = 1e-3;
+        const TAU_MIN: f64 = 0.1;
+        let k_eff = m_i as f64;
+        let std_target = k_eff.log2();
+        let target_sum = if std_target > (m_1 as f64) + TAU_MIN {
+            std_target
+        } else {
+            let target_excess = (std_target - 1.0)
+                .max(TAU_MIN)
+                .min((m_2 as f64) - EXCESS_EPS);
+            (m_1 as f64) + target_excess
+        };
         let mut sigma_min = 0.0_f64;
         let mut sigma_max = f64::INFINITY;
         let mut sigma_i = 1.0_f64;
@@ -386,5 +403,58 @@ mod tests {
 
         assert!(compute_fuzzy_simplicial_set(&single, 0, 1e-5).is_err());
         assert!(compute_fuzzy_simplicial_set(&single, 64, f64::NAN).is_err());
+    }
+
+    #[test]
+    fn test_fuzzy_overlap_adjusted_excess_mass_prevents_2hop_collapse() {
+        let make_two_tier = |m1: usize, m2: usize| -> SparseProbabilities {
+            let n = 1 + m1 + m2;
+            let mut indptr = Vec::with_capacity(n + 1);
+            let mut indices = Vec::with_capacity(m1 + m2);
+            let mut dists = Vec::with_capacity(m1 + m2);
+            indptr.push(0u32);
+            for k in 0..m1 {
+                indices.push((1 + k) as u32);
+                dists.push(1.0);
+            }
+            for k in 0..m2 {
+                indices.push((1 + m1 + k) as u32);
+                dists.push(2.0);
+            }
+            indptr.push(indices.len() as u32);
+            for _ in 1..n {
+                indptr.push(indices.len() as u32);
+            }
+            let knn = KnnGraph::new_validated(n, indptr, indices, dists).unwrap();
+            compute_fuzzy_simplicial_set(&knn, 64, 1e-5).unwrap()
+        };
+
+        let lookup_2hop = |probs: &SparseProbabilities, m1: usize| -> f64 {
+            let v = (1 + m1) as u32;
+            let (cols, vals) = probs.row(0);
+            let pos = cols.binary_search(&v).expect("expected 2-hop edge");
+            vals[pos]
+        };
+
+        // Path interior (m_1=2, m_2=2): excess target = log2(4) - 1 = 1.0 -> w_2 = 0.5
+        let p_path = make_two_tier(2, 2);
+        assert!((lookup_2hop(&p_path, 2) - 0.5).abs() < 1e-4);
+
+        // 2D grid interior (m_1=4, m_2=8): excess target = log2(12) - 1 ~ 2.585 -> w_2 ~ 0.323
+        let p_grid = make_two_tier(4, 8);
+        assert!((lookup_2hop(&p_grid, 4) - (12.0_f64.log2() - 1.0) / 8.0).abs() < 1e-4);
+
+        // Triangular mesh interior (m_1=6, m_2=12): excess target = log2(18) - 1 -> w_2 ~ 0.264
+        let p_tri = make_two_tier(6, 12);
+        assert!((lookup_2hop(&p_tri, 6) - (18.0_f64.log2() - 1.0) / 12.0).abs() < 1e-4);
+
+        // Hub (m_1=20, m_2=1): capped at m_2 - 1e-3 = 0.999
+        let p_hub = make_two_tier(20, 1);
+        assert!((lookup_2hop(&p_hub, 20) - 0.999).abs() < 1e-4);
+
+        // Non-overlapping case (m_1=2, m_2=14, log2(16)=4.0 > m_1+0.1): preserves standard UMAP
+        // target log2(16) - 2 = 2.0 -> w_2 = 2 / 14.
+        let p_std = make_two_tier(2, 14);
+        assert!((lookup_2hop(&p_std, 2) - 2.0 / 14.0).abs() < 1e-4);
     }
 }
