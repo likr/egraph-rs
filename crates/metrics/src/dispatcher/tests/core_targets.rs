@@ -1,13 +1,14 @@
 use super::super::*;
 use crate::{
-    ClusterAreaConfig, adjusted_patch_nig, angular_resolution, aspect_ratio,
+    ClusterAreaConfig, RtaWeighting, adjusted_patch_nig, angular_resolution, aspect_ratio,
     cluster_area_faithfulness, cluster_area_faithfulness_with_weights, crossing_angle,
     crossing_number, crosslessness, gabriel_graph_preservation, gabriel_graph_property,
-    ideal_edge_lengths, landmark_stratified_rta, minimum_angle_summary,
-    neighborhood_preservation_1hop, neighborhood_preservation_2hop, node_resolution,
-    relative_neighborhood_preservation, sampled_crossing_number, sampled_crosslessness,
-    sampled_neighborhood_preservation_1hop, sampled_neighborhood_preservation_2hop,
-    sampled_scale_normalized_stress, scale_normalized_stress,
+    ideal_edge_lengths, landmark_stratified_rta, landmark_stratified_rta_with_weighting,
+    minimum_angle_summary, neighborhood_preservation_1hop, neighborhood_preservation_2hop,
+    node_resolution, relative_neighborhood_preservation, sampled_crossing_number,
+    sampled_crosslessness, sampled_neighborhood_preservation_1hop,
+    sampled_neighborhood_preservation_2hop, sampled_scale_normalized_stress,
+    scale_normalized_stress,
 };
 use egraph_core::{CoreError, Graph, Layout2d};
 
@@ -350,4 +351,34 @@ fn test_f32_unit_graph_and_weighted_gcaf_targets() {
     )
     .unwrap();
     assert!(rep_scaled.ideal_edge_lengths.unwrap().abs() < 1e-12);
+
+    // MetricConfig::rta_weighting forwards to landmark_stratified_rta_with_weighting.
+    let mut rta_cfg = cfg.clone().with_rta_weighting(RtaWeighting::MacroOctave);
+    assert_eq!(rta_cfg.rta_weighting(), RtaWeighting::MacroOctave);
+    let rep_macro = evaluate_metrics(
+        &g,
+        &layout,
+        &[MetricTarget::LandmarkStratifiedRta],
+        &rta_cfg,
+    )
+    .unwrap();
+    assert_eq!(
+        rep_macro.landmark_stratified_rta,
+        Some(
+            landmark_stratified_rta_with_weighting(
+                &g,
+                &layout,
+                4,
+                10_000,
+                1,
+                9,
+                RtaWeighting::MacroOctave
+            )
+            .unwrap()
+        )
+    );
+    rta_cfg
+        .set_rta_weighting(RtaWeighting::MicroPopulation)
+        .unwrap();
+    assert_eq!(rta_cfg.rta_weighting(), RtaWeighting::MicroPopulation);
 }

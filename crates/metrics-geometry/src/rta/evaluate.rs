@@ -1,9 +1,9 @@
 use egraph_core::{CoreResult, DeterministicRng, MetricSpace};
 
-use super::RtaEvaluation;
 use super::row_stats::{
     RowProvider, RowScratch, counting_sort_row, is_layout_collapsed, scan_row_octaves,
 };
+use super::{RtaEvaluation, RtaWeighting};
 
 #[inline]
 fn gen_range_u64(rng: &mut DeterministicRng, upper_exclusive: u64) -> u64 {
@@ -46,6 +46,7 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
     mut provider: RowProvider<'_, W>,
     num_triplets: usize,
     seed: u64,
+    weighting: RtaWeighting,
 ) -> CoreResult<RtaEvaluation> {
     let n = layout.len();
     let p_l = landmark_ids.len();
@@ -127,6 +128,8 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
     if total_comparable <= (num_triplets as u128) {
         let mut total_ok = 0_u128;
         let mut total_eval = 0_u128;
+        let mut exact_ok = [0_u128; 32 * 32];
+        let mut exact_eval = [0_u128; 32 * 32];
         let mut valid_nodes = Vec::<u32>::new();
         let mut valid_dists = Vec::<u32>::new();
 
@@ -150,6 +153,7 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
                 let u = valid_nodes[a] as usize;
                 let d1 = valid_dists[a];
                 let r1 = layout.distance(src, u);
+                let b1 = (31 - d1.leading_zeros()) as usize;
                 for b in (a + 1)..m_v {
                     let d2 = valid_dists[b];
                     if d1 == d2 {
@@ -157,18 +161,48 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
                     }
                     let v = valid_nodes[b] as usize;
                     let r2 = layout.distance(src, v);
+                    let ok = (d1 < d2 && r1 < r2) || (d1 > d2 && r1 > r2);
                     total_eval += 1;
-                    if (d1 < d2 && r1 < r2) || (d1 > d2 && r1 > r2) {
+                    if ok {
                         total_ok += 1;
+                    }
+                    if weighting == RtaWeighting::MacroOctave {
+                        let b2 = (31 - d2.leading_zeros()) as usize;
+                        let cell = if b1 <= b2 { b1 * 32 + b2 } else { b2 * 32 + b1 };
+                        exact_eval[cell] += 1;
+                        if ok {
+                            exact_ok[cell] += 1;
+                        }
                     }
                 }
             }
         }
 
-        let rta = if total_eval > 0 {
-            (total_ok as f64) / (total_eval as f64)
-        } else {
-            0.0
+        let rta = match weighting {
+            RtaWeighting::MicroPopulation => {
+                if total_eval > 0 {
+                    (total_ok as f64) / (total_eval as f64)
+                } else {
+                    0.0
+                }
+            }
+            RtaWeighting::MacroOctave => {
+                let mut active = 0usize;
+                let mut sum_acc = 0.0_f64;
+                for &(b1, b2) in &strata {
+                    let cell = b1 * 32 + b2;
+                    let ev = exact_eval[cell];
+                    if ev > 0 {
+                        active += 1;
+                        sum_acc += (exact_ok[cell] as f64) / (ev as f64);
+                    }
+                }
+                if active > 0 {
+                    sum_acc / (active as f64)
+                } else {
+                    0.0
+                }
+            }
         };
         return Ok(RtaEvaluation {
             rta,
@@ -179,31 +213,78 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
         });
     }
 
-    // Stratified sampling across active (b1 <= b2) octave strata using u128 prefix sums.
+    // Sampling across active (b1 <= b2) octave strata using u128 prefix sums.
     let mut rng = DeterministicRng::from_seed_u64(seed);
-    let base_q = num_triplets / n_strata;
-    let rem_q = num_triplets % n_strata;
-
     let mut lm_alloc = vec![0usize; p_l * n_strata];
-    let mut prefix = vec![0_u128; p_l];
-    for s_idx in 0..n_strata {
-        let k_s = base_q + usize::from(s_idx < rem_q);
-        if k_s == 0 {
-            continue;
+
+    match weighting {
+        RtaWeighting::MicroPopulation => {
+            // Draw directly proportional to strata_lm_counts[s][i] across all (i, s) pairs
+            // so every comparable triplet has equal inclusion probability regardless of num_triplets.
+            let mut flat_prefix = Vec::with_capacity(p_l * n_strata);
+            let mut acc = 0_u128;
+            for lm_counts in strata_lm_counts.iter().take(n_strata) {
+                for &w in lm_counts.iter().take(p_l) {
+                    acc += w;
+                    flat_prefix.push(acc);
+                }
+            }
+            // Note: flat_prefix is indexed as s_idx * p_l + i; map back to lm_alloc[i * n_strata + s_idx].
+            if acc > 0 {
+                for _ in 0..num_triplets {
+                    let draw = gen_range_u128(&mut rng, acc);
+                    let flat_idx = flat_prefix.partition_point(|&c| c <= draw);
+                    let s_idx = flat_idx / p_l;
+                    let i = flat_idx % p_l;
+                    lm_alloc[i * n_strata + s_idx] += 1;
+                }
+            }
         }
-        let weights = &strata_lm_counts[s_idx];
-        let mut acc = 0_u128;
-        for i in 0..p_l {
-            acc += weights[i];
-            prefix[i] = acc;
-        }
-        if acc == 0 {
-            continue;
-        }
-        for _ in 0..k_s {
-            let draw = gen_range_u128(&mut rng, acc);
-            let i = prefix.partition_point(|&c| c <= draw);
-            lm_alloc[i * n_strata + s_idx] += 1;
+        RtaWeighting::MacroOctave => {
+            let mut prefix = vec![0_u128; p_l];
+            if num_triplets < n_strata {
+                // Without-replacement stratum selection avoids truncating long-range strata.
+                let mut order: Vec<usize> = (0..n_strata).collect();
+                for k in 0..num_triplets {
+                    let j = k + rng.gen_range_usize(n_strata - k);
+                    order.swap(k, j);
+                }
+                for &s_idx in &order[..num_triplets] {
+                    let weights = &strata_lm_counts[s_idx];
+                    let mut acc = 0_u128;
+                    for i in 0..p_l {
+                        acc += weights[i];
+                        prefix[i] = acc;
+                    }
+                    if acc > 0 {
+                        let draw = gen_range_u128(&mut rng, acc);
+                        let i = prefix.partition_point(|&c| c <= draw);
+                        lm_alloc[i * n_strata + s_idx] += 1;
+                    }
+                }
+            } else {
+                let base_q = num_triplets / n_strata;
+                let rem_q = num_triplets % n_strata;
+                for (s_idx, weights) in strata_lm_counts.iter().enumerate().take(n_strata) {
+                    let k_s = base_q + usize::from(s_idx < rem_q);
+                    if k_s == 0 {
+                        continue;
+                    }
+                    let mut acc = 0_u128;
+                    for i in 0..p_l {
+                        acc += weights[i];
+                        prefix[i] = acc;
+                    }
+                    if acc == 0 {
+                        continue;
+                    }
+                    for _ in 0..k_s {
+                        let draw = gen_range_u128(&mut rng, acc);
+                        let i = prefix.partition_point(|&c| c <= draw);
+                        lm_alloc[i * n_strata + s_idx] += 1;
+                    }
+                }
+            }
         }
     }
 
@@ -321,22 +402,36 @@ pub(super) fn evaluate_rta_core<W, L: MetricSpace + ?Sized>(
         }
     }
 
+    let mut total_eval = 0_u64;
+    let mut total_ok = 0_u64;
     let mut active_count = 0usize;
     let mut sum_acc = 0.0_f64;
-    let mut total_eval = 0_u64;
     for s_idx in 0..n_strata {
         let ev = stratum_evaluated[s_idx];
         if ev > 0 {
-            active_count += 1;
-            sum_acc += (stratum_correct[s_idx] as f64) / (ev as f64);
+            let ok = stratum_correct[s_idx];
+            total_ok += ok;
             total_eval += ev;
+            active_count += 1;
+            sum_acc += (ok as f64) / (ev as f64);
         }
     }
 
-    let rta = if active_count > 0 {
-        sum_acc / (active_count as f64)
-    } else {
-        0.0
+    let rta = match weighting {
+        RtaWeighting::MicroPopulation => {
+            if total_eval > 0 {
+                (total_ok as f64) / (total_eval as f64)
+            } else {
+                0.0
+            }
+        }
+        RtaWeighting::MacroOctave => {
+            if active_count > 0 {
+                sum_acc / (active_count as f64)
+            } else {
+                0.0
+            }
+        }
     };
     Ok(RtaEvaluation {
         rta,

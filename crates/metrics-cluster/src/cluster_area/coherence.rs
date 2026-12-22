@@ -120,6 +120,7 @@ fn aggregate_caf_detail(
     if a_tot <= 1e-15 {
         let report = ClusterAreaReport {
             caf: 0.0,
+            caf_raw: 0.0,
             purity_adj: 0.0,
             prop_vis: 0.0,
             res_density,
@@ -177,6 +178,11 @@ fn aggregate_caf_detail(
                 .sum::<f64>())
     .clamp(0.0, 1.0);
 
+    let caf_raw = (0..k_count)
+        .map(|k| r_k[k] * purity[k] * p[k].min(q[k]))
+        .sum::<f64>()
+        .clamp(0.0, 1.0);
+
     let mut sp = 0.0_f64;
     let mut sq = 0.0_f64;
     for k in 0..k_count {
@@ -208,6 +214,7 @@ fn aggregate_caf_detail(
 
     let report = ClusterAreaReport {
         caf,
+        caf_raw,
         purity_adj,
         prop_vis,
         res_density,

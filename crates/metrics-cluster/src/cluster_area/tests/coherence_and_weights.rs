@@ -372,3 +372,65 @@ fn test_g6_target_weights_and_validation() {
             .is_err()
     );
 }
+
+#[test]
+fn test_caf_raw_pareto_monotonicity_counterexample() {
+    // 3-cluster layout where cluster 0 is moved from overlapping (s_0 ~ 0) to cleanly resolved
+    // (s_0 -> 1) while cluster 1 has tiny visual area (q_1 << p_1) and cluster 2 is well resolved.
+    // CAF_norm drops when improving cluster 0 inflates s_p without matching s_q, whereas caf_raw
+    // increases strictly monotonically.
+    let mut rng = DeterministicRng::from_seed_u64(5151);
+    let cfg = ClusterAreaConfig::default()
+        .with_g_max(24)
+        .with_boundary_r95(f64::INFINITY);
+
+    // Cluster 1 (small tight cluster, 200 pts) + Cluster 2 (disk of radius 2.5, 200 pts)
+    let (x1, y1) = sample_disk_points(&mut rng, 5.0, 0.0, 0.08, 200);
+    let (x2, y2) = sample_disk_points(&mut rng, -5.0, 0.0, 2.5, 200);
+    let (x0_base, y0_base) = sample_disk_points(&mut rng, 0.0, 0.0, 0.5, 200);
+
+    // State A: Cluster 0 sits on top of Cluster 2 (collapsed / low purity + resolution).
+    let mut xs_a = Vec::with_capacity(600);
+    let mut ys_a = Vec::with_capacity(600);
+    let mut labels = Vec::with_capacity(600);
+    xs_a.extend(x0_base.iter().map(|&x| -5.0 + 0.1 * x));
+    ys_a.extend(y0_base.iter().map(|&y| 0.1 * y));
+    labels.extend(std::iter::repeat_n(0_u32, 200));
+    xs_a.extend_from_slice(&x1);
+    ys_a.extend_from_slice(&y1);
+    labels.extend(std::iter::repeat_n(1_u32, 200));
+    xs_a.extend_from_slice(&x2);
+    ys_a.extend_from_slice(&y2);
+    labels.extend(std::iter::repeat_n(2_u32, 200));
+
+    // State B: Cluster 0 moves out into clean empty space at (0.0, 5.0) with radius 2.5.
+    let mut xs_b = Vec::with_capacity(600);
+    let mut ys_b = Vec::with_capacity(600);
+    xs_b.extend(x0_base.iter().map(|&x| 5.0 * x));
+    ys_b.extend(y0_base.iter().map(|&y| 5.0 + 5.0 * y));
+    xs_b.extend_from_slice(&x1);
+    ys_b.extend_from_slice(&y1);
+    xs_b.extend_from_slice(&x2);
+    ys_b.extend_from_slice(&y2);
+
+    let rep_a =
+        cluster_area_faithfulness_detail(&Layout2d::from_xy(xs_a, ys_a).unwrap(), &labels, &cfg)
+            .unwrap();
+    let rep_b =
+        cluster_area_faithfulness_detail(&Layout2d::from_xy(xs_b, ys_b).unwrap(), &labels, &cfg)
+            .unwrap();
+    assert_detail_unit_interval(&rep_a, "caf_raw_state_a");
+    assert_detail_unit_interval(&rep_b, "caf_raw_state_b");
+    assert!(
+        rep_b.report.caf_raw > rep_a.report.caf_raw,
+        "expected caf_raw to increase monotonically: A={}, B={}",
+        rep_a.report.caf_raw,
+        rep_b.report.caf_raw
+    );
+    // Verify exact formula caf_raw = sum_k r_k * purity_k * min(p_k, q_k).
+    let expected_raw_b: f64 = (0..3)
+        .map(|k| rep_b.resolution[k] * rep_b.purity[k] * rep_b.p[k].min(rep_b.q[k]))
+        .sum::<f64>()
+        .clamp(0.0, 1.0);
+    assert!((rep_b.report.caf_raw - expected_raw_b).abs() < 1e-12);
+}

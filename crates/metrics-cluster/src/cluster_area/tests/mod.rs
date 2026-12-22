@@ -53,6 +53,7 @@ pub(super) fn assert_detail_unit_interval(detail: &ClusterAreaDetail, ctx: &str)
     let r = &detail.report;
     for (name, val) in [
         ("caf", r.caf),
+        ("caf_raw", r.caf_raw),
         ("purity_adj", r.purity_adj),
         ("prop_vis", r.prop_vis),
         ("res_density", r.res_density),
@@ -96,6 +97,7 @@ pub(super) fn assert_report_close(
     assert_eq!(a.g_eff, b.g_eff, "{ctx}: g_eff");
     for (name, va, vb) in [
         ("caf", a.caf, b.caf),
+        ("caf_raw", a.caf_raw, b.caf_raw),
         ("purity_adj", a.purity_adj, b.purity_adj),
         ("prop_vis", a.prop_vis, b.prop_vis),
         ("res_density", a.res_density, b.res_density),

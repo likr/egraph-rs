@@ -1,4 +1,4 @@
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use egraph_core::{
     CoreError, DeterministicRng, Graph, ManifoldKind, ManifoldLayout2d, spherical_to_cartesian,
@@ -61,6 +61,25 @@ fn brute_force_spherical_crossings(
             let line = cross3(n1, n2);
             let ln = dot3(line, line).sqrt();
             if ln <= 1e-12 {
+                let u0 = a;
+                let n1_u = [
+                    n1[0] / dot3(n1, n1).sqrt(),
+                    n1[1] / dot3(n1, n1).sqrt(),
+                    n1[2] / dot3(n1, n1).sqrt(),
+                ];
+                let n2_u = [
+                    n2[0] / dot3(n2, n2).sqrt(),
+                    n2[1] / dot3(n2, n2).sqrt(),
+                    n2[2] / dot3(n2, n2).sqrt(),
+                ];
+                let u1 = cross3(n1_u, u0);
+                let start_pt = if dot3(n1_u, n2_u) >= 0.0 { c } else { d };
+                let s_b = dot3(start_pt, u1).atan2(dot3(start_pt, u0)).rem_euclid(TAU);
+                let ov0 = (s_b + d_cd).min(d_ab) - s_b.max(0.0);
+                let ov1 = (s_b - TAU + d_cd).min(d_ab) - (s_b - TAU).max(0.0);
+                if ov0 > 1e-12 || ov1 > 1e-12 {
+                    out.push((i, j));
+                }
                 continue;
             }
             let p = [line[0] / ln, line[1] / ln, line[2] / ln];
@@ -120,7 +139,12 @@ fn mobius_to_origin_axis_crosses(
     }
     let det = 2.0 * (ucx * udy - ucy * udx);
     let xi = if det.abs() <= 1e-13 {
-        // Diameter geodesic through origin; crosses [0, rb] at x = 0 if opposite sides, or overlaps.
+        // Diameter geodesic through origin; crosses [0, rb] if endpoints straddle or overlap [0, rb].
+        if ucy.abs() <= 1e-13 && udy.abs() <= 1e-13 {
+            let u_lo = ucx.min(udx);
+            let u_hi = ucx.max(udx);
+            return u_hi >= -1e-12 && u_lo <= rb + 1e-12;
+        }
         if ucx * udx <= 1e-15 {
             0.0
         } else {

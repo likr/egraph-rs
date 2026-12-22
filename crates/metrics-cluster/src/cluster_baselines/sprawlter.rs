@@ -87,18 +87,36 @@ pub(super) fn rect_union_area(rects: &[[f64; 4]]) -> f64 {
     area
 }
 
-/// Computes Liu et al. (2020) `Sprawlter-NN` composite node-node sprawl and area-aware
-/// clutter measure ($T_{\mathrm{NN}}(G) = \sqrt{S(G) \cdot \max(A_{\mathrm{NN}}(G), 1)}$)
-/// for axis-aligned rectangles $[x_i - hw_i, x_i + hw_i] \times [y_i - hh_i, y_i + hh_i]$.
-///
-/// Uses $\alpha = 0.20, \gamma = 0.7$, exact $O(N \log N)$ Klee sweep-line union area for $S(G)$,
-/// and [`RectangleOverlapSweep::find_layout_extents_overlaps`] for strict interior overlaps
-/// (`ox > 0 && oy > 0`). Returns `0.0` for `N == 0` and `1.0` for `N == 1`. Requires strictly
-/// positive finite extents.
-pub fn sprawlter_nn<S: Scalar>(
+/// Diagnostic breakdown of Liu et al. (2020) `Sprawlter-NN` exposing clamp masking and
+/// unclamped overlap penalties.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SprawlterNnDetail {
+    /// Standard Liu et al. (2020) score $\sqrt{S(G) \cdot \max(A_{\mathrm{NN}}, 1)}$.
+    pub sprawlter_nn: f64,
+    /// Bounding-box to union-area sprawl ratio $S(G) = A_{\mathrm{bbox}} / A_{\mathrm{union}} \ge 1.0$.
+    pub sprawl: f64,
+    /// Effective clamped penalty factor (`max(A_NN, 1.0)` for `N >= 2`, `1.0` for `N == 1`, `0.0` for `N == 0`).
+    pub a_nn: f64,
+    /// Raw unclamped overlap penalty sum $A_{\mathrm{NN}} \ge 0.0$.
+    pub a_nn_unclamped: f64,
+    /// Number of strictly overlapping node-box pairs (`ox > 0 && oy > 0`).
+    pub overlap_count: usize,
+    /// Minimum box area $A_{\min} = \min_i 4 \cdot hw_i \cdot hh_i$ (`0.0` for `N == 0`).
+    pub min_area: f64,
+    /// `true` when at least one overlap occurred (`overlap_count > 0`) yet `a_nn_unclamped < 1.0`,
+    /// causing `max(A_NN, 1.0)` to mask overlap growth.
+    pub clamp_masked: bool,
+    /// Unclamped auxiliary score $\sqrt{S(G) \cdot (1.0 + A_{\mathrm{NN}})}$ for `N >= 2` (`0.0` for `N == 0`, `1.0` for `N == 1`).
+    pub unclamped_score: f64,
+}
+
+/// Computes Liu et al. (2020) `Sprawlter-NN` along with diagnostic terms exposing
+/// `max(A_NN, 1)` clamp masking and the unclamped auxiliary score $\sqrt{S(G) \cdot (1 + A_{\mathrm{NN}})}$.
+pub fn sprawlter_nn_detail<S: Scalar>(
     layout: &Layout2d<S>,
     extents: NodeExtents2d<'_, S>,
-) -> CoreResult<f64> {
+) -> CoreResult<SprawlterNnDetail> {
     let n = layout.len();
     if extents.len() != n {
         return Err(CoreError::dimension_mismatch(
@@ -119,10 +137,21 @@ pub fn sprawlter_nn<S: Scalar>(
     }
 
     if n == 0 {
-        return Ok(0.0);
+        return Ok(SprawlterNnDetail::default());
     }
     if n == 1 {
-        return Ok(1.0);
+        let (hw, hh) = extents.extents(0)?;
+        let min_area = 4.0 * hw.to_f64() * hh.to_f64();
+        return Ok(SprawlterNnDetail {
+            sprawlter_nn: 1.0,
+            sprawl: 1.0,
+            a_nn: 1.0,
+            a_nn_unclamped: 0.0,
+            overlap_count: 0,
+            min_area,
+            clamp_masked: false,
+            unclamped_score: 1.0,
+        });
     }
 
     let xs = layout.x();
@@ -164,20 +193,60 @@ pub fn sprawlter_nn<S: Scalar>(
     };
 
     let overlaps = RectangleOverlapSweep::find_layout_extents_overlaps(layout, &extents)?;
-    let mut a_nn = 0.0_f64;
+    let mut a_nn_unclamped = 0.0_f64;
+    let mut overlap_count = 0usize;
     if a_min > 0.0 {
         for (i, j) in overlaps {
             let ox = rects[i][1].min(rects[j][1]) - rects[i][0].max(rects[j][0]);
             let oy = rects[i][3].min(rects[j][3]) - rects[i][2].max(rects[j][2]);
             if ox > 0.0 && oy > 0.0 {
+                overlap_count += 1;
                 let x = (ox * oy) / a_min;
                 let m_ij = areas[i].min(areas[j]) / a_min;
-                a_nn += 0.80 * (2.0 * x).powf(0.7) + 0.20 * m_ij.powf(0.7);
+                a_nn_unclamped += 0.80 * (2.0 * x).powf(0.7) + 0.20 * m_ij.powf(0.7);
             }
         }
     }
 
-    Ok((sprawl * a_nn.max(1.0)).sqrt())
+    let a_nn = a_nn_unclamped.max(1.0);
+    let sprawlter_nn = (sprawl * a_nn).sqrt();
+    let unclamped_score = (sprawl * (1.0 + a_nn_unclamped)).sqrt();
+    let clamp_masked = overlap_count > 0 && a_nn_unclamped < 1.0;
+
+    Ok(SprawlterNnDetail {
+        sprawlter_nn,
+        sprawl,
+        a_nn,
+        a_nn_unclamped,
+        overlap_count,
+        min_area: a_min,
+        clamp_masked,
+        unclamped_score,
+    })
+}
+
+/// Uniform-radius square-box convenience wrapper calling
+/// [`sprawlter_nn_detail`]`(layout, NodeExtents2d::from_radii(radii)?)`.
+pub fn sprawlter_nn_detail_radii<S: Scalar>(
+    layout: &Layout2d<S>,
+    radii: &[S],
+) -> CoreResult<SprawlterNnDetail> {
+    sprawlter_nn_detail(layout, NodeExtents2d::from_radii(radii)?)
+}
+
+/// Computes Liu et al. (2020) `Sprawlter-NN` composite node-node sprawl and area-aware
+/// clutter measure ($T_{\mathrm{NN}}(G) = \sqrt{S(G) \cdot \max(A_{\mathrm{NN}}(G), 1)}$)
+/// for axis-aligned rectangles $[x_i - hw_i, x_i + hw_i] \times [y_i - hh_i, y_i + hh_i]$.
+///
+/// Uses $\alpha = 0.20, \gamma = 0.7$, exact $O(N \log N)$ Klee sweep-line union area for $S(G)$,
+/// and [`RectangleOverlapSweep::find_layout_extents_overlaps`] for strict interior overlaps
+/// (`ox > 0 && oy > 0`). Returns `0.0` for `N == 0` and `1.0` for `N == 1`. Requires strictly
+/// positive finite extents.
+pub fn sprawlter_nn<S: Scalar>(
+    layout: &Layout2d<S>,
+    extents: NodeExtents2d<'_, S>,
+) -> CoreResult<f64> {
+    Ok(sprawlter_nn_detail(layout, extents)?.sprawlter_nn)
 }
 
 /// Uniform-radius square-box convenience wrapper calling

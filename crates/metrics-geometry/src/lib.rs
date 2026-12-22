@@ -101,8 +101,11 @@ pub use proximity::{
     sampled_degree_relative_neighborhood_preservation_with_sectors,
 };
 pub use rta::{
-    RtaEvaluation, landmark_stratified_rta, landmark_stratified_rta_detail,
-    landmark_stratified_rta_from_landmarks, landmark_stratified_rta_from_landmarks_f64,
+    RtaEvaluation, RtaWeighting, landmark_stratified_rta, landmark_stratified_rta_detail,
+    landmark_stratified_rta_detail_with_weighting, landmark_stratified_rta_from_landmarks,
+    landmark_stratified_rta_from_landmarks_f64,
+    landmark_stratified_rta_from_landmarks_f64_with_weighting,
+    landmark_stratified_rta_from_landmarks_with_weighting, landmark_stratified_rta_with_weighting,
 };
 pub use stress::{
     BfsScratch, StressEvaluation, all_pairs_bfs, all_pairs_bfs_into, bfs_single_source,

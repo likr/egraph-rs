@@ -33,7 +33,9 @@ struct SphereArc {
     v: u32,
     a: [f64; 3],
     b: [f64; 3],
+    e: [f64; 3],
     n: [f64; 3],
+    theta: f64,
     sin_len: f64,
     x_min: f64,
     x_max: f64,
@@ -84,7 +86,9 @@ impl SphereArc {
             v,
             a,
             b,
+            e,
             n,
+            theta,
             sin_len,
             x_min,
             x_max,
@@ -133,8 +137,21 @@ fn point_on_shortest_arc(pt: [f64; 3], arc: &SphereArc) -> bool {
 fn sphere_arcs_cross(a: &SphereArc, b: &SphereArc) -> Option<(Option<f64>, f64)> {
     let line = cross3(a.n, b.n);
     let line_norm = norm3(line);
-    if !line_norm.is_finite() || line_norm <= 1e-12 {
-        // Coplanar great circles: no transverse intersection.
+    if !line_norm.is_finite() {
+        return None;
+    }
+    if line_norm <= 1e-12 * norm3(a.n) * norm3(b.n) {
+        // Coplanar great circles: check strictly positive interior angular overlap along the
+        // shared great circle parameterized by `a`'s orthonormal frame `(a.a, a.e)`.
+        let start_pt = if dot3(a.n, b.n) >= 0.0 { b.a } else { b.b };
+        let s_b = dot3(start_pt, a.e)
+            .atan2(dot3(start_pt, a.a))
+            .rem_euclid(TAU);
+        let overlap_0 = (s_b + b.theta).min(a.theta) - s_b.max(0.0);
+        let overlap_wrap = (s_b - TAU + b.theta).min(a.theta) - (s_b - TAU).max(0.0);
+        if overlap_0 > 1e-12 || overlap_wrap > 1e-12 {
+            return Some((Some(0.0), 1.0));
+        }
         return None;
     }
     let p_pos = [

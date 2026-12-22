@@ -306,3 +306,187 @@ fn test_rta_from_landmarks_f64_infinity_and_validation() {
         );
     }
 }
+
+#[test]
+fn test_rta_weighting_continuity_and_low_budget_without_replacement() {
+    // Construct a graph with heterogeneous stratum accuracy & population:
+    // landmark 0 has 2 neighbors at dist 1 (wrongly ordered in layout) and 20 nodes at dist 2..5
+    // (correctly ordered by layout), creating a sharp gap between MicroPopulation and MacroOctave.
+    let n = 40usize;
+    let mut lm_dists = vec![u32::MAX; n];
+    lm_dists[0] = 0;
+    lm_dists[1] = 1;
+    lm_dists[2] = 1;
+    for (u, slot) in lm_dists.iter_mut().enumerate().skip(3) {
+        // Distances 2, 4, 8, 16 across strata
+        *slot = match (u - 3) % 4 {
+            0 => 2,
+            1 => 4,
+            2 => 8,
+            _ => 16,
+        };
+    }
+    let mut xs = vec![0.0_f64; n];
+    // Put dist-1 vertices farther from landmark 0 than dist-2 vertices to induce local errors.
+    xs[1] = 3.0;
+    xs[2] = 3.5;
+    for (u, slot) in xs.iter_mut().enumerate().skip(3) {
+        *slot = (lm_dists[u] as f64) * 1.0 + ((u as f64) * 0.01);
+    }
+    let layout = Layout2d::from_xy(xs, vec![0.0; n]).unwrap();
+    let lm_ids = [0_u32];
+
+    let exact_micro = landmark_stratified_rta_from_landmarks_with_weighting(
+        &layout,
+        &lm_ids,
+        &lm_dists,
+        100_000,
+        7,
+        RtaWeighting::MicroPopulation,
+    )
+    .unwrap();
+    let exact_macro = landmark_stratified_rta_from_landmarks_with_weighting(
+        &layout,
+        &lm_ids,
+        &lm_dists,
+        100_000,
+        7,
+        RtaWeighting::MacroOctave,
+    )
+    .unwrap();
+    assert!(exact_micro.is_exact && exact_macro.is_exact);
+    assert!(exact_micro.num_strata >= 5);
+    assert!(
+        (exact_micro.rta - exact_macro.rta).abs() > 0.05,
+        "expected distinct micro={} vs macro={}",
+        exact_micro.rta,
+        exact_macro.rta
+    );
+
+    // Sampled MicroPopulation with large budget converges smoothly to exact_micro (no jump across
+    // total_comparable boundary!), whereas sampled MacroOctave converges to exact_macro.
+    let mut sum_micro = 0.0;
+    let mut sum_macro = 0.0;
+    let trials = 20usize;
+    let boundary_budget = exact_micro.num_triplets.saturating_sub(1).max(1);
+    for seed in 100..(100 + trials as u64) {
+        let sm = landmark_stratified_rta_from_landmarks_with_weighting(
+            &layout,
+            &lm_ids,
+            &lm_dists,
+            boundary_budget,
+            seed,
+            RtaWeighting::MicroPopulation,
+        )
+        .unwrap();
+        let sma = landmark_stratified_rta_from_landmarks_with_weighting(
+            &layout,
+            &lm_ids,
+            &lm_dists,
+            boundary_budget,
+            seed,
+            RtaWeighting::MacroOctave,
+        )
+        .unwrap();
+        assert!(!sm.is_exact && !sma.is_exact);
+        sum_micro += sm.rta;
+        sum_macro += sma.rta;
+    }
+    let mean_micro = sum_micro / (trials as f64);
+    let mean_macro = sum_macro / (trials as f64);
+    assert!(
+        (mean_micro - exact_micro.rta).abs() < 0.02,
+        "MicroPopulation boundary discontinuity: mean_sampled={mean_micro} exact={}",
+        exact_micro.rta
+    );
+    assert!(
+        (mean_macro - exact_macro.rta).abs() < 0.02,
+        "MacroOctave boundary discontinuity: mean_sampled={mean_macro} exact={}",
+        exact_macro.rta
+    );
+
+    // Low-budget num_triplets < n_strata: without-replacement MacroOctave samples unbiasedly across
+    // ALL strata (including long-range ones) and MicroPopulation stays unbiased as well.
+    let low_budget = 2usize;
+    assert!(low_budget < exact_micro.num_strata);
+    let mut low_micro = 0.0;
+    let mut low_macro = 0.0;
+    let low_trials = 400usize;
+    for seed in 1..=(low_trials as u64) {
+        let ev_mi = landmark_stratified_rta_from_landmarks_with_weighting(
+            &layout,
+            &lm_ids,
+            &lm_dists,
+            low_budget,
+            seed,
+            RtaWeighting::MicroPopulation,
+        )
+        .unwrap();
+        let ev_ma = landmark_stratified_rta_from_landmarks_with_weighting(
+            &layout,
+            &lm_ids,
+            &lm_dists,
+            low_budget,
+            seed,
+            RtaWeighting::MacroOctave,
+        )
+        .unwrap();
+        assert_eq!(ev_mi.num_triplets, low_budget);
+        assert_eq!(ev_ma.num_triplets, low_budget);
+        low_micro += ev_mi.rta;
+        low_macro += ev_ma.rta;
+    }
+    let mean_low_micro = low_micro / (low_trials as f64);
+    let mean_low_macro = low_macro / (low_trials as f64);
+    assert!(
+        (mean_low_micro - exact_micro.rta).abs() < 0.05,
+        "low-budget MicroPopulation biased: {mean_low_micro} vs exact {}",
+        exact_micro.rta
+    );
+    assert!(
+        (mean_low_macro - exact_macro.rta).abs() < 0.05,
+        "low-budget MacroOctave biased (truncation regression?): {mean_low_macro} vs exact {}",
+        exact_macro.rta
+    );
+
+    // Verify graph and f64 wrappers forward weighting identically.
+    let f64_dists: Vec<f64> = lm_dists
+        .iter()
+        .map(|&d| {
+            if d == u32::MAX {
+                f64::INFINITY
+            } else {
+                d as f64
+            }
+        })
+        .collect();
+    let f64_macro = landmark_stratified_rta_from_landmarks_f64_with_weighting(
+        &layout,
+        &lm_ids,
+        &f64_dists,
+        100_000,
+        7,
+        RtaWeighting::MacroOctave,
+    )
+    .unwrap();
+    assert_eq!(f64_macro, exact_macro);
+
+    let path_edges: Vec<(u32, u32)> = (0..19).map(|i| (i, i + 1)).collect();
+    let path = Graph::<f64>::from_edges(20, &path_edges, None, false, false).unwrap();
+    let pl = Layout2d::from_xy((0..20).map(|i| i as f64).collect(), vec![0.0; 20]).unwrap();
+    assert_eq!(
+        landmark_stratified_rta_with_weighting(&path, &pl, 3, 50, 1, 9, RtaWeighting::MacroOctave)
+            .unwrap(),
+        landmark_stratified_rta_detail_with_weighting(
+            &path,
+            &pl,
+            3,
+            50,
+            1,
+            9,
+            RtaWeighting::MacroOctave
+        )
+        .unwrap()
+        .rta
+    );
+}

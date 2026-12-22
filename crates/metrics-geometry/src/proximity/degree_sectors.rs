@@ -65,24 +65,9 @@ pub(super) fn degree_proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Si
             continue;
         }
         let bounds_i = &mut sector_bounds[i * num_sectors..(i + 1) * num_sectors];
+        let k_max = (need.saturating_mul(64)).min(n - 1);
         let mut k = (need.saturating_mul(4)).clamp(32, 256).min(n - 1);
-        index.query_knn_excluding_self_with_scratch(i, k, &mut kd_scratch, &mut knn_buf)?;
-        update_degree_sector_bounds(
-            i,
-            need,
-            pts,
-            &knn_buf,
-            mode,
-            d_max_bound,
-            sector_width,
-            &mut sector_cands,
-            bounds_i,
-        );
-        let mut bound = bounds_i.iter().copied().fold(0.0_f64, f64::max);
-
-        let k_retry = (need.saturating_mul(16)).clamp(128, 1024).min(n - 1);
-        if !bound.is_finite() && k < k_retry {
-            k = k_retry;
+        let bound = loop {
             index.query_knn_excluding_self_with_scratch(i, k, &mut kd_scratch, &mut knn_buf)?;
             update_degree_sector_bounds(
                 i,
@@ -95,8 +80,12 @@ pub(super) fn degree_proximity_edges_2d_with_index<I: NearestNeighborIndex + ?Si
                 &mut sector_cands,
                 bounds_i,
             );
-            bound = bounds_i.iter().copied().fold(0.0_f64, f64::max);
-        }
+            let b = bounds_i.iter().copied().fold(0.0_f64, f64::max);
+            if b.is_finite() || k >= k_max {
+                break b;
+            }
+            k = (k.saturating_mul(2)).min(k_max);
+        };
 
         r_max[i] = bound;
         if bound.is_finite() {

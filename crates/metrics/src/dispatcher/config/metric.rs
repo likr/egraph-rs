@@ -1,4 +1,5 @@
 use egraph_metrics_cluster::ClusterAreaConfig;
+use egraph_metrics_geometry::RtaWeighting;
 
 use super::baseline::ClusterBaselineConfig;
 
@@ -28,6 +29,8 @@ pub struct MetricConfig {
     pub rta_min_degree: usize,
     /// Explicit RNG seed for `LandmarkStratifiedRta`.
     pub rta_seed: u64,
+    /// Octave-stratum aggregation weighting for `LandmarkStratifiedRta`.
+    pub rta_weighting: RtaWeighting,
     /// Half-width patch radius (side `2 * r`) for `AdjustedPatchNig`.
     pub patch_nig_radius: usize,
     /// Equal-aspect canvas size in pixels for `AdjustedPatchNig`.
@@ -61,6 +64,7 @@ impl Default for MetricConfig {
             rta_num_triplets: 1_000_000,
             rta_min_degree: 2,
             rta_seed: 42,
+            rta_weighting: RtaWeighting::MicroPopulation,
             patch_nig_radius: 8,
             patch_nig_canvas_size: 2048,
             patch_nig_pad_frac: 0.04,
@@ -153,6 +157,13 @@ impl MetricConfig {
     #[inline]
     pub fn with_rta_seed(mut self, rta_seed: u64) -> Self {
         self.rta_seed = rta_seed;
+        self
+    }
+
+    /// Sets the octave-stratum aggregation weighting for `LandmarkStratifiedRta`.
+    #[inline]
+    pub fn with_rta_weighting(mut self, rta_weighting: RtaWeighting) -> Self {
+        self.rta_weighting = rta_weighting;
         self
     }
 

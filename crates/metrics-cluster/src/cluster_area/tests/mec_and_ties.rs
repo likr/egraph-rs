@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 
 use egraph_core::Layout2d;
 
-use super::super::mec::exact_mec;
+use super::super::mec::{exact_mec, normalize_and_center_mec, vardi_zhang_l1_median};
 use super::super::*;
 use super::{assert_detail_unit_interval, assert_report_close};
 
@@ -413,4 +413,95 @@ fn test_small_n_mec_quantile_tie_stability() {
             assert_report_close(&rep, &prep, 1e-12, &format!("{name} {tag}"));
         }
     }
+}
+
+#[test]
+fn test_vardi_zhang_l1_median_l_shape_grid_star_and_duplicate_hub() {
+    let l1_objective = |xs: &[f64], ys: &[f64], mx: f64, my: f64| -> f64 {
+        xs.iter()
+            .zip(ys.iter())
+            .map(|(&x, &y)| (x - mx).hypot(y - my))
+            .sum()
+    };
+    let verify_subgradient_optimality = |xs: &[f64], ys: &[f64], mx: f64, my: f64, name: &str| {
+        let mut mult = 0.0_f64;
+        let mut rx = 0.0_f64;
+        let mut ry = 0.0_f64;
+        for (&x, &y) in xs.iter().zip(ys.iter()) {
+            let dx = x - mx;
+            let dy = y - my;
+            let d = dx.hypot(dy);
+            if d <= 1e-8 {
+                mult += 1.0;
+            } else {
+                rx += dx / d;
+                ry += dy / d;
+            }
+        }
+        let r_norm = rx.hypot(ry);
+        assert!(
+            r_norm <= mult + 1e-6,
+            "{name}: KKT residual {r_norm} > multiplicity {mult} at ({mx}, {my})"
+        );
+        // Also verify any 1e-6 perturbation cannot strictly reduce the L1 objective.
+        let f_opt = l1_objective(xs, ys, mx, my);
+        for &(dx, dy) in &[(1e-6, 0.0), (-1e-6, 0.0), (0.0, 1e-6), (0.0, -1e-6)] {
+            assert!(
+                l1_objective(xs, ys, mx + dx, my + dy) >= f_opt - 1e-12,
+                "{name}: strict descent exists near ({mx}, {my})"
+            );
+        }
+    };
+
+    // 1. n=11 L-shape: (0,0) + 5 points on +x + 5 points on +y.
+    // Coordinate-wise median coincides with (0,0), where resultant R_0 = 5*sqrt(2) > 1.
+    // Naive Weiszfeld freezes at (0,0), whereas Vardi-Zhang escapes and converges to ~ (0.2898, 0.2898).
+    let mut xs_l = vec![0.0];
+    let mut ys_l = vec![0.0];
+    for k in 1..=5 {
+        xs_l.push(k as f64);
+        ys_l.push(0.0);
+        xs_l.push(0.0);
+        ys_l.push(k as f64);
+    }
+    let (mx_l, my_l) = vardi_zhang_l1_median(&xs_l, &ys_l);
+    assert!(
+        mx_l > 0.28 && (mx_l - my_l).abs() < 1e-9,
+        "L-shape median froze or asymmetric: ({mx_l}, {my_l})"
+    );
+    verify_subgradient_optimality(&xs_l, &ys_l, mx_l, my_l, "l_shape_11");
+    assert!(normalize_and_center_mec(&xs_l, &ys_l).is_some());
+
+    // 2. 5x5 symmetric grid -> exact center (2.0, 2.0).
+    let mut xs_g = Vec::with_capacity(25);
+    let mut ys_g = Vec::with_capacity(25);
+    for r in 0..5 {
+        for c in 0..5 {
+            xs_g.push(c as f64);
+            ys_g.push(r as f64);
+        }
+    }
+    let (mx_g, my_g) = vardi_zhang_l1_median(&xs_g, &ys_g);
+    assert!((mx_g - 2.0).abs() < 1e-8 && (my_g - 2.0).abs() < 1e-8);
+    verify_subgradient_optimality(&xs_g, &ys_g, mx_g, my_g, "grid_5x5");
+
+    // 3. Asymmetric star around (0, 0) with 3 spokes -> Fermat-Torricelli / L1 median optimality.
+    let xs_s = vec![0.0, 3.0, -1.5, -1.5];
+    let ys_s = vec![0.0, 0.0, 2.0, -1.0];
+    let (mx_s, my_s) = vardi_zhang_l1_median(&xs_s, &ys_s);
+    verify_subgradient_optimality(&xs_s, &ys_s, mx_s, my_s, "star_4");
+
+    // 4. Duplicate-hub cluster: multiplicity 6 at (0, 0) dominates 5 outer points -> exact hub (0, 0).
+    let mut xs_d = vec![0.0; 6];
+    let mut ys_d = vec![0.0; 6];
+    for k in 1..=5 {
+        xs_d.push(k as f64);
+        ys_d.push(0.5 * (k as f64));
+    }
+    let (mx_d, my_d) = vardi_zhang_l1_median(&xs_d, &ys_d);
+    assert!(
+        mx_d.hypot(my_d) < 1e-12,
+        "expected hub (0,0), got ({mx_d}, {my_d})"
+    );
+    verify_subgradient_optimality(&xs_d, &ys_d, mx_d, my_d, "duplicate_hub");
 }

@@ -282,6 +282,68 @@ pub(super) struct NormalizedFrame {
     pub(super) r95: f64,
 }
 
+pub(super) fn vardi_zhang_l1_median(xs: &[f64], ys: &[f64]) -> (f64, f64) {
+    let n = xs.len();
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    let mut scratch = xs.to_vec();
+    let mut mx = median_linear(&mut scratch);
+    scratch.copy_from_slice(ys);
+    let mut my = median_linear(&mut scratch);
+    for _ in 0..32 {
+        let mut mult = 0.0_f64;
+        let mut w_sum = 0.0_f64;
+        let mut wx_sum = 0.0_f64;
+        let mut wy_sum = 0.0_f64;
+        let mut rx_sum = 0.0_f64;
+        let mut ry_sum = 0.0_f64;
+        for i in 0..n {
+            let dx = xs[i] - mx;
+            let dy = ys[i] - my;
+            let d = dx.hypot(dy);
+            if d <= 1e-12 {
+                mult += 1.0;
+            } else {
+                let w = 1.0 / d;
+                w_sum += w;
+                wx_sum += w * xs[i];
+                wy_sum += w * ys[i];
+                rx_sum += dx * w;
+                ry_sum += dy * w;
+            }
+        }
+        if w_sum <= 0.0 || !w_sum.is_finite() {
+            break;
+        }
+        let tx = wx_sum / w_sum;
+        let ty = wy_sum / w_sum;
+        let (nx, ny) = if mult == 0.0 {
+            (tx, ty)
+        } else {
+            let r_norm = rx_sum.hypot(ry_sum);
+            if r_norm <= mult {
+                break;
+            }
+            let gamma = (mult / r_norm).min(1.0);
+            (
+                (1.0 - gamma) * tx + gamma * mx,
+                (1.0 - gamma) * ty + gamma * my,
+            )
+        };
+        if !nx.is_finite() || !ny.is_finite() {
+            break;
+        }
+        let step = (nx - mx).hypot(ny - my);
+        mx = nx;
+        my = ny;
+        if step <= 1e-12 {
+            break;
+        }
+    }
+    (mx, my)
+}
+
 pub(super) fn normalize_and_center_mec(xs: &[f64], ys: &[f64]) -> Option<NormalizedFrame> {
     let n = xs.len();
     // Step 1a: Pre-normalize coordinates by median + Q_0.95 to guarantee full
@@ -306,27 +368,8 @@ pub(super) fn normalize_and_center_mec(xs: &[f64], ys: &[f64]) -> Option<Normali
         y_pre.push((ys[i] - m_pre_y) / r_pre);
     }
 
-    // Step 1b: 8-step Weiszfeld L1 median initialized at coordinate-wise median.
-    scratch.copy_from_slice(&x_pre);
-    let mut mx = median_linear(&mut scratch);
-    scratch.copy_from_slice(&y_pre);
-    let mut my = median_linear(&mut scratch);
-    for _ in 0..8 {
-        let mut w_sum = 0.0_f64;
-        let mut wx_sum = 0.0_f64;
-        let mut wy_sum = 0.0_f64;
-        for i in 0..n {
-            let d = (x_pre[i] - mx).hypot(y_pre[i] - my);
-            let w = 1.0 / d.max(1e-12);
-            w_sum += w;
-            wx_sum += w * x_pre[i];
-            wy_sum += w * y_pre[i];
-        }
-        if w_sum > 0.0 && w_sum.is_finite() {
-            mx = wx_sum / w_sum;
-            my = wy_sum / w_sum;
-        }
-    }
+    // Step 1b: Vardi-Zhang (2000) modified Weiszfeld L1 median initialized at coordinate-wise median.
+    let (mx, my) = vardi_zhang_l1_median(&x_pre, &y_pre);
 
     let mut d_buf = vec![0.0_f64; n];
     for i in 0..n {

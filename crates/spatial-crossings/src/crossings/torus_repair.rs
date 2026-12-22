@@ -46,16 +46,109 @@ fn ulp_cost(orig: [f64; 4], cand: [f64; 4]) -> u64 {
     sum
 }
 
-/// Repairs clipped `[0.0, TORUS_MAX]^2` segments for a `non_gap` crossing so both exact and
-/// `f64` segment-intersection predicates hold with minimal (typically 0-1 ULP) perturbation.
-pub(super) fn ensure_intersecting_pair(
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RepairTier {
+    None,
+    Tier1Bracket,
+    Tier2UlpNudge,
+    Tier3Snap,
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct RepairDiagnostic {
+    pub(super) tier1_count: usize,
+    pub(super) tier2_count: usize,
+    pub(super) tier3_count: usize,
+    pub(super) max_angular_distortion_rad: f64,
+}
+
+#[cfg(test)]
+impl RepairDiagnostic {
+    #[inline]
+    pub(super) fn record(&mut self, tier: RepairTier, angle_dist_rad: f64) {
+        match tier {
+            RepairTier::None => {}
+            RepairTier::Tier1Bracket => self.tier1_count += 1,
+            RepairTier::Tier2UlpNudge => self.tier2_count += 1,
+            RepairTier::Tier3Snap => self.tier3_count += 1,
+        }
+        if angle_dist_rad > self.max_angular_distortion_rad {
+            self.max_angular_distortion_rad = angle_dist_rad;
+        }
+    }
+}
+
+#[cfg(test)]
+#[inline]
+fn seg_angular_distortion_rad(orig: [f64; 4], repaired: [f64; 4]) -> f64 {
+    let dx0 = orig[2] - orig[0];
+    let dy0 = orig[3] - orig[1];
+    let dx1 = repaired[2] - repaired[0];
+    let dy1 = repaired[3] - repaired[1];
+    let l0 = dx0.hypot(dy0);
+    let l1 = dx1.hypot(dy1);
+    if l0 == 0.0 || l1 == 0.0 {
+        return 0.0;
+    }
+    let cross = (dx0 * dy1 - dy0 * dx1).abs();
+    let dot = dx0 * dx1 + dy0 * dy1;
+    cross.atan2(dot)
+}
+
+#[cfg(test)]
+pub(super) fn ensure_intersecting_pair_with_diag(
     ca: &ClippedTorusSeg,
     cb: &ClippedTorusSeg,
     xi_s: Dd,
     yi_s: Dd,
-) -> ([f64; 4], [f64; 4]) {
+) -> ([f64; 4], [f64; 4], RepairTier, f64) {
+    let (ra, rb, tier) = ensure_intersecting_pair_inner(ca, cb, xi_s, yi_s);
+    let dist =
+        seg_angular_distortion_rad(ca.coords, ra).max(seg_angular_distortion_rad(cb.coords, rb));
+    (ra, rb, tier, dist)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InnerRepairTier {
+    None,
+    Tier1Bracket,
+    Tier2UlpNudge,
+    Tier3Snap,
+}
+
+#[cfg(test)]
+impl From<InnerRepairTier> for RepairTier {
+    fn from(t: InnerRepairTier) -> Self {
+        match t {
+            InnerRepairTier::None => Self::None,
+            InnerRepairTier::Tier1Bracket => Self::Tier1Bracket,
+            InnerRepairTier::Tier2UlpNudge => Self::Tier2UlpNudge,
+            InnerRepairTier::Tier3Snap => Self::Tier3Snap,
+        }
+    }
+}
+
+#[cfg(test)]
+fn ensure_intersecting_pair_inner(
+    ca: &ClippedTorusSeg,
+    cb: &ClippedTorusSeg,
+    xi_s: Dd,
+    yi_s: Dd,
+) -> ([f64; 4], [f64; 4], RepairTier) {
+    let (ra, rb, inner_tier) = ensure_intersecting_pair_core(ca, cb, xi_s, yi_s);
+    (ra, rb, inner_tier.into())
+}
+
+fn ensure_intersecting_pair_core(
+    ca: &ClippedTorusSeg,
+    cb: &ClippedTorusSeg,
+    xi_s: Dd,
+    yi_s: Dd,
+) -> ([f64; 4], [f64; 4], InnerRepairTier) {
     if both_intersect(ca.coords, cb.coords) {
-        return (ca.coords, cb.coords);
+        return (ca.coords, cb.coords, InnerRepairTier::None);
     }
 
     // Tier 1: 1-ULP bracket search over rounded free coordinates from DD clipping.
@@ -93,7 +186,7 @@ pub(super) fn ensure_intersecting_pair(
             }
         }
         if let Some((_, ta, tb)) = best {
-            return (ta, tb);
+            return (ta, tb, InnerRepairTier::Tier1Bracket);
         }
     }
 
@@ -118,7 +211,7 @@ pub(super) fn ensure_intersecting_pair(
                         ta[idx] = nudged;
                     }
                     if both_intersect(ta, tb) {
-                        return (ta, tb);
+                        return (ta, tb, InnerRepairTier::Tier2UlpNudge);
                     }
                 }
             }
@@ -140,5 +233,19 @@ pub(super) fn ensure_intersecting_pair(
         }
         s
     };
-    (snap_closest(ca.coords), snap_closest(cb.coords))
+    let ra = snap_closest(ca.coords);
+    let rb = snap_closest(cb.coords);
+    (ra, rb, InnerRepairTier::Tier3Snap)
+}
+
+/// Repairs clipped `[0.0, TORUS_MAX]^2` segments for a `non_gap` crossing so both exact and
+/// `f64` segment-intersection predicates hold with minimal (typically 0-1 ULP) perturbation.
+pub(super) fn ensure_intersecting_pair(
+    ca: &ClippedTorusSeg,
+    cb: &ClippedTorusSeg,
+    xi_s: Dd,
+    yi_s: Dd,
+) -> ([f64; 4], [f64; 4]) {
+    let (ra, rb, _) = ensure_intersecting_pair_core(ca, cb, xi_s, yi_s);
+    (ra, rb)
 }

@@ -13,6 +13,8 @@ mod euclidean_geom;
 mod exact_limbs;
 mod geometry;
 mod hyperbolic;
+mod hyperbolic_sweep;
+mod hyperbolic_tree;
 mod pair_set;
 mod sampling;
 mod shifted_coords;

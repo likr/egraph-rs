@@ -4,8 +4,10 @@
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ClusterAreaReport {
-    /// Overall Cluster Area Faithfulness score in `[0.0, 1.0]`.
+    /// Overall Cluster Area Faithfulness score in `[0.0, 1.0]` (`CAF_norm`).
     pub caf: f64,
+    /// Unnormalized Pareto-monotone Cluster Area Faithfulness $\sum_k s_k \min(p_k, q_k)$ in `[0.0, 1.0]`.
+    pub caf_raw: f64,
     /// Footprint-weighted adjusted purity $\sum_k q_k P_k$ in `[0.0, 1.0]`.
     pub purity_adj: f64,
     /// Visual area proportion agreement $1 - \frac{1}{2} \sum_k |p_k - q_k|$ in `[0.0, 1.0]`.

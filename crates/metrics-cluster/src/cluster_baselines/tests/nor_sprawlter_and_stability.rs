@@ -224,3 +224,51 @@ fn test_nor_metrics_zero_extent() {
     assert_close(m_col.gs_bb_iar, 1.0, 1e-12, "zero_ext_col.gs_bb_iar");
     assert_close(m_col.nm_dm_imse, 0.0, 1e-12, "zero_ext_col.nm_dm_imse");
 }
+
+#[test]
+fn test_sprawlter_nn_detail_pathologies() {
+    // 1. Overlap-reward paradox: when 0 < A_NN < 1.0, max(A_NN, 1.0) masks overlap growth
+    // while any tiny union-area decrease in S(G) makes standard T_NN decrease under slight overlap.
+    let rad = [0.5_f64, 0.5, 0.5];
+    let l_sep = layout_from_pairs(&[(0.0, 0.0), (1.0, 1.0), (0.0, 2.0)]);
+    let l_ov = layout_from_pairs(&[(0.0, 0.0), (0.95, 0.95), (0.0, 2.0)]);
+    let det_sep = sprawlter_nn_detail_radii(&l_sep, &rad).unwrap();
+    let det_ov = sprawlter_nn_detail_radii(&l_ov, &rad).unwrap();
+    assert_eq!(det_sep.overlap_count, 0);
+    assert!(det_ov.overlap_count > 0);
+    assert!(det_ov.a_nn_unclamped > 0.0 && det_ov.a_nn_unclamped < 1.0);
+    assert!(det_ov.clamp_masked);
+    // Clamp masking gives identical a_nn == 1.0 even though overlap_count > 0, while
+    // unclamped_score strictly increases over a_nn_unclamped = 0 at fixed S(G).
+    assert_eq!(det_ov.a_nn, 1.0);
+    assert!(det_ov.unclamped_score > det_ov.sprawlter_nn);
+
+    // 2. +0.20 * m_ij^0.7 1-ULP contact jump when two unit boxes transition from touching to 1-ULP overlap.
+    let r_two = [0.5_f64, 0.5];
+    let l_touch2 = layout_from_pairs(&[(0.0, 0.0), (1.0, 0.0)]);
+    let l_ulp_ov = layout_from_pairs(&[(0.0, 0.0), (1.0 - 2.0 * f64::EPSILON, 0.0)]);
+    let d_touch2 = sprawlter_nn_detail_radii(&l_touch2, &r_two).unwrap();
+    let d_ulp_ov = sprawlter_nn_detail_radii(&l_ulp_ov, &r_two).unwrap();
+    assert_eq!(d_touch2.a_nn_unclamped, 0.0);
+    assert!(
+        d_ulp_ov.a_nn_unclamped >= 0.20,
+        "expected +0.20 m_ij^0.7 jump at 1-ULP overlap, got {}",
+        d_ulp_ov.a_nn_unclamped
+    );
+
+    // 3. epsilon^{-0.7} explosion: adding a tiny non-overlapping eps x eps box shrinks A_min
+    // from 1.0 to 4*eps^2, exploding A_NN while overlaps are unchanged.
+    let l_two_ov = layout_from_pairs(&[(0.0, 0.0), (0.5, 0.0)]);
+    let d_base = sprawlter_nn_detail_radii(&l_two_ov, &r_two).unwrap();
+    let eps_r = 0.005_f64; // area ratio 100^2 = 1e4 -> A_NN explodes by ~(1e4)^0.7 = 630x
+    let l_with_tiny = layout_from_pairs(&[(0.0, 0.0), (0.5, 0.0), (10.0, 0.0)]);
+    let d_tiny = sprawlter_nn_detail_radii(&l_with_tiny, &[0.5, 0.5, eps_r]).unwrap();
+    assert_eq!(d_tiny.overlap_count, d_base.overlap_count);
+    assert!(
+        d_tiny.a_nn_unclamped > 500.0 * d_base.a_nn_unclamped,
+        "expected ~630x explosion: base={}, tiny={}",
+        d_base.a_nn_unclamped,
+        d_tiny.a_nn_unclamped
+    );
+    assert!(d_tiny.sprawlter_nn > 20.0 * d_base.sprawlter_nn);
+}

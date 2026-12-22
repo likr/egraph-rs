@@ -36,7 +36,10 @@ pub use separation::{
     neighborhood_hit, neighborhood_hit_with_index, sepme_gab, sepme_gab_with_index, sepme_knng,
     sepme_knng_with_index, sepme_rng, sepme_rng_with_index,
 };
-pub use sprawlter::{sprawlter_nn, sprawlter_nn_radii};
+pub use sprawlter::{
+    SprawlterNnDetail, sprawlter_nn, sprawlter_nn_detail, sprawlter_nn_detail_radii,
+    sprawlter_nn_radii,
+};
 
 /// Partition agreement metrics comparing two discrete node labelings.
 #[non_exhaustive]

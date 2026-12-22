@@ -19,6 +19,18 @@ use crate::spatial_index::validate_graph_layout;
 use evaluate::evaluate_rta_core;
 use row_stats::{RowProvider, is_layout_collapsed};
 
+/// Weighting scheme used when aggregating across `(b1 <= b2)` distance octave strata in
+/// `landmark_stratified_rta*`.
+#[non_exhaustive]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
+pub enum RtaWeighting {
+    /// Population-weighted (micro) accuracy: every comparable triplet has equal weight.
+    #[default]
+    MicroPopulation,
+    /// Uniform octave-weighted (macro) accuracy: every non-empty `(b1 <= b2)` octave stratum has equal weight.
+    MacroOctave,
+}
+
 /// Detailed result returned by [`landmark_stratified_rta_detail`] and
 /// [`landmark_stratified_rta_from_landmarks`].
 #[non_exhaustive]
@@ -37,14 +49,16 @@ pub struct RtaEvaluation {
 }
 
 /// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
-/// across any [`MetricSpace`], returning detailed evaluation metadata ([`RtaEvaluation`]).
-pub fn landmark_stratified_rta_detail<W, L: MetricSpace + ?Sized>(
+/// across any [`MetricSpace`] under an explicit [`RtaWeighting`], returning detailed evaluation
+/// metadata ([`RtaEvaluation`]).
+pub fn landmark_stratified_rta_detail_with_weighting<W, L: MetricSpace + ?Sized>(
     graph: &Graph<W>,
     layout: &L,
     num_landmarks: usize,
     num_triplets: usize,
     min_degree: usize,
     seed: u64,
+    weighting: RtaWeighting,
 ) -> CoreResult<RtaEvaluation> {
     validate_graph_layout(graph, layout, "landmark_stratified_rta")?;
     if num_landmarks == 0 {
@@ -64,11 +78,63 @@ pub fn landmark_stratified_rta_detail<W, L: MetricSpace + ?Sized>(
         ws: BfsWorkspace::new(n),
         buf: vec![u32::MAX; n],
     };
-    evaluate_rta_core(layout, &landmark_ids, provider, num_triplets, seed)
+    evaluate_rta_core(
+        layout,
+        &landmark_ids,
+        provider,
+        num_triplets,
+        seed,
+        weighting,
+    )
 }
 
 /// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
-/// across any [`MetricSpace`].
+/// across any [`MetricSpace`] under [`RtaWeighting::MicroPopulation`], returning detailed evaluation
+/// metadata ([`RtaEvaluation`]).
+pub fn landmark_stratified_rta_detail<W, L: MetricSpace + ?Sized>(
+    graph: &Graph<W>,
+    layout: &L,
+    num_landmarks: usize,
+    num_triplets: usize,
+    min_degree: usize,
+    seed: u64,
+) -> CoreResult<RtaEvaluation> {
+    landmark_stratified_rta_detail_with_weighting(
+        graph,
+        layout,
+        num_landmarks,
+        num_triplets,
+        min_degree,
+        seed,
+        RtaWeighting::MicroPopulation,
+    )
+}
+
+/// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
+/// across any [`MetricSpace`] under an explicit [`RtaWeighting`].
+pub fn landmark_stratified_rta_with_weighting<W, L: MetricSpace + ?Sized>(
+    graph: &Graph<W>,
+    layout: &L,
+    num_landmarks: usize,
+    num_triplets: usize,
+    min_degree: usize,
+    seed: u64,
+    weighting: RtaWeighting,
+) -> CoreResult<f64> {
+    Ok(landmark_stratified_rta_detail_with_weighting(
+        graph,
+        layout,
+        num_landmarks,
+        num_triplets,
+        min_degree,
+        seed,
+        weighting,
+    )?
+    .rta)
+}
+
+/// Evaluates Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`
+/// across any [`MetricSpace`] under [`RtaWeighting::MicroPopulation`].
 pub fn landmark_stratified_rta<W, L: MetricSpace + ?Sized>(
     graph: &Graph<W>,
     layout: &L,
@@ -77,26 +143,27 @@ pub fn landmark_stratified_rta<W, L: MetricSpace + ?Sized>(
     min_degree: usize,
     seed: u64,
 ) -> CoreResult<f64> {
-    Ok(landmark_stratified_rta_detail(
+    landmark_stratified_rta_with_weighting(
         graph,
         layout,
         num_landmarks,
         num_triplets,
         min_degree,
         seed,
-    )?
-    .rta)
+        RtaWeighting::MicroPopulation,
+    )
 }
 
 /// Evaluates Landmark-Stratified Random Triplet Accuracy from a precomputed flat row-major
 /// `(num_landmarks, N)` integer hop-distance table (`u32::MAX` denotes unreachable) across any
-/// [`MetricSpace`].
-pub fn landmark_stratified_rta_from_landmarks<L: MetricSpace + ?Sized>(
+/// [`MetricSpace`] under an explicit [`RtaWeighting`].
+pub fn landmark_stratified_rta_from_landmarks_with_weighting<L: MetricSpace + ?Sized>(
     layout: &L,
     landmark_ids: &[u32],
     landmark_dists: &[u32],
     num_triplets: usize,
     seed: u64,
+    weighting: RtaWeighting,
 ) -> CoreResult<RtaEvaluation> {
     layout.validate_finite()?;
     if num_triplets == 0 {
@@ -137,19 +204,48 @@ pub fn landmark_stratified_rta_from_landmarks<L: MetricSpace + ?Sized>(
         dists: landmark_dists,
         n,
     };
-    evaluate_rta_core(layout, landmark_ids, provider, num_triplets, seed)
+    evaluate_rta_core(
+        layout,
+        landmark_ids,
+        provider,
+        num_triplets,
+        seed,
+        weighting,
+    )
 }
 
 /// Evaluates Landmark-Stratified Random Triplet Accuracy from a precomputed flat row-major
-/// `(num_landmarks, N)` `f64` distance table across any [`MetricSpace`], mapping `f64::INFINITY`
-/// to the unreachable sentinel (`u32::MAX`) and rejecting `NaN`, negative values, `-inf`,
-/// non-integer finite values, or finite values exceeding `u32::MAX`.
-pub fn landmark_stratified_rta_from_landmarks_f64<L: MetricSpace + ?Sized>(
+/// `(num_landmarks, N)` integer hop-distance table (`u32::MAX` denotes unreachable) across any
+/// [`MetricSpace`] under [`RtaWeighting::MicroPopulation`].
+pub fn landmark_stratified_rta_from_landmarks<L: MetricSpace + ?Sized>(
+    layout: &L,
+    landmark_ids: &[u32],
+    landmark_dists: &[u32],
+    num_triplets: usize,
+    seed: u64,
+) -> CoreResult<RtaEvaluation> {
+    landmark_stratified_rta_from_landmarks_with_weighting(
+        layout,
+        landmark_ids,
+        landmark_dists,
+        num_triplets,
+        seed,
+        RtaWeighting::MicroPopulation,
+    )
+}
+
+/// Evaluates Landmark-Stratified Random Triplet Accuracy from a precomputed flat row-major
+/// `(num_landmarks, N)` `f64` distance table across any [`MetricSpace`] under an explicit
+/// [`RtaWeighting`], mapping `f64::INFINITY` to the unreachable sentinel (`u32::MAX`) and
+/// rejecting `NaN`, negative values, `-inf`, non-integer finite values, or finite values
+/// exceeding `u32::MAX`.
+pub fn landmark_stratified_rta_from_landmarks_f64_with_weighting<L: MetricSpace + ?Sized>(
     layout: &L,
     landmark_ids: &[u32],
     landmark_dists: &[f64],
     num_triplets: usize,
     seed: u64,
+    weighting: RtaWeighting,
 ) -> CoreResult<RtaEvaluation> {
     layout.validate_finite()?;
     if num_triplets == 0 {
@@ -195,5 +291,34 @@ pub fn landmark_stratified_rta_from_landmarks_f64<L: MetricSpace + ?Sized>(
         }
     }
 
-    landmark_stratified_rta_from_landmarks(layout, landmark_ids, &dists_u32, num_triplets, seed)
+    landmark_stratified_rta_from_landmarks_with_weighting(
+        layout,
+        landmark_ids,
+        &dists_u32,
+        num_triplets,
+        seed,
+        weighting,
+    )
+}
+
+/// Evaluates Landmark-Stratified Random Triplet Accuracy from a precomputed flat row-major
+/// `(num_landmarks, N)` `f64` distance table across any [`MetricSpace`] under
+/// [`RtaWeighting::MicroPopulation`], mapping `f64::INFINITY` to the unreachable sentinel
+/// (`u32::MAX`) and rejecting `NaN`, negative values, `-inf`, non-integer finite values, or
+/// finite values exceeding `u32::MAX`.
+pub fn landmark_stratified_rta_from_landmarks_f64<L: MetricSpace + ?Sized>(
+    layout: &L,
+    landmark_ids: &[u32],
+    landmark_dists: &[f64],
+    num_triplets: usize,
+    seed: u64,
+) -> CoreResult<RtaEvaluation> {
+    landmark_stratified_rta_from_landmarks_f64_with_weighting(
+        layout,
+        landmark_ids,
+        landmark_dists,
+        num_triplets,
+        seed,
+        RtaWeighting::MicroPopulation,
+    )
 }

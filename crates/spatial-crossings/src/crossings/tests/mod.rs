@@ -1,4 +1,5 @@
 mod helpers;
+mod hyperbolic_and_torus_precision;
 mod manifold_crossings;
 mod sweep_basic;
 mod sweep_scales;

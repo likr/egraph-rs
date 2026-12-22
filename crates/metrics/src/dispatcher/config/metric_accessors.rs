@@ -1,5 +1,6 @@
 use egraph_core::{CoreError, CoreResult};
 use egraph_metrics_cluster::ClusterAreaConfig;
+use egraph_metrics_geometry::RtaWeighting;
 
 use super::baseline::ClusterBaselineConfig;
 use super::metric::MetricConfig;
@@ -69,6 +70,12 @@ impl MetricConfig {
     #[inline]
     pub fn rta_seed(&self) -> u64 {
         self.rta_seed
+    }
+
+    /// Returns the octave-stratum aggregation weighting for `LandmarkStratifiedRta`.
+    #[inline]
+    pub fn rta_weighting(&self) -> RtaWeighting {
+        self.rta_weighting
     }
 
     /// Returns the half-width patch radius for `AdjustedPatchNig`.
@@ -244,6 +251,17 @@ impl MetricConfig {
         self.rta_seed = rta_seed;
         if let Err(err) = self.validate() {
             self.rta_seed = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates configuration and sets `rta_weighting`, rolling back on error.
+    pub fn set_rta_weighting(&mut self, rta_weighting: RtaWeighting) -> CoreResult<&mut Self> {
+        let prev = self.rta_weighting;
+        self.rta_weighting = rta_weighting;
+        if let Err(err) = self.validate() {
+            self.rta_weighting = prev;
             return Err(err);
         }
         Ok(self)

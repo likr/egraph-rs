@@ -405,6 +405,53 @@ pub(super) fn exact_intersection_in_torus_max_box(
     exact_intersection_in_box(a1, a2, b1, b2, (torus_max, false), (torus_max, false))
 }
 
+#[inline]
+fn pow2_shift_to_unit(v: f64) -> i32 {
+    if !v.is_finite() || v == 0.0 {
+        return 0;
+    }
+    let abs_v = v.abs();
+    if abs_v < f64::MIN_POSITIVE {
+        let scaled = abs_v * 2.0_f64.powi(512);
+        let exp = ((scaled.to_bits() >> 52) & 0x7ff) as i32 - 1023;
+        512 - exp
+    } else {
+        let exp = ((abs_v.to_bits() >> 52) & 0x7ff) as i32 - 1023;
+        -exp
+    }
+}
+
+#[inline]
+fn scale_dd_pow2(d: Dd, shift: i32) -> Dd {
+    if shift == 0 || d.is_zero() || !d.hi.is_finite() {
+        return d;
+    }
+    if shift > 2048 {
+        return Dd::from_f64(d.hi.signum() * f64::MAX);
+    }
+    if shift < -2048 {
+        return Dd::ZERO;
+    }
+    let mut hi = d.hi;
+    let mut lo = d.lo;
+    let mut rem = shift;
+    while rem != 0 {
+        let step = rem.clamp(-512, 512);
+        let f = 2.0_f64.powi(step);
+        hi *= f;
+        lo *= f;
+        rem -= step;
+    }
+    if !hi.is_finite() || !(hi + lo).is_finite() {
+        Dd::from_f64(d.hi.signum() * f64::MAX)
+    } else {
+        Dd {
+            hi,
+            lo: if lo.is_finite() { lo } else { 0.0 },
+        }
+    }
+}
+
 /// Computes the intersection point `(xi, yi)` in 106-bit DD using the nearest endpoint among `{a1, a2, b1, b2}`.
 pub(super) fn dd_intersection_xy(
     a1: ShiftedPt,
@@ -419,8 +466,19 @@ pub(super) fn dd_intersection_xy(
     let dya = a1.y.delta_dd(a2.y);
     let dxb = b1.x.delta_dd(b2.x);
     let dyb = b1.y.delta_dd(b2.y);
-    let det = dd_sub(dd_mul(dxa, dyb), dd_mul(dya, dxb));
-    if det.is_zero() {
+    let max_delta = dxa
+        .hi
+        .abs()
+        .max(dya.hi.abs())
+        .max(dxb.hi.abs())
+        .max(dyb.hi.abs());
+    let delta_shift = pow2_shift_to_unit(max_delta);
+    let dxa_s = scale_dd_pow2(dxa, delta_shift);
+    let dya_s = scale_dd_pow2(dya, delta_shift);
+    let dxb_s = scale_dd_pow2(dxb, delta_shift);
+    let dyb_s = scale_dd_pow2(dyb, delta_shift);
+    let det_s = dd_sub(dd_mul(dxa_s, dyb_s), dd_mul(dya_s, dxb_s));
+    if det_s.is_zero() {
         let sa = ShiftedSeg::from_shifted(a1, a2);
         let sb = ShiftedSeg::from_shifted(b1, b2);
         let x_lo = sa.x_min.max_exact(sb.x_min);
@@ -434,26 +492,32 @@ pub(super) fn dd_intersection_xy(
         ));
     }
     let cross_dd = |ux: Dd, uy: Dd, vx: Dd, vy: Dd| dd_sub(dd_mul(ux, vy), dd_mul(uy, vx));
+    let solve_param = |vx: Dd, vy: Dd, dx_s: Dd, dy_s: Dd| -> Dd {
+        let v_max = vx.hi.abs().max(vy.hi.abs());
+        if v_max == 0.0 || !v_max.is_finite() {
+            return Dd::ZERO;
+        }
+        let v_exp = if v_max < f64::MIN_POSITIVE {
+            ((v_max * 2.0_f64.powi(512)).to_bits() >> 52) as i32 - 1023 - 512
+        } else {
+            ((v_max.to_bits() >> 52) & 0x7ff) as i32 - 1023
+        };
+        let v_shift = delta_shift.clamp(-900 - v_exp, 900 - v_exp);
+        let vx_s = scale_dd_pow2(vx, v_shift);
+        let vy_s = scale_dd_pow2(vy, v_shift);
+        let q = dd_div(cross_dd(vx_s, vy_s, dx_s, dy_s), det_s);
+        scale_dd_pow2(q, delta_shift - v_shift)
+    };
 
-    let t = dd_div(
-        cross_dd(a1.x.delta_dd(b1.x), a1.y.delta_dd(b1.y), dxb, dyb),
-        det,
-    );
-    let u = dd_div(
-        cross_dd(b1.x.delta_dd(a2.x), b1.y.delta_dd(a2.y), dxb, dyb),
-        det,
-    );
-    let s = dd_div(
-        cross_dd(a1.x.delta_dd(b1.x), a1.y.delta_dd(b1.y), dxa, dya),
-        det,
-    );
-    let v = dd_div(
-        cross_dd(b2.x.delta_dd(a1.x), b2.y.delta_dd(a1.y), dxa, dya),
-        det,
-    );
+    let diff_ab1_x = a1.x.delta_dd(b1.x);
+    let diff_ab1_y = a1.y.delta_dd(b1.y);
+    let t = solve_param(diff_ab1_x, diff_ab1_y, dxb_s, dyb_s);
+    let u = solve_param(b1.x.delta_dd(a2.x), b1.y.delta_dd(a2.y), dxb_s, dyb_s);
+    let s = solve_param(diff_ab1_x, diff_ab1_y, dxa_s, dya_s);
+    let v = solve_param(b2.x.delta_dd(a1.x), b2.y.delta_dd(a1.y), dxa_s, dya_s);
 
-    let len_a = dxa.hi.hypot(dya.hi);
-    let len_b = dxb.hi.hypot(dyb.hi);
+    let len_a = dxa_s.hi.hypot(dya_s.hi);
+    let len_b = dxb_s.hi.hypot(dyb_s.hi);
     let d_t = t.hi.abs() * len_a;
     let d_u = u.hi.abs() * len_a;
     let d_s = s.hi.abs() * len_b;

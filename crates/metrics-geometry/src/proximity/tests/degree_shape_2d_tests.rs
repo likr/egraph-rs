@@ -252,3 +252,53 @@ fn test_degree_shape_coincident_points_allow_k_ge_1_and_pass2b_colocated() {
         brute_drng_edges_2d(&g150, &l150)
     );
 }
+
+#[test]
+fn test_degree_proximity_high_degree_hub_geometric_doubling_parity() {
+    // Hub vertex 0 has deg = 340 (need = 341), exceeding the former 1024 / 16 retry ceiling
+    // in a clustered 500-vertex point cloud. Geometric doubling up to 64 * need closes all
+    // 16 angular sectors while preserving exact brute-force dRNG / dGG / sampled_dRNG parity.
+    let n = 500usize;
+    let mut rng = DeterministicRng::from_seed_u64(90_340);
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    xs.push(0.0);
+    ys.push(0.0);
+    // Concentrate 420 points in a tight upper-right quadrant so k <= 1024 leaves sectors open,
+    // plus 79 points distributed across all remaining quadrants.
+    for i in 1..n {
+        if i <= 420 {
+            let r = 0.2 + 0.8 * rng.next_f64();
+            let theta = 0.05 + 0.4 * rng.next_f64();
+            xs.push(r * theta.cos());
+            ys.push(r * theta.sin());
+        } else {
+            let r = 1.5 + 3.0 * rng.next_f64();
+            let theta = 2.0 * std::f64::consts::PI * ((i - 420) as f64) / 79.0;
+            xs.push(r * theta.cos());
+            ys.push(r * theta.sin());
+        }
+    }
+    let layout = Layout2d::from_xy(xs, ys).unwrap();
+    let mut edges = Vec::with_capacity(420);
+    for v in 1..=340u32 {
+        edges.push((0, v));
+    }
+    for u in 341..499u32 {
+        edges.push((u, u + 1));
+    }
+    let g = Graph::<f64>::from_edges(n, &edges, None, false, false).unwrap();
+
+    let got_drng = degree_relative_neighborhood_edges(&g, &layout).unwrap();
+    let exp_drng = brute_drng_edges_2d(&g, &layout);
+    assert_eq!(got_drng, exp_drng, "dRNG hub discrepancy");
+
+    let got_dgg = degree_gabriel_graph_edges(&g, &layout).unwrap();
+    let exp_dgg = brute_dgg_edges_2d(&g, &layout);
+    assert_eq!(got_dgg, exp_dgg, "dGG hub discrepancy");
+
+    let full_drng = degree_relative_neighborhood_preservation(&g, &layout).unwrap();
+    let samp_all_drng =
+        sampled_degree_relative_neighborhood_preservation(&g, &layout, n, 42).unwrap();
+    assert!((full_drng - samp_all_drng).abs() < 1e-12);
+}

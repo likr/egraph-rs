@@ -6,8 +6,9 @@ use egraph_metrics_geometry::{
     angular_resolution, aspect_ratio, crossing_angle_from_pairs, crossing_edges,
     crossing_edges_torus, crossing_number, crossing_number_from_pairs, crossing_summary,
     crosslessness_from_count, geodesic_distortion, ideal_edge_lengths_scaled,
-    ideal_edge_lengths_with_unit, landmark_stratified_rta, minimum_angle_summary, prism_distortion,
-    sampled_crossing_number, sampled_scale_normalized_stress, scale_normalized_stress,
+    ideal_edge_lengths_with_unit, landmark_stratified_rta_with_weighting, minimum_angle_summary,
+    prism_distortion, sampled_crossing_number, sampled_scale_normalized_stress,
+    scale_normalized_stress,
 };
 use egraph_spatial_trees::NearestNeighborIndex;
 
@@ -172,13 +173,14 @@ pub fn evaluate_metrics_with_inputs<W: 'static, L: MetricSpace + 'static>(
         )?);
     }
     if flags.landmark_stratified_rta {
-        report.landmark_stratified_rta = Some(landmark_stratified_rta(
+        report.landmark_stratified_rta = Some(landmark_stratified_rta_with_weighting(
             graph,
             layout,
             config.rta_num_landmarks,
             config.rta_num_triplets,
             config.rta_min_degree,
             config.rta_seed,
+            config.rta_weighting,
         )?);
     }
 
