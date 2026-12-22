@@ -101,6 +101,24 @@ class TestManifoldCrossingsAndMetricsReport(unittest.TestCase):
         self.assertEqual(eg.hyperbolic_crossing_number(g_x, m_hx), 1)
         self.assertEqual(len(eg.crossing_edges_hyperbolic(g_x, m_hx)), 1)
 
+        # Custom poincare_eps=1e-12 with set_point preserves r = 1 - 1e-8 (zero 1e-5 false crossings)
+        g_boundary = eg.Graph.from_edges(4, [(0, 1), (2, 3)], directed=False)
+        m_eps = eg.ManifoldLayout2d.hyperbolic_poincare(4, dtype=eg.Dtype.Float64)
+        m_eps.set_poincare_eps(1e-12)
+        r_outer = 1.0 - 1e-8
+        th_outer = 2e-6
+        r_inner = 1.0 - 5e-6
+        th_inner = 1e-4
+        m_eps.set_point(0, r_outer * math.cos(-th_outer), r_outer * math.sin(-th_outer))
+        m_eps.set_point(1, r_outer * math.cos(th_outer), r_outer * math.sin(th_outer))
+        m_eps.set_point(2, r_inner * math.cos(-th_inner), r_inner * math.sin(-th_inner))
+        m_eps.set_point(3, r_inner * math.cos(th_inner), r_inner * math.sin(th_inner))
+        eps_coords = m_eps.coords(copy=True)
+        self.assertAlmostEqual(float(np.hypot(eps_coords[0, 0], eps_coords[0, 1])), r_outer, places=12)
+        self.assertAlmostEqual(float(np.hypot(eps_coords[1, 0], eps_coords[1, 1])), r_outer, places=12)
+        self.assertEqual(eg.hyperbolic_crossing_number(g_boundary, m_eps), 0)
+        self.assertEqual(eg.crossing_edges_hyperbolic(g_boundary, m_eps), [])
+
     def test_all_49_metric_report_targets_details_and_c8_rta(self) -> None:
         g, labels = eg.generate_sbm_graph([4, 4], p_intra=0.9, p_inter=0.1, seed=42)
         l2 = eg.pivot_mds_init(g, num_pivots=6, min_degree=1, seed=42)

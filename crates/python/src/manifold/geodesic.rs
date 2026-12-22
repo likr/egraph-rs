@@ -45,11 +45,7 @@ pub(crate) fn build_core_f64(
     metric: &ManifoldMetric,
     buf: &InterleavedLayout2d<f64>,
 ) -> CoreResult<ManifoldLayout2d<f64>> {
-    let mut m = ManifoldLayout2d::from_layout(kind, buf.to_layout2d())?;
-    m.set_scale(metric.scale)?;
-    m.set_aspect(metric.aspect)?;
-    m.set_poincare_eps(metric.poincare_eps_f64)?;
-    Ok(m)
+    ManifoldLayout2d::from_layout_with_metric(kind, buf.to_layout2d(), metric.clone())
 }
 
 pub(crate) fn build_core_f32(
@@ -57,11 +53,7 @@ pub(crate) fn build_core_f32(
     metric: &ManifoldMetric,
     buf: &InterleavedLayout2d<f32>,
 ) -> CoreResult<ManifoldLayout2d<f32>> {
-    let mut m = ManifoldLayout2d::from_layout(kind, buf.to_layout2d())?;
-    m.set_scale(metric.scale)?;
-    m.set_aspect(metric.aspect)?;
-    m.set_poincare_eps(f64::from(metric.poincare_eps_f32))?;
-    Ok(m)
+    ManifoldLayout2d::from_layout_with_metric(kind, buf.to_layout2d(), metric.clone())
 }
 
 pub(super) fn manifold_coords_array<'py>(
@@ -139,19 +131,23 @@ pub(crate) fn extract_manifold_for_solver(
         }
         (ManifoldLayout2dInner::F32 { kind, metric, buf }, ScalarDtype::F64) => {
             let soa64 = layout_f32_to_f64_checked(&buf.to_layout2d()).map_err(core_error_to_py)?;
-            let mut m64 = ManifoldLayout2d::from_layout(*kind, soa64).map_err(core_error_to_py)?;
-            m64.set_scale(metric.scale).map_err(core_error_to_py)?;
-            m64.set_aspect(metric.aspect).map_err(core_error_to_py)?;
-            m64.set_poincare_eps(f64::from(metric.poincare_eps_f32))
+            let mut m64_metric = metric.clone();
+            m64_metric
+                .set_poincare_eps_f64(f64::from(metric.poincare_eps_f32))
+                .map_err(core_error_to_py)?;
+            let m64 = ManifoldLayout2d::from_layout_with_metric(*kind, soa64, m64_metric)
                 .map_err(core_error_to_py)?;
             Ok(ExtractedManifold::F64(m64))
         }
         (ManifoldLayout2dInner::F64 { kind, metric, buf }, ScalarDtype::F32) => {
             let soa32 = layout_f64_to_f32_checked(&buf.to_layout2d()).map_err(core_error_to_py)?;
-            let mut m32 = ManifoldLayout2d::from_layout(*kind, soa32).map_err(core_error_to_py)?;
-            m32.set_scale(metric.scale).map_err(core_error_to_py)?;
-            m32.set_aspect(metric.aspect).map_err(core_error_to_py)?;
-            m32.set_poincare_eps(metric.poincare_eps_f64)
+            let mut m32_metric = metric.clone();
+            let eps32 =
+                checked_f64_to_f32(metric.poincare_eps_f64, "ManifoldMetric.poincare_eps_f64")?;
+            m32_metric
+                .set_poincare_eps_f32(eps32)
+                .map_err(core_error_to_py)?;
+            let m32 = ManifoldLayout2d::from_layout_with_metric(*kind, soa32, m32_metric)
                 .map_err(core_error_to_py)?;
             Ok(ExtractedManifold::F32(m32))
         }

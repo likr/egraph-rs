@@ -1,4 +1,5 @@
 use super::*;
+use crate::Layout2d;
 use crate::error::CoreError;
 
 #[test]
@@ -100,4 +101,46 @@ fn test_manifold_layout_poincare_eps_and_clamping() {
     assert!((layout32.poincare_eps() - f64::from(0.05_f32)).abs() < 1e-9);
     layout32.set_point(0, 0.99_f32, 0.0_f32).unwrap();
     assert!((layout32.x()[0] - 0.95_f32).abs() < 1e-6);
+}
+
+#[test]
+fn test_from_layout_with_metric_preserves_custom_poincare_eps_and_validates() {
+    let r = 1.0_f64 - 1e-12;
+    let raw = Layout2d::from_xy(vec![r, 0.0], vec![0.0, r]).unwrap();
+
+    // Default from_layout clamps to 1 - 1e-5.
+    let clamped_default =
+        ManifoldLayout2d::from_layout(ManifoldKind::HyperbolicPoincare, raw.clone()).unwrap();
+    assert!((clamped_default.x()[0] - (1.0 - 1e-5)).abs() < 1e-15);
+
+    // from_layout_with_metric applies the provided metric's poincare_eps during initial projection.
+    let metric = ManifoldMetric::default().with_poincare_eps_f64(1e-12);
+    let preserved = ManifoldLayout2d::from_layout_with_metric(
+        ManifoldKind::HyperbolicPoincare,
+        raw.clone(),
+        metric,
+    )
+    .unwrap();
+    assert_eq!(preserved.poincare_eps().to_bits(), 1e-12_f64.to_bits());
+    assert_eq!(preserved.x()[0].to_bits(), r.to_bits());
+    assert_eq!(preserved.y()[1].to_bits(), r.to_bits());
+
+    // Invalid ManifoldMetric values are rejected fail-fast.
+    for bad_metric in [
+        ManifoldMetric::default().with_scale(0.0),
+        ManifoldMetric::default().with_aspect(-1.0),
+        ManifoldMetric::default().with_poincare_eps_f64(0.0),
+        ManifoldMetric::default().with_poincare_eps_f64(0.5),
+        ManifoldMetric::default().with_poincare_eps_f64(f64::NAN),
+        ManifoldMetric::default().with_poincare_eps_f32(0.0_f32),
+    ] {
+        assert!(
+            ManifoldLayout2d::from_layout_with_metric(
+                ManifoldKind::HyperbolicPoincare,
+                raw.clone(),
+                bad_metric,
+            )
+            .is_err()
+        );
+    }
 }

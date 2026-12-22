@@ -1,6 +1,6 @@
 //! WebAssembly bindings for non-Euclidean `ManifoldLayout2d` (`f32`) with shadow-synced zero-copy views.
 
-use egraph::core::{CoreError, Layout2d, ManifoldKind, ManifoldLayout2d};
+use egraph::core::{CoreError, Layout2d, ManifoldKind, ManifoldLayout2d, ManifoldMetric};
 use egraph_ffi::InterleavedLayout2d;
 use wasm_bindgen::prelude::*;
 
@@ -339,14 +339,29 @@ impl JsManifoldLayout2d {
         let mut soa = self.inner.as_layout().clone();
         soa.center_and_normalize_to_std(t_std)
             .map_err(core_err_to_js)?;
-        let metric = self.inner.metric();
+        let eps = self.inner.poincare_eps();
+        if !eps.is_finite() {
+            return Err(core_err_to_js(CoreError::non_finite(
+                "ManifoldLayout2d::normalizeStd::poincare_eps",
+            )));
+        }
+        let eps32 = eps as f32;
+        if !eps32.is_finite() {
+            return Err(core_err_to_js(CoreError::non_finite(
+                "ManifoldLayout2d::normalizeStd::poincare_eps",
+            )));
+        }
+        if eps32 <= 0.0 || eps32 >= 0.5 {
+            return Err(core_err_to_js(CoreError::invalid_input(
+                "poincare_eps must remain strictly in (0, 0.5) when cast to f32",
+            )));
+        }
+        let mut metric = ManifoldMetric::new()
+            .with_scale(self.inner.scale())
+            .with_aspect(self.inner.aspect());
+        metric.set_poincare_eps_f32(eps32).map_err(core_err_to_js)?;
         let kind = self.inner.kind();
-        let mut updated =
-            ManifoldLayout2d::<f32>::from_layout(kind, soa).map_err(core_err_to_js)?;
-        updated.set_scale(metric.scale).map_err(core_err_to_js)?;
-        updated.set_aspect(metric.aspect).map_err(core_err_to_js)?;
-        updated
-            .set_poincare_eps(self.inner.poincare_eps())
+        let updated = ManifoldLayout2d::<f32>::from_layout_with_metric(kind, soa, metric)
             .map_err(core_err_to_js)?;
         self.inner = updated;
         self.sync_shadow()

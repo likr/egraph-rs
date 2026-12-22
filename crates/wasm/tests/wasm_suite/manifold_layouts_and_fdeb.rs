@@ -328,3 +328,36 @@ fn lorentz_extreme_precision_and_exp_map_wasm_parity() {
     let p_huge = js_lorentz_exp_map(1e200, 1e200, -1.5e308, -1.5e308);
     assert!(p_huge[0] < -1e100 && p_huge[1] < -1e100);
 }
+
+#[wasm_bindgen_test]
+fn normalize_std_preserves_custom_poincare_eps() {
+    let mut hyp = JsManifoldLayout2d::hyperbolic_poincare(2.0).expect("hyperbolic_poincare");
+    hyp.set_poincare_eps(1e-7).expect("set_poincare_eps(1e-7)");
+    hyp.set_scale(2.5).expect("set_scale");
+    hyp.set_aspect(1.25).expect("set_aspect");
+
+    let r_target = 1.0_f32 - 1.0e-6_f32;
+    hyp.set_point(0.0, r_target, 0.0).unwrap();
+    hyp.set_point(1.0, -r_target, 0.0).unwrap();
+
+    // Preserve radius near 1 - 1e-6 instead of clamping down to default 1 - 1e-5.
+    let target_std = (r_target as f64) / std::f64::consts::SQRT_2;
+    hyp.normalize_std(Some(target_std)).unwrap();
+
+    assert!((hyp.poincare_eps() - (1e-7_f32 as f64)).abs() < 1e-12);
+    assert!((hyp.scale() - 2.5).abs() < 1e-12);
+    assert!((hyp.aspect() - 1.25).abs() < 1e-12);
+    let r0 = hyp.x(0.0).unwrap().hypot(hyp.y(0.0).unwrap());
+    assert!(
+        (r0 - r_target).abs() < 1e-6 && r0 > 1.0_f32 - 1.0e-5_f32,
+        "expected r0 near {r_target} (> 1 - 1e-5), got {r0}"
+    );
+
+    // Default target_std=1.0 clamps to 1 - 1e-7 (custom eps), not 1 - 1e-5.
+    hyp.normalize_std(None).unwrap();
+    let r0_clamped = hyp.x(0.0).unwrap().hypot(hyp.y(0.0).unwrap());
+    assert!(
+        r0_clamped > 1.0_f32 - 1.0e-6_f32 && r0_clamped <= 1.0_f32 - 1.0e-7_f32 + 1e-7_f32,
+        "expected r0_clamped near 1 - 1e-7, got {r0_clamped}"
+    );
+}

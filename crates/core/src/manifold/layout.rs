@@ -57,12 +57,25 @@ impl<S: Scalar> ManifoldLayout2d<S> {
     }
 
     /// Wraps an existing [`Layout2d<S>`], validates finiteness, and projects all vertices
-    /// onto `kind`'s canonical domain.
+    /// onto `kind`'s canonical domain using default [`ManifoldMetric`].
     pub fn from_layout(kind: ManifoldKind, layout: Layout2d<S>) -> CoreResult<Self> {
+        Self::from_layout_with_metric(kind, layout, ManifoldMetric::default())
+    }
+
+    /// Wraps an existing [`Layout2d<S>`] with an explicit validated [`ManifoldMetric`],
+    /// validates finiteness, and projects all vertices onto `kind`'s canonical domain
+    /// using the provided `metric` (preserving custom `poincare_eps` without re-clamping
+    /// to the default `1e-5` boundary margin).
+    pub fn from_layout_with_metric(
+        kind: ManifoldKind,
+        layout: Layout2d<S>,
+        metric: ManifoldMetric,
+    ) -> CoreResult<Self> {
+        metric.validate()?;
         let mut manifold = Self {
             kind,
             layout,
-            metric: ManifoldMetric::default(),
+            metric,
         };
         manifold.project_all()?;
         Ok(manifold)
