@@ -283,3 +283,11 @@ wasm_enum! {
         EmpiricalRandomWalk = 1 => EmpiricalRandomWalk,
     }
 }
+
+wasm_enum! {
+    /// Octave-stratum aggregation weighting for `landmarkStratifiedRta*` and `evaluateMetrics`.
+    pub enum RtaWeighting => egraph::metrics::RtaWeighting {
+        MicroPopulation = 0 => MicroPopulation,
+        MacroOctave = 1 => MacroOctave,
+    }
+}

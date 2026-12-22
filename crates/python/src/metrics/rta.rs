@@ -1,12 +1,13 @@
 //! Landmark-Stratified Random Triplet Accuracy (`landmark_stratified_rta*`) bindings.
 
-use egraph::metrics as egraph_metrics;
+use egraph::metrics::{self as egraph_metrics, RtaWeighting};
 use numpy::{PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
 
 use crate::csr_graph::PyGraph;
+use crate::enums::PyRtaWeighting;
 use crate::errors::{dimension_mismatch_err, invalid_input_err, non_finite_value_err};
 use crate::ffi_convert::{StrictU64, StrictUsize, extract_u32_1d, is_non_sequence_container};
 
@@ -177,9 +178,10 @@ fn extract_landmark_dists_flat(obj: &Bound<'_, PyAny>) -> PyResult<Vec<u32>> {
 
 /// Compute Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) in `[0.0, 1.0]`.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, layout, *, num_landmarks = StrictUsize(64), num_triplets = StrictUsize(1_000_000), min_degree = StrictUsize(2), seed = StrictU64(42)),
-    text_signature = "(graph, layout, *, num_landmarks=64, num_triplets=1000000, min_degree=2, seed=42)"
+    signature = (graph, layout, *, num_landmarks = StrictUsize(64), num_triplets = StrictUsize(1_000_000), min_degree = StrictUsize(2), seed = StrictU64(42), rta_weighting = None),
+    text_signature = "(graph, layout, *, num_landmarks=64, num_triplets=1000000, min_degree=2, seed=42, rta_weighting=None)"
 )]
 fn landmark_stratified_rta(
     py: Python<'_>,
@@ -189,20 +191,23 @@ fn landmark_stratified_rta(
     num_triplets: StrictUsize,
     min_degree: StrictUsize,
     seed: StrictU64,
+    rta_weighting: Option<PyRtaWeighting>,
 ) -> PyResult<f64> {
     let owned = layout.extract_owned()?;
     let g = graph.inner();
     let (nl, nt, md, s) = (num_landmarks.0, num_triplets.0, min_degree.0, seed.0);
+    let weighting = rta_weighting.map_or(RtaWeighting::MicroPopulation, |w| w.to_core());
     dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::landmark_stratified_rta(&*g, l, nl, nt, md, s)
+        egraph_metrics::landmark_stratified_rta_with_weighting(&*g, l, nl, nt, md, s, weighting)
     })
 }
 
 /// Compute Landmark-Stratified Random Triplet Accuracy (`L-Stratified-RTA`) with diagnostics.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
-    signature = (graph, layout, *, num_landmarks = StrictUsize(64), num_triplets = StrictUsize(1_000_000), min_degree = StrictUsize(2), seed = StrictU64(42)),
-    text_signature = "(graph, layout, *, num_landmarks=64, num_triplets=1000000, min_degree=2, seed=42)"
+    signature = (graph, layout, *, num_landmarks = StrictUsize(64), num_triplets = StrictUsize(1_000_000), min_degree = StrictUsize(2), seed = StrictU64(42), rta_weighting = None),
+    text_signature = "(graph, layout, *, num_landmarks=64, num_triplets=1000000, min_degree=2, seed=42, rta_weighting=None)"
 )]
 fn landmark_stratified_rta_detail(
     py: Python<'_>,
@@ -212,12 +217,16 @@ fn landmark_stratified_rta_detail(
     num_triplets: StrictUsize,
     min_degree: StrictUsize,
     seed: StrictU64,
+    rta_weighting: Option<PyRtaWeighting>,
 ) -> PyResult<PyRtaEvaluation> {
     let owned = layout.extract_owned()?;
     let g = graph.inner();
     let (nl, nt, md, s) = (num_landmarks.0, num_triplets.0, min_degree.0, seed.0);
+    let weighting = rta_weighting.map_or(RtaWeighting::MicroPopulation, |w| w.to_core());
     let inner = dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::landmark_stratified_rta_detail(&*g, l, nl, nt, md, s)
+        egraph_metrics::landmark_stratified_rta_detail_with_weighting(
+            &*g, l, nl, nt, md, s, weighting,
+        )
     })?;
     Ok(PyRtaEvaluation { inner })
 }
@@ -225,8 +234,8 @@ fn landmark_stratified_rta_detail(
 /// Compute Landmark-Stratified RTA from a precomputed `(P_L, N)` hop-distance table.
 #[pyfunction]
 #[pyo3(
-    signature = (layout, landmark_ids, landmark_dists, *, num_triplets = StrictUsize(1_000_000), seed = StrictU64(42)),
-    text_signature = "(layout, landmark_ids, landmark_dists, *, num_triplets=1000000, seed=42)"
+    signature = (layout, landmark_ids, landmark_dists, *, num_triplets = StrictUsize(1_000_000), seed = StrictU64(42), rta_weighting = None),
+    text_signature = "(layout, landmark_ids, landmark_dists, *, num_triplets=1000000, seed=42, rta_weighting=None)"
 )]
 fn landmark_stratified_rta_from_landmarks(
     py: Python<'_>,
@@ -235,13 +244,17 @@ fn landmark_stratified_rta_from_landmarks(
     landmark_dists: &Bound<'_, PyAny>,
     num_triplets: StrictUsize,
     seed: StrictU64,
+    rta_weighting: Option<PyRtaWeighting>,
 ) -> PyResult<PyRtaEvaluation> {
     let l_ids = extract_u32_1d(landmark_ids, "landmark_ids")?;
     let l_dists = extract_landmark_dists_flat(landmark_dists)?;
     let owned = layout.extract_owned()?;
     let (nt, s) = (num_triplets.0, seed.0);
+    let weighting = rta_weighting.map_or(RtaWeighting::MicroPopulation, |w| w.to_core());
     let inner = dispatch_owned_metric!(py, owned, |l| {
-        egraph_metrics::landmark_stratified_rta_from_landmarks(l, &l_ids, &l_dists, nt, s)
+        egraph_metrics::landmark_stratified_rta_from_landmarks_with_weighting(
+            l, &l_ids, &l_dists, nt, s, weighting,
+        )
     })?;
     Ok(PyRtaEvaluation { inner })
 }

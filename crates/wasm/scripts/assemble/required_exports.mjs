@@ -234,6 +234,7 @@ export const requiredEnumExports = [
   "SelWeightMapping",
   "SelLayoutBackend",
   "MetricTarget",
+  "RtaWeighting",
   "CoseRepulsionBackend",
   "FcoseQuality",
 ];

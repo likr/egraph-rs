@@ -43,6 +43,11 @@ impl JsClusterAreaReport {
         self.report.caf
     }
 
+    #[wasm_bindgen(getter, js_name = cafRaw)]
+    pub fn caf_raw(&self) -> f64 {
+        self.report.caf_raw
+    }
+
     #[wasm_bindgen(getter, js_name = purityAdj)]
     pub fn purity_adj(&self) -> f64 {
         self.report.purity_adj
@@ -151,6 +156,7 @@ impl JsClusterAreaReport {
         let r = &self.report;
         for (k, v) in [
             ("caf", r.caf),
+            ("cafRaw", r.caf_raw),
             ("purityAdj", r.purity_adj),
             ("propVis", r.prop_vis),
             ("resDensity", r.res_density),

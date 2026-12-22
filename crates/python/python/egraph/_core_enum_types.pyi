@@ -209,6 +209,16 @@ class LeidenObjective:
     def __repr__(self) -> str: ...
 
 @final
+class RtaWeighting:
+    MicroPopulation: RtaWeighting
+    MacroOctave: RtaWeighting
+    def __int__(self) -> int: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+@final
 class LaplacianKind:
     Combinatorial: LaplacianKind
     SymmetricNormalized: LaplacianKind
@@ -481,6 +491,7 @@ __all__: list[str] = [
     "OneHopWeightingMode",
     "OrtmannPivotStrategy",
     "RerankSearchMode",
+    "RtaWeighting",
     "SelLayoutBackend",
     "SelWeightMapping",
     "SfcCurveKind",

@@ -3,13 +3,13 @@
 use egraph::metrics::{ClusterAreaConfig, ClusterBaselineConfig, MetricConfig, MetricTarget};
 use wasm_bindgen::prelude::*;
 
-use crate::enums::MetricTarget as JsMetricTarget;
+use crate::enums::{MetricTarget as JsMetricTarget, RtaWeighting as JsRtaWeighting};
 use crate::js_convert::{
     invalid_input_err, parse_optional_f32_sequence, parse_optional_f64_sequence, parse_u32_sequence,
 };
 use crate::js_options::{
-    check_options_arg, get_prop, opt_f64_prop, opt_maybe_f64_prop, opt_seed_prop_with_default,
-    opt_usize_prop, req_enum,
+    check_options_arg, get_prop, opt_enum_prop, opt_f64_prop, opt_maybe_f64_prop,
+    opt_seed_prop_with_default, opt_usize_prop, req_enum,
 };
 
 pub(crate) fn parse_metric_targets(targets: &JsValue) -> Result<Vec<MetricTarget>, JsValue> {
@@ -94,6 +94,11 @@ pub(crate) fn parse_eval_options(
         cfg.rta_num_triplets = opt_usize_prop(options, "numTriplets", cfg.rta_num_triplets)?;
         cfg.rta_min_degree = opt_usize_prop(options, "minDegree", cfg.rta_min_degree)?;
         cfg.rta_seed = seed_u64;
+        if let Some(rw) =
+            opt_enum_prop::<JsRtaWeighting>(options, "rtaWeighting", "evaluateMetrics")?
+        {
+            cfg.rta_weighting = rw.into();
+        }
         cfg.patch_nig_radius = opt_usize_prop(options, "patchRadius", cfg.patch_nig_radius)?;
         cfg.patch_nig_canvas_size =
             opt_usize_prop(options, "canvasSize", cfg.patch_nig_canvas_size)?;

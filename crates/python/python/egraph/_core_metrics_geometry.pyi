@@ -17,6 +17,7 @@ from ._core_metrics_report import (
 from ._core_types import (
     CrossingPairDict,
     MetricTarget as MetricTarget,
+    RtaWeighting,
     TorusCrossingDict,
     _EdgeArrayLike,
     _IndexArrayLike,
@@ -171,6 +172,7 @@ def evaluate_metrics(
     num_landmarks: int = 64,
     num_triplets: int = 1000000,
     min_degree: int = 2,
+    rta_weighting: RtaWeighting | None = None,
     patch_radius: int = 8,
     canvas_size: int = 2048,
     pad_frac: float = 0.04,

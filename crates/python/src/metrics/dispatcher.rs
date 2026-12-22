@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 
 use crate::array_extract::extract_f64_1d;
 use crate::csr_graph::PyGraph;
-use crate::enums::PyMetricTarget;
+use crate::enums::{PyMetricTarget, PyRtaWeighting};
 use crate::errors::core_error_to_py;
 use crate::ffi_convert::{
     StrictF64, StrictU64, StrictUsize, extract_optional_weights_1d, extract_u32_1d,
@@ -71,6 +71,7 @@ enum ExtractedOriginal {
         num_landmarks = StrictUsize(MetricConfig::default().rta_num_landmarks),
         num_triplets = StrictUsize(MetricConfig::default().rta_num_triplets),
         min_degree = StrictUsize(MetricConfig::default().rta_min_degree),
+        rta_weighting = None,
         patch_radius = StrictUsize(MetricConfig::default().patch_nig_radius),
         canvas_size = StrictUsize(MetricConfig::default().patch_nig_canvas_size),
         pad_frac = StrictF64(MetricConfig::default().patch_nig_pad_frac),
@@ -100,7 +101,7 @@ enum ExtractedOriginal {
         proximity_num_sectors = StrictUsize(MetricConfig::default().proximity_num_sectors),
         distance_symmetry_tol = StrictF64(MetricConfig::default().distance_symmetry_tol),
     ),
-    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, np_num_samples=None, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0, proximity_num_sectors=16, distance_symmetry_tol=1e-9)"
+    text_signature = "(graph, layout, targets, *, num_pivots=64, num_samples=4096, np_num_samples=None, seed=42, ideal_edge_length=1.0, labels=None, num_landmarks=64, num_triplets=1000000, min_degree=2, rta_weighting=None, patch_radius=8, canvas_size=2048, pad_frac=0.04, g_max=128, sigma_cells=0.85, kappa=10.0, tau_frac=0.18, boundary_r95=2.0, stevens_gamma=1.0, max_grid_bins=1024, coh_dominance_min=0.3, node_weights=None, cluster_weights=None, original_layout=None, sprawlter_half_widths=None, sprawlter_half_heights=None, sepme_knng_k=2, neighborhood_hit_k=7, dc_grid_size=20, cdm_grid_size=64, cdm_bandwidth=None, num_bins=100, gong_gamma=0.35, kmeans_n_init=5, kmeans_max_iterations=100, sprawlter_node_radius=1.0, proximity_num_sectors=16, distance_symmetry_tol=1e-9)"
 )]
 #[allow(clippy::too_many_arguments)]
 fn evaluate_metrics(
@@ -117,6 +118,7 @@ fn evaluate_metrics(
     num_landmarks: StrictUsize,
     num_triplets: StrictUsize,
     min_degree: StrictUsize,
+    rta_weighting: Option<PyRtaWeighting>,
     patch_radius: StrictUsize,
     canvas_size: StrictUsize,
     pad_frac: StrictF64,
@@ -210,6 +212,9 @@ fn evaluate_metrics(
         .with_rta_num_triplets(num_triplets.0)
         .with_rta_min_degree(min_degree.0)
         .with_rta_seed(seed.0)
+        .with_rta_weighting(
+            rta_weighting.map_or(MetricConfig::default().rta_weighting, |w| w.to_core()),
+        )
         .with_patch_nig_radius(patch_radius.0)
         .with_patch_nig_canvas_size(canvas_size.0)
         .with_patch_nig_pad_frac(pad_frac.0)

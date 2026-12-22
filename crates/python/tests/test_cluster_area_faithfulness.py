@@ -69,6 +69,7 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
         # Detail without and with per-cluster vectors.
         base_keys = {
             "caf",
+            "caf_raw",
             "purity_adj",
             "prop_vis",
             "res_density",
@@ -98,12 +99,14 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
         )
         self.assertEqual(set(det_summary.keys()), base_keys)
         self.assertEqual(det_summary["caf"], caf64)
+        self.assertEqual(det_summary["caf_raw"], det_summary.caf_raw)
         self.assertEqual(det_summary["num_clusters"], 2)
         self.assertEqual(det_summary["num_nodes"], 100)
         self.assertEqual(det_summary["effective_boundary_r95"], 2.0)
         self.assertEqual(det_summary["g_eff"], 12)
         for key in (
             "caf",
+            "caf_raw",
             "purity_adj",
             "prop_vis",
             "res_density",
@@ -179,6 +182,7 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
             eg.Layout2d.zeros(0), [], return_per_cluster=True
         )
         self.assertEqual(empty_det["caf"], 0.0)
+        self.assertEqual(empty_det["caf_raw"], 0.0)
         self.assertEqual(empty_det["effective_boundary_r95"], 0.0)
         self.assertEqual(empty_det["g_eff"], 0)
         self.assertEqual(empty_det["num_clusters"], 0)
@@ -189,6 +193,7 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
             eg.Layout2d.from_coords([[1.0, 2.0]]), [5], return_per_cluster=True
         )
         self.assertEqual(one_det["caf"], 0.0)
+        self.assertEqual(one_det["caf_raw"], 0.0)
         self.assertEqual(one_det["effective_boundary_r95"], 0.0)
         self.assertEqual(one_det["g_eff"], 0)
         self.assertEqual(one_det["num_clusters"], 1)
@@ -197,6 +202,7 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
         l4 = eg.Layout2d.from_coords([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
         k1_det = eg.cluster_area_faithfulness_detail(l4, [3, 3, 3, 3], return_per_cluster=True)
         self.assertEqual(k1_det["caf"], 0.0)
+        self.assertEqual(k1_det["caf_raw"], 0.0)
         self.assertEqual(k1_det["effective_boundary_r95"], 0.0)
         self.assertEqual(k1_det["g_eff"], 0)
         self.assertEqual(k1_det["num_clusters"], 1)
@@ -259,7 +265,19 @@ class TestClusterAreaFaithfulness(unittest.TestCase):
             boundary_r95=2.5,
             stevens_gamma=0.7,
         )
+        expected_caf_det = eg.cluster_area_faithfulness_detail(
+            l_imb,
+            labels_imb,
+            g_max=64,
+            sigma_cells=0.9,
+            kappa=8.0,
+            tau_frac=0.2,
+            boundary_r95=2.5,
+            stevens_gamma=0.7,
+        )
         self.assertAlmostEqual(rep["cluster_area_faithfulness"], expected_caf, places=12)
+        assert rep.cluster_area_report is not None
+        self.assertAlmostEqual(rep.cluster_area_report.caf_raw, expected_caf_det.caf_raw, places=12)
 
         # Invalid G-CAF config is lazily ignored unless G-CAF target is requested.
         ok = eg.evaluate_metrics(g_imb, l_imb, [eg.MetricTarget.AspectRatio], g_max=4)

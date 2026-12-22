@@ -10,6 +10,7 @@ use egraph::layout::{
     BarrierSymmetry, ClearanceIndexKind, GraphCneObjective, OrtmannPivotStrategy, SgdScheduleKind,
 };
 use egraph::linalg::SuggestedGeometry;
+use egraph::metrics::RtaWeighting;
 use egraph::neighborhood::{TwoHopSamplingMode, TwoHopScoringMode, TwoHopWeightingMode};
 use egraph::spatial::{EntropyKernel, InterpolationOrder};
 use pyo3::exceptions::PyTypeError;
@@ -468,7 +469,17 @@ py_enum_mapped! {
     }
 }
 
-/// Register all 38 native enum classes on `egraph._core`.
+py_enum_mapped! {
+    /// Octave-stratum aggregation weighting for `landmark_stratified_rta*` and `evaluate_metrics`.
+    pub enum PyRtaWeighting (name = "RtaWeighting") <-> RtaWeighting {
+        /// Population-weighted (micro) accuracy: every comparable triplet has equal weight.
+        MicroPopulation = 0 => MicroPopulation,
+        /// Uniform octave-weighted (macro) accuracy: every non-empty `(b1 <= b2)` octave stratum has equal weight.
+        MacroOctave = 1 => MacroOctave,
+    }
+}
+
+/// Register all native enum classes on `egraph._core`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTargetKind>()?;
     m.add_class::<PyDtype>()?;
@@ -492,6 +503,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyOrtmannPivotStrategy>()?;
     m.add_class::<PyGraphCneObjective>()?;
     m.add_class::<PyLeidenObjective>()?;
+    m.add_class::<PyRtaWeighting>()?;
     crate::enums_layouts::register_layout_enums(m)?;
     Ok(())
 }

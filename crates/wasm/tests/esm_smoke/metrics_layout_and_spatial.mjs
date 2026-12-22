@@ -159,6 +159,16 @@ export function runMetricsLayoutAndSpatialSmoke({ eg, webPkg }) {
   assert(Math.abs(rtaDet.rta - rtaVal) < 1e-12);
   assert.equal(rtaDet.isExact, true);
   rtaDet.free();
+  const rtaMacro = landmarkStratifiedRta(grid, gridLayout, {
+    ...rtaOpts,
+    rtaWeighting: eg.RtaWeighting.MacroOctave,
+  });
+  assert(Number.isFinite(rtaMacro) && rtaMacro >= 0 && rtaMacro <= 1);
+  const rtaMicro = landmarkStratifiedRta(grid, gridLayout, {
+    ...rtaOpts,
+    rtaWeighting: eg.RtaWeighting.MicroPopulation,
+  });
+  assert(Math.abs(rtaMicro - rtaVal) < 1e-12);
   const rtaFromTbl = landmarkStratifiedRtaFromLandmarks(
     gridLayout,
     new Uint32Array([0, 15]),

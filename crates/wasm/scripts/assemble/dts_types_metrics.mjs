@@ -224,11 +224,13 @@ export interface RtaOptions {
     numTriplets?: number | null;
     minDegree?: number | null;
     seed?: number | bigint | null;
+    rtaWeighting?: RtaWeighting | null;
 }
 
 export interface RtaFromLandmarksOptions {
     numTriplets?: number | null;
     seed?: number | bigint | null;
+    rtaWeighting?: RtaWeighting | null;
 }
 
 export interface AdjustedPatchNigOptions {
@@ -302,6 +304,7 @@ export interface MetricConfigOptions extends ClusterBaselineOptions {
     numLandmarks?: number | null;
     numTriplets?: number | null;
     minDegree?: number | null;
+    rtaWeighting?: RtaWeighting | null;
     patchRadius?: number | null;
     canvasSize?: number | null;
     padFrac?: number | null;
@@ -376,6 +379,7 @@ export interface SymmetricNormalizedLaplacianResult {
  */
 export interface ClusterAreaReportRecord {
     caf: number;
+    cafRaw: number;
     purityAdj: number;
     propVis: number;
     resDensity: number;

@@ -136,6 +136,13 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
         self.assertEqual(sig_ev.parameters["num_pivots"].default, 64)
         self.assertEqual(sig_ev.parameters["num_samples"].default, 4096)
         self.assertEqual(sig_ev.parameters["seed"].default, 42)
+        self.assertIsNone(sig_ev.parameters["rta_weighting"].default)
+        for rta_fn in (
+            eg.landmark_stratified_rta,
+            eg.landmark_stratified_rta_detail,
+            eg.landmark_stratified_rta_from_landmarks,
+        ):
+            self.assertIsNone(inspect.signature(rta_fn).parameters["rta_weighting"].default)
 
         for name in (
             "scale_normalized_stress",
@@ -253,6 +260,123 @@ class TestRtaCrosslessnessAndMetricErrors(unittest.TestCase):
             path_l, lm_ids, tbl, num_triplets=10000, seed=42
         )
         self.assertEqual(rta_tbl, rta_det)
+
+        # RtaWeighting: MicroPopulation (default) vs MacroOctave, low-budget, and zero jump.
+        path16 = eg.Graph.from_edges(
+            16, [(i, i + 1) for i in range(15)], directed=False, sanitize=True
+        )
+        # Fold long-range coords while keeping short-range order intact so strata differ.
+        folded16 = eg.Layout2d.from_coords(
+            [[float(i) if i < 8 else float(15 - i) + 0.1, 0.0] for i in range(16)]
+        )
+        micro_def = eg.landmark_stratified_rta_detail(
+            path16, folded16, num_landmarks=4, num_triplets=10000, min_degree=1, seed=42
+        )
+        micro_exp = eg.landmark_stratified_rta_detail(
+            path16,
+            folded16,
+            num_landmarks=4,
+            num_triplets=10000,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MicroPopulation,
+        )
+        macro_exp = eg.landmark_stratified_rta_detail(
+            path16,
+            folded16,
+            num_landmarks=4,
+            num_triplets=10000,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MacroOctave,
+        )
+        self.assertEqual(micro_def, micro_exp)
+        self.assertTrue(micro_exp.is_exact)
+        self.assertTrue(macro_exp.is_exact)
+        self.assertGreater(macro_exp.num_strata, 1)
+        self.assertNotAlmostEqual(micro_exp.rta, macro_exp.rta, places=4)
+
+        lm16 = eg.select_maxmin_sp_pivots(path16, num_pivots=4, seed=42, min_degree=1)
+        apsp16 = eg.all_pairs_bfs(path16, 1.0)
+        tbl16 = np.where(np.isfinite(apsp16[lm16]), apsp16[lm16], np.iinfo(np.uint32).max).astype(
+            np.uint32
+        )
+        self.assertEqual(
+            eg.landmark_stratified_rta_from_landmarks(
+                folded16,
+                lm16,
+                tbl16,
+                num_triplets=10000,
+                seed=42,
+                rta_weighting=eg.RtaWeighting.MacroOctave,
+            ),
+            macro_exp,
+        )
+
+        rep_macro = eg.evaluate_metrics(
+            path16,
+            folded16,
+            [eg.MetricTarget.LandmarkStratifiedRta],
+            num_landmarks=4,
+            num_triplets=10000,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MacroOctave,
+        )
+        self.assertAlmostEqual(float(rep_macro["landmark_stratified_rta"]), macro_exp.rta, places=12)
+
+        # Boundary continuity across exact-vs-sampled threshold (zero systematic jump).
+        exact_n = micro_exp.num_triplets
+        sampled_micro = eg.landmark_stratified_rta(
+            path16,
+            folded16,
+            num_landmarks=4,
+            num_triplets=exact_n - 1,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MicroPopulation,
+        )
+        self.assertLess(abs(sampled_micro - micro_exp.rta), 0.1)
+
+        # Low-budget num_triplets < num_strata works cleanly under both weighting modes.
+        low_micro = eg.landmark_stratified_rta_detail(
+            path16,
+            folded16,
+            num_landmarks=4,
+            num_triplets=2,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MicroPopulation,
+        )
+        low_macro = eg.landmark_stratified_rta_detail(
+            path16,
+            folded16,
+            num_landmarks=4,
+            num_triplets=2,
+            min_degree=1,
+            seed=42,
+            rta_weighting=eg.RtaWeighting.MacroOctave,
+        )
+        self.assertFalse(low_micro.is_exact)
+        self.assertFalse(low_macro.is_exact)
+        self.assertGreaterEqual(low_micro.rta, 0.0)
+        self.assertLessEqual(low_micro.rta, 1.0)
+        self.assertGreaterEqual(low_macro.rta, 0.0)
+        self.assertLessEqual(low_macro.rta, 1.0)
+
+        for bad_w in ("macro", 0, True):
+            self.assert_no_panic_raises(
+                (TypeError,),
+                lambda bw=bad_w: eg.landmark_stratified_rta(
+                    path16, folded16, rta_weighting=bw
+                ),
+            )
+            self.assert_no_panic_raises(
+                (TypeError,),
+                lambda bw=bad_w: eg.evaluate_metrics(
+                    path16, folded16, [eg.MetricTarget.LandmarkStratifiedRta], rta_weighting=bw
+                ),
+            )
 
         # Direct float64/float32/nested-sequence tables with np.inf (disconnected components)
         disc_g = eg.Graph.from_edges(4, [(0, 1), (2, 3)], directed=False, sanitize=True)

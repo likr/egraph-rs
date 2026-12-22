@@ -8,7 +8,7 @@ import numpy.typing as npt
 from ._core_core import Graph, Layout2d, Layout3d, LayoutNd
 from ._core_manifold import ManifoldLayout2d
 from ._core_metrics_report import RtaEvaluation
-from ._core_types import _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
+from ._core_types import RtaWeighting as RtaWeighting, _IndexArrayLike, _MatrixArrayLike, _WeightArrayLike
 
 _AnyLayout = Layout2d | Layout3d | LayoutNd | ManifoldLayout2d
 
@@ -17,6 +17,7 @@ __all__ = [
     "ClusterAreaReport",
     "NorMetrics",
     "PartitionAgreement",
+    "RtaWeighting",
     "adjusted_patch_nig",
     "adjusted_patch_nig_detail",
     "adjusted_patch_nig_multiscale",
@@ -110,6 +111,8 @@ class AdjustedPatchNigDetail:
 class ClusterAreaReport:
     @property
     def caf(self) -> float: ...
+    @property
+    def caf_raw(self) -> float: ...
     @property
     def purity_adj(self) -> float: ...
     @property
@@ -279,6 +282,7 @@ def landmark_stratified_rta(
     num_triplets: int = 1000000,
     min_degree: int = 2,
     seed: int = 42,
+    rta_weighting: RtaWeighting | None = None,
 ) -> float: ...
 
 def landmark_stratified_rta_detail(
@@ -289,6 +293,7 @@ def landmark_stratified_rta_detail(
     num_triplets: int = 1000000,
     min_degree: int = 2,
     seed: int = 42,
+    rta_weighting: RtaWeighting | None = None,
 ) -> RtaEvaluation: ...
 
 def landmark_stratified_rta_from_landmarks(
@@ -298,6 +303,7 @@ def landmark_stratified_rta_from_landmarks(
     *,
     num_triplets: int = 1000000,
     seed: int = 42,
+    rta_weighting: RtaWeighting | None = None,
 ) -> RtaEvaluation: ...
 
 def neighborhood_hit(

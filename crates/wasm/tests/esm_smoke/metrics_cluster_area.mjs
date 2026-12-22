@@ -39,6 +39,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const cafDet = clusterAreaFaithfulnessDetail(sepLayout, sepLabelsU32);
   assert(cafDet instanceof ClusterAreaReport);
   assert(Math.abs(cafDet.caf - cafValU32) < 1e-12);
+  assert(Number.isFinite(cafDet.cafRaw) && cafDet.cafRaw >= 0.0 && cafDet.cafRaw <= 1.0);
   assert(cafValU32 > 0.5 && cafValU32 <= 1.0);
   assert.equal(cafDet.numClusters, 2);
   assert.equal(cafDet.numNodes, 50);
@@ -72,12 +73,13 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
     assert.equal(arr.length, 2);
   }
   const cafRec = cafDet.toRecord();
-  assert.equal(Object.keys(cafRec).length, 22);
+  assert.equal(Object.keys(cafRec).length, 23);
   assert.equal(cafDet.effectiveBoundaryR95, 2.0);
   assert.equal(cafDet.gEff, 12);
   assert.equal(cafRec.effectiveBoundaryR95, 2.0);
   assert.equal(cafRec.gEff, 12);
   assert(Math.abs(cafRec.caf - cafValU32) < 1e-12);
+  assert(Math.abs(cafRec.cafRaw - cafDet.cafRaw) < 1e-12);
   assert.deepEqual(Array.from(cafRec.uniqueLabels), [0, 1]);
   assert.deepEqual(Array.from(cafRec.counts), [25, 25]);
   cafDet.free();
@@ -192,6 +194,7 @@ export function runMetricsClusterAreaSmoke({ eg, webPkg }) {
   const d0Rec = d0.toRecord();
   const expectedRecKeys = [
     "caf",
+    "cafRaw",
     "purityAdj",
     "propVis",
     "resDensity",

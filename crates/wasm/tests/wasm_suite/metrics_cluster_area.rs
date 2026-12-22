@@ -43,6 +43,7 @@ fn cluster_area_faithfulness_detail_and_isometry() {
         caf_sep > 0.5,
         "separated clusters should score high: {caf_sep}"
     );
+    assert!((0.0..=1.0).contains(&det.caf_raw()));
     assert!((0.0..=1.0).contains(&det.purity_adj()));
     assert!((0.0..=1.0).contains(&det.prop_vis()));
     assert!((0.0..=1.0).contains(&det.res_density()));
@@ -91,6 +92,7 @@ fn cluster_area_faithfulness_detail_and_isometry() {
         Some(50.0)
     );
     for key in [
+        "cafRaw",
         "purityAdj",
         "propVis",
         "resDensity",
@@ -198,6 +200,8 @@ fn cluster_area_faithfulness_stevens_gamma_and_eval_integration() {
         let rep = js_evaluate_metrics_2d(&imb_graph, &imb_layout, &t_arr, &custom_opts).unwrap();
         let val = rep.cluster_area_faithfulness().unwrap();
         assert!((val - expected_custom).abs() < 1e-12);
+        let rep_car = rep.cluster_area_report().unwrap();
+        assert!((0.0..=1.0).contains(&rep_car.caf_raw()));
         let rep_rec = rep.to_record().unwrap();
         let rec_val = js_sys::Reflect::get(&rep_rec, &"clusterAreaFaithfulness".into())
             .unwrap()

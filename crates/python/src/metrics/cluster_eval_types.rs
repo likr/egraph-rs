@@ -18,8 +18,9 @@ const NIG_DETAIL_KEYS: [&str; 7] = [
     "is_degenerate",
 ];
 
-const CAF_SUMMARY_KEYS: [&str; 12] = [
+const CAF_SUMMARY_KEYS: [&str; 13] = [
     "caf",
+    "caf_raw",
     "purity_adj",
     "prop_vis",
     "res_density",
@@ -174,6 +175,7 @@ impl PyClusterAreaReport {
     fn lookup(&self, py: Python<'_>, key: &str) -> PyResult<Option<Py<PyAny>>> {
         match key {
             "caf" => Ok(Some(self.report.caf.into_py_any(py)?)),
+            "caf_raw" => Ok(Some(self.report.caf_raw.into_py_any(py)?)),
             "purity_adj" => Ok(Some(self.report.purity_adj.into_py_any(py)?)),
             "prop_vis" => Ok(Some(self.report.prop_vis.into_py_any(py)?)),
             "res_density" => Ok(Some(self.report.res_density.into_py_any(py)?)),
@@ -238,6 +240,10 @@ impl PyClusterAreaReport {
     #[getter]
     fn caf(&self) -> f64 {
         self.report.caf
+    }
+    #[getter]
+    fn caf_raw(&self) -> f64 {
+        self.report.caf_raw
     }
     #[getter]
     fn purity_adj(&self) -> f64 {

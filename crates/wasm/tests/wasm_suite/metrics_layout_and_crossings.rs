@@ -1,7 +1,7 @@
 use crate::util;
 
 use egraph_wasm::csr_graph::JsGraph;
-use egraph_wasm::enums::{ManifoldKind, MetricTarget};
+use egraph_wasm::enums::{ManifoldKind, MetricTarget, RtaWeighting};
 use egraph_wasm::layout_buffers::JsLayout2d;
 use egraph_wasm::manifold::JsManifoldLayout2d;
 use egraph_wasm::metrics_crossings::{
@@ -288,6 +288,138 @@ fn crosslessness_minimum_angle_degeneracy_nig_and_rta() {
 
     let need_labels = targets_js(&[MetricTarget::AdjustedPatchNig]);
     assert!(js_evaluate_metrics_2d(&k4, &sq, &need_labels, &JsValue::UNDEFINED).is_err());
+}
+
+#[wasm_bindgen_test]
+fn rta_weighting_modes_low_budget_and_boundary_continuity() {
+    let edges: Vec<u32> = (0..15u32).flat_map(|i| [i, i + 1]).collect();
+    let path16 = JsGraph::from_edge_list(16.0, &edges, None, &JsValue::UNDEFINED, None).unwrap();
+    let mut coords = Vec::with_capacity(32);
+    for i in 0..16 {
+        let x = if i < 8 {
+            i as f32
+        } else {
+            (15 - i) as f32 + 0.1
+        };
+        coords.push(x);
+        coords.push(0.0);
+    }
+    let folded16 = JsLayout2d::from_coords(&coords).unwrap();
+
+    let opts_default = make_opts(&[
+        ("numLandmarks", JsValue::from_f64(4.0)),
+        ("numTriplets", JsValue::from_f64(10000.0)),
+        ("minDegree", JsValue::from_f64(1.0)),
+        ("seed", JsValue::from_f64(42.0)),
+    ]);
+    let opts_micro = make_opts(&[
+        ("numLandmarks", JsValue::from_f64(4.0)),
+        ("numTriplets", JsValue::from_f64(10000.0)),
+        ("minDegree", JsValue::from_f64(1.0)),
+        ("seed", JsValue::from_f64(42.0)),
+        (
+            "rtaWeighting",
+            enum_js(RtaWeighting::MicroPopulation as u32),
+        ),
+    ]);
+    let opts_macro = make_opts(&[
+        ("numLandmarks", JsValue::from_f64(4.0)),
+        ("numTriplets", JsValue::from_f64(10000.0)),
+        ("minDegree", JsValue::from_f64(1.0)),
+        ("seed", JsValue::from_f64(42.0)),
+        ("rtaWeighting", enum_js(RtaWeighting::MacroOctave as u32)),
+    ]);
+
+    let det_def = js_landmark_stratified_rta_detail(&path16, &folded16, &opts_default).unwrap();
+    let det_micro = js_landmark_stratified_rta_detail(&path16, &folded16, &opts_micro).unwrap();
+    let det_macro = js_landmark_stratified_rta_detail(&path16, &folded16, &opts_macro).unwrap();
+    assert_eq!(det_def.rta(), det_micro.rta());
+    assert!(det_micro.is_exact());
+    assert!(det_macro.is_exact());
+    assert!(det_macro.num_strata() > 1);
+    assert!((det_micro.rta() - det_macro.rta()).abs() > 1e-4);
+
+    let rta_macro_scalar = js_landmark_stratified_rta(&path16, &folded16, &opts_macro).unwrap();
+    assert!((rta_macro_scalar - det_macro.rta()).abs() < 1e-12);
+
+    let eval_rep = js_evaluate_metrics_2d(
+        &path16,
+        &folded16,
+        &targets_js(&[MetricTarget::LandmarkStratifiedRta]),
+        &opts_macro,
+    )
+    .unwrap();
+    assert!((eval_rep.landmark_stratified_rta().unwrap() - det_macro.rta()).abs() < 1e-12);
+
+    // Boundary continuity across exact vs sampled threshold.
+    let sampled_micro = js_landmark_stratified_rta(
+        &path16,
+        &folded16,
+        &make_opts(&[
+            ("numLandmarks", JsValue::from_f64(4.0)),
+            (
+                "numTriplets",
+                JsValue::from_f64((det_micro.num_triplets() - 1) as f64),
+            ),
+            ("minDegree", JsValue::from_f64(1.0)),
+            ("seed", JsValue::from_f64(42.0)),
+            (
+                "rtaWeighting",
+                enum_js(RtaWeighting::MicroPopulation as u32),
+            ),
+        ]),
+    )
+    .unwrap();
+    assert!((sampled_micro - det_micro.rta()).abs() < 0.1);
+
+    // Low budget numTriplets < numStrata under both modes.
+    for w in [RtaWeighting::MicroPopulation, RtaWeighting::MacroOctave] {
+        let low = js_landmark_stratified_rta_detail(
+            &path16,
+            &folded16,
+            &make_opts(&[
+                ("numLandmarks", JsValue::from_f64(4.0)),
+                ("numTriplets", JsValue::from_f64(2.0)),
+                ("minDegree", JsValue::from_f64(1.0)),
+                ("seed", JsValue::from_f64(42.0)),
+                ("rtaWeighting", enum_js(w as u32)),
+            ]),
+        )
+        .unwrap();
+        assert!(!low.is_exact());
+        assert!((0.0..=1.0).contains(&low.rta()));
+    }
+
+    // Landmark-table API with MacroOctave.
+    let tbl_det = js_landmark_stratified_rta_from_landmarks(
+        &folded16,
+        &u32_typed_js(&[0, 15]),
+        &u32_typed_js(&[
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 14, 13, 12, 11, 10, 9, 8, 7,
+            6, 5, 4, 3, 2, 1, 0,
+        ]),
+        &make_opts(&[
+            ("numTriplets", JsValue::from_f64(10000.0)),
+            ("seed", JsValue::from_f64(42.0)),
+            ("rtaWeighting", enum_js(RtaWeighting::MacroOctave as u32)),
+        ]),
+    )
+    .unwrap();
+    assert!(tbl_det.is_exact());
+    assert!((0.0..=1.0).contains(&tbl_det.rta()));
+
+    // Invalid rtaWeighting rejected without panic.
+    let bad_opts = make_opts(&[("rtaWeighting", JsValue::from_str("macro"))]);
+    assert!(js_landmark_stratified_rta(&path16, &folded16, &bad_opts).is_err());
+    assert!(
+        js_evaluate_metrics_2d(
+            &path16,
+            &folded16,
+            &targets_js(&[MetricTarget::LandmarkStratifiedRta]),
+            &bad_opts,
+        )
+        .is_err()
+    );
 }
 
 #[wasm_bindgen_test]
