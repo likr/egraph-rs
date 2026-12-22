@@ -18,6 +18,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 egraph-core.workspace = true
+egraph-linalg.workspace = true
 egraph-spatial-trees.workspace = true
 egraph-spatial-fft.workspace = true
 egraph-neighborhood.workspace = true

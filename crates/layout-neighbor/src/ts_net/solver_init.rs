@@ -8,6 +8,7 @@ use egraph_spatial_fft::FieldRepulsionKernel;
 use crate::validation::validate_sparse_probabilities;
 
 use super::config::TsNetConfig;
+use super::config_exag::{ExaggerationReleasePolicy, ExaggerationSchedulePolicy};
 use super::continuation::validate_solver_continuations;
 use super::edge_shard::TwoHopShardPolicy;
 use super::metric_anchor::UnifiedMetricAnchor;
@@ -284,6 +285,24 @@ where
             if !matches!(affinity, TsNetAffinityBacking::Factorized12Hop(_)) {
                 return Err(CoreError::invalid_input(
                     "TwoHopShardPolicy::UnbiasedCyclic is only supported on factorized row-normalized 1+2-hop solvers",
+                ));
+            }
+        }
+        let has_wave_d_optin = config.amari_alpha.is_some()
+            || !matches!(
+                config.exaggeration_schedule,
+                ExaggerationSchedulePolicy::FixedStages
+            )
+            || !matches!(config.release_damping, ExaggerationReleasePolicy::Standard);
+        if has_wave_d_optin {
+            if !matches!(space.0, TsNetSpaceKind::Euclidean2d(_)) {
+                return Err(CoreError::invalid_input(
+                    "amari_alpha, exaggeration_schedule, and release_damping are only supported on 2D Euclidean Layout2d targets",
+                ));
+            }
+            if config.accel_policy.is_preconditioned_arn() {
+                return Err(CoreError::invalid_input(
+                    "amari_alpha, exaggeration_schedule, and release_damping cannot be combined with FieldAccelPolicy preconditioned ARN",
                 ));
             }
         }

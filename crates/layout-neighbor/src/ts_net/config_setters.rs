@@ -2,7 +2,9 @@ use egraph_core::CoreResult;
 use egraph_neighborhood::SymmetrizationMode;
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
-use super::config::{TsNetConfig, TsNetStage};
+use super::config::{
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, TsNetConfig, TsNetStage,
+};
 use super::edge_shard::TwoHopShardPolicy;
 use super::scale_polish::ScaleNormalizedPolishConfig;
 use super::secant_precond::FieldAccelPolicy;
@@ -312,6 +314,45 @@ impl TsNetConfig {
         self.polish_config = polish_config;
         if let Err(err) = self.validate() {
             self.polish_config = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `amari_alpha`, rolling back on error.
+    pub fn set_amari_alpha(&mut self, amari_alpha: Option<f64>) -> CoreResult<&mut Self> {
+        let prev = self.amari_alpha;
+        self.amari_alpha = amari_alpha;
+        if let Err(err) = self.validate() {
+            self.amari_alpha = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `exaggeration_schedule`, rolling back on error.
+    pub fn set_exaggeration_schedule(
+        &mut self,
+        exaggeration_schedule: ExaggerationSchedulePolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.exaggeration_schedule;
+        self.exaggeration_schedule = exaggeration_schedule;
+        if let Err(err) = self.validate() {
+            self.exaggeration_schedule = prev;
+            return Err(err);
+        }
+        Ok(self)
+    }
+
+    /// Validates and updates `release_damping`, rolling back on error.
+    pub fn set_release_damping(
+        &mut self,
+        release_damping: ExaggerationReleasePolicy,
+    ) -> CoreResult<&mut Self> {
+        let prev = self.release_damping;
+        self.release_damping = release_damping;
+        if let Err(err) = self.validate() {
+            self.release_damping = prev;
             return Err(err);
         }
         Ok(self)

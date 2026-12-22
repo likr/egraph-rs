@@ -3,8 +3,18 @@ use egraph_core::{
 };
 
 use super::arn_state::{ArnLookaheadState, LaplacianMajorizerScratch};
+use super::config_exag::{
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, resolve_spectral_exag_for_core,
+};
 use super::repulsion::{
     TsNetCore, TsNetRepulsion, TsNetSpaceKind, TsNetStepKernels, TsNetUpdateParams, TsNetWorkspace,
+};
+use super::repulsion_params::{
+    TsNetAttractionGraph, TsNetAttractionParams, compute_amari_escort_csr_2d,
+};
+use super::stage::{
+    compute_amari_escort_factorized_2d, critically_damped_release_omega,
+    critically_damped_release_step, tsnet_stability_capped_stage_lr_with_exaggeration,
 };
 use super::stage_affinities::sync_stage_affinities_2d;
 use super::step2d_polish::step_2d_polish;
@@ -31,6 +41,12 @@ pub(super) struct TsNet2dWorkspace {
     pub(super) polish_started: bool,
     pub(super) polish_row_sums: Vec<f64>,
     pub(super) prev_stage_exag: f64,
+    pub(super) spectral_below_critical_exag: Option<f64>,
+    pub(super) stage_target_exag: f64,
+    pub(super) exag_release_val: f64,
+    pub(super) exag_release_vel: f64,
+    pub(super) exag_release_omega: f64,
+    pub(super) last_effective_exag: f64,
     pub(super) precond_x: Vec<f64>,
     pub(super) precond_y: Vec<f64>,
     pub(super) next_x: Vec<f64>,
@@ -59,6 +75,12 @@ impl TsNet2dWorkspace {
             polish_started: false,
             polish_row_sums: Vec::new(),
             prev_stage_exag: f64::NAN,
+            spectral_below_critical_exag: None,
+            stage_target_exag: f64::NAN,
+            exag_release_val: f64::NAN,
+            exag_release_vel: 0.0,
+            exag_release_omega: 0.25,
+            last_effective_exag: f64::NAN,
             precond_x: Vec::new(),
             precond_y: Vec::new(),
             next_x: Vec::new(),
@@ -84,6 +106,75 @@ pub(super) fn validate_finite_slice(slice: &[f64], ctx: &'static str) -> CoreRes
         return Err(CoreError::non_finite(ctx));
     }
     Ok(())
+}
+
+fn compute_amari_escort_2d<S: Scalar>(
+    layout: &Layout2d<S>,
+    core: &TsNetCore,
+    ws: &mut TsNet2dWorkspace,
+    params: &TsNetAttractionParams<'_>,
+    alpha: f64,
+    exag: f64,
+) -> CoreResult<()> {
+    let xs = layout.x();
+    let ys = layout.y();
+    match params.graph() {
+        TsNetAttractionGraph::SymmetricWeightedCsr {
+            indptr,
+            indices,
+            p_vals,
+        } => compute_amari_escort_csr_2d(
+            xs,
+            ys,
+            indptr,
+            indices,
+            p_vals,
+            params,
+            core.config.repulsion_kernel,
+            alpha,
+            exag,
+            &mut ws.attr_x,
+            &mut ws.attr_y,
+        ),
+        TsNetAttractionGraph::UndirectedFactorized12Hop {
+            u1,
+            v1,
+            u2,
+            v2,
+            w2,
+            row_scale,
+            row_scale_2hop,
+            deg_scale,
+            weights_2hop,
+            ..
+        } => {
+            let perm_opt = if core.permuted_2d {
+                ws.perm_cache.as_ref().map(|(p, _)| p.as_slice())
+            } else {
+                None
+            };
+            compute_amari_escort_factorized_2d(
+                xs,
+                ys,
+                perm_opt,
+                u1,
+                v1,
+                u2,
+                v2,
+                w2,
+                row_scale,
+                row_scale_2hop,
+                deg_scale,
+                weights_2hop,
+                params.bridge_boosts,
+                core.config.repulsion_kernel,
+                alpha,
+                exag,
+                &mut ws.attr_x,
+                &mut ws.attr_y,
+            )
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -113,7 +204,27 @@ pub(super) fn step_2d<
 
     if !core.stage_entered {
         sync_stage_affinities_2d(core, ws, &stage)?;
-        let stage_lr = core.config.stage_lr(&stage);
+        let target_exag =
+            resolve_spectral_exag_for_core(core, &mut ws.spectral_below_critical_exag, &stage)?;
+        let mut eff_stage = stage.clone();
+        let spectral_lowered = matches!(
+            core.config.exaggeration_schedule,
+            ExaggerationSchedulePolicy::SpectralBelowCritical { .. }
+        ) && target_exag < stage.exaggeration;
+        if spectral_lowered {
+            eff_stage.exaggeration = target_exag;
+        }
+        let stage_lr = if spectral_lowered && stage.learning_rate.is_none() {
+            tsnet_stability_capped_stage_lr_with_exaggeration(
+                &eff_stage,
+                n,
+                core.config.learning_rate,
+                core.config.momentum,
+                core.config.min_lambda_sum,
+            )
+        } else {
+            core.config.stage_lr(&eff_stage)
+        };
         let lr_vel_scale = if stage_lr < core.prev_stage_lr {
             stage_lr / core.prev_stage_lr
         } else {
@@ -121,7 +232,7 @@ pub(super) fn step_2d<
         };
         let jumped = if core.stage_idx > 0 {
             let last_vq1 = backend.last_virial_q(backend_state);
-            apply_virial_scale_jump_2d(layout, core, ws, &stage, last_vq1, lr_vel_scale)?
+            apply_virial_scale_jump_2d(layout, core, ws, &eff_stage, last_vq1, lr_vel_scale)?
         } else {
             None
         };
@@ -133,18 +244,30 @@ pub(super) fn step_2d<
                 *v *= lr_vel_scale;
             }
         }
+        ws.stage_target_exag = target_exag;
+        if core.config.release_damping == ExaggerationReleasePolicy::CriticallyDampedZetaOne
+            && core.stage_idx > 0
+            && ws.last_effective_exag.is_finite()
+        {
+            ws.exag_release_val = ws.last_effective_exag;
+            ws.exag_release_vel = 0.0;
+            ws.exag_release_omega = critically_damped_release_omega(stage.iterations);
+        } else {
+            ws.exag_release_val = f64::NAN;
+            ws.exag_release_vel = 0.0;
+        }
         if ws.prev_stage_exag.is_finite()
-            && stage.exaggeration < ws.prev_stage_exag
+            && target_exag < ws.prev_stage_exag
             && ws.prev_stage_exag > 0.0
             && let Some(ref mut arn) = ws.arn_state
             && arn.initialized
         {
             arn.reset_momentum();
         }
-        ws.prev_stage_exag = stage.exaggeration;
+        ws.prev_stage_exag = target_exag;
         core.prev_stage_lr = stage_lr;
         core.active_stage_lr = stage_lr;
-        core.enter_stage_continuation(&stage, stage_lr)?;
+        core.enter_stage_continuation(&eff_stage, stage_lr)?;
         backend.on_stage_enter(
             backend_state,
             core.config.epsilon_r,
@@ -204,16 +327,55 @@ pub(super) fn step_2d<
         ws.attr_x.resize(n, 0.0);
         ws.attr_y.resize(n, 0.0);
     }
-    let attr_params = core.attraction_params(&stage);
-    kernels.compute_attraction(
-        kernel_state,
-        layout,
-        &attr_params,
-        ForceBufferMut::Soa2d {
-            x: &mut ws.attr_x,
-            y: &mut ws.attr_y,
-        },
-    )?;
+    let mut attr_params = core.attraction_params(&stage);
+    let base_exag = if ws.stage_target_exag.is_finite() {
+        if core.config.continuous_exag_cosine
+            && core.stage_idx == 0
+            && stage.iterations > 1
+            && ws.stage_target_exag > 1.0
+        {
+            let t = (core.stage_iter as f64) / ((stage.iterations - 1) as f64);
+            1.0 + 0.5 * (ws.stage_target_exag - 1.0) * (1.0 + (std::f64::consts::PI * t).cos())
+        } else {
+            ws.stage_target_exag
+        }
+    } else {
+        attr_params.exaggeration
+    };
+    let effective_exag = if core.config.release_damping
+        == ExaggerationReleasePolicy::CriticallyDampedZetaOne
+        && core.stage_idx > 0
+        && ws.exag_release_val.is_finite()
+    {
+        let (next_val, next_vel) = critically_damped_release_step(
+            ws.exag_release_val,
+            ws.exag_release_vel,
+            base_exag,
+            ws.exag_release_omega,
+            1.0,
+        );
+        ws.exag_release_val = next_val;
+        ws.exag_release_vel = next_vel;
+        next_val
+    } else {
+        base_exag
+    };
+    ws.last_effective_exag = effective_exag;
+    attr_params.exaggeration = effective_exag;
+
+    if let Some(alpha) = core.config.amari_alpha {
+        compute_amari_escort_2d(layout, core, ws, &attr_params, alpha, effective_exag)?;
+    } else {
+        kernels.compute_attraction(
+            kernel_state,
+            layout,
+            &attr_params,
+            ForceBufferMut::Soa2d {
+                x: &mut ws.attr_x,
+                y: &mut ws.attr_y,
+            },
+        )?;
+    }
     validate_finite_slice(&ws.attr_x, "TsNetSolver(2d)::attr_x")?;
     validate_finite_slice(&ws.attr_y, "TsNetSolver(2d)::attr_y")?;
 

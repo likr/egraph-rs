@@ -8,6 +8,7 @@
 mod arn_state;
 mod config;
 mod config_accessors;
+mod config_exag;
 mod config_presets;
 mod config_setters;
 mod continuation;
@@ -72,8 +73,10 @@ mod virial_scale_eval;
 
 pub use arn_state::{ArnLookaheadState, LaplacianMajorizerScratch};
 pub use config::{
-    TsNetConfig, TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr,
-    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, TsNetConfig, TsNetStage,
+    VirialScaleJumpPolicy, compute_critical_exaggeration, critically_damped_release_step,
+    tsnet_linear_lr, tsnet_stability_capped_stage_lr,
+    tsnet_stability_capped_stage_lr_with_exaggeration,
 };
 pub use continuation::{PlateauHyperbolicSchedule, StageContinuationPolicy};
 pub use edge_shard::{TwoHopShardOrdering, TwoHopShardPolicy, TwoHopShardStageScope};

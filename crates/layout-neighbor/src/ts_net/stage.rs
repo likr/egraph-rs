@@ -1,7 +1,11 @@
-use egraph_core::{CoreError, CoreResult};
+use egraph_core::{CoreError, CoreResult, Scalar};
 use egraph_neighborhood::Hop2Budget;
+use egraph_spatial_fft::FieldRepulsionKernel;
 
 pub use super::continuation::StageContinuationPolicy;
+use super::repulsion_fft::{
+    amari_renyi_escort_exponents, amari_screen_inv_sq_2d, eval_amari_kernel_terms,
+};
 pub use super::virial_jump::VirialScaleJumpPolicy;
 
 /// Hyperparameters governing a single optimization stage of [`TsNetSolver`](super::TsNetSolver).
@@ -350,4 +354,145 @@ pub fn tsnet_stability_capped_stage_lr_with_exaggeration(
         stage_lr = stage_lr.min(max_kl_lr);
     }
     stage_lr
+}
+
+/// Exact closed-form discrete integrator for the critically damped ($\zeta = 1$) second-order
+/// release filter $\ddot{x} + 2\omega_0 \dot{x} + \omega_0^2(x - x_{\mathrm{target}}) = 0$
+/// (`T121(c)`).
+///
+/// Because the $\zeta = 1$ impulse response $h(\tau) = \omega_0^2 \tau e^{-\omega_0 \tau} \ge 0$
+/// is strictly non-negative for all $\tau \ge 0$ with unit integral, every monotone release
+/// schedule $x_{\mathrm{target}}(t)$ evolves with strictly zero overshoot/recoil.
+#[inline]
+pub fn critically_damped_release_step(
+    x: f64,
+    v: f64,
+    x_target: f64,
+    omega0: f64,
+    dt: f64,
+) -> (f64, f64) {
+    let e = x - x_target;
+    let decay = (-omega0 * dt).exp();
+    let e_new = decay * (e * (1.0 + omega0 * dt) + v * dt);
+    let v_new = decay * (v * (1.0 - omega0 * dt) - e * (omega0 * omega0 * dt));
+    (x_target + e_new, v_new)
+}
+
+#[inline]
+pub(super) fn critically_damped_release_omega(stage_iterations: usize) -> f64 {
+    (8.0 / (stage_iterations.max(1) as f64)).clamp(0.1, 0.8)
+}
+
+#[inline]
+fn amari_factorized_pair_prob(
+    ui: usize,
+    vi: usize,
+    e: usize,
+    row_s: &[f64],
+    deg_scale: &[f64],
+    weights: &[f32],
+    boosts: &[(usize, f64)],
+) -> f64 {
+    let mut p_uv = row_s[ui] + row_s[vi];
+    if !deg_scale.is_empty() {
+        p_uv *= deg_scale[ui] * deg_scale[vi];
+    }
+    if !weights.is_empty() {
+        p_uv *= weights[e] as f64;
+    }
+    if !boosts.is_empty()
+        && let Ok(bi) = boosts.binary_search_by_key(&e, |&(idx, _)| idx)
+    {
+        p_uv *= boosts[bi].1;
+    }
+    p_uv
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_amari_escort_factorized_2d<S: Scalar>(
+    xs: &[S],
+    ys: &[S],
+    perm_opt: Option<&[u32]>,
+    u1: &[u32],
+    v1: &[u32],
+    u2: &[u32],
+    v2: &[u32],
+    w2: f64,
+    row_scale: &[f64],
+    row_scale_2hop: &[f64],
+    deg_scale: &[f64],
+    weights_2hop: &[f32],
+    bridge_boosts: &[(u32, f64)],
+    kernel: FieldRepulsionKernel,
+    alpha: f64,
+    exag: f64,
+    attr_x: &mut [f64],
+    attr_y: &mut [f64],
+) -> CoreResult<()> {
+    let n = xs.len();
+    let (p_pow, q_pow) = amari_renyi_escort_exponents(alpha)?;
+    let screen_inv_sq = amari_screen_inv_sq_2d(xs, ys, kernel);
+    let mut boosts: Vec<(usize, f64)> = bridge_boosts
+        .iter()
+        .map(|&(e, m)| (e as usize, m))
+        .collect();
+    boosts.sort_unstable_by_key(|&(e, _)| e);
+    boosts.dedup_by_key(|b| b.0);
+    let map_idx =
+        |raw: u32| -> usize { perm_opt.map_or(raw as usize, |p| p[raw as usize] as usize) };
+
+    let mut a_alpha = 0.0_f64;
+    let mut pass_a = |us: &[u32], vs: &[u32], rs: &[f64], w: &[f32], b: &[(usize, f64)]| {
+        for (e, (&u, &v)) in us.iter().zip(vs.iter()).enumerate() {
+            let (ui, vi) = (map_idx(u), map_idx(v));
+            let p_uv = amari_factorized_pair_prob(ui, vi, e, rs, deg_scale, w, b);
+            if p_uv <= 0.0 {
+                continue;
+            }
+            let dx = xs[ui].to_f64() - xs[vi].to_f64();
+            let dy = ys[ui].to_f64() - ys[vi].to_f64();
+            let (k1_q, _) =
+                eval_amari_kernel_terms(kernel, dx * dx + dy * dy, screen_inv_sq, q_pow);
+            a_alpha += 2.0 * p_uv.powf(p_pow) * k1_q;
+        }
+    };
+    pass_a(u1, v1, row_scale, &[], &boosts);
+    if w2 > 0.0 && !u2.is_empty() {
+        pass_a(u2, v2, row_scale_2hop, weights_2hop, &[]);
+    }
+    attr_x[..n].fill(0.0);
+    attr_y[..n].fill(0.0);
+    if !a_alpha.is_finite() {
+        return Err(CoreError::numerical_breakdown(
+            "Amari escort normalization A_alpha became non-finite",
+        ));
+    }
+    if a_alpha <= 0.0 {
+        return Ok(());
+    }
+    let inv_a = 1.0 / a_alpha;
+    let mut pass_f = |us: &[u32], vs: &[u32], rs: &[f64], w: &[f32], b: &[(usize, f64)]| {
+        for (e, (&u, &v)) in us.iter().zip(vs.iter()).enumerate() {
+            let (ui, vi) = (map_idx(u), map_idx(v));
+            let p_uv = amari_factorized_pair_prob(ui, vi, e, rs, deg_scale, w, b);
+            if p_uv <= 0.0 {
+                continue;
+            }
+            let dx = xs[ui].to_f64() - xs[vi].to_f64();
+            let dy = ys[ui].to_f64() - ys[vi].to_f64();
+            let (k1_q, k2_k1) =
+                eval_amari_kernel_terms(kernel, dx * dx + dy * dy, screen_inv_sq, q_pow);
+            let mult = (p_uv.powf(p_pow) * k1_q * inv_a) * exag * k2_k1;
+            let (fx, fy) = (mult * dx, mult * dy);
+            attr_x[ui] += fx;
+            attr_y[ui] += fy;
+            attr_x[vi] -= fx;
+            attr_y[vi] -= fy;
+        }
+    };
+    pass_f(u1, v1, row_scale, &[], &boosts);
+    if w2 > 0.0 && !u2.is_empty() {
+        pass_f(u2, v2, row_scale_2hop, weights_2hop, &[]);
+    }
+    Ok(())
 }

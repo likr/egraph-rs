@@ -118,6 +118,69 @@ fn stage_enter_fit_state<S: Scalar>(
         .update_stage_config(epsilon_r, compute_entropy, entropy_kernel)
 }
 
+pub(super) fn amari_renyi_escort_exponents(alpha: f64) -> CoreResult<(f64, f64)> {
+    if !alpha.is_finite() {
+        return Err(CoreError::non_finite("TsNetConfig::amari_alpha"));
+    }
+    if alpha >= 1.0 {
+        return Err(CoreError::invalid_input(format!(
+            "amari_alpha must be < 1.0, got {alpha}"
+        )));
+    }
+    Ok((0.5 * (1.0 - alpha), 0.5 * (1.0 + alpha)))
+}
+
+#[inline]
+pub(super) fn amari_screen_inv_sq_2d<S: Scalar>(
+    xs: &[S],
+    ys: &[S],
+    kernel: FieldRepulsionKernel,
+) -> f64 {
+    if !matches!(kernel, FieldRepulsionKernel::ScreenedCauchy { .. }) {
+        return 0.0;
+    }
+    let n = xs.len();
+    if n == 0 {
+        return kernel.screen_inv_sq_from_span(0.0);
+    }
+    let (mut min_x, mut max_x) = (xs[0].to_f64(), xs[0].to_f64());
+    let (mut min_y, mut max_y) = (ys[0].to_f64(), ys[0].to_f64());
+    for i in 1..n {
+        let x = xs[i].to_f64();
+        let y = ys[i].to_f64();
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    kernel.screen_inv_sq_from_span((max_x - min_x).max(max_y - min_y))
+}
+
+#[inline]
+pub(super) fn eval_amari_kernel_terms(
+    kernel: FieldRepulsionKernel,
+    r2: f64,
+    screen_inv_sq: f64,
+    q_pow: f64,
+) -> (f64, f64) {
+    let (k1, k2) = kernel.eval_k1_k2(r2, 0.0, screen_inv_sq);
+    let k1_qpow = if q_pow == 0.0 {
+        1.0
+    } else if k1 <= 0.0 {
+        0.0
+    } else if (q_pow - 1.0).abs() <= 1e-15 {
+        k1
+    } else {
+        k1.powf(q_pow)
+    };
+    let k2_over_k1 = if k1 > 0.0 {
+        k2 / k1
+    } else {
+        kernel.attr_gamma() / (1.0 + r2)
+    };
+    (k1_qpow, k2_over_k1)
+}
+
 pub(super) fn evaluate_fit_field_core<S: Scalar>(
     state: &mut FitFft2dState<S>,
     layout: &Layout2d<S>,
@@ -140,6 +203,7 @@ pub(super) fn evaluate_fit_field_core<S: Scalar>(
     state.has_eval = true;
     state.last_total_z = state.fit_out.total_z.to_f64();
     state.last_total_z2 = state.fit_out.total_z2.to_f64();
+    state.last_screen_inv_sq = amari_screen_inv_sq_2d(layout.x(), layout.y(), kernel);
     Ok(())
 }
 

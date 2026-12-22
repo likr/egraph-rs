@@ -1,9 +1,14 @@
 use std::marker::PhantomData;
 
-use egraph_core::{CoreError, CoreResult, ForceBufferRef, LayoutStorage};
+use egraph_core::{CoreError, CoreResult, ForceBufferRef, LayoutStorage, Scalar};
 use egraph_neighborhood::Hop2Budget;
+use egraph_spatial_fft::FieldRepulsionKernel;
 
 use super::edge_shard::TwoHopShardOrdering;
+use super::repulsion_fft::{
+    amari_renyi_escort_exponents, amari_screen_inv_sq_2d, eval_amari_kernel_terms,
+};
+use super::space::TsNetCore;
 
 /// Borrowed high-dimensional attraction affinity graph passed inside [`TsNetAttractionParams`].
 #[non_exhaustive]
@@ -354,4 +359,111 @@ impl<'a> TsNetUpdateParams<'a> {
         }
         Ok(())
     }
+}
+
+/// Evaluates Amari $\alpha$-divergence escort attraction $\tilde{P}^{(\alpha)}$ (`T95(b)`) on 2D CSR
+/// affinities using Rényi–Fenchel `IbFFT`-compatible kernel powers `K_1^{(1+\alpha)/2}`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_amari_escort_csr_2d<S: Scalar>(
+    xs: &[S],
+    ys: &[S],
+    indptr: &[u32],
+    indices: &[u32],
+    p_vals: &[f64],
+    params: &TsNetAttractionParams<'_>,
+    kernel: FieldRepulsionKernel,
+    alpha: f64,
+    exag: f64,
+    attr_x: &mut [f64],
+    attr_y: &mut [f64],
+) -> CoreResult<()> {
+    let n = xs.len();
+    let (p_pow, q_pow) = amari_renyi_escort_exponents(alpha)?;
+    let screen_inv_sq = amari_screen_inv_sq_2d(xs, ys, kernel);
+    let mut a_alpha = 0.0_f64;
+
+    for i in 0..n {
+        let xi = xs[i].to_f64();
+        let yi = ys[i].to_f64();
+        let start = indptr[i] as usize;
+        let end = indptr[i + 1] as usize;
+        for pos in start..end {
+            let j = indices[pos] as usize;
+            let p_ij = p_vals[pos];
+            if j == i || p_ij <= 0.0 {
+                continue;
+            }
+            let dx = xi - xs[j].to_f64();
+            let dy = yi - ys[j].to_f64();
+            let dist_sq = dx * dx + dy * dy;
+            let (k1_qpow, _) = eval_amari_kernel_terms(kernel, dist_sq, screen_inv_sq, q_pow);
+            a_alpha += p_ij.powf(p_pow) * k1_qpow;
+        }
+    }
+
+    if !a_alpha.is_finite() {
+        return Err(CoreError::numerical_breakdown(
+            "Amari escort normalization A_alpha became non-finite",
+        ));
+    }
+    if a_alpha <= 0.0 {
+        attr_x[..n].fill(0.0);
+        attr_y[..n].fill(0.0);
+        return Ok(());
+    }
+
+    let inv_a = 1.0 / a_alpha;
+    let coer = params.coercive_1hop;
+    let spring = params.spring_1hop;
+    let dz = params.spring_deadzone;
+    let tether = if coer > 0.0 || spring > 0.0 {
+        params.edge_tether
+    } else {
+        None
+    };
+
+    for i in 0..n {
+        let xi = xs[i].to_f64();
+        let yi = ys[i].to_f64();
+        let start = indptr[i] as usize;
+        let end = indptr[i + 1] as usize;
+        let mut ax = 0.0_f64;
+        let mut ay = 0.0_f64;
+        for pos in start..end {
+            let j = indices[pos] as usize;
+            let p_ij = p_vals[pos];
+            if j == i || p_ij <= 0.0 {
+                continue;
+            }
+            let dx = xi - xs[j].to_f64();
+            let dy = yi - ys[j].to_f64();
+            let dist_sq = dx * dx + dy * dy;
+            let (k1_qpow, k2_over_k1) =
+                eval_amari_kernel_terms(kernel, dist_sq, screen_inv_sq, q_pow);
+            let p_escort = p_ij.powf(p_pow) * k1_qpow * inv_a;
+            let mut mult = p_escort * exag * k2_over_k1;
+            if let Some(t) = tether {
+                let tw = t[pos] as f64;
+                if tw > 0.0 {
+                    let full_with_kl = TsNetCore::attraction_edge_mult(
+                        p_ij,
+                        exag,
+                        kernel.attr_gamma(),
+                        dist_sq,
+                        tw,
+                        coer,
+                        spring,
+                        dz,
+                    );
+                    let kl_only = (p_ij * exag) * (kernel.attr_gamma() / (1.0 + dist_sq));
+                    mult += full_with_kl - kl_only;
+                }
+            }
+            ax += mult * dx;
+            ay += mult * dy;
+        }
+        attr_x[i] = ax;
+        attr_y[i] = ay;
+    }
+    Ok(())
 }

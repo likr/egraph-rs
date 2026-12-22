@@ -1,14 +1,17 @@
-use egraph_core::{CoreError, CoreResult};
+use egraph_core::CoreResult;
 use egraph_neighborhood::{Hop2Budget, PerplexityConfig, SymmetrizationMode};
 use egraph_spatial_fft::{EntropyKernel, FieldRepulsionKernel};
 
-use super::continuation::validate_continuation_config;
+use super::config_exag::validate_tsnet_config;
+pub use super::config_exag::{
+    ExaggerationReleasePolicy, ExaggerationSchedulePolicy, compute_critical_exaggeration,
+};
 use super::edge_shard::TwoHopShardPolicy;
 use super::scale_polish::ScaleNormalizedPolishConfig;
 use super::secant_precond::FieldAccelPolicy;
 pub use super::stage::{
-    TsNetStage, VirialScaleJumpPolicy, tsnet_linear_lr, tsnet_stability_capped_stage_lr,
-    tsnet_stability_capped_stage_lr_with_exaggeration,
+    TsNetStage, VirialScaleJumpPolicy, critically_damped_release_step, tsnet_linear_lr,
+    tsnet_stability_capped_stage_lr, tsnet_stability_capped_stage_lr_with_exaggeration,
 };
 
 /// Space-independent hyperparameters for [`TsNetSolver`](super::TsNetSolver), defaulting to
@@ -88,6 +91,12 @@ pub struct TsNetConfig {
     pub accel_policy: FieldAccelPolicy,
     /// Opt-in late-stage scale-normalized $(b, \gamma)$ variational polish (`None` by default).
     pub polish_config: Option<ScaleNormalizedPolishConfig>,
+    /// Opt-in Amari $\alpha$-divergence parameter (`< 1.0`, `None` by default for standard KL, `T95(b)`).
+    pub amari_alpha: Option<f64>,
+    /// Opt-in early-exaggeration schedule policy (`FixedStages` by default, `T99`).
+    pub exaggeration_schedule: ExaggerationSchedulePolicy,
+    /// Opt-in stage-transition exaggeration release damping policy (`Standard` by default, `T121(c)`).
+    pub release_damping: ExaggerationReleasePolicy,
     /// Deterministic explicit RNG seed (`42`).
     pub seed: u64,
 }
@@ -177,6 +186,9 @@ impl TsNetConfig {
             twohop_shard_policy: TwoHopShardPolicy::AllEdges,
             accel_policy: FieldAccelPolicy::LegacyJacobs,
             polish_config: None,
+            amari_alpha: None,
+            exaggeration_schedule: ExaggerationSchedulePolicy::FixedStages,
+            release_damping: ExaggerationReleasePolicy::Standard,
             seed: 42,
         }
     }
@@ -408,97 +420,7 @@ impl TsNetConfig {
 
     /// Validates all hyperparameters and stage definitions.
     pub fn validate(&self) -> CoreResult<()> {
-        if !self.perplexity_c.is_finite() || self.perplexity_c <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "perplexity_c must be finite and > 0.0, got {}",
-                self.perplexity_c
-            )));
-        }
-        if !self.min_perplexity.is_finite() || self.min_perplexity <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "min_perplexity must be finite and > 0.0, got {}",
-                self.min_perplexity
-            )));
-        }
-        if !self.max_perplexity.is_finite() || self.max_perplexity < self.min_perplexity {
-            return Err(CoreError::invalid_input(format!(
-                "max_perplexity ({}) must be finite and >= min_perplexity ({})",
-                self.max_perplexity, self.min_perplexity
-            )));
-        }
-        if !self.power.is_finite() || self.power <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "power must be finite and > 0.0, got {}",
-                self.power
-            )));
-        }
-        if self.sigma_iters == 0 {
-            return Err(CoreError::invalid_input("sigma_iters must be >= 1"));
-        }
-        if !self.sigma_tolerance.is_finite() || self.sigma_tolerance <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "sigma_tolerance must be finite and > 0.0, got {}",
-                self.sigma_tolerance
-            )));
-        }
-        for stage in &self.stages {
-            stage.validate()?;
-        }
-        if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "learning_rate must be finite and > 0.0, got {}",
-                self.learning_rate
-            )));
-        }
-        if !self.momentum.is_finite() || self.momentum < 0.0 || self.momentum >= 1.0 {
-            return Err(CoreError::invalid_input(format!(
-                "momentum must be finite and in [0.0, 1.0), got {}",
-                self.momentum
-            )));
-        }
-        if !self.epsilon_r.is_finite() || self.epsilon_r <= 0.0 {
-            return Err(CoreError::invalid_input(format!(
-                "epsilon_r must be finite and > 0.0, got {}",
-                self.epsilon_r
-            )));
-        }
-        self.repulsion_kernel.validate()?;
-        if !self.final_lr_floor.is_finite()
-            || self.final_lr_floor <= 0.0
-            || self.final_lr_floor > 1.0
-        {
-            return Err(CoreError::invalid_input(format!(
-                "final_lr_floor must be finite and in (0.0, 1.0], got {}",
-                self.final_lr_floor
-            )));
-        }
-        if self.alpha_update_interval == 0 {
-            return Err(CoreError::invalid_input(
-                "alpha_update_interval must be >= 1",
-            ));
-        }
-        if !self.min_lambda_sum.is_finite() {
-            return Err(CoreError::non_finite("TsNetConfig::min_lambda_sum"));
-        }
-        if self.min_lambda_sum <= 0.0 {
-            return Err(CoreError::invalid_input(
-                "min_lambda_sum must be finite and > 0.0",
-            ));
-        }
-        if let Some(cap) = self.max_step_norm
-            && (!cap.is_finite() || cap <= 0.0)
-        {
-            return Err(CoreError::invalid_input(format!(
-                "max_step_norm must be finite and > 0.0, got {cap}"
-            )));
-        }
-        validate_continuation_config(self.final_lr_floor, self.lr_warmup_steps, &self.stages)?;
-        self.twohop_shard_policy.validate()?;
-        self.accel_policy.validate()?;
-        if let Some(ref polish) = self.polish_config {
-            polish.validate()?;
-        }
-        Ok(())
+        validate_tsnet_config(self)
     }
 
     /// Builds a [`PerplexityConfig`] reflecting this solver config's perplexity solver settings.
